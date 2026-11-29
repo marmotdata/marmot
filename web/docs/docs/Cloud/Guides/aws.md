@@ -214,12 +214,14 @@ resource "aws_iam_role_policy" "marmot_lake_read" {
 
 Point the Glue plugin at the role. The role ARN is what tells the plugin to sign in as the pipeline rather than look for a key, and it needs a region.
 
+If the data sits in another account whose roles don't trust your instance, set **Then assume role** as well (`then_assume` in Terraform). The pipeline signs in as `marmot-lake` first and switches to that role, with an **External ID** if its trust policy asks for one.
+
 <Tabs groupId="method" queryString>
   <TabItem value="ui" label="UI" default>
 
 1. Open **Plugins** and select **AWS Glue** under **Add a source**.
 2. Enter `lake` as the **Pipeline name** and select **Continue**.
-3. Under **Credentials**, turn off **Use Default**, set **Role ARN (web identity)** to the role and **Region** to `eu-west-1`, then select **Check and continue**.
+3. Under **Credentials**, set **Role ARN** to the role and **Region** to `eu-west-1`, then select **Check and continue**.
 4. Turn on **Run on a schedule**, set it to `0 */6 * * *` and select **Create pipeline**.
 
 <ThemedImg
