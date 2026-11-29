@@ -179,7 +179,7 @@ export default function Home(): JSX.Element {
               head={
                 <div>
                   <h2 className="mkt-teams__heading" id="change">
-                    Why a database password isn’t enough
+                    Text-to-SQL vs. Marmot
                   </h2>
                   <p className="mkt-chapter__lede">The same finance agent, looking for last week’s revenue in the same six tables.</p>
                 </div>
