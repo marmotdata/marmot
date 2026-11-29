@@ -201,7 +201,7 @@ func writeSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name:        toolComment,
-			Version:     1,
+			Version:     2,
 			Title:       "Comment on a pull request",
 			Description: "Adds a comment to an open pull request. Undone by deleting the comment, though notifications already sent stay sent.",
 			Targets:     []pluginsdk.TargetKind{kindPullRequest},
