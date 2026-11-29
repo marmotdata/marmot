@@ -132,6 +132,129 @@ func TestOpenPullRequest(t *testing.T) {
 	assert.Len(t, f.repos["pipelines"].pulls, 1)
 }
 
+func TestOpenPullRequestDraft(t *testing.T) {
+	f := toolFixture(t)
+	e := writeEngine(t, f, nil)
+
+	planAndExecute(t, f, e, openRequest("config/settings.yaml", "retries: 3", "retries: 5"))
+	assert.False(t, f.repos["pipelines"].pulls[1].draft, "not a draft by default")
+
+	req := openRequest("run.sh", "--env=prod", "--env=dev")
+	req.Params["draft"] = true
+	plan, _ := planAndExecute(t, f, e, req)
+	assert.True(t, f.repos["pipelines"].pulls[2].draft)
+	assert.Contains(t, string(plan.After), `"draft":true`)
+}
+
+const fingerprint = "dq-orders-null-ids-1a2b3c4d"
+
+func fingerprintRequest(origin string) pluginsdk.ToolRequest {
+	req := openRequest("config/settings.yaml", "retries: 3", "retries: 5")
+	req.Params["fingerprint"] = fingerprint
+	req.Origin = origin
+	return req
+}
+
+func TestOpenPullRequestRefusesABadFingerprint(t *testing.T) {
+	f := toolFixture(t)
+	e := writeEngine(t, f, nil)
+	for _, fp := range []string{"short", "Has-Upper-Case", "under_score1", "dots.in.it", "with space1", "../../etc1"} {
+		req := fingerprintRequest("task_run:42")
+		req.Params["fingerprint"] = fp
+		_, err := e.Plan(context.Background(), req)
+		require.ErrorContains(t, err, "must match", fp)
+	}
+	tooLong := fingerprintRequest("task_run:42")
+	tooLong.Params["fingerprint"] = strings.Repeat("a", 65)
+	_, err := e.Plan(context.Background(), tooLong)
+	require.ErrorContains(t, err, "at most 64 bytes")
+
+	for _, fp := range []string{"abcdefgh", strings.Repeat("a", 64), "0-0-0-0-"} {
+		req := fingerprintRequest("task_run:42")
+		req.Params["fingerprint"] = fp
+		_, err := e.Plan(context.Background(), req)
+		require.NoError(t, err, fp)
+	}
+	assert.Zero(t, f.writes())
+}
+
+func TestFingerprintBranchIsStable(t *testing.T) {
+	a := fingerprintRequest("task_run:1")
+	a.Params["body"] = "first run"
+	b := pluginsdk.ToolRequest{Tool: toolOpenPullRequest, Origin: "task_run:9", Identity: "marmot", Params: map[string]any{
+		"new_1": "retries: 5", "body": "second run, other words", "fingerprint": fingerprint,
+		"old_1": "retries: 3", "title": "Retry five times", "path_1": "config/settings.yaml", "repo": "pipelines",
+	}}
+	assert.Equal(t, "retry-five-times-"+fingerprint, branchName(a))
+	assert.Equal(t, branchName(a), branchName(b), "origin and parameters other than the slug do not change it")
+
+	a.Params["branch"] = "fix-orders"
+	assert.Equal(t, "fix-orders-"+fingerprint, branchName(a))
+
+	// Without a fingerprint the origin still makes each request its own branch.
+	delete(a.Params, "fingerprint")
+	delete(b.Params, "fingerprint")
+	b.Params["branch"] = "fix-orders"
+	assert.NotEqual(t, branchName(a), branchName(b))
+}
+
+func TestFingerprintWithAnOpenPullRequestChangesNothing(t *testing.T) {
+	f := toolFixture(t)
+	e := writeEngine(t, f, nil)
+	planAndExecute(t, f, e, fingerprintRequest("task_run:1"))
+	require.Len(t, f.repos["pipelines"].pulls, 1)
+	writes := f.writes()
+
+	plan, result := planAndExecute(t, f, e, fingerprintRequest("task_run:7"))
+	assert.Contains(t, plan.Summary, "already proposed as #1")
+	assert.Empty(t, plan.Diff)
+	assert.Equal(t, writes, f.writes(), "executing writes nothing")
+	assert.Len(t, f.repos["pipelines"].pulls, 1, "no second pull request")
+	assert.Contains(t, string(result.After), `"number":1`)
+	assert.Contains(t, string(result.After), "https://github.com/acme/pipelines/pull/1")
+	assert.Nil(t, result.Undo, "nothing to undo")
+}
+
+func TestFingerprintRefusesWhatWasAlreadyDecided(t *testing.T) {
+	branch := "marmot/retry-five-times-" + fingerprint
+	for name, tc := range map[string]struct {
+		setup func(f *fakeGitHub)
+		want  string
+	}{
+		"closed and not merged": {func(f *fakeGitHub) { f.repos["pipelines"].pulls[1].state = "closed" }, "already proposed and closed"},
+		"merged": {func(f *fakeGitHub) {
+			f.repos["pipelines"].pulls[1].state, f.repos["pipelines"].pulls[1].merged = "closed", true
+		}, "already merged"},
+		"merged and its branch deleted": {func(f *fakeGitHub) {
+			f.repos["pipelines"].pulls[1].state, f.repos["pipelines"].pulls[1].merged = "closed", true
+			delete(f.repos["pipelines"].branches, branch)
+		}, "already merged"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := toolFixture(t)
+			e := writeEngine(t, f, nil)
+			planAndExecute(t, f, e, fingerprintRequest("task_run:1"))
+			tc.setup(f)
+			writes := f.writes()
+			_, err := e.Plan(context.Background(), fingerprintRequest("task_run:2"))
+			require.ErrorContains(t, err, tc.want)
+			assert.Equal(t, writes, f.writes())
+			assert.Len(t, f.repos["pipelines"].pulls, 1)
+		})
+	}
+}
+
+func TestFingerprintRefusesABranchWithoutAPullRequest(t *testing.T) {
+	f := toolFixture(t)
+	f.commit("pipelines", "marmot/retry-five-times-"+fingerprint, map[string]string{"x": "someone else's"}, nil)
+	head := f.repos["pipelines"].branches["marmot/retry-five-times-"+fingerprint]
+	e := writeEngine(t, f, nil)
+	_, err := e.Plan(context.Background(), fingerprintRequest("task_run:1"))
+	require.ErrorContains(t, err, "no pull request")
+	assert.Zero(t, f.writes())
+	assert.Equal(t, head, f.repos["pipelines"].branches["marmot/retry-five-times-"+fingerprint])
+}
+
 func TestOpenPullRequestKeepsTheFileMode(t *testing.T) {
 	f := toolFixture(t)
 	f.commit("pipelines", "main", map[string]string{"bin/run": "#!/bin/sh\necho old\n"}, map[string]string{"bin/run": "100755"})
@@ -411,13 +534,77 @@ func TestDeleteCommentOnlyDeletesItsOwn(t *testing.T) {
 		require.ErrorIs(t, err, ErrNotOurs, id)
 	}
 
-	// With an installation token there is no /user; the app's bot is the
-	// author instead.
+	// With an installation token there is no /user; Marmot sets app_slug
+	// and the app's bot is the author instead.
 	f.login = ""
+	e = testEngine(t, f, map[string]any{"app_slug": "marmot-app", "tools": map[string]any{"repos": []string{"pipelines"}}})
 	_, result := planAndExecute(t, f, e, request(toolComment, map[string]any{"repo": "pipelines", "number": number, "body": "from the app"}))
 	_, err := e.Plan(context.Background(), request(toolDeleteComment, map[string]any{"repo": "pipelines", "comment_id": int64(2)}))
 	require.ErrorIs(t, err, ErrNotOurs, "a person's comment with the marker pasted in")
 	planAndExecute(t, f, e, stamped(result.Undo))
+}
+
+// markedComment adds a comment carrying Marmot's marker to pull request 1,
+// written by login, through app when app is not empty.
+func markedComment(f *fakeGitHub, id int64, login, app string) {
+	now := f.tick()
+	f.comments[id] = &fakeComment{id: id, repo: "pipelines", issue: 1, body: "hello\n" + commentMarker,
+		user: login, bot: app != "", app: app, created: now, updated: now}
+}
+
+func deleteRequest(id int64) pluginsdk.ToolRequest {
+	return request(toolDeleteComment, map[string]any{"repo": "pipelines", "comment_id": id})
+}
+
+func TestDeleteCommentWithAnAppSlugOnlyDeletesThatAppsComments(t *testing.T) {
+	f := toolFixture(t)
+	openOne(t, f, writeEngine(t, f, nil))
+	// An installation token: no /user.
+	f.login = ""
+	e := testEngine(t, f, map[string]any{"app_slug": "marmot-data", "tools": map[string]any{"repos": []string{"pipelines"}}})
+
+	writes := f.writes()
+	markedComment(f, 1, "github-actions[bot]", "github-actions")
+	markedComment(f, 2, "marmot-data[bot]", "other-app")
+	markedComment(f, 3, "marmot-data", "")
+	markedComment(f, 4, "marmot-data[bot]", "marmot-data")
+	// A person acting through the app, as with a user-to-server token.
+	markedComment(f, 5, "bob", "marmot-data")
+	for _, id := range []int64{1, 2, 3, 5} {
+		_, err := e.Plan(context.Background(), deleteRequest(id))
+		require.ErrorIs(t, err, ErrNotOurs, id)
+	}
+	assert.Equal(t, writes, f.writes())
+
+	planAndExecute(t, f, e, deleteRequest(4))
+	assert.NotContains(t, f.comments, int64(4))
+	assert.Len(t, f.comments, 4)
+}
+
+func TestDeleteCommentWithAPersonalTokenOnlyDeletesItsUsersComments(t *testing.T) {
+	f := toolFixture(t)
+	e := writeEngine(t, f, nil)
+	openOne(t, f, e)
+
+	markedComment(f, 1, "bob", "")
+	markedComment(f, 2, "marmot-data[bot]", "marmot-data")
+	markedComment(f, 3, "marmot-bot", "")
+	// The token's own user, but written by hand: no marker.
+	markedComment(f, 4, "marmot-bot", "")
+	f.comments[4].body = "a note of my own"
+	for _, id := range []int64{1, 2, 4} {
+		_, err := e.Plan(context.Background(), deleteRequest(id))
+		require.ErrorIs(t, err, ErrNotOurs, id)
+	}
+	planAndExecute(t, f, e, deleteRequest(3))
+	assert.NotContains(t, f.comments, int64(3))
+
+	// Without app_slug a token with no /user owns no comments, not every
+	// app's.
+	f.login = ""
+	_, err := e.Plan(context.Background(), deleteRequest(2))
+	require.ErrorIs(t, err, ErrNotOurs)
+	assert.Len(t, f.comments, 3)
 }
 
 func TestCommentRefusesAMovedHead(t *testing.T) {

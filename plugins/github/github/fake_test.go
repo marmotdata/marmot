@@ -82,16 +82,20 @@ type fakePR struct {
 	headRepo            string
 	user                string
 	merged              bool
+	draft               bool
 	created, updated    time.Time
 }
 
 type fakeComment struct {
-	id      int64
-	repo    string
-	issue   int
-	body    string
-	user    string
-	bot     bool
+	id    int64
+	repo  string
+	issue int
+	body  string
+	user  string
+	bot   bool
+	// app is the slug of the GitHub App a bot comment was posted through;
+	// empty means marmot-app.
+	app     string
 	created time.Time
 	updated time.Time
 }
@@ -412,7 +416,12 @@ func (f *fakeGitHub) serveRepo(w http.ResponseWriter, req *http.Request, name st
 	case route == "GET pulls" && len(rest) == 1:
 		var out []map[string]any
 		for n := len(r.pulls); n >= 1; n-- {
-			if pr := r.pulls[n]; req.URL.Query().Get("state") == "all" || pr.state == req.URL.Query().Get("state") {
+			pr := r.pulls[n]
+			// head filters by "owner:branch", as on GitHub.
+			if head := req.URL.Query().Get("head"); head != "" && head != strings.Split(pr.headRepo, "/")[0]+":"+pr.head {
+				continue
+			}
+			if req.URL.Query().Get("state") == "all" || pr.state == req.URL.Query().Get("state") {
 				out = append(out, f.prJSON(name, pr))
 			}
 		}
@@ -431,6 +440,7 @@ func (f *fakeGitHub) serveRepo(w http.ResponseWriter, req *http.Request, name st
 		now := f.tick()
 		pr := &fakePR{number: len(r.pulls) + 1, title: body["title"].(string), body: body["body"].(string), state: "open",
 			head: head, base: body["base"].(string), headSHA: sha, headRepo: f.owner + "/" + name, user: f.login, created: now, updated: now}
+		pr.draft, _ = body["draft"].(bool)
 		r.pulls[pr.number] = pr
 		writeJSON(w, 201, f.prJSON(name, pr))
 	case (route == "GET pulls" || route == "PATCH pulls") && len(rest) == 2:
@@ -535,7 +545,7 @@ func (f *fakeGitHub) serveTree(w http.ResponseWriter, id string, recursive bool)
 
 func (f *fakeGitHub) prJSON(repo string, pr *fakePR) map[string]any {
 	out := map[string]any{
-		"number": pr.number, "title": pr.title, "body": pr.body, "state": pr.state,
+		"number": pr.number, "title": pr.title, "body": pr.body, "state": pr.state, "draft": pr.draft,
 		"html_url": fmt.Sprintf("https://github.com/%s/%s/pull/%d", f.owner, repo, pr.number),
 		"user":     map[string]any{"login": pr.user}, "created_at": pr.created, "updated_at": pr.updated,
 		"head": map[string]any{"ref": pr.head, "sha": pr.headSHA, "repo": map[string]any{"full_name": pr.headRepo}},
@@ -556,7 +566,11 @@ func (f *fakeGitHub) commentJSON(req *http.Request, c *fakeComment) map[string]a
 	}
 	if c.bot {
 		out["user"] = map[string]any{"login": c.user, "type": "Bot"}
-		out["performed_via_github_app"] = map[string]any{"slug": "marmot-app"}
+		app := c.app
+		if app == "" {
+			app = "marmot-app"
+		}
+		out["performed_via_github_app"] = map[string]any{"slug": app}
 	}
 	return out
 }

@@ -1,6 +1,7 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha1" //nolint:gosec // G505: git's own object id, not a security hash
 	"crypto/sha256"
@@ -284,6 +285,23 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 	if err := checkRef(base); err != nil {
 		return nil, err
 	}
+	fullName := e.config.Owner + "/" + r.Name
+	branch := e.config.Tools.branchPrefix() + branchName(req)
+	if req.StringParam("fingerprint") != "" {
+		existing, err := e.proposed(ctx, r, branch)
+		if err != nil || existing != nil {
+			return existing, err
+		}
+	}
+	switch err := e.client.do(ctx, "GET", repoPath(e.config.Owner, r.Name)+"/git/ref/heads/"+escapePath(branch), nil, nil, &gitRef{}); {
+	case err == nil && req.StringParam("fingerprint") != "":
+		return nil, fmt.Errorf("branch %s already exists with no pull request from it, so it is not this plugin's to change", branch)
+	case err == nil:
+		return nil, fmt.Errorf("branch %s already exists, so this pull request may already be open; change the title or branch to open another", branch)
+	case !isNotFound(err):
+		return nil, fmt.Errorf("checking for branch %s: %w", branch, err)
+	}
+
 	var ref gitRef
 	if err := e.client.do(ctx, "GET", repoPath(e.config.Owner, r.Name)+"/git/ref/heads/"+escapePath(base), nil, nil, &ref); err != nil {
 		return nil, fmt.Errorf("reading branch %s: %w", base, err)
@@ -320,16 +338,7 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 		fc.newSHA = blobSHA(fc.newText)
 	}
 
-	prefix := e.config.Tools.branchPrefix()
-	branch := prefix + branchName(req)
-	switch err := e.client.do(ctx, "GET", repoPath(e.config.Owner, r.Name)+"/git/ref/heads/"+escapePath(branch), nil, nil, &gitRef{}); {
-	case err == nil:
-		return nil, fmt.Errorf("branch %s already exists, so this pull request may already be open; change the title or branch to open another", branch)
-	case !isNotFound(err):
-		return nil, fmt.Errorf("checking for branch %s: %w", branch, err)
-	}
-
-	title, body := req.StringParam("title"), req.StringParam("body")
+	title, body, draft := req.StringParam("title"), req.StringParam("body"), req.BoolParam("draft")
 	beforeFiles, afterFiles := map[string]any{}, map[string]any{}
 	var diff strings.Builder
 	for _, fc := range files {
@@ -337,13 +346,12 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 		afterFiles[fc.path] = map[string]string{"blob": fc.newSHA}
 		diff.WriteString(unifiedDiff(fc.path, fc.oldText, fc.newText))
 	}
-	fullName := e.config.Owner + "/" + r.Name
 	p := &prepared{
 		target:       fmt.Sprintf("%s:%s", fullName, branch),
 		kind:         kindPullRequest,
 		summary:      fmt.Sprintf("Open a pull request on %s from %s into %s changing %d file(s): %s", fullName, branch, base, len(files), title),
 		before:       map[string]any{"base": base, "base_sha": baseSHA, "files": beforeFiles},
-		after:        map[string]any{"branch": branch, "files": afterFiles, "pull_request": map[string]any{"title": title, "base": base, "head": branch}},
+		after:        map[string]any{"branch": branch, "files": afterFiles, "pull_request": map[string]any{"title": title, "base": base, "head": branch, "draft": draft}},
 		diff:         diff.String(),
 		precondition: baseSHA,
 		warnings:     []string{"workflows that run on pull_request will run against the new branch"},
@@ -374,7 +382,7 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 		}
 		var pr pullRequest
 		prBody := strings.TrimSpace(body) + footer("Opened", req)
-		if err := e.client.do(ctx, "POST", repo+"/pulls", nil, map[string]any{"title": title, "head": branch, "base": base, "body": prBody}, &pr); err != nil {
+		if err := e.client.do(ctx, "POST", repo+"/pulls", nil, map[string]any{"title": title, "head": branch, "base": base, "body": prBody, "draft": draft}, &pr); err != nil {
 			// The branch is the plugin's own and was made a moment ago, so
 			// it is removed rather than left behind with nothing pointing
 			// at it.
@@ -384,11 +392,64 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 			return nil, nil, fmt.Errorf("opening the pull request: %w", err)
 		}
 		after := map[string]any{"branch": branch, "commit": newCommit.SHA, "files": afterFiles,
-			"pull_request": map[string]any{"number": pr.Number, "url": pr.HTMLURL, "title": title, "base": base, "head": branch}}
+			"pull_request": map[string]any{"number": pr.Number, "url": pr.HTMLURL, "title": title, "base": base, "head": branch, "draft": pr.Draft}}
 		undo := &pluginsdk.ToolRequest{Tool: toolClosePullRequest, Params: map[string]any{"repo": r.Name, "number": int64(pr.Number)}}
 		return after, undo, nil
 	}
 	return p, nil
+}
+
+// proposed looks for the plugin's own pull requests from a fingerprint's
+// branch. An open one is the change already proposed, so the plan is to do
+// nothing and return it. A closed or merged one is a decision someone made,
+// which a later run for the same finding must not undo by opening another.
+// It returns nil, nil when there is none.
+func (e *engine) proposed(ctx context.Context, r *repository, branch string) (*prepared, error) {
+	prs, err := getPaged[pullRequest](ctx, e.client, repoPath(e.config.Owner, r.Name)+"/pulls",
+		url.Values{"state": {"all"}, "head": {e.config.Owner + ":" + branch}}, 100)
+	if err != nil {
+		return nil, fmt.Errorf("looking for pull requests from %s: %w", branch, err)
+	}
+	var open, merged, closed *pullRequest
+	for i := range prs {
+		pr := &prs[i]
+		if pr.Head.Ref != branch || !e.isOurs(r, pr) {
+			continue
+		}
+		switch {
+		case pr.State == "open":
+			open = cmp.Or(open, pr)
+		case pr.MergedAt != nil:
+			merged = cmp.Or(merged, pr)
+		default:
+			closed = cmp.Or(closed, pr)
+		}
+	}
+	fullName := e.config.Owner + "/" + r.Name
+	switch {
+	case open != nil:
+	case merged != nil:
+		return nil, fmt.Errorf("this change was already merged as %s#%d from %s", fullName, merged.Number, branch)
+	case closed != nil:
+		return nil, fmt.Errorf("this change was already proposed and closed as %s#%d from %s; reopen that pull request rather than proposing it again", fullName, closed.Number, branch)
+	default:
+		return nil, nil
+	}
+	state := map[string]any{"branch": branch, "pull_request": map[string]any{
+		"number": open.Number, "url": open.HTMLURL, "title": open.Title, "base": open.Base.Ref, "head": branch, "draft": open.Draft}}
+	return &prepared{
+		target:  fmt.Sprintf("%s:%s", fullName, branch),
+		kind:    kindPullRequest,
+		summary: fmt.Sprintf("Nothing to change: already proposed as #%d on %s from %s", open.Number, fullName, branch),
+		before:  state,
+		after:   state,
+		// Bound to the pull request, not its head: a push to it changes
+		// nothing about there being nothing to do.
+		precondition: fmt.Sprintf("open#%d", open.Number),
+		run: func(context.Context) (any, *pluginsdk.ToolRequest, error) {
+			return state, nil, nil
+		},
+	}, nil
 }
 
 func (e *engine) readForEdit(ctx context.Context, w *treeWalker, rootTree, path string) (*fileChange, error) {
@@ -497,7 +558,9 @@ var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
 // branchName is the same for a plan and its execution, which carry the
 // same origin and parameters, and differs for any other request, so
 // executing twice finds the branch already there instead of opening a
-// second pull request.
+// second pull request. With a fingerprint it depends on the slug and the
+// fingerprint only, so every request for one finding, from any origin,
+// names one branch.
 func branchName(req pluginsdk.ToolRequest) string {
 	name := req.StringParam("branch")
 	if name == "" {
@@ -508,6 +571,9 @@ func branchName(req pluginsdk.ToolRequest) string {
 		if name == "" {
 			name = "change"
 		}
+	}
+	if fp := req.StringParam("fingerprint"); fp != "" {
+		return name + "-" + fp
 	}
 	params, _ := json.Marshal(req.Params)
 	sum := sha256.Sum256([]byte(req.Origin + "\x00" + string(params)))
@@ -708,6 +774,31 @@ func (e *engine) comment(ctx context.Context, r *repository, req pluginsdk.ToolR
 	}, nil
 }
 
+// checkCommentAuthor requires a comment to be written by the identity
+// holding the token, since the marker is plain text anyone can paste. With
+// an installation token, which has no /user, Marmot sets app_slug, and the
+// comment must be posted through that app by its bot: any other app's bot,
+// such as github-actions[bot], is not the plugin. Without app_slug the
+// token is a person's, and the comment must be theirs.
+func (e *engine) checkCommentAuthor(ctx context.Context, c *issueComment) error {
+	if slug := e.config.AppSlug; slug != "" {
+		if c.PerformedViaGitHubApp == nil || c.PerformedViaGitHubApp.Slug != slug || c.User.Login != slug+"[bot]" {
+			return fmt.Errorf("%w: it was written by %s, not by the %s app", ErrNotOurs, c.User.Login, slug)
+		}
+		return nil
+	}
+	var me account
+	switch err := e.client.do(ctx, "GET", "/user", nil, nil, &me); {
+	case statusOf(err) == http.StatusForbidden || statusOf(err) == http.StatusUnauthorized:
+		return fmt.Errorf("%w: the token has no user of its own, and app_slug is not set to name its app", ErrNotOurs)
+	case err != nil:
+		return fmt.Errorf("checking who the token is: %w", err)
+	case me.Login == "" || !strings.EqualFold(me.Login, c.User.Login):
+		return fmt.Errorf("%w: it was written by %s", ErrNotOurs, c.User.Login)
+	}
+	return nil
+}
+
 var issueNumber = regexp.MustCompile(`/issues/([0-9]+)$`)
 
 func (e *engine) deleteComment(ctx context.Context, r *repository, req pluginsdk.ToolRequest) (*prepared, error) {
@@ -734,21 +825,8 @@ func (e *engine) deleteComment(ctx context.Context, r *repository, req pluginsdk
 	if !strings.HasSuffix(strings.TrimSpace(c.Body), commentMarker) {
 		return nil, fmt.Errorf("%s is %w: it has no Marmot marker", target, ErrNotOurs)
 	}
-	// The marker is plain text anyone can paste, so the author must also be
-	// the token's own account. An installation token has no /user; its
-	// comments are posted by the app's bot, which GitHub records as such.
-	var me account
-	switch err := e.client.do(ctx, "GET", "/user", nil, nil, &me); {
-	case err == nil:
-		if !strings.EqualFold(me.Login, c.User.Login) {
-			return nil, fmt.Errorf("%s is %w: it was written by %s", target, ErrNotOurs, c.User.Login)
-		}
-	case statusOf(err) == http.StatusForbidden || statusOf(err) == http.StatusUnauthorized:
-		if c.PerformedViaGitHubApp == nil || c.User.Type != "Bot" {
-			return nil, fmt.Errorf("%s is %w: it was written by %s, not a GitHub App", target, ErrNotOurs, c.User.Login)
-		}
-	default:
-		return nil, fmt.Errorf("checking who the token is: %w", err)
+	if err := e.checkCommentAuthor(ctx, &c); err != nil {
+		return nil, fmt.Errorf("%s is %w", target, err)
 	}
 
 	// What was posted, less the footer, is what posting it again needs.

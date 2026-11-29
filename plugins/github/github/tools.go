@@ -155,7 +155,7 @@ func writeSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name:    toolOpenPullRequest,
-			Version: 1,
+			Version: 2,
 			Title:   "Open a pull request",
 			Description: "Creates a branch under the runner's branch prefix from the base branch, commits up to three text edits to existing files in one commit, and opens a pull request. Nothing is merged. " +
 				"Changes to .github/workflows and .github/actions are refused unless the runner allows CI changes. Undone by closing the pull request.",
@@ -166,6 +166,8 @@ func writeSpecs() []pluginsdk.ToolSpec {
 				{Name: "branch", Description: "Name of the new branch after the runner's prefix. Defaults to one made from the title", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
 				{Name: "title", Description: "Pull request title, also the commit message", Type: pluginsdk.ParamString, Required: true, MaxLength: 256},
 				{Name: "body", Description: "Pull request description", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength},
+				{Name: "draft", Description: "Open the pull request as a draft", Type: pluginsdk.ParamBool},
+				{Name: "fingerprint", Description: "Names the finding this change fixes. With it, every request for one finding uses one branch: if that branch already has an open pull request it is returned and nothing changes, and if its pull request was closed or merged the request is refused", Type: pluginsdk.ParamString, MaxLength: 64, Pattern: `^[a-z0-9-]{8,64}$`},
 			}, editParams()...),
 			Reversibility: pluginsdk.ReversibilityReversible,
 			// Nothing reaches the base branch without a person merging it,
@@ -220,7 +222,7 @@ func writeSpecs() []pluginsdk.ToolSpec {
 			// Only here as comment_on_pull_request's inverse. It deletes
 			// nothing but a comment the plugin posted.
 			Name:        toolDeleteComment,
-			Version:     1,
+			Version:     2,
 			Title:       "Delete a comment",
 			Description: "Deletes a pull request comment the plugin posted, recognised by the marker it adds to each. Undone by posting the same text again, as a new comment.",
 			Targets:     []pluginsdk.TargetKind{kindComment},

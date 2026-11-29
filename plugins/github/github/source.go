@@ -35,6 +35,10 @@ type Config struct {
 	// and sets Token. The plugin never sends it to GitHub, and refuses to
 	// run with a Connection but no Token.
 	Connection string `json:"connection,omitempty" label:"GitHub Connection" description:"Set by Marmot when the pipeline is connected with Connect to GitHub. Marmot exchanges it for a short-lived token before each run" hidden:"true" sensitive:"true"`
+	// AppSlug names the GitHub App whose installation token Marmot set as
+	// Token. It is not secret: it is how delete_comment knows which bot's
+	// comments are the plugin's own. Empty means Token is a person's.
+	AppSlug string `json:"app_slug,omitempty" label:"GitHub App" description:"Set by Marmot with the token of a GitHub App installation: the app's slug, whose bot writes the plugin's comments" hidden:"true"`
 
 	Repositories    []string `json:"repositories,omitempty" group:"Discovery" description:"Only these repositories. Empty means all"`
 	Topics          []string `json:"topics,omitempty" group:"Discovery" description:"Only repositories with one of these topics"`
