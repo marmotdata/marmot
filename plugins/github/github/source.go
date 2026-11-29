@@ -30,8 +30,10 @@ type Config struct {
 
 	Owner string `json:"owner" label:"Organisation" description:"GitHub organisation or user, for example acme" validate:"required"`
 	Token string `json:"token,omitempty" label:"Access Token" description:"Fine-grained personal access token. Defaults to $GITHUB_TOKEN" sensitive:"true"`
-	// Connection is never sent anywhere by the plugin. A Marmot that can
-	// exchange it sets Token from it before the plugin runs.
+	// Connection is what "Connect to GitHub" stores on Marmot Cloud. It is
+	// not a credential: before each run Marmot Cloud trades it for a token
+	// and sets Token. The plugin never sends it to GitHub, and refuses to
+	// run with a Connection but no Token.
 	Connection string `json:"connection,omitempty" label:"GitHub Connection" description:"Set by Marmot when the pipeline is connected with Connect to GitHub. Marmot exchanges it for a short-lived token before each run" hidden:"true" sensitive:"true"`
 
 	Repositories    []string `json:"repositories,omitempty" group:"Discovery" description:"Only these repositories. Empty means all"`

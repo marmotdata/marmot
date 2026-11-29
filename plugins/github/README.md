@@ -37,7 +37,7 @@ The token is read from `token` in the config, or from `$GITHUB_TOKEN` in the plu
 
 A GitHub App installation token expires after an hour, so whatever starts the plugin must mint a fresh one. A fine-grained token lasts as long as you set.
 
-On Marmot Cloud, "Connect to GitHub" stores a `connection` instead, which Marmot exchanges for a short-lived token before each run. The plugin never sends the connection anywhere; where nothing exchanges it, set `token` instead.
+On Marmot Cloud you can click "Connect to GitHub" instead of pasting a token. Marmot then stores a `connection` in the pipeline and, before each run, swaps it for a token that lasts an hour and covers only the repositories you can access yourself. The connection itself is not a token: the plugin never sends it to GitHub. Self-hosted Marmot and `marmot ingest` cannot use a connection, so set `token` there.
 :::
 
 :::tip[GitHub Enterprise Server]
@@ -58,7 +58,19 @@ tags:
 
 ## Tools
 
-Besides discovery, the plugin can propose changes, which a runner allowed to take tools runs on your behalf. It works through pull requests: it never merges, never pushes to a branch it did not just create, never deletes a branch other than its own and never touches repository settings. Every write is previewed first, and runs only if what it acts on is still exactly as previewed.
+Besides discovery, the plugin can propose changes through pull requests: it never merges, never pushes to a branch it did not just create, never deletes a branch other than its own and never touches repository settings. Every write is previewed first, and runs only if what it acts on is still exactly as previewed.
+
+Tools never run inside Marmot. They run on a [runner](https://marmotdata.io/docs/Configure/serving-plugins/): a `marmot ingest` process you run yourself, with the GitHub token, that connects out to Marmot. Two files you give the runner decide what it may do, and a change happens only if both allow it:
+
+- The pipeline file (`-c pipeline.yaml`) holds the plugin's config, including its `tools` block: which repositories the plugin will change at all, and its limits on each change. See [Which repositories tools may change](#which-repositories-tools-may-change).
+- The policy file (`--policy policy.yaml`) lists which reads and tools the runner serves, and how many people must approve each. See [Runner policy](#runner-policy).
+
+Start the runner with both, plus an audit log, which tools require. `MARMOT_HOST` and `MARMOT_API_KEY` are set as for any runner:
+
+```bash
+GITHUB_TOKEN=github_pat_... marmot ingest -c pipeline.yaml --serve --allow-tools \
+  --policy policy.yaml --audit-log audit.jsonl
+```
 
 | Tool | Changes | Undone by |
 | --- | --- | --- |
@@ -74,19 +86,24 @@ A pull request is the plugin's own when its branch starts with `tools.branch_pre
 
 Changes to `.github/workflows` and `.github/actions` are refused. A pull request from a branch in the repository runs its own version of the workflows, with the repository's secrets, before anyone reviews it, so letting a tool change them would let it change what CI does with those secrets. Set `tools.allow_ci_changes` only if you accept that. Workflows on `pull_request` still run against every branch the plugin creates, and run whatever scripts the branch holds, so keep deployment secrets in [environments](https://docs.github.com/en/tools/deployment/targeting-different-environments/using-environments-for-deployment) that require review.
 
-Writes need the repository in `tools.repos`; without it they are refused before the repository is read:
+### Which repositories tools may change
+
+In the runner's pipeline file, list under `tools.repos` each repository the plugin may change, by name without the owner. A write to any repository not listed is refused before the plugin reads it, and an empty list allows no writes at all:
 
 ```yaml
-tools:
-  repos:
-    - "pipelines"
-  branch_prefix: "marmot/"
-  max_files: 3
-  max_file_bytes: 524288
-  allow_ci_changes: false
+name: github-acme
+runs:
+  - github:
+      owner: acme
+      tools:
+        repos: ["pipelines"]
+        branch_prefix: "marmot/"
+        max_files: 3
+        max_file_bytes: 524288
+        allow_ci_changes: false
 ```
 
-`max_files` is at most 3 and `max_file_bytes`, the largest file an edit may touch, at most 1 MiB. Branch protection on `base` still applies when someone merges.
+Here tools may open pull requests in `acme/pipelines` only. If you also set `repositories` to narrow discovery, every repository in `tools.repos` must be in it too. `max_files` is at most 3 and `max_file_bytes`, the largest file an edit may touch, at most 1 MiB. Branch protection on `base` still applies when someone merges.
 
 ### Reads
 
@@ -102,7 +119,7 @@ File contents and pull request titles are written by whoever can push or open a 
 
 ### Runner policy
 
-The runner's policy names each read and tool it serves, and anything it leaves out is refused. An undo runs the inverse tool, so name that too if undo should work:
+The policy is a separate file the runner reads with `--policy`. It lists, under the pipeline's name (`github-acme` in the pipeline file above), each read and tool the runner serves; anything it leaves out is refused, whatever Marmot asks. For each tool it sets how many people must approve a change and, under `params`, which values a change may use. An undo runs the inverse tool, so list that too if undo should work:
 
 ```yaml
 approvals:
