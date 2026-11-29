@@ -7,7 +7,7 @@ import { Steps, Step } from '@site/src/components/Steps';
 
 # Let tasks act on a Kubernetes cluster
 
-Run a runner in your cluster so [tasks](../Cloud/tasks.md) can look at what's wrong, start on their own when a workload breaks and propose a fix for people to approve. The runner connects out to Marmot, holds the cluster credentials and decides what it will do. [Runners](../Configure/serving-plugins.md) explains what it trusts.
+Run a runner in your cluster so [tasks](../Cloud/Tasks/index.md) can look at what's wrong, start on their own when a workload breaks and propose a fix for people to approve. The runner connects out to Marmot, holds the cluster credentials and decides what it will do. [Runners](../Configure/serving-plugins.md) explains what it trusts.
 
 ## Before you start
 
@@ -178,6 +178,6 @@ marmot ingest verify-audit-log /var/log/marmot/audit.jsonl
 
 ## Next steps
 
-- [Create a task](../Cloud/create-a-task.md): start a task when a workload keeps crashing.
-- [Approve changes](../Cloud/approve-changes.md): review, approve and undo what tasks propose.
+- [Create a task](../Cloud/Tasks/create-a-task.md): start a task when a workload keeps crashing.
+- [Approve changes](../Cloud/Tasks/approve-changes.md): review, approve and undo what tasks propose.
 - [Runner reference](../Configure/serving-reference.md): every trigger, policy key and chart value.

@@ -206,6 +206,10 @@ const config: Config = {
             const base = existingPath.replace(/\/$/, "");
             return ["claude-code", "claude-desktop", "cursor", "cline", "librechat"].map((c) => `${base}/${c}`);
           }
+          // The task pages moved into their own Tasks section under Marmot Cloud. The old overview, Cloud/tasks, differs from the new
+          // Cloud/Tasks only in case, so it gets no redirect: on a case-insensitive disk the redirect would overwrite the page itself.
+          const tasks = existingPath.match(/^(\/docs(?:\/next)?\/Cloud)\/Tasks(\/(?:create-a-task|approve-changes|alert-sources))\/?$/);
+          if (tasks) return [`${tasks[1]}${tasks[2]}`];
           // Plugin actions were renamed tools.
           const tools = existingPath.match(/^(\/docs(?:\/next)?\/Populating)\/kubernetes-tools\/?$/);
           if (tools) return [`${tools[1]}/kubernetes-actions`];

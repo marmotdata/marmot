@@ -41,7 +41,7 @@ The runner listens on no port. It only needs to reach Marmot and the systems it 
 
 A runner serves 1 source, named after its pipeline. Depending on the plugin and on what you turn on, that source can offer:
 
-- **Queries.** Read-only SQL against a database, for people, agents and [tasks](../Cloud/tasks.md). Every plugin with `queryable: true` supports this.
+- **Queries.** Read-only SQL against a database, for people, agents and [tasks](../Cloud/Tasks/index.md). Every plugin with `queryable: true` supports this.
 - **Reads.** Typed lookups that change nothing, such as a Kubernetes workload's status, a pod's logs or recent events, so a task can see what's wrong.
 - **Tools.** Typed changes with bounded parameters, such as restarting a deployment or suspending a CronJob. Each is previewed first and runs only once people approve it.
 - **Triggers.** Watches the runner keeps on the system, such as "a workload keeps crashing", which start a task when they fire.

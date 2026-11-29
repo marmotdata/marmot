@@ -35,11 +35,15 @@ const sidebars: SidebarsConfig = {
         {
           type: 'category',
           label: 'Tasks',
-          link: {type: 'doc', id: 'Cloud/tasks'},
+          link: {type: 'doc', id: 'Cloud/Tasks/index'},
           items: [
-            doc('Cloud/create-a-task', 'Create a task'),
-            doc('Cloud/approve-changes', 'Approve changes'),
-            doc('Cloud/alert-sources', 'Start tasks from alerts'),
+            doc('Cloud/Tasks/create-a-task', 'Create a task'),
+            doc('Cloud/Tasks/when-tasks-run', 'When a task runs'),
+            doc('Cloud/Tasks/results', 'Read results'),
+            doc('Cloud/Tasks/access-and-limits', 'Access, roles and limits'),
+            doc('Cloud/Tasks/alert-sources', 'Start tasks from alerts'),
+            doc('Cloud/Tasks/let-a-task-act', 'Let a task act'),
+            doc('Cloud/Tasks/approve-changes', 'Approve changes'),
           ],
         },
         {

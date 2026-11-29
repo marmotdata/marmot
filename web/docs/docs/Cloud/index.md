@@ -42,6 +42,12 @@ Marmot Cloud runs Marmot for you on a hostname of its own, with the database, ba
     icon="mdi:database-lock"
   />
   <DocCard
+    title="Tasks"
+    description="Let an AI agent answer questions about your data on a schedule or when something changes"
+    docId="Cloud/Tasks/index"
+    icon="mdi:robot-outline"
+  />
+  <DocCard
     title="Single sign-on"
     description="Let your team sign in through your identity provider"
     docId="Cloud/single-sign-on"
