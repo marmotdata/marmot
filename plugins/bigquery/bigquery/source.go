@@ -52,7 +52,7 @@ type Config struct {
 	// Federation: the pipeline presents a Marmot identity token and no
 	// key exists anywhere. Requires Marmot Cloud or Marmot Enterprise.
 	WorkloadIdentityProvider string `json:"workload_identity_provider,omitempty" group:"Authentication" label:"Workload Identity Provider" description:"Workload Identity Federation provider to exchange the Marmot identity token at, projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>. Setting it federates: no key is needed; grant the pipeline's subject roles/bigquery.metadataViewer on the project"`
-	ServiceAccount           string `json:"service_account,omitempty" group:"Authentication" label:"Service Account" description:"Service account to impersonate after the exchange; empty acts as the federated principal directly"`
+	ServiceAccount           string `json:"service_account,omitempty" group:"Authentication" label:"Then impersonate service account" description:"Optional. A service account to act as after signing in; empty acts as the federated principal directly"`
 
 	IncludeDatasets       bool `json:"include_datasets" group:"Discovery" description:"Whether to discover datasets" default:"true"`
 	IncludeTableStats     bool `json:"include_table_stats" group:"Advanced" description:"Whether to include table statistics (row count, size)" default:"true"`

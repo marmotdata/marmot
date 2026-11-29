@@ -43,7 +43,7 @@ type Config struct {
 	CredentialsFile          string `json:"credentials_file,omitempty" description:"Path to a service account JSON file"`
 	CredentialsJSON          string `json:"credentials_json,omitempty" description:"Service account JSON content" sensitive:"true"`
 	WorkloadIdentityProvider string `json:"workload_identity_provider,omitempty" group:"Authentication" label:"Workload Identity Provider" description:"Workload Identity Federation provider to exchange the Marmot identity token at, projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>. Setting it federates: no key is needed; bind the pipeline's subject on the Google Cloud side"`
-	ServiceAccount           string `json:"service_account,omitempty" group:"Authentication" label:"Service Account" description:"Service account to impersonate after the exchange; empty acts as the federated principal directly"`
+	ServiceAccount           string `json:"service_account,omitempty" group:"Authentication" label:"Then impersonate service account" description:"Optional. A service account to act as after signing in; empty acts as the federated principal directly"`
 
 	IncludeSubscriptions    bool `json:"include_subscriptions" group:"Discovery" description:"Whether to discover subscriptions" default:"true"`
 	IncludeSchemas          bool `json:"include_schemas" group:"Discovery" description:"Whether to attach topic schemas and their fields" default:"true"`
