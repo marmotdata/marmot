@@ -56,9 +56,11 @@ export default function TasksShowcase(): JSX.Element {
               <Link className="mm-link" to="/docs/next/Cloud/Tasks">
                 How tasks work
               </Link>
+              {/* Launch post is temporarily a draft; restore this link when it is republished.
               <Link className="mm-link" to="/blog/marmot-tasks">
                 Read the launch post
               </Link>
+              */}
             </div>
           </div>
           <div className="mkt-tasks__pics">
