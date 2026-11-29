@@ -14,20 +14,20 @@
       "digest": "sha256:f6ea471150f035ce4ce51ebcb25f87880398f47e6793592d7cf92ce7043f94a4"
     },
     "athena": {
-      "version": "0.4.0",
-      "digest": "sha256:8a3d8ce2d830b55ab182ecae6eb009763bd6ff399502cdc8df87546abf2c4e7b"
+      "version": "0.5.0",
+      "digest": "sha256:572e62aaead034d94b1af767dcc9cba0888495c7ac49b648c51eaa65472ea611"
     },
     "azureblob": {
       "version": "0.4.0",
       "digest": "sha256:dbd8efb3af82ca02c65c67b3cadb2fc7b684cbe6cefb1b0f4baa9e094aa100ba"
     },
     "bigquery": {
-      "version": "0.5.0",
-      "digest": "sha256:67a403fa98351b3ed453a59c93d6d728475d1e595610d01b467c0a2534375c53"
+      "version": "0.6.0",
+      "digest": "sha256:0430201695be66ae4f883a00d82e22c494f8da172023c2faf0e39fd70bd87734"
     },
     "bigtable": {
-      "version": "0.4.0",
-      "digest": "sha256:f4ed07435a2619b68a259c1411cd8469eb97f484b9753e05524358a1283b8194"
+      "version": "0.4.1",
+      "digest": "sha256:8f59c63c43c3a6794dc67c37c1781298d5da813910355d4269896effdbcb8b22"
     },
     "cassandra": {
       "version": "0.4.0",
@@ -38,8 +38,8 @@
       "digest": "sha256:3abf236441f8fa3d662c61db1f653c613bc57cb45eb0ecdc55b162a328838267"
     },
     "cloudrun": {
-      "version": "0.4.0",
-      "digest": "sha256:10cc96ccfa7cbf89aa38c1dd91178a1b032b3f5cc90af4fab300df492b68e818"
+      "version": "0.4.1",
+      "digest": "sha256:b479128098c6330bff7437d576da8120cf30f9a42358a5a8efebb404dcd9d208"
     },
     "cockroachdb": {
       "version": "0.5.0",
@@ -74,52 +74,52 @@
       "digest": "sha256:8205b72aa0f928c3ae161b13ad358c14a8e91436eeafbfc1204314c8305672b6"
     },
     "dynamodb": {
-      "version": "0.4.0",
-      "digest": "sha256:2c61faeed8e6c0913d4ebcd149628d9cbec63916ef8ba59794343526c863d791"
+      "version": "0.4.1",
+      "digest": "sha256:5d95f108da25b830a3d6a5c27cd9a93df77db93031e69bc11cd3f978878d6e33"
     },
     "eks": {
-      "version": "0.4.0",
-      "digest": "sha256:c0543e15a5be54ba0c26bc8ebcb2eaceae2f9326576d41bee5d15966e858217d"
+      "version": "0.4.1",
+      "digest": "sha256:a357f50594bd52b6c16a7af3e1bfcc025612f208a63fdd5a907e9313780dafb3"
     },
     "elasticsearch": {
       "version": "0.4.0",
       "digest": "sha256:efaf88595437d80c6732bb0ec584663ea60ce5551196bef6a31d5057d486e00d"
     },
     "firebase": {
-      "version": "0.4.0",
-      "digest": "sha256:091358020a55eda13413cd2fac8f54a8a75364cfde8382e06cd4883e3ad959e4"
+      "version": "0.4.1",
+      "digest": "sha256:e13c896367f3d8ef1aafea542a965e34add00bc2b720ff482312edee94295cc0"
     },
     "firehose": {
-      "version": "0.4.0",
-      "digest": "sha256:775edc723b28ee62a4419b5feb23cc6857cad7968b67f5792a256d48d12d811e"
+      "version": "0.4.1",
+      "digest": "sha256:8f9fabb32a1615c2903ffbfa22609ff74937b7df360214a771df87ba5c4739c1"
     },
     "flink": {
       "version": "0.4.0",
       "digest": "sha256:98fba46e673bf38f920ecdcf1e5387adc9b83ed8902a9acc8b59afce820a6745"
     },
     "gcs": {
-      "version": "0.4.0",
-      "digest": "sha256:12a500fe5195cec1bde2d1fa50ba83f290d39cac9680c261f7f3ed6e3c9d1bc8"
+      "version": "0.4.1",
+      "digest": "sha256:e80c867dc4f7a0fe2be1ebbe085438f95196360fe25ab7eeca959b5492e62349"
     },
     "github": {
       "version": "0.2.1",
       "digest": "sha256:61767d65dc46d2d10ab89e8ab3e2b8cf8ddc860e8112c40d3c321c8e803d1478"
     },
     "gke": {
-      "version": "0.4.0",
-      "digest": "sha256:a506346c03edf9398f3478338314dd03f5e232c813e3aac84f2bad3549909b16"
+      "version": "0.4.1",
+      "digest": "sha256:b967ef5869326ebb64f1b7eac0e5cae804b309ee3ecf83703841b4507fe45166"
     },
     "glue": {
-      "version": "0.4.0",
-      "digest": "sha256:628407c077b9055405fbd0a626b28e0b1c0a06baf1ac64c86ef6192e7d8349f7"
+      "version": "0.4.1",
+      "digest": "sha256:dbed53db8e0ecddc6bebb5cd6603a58dc27932b20c756a21c0e8074236444564"
     },
     "gluepipeline": {
-      "version": "0.4.0",
-      "digest": "sha256:023e5d7ff7629218861d941b04abf98ffa5e7c2a0fd5ae35b7ead7a77f8f6c69"
+      "version": "0.4.1",
+      "digest": "sha256:f583669508f6596eff376cc03bd9dbf3c36adab30b15b2788f832d41f3ef5fca"
     },
     "googledrive": {
-      "version": "0.4.0",
-      "digest": "sha256:cac5b590118b1039bbb69f851bac62e98899679dbc7287429da6a21720adfbdb"
+      "version": "0.4.1",
+      "digest": "sha256:45905755175db1f2ec51ebaf18a40e1a4ee3712e6a057cfa92cea19a4e49c17f"
     },
     "grafana": {
       "version": "0.4.0",
@@ -130,8 +130,8 @@
       "digest": "sha256:2c7621dd5cc3e0c46b031eb6bae2367708d36d8f7dddb780cfcfee57b719f92e"
     },
     "iceberg": {
-      "version": "0.4.0",
-      "digest": "sha256:b0a8cb68a06aae54325c78ced8672c45b5a80917bfd4374082da3d1443e7f3d6"
+      "version": "0.5.0",
+      "digest": "sha256:06c467a143693866975f2c9d28bb1b8e8a9b4b6a16abea1043c0ce976a303e77"
     },
     "kafka": {
       "version": "0.4.1",
@@ -142,16 +142,16 @@
       "digest": "sha256:204084ea4629201113a715b8430960dcebe4141454a252d467a40a61a31a2f1d"
     },
     "kinesis": {
-      "version": "0.4.0",
-      "digest": "sha256:065cfa44abcc0f34dbac5b987004810ea75f5034d659ce13d11073248e96adf9"
+      "version": "0.4.1",
+      "digest": "sha256:4b945566ac80588f0f4eadd76f4fbbbc62b72e5c48bbdfb5b375bdf29279297c"
     },
     "kubernetes": {
       "version": "0.4.0",
       "digest": "sha256:3667e953661ca3961d1df2a66694f5cb70b1b45a4be0d5a37f0f789ed526c1a6"
     },
     "lambda": {
-      "version": "0.4.0",
-      "digest": "sha256:2360d648413a832b2d0e3e3d1cce6aa681d8c44665ad06026c3da35d83008a9a"
+      "version": "0.4.1",
+      "digest": "sha256:0d5b4e467fdd870b831b6d8c2fa71c96ca9d63994b8c498a50bbd0b097406d36"
     },
     "mariadb": {
       "version": "0.5.0",
@@ -218,8 +218,8 @@
       "digest": "sha256:d209077e6f0c1a9dd7f249550e247463b4f4c01217ae208f55019b21ac168784"
     },
     "pubsub": {
-      "version": "0.4.0",
-      "digest": "sha256:650df5fa083532f0c2b0c61d20df6e7e0f4d7b18231e637bd27d0398167e958a"
+      "version": "0.4.1",
+      "digest": "sha256:5182aae1e797fbbef3544d0aa83870add06afa7c52a664d4c3581a1b48b6330c"
     },
     "questdb": {
       "version": "0.4.0",
@@ -238,20 +238,20 @@
       "digest": "sha256:46e5575231656bb9cbde88a5470c2008e3ed184792ee0341c52cbaf5b890b2d7"
     },
     "s3": {
-      "version": "0.4.0",
-      "digest": "sha256:6623555b67fafce33b044a5f7fc8d7f611e66a3663a4961ddb2a9a953d4d6bdf"
+      "version": "0.4.1",
+      "digest": "sha256:ad4aca16d4db777b456b67a78fc59823dae9b1e33dadf1815b01115d4ea64656"
     },
     "sagemaker": {
-      "version": "0.4.0",
-      "digest": "sha256:010793793da98681fc0b6b5f945942707eba1f6dec80432ac419153a3e91b224"
+      "version": "0.4.1",
+      "digest": "sha256:28573162f4dda9c8da2fd8f9a31c1a982bffb51ca43dfc451184caf97172f6c6"
     },
     "sftp": {
       "version": "0.4.0",
       "digest": "sha256:4560b1fac23cec5c4dde8359fa00d0ad2aec5a9e268b2b36575f2fde5ef68d6d"
     },
     "sns": {
-      "version": "0.4.0",
-      "digest": "sha256:613701bb5cbf7376ce1687ae7727bf21e65088432b18bf38adc6d9e26572f513"
+      "version": "0.4.1",
+      "digest": "sha256:6243b82e7d8792ec383ed1915f411c4936744f7745fdb2d5f217fa229a900479"
     },
     "spline": {
       "version": "0.4.0",
@@ -262,8 +262,8 @@
       "digest": "sha256:cc5079212f33ec73b626eed3ea6f435b59faa6a367509951e66f5abe36566811"
     },
     "sqs": {
-      "version": "0.4.0",
-      "digest": "sha256:867a06e16194234e90887886c32a775f772a0d365d9d36be3a5f0ed22789376b"
+      "version": "0.4.1",
+      "digest": "sha256:b422e45497d26b3ff4b5e13f270aa87cf11cc579b4d1134d017bc314ba2641d2"
     },
     "starrocks": {
       "version": "0.4.0",
@@ -286,8 +286,8 @@
       "digest": "sha256:5997e62bffc6b170f1bbbb3855cad7ac0399fea36536d62579e1756ba7f1ea4a"
     },
     "vertexai": {
-      "version": "0.4.0",
-      "digest": "sha256:3873336e0f30e1692f67724965411f8a72a94d4d182ec02f17e9aba348bfcdcf"
+      "version": "0.4.1",
+      "digest": "sha256:7860687e35e3de8c093a77864834cfe6448a89367e3035c2568866b75540b28c"
     }
   }
 }
