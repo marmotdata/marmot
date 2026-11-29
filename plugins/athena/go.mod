@@ -9,7 +9,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/athena v1.67.1
 	github.com/aws/aws-sdk-go-v2/service/glue v1.175.1
 	github.com/aws/aws-sdk-go-v2/service/sts v1.52.0
-	github.com/marmotdata/plugin-sdk v0.0.0-20261113105736-7bb09ec63903
+	github.com/marmotdata/plugin-sdk v0.0.0-20261129214247-1d35fdfa1084
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 )

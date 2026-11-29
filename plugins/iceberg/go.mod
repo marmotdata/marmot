@@ -4,7 +4,7 @@ go 1.26.5
 
 require (
 	github.com/apache/iceberg-go v0.7.0
-	github.com/marmotdata/plugin-sdk v0.0.0-20261113105736-7bb09ec63903
+	github.com/marmotdata/plugin-sdk v0.0.0-20261129214247-1d35fdfa1084
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 )
