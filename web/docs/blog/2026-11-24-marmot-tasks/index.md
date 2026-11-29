@@ -96,7 +96,7 @@ We're very excited. Our coffee budget is very nervous.
 
 ## Try it
 
-Tasks is live on Marmot Cloud, on the Team, Scale and Enterprise plans. Open Tasks in the sidebar, hit New task, and ask it the question you've been meaning to ask your data all week. Then tell us what it found. The [Tasks docs](/docs/next/Cloud/Tasks) have the full walkthrough.
+Tasks is live on Marmot Cloud, on every plan, including Free. Open Tasks in the sidebar, hit New task, and ask it the question you've been meaning to ask your data all week. Then tell us what it found. The [Tasks docs](/docs/next/Cloud/Tasks) have the full walkthrough.
 
 <CalloutCard
   title="Join the Community"

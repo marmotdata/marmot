@@ -19,7 +19,7 @@ An AI agent does the work. It searches the catalog, reads schemas and runbooks, 
   size="panel"
 />
 
-Tasks is part of Marmot Cloud on the Team, Scale and Enterprise plans.
+Tasks is part of Marmot Cloud, on every plan. The Free plan comes with a limited number of runs.
 
 ## Every number has a receipt
 
