@@ -39,6 +39,11 @@ type Config struct {
 	// Token. It is not secret: it is how delete_comment knows which bot's
 	// comments are the plugin's own. Empty means Token is a person's.
 	AppSlug string `json:"app_slug,omitempty" label:"GitHub App" description:"Set by Marmot with the token of a GitHub App installation: the app's slug, whose bot writes the plugin's comments" hidden:"true"`
+	// MarmotURL is the Marmot instance's public root URL, which Marmot sets
+	// on every call, overwriting any value in the pipeline. It is not
+	// secret: pull requests and comments link to it. A value publicRoot
+	// rejects is treated as unset.
+	MarmotURL string `json:"marmot_url,omitempty" label:"Marmot URL" description:"Set by Marmot: the public root URL of the Marmot instance, which pull requests and comments link to" hidden:"true"`
 
 	Repositories    []string `json:"repositories,omitempty" group:"Discovery" description:"Only these repositories. Empty means all"`
 	Topics          []string `json:"topics,omitempty" group:"Discovery" description:"Only repositories with one of these topics"`
@@ -74,6 +79,31 @@ var (
 	repoPattern  = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
 	topicPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,49}$`)
 )
+
+// hostPattern is a DNS name or address, with an optional port: nothing
+// that could end a markdown link or start another.
+var hostPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?$`)
+
+// publicRoot returns raw as https://<host> when it is an https URL with a
+// host and nothing else: no user, query, fragment or path beyond "/".
+// Anything else returns "", so a bad value is never shown.
+func publicRoot(raw string) string {
+	if strings.ContainsAny(raw, "?#@\\ \t\r\n") {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" ||
+		(u.Path != "" && u.Path != "/") || u.RawPath != "" || !hostPattern.MatchString(u.Host) {
+		return ""
+	}
+	return "https://" + u.Host
+}
+
+// marmotRoot is the Marmot instance's public root, or "" when marmot_url
+// is unset or not a valid one.
+func (c *Config) marmotRoot() string {
+	return publicRoot(c.MarmotURL)
+}
 
 func validRepoName(name string) bool {
 	return repoPattern.MatchString(name) && name != "." && name != ".."

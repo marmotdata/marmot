@@ -113,7 +113,7 @@ func TestOpenPullRequest(t *testing.T) {
 	assert.Equal(t, "Retry five times", pr.title)
 	assert.Equal(t, "main", pr.base)
 	assert.Contains(t, pr.body, "The nightly load flakes")
-	assert.Contains(t, pr.body, "Opened by Marmot for `user:alice` (`task_run:42`)")
+	assert.Equal(t, "The nightly load flakes; give it more retries.\n\n---\n<sub>Proposed by Marmot</sub>\n"+commentMarker, pr.body)
 
 	require.NotNil(t, result.Undo)
 	assert.Equal(t, toolClosePullRequest, result.Undo.Tool)
@@ -510,7 +510,7 @@ func TestCommentAndDeleteComment(t *testing.T) {
 	assert.Equal(t, toolDeleteComment, result.Undo.Tool)
 	id := result.Undo.Params["comment_id"].(int64)
 	c := f.comments[id]
-	assert.True(t, strings.HasPrefix(c.body, "CI passed; ready for review.\n\n---\n_Posted by Marmot for `user:alice` (`task_run:42`)._"))
+	assert.Equal(t, "CI passed; ready for review.\n\n---\n<sub>Posted by Marmot</sub>\n"+commentMarker, c.body)
 	assert.True(t, strings.HasSuffix(c.body, commentMarker))
 
 	_, result = planAndExecute(t, f, e, stamped(result.Undo))
@@ -646,4 +646,149 @@ func TestWireErrorCodes(t *testing.T) {
 	assert.Equal(t, codes.PermissionDenied, status.Code(wireError(&apiError{Status: 403})))
 	assert.Equal(t, codes.FailedPrecondition, status.Code(wireError(&apiError{Status: 422})))
 	assert.Nil(t, wireError(nil))
+}
+
+const runID = "0b9e5f1c-3d2a-4c7e-9f10-5a6b7c8d9e0f"
+
+func TestFooter(t *testing.T) {
+	for _, tc := range []struct {
+		name, verb, url, origin, want string
+	}{
+		{"task run", "Proposed", "https://acme.marmotdata.cloud", "task_run:" + runID,
+			"\n\n---\n<sub>Proposed by [Marmot](https://acme.marmotdata.cloud) · [View the task run](https://acme.marmotdata.cloud/tasks/runs/" + runID + ")</sub>\n" + commentMarker},
+		{"comment on a task run", "Posted", "https://acme.marmotdata.cloud", "task_run:" + runID,
+			"\n\n---\n<sub>Posted by [Marmot](https://acme.marmotdata.cloud) · [View the task run](https://acme.marmotdata.cloud/tasks/runs/" + runID + ")</sub>\n" + commentMarker},
+		{"other origin", "Proposed", "https://acme.marmotdata.cloud", "user:alice",
+			"\n\n---\n<sub>Proposed by [Marmot](https://acme.marmotdata.cloud)</sub>\n" + commentMarker},
+		{"no url", "Proposed", "", "task_run:" + runID, "\n\n---\n<sub>Proposed by Marmot</sub>\n" + commentMarker},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, footer(tc.verb, tc.url, tc.origin))
+		})
+	}
+}
+
+// An origin that is not exactly task_run:<uuid> never becomes a link, so
+// nothing the origin carries can reach the markdown.
+func TestFooterNeverLinksAnOriginThatIsNotATaskRun(t *testing.T) {
+	for _, origin := range []string{
+		"task_run:42",
+		"task_run:" + runID + ")[x](javascript:alert(1)",
+		"task_run:" + strings.ToUpper(runID),
+		"task_run:../../../../admin/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"task_run:" + runID + "x",
+		"xtask_run:" + runID,
+		"task_run:" + runID + "\n",
+		"",
+	} {
+		got := footer("Proposed", "https://acme.marmotdata.cloud", origin)
+		assert.Equal(t, "\n\n---\n<sub>Proposed by [Marmot](https://acme.marmotdata.cloud)</sub>\n"+commentMarker, got, origin)
+	}
+}
+
+func TestMarmotURL(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://acme.marmotdata.cloud":                  "https://acme.marmotdata.cloud",
+		"https://acme.marmotdata.cloud/":                 "https://acme.marmotdata.cloud",
+		"https://marmot.internal:8443":                   "https://marmot.internal:8443",
+		"HTTPS://acme.marmotdata.cloud":                  "https://acme.marmotdata.cloud",
+		"":                                               "",
+		"http://acme.marmotdata.cloud":                   "",
+		"https://user:pass@acme.marmotdata.cloud":        "",
+		"https://user@acme.marmotdata.cloud":             "",
+		"https://acme.marmotdata.cloud?x=1":              "",
+		"https://acme.marmotdata.cloud/?":                "",
+		"https://acme.marmotdata.cloud#top":              "",
+		"https://acme.marmotdata.cloud/#":                "",
+		"https://acme.marmotdata.cloud/marmot":           "",
+		"https://acme.marmotdata.cloud//":                "",
+		"https://acme.marmotdata.cloud/%2e":              "",
+		"javascript:alert(1)":                            "",
+		"javascript://acme.marmotdata.cloud/%0aalert(1)": "",
+		"https://":                    "",
+		"https:///tasks":              "",
+		"https:acme.marmotdata.cloud": "",
+		"//acme.marmotdata.cloud":     "",
+		"acme.marmotdata.cloud":       "",
+		"https://acme.marmotdata.cloud) [x](https://evil": "",
+		"https://acme.marmotdata.cloud\\":                 "",
+		"https://acme.marmotdata.cloud\n":                 "",
+		"https://acme.marmotdata.cloud)":                  "",
+		"https://acme.marmotdata.cloud)](https:":          "",
+		"https://acme.marmotdata.cloud<b>":                "",
+		"https://acme.marmotdata.cloud*":                  "",
+		"https://[::1]":                                   "",
+		" https://acme.marmotdata.cloud":                  "",
+	} {
+		assert.Equal(t, want, publicRoot(raw), "%q", raw)
+	}
+}
+
+func TestPullRequestAndCommentFooterLinkTheTaskRun(t *testing.T) {
+	f := toolFixture(t)
+	e := testEngine(t, f, map[string]any{"marmot_url": "https://acme.marmotdata.cloud/", "tools": map[string]any{"repos": []string{"pipelines"}}})
+	want := "\n\n---\n<sub>%s by [Marmot](https://acme.marmotdata.cloud) · [View the task run](https://acme.marmotdata.cloud/tasks/runs/" + runID + ")</sub>\n" + commentMarker
+
+	req := openRequest("config/settings.yaml", "retries: 3", "retries: 5")
+	req.Origin = "task_run:" + runID
+	req.Identity = "user:admin"
+	req.Params["body"] = "Give the nightly load more retries."
+	_, result := planAndExecute(t, f, e, req)
+	pr := f.repos["pipelines"].pulls[1]
+	assert.Equal(t, "Give the nightly load more retries."+fmt.Sprintf(want, "Proposed"), pr.body)
+
+	comment := request(toolComment, map[string]any{"repo": "pipelines", "number": result.Undo.Params["number"], "body": "CI passed."})
+	comment.Origin, comment.Identity = req.Origin, req.Identity
+	_, result = planAndExecute(t, f, e, comment)
+	c := f.comments[result.Undo.Params["comment_id"].(int64)]
+	assert.Equal(t, "CI passed."+fmt.Sprintf(want, "Posted"), c.body)
+
+	for _, text := range []string{pr.body, c.body} {
+		assert.NotContains(t, text, "user:admin", "the identity is never shown")
+		assert.NotContains(t, text, "task_run:", "the raw origin is never shown")
+	}
+
+	// The comment is still the plugin's own, and its undo posts the text
+	// without the footer.
+	_, result = planAndExecute(t, f, e, stamped(result.Undo))
+	assert.Equal(t, "CI passed.", result.Undo.Params["body"])
+}
+
+func TestFooterWithAnInvalidMarmotURL(t *testing.T) {
+	for _, raw := range []string{"http://acme.marmotdata.cloud", "https://u:p@acme.marmotdata.cloud", "https://acme.marmotdata.cloud?q=1",
+		"https://acme.marmotdata.cloud#f", "https://acme.marmotdata.cloud/x", "javascript:alert(1)", "https://"} {
+		f := toolFixture(t)
+		e := testEngine(t, f, map[string]any{"marmot_url": raw, "tools": map[string]any{"repos": []string{"pipelines"}}})
+		req := openRequest("config/settings.yaml", "retries: 3", "retries: 5")
+		req.Origin = "task_run:" + runID
+		planAndExecute(t, f, e, req)
+		body := f.repos["pipelines"].pulls[1].body
+		assert.Equal(t, "\n\n---\n<sub>Proposed by Marmot</sub>\n"+commentMarker, body, raw)
+		assert.NotContains(t, body, "acme.marmotdata.cloud", raw)
+	}
+}
+
+func TestMarmotURLIsHiddenAndNotSensitive(t *testing.T) {
+	for _, field := range pluginsdk.GenerateConfigSpec(Config{}) {
+		if field.Name == "marmot_url" {
+			assert.True(t, field.Hidden, "set by Marmot, not by people")
+			assert.False(t, field.Sensitive)
+			return
+		}
+	}
+	t.Fatal("no marmot_url field")
+}
+
+// The body is the shape of a task result: a paragraph, a list and links,
+// so it takes line breaks.
+func TestOpenPullRequestBodyTakesLineBreaks(t *testing.T) {
+	req := openRequest("config/settings.yaml", "retries: 3", "retries: 5")
+	req.Params["body"] = "Give the nightly load more retries.\n\n- retries: 3 to 5\n\nEvidence: [the failing run](https://acme.marmotdata.cloud/runs/1)"
+	require.NoError(t, pluginsdk.ValidateParams(ToolSpecs()[0], req.Params))
+}
+
+func TestCommentBodyTakesLineBreaks(t *testing.T) {
+	params := map[string]any{"repo": "pipelines", "number": int64(1), "body": "CI passed.\n\n- lint\n- tests"}
+	require.Equal(t, toolComment, ToolSpecs()[3].Name)
+	require.NoError(t, pluginsdk.ValidateParams(ToolSpecs()[3], params))
 }

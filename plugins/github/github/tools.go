@@ -165,7 +165,7 @@ func writeSpecs() []pluginsdk.ToolSpec {
 				{Name: "base", Description: "Branch to start from and merge into. Defaults to the default branch", Type: pluginsdk.ParamString, MaxLength: 255, Pattern: refChars},
 				{Name: "branch", Description: "Name of the new branch after the runner's prefix. Defaults to one made from the title", Type: pluginsdk.ParamString, MaxLength: 60, Pattern: `[a-z0-9][a-z0-9._-]*`},
 				{Name: "title", Description: "Pull request title, also the commit message", Type: pluginsdk.ParamString, Required: true, MaxLength: 256},
-				{Name: "body", Description: "Pull request description", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength},
+				{Name: "body", Description: "Markdown. One short paragraph saying what this changes and why, then a short list of the changes, then links to the evidence (assets, lineage, runs) the change rests on. No raw query rows. Marmot adds its own footer", Type: pluginsdk.ParamString, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 				{Name: "draft", Description: "Open the pull request as a draft", Type: pluginsdk.ParamBool},
 				{Name: "fingerprint", Description: "Names the finding this change fixes. With it, every request for one finding uses one branch: if that branch already has an open pull request it is returned and nothing changes, and if its pull request was closed or merged the request is refused", Type: pluginsdk.ParamString, MaxLength: 64, Pattern: `^[a-z0-9-]{8,64}$`},
 			}, editParams()...),
@@ -207,7 +207,7 @@ func writeSpecs() []pluginsdk.ToolSpec {
 			Targets:     []pluginsdk.TargetKind{kindPullRequest},
 			Params: []pluginsdk.ToolParam{
 				repoParam, numberParam,
-				{Name: "body", Description: "Comment text", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength},
+				{Name: "body", Description: "Markdown. Short and specific; Marmot adds its own footer", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxStringParamLength, Multiline: true},
 			},
 			// Reversible rather than irreversible: delete_comment removes
 			// the comment and everything it says, which is the change. The

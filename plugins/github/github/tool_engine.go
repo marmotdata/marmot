@@ -26,8 +26,9 @@ const (
 	// commentMarker is appended, hidden, to every comment the plugin posts,
 	// so delete_comment can refuse comments it did not write.
 	commentMarker = "<!-- created-by: marmot -->"
-	// footerRule starts the footer the plugin appends to what it writes.
-	footerRule = "\n\n---\n_"
+	// footerRule starts the footer the plugin appends to what it writes. It
+	// also starts the footer of comments posted before the footer changed.
+	footerRule = "\n\n---\n"
 	// symlinkMode and submoduleType are git entries that are not files.
 	symlinkMode   = "120000"
 	submoduleType = "commit"
@@ -381,7 +382,7 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 			return nil, nil, fmt.Errorf("creating branch %s: %w", branch, err)
 		}
 		var pr pullRequest
-		prBody := strings.TrimSpace(body) + footer("Opened", req)
+		prBody := strings.TrimSpace(body) + footer("Proposed", e.config.marmotRoot(), req.Origin)
 		if err := e.client.do(ctx, "POST", repo+"/pulls", nil, map[string]any{"title": title, "head": branch, "base": base, "body": prBody, "draft": draft}, &pr); err != nil {
 			// The branch is the plugin's own and was made a moment ago, so
 			// it is removed rather than left behind with nothing pointing
@@ -580,12 +581,23 @@ func branchName(req pluginsdk.ToolRequest) string {
 	return name + "-" + hex.EncodeToString(sum[:])[:8]
 }
 
-// footer is appended to everything the plugin writes for people to read,
-// naming who asked and from where. Identity and origin are printable ASCII
-// without spaces; backticks are dropped so neither can close the code span.
-func footer(verb string, req pluginsdk.ToolRequest) string {
-	clean := func(s string) string { return strings.ReplaceAll(s, "`", "") }
-	return fmt.Sprintf("%s%s by Marmot for `%s` (`%s`)._\n%s", footerRule, verb, clean(req.Identity), clean(req.Origin), commentMarker)
+// taskRunOrigin is the origin of a request made by a Marmot task run.
+var taskRunOrigin = regexp.MustCompile(`^task_run:([0-9a-f-]{36})$`)
+
+// footer is appended to everything the plugin writes for people to read.
+// It links the Marmot instance, root being a value publicRoot returned, and
+// the task run the request came from when the origin is exactly one. It
+// never shows the identity, the raw origin, or anything else a person or
+// the agent chose, so none of it can reach the markdown.
+func footer(verb, root, origin string) string {
+	text := verb + " by Marmot"
+	if root != "" {
+		text = verb + " by [Marmot](" + root + ")"
+		if m := taskRunOrigin.FindStringSubmatch(origin); m != nil {
+			text += " · [View the task run](" + root + "/tasks/runs/" + m[1] + ")"
+		}
+	}
+	return footerRule + "<sub>" + text + "</sub>\n" + commentMarker
 }
 
 func shortSHA(sha string) string {
@@ -751,7 +763,7 @@ func (e *engine) comment(ctx context.Context, r *repository, req pluginsdk.ToolR
 		return nil, fmt.Errorf("%s is %s; only open pull requests take comments", target, pr.State)
 	}
 	text := req.StringParam("body")
-	body := text + footer("Posted", req)
+	body := text + footer("Posted", e.config.marmotRoot(), req.Origin)
 	return &prepared{
 		target:  target,
 		kind:    kindPullRequest,
