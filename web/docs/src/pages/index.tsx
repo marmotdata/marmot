@@ -8,6 +8,7 @@ import Faq from "@site/src/components/home/Faq";
 import BeforeAfter from "@site/src/components/home/BeforeAfter";
 import Teams from "@site/src/components/home/Teams";
 import Problem from "@site/src/components/home/Problem";
+import TasksShowcase from "@site/src/components/home/TasksShowcase";
 import Lock from "~icons/material-symbols/lock-outline";
 import Badge from "~icons/material-symbols/badge-outline";
 import Key from "~icons/material-symbols/key-outline";
@@ -36,7 +37,12 @@ const trust = [
 ];
 
 const deploy = {
-  cloud: ["Access control per table, product and term", "Governed queries, with an audit log of every one", "Upgrades, nightly backups and support from the team"],
+  cloud: [
+    "Access control per table, product and term",
+    "Governed queries, with an audit log of every one",
+    "Marmot Tasks: questions answered on a schedule or when something changes",
+    "Upgrades, nightly backups and support from the team",
+  ],
   enterprise: ["A per-agent audit trail, exported to your SIEM", "Data residency, VPC peering or your own infrastructure", "A named contact, a shared Slack channel and an SLA"],
 };
 
@@ -84,7 +90,7 @@ export default function Home(): JSX.Element {
   return (
     <Layout
       title="The knowledgehouse for your company"
-      description="Marmot is the knowledgehouse for your company: it knows what your data means, governs who may use it and runs every query your people and agents make, checked and recorded. Open source, or hosted on Marmot Cloud."
+      description="Marmot is the knowledgehouse for your company: it knows what your data means, governs who may use it and runs every query your people and agents make, checked and recorded. Marmot Tasks puts an AI agent to work on those queries, on a schedule or when something changes. Open source, or hosted on Marmot Cloud."
     >
       <div className="mkt-site">
         <section className="mkt-hero mkt-hero--map">
@@ -93,7 +99,8 @@ export default function Home(): JSX.Element {
               <h1 className="mkt-hero__title">Let every person and every agent know your company as well as your best people do.</h1>
               <p className="mkt-hero__lede">
                 Marmot is the knowledgehouse for your company. It knows what your data means, governs who may use it and runs every query your
-                people and agents make, checked and recorded.
+                people and agents make, checked and recorded. With Marmot Tasks, it answers your questions on a schedule, or whenever something
+                changes.
               </p>
               <div className="mkt-hero__actions">
                 <SignUp />
@@ -152,6 +159,7 @@ export default function Home(): JSX.Element {
 
         <Problem />
 
+        <TasksShowcase />
 
         <section className="mkt-block mkt-tour-band" aria-labelledby="teams">
           <mm-topography seed="7" density="sparse" fade="end"></mm-topography>

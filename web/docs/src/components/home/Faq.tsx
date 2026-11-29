@@ -20,6 +20,18 @@ export const productFaq: FaqItem[] = [
     a: 'Only what you grant them. People sign in as themselves and agents connect with their own service accounts, and Marmot checks every query against that identity’s roles before it reaches your database. Anything they may not read is refused, and every attempt is recorded.',
   },
   {
+    q: 'What is Marmot Tasks?',
+    a: 'An AI agent that works on your data in the background, on Marmot Cloud. You give it a question in plain words and choose when it runs: when you press Run now, on a schedule, when the catalog changes, when a pipeline run finishes or when an alert fires. It searches the catalog, runs read-only queries through Marmot as the person who saved the task, and answers with figures that each link to the query, row and column they came from.',
+  },
+  {
+    q: 'How is a task different from asking an agent over MCP?',
+    a: 'An agent connected over MCP answers you, on your laptop, when you ask. A task runs on your instance, so it keeps running when you close the lid, its results are shared with your team next to the data they are about, and it can start on its own when something changes. Both query through the same access checks and land in the same query audit.',
+  },
+  {
+    q: 'Can a task change anything?',
+    a: 'Not unless you let it. A task only reads by default. Given tools from a runner you host, such as the Kubernetes plugin, it can propose a change, which waits until enough people approve it and is checked again by the runner before anything happens.',
+  },
+  {
     q: 'Do I have to move my data?',
     a: 'No. Plugins read metadata from the systems you already run, and queries go to those systems in place. Your data stays where it is.',
   },

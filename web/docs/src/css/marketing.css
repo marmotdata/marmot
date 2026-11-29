@@ -2724,4 +2724,149 @@
 			display: none;
 		}
 	}
+
+	/* Marmot Tasks: the words beside a real run, its answer with the query behind one figure laid
+	   over its corner, then the three steps on one sheet. */
+	.mkt-tasks__intro {
+		display: grid;
+		grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+		gap: var(--space-8) clamp(var(--space-12), 15vw - 144px, calc(var(--space-12) * 2));
+		align-items: center;
+	}
+	.mkt-tasks__eyebrow {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin: 0;
+		font: var(--text-dense);
+		font-weight: 600;
+		color: var(--mm-primary);
+	}
+	.mkt-tasks__eyebrow svg {
+		inline-size: 18px;
+		block-size: 18px;
+		fill: currentColor;
+	}
+	.mkt-tasks__title {
+		margin: var(--space-3) 0 0;
+		font: var(--text-display-section);
+		font-size: clamp(30px, 3vw, 46px);
+		letter-spacing: var(--tracking-display-section);
+		text-wrap: balance;
+	}
+	.mkt-tasks__title span {
+		color: var(--mm-text-2);
+	}
+	.mkt-tasks__lede {
+		margin: var(--space-5) 0 0;
+		max-width: 52ch;
+		font: var(--text-body);
+		color: var(--mm-text-2);
+	}
+	.mkt-tasks__links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-6);
+		margin-block-start: var(--space-6);
+		font: var(--text-dense);
+	}
+	.mkt-tasks__pics {
+		position: relative;
+		padding-block-end: var(--space-12);
+	}
+	.mkt-tasks__shot {
+		margin: 0;
+		background: var(--mm-paper);
+		border: 1px solid var(--mm-rule);
+		border-radius: var(--radius-md);
+		overflow: hidden;
+		box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 32px -12px rgb(0 0 0 / 0.18);
+	}
+	.mkt-tasks__shot img {
+		display: block;
+		inline-size: 100%;
+		block-size: auto;
+	}
+	.mkt-tasks__shot--result {
+		inline-size: 86%;
+	}
+	.mkt-tasks__shot--trace {
+		position: absolute;
+		inset-inline-end: 0;
+		inset-block-end: 0;
+		inline-size: 72%;
+	}
+	.mkt-tasks__dark,
+	html[data-theme="dark"] .mkt-tasks__light {
+		display: none !important;
+	}
+	html[data-theme="dark"] .mkt-tasks__dark {
+		display: block !important;
+	}
+	.mkt-tasks__steps {
+		list-style: none;
+		margin: calc(var(--space-12) * 1.5) 0 0;
+		padding: 0;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		background: var(--mm-surface, var(--mm-paper));
+		border: 1px solid var(--mm-rule);
+		border-radius: var(--radius-md);
+		overflow: hidden;
+	}
+	.mkt-tasks__steps li {
+		padding: var(--space-8) var(--space-6);
+		border-inline-start: 1px solid var(--mm-rule);
+	}
+	.mkt-tasks__steps li:first-child {
+		border-inline-start: 0;
+	}
+	.mkt-tasks__num {
+		display: inline-grid;
+		place-items: center;
+		inline-size: 24px;
+		block-size: 24px;
+		border: 1px solid var(--mm-rule);
+		border-radius: 999px;
+		font: var(--text-dense);
+		color: var(--mm-text-2);
+	}
+	.mkt-tasks__steps h3 {
+		margin: var(--space-3) 0 0;
+		font: var(--text-heading-sm);
+	}
+	.mkt-tasks__steps p {
+		margin: var(--space-2) 0 0;
+		font: var(--text-body);
+		color: var(--mm-text-2);
+	}
+	@media (max-width: 1080px) {
+		.mkt-tasks__intro {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+	@media (max-width: 880px) {
+		.mkt-tasks__steps {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.mkt-tasks__steps li {
+			border-inline-start: 0;
+		}
+		.mkt-tasks__steps li + li {
+			border-block-start: 1px solid var(--mm-rule);
+		}
+	}
+	@media (max-width: 560px) {
+		.mkt-tasks__pics {
+			padding-block-end: 0;
+		}
+		.mkt-tasks__shot--result {
+			inline-size: 100%;
+		}
+		.mkt-tasks__shot--trace {
+			position: static;
+			inline-size: 100%;
+			margin-block-start: var(--space-4);
+		}
+	}
 }
