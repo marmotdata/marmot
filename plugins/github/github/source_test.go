@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -245,6 +246,44 @@ func TestTokenFromEnvironment(t *testing.T) {
 	require.ErrorContains(t, err, "no GitHub token")
 }
 
+// A Connect to GitHub connection only works in a Marmot that exchanges it
+// for a token. Left in place it means this Marmot could not, so the plugin
+// refuses before calling GitHub, never sends the connection anywhere and
+// does not fall back to $GITHUB_TOKEN.
+func TestConnectionWithoutToken(t *testing.T) {
+	const grant = "mgg1.cGF5bG9hZA.bWFj"
+	f := orgFixture(t)
+	t.Setenv(tokenEnv, "ghp_from_environment")
+	raw := f.config(map[string]any{"connection": grant})
+	delete(raw, "token")
+
+	// Saving the pipeline still validates: the exchange happens at run time.
+	_, err := (&Source{}).Validate(raw)
+	require.NoError(t, err)
+
+	_, err = (&Source{}).Discover(context.Background(), raw)
+	require.ErrorIs(t, err, errConnectionNotExchanged)
+	assert.Contains(t, err.Error(), "cannot use")
+	assert.NotContains(t, err.Error(), grant)
+
+	_, err = (&Source{}).ExecuteTool(context.Background(), raw, request("list_repositories", nil))
+	require.ErrorIs(t, err, errConnectionNotExchanged)
+	_, err = (&Source{}).PlanTool(context.Background(), raw, request("open_pull_request", nil))
+	require.ErrorIs(t, err, errConnectionNotExchanged)
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	assert.Empty(t, f.requests, "nothing reaches GitHub")
+}
+
+// The token Marmot set from the connection is the one used.
+func TestConnectionWithExchangedToken(t *testing.T) {
+	f := orgFixture(t)
+	result, err := (&Source{}).Discover(context.Background(), f.config(map[string]any{"connection": "mgg1.cGF5bG9hZA.bWFj"}))
+	require.NoError(t, err)
+	assert.NotEmpty(t, result.Assets)
+}
+
 func TestTokenNeverInErrors(t *testing.T) {
 	f := orgFixture(t)
 	raw := f.config(map[string]any{"token": "ghp_wrong-secret-value"})
@@ -301,6 +340,12 @@ func TestMeta(t *testing.T) {
 			assert.True(t, f.Sensitive, "the token is never shown back")
 		}
 	}
+	i := slices.IndexFunc(m.ConfigSpec, func(f pluginsdk.ConfigField) bool { return f.Name == "connection" })
+	require.GreaterOrEqual(t, i, 0, "connection is in the spec, so Marmot encrypts and masks it")
+	conn := m.ConfigSpec[i]
+	assert.True(t, conn.Sensitive, "the connection is encrypted at rest and never shown back")
+	assert.True(t, conn.Hidden, "Marmot sets the connection; nobody types it")
+	assert.Equal(t, pluginsdk.FieldTypePassword, conn.Type)
 }
 
 func TestDefaultOwners(t *testing.T) {

@@ -4,6 +4,7 @@ package github
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -29,6 +30,9 @@ type Config struct {
 
 	Owner string `json:"owner" label:"Organisation" description:"GitHub organisation or user, for example acme" validate:"required"`
 	Token string `json:"token,omitempty" label:"Access Token" description:"Fine-grained personal access token. Defaults to $GITHUB_TOKEN" sensitive:"true"`
+	// Connection is never sent anywhere by the plugin. A Marmot that can
+	// exchange it sets Token from it before the plugin runs.
+	Connection string `json:"connection,omitempty" label:"GitHub Connection" description:"Set by Marmot when the pipeline is connected with Connect to GitHub. Marmot exchanges it for a short-lived token before each run" hidden:"true" sensitive:"true"`
 
 	Repositories    []string `json:"repositories,omitempty" group:"Discovery" description:"Only these repositories. Empty means all"`
 	Topics          []string `json:"topics,omitempty" group:"Discovery" description:"Only repositories with one of these topics"`
@@ -108,11 +112,23 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-func (c *Config) token() string {
+// errConnectionNotExchanged is returned for a config holding a Connect to
+// GitHub connection that no Marmot exchanged for a token.
+var errConnectionNotExchanged = errors.New("this pipeline is connected with Connect to GitHub, which this Marmot cannot use; set an access token instead")
+
+// credential returns the token to call GitHub with. A connection is not a
+// credential the plugin can use: only a Marmot that can exchange it does,
+// and it sets Token before the plugin runs. A connection left in place
+// means this Marmot could not, so the plugin refuses rather than fall back
+// to $GITHUB_TOKEN, which would read as someone else.
+func (c *Config) credential() (string, error) {
 	if c.Token != "" {
-		return c.Token
+		return c.Token, nil
 	}
-	return os.Getenv(tokenEnv)
+	if c.Connection != "" {
+		return "", errConnectionNotExchanged
+	}
+	return os.Getenv(tokenEnv), nil
 }
 
 // inScope reports whether the config allows a repository: catalogued,
@@ -224,7 +240,11 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
-	c, err := newClient(config.BaseURL, config.token(), "marmot-plugin-github")
+	token, err := config.credential()
+	if err != nil {
+		return nil, err
+	}
+	c, err := newClient(config.BaseURL, token, "marmot-plugin-github")
 	if err != nil {
 		return nil, err
 	}

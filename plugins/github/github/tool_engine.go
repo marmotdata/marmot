@@ -49,7 +49,11 @@ func newEngine(rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
 	}
 	// The SDK has already refused an origin that is not printable ASCII
 	// without spaces, so it cannot split the header.
-	c, err := newClient(config.BaseURL, config.token(), fmt.Sprintf("marmot-plugin-github/tools (origin %s)", origin))
+	token, err := config.credential()
+	if err != nil {
+		return nil, err
+	}
+	c, err := newClient(config.BaseURL, token, fmt.Sprintf("marmot-plugin-github/tools (origin %s)", origin))
 	if err != nil {
 		return nil, err
 	}

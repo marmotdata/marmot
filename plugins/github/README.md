@@ -36,6 +36,8 @@ A classic token's `repo` scope grants all of this and much more besides, includi
 The token is read from `token` in the config, or from `$GITHUB_TOKEN` in the plugin's environment when `token` is unset. It is sent only to `base_url`, never logged, and never followed across a redirect.
 
 A GitHub App installation token expires after an hour, so whatever starts the plugin must mint a fresh one. A fine-grained token lasts as long as you set.
+
+On Marmot Cloud, "Connect to GitHub" stores a `connection` instead, which Marmot exchanges for a short-lived token before each run. The plugin never sends the connection anywhere; where nothing exchanges it, set `token` instead.
 :::
 
 :::tip[GitHub Enterprise Server]
