@@ -551,6 +551,9 @@ func (f *fakeGitHub) prJSON(repo string, pr *fakePR) map[string]any {
 		"head": map[string]any{"ref": pr.head, "sha": pr.headSHA, "repo": map[string]any{"full_name": pr.headRepo}},
 		"base": map[string]any{"ref": pr.base},
 	}
+	if pr.state == "closed" {
+		out["closed_at"] = pr.updated
+	}
 	if pr.merged {
 		out["merged_at"] = pr.updated
 	}

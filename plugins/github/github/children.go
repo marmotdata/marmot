@@ -69,8 +69,8 @@ type children struct {
 	result *pluginsdk.DiscoveryResult
 }
 
-// describeChildren adds a repository's branches, open pull requests and
-// open issues. Each list comes from d when a GraphQL query read all of it,
+// describeChildren adds a repository's branches, open pull requests, the
+// closed and merged ones Marmot opened, and open issues. Each list comes from d when a GraphQL query read all of it,
 // and otherwise from REST.
 func describeChildren(ctx context.Context, c *client, config *Config, r *repository, d *repoDetails, parentMRN string, result *pluginsdk.DiscoveryResult) {
 	ch := &children{config: config, repo: r, parent: parentMRN, seen: map[string]bool{}, result: result}
@@ -101,6 +101,22 @@ func describeChildren(ctx context.Context, c *client, config *Config, r *reposit
 		}()
 		for i := range pulls {
 			ch.addPullRequest(&pulls[i])
+		}
+		decided := func() []openPullRequest {
+			if d != nil && d.decidedRead {
+				return d.decided
+			}
+			closed := url.Values{"state": {"closed"}, "sort": {"updated"}, "direction": {"desc"}}
+			p, err := getPaged[openPullRequest](ctx, c, path+"/pulls", closed, decidedFirst)
+			ch.warn(err, "closed pull requests")
+			return p
+		}()
+		for i := range decided {
+			// Only Marmot's own: people's closed pull requests stay out of
+			// the catalogue, as before.
+			if opensFromOurBranch(config, r, &decided[i].pullRequest) {
+				ch.addPullRequest(&decided[i])
+			}
 		}
 	}
 	if config.IncludeIssues {
@@ -156,8 +172,18 @@ func (ch *children) addPullRequest(pr *openPullRequest) {
 		"head_branch": pr.Head.Ref,
 		"base_branch": pr.Base.Ref,
 		"url":         pr.HTMLURL,
+		"state":       pullRequestState(&pr.pullRequest),
 		"created_at":  pr.CreatedAt.UTC().Format(time.RFC3339),
 		"updated_at":  pr.UpdatedAt.UTC().Format(time.RFC3339),
+	}
+	if pr.Head.Repo != nil && pr.Head.Repo.FullName != "" {
+		metadata["head_repository"] = pr.Head.Repo.FullName
+	}
+	if pr.ClosedAt != nil {
+		metadata["closed_at"] = pr.ClosedAt.UTC().Format(time.RFC3339)
+	}
+	if pr.MergedAt != nil {
+		metadata["merged_at"] = pr.MergedAt.UTC().Format(time.RFC3339)
 	}
 	setLogins(metadata, "assignees", pr.Assignees)
 	setLogins(metadata, "reviewers", pr.RequestedReviewers)
@@ -168,6 +194,18 @@ func (ch *children) addPullRequest(pr *openPullRequest) {
 	if mrn, ok := ch.add(pullRequestType, ch.fullName()+"#"+strconv.Itoa(pr.Number), strconv.Itoa(pr.Number), pr.Title, pr.HTMLURL, metadata, labels); ok {
 		ch.document(mrn, pr.Body)
 	}
+}
+
+// pullRequestState is open, closed or merged: GitHub's REST state says
+// closed for a merged pull request too.
+func pullRequestState(pr *pullRequest) string {
+	switch {
+	case pr.MergedAt != nil:
+		return "merged"
+	case pr.State == "closed":
+		return "closed"
+	}
+	return "open"
 }
 
 func (ch *children) addIssue(is *issue) {

@@ -5,7 +5,7 @@ Inside each repository the plugin also catalogues:
 | Asset | Name | What it carries |
 | --- | --- | --- |
 | Branch | `acme/pipelines:main` | Whether it is the default branch, and the commit it points at |
-| Pull Request | `acme/pipelines#12` | Open pull requests only: title, author, head and base branch, draft, labels, assignees and requested reviewers, with the body as documentation |
+| Pull Request | `acme/pipelines#12` | Open pull requests: title, author, state, head and base branch, draft, labels, assignees and requested reviewers, with the body as documentation. Also the closed and merged ones the plugin opened (from a `tools.branch_prefix` branch in the same repository, never a fork), among the 100 most recently updated, with their state and when they were closed or merged |
 | Issue | `acme/pipelines#34` | Open issues only: title, author, labels, assignees and comment count, with the body as documentation |
 
 Each is linked to its repository by a `CONTAINS` edge, and labels become tags. Up to 1000 of each are read per repository. Each kind can be turned off with `include_branches`, `include_pull_requests` or `include_issues`.

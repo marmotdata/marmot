@@ -386,11 +386,14 @@ type pullRequest struct {
 }
 
 type prBranch struct {
-	Ref  string `json:"ref"`
-	SHA  string `json:"sha"`
-	Repo *struct {
-		FullName string `json:"full_name"`
-	} `json:"repo"`
+	Ref  string   `json:"ref"`
+	SHA  string   `json:"sha"`
+	Repo *repoRef `json:"repo"`
+}
+
+// repoRef names a pull request's head repository.
+type repoRef struct {
+	FullName string `json:"full_name"`
 }
 
 type issueComment struct {

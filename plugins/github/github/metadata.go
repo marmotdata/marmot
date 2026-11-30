@@ -46,8 +46,12 @@ type PullRequestFields struct {
 	Assignees  []string `json:"assignees" metadata:"assignees" description:"Logins of assignees"`
 	Reviewers  []string `json:"reviewers" metadata:"reviewers" description:"Logins of requested reviewers"`
 	URL        string   `json:"url" metadata:"url" description:"Pull request web URL"`
+	State      string   `json:"state" metadata:"state" description:"open, closed or merged. Closed and merged pull requests are catalogued only when Marmot opened them"`
+	HeadRepo   string   `json:"head_repository" metadata:"head_repository" description:"Owner and name of the repository the changes come from; another one for a fork"`
 	CreatedAt  string   `json:"created_at" metadata:"created_at" description:"When it was opened"`
 	UpdatedAt  string   `json:"updated_at" metadata:"updated_at" description:"When it was last updated"`
+	ClosedAt   string   `json:"closed_at" metadata:"closed_at" description:"When it was closed or merged"`
+	MergedAt   string   `json:"merged_at" metadata:"merged_at" description:"When it was merged"`
 }
 
 // IssueFields represents GitHub issue metadata fields

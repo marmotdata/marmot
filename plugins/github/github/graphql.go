@@ -32,6 +32,11 @@ const (
 // through REST instead. A variable so tests can make lists overflow.
 var graphqlFirst = 100
 
+// decidedFirst is how many of a repository's closed and merged pull
+// requests discovery reads, the most recently updated first, to find the
+// ones Marmot opened. A variable so tests can make it small.
+var decidedFirst = 100
+
 // readmeCandidates are where the README is looked for, in the order GitHub
 // itself picks one: the .github directory, the root, then docs.
 var readmeCandidates = []string{
@@ -47,9 +52,12 @@ type repoDetails struct {
 	hasReadme, hasCodeowners bool
 	branches                 []branch
 	pulls                    []openPullRequest
-	issues                   []issue
-	branchesDone, pullsDone  bool
-	issuesDone               bool
+	// decided is the most recently updated closed and merged pull
+	// requests, read whole when decidedRead.
+	decided                 []openPullRequest
+	issues                  []issue
+	branchesDone, pullsDone bool
+	issuesDone, decidedRead bool
 }
 
 type gqlBlob struct {
@@ -71,6 +79,28 @@ type gqlPage struct {
 	HasNextPage bool `json:"hasNextPage"`
 }
 
+type gqlHeadRepository struct {
+	NameWithOwner string `json:"nameWithOwner"`
+}
+
+// gqlDecided is a closed or merged pull request, with only what tells
+// whether Marmot opened it and what became of it.
+type gqlDecided struct {
+	Number         int                `json:"number"`
+	Title          string             `json:"title"`
+	URL            string             `json:"url"`
+	State          string             `json:"state"`
+	IsDraft        bool               `json:"isDraft"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	UpdatedAt      time.Time          `json:"updatedAt"`
+	ClosedAt       *time.Time         `json:"closedAt"`
+	MergedAt       *time.Time         `json:"mergedAt"`
+	Author         *account           `json:"author"`
+	HeadRefName    string             `json:"headRefName"`
+	BaseRefName    string             `json:"baseRefName"`
+	HeadRepository *gqlHeadRepository `json:"headRepository"`
+}
+
 type gqlRepository struct {
 	Name string `json:"name"`
 	Refs *struct {
@@ -85,18 +115,19 @@ type gqlRepository struct {
 	PullRequests *struct {
 		PageInfo gqlPage `json:"pageInfo"`
 		Nodes    []struct {
-			Number         int       `json:"number"`
-			Title          string    `json:"title"`
-			Body           string    `json:"body"`
-			URL            string    `json:"url"`
-			IsDraft        bool      `json:"isDraft"`
-			CreatedAt      time.Time `json:"createdAt"`
-			UpdatedAt      time.Time `json:"updatedAt"`
-			Author         *account  `json:"author"`
-			HeadRefName    string    `json:"headRefName"`
-			BaseRefName    string    `json:"baseRefName"`
-			Labels         gqlLabels `json:"labels"`
-			Assignees      gqlLogins `json:"assignees"`
+			Number         int                `json:"number"`
+			Title          string             `json:"title"`
+			Body           string             `json:"body"`
+			URL            string             `json:"url"`
+			IsDraft        bool               `json:"isDraft"`
+			CreatedAt      time.Time          `json:"createdAt"`
+			UpdatedAt      time.Time          `json:"updatedAt"`
+			Author         *account           `json:"author"`
+			HeadRefName    string             `json:"headRefName"`
+			BaseRefName    string             `json:"baseRefName"`
+			HeadRepository *gqlHeadRepository `json:"headRepository"`
+			Labels         gqlLabels          `json:"labels"`
+			Assignees      gqlLogins          `json:"assignees"`
 			ReviewRequests struct {
 				Nodes []struct {
 					RequestedReviewer *account `json:"requestedReviewer"`
@@ -104,6 +135,9 @@ type gqlRepository struct {
 			} `json:"reviewRequests"`
 		} `json:"nodes"`
 	} `json:"pullRequests"`
+	Decided *struct {
+		Nodes []gqlDecided `json:"nodes"`
+	} `json:"decided"`
 	Issues *struct {
 		PageInfo gqlPage `json:"pageInfo"`
 		Nodes    []struct {
@@ -174,7 +208,11 @@ func detailsQuery(config *Config) string {
 		fmt.Fprintf(&b, ` refs(refPrefix:"refs/heads/",first:%d){pageInfo{hasNextPage} nodes{name target{oid}}}`, n)
 	}
 	if config.IncludePullRequests {
-		fmt.Fprintf(&b, ` pullRequests(states:OPEN,first:%d,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage} nodes{number title body url isDraft createdAt updatedAt author{login} headRefName baseRefName labels(first:20){nodes{name}} assignees(first:20){nodes{login}} reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}}}`, n)
+		fmt.Fprintf(&b, ` pullRequests(states:OPEN,first:%d,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage} nodes{number title body url isDraft createdAt updatedAt author{login} headRefName baseRefName headRepository{nameWithOwner} labels(first:20){nodes{name}} assignees(first:20){nodes{login}} reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}}}`, n)
+		// Marmot's own pull requests that people closed or merged: no
+		// filter on the head branch exists, so the most recently updated
+		// are read with nothing nested and sorted out in describeChildren.
+		fmt.Fprintf(&b, ` decided:pullRequests(states:[CLOSED,MERGED],first:%d,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title url state isDraft createdAt updatedAt closedAt mergedAt author{login} headRefName baseRefName headRepository{nameWithOwner}}}`, decidedFirst)
 	}
 	if config.IncludeIssues {
 		fmt.Fprintf(&b, ` issues(states:OPEN,first:%d,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage} nodes{number title body url createdAt updatedAt author{login} labels(first:20){nodes{name}} assignees(first:20){nodes{login}} comments{totalCount}}}`, n)
@@ -318,6 +356,7 @@ func (r *gqlRepository) details(config *Config) *repoDetails {
 			pr.Number, pr.Title, pr.Body, pr.HTMLURL, pr.Draft = n.Number, n.Title, n.Body, n.URL, n.IsDraft
 			pr.State, pr.CreatedAt, pr.UpdatedAt = "open", n.CreatedAt, n.UpdatedAt
 			pr.Head.Ref, pr.Base.Ref = n.HeadRefName, n.BaseRefName
+			pr.Head.Repo = headRepo(n.HeadRepository)
 			if n.Author != nil {
 				pr.User = *n.Author
 			}
@@ -329,6 +368,26 @@ func (r *gqlRepository) details(config *Config) *repoDetails {
 				}
 			}
 			d.pulls = append(d.pulls, pr)
+		}
+	}
+	if r.Decided != nil {
+		d.decidedRead = true
+		for _, n := range r.Decided.Nodes {
+			var pr openPullRequest
+			pr.Number, pr.Title, pr.HTMLURL, pr.Draft = n.Number, n.Title, n.URL, n.IsDraft
+			pr.State, pr.CreatedAt, pr.UpdatedAt, pr.ClosedAt = "closed", n.CreatedAt, n.UpdatedAt, n.ClosedAt
+			if n.State == "MERGED" {
+				pr.MergedAt = n.MergedAt
+				if pr.MergedAt == nil {
+					pr.MergedAt = n.ClosedAt
+				}
+			}
+			pr.Head.Ref, pr.Base.Ref = n.HeadRefName, n.BaseRefName
+			pr.Head.Repo = headRepo(n.HeadRepository)
+			if n.Author != nil {
+				pr.User = *n.Author
+			}
+			d.decided = append(d.decided, pr)
 		}
 	}
 	if r.Issues != nil {
@@ -343,6 +402,15 @@ func (r *gqlRepository) details(config *Config) *repoDetails {
 		}
 	}
 	return d
+}
+
+// headRepo is a pull request's head repository as REST names it; nil when
+// GitHub gave none, as for a fork since deleted.
+func headRepo(r *gqlHeadRepository) *repoRef {
+	if r == nil || r.NameWithOwner == "" {
+		return nil
+	}
+	return &repoRef{FullName: r.NameWithOwner}
 }
 
 func logins(l gqlLogins) []account {

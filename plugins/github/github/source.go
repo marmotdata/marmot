@@ -53,7 +53,7 @@ type Config struct {
 	IncludeOwners   bool     `json:"include_codeowners" group:"Discovery" label:"Include CODEOWNERS" description:"Set owners from CODEOWNERS" default:"false"`
 
 	IncludeBranches     bool `json:"include_branches" group:"Discovery" description:"Discover every branch of each repository" default:"true"`
-	IncludePullRequests bool `json:"include_pull_requests" group:"Discovery" description:"Discover open pull requests" default:"true"`
+	IncludePullRequests bool `json:"include_pull_requests" group:"Discovery" description:"Discover open pull requests, and the most recently closed and merged ones Marmot opened" default:"true"`
 	IncludeIssues       bool `json:"include_issues" group:"Discovery" description:"Discover open issues" default:"true"`
 
 	BaseURL string `json:"base_url,omitempty" group:"Advanced" label:"API URL" description:"Defaults to https://api.github.com. For GitHub Enterprise Server, https://<host>/api/v3"`
@@ -267,7 +267,8 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 }
 
 // Discover catalogues the owner's repositories and, inside each, its
-// branches, open pull requests and open issues.
+// branches, open pull requests, the closed and merged pull requests Marmot
+// opened, and open issues.
 func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
 	config, err := loadConfig(rawConfig)
 	if err != nil {

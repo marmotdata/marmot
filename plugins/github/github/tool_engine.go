@@ -699,8 +699,14 @@ func (e *engine) getPullRequest(ctx context.Context, r *repository, number int64
 // branch under the prefix in this same repository. A fork can name a
 // branch anything, so the head repository must be this one.
 func (e *engine) isOurs(r *repository, pr *pullRequest) bool {
-	return pr.Head.Repo != nil && strings.EqualFold(pr.Head.Repo.FullName, e.config.Owner+"/"+r.Name) &&
-		strings.HasPrefix(pr.Head.Ref, e.config.Tools.branchPrefix())
+	return opensFromOurBranch(e.config, r, pr)
+}
+
+// opensFromOurBranch reports whether pr's head is a branch under the
+// prefix in r itself, never a fork's.
+func opensFromOurBranch(config *Config, r *repository, pr *pullRequest) bool {
+	return pr.Head.Repo != nil && strings.EqualFold(pr.Head.Repo.FullName, config.Owner+"/"+r.Name) &&
+		strings.HasPrefix(pr.Head.Ref, config.Tools.branchPrefix())
 }
 
 func (e *engine) setPullRequestState(ctx context.Context, r *repository, req pluginsdk.ToolRequest, want string) (*prepared, error) {
