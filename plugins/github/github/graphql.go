@@ -209,9 +209,11 @@ func detailsQuery(config *Config) string {
 	}
 	if config.IncludePullRequests {
 		fmt.Fprintf(&b, ` pullRequests(states:OPEN,first:%d,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage} nodes{number title body url isDraft createdAt updatedAt author{login} headRefName baseRefName headRepository{nameWithOwner} labels(first:20){nodes{name}} assignees(first:20){nodes{login}} reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}}}`, n)
-		// Marmot's own pull requests that people closed or merged: no
-		// filter on the head branch exists, so the most recently updated
-		// are read with nothing nested and sorted out in describeChildren.
+		// Marmot's own pull requests that people closed or merged. The
+		// connection's headRefName argument matches one branch name exactly
+		// and there is no prefix filter, so the most recently updated are
+		// read with nothing nested and Marmot's are picked out in
+		// describeChildren.
 		fmt.Fprintf(&b, ` decided:pullRequests(states:[CLOSED,MERGED],first:%d,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number title url state isDraft createdAt updatedAt closedAt mergedAt author{login} headRefName baseRefName headRepository{nameWithOwner}}}`, decidedFirst)
 	}
 	if config.IncludeIssues {

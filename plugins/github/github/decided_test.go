@@ -43,12 +43,14 @@ func TestDiscoverCataloguesMarmotsDecidedPullRequests(t *testing.T) {
 			require.NotNil(t, open)
 			assert.Equal(t, "open", open.Metadata["state"])
 			assert.NotContains(t, open.Metadata, "merged_at")
+			assert.Equal(t, false, open.Metadata["opened_by_marmot"], "alice's own branch")
 
 			merged := findAsset(result, "acme/pipelines#3")
 			require.NotNil(t, merged)
 			assert.Equal(t, "merged", merged.Metadata["state"])
 			assert.Equal(t, "marmot/marmot-abcd1234-0123456789abcdef01234567", merged.Metadata["head_branch"])
 			assert.Equal(t, "acme/pipelines", merged.Metadata["head_repository"])
+			assert.Equal(t, true, merged.Metadata["opened_by_marmot"])
 			assert.Equal(t, f.clock.Add(2*time.Minute).UTC().Format(time.RFC3339), merged.Metadata["merged_at"])
 			assert.Equal(t, f.clock.Add(2*time.Minute).UTC().Format(time.RFC3339), merged.Metadata["closed_at"])
 			assert.Equal(t, "https://github.com/acme/pipelines/pull/3", merged.Metadata["url"])
@@ -66,6 +68,21 @@ func TestDiscoverCataloguesMarmotsDecidedPullRequests(t *testing.T) {
 				assert.False(t, f.requested("GET /repos/acme/pipelines/pulls"), "GraphQL answered both lists")
 			}
 		})
+	}
+}
+
+// An open pull request from a fork's branch with Marmot's prefix is
+// catalogued, as every open one is, but never as Marmot's.
+func TestDiscoverOpenForkPullRequestIsNotMarmots(t *testing.T) {
+	f := decidedFixture(t)
+	f.repos["pipelines"].pulls[7] = &fakePR{number: 7, title: "Looks like Marmot", state: "open", head: "marmot/sneaky-0123456789abcdef01234567",
+		base: "main", headRepo: "mallory/pipelines", user: "mallory", created: f.clock, updated: f.clock.Add(time.Hour)}
+	for _, path := range []string{"graphql", "rest"} {
+		f.noGraphQL = path == "rest"
+		result := discover(t, f, map[string]any{"repositories": []string{"pipelines"}})
+		pr := findAsset(result, "acme/pipelines#7")
+		require.NotNil(t, pr, path)
+		assert.Equal(t, false, pr.Metadata["opened_by_marmot"], path)
 	}
 }
 

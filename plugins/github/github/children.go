@@ -173,8 +173,11 @@ func (ch *children) addPullRequest(pr *openPullRequest) {
 		"base_branch": pr.Base.Ref,
 		"url":         pr.HTMLURL,
 		"state":       pullRequestState(&pr.pullRequest),
-		"created_at":  pr.CreatedAt.UTC().Format(time.RFC3339),
-		"updated_at":  pr.UpdatedAt.UTC().Format(time.RFC3339),
+		// Whether the plugin opened it: its head is a tools.branch_prefix
+		// branch in this repository, never a fork's.
+		"opened_by_marmot": opensFromOurBranch(ch.config, ch.repo, &pr.pullRequest),
+		"created_at":       pr.CreatedAt.UTC().Format(time.RFC3339),
+		"updated_at":       pr.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 	if pr.Head.Repo != nil && pr.Head.Repo.FullName != "" {
 		metadata["head_repository"] = pr.Head.Repo.FullName
