@@ -102,8 +102,8 @@
       "digest": "sha256:e80c867dc4f7a0fe2be1ebbe085438f95196360fe25ab7eeca959b5492e62349"
     },
     "github": {
-      "version": "0.2.1",
-      "digest": "sha256:61767d65dc46d2d10ab89e8ab3e2b8cf8ddc860e8112c40d3c321c8e803d1478"
+      "version": "0.3.0",
+      "digest": "sha256:b01ba4da6b0af751d5f4ac44e4c57988cd7eaf530fad25b8b9e76cd7b66b1382"
     },
     "gke": {
       "version": "0.4.1",
