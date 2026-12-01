@@ -121,6 +121,11 @@ func (h *Handler) handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// Only an authorization code bound to an SSO session may bypass local MFA.
+	claims := map[string]interface{}{}
+	if mSession.AuthMethod == "sso" {
+		claims["auth_method"] = "sso"
+	}
 	clientID := accessReq.GetClient().GetID()
 
 	// Revoking an app deletes its grant, and a code it was given before then would otherwise create the grant again
@@ -163,9 +168,9 @@ func (h *Handler) handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Re
 			respondOAuthError(w, http.StatusBadRequest, "invalid_grant", "Authorization is no longer valid")
 			return
 		}
-		token, err = h.authService.GenerateTokenForClient(ctx, usr, clientID, grantID)
+		token, err = h.authService.GenerateTokenForClient(ctx, usr, clientID, grantID, claims)
 	} else {
-		token, err = h.authService.GenerateToken(ctx, usr, nil)
+		token, err = h.authService.GenerateToken(ctx, usr, claims)
 	}
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to generate token")
@@ -259,7 +264,7 @@ func (h *Handler) respondWithMarmotToken(w http.ResponseWriter, r *http.Request,
 		respondOAuthError(w, http.StatusBadRequest, "invalid_grant", "User account is inactive")
 		return
 	}
-	token, err := h.authService.GenerateTokenForClient(r.Context(), usr, tokenExchangeClientID, "")
+	token, err := h.authService.GenerateTokenForClient(r.Context(), usr, tokenExchangeClientID, "", map[string]interface{}{"auth_method": "sso"})
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to generate token")
 		respondOAuthError(w, http.StatusInternalServerError, "server_error", "Failed to generate token")

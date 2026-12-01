@@ -62,7 +62,7 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 }
 
 // completePending takes the pending request out of the store and issues its code, so a request can be approved once even when Allow arrives several times at once.
-func (h *Handler) completePending(w http.ResponseWriter, r *http.Request, sessionID string, userID, username string) (string, error) {
+func (h *Handler) completePending(w http.ResponseWriter, r *http.Request, sessionID, userID, username, authMethod string) (string, error) {
 	pending, err := h.oauthProvider.Store.TakePendingAuthorize(r.Context(), sessionID)
 	if errors.Is(err, marmotOAuth2.ErrNoRecord) {
 		return "", errSessionNotFound
@@ -72,6 +72,9 @@ func (h *Handler) completePending(w http.ResponseWriter, r *http.Request, sessio
 	}
 
 	session := marmotOAuth2.NewMarmotSession(userID, username)
+	if authMethod == "sso" {
+		session.AuthMethod = "sso"
+	}
 
 	resp, err := h.oauthProvider.NewAuthorizeResponse(r.Context(), pending, session)
 	if err != nil {
@@ -211,14 +214,19 @@ func (h *Handler) handleAuthorizeComplete(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	usr, err := h.userService.Get(r.Context(), claims.Subject)
-	if err != nil {
-		common.RespondError(w, http.StatusUnauthorized, "User not found")
+	principal, err := coreauth.NewResolver(h.userService).Resolve(r.Context(), claims)
+	if err != nil || principal.AsUser() == nil {
+		common.RespondError(w, http.StatusUnauthorized, "Invalid token")
 		return
 	}
-
-	if err := coreauth.CheckUserSession(usr, claims.IssuedTime()); err != nil {
-		common.RespondError(w, http.StatusUnauthorized, "Invalid token")
+	usr := principal.AsUser()
+	totpPending, err := common.TOTPEnrollmentPending(r.Context(), h.config, usr.ID, claims)
+	if err != nil {
+		common.RespondError(w, http.StatusServiceUnavailable, "Two-factor policy unavailable")
+		return
+	}
+	if totpPending {
+		common.RespondError(w, http.StatusUnauthorized, "Two-factor enrollment required")
 		return
 	}
 
@@ -255,7 +263,7 @@ func (h *Handler) handleAuthorizeComplete(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	redirectURL, err := h.completePending(w, r, cookie.Value, usr.ID, usr.Username)
+	redirectURL, err := h.completePending(w, r, cookie.Value, usr.ID, usr.Username, claims.AuthMethod)
 	if errors.Is(err, errSessionNotFound) {
 		common.RespondError(w, http.StatusBadRequest, "No pending authorization")
 		return

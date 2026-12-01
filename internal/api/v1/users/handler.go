@@ -6,27 +6,33 @@ import (
 	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/mfa"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/pkg/config"
 )
 
 type Handler struct {
+	mfa         *mfa.Service
 	userService user.Service
 	authService auth.Service
 	config      *config.Config
 	teams       TeamAdder
 }
 
-func NewHandler(userService user.Service, authService auth.Service, cfg *config.Config) *Handler {
-	return &Handler{
+func NewHandler(userService user.Service, authService auth.Service, cfg *config.Config, factors ...*mfa.Service) *Handler {
+	h := &Handler{
 		userService: userService,
 		authService: authService,
 		config:      cfg,
 	}
+	if len(factors) > 0 {
+		h.mfa = factors[0]
+	}
+	return h
 }
 
 func (h *Handler) Routes() []common.Route {
-	return append(h.inviteRoutes(), []common.Route{
+	routes := append(h.inviteRoutes(), []common.Route{
 		{
 			Path:    "/api/v1/users",
 			Method:  http.MethodGet,
@@ -195,8 +201,18 @@ func (h *Handler) Routes() []common.Route {
 			Handler: h.updatePassword,
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
 				common.WithAuth(h.userService, h.authService, h.config),
+				common.RequireJWTSession(""),
+				apiauth.RefuseAppTokens(h.authService),
 				common.WithRateLimit(h.config, 10, 60),
 			},
 		},
+		{
+			Path: "/api/v1/users/password/require-change/{id}", Method: http.MethodPost, Handler: h.requirePasswordChange,
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{common.WithAuth(h.userService, h.authService, h.config), common.RequirePermission(h.userService, "users", "manage"), apiauth.RefuseAppTokens(h.authService)},
+		},
 	}...)
+	if h.config.Auth.TOTP.Enabled {
+		routes = append(routes, h.totpRoutes()...)
+	}
+	return routes
 }

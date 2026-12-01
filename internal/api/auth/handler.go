@@ -7,6 +7,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/mfa"
 	"github.com/marmotdata/marmot/internal/core/user"
 	marmotOAuth2 "github.com/marmotdata/marmot/internal/oauth2"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -20,6 +21,13 @@ type Handler struct {
 	config        *config.Config
 	// now is the clock a step-up's freshness is judged by; nil is the wall clock.
 	now func() time.Time
+	mfa *mfa.Service
+}
+
+// WithMFA lets a password step-up ask for the second factor a password sign-in would.
+func (h *Handler) WithMFA(s *mfa.Service) *Handler {
+	h.mfa = s
+	return h
 }
 
 func NewHandler(authService auth.Service, oauthManager *auth.OAuthManager, userService user.Service, config *config.Config, oauthProvider *marmotOAuth2.Provider) *Handler {

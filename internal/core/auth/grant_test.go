@@ -27,7 +27,7 @@ func TestValidateToken_ClientTokenFollowsItsGrant(t *testing.T) {
 	svc := NewService(&mockRepo{}, nil, WithGrantChecker(grants))
 	u := &user.User{ID: "u1", Username: "jane"}
 
-	token, err := svc.GenerateTokenForClient(ctx, u, "client-1", "g1")
+	token, err := svc.GenerateTokenForClient(ctx, u, "client-1", "g1", nil)
 	if err != nil {
 		t.Fatalf("GenerateTokenForClient: %v", err)
 	}

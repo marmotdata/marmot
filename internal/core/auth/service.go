@@ -19,9 +19,11 @@ const JWTSigningKeyID = "jwt_signing_key"
 const TokenTTL = 24 * time.Hour
 
 type Claims struct {
-	Roles       []string               `json:"roles"`
-	Permissions []string               `json:"permissions"`
-	Preferences map[string]interface{} `json:"preferences,omitempty"`
+	SessionEpoch string                 `json:"session_epoch,omitempty"`
+	AuthMethod   string                 `json:"auth_method,omitempty"`
+	Roles        []string               `json:"roles"`
+	Permissions  []string               `json:"permissions"`
+	Preferences  map[string]interface{} `json:"preferences,omitempty"`
 	// Omitted for user principals; consumers must treat "" as PrincipalTypeUser.
 	PrincipalType string `json:"principal_type,omitempty"`
 	// ClientID and GrantID are set on tokens issued to an OAuth client, so the person can revoke that client's access from their account.
@@ -42,7 +44,7 @@ type Service interface {
 	GenerateToken(ctx context.Context, user *user.User, preferencesClaims map[string]interface{}) (string, error)
 	GenerateTokenForPrincipal(ctx context.Context, p Principal, preferencesClaims map[string]interface{}) (string, error)
 	// GenerateTokenForClient issues a user token on behalf of an OAuth client, tied to the grant the person gave it so revoking the grant ends the token.
-	GenerateTokenForClient(ctx context.Context, u *user.User, clientID, grantID string) (string, error)
+	GenerateTokenForClient(ctx context.Context, u *user.User, clientID, grantID string, preferencesClaims map[string]interface{}) (string, error)
 	ValidateToken(ctx context.Context, tokenString string) (*Claims, error)
 	// RevokeToken signs one token out before it expires, leaving the person's other sessions alone. A token that does not verify returns ErrInvalidToken and is not recorded.
 	RevokeToken(ctx context.Context, tokenString string) error
@@ -99,11 +101,11 @@ func (s *service) GenerateToken(ctx context.Context, u *user.User, preferencesCl
 	return s.GenerateTokenForPrincipal(ctx, p, preferencesClaims)
 }
 
-func (s *service) GenerateTokenForClient(ctx context.Context, u *user.User, clientID, grantID string) (string, error) {
+func (s *service) GenerateTokenForClient(ctx context.Context, u *user.User, clientID, grantID string, preferencesClaims map[string]interface{}) (string, error) {
 	if u == nil || u.ID == "" {
 		return "", fmt.Errorf("cannot generate token for nil user")
 	}
-	return s.generate(ctx, NewUserPrincipal(u), nil, func(c *Claims) {
+	return s.generate(ctx, NewUserPrincipal(u), preferencesClaims, func(c *Claims) {
 		c.ClientID = clientID
 		c.GrantID = grantID
 	})
@@ -129,7 +131,20 @@ func (s *service) generate(ctx context.Context, p Principal, preferencesClaims m
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			NotBefore: jwt.NewNumericDate(time.Now()),
 		},
-		Preferences: preferencesClaims,
+	}
+	for key, value := range preferencesClaims {
+		if key == "auth_method" {
+			claims.AuthMethod, _ = value.(string)
+		} else {
+			if claims.Preferences == nil {
+				claims.Preferences = make(map[string]interface{}, len(preferencesClaims))
+			}
+			claims.Preferences[key] = value
+		}
+	}
+
+	if u := p.AsUser(); u != nil {
+		claims.SessionEpoch = sessionEpoch(u)
 	}
 
 	if p.Type() != PrincipalTypeUser {
