@@ -1163,6 +1163,8 @@
 	"runs_entities_fetch_error": "No se ha podido obtener entidades",
 	"runs_entities_heading": "Entidades",
 	"runs_entities_load_error": "No se ha podido cargar entidades",
+	"insights_kpi_half_context": "respecto a la primera mitad",
+	"runs_kpi_half_context": "respecto a las ejecuciones anteriores",
 	"runs_error_details_heading": "Detalles del error",
 	"runs_heading": "Ejecuciones",
 	"runs_histogram_empty_heading": "No hay historial de ejecuciones",

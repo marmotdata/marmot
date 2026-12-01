@@ -22,6 +22,7 @@
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
+	import { halfChange, trendOf } from '#lib/kpiTrend.ts';
 	import { fetchApi } from '#lib/api.ts';
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { auth } from '#lib/stores/auth.ts';
@@ -112,6 +113,7 @@
 	let avgDuration = $derived(
 		durations.length === 0 ? null : durations.reduce((n, d) => n + d, 0) / durations.length
 	);
+	let durationDelta = $derived(halfChange(durations));
 	let lastSuccess = $derived(recent.find((r) => r.status === 'succeeded'));
 
 	let nextRun = $derived.by(() => {
@@ -445,6 +447,10 @@
 					label={m.plugins_stat_duration()}
 					value={avgDuration === null ? '—' : formatRunDuration(avgDuration)}
 					spark={durations.length >= 6 ? durations.map((d) => Math.round(d / 1000)) : undefined}
+					delta={durationDelta}
+					delta-unit="%"
+					trend={trendOf(durationDelta, 'bad')}
+					context={durationDelta ? m.runs_kpi_half_context() : ''}
 				></mm-kpi-tile>
 				<mm-kpi-tile
 					label={m.plugins_stat_last_success()}
