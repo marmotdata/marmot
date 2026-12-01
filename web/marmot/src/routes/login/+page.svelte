@@ -4,6 +4,8 @@
 	import { onMount, tick } from 'svelte';
 	import AuthSheet from '#components/auth/AuthSheet.svelte';
 	import OAuthButtons from '#components/auth/OAuthButtons.svelte';
+	import TOTPChallenge from '#components/auth/TOTPChallenge.svelte';
+	import TOTPSettings from '#components/auth/TOTPSettings.svelte';
 	import { auth } from '#lib/stores/auth.ts';
 	import { safeReturnPath } from '#lib/auth/stepUpApi.ts';
 	import { userProfile } from '#lib/stores/user.ts';
@@ -15,6 +17,9 @@
 	interface LoginResponse {
 		access_token?: string;
 		requires_password_change?: boolean;
+		requires_totp?: boolean;
+		requires_totp_enrollment?: boolean;
+		mfa_token?: string;
 	}
 
 	interface PendingConsent {
@@ -158,20 +163,47 @@
 				body: JSON.stringify({ username, password })
 			});
 			if (!response.ok) throw new Error(m.login_error_invalid_credentials());
-
-			const data: LoginResponse = await response.json();
-			loginData = data;
-
-			if (data.requires_password_change) {
-				showPasswordChangeForm = true;
-				await tick();
-				newPasswordInput?.focus();
-				return;
-			}
-			if (!data.access_token) throw new Error(m.login_error_no_token());
-			await completeSignIn(data.access_token);
+			await proceed(await response.json());
 		} catch (err) {
 			error = err instanceof Error ? err.message : m.login_error_login_failed();
+		} finally {
+			loading = false;
+		}
+	}
+
+	// Sign-in, the forced password change and the TOTP steps each answer with the next step the server requires
+	async function proceed(data: LoginResponse) {
+		loginData = data;
+		if (data.requires_totp || data.requires_totp_enrollment) {
+			password = '';
+			showPasswordChangeForm = false;
+			return;
+		}
+		if (data.requires_password_change) {
+			showPasswordChangeForm = true;
+			await tick();
+			newPasswordInput?.focus();
+			return;
+		}
+		if (!data.access_token) throw new Error(m.login_error_no_token());
+		await completeSignIn(data.access_token);
+	}
+
+	async function verifyTOTP(code: string) {
+		if (loading) return;
+		loading = true;
+		error = '';
+		try {
+			const response = await fetch('/api/v1/users/login/totp', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ mfa_token: loginData?.mfa_token, code })
+			});
+			if (!response.ok)
+				throw new Error(response.status === 429 ? m.totp_rate_limited() : m.totp_invalid_code());
+			await proceed(await response.json());
+		} catch (err) {
+			error = err instanceof Error ? err.message : m.totp_error();
 		} finally {
 			loading = false;
 		}
@@ -191,18 +223,20 @@
 		}
 		loading = true;
 		try {
-			const response = await fetch('/api/v1/users/update-password', {
-				method: 'POST',
-				headers: {
-					'Content-Type': 'application/json',
-					Authorization: `Bearer ${loginData?.access_token ?? ''}`
-				},
-				body: JSON.stringify({ new_password: newPassword })
-			});
+			// With two-factor on, the change happens mid sign-in and is authorised by the MFA token instead of a session
+			const response = await fetch(
+				loginData?.mfa_token ? '/api/v1/users/login/password' : '/api/v1/users/update-password',
+				{
+					method: 'POST',
+					headers: {
+						'Content-Type': 'application/json',
+						Authorization: `Bearer ${loginData?.access_token ?? ''}`
+					},
+					body: JSON.stringify({ new_password: newPassword, mfa_token: loginData?.mfa_token })
+				}
+			);
 			if (!response.ok) throw new Error(m.login_error_update_password());
-			const passwordData = await response.json();
-			if (!passwordData.access_token) throw new Error(m.login_error_no_token());
-			await completeSignIn(passwordData.access_token);
+			await proceed(await response.json());
 		} catch (err) {
 			error = err instanceof Error ? err.message : m.login_error_password_change_failed();
 		} finally {
@@ -212,6 +246,7 @@
 
 	async function goBackToLogin() {
 		showPasswordChangeForm = false;
+		loginData = null;
 		newPassword = '';
 		confirmPassword = '';
 		error = '';
@@ -278,6 +313,26 @@
 		</div>
 		<!-- design-check-allow button-caption: says how to undo the choice above -->
 		<mm-text variant="caption" tone="secondary" block>{m.login_consent_revoke_hint()}</mm-text>
+	{:else if loginData?.requires_totp}
+		<mm-heading level={1} variant="display-title">{m.totp_title()}</mm-heading>
+		<mm-text variant="body" tone="secondary" block>{m.totp_login_help()}</mm-text>
+		{#if error}
+			<mm-callout tone="danger" compact urgent>{error}</mm-callout>
+		{/if}
+		<TOTPChallenge verify={verifyTOTP} {loading} />
+		<mm-button variant="ghost" icon="arrow-back" onclick={goBackToLogin}
+			>{m.login_back_to_login_button()}</mm-button
+		>
+	{:else if loginData?.requires_totp_enrollment}
+		<mm-heading level={1} variant="display-title">{m.totp_enrollment_title()}</mm-heading>
+		<mm-text variant="body" tone="secondary" block>{m.totp_enrollment_help()}</mm-text>
+		<TOTPSettings
+			enrollmentToken={loginData.mfa_token}
+			onEnrolled={() => void completeSignIn(auth.getToken() || '')}
+		/>
+		<mm-button variant="ghost" icon="arrow-back" onclick={goBackToLogin}
+			>{m.login_back_to_login_button()}</mm-button
+		>
 	{:else if showPasswordChangeForm}
 		<mm-heading level={1} variant="display-title">{m.login_change_password_heading()}</mm-heading>
 		<mm-text variant="body" tone="secondary" block>{m.login_change_password_hint()}</mm-text>

@@ -12,6 +12,7 @@ export interface UserProfile {
 	profile_picture?: string;
 	job_title?: string;
 	teams?: { id: string; name: string }[];
+	identities?: { provider: string }[];
 }
 
 const CACHE_KEY = 'user-profile';

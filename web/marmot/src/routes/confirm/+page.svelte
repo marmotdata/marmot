@@ -4,11 +4,13 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import AuthSheet from '#components/auth/AuthSheet.svelte';
+	import TOTPChallenge from '#components/auth/TOTPChallenge.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { userProfile } from '#lib/stores/user.ts';
 	import {
 		cleanPurposeName,
 		confirmWithPassword,
+		confirmWithTOTP,
 		getStepUpMethods,
 		redeemHandoff,
 		safeReturnPath,
@@ -45,6 +47,9 @@
 	let loadFailed = $state(false);
 	let password = $state('');
 	let passwordError = $state('');
+	// Set when the password was right and the second factor is still due
+	let mfaToken = $state('');
+	let codeError = $state('');
 	let error = $state('');
 	// The method being tried: 'password' or a provider
 	let busy = $state('');
@@ -134,8 +139,9 @@
 		busy = 'password';
 		passwordError = '';
 		error = '';
+		let token: string | null;
 		try {
-			await confirmWithPassword(password);
+			token = await confirmWithPassword(password);
 		} catch (err) {
 			const code: StepUpErrorCode = err instanceof StepUpError ? err.code : 'failed';
 			passwordError =
@@ -150,6 +156,39 @@
 			return;
 		}
 		password = '';
+		busy = '';
+		if (token) {
+			codeError = '';
+			mfaToken = token;
+			return;
+		}
+		await confirmed();
+	}
+
+	async function submitCode(code: string) {
+		if (busy) return;
+		busy = 'totp';
+		codeError = '';
+		try {
+			await confirmWithTOTP(mfaToken, code);
+		} catch (err) {
+			const failure: StepUpErrorCode = err instanceof StepUpError ? err.code : 'failed';
+			busy = '';
+			if (failure === 'totp_expired') {
+				mfaToken = '';
+				passwordError = m.step_up_totp_expired();
+				await tick();
+				passwordInput?.focus();
+				return;
+			}
+			codeError =
+				failure === 'wrong_totp'
+					? m.step_up_wrong_totp()
+					: failure === 'rate_limited'
+						? m.totp_rate_limited()
+						: m.step_up_failed();
+			return;
+		}
 		busy = '';
 		await confirmed();
 	}
@@ -195,6 +234,15 @@
 	{:else if data.methods.length === 0}
 		<mm-callout tone="warning" heading={m.step_up_no_methods()}></mm-callout>
 		<mm-button onclick={cancel}>{m.common_cancel()}</mm-button>
+	{:else if mfaToken}
+		<mm-text variant="body" tone="secondary" block>{m.totp_login_help()}</mm-text>
+		{#if codeError}
+			<mm-callout tone="danger" compact urgent>{codeError}</mm-callout>
+		{/if}
+		<TOTPChallenge verify={submitCode} loading={busy === 'done'} />
+		<mm-button variant="ghost" disabled={busy === 'done'} onclick={cancel}
+			>{m.common_cancel()}</mm-button
+		>
 	{:else}
 		{#if error}
 			<mm-callout tone="danger" compact urgent>{error}</mm-callout>

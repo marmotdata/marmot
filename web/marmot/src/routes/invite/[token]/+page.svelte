@@ -49,6 +49,11 @@
 		saving = true;
 		try {
 			const { access_token } = await acceptInvite(token, password, name.trim());
+			// Without a session the server asks for a second factor first, which the sign-in page sets up
+			if (!access_token) {
+				window.location.assign(resolve('/login'));
+				return;
+			}
 			auth.setToken(access_token);
 			window.location.assign(resolve('/'));
 		} catch (err) {
