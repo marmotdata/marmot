@@ -16,6 +16,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { assetRouteParamsFor, mrnShortName } from '#lib/mrn.ts';
 	import { formatNumber, formatRelativeTime } from '#lib/utils/format.ts';
+	import { trendOf } from '#lib/kpiTrend.ts';
 	import { getQueryStats, listQueryHistory } from '#lib/dataquery/api.ts';
 	import { assetRouteParams, subjectParts } from '#lib/dataquery/format.ts';
 	import type { QueryHistory, QueryRecord, QueryStats } from '#lib/dataquery/types.ts';
@@ -156,6 +157,10 @@
 	);
 	let spark = $derived((day?.series ?? []).map((p) => p.succeeded + p.failed + p.denied));
 	let deniedToday = $derived(day?.totals?.denied ?? 0);
+	let deniedSpark = $derived((day?.series ?? []).map((p) => p.denied));
+	let queriesDelta = $derived(
+		day && yesterday ? day.totals.queries - yesterday.totals.queries : undefined
+	);
 	let deniedDelta = $derived(day && yesterday ? deniedToday - yesterday.totals.denied : undefined);
 
 	interface JumpItem {
@@ -522,7 +527,8 @@
 				label={m.home_kpi_queries()}
 				value={day?.totals?.queries ?? 0}
 				{spark}
-				delta={day && yesterday ? day.totals.queries - yesterday.totals.queries : undefined}
+				delta={queriesDelta}
+				trend={trendOf(queriesDelta, 'good')}
 				context={day && yesterday ? m.home_kpi_on_yesterday() : m.home_kpi_last_day()}
 				error={day ? '' : m.home_kpi_error()}
 			></mm-kpi-tile>
@@ -530,8 +536,9 @@
 			<mm-kpi-tile
 				label={m.home_kpi_refused()}
 				value={deniedToday}
+				spark={deniedSpark}
 				delta={deniedDelta}
-				trend={!deniedDelta ? 'neutral' : deniedDelta > 0 ? 'bad' : 'good'}
+				trend={trendOf(deniedDelta, 'bad')}
 				context={day && yesterday ? m.home_kpi_on_yesterday() : ''}
 			></mm-kpi-tile>
 		{/if}
