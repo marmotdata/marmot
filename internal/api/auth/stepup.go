@@ -14,6 +14,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	coreauth "github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/mfa"
 	"github.com/marmotdata/marmot/internal/core/user"
 	marmotOAuth2 "github.com/marmotdata/marmot/internal/oauth2"
 	"github.com/marmotdata/marmot/internal/staticfiles"
@@ -32,6 +33,10 @@ const (
 	CodeWrongPassword = "wrong_password"
 	// CodePasswordSignInOff answers a password confirmation when password sign-in is turned off for the person.
 	CodePasswordSignInOff = "password_sign_in_off"
+	// CodeWrongTOTP answers an authenticator or recovery code that does not match.
+	CodeWrongTOTP = "wrong_totp"
+	// CodeTOTPExpired answers an mfa_token that has expired, was already used or belongs to someone else: confirm with the password again.
+	CodeTOTPExpired = "totp_expired"
 
 	// stepUpCookie carries the step-up ticket from the provider redirect to its callback, and marks that callback as a step-up rather than a sign-in.
 	stepUpCookie = "oauth_step_up"
@@ -66,12 +71,24 @@ type StepUpPasswordRequest struct {
 	Handoff bool `json:"handoff,omitempty"`
 } // @name StepUpPasswordRequest
 
-// StepUpTokenResponse is the session token a confirmation issues in place of the one the person held.
+// StepUpTokenResponse is the session token a confirmation issues in place of the one the person held, or, when the password was right and a second factor is due, the challenge to answer at /api/v1/auth/step-up/totp.
 type StepUpTokenResponse struct {
-	AccessToken string `json:"access_token"`
-	TokenType   string `json:"token_type"`
-	ExpiresIn   int64  `json:"expires_in"`
+	AccessToken string `json:"access_token,omitempty"`
+	TokenType   string `json:"token_type,omitempty"`
+	ExpiresIn   int64  `json:"expires_in,omitempty"`
+	// RequiresTOTP says no session was issued yet: send an authenticator or recovery code with MFAToken.
+	RequiresTOTP bool   `json:"requires_totp,omitempty"`
+	MFAToken     string `json:"mfa_token,omitempty"`
 } // @name StepUpTokenResponse
+
+// StepUpTOTPRequest finishes a password confirmation with the second factor.
+type StepUpTOTPRequest struct {
+	MFAToken string `json:"mfa_token"`
+	// Code is a six digit authenticator code or an unused recovery code.
+	Code string `json:"code"`
+	// Handoff asks for the new session as a login handoff, as in StepUpPasswordRequest.
+	Handoff bool `json:"handoff,omitempty"`
+} // @name StepUpTOTPRequest
 
 // StepUpSSORequest starts a confirmation at a single sign-on provider.
 type StepUpSSORequest struct {
@@ -89,12 +106,14 @@ type StepUpSSOResponse struct {
 // StepUpErrorResponse is a refused confirmation, with a code saying why.
 type StepUpErrorResponse struct {
 	Error string `json:"error"`
-	// Code is wrong_password or password_sign_in_off.
+	// Code is wrong_password, password_sign_in_off, wrong_totp or totp_expired.
 	Code string `json:"code,omitempty"`
 } // @name StepUpErrorResponse
 
 func (h *Handler) stepUpRoutes() []common.Route {
 	withAuth := common.WithAuth(h.userService, h.authService, h.config)
+	mfaLimits := *h.config
+	mfaLimits.RateLimit.Enabled = true
 	return []common.Route{
 		{
 			Path:       "/api/v1/auth/step-up/methods",
@@ -108,6 +127,13 @@ func (h *Handler) stepUpRoutes() []common.Route {
 			Handler: h.stepUpPassword,
 			// The same budget as signing in with a password, counted per person.
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, common.WithRateLimit(h.config, 10, 60)},
+		},
+		{
+			Path:    "/api/v1/auth/step-up/totp",
+			Method:  http.MethodPost,
+			Handler: h.stepUpTOTP,
+			// The budget of the sign-in second factor, kept on even where rate limits are off; the TOTP service also locks the account after repeated failures.
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, common.WithRateLimit(&mfaLimits, 300, 60)},
 		},
 		{
 			Path:       "/api/v1/auth/step-up/sso",
@@ -224,7 +250,7 @@ func (h *Handler) getStepUpMethods(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Confirm it's you with your password
-// @Description Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
+// @Description Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. When signing in would ask this person for a second factor, it answers 200 with requires_totp and an mfa_token instead, and nothing is issued until /api/v1/auth/step-up/totp accepts a code. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
 // @Tags auth
 // @Accept json
 // @Produce json
@@ -265,7 +291,104 @@ func (h *Handler) stepUpPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if input.Handoff {
+	if h.stepUpChallenge(w, r, authenticated) {
+		return
+	}
+	h.issueStepUp(w, r, authenticated, input.Handoff)
+}
+
+// stepUpChallenge answers in place of a session when a password sign-in by u would ask for a second factor, under the same rules, and reports whether it answered.
+func (h *Handler) stepUpChallenge(w http.ResponseWriter, r *http.Request, u *user.User) bool {
+	if !h.config.Auth.TOTP.Enabled {
+		return false
+	}
+	if h.mfa == nil {
+		common.RespondError(w, http.StatusServiceUnavailable, "Two-factor authentication is not available")
+		return true
+	}
+	status, err := h.mfa.Status(r.Context(), u.ID)
+	if err != nil {
+		log.Error().Err(err).Str("user_id", u.ID).Msg("Failed to read the second factor to confirm it's them")
+		common.RespondError(w, http.StatusInternalServerError, "Could not confirm it's you")
+		return true
+	}
+	if !status.Enabled {
+		return false
+	}
+	token, err := h.mfa.IssueChallenge(r.Context(), u.ID, mfa.PurposeTOTP)
+	if err != nil {
+		log.Error().Err(err).Str("user_id", u.ID).Msg("Failed to issue the second factor challenge to confirm it's them")
+		common.RespondError(w, http.StatusInternalServerError, "Could not confirm it's you")
+		return true
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	common.RespondJSON(w, http.StatusOK, StepUpTokenResponse{RequiresTOTP: true, MFAToken: token})
+	return true
+}
+
+// @Summary Finish confirming it's you with a second factor
+// @Description Takes the mfa_token a password confirmation answered with and an authenticator or recovery code, checked and rate limited exactly as at sign-in, and then issues what the password confirmation would have: a session token, or with handoff a login handoff and 204. A wrong code is a 403 with code wrong_totp; an expired, used or someone else's mfa_token is a 403 with code totp_expired, so confirm with the password again. The session that asked stays signed in.
+// @Tags auth
+// @Accept json
+// @Produce json
+// @Param request body StepUpTOTPRequest true "The challenge and the code"
+// @Security BearerAuth
+// @Success 200 {object} StepUpTokenResponse
+// @Success 204 "Confirmed, with the session left as a login handoff"
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} StepUpErrorResponse
+// @Failure 429 {object} common.ErrorResponse
+// @Failure 503 {object} common.ErrorResponse
+// @ID postAuthStepUpTotp
+// @Router /api/v1/auth/step-up/totp [post]
+func (h *Handler) stepUpTOTP(w http.ResponseWriter, r *http.Request) {
+	caller, ok := stepUpUser(r)
+	if !ok {
+		common.RespondError(w, http.StatusForbidden, "Only a signed-in person can confirm it's them")
+		return
+	}
+	var input StepUpTOTPRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil ||
+		input.MFAToken == "" || input.Code == "" || len(input.MFAToken) > 256 || len(input.Code) > 128 {
+		common.RespondError(w, http.StatusBadRequest, "Enter the code")
+		return
+	}
+	if h.mfa == nil {
+		common.RespondError(w, http.StatusServiceUnavailable, "Two-factor authentication is not available")
+		return
+	}
+	id, err := h.mfa.VerifyLogin(r.Context(), input.MFAToken, input.Code)
+	switch {
+	case errors.Is(err, mfa.ErrInvalidCode):
+		common.RespondJSON(w, http.StatusForbidden, StepUpErrorResponse{Error: "That code is not right", Code: CodeWrongTOTP})
+		return
+	case errors.Is(err, mfa.ErrInvalidChallenge), errors.Is(err, mfa.ErrNotEnabled), errors.Is(err, mfa.ErrNotLocal),
+		err == nil && id != caller.ID:
+		common.RespondJSON(w, http.StatusForbidden, StepUpErrorResponse{Error: "Confirm with your password again", Code: CodeTOTPExpired})
+		return
+	case errors.Is(err, mfa.ErrRateLimited):
+		common.RespondError(w, http.StatusTooManyRequests, "Too many verification attempts")
+		return
+	case errors.Is(err, mfa.ErrUnavailable):
+		common.RespondError(w, http.StatusServiceUnavailable, "Two-factor authentication is not available")
+		return
+	case err != nil:
+		log.Error().Err(err).Str("user_id", caller.ID).Msg("Failed to check a second factor to confirm it's them")
+		common.RespondError(w, http.StatusInternalServerError, "Could not check the code")
+		return
+	}
+	u, err := h.userService.Get(r.Context(), id)
+	if err != nil || !u.Active {
+		common.RespondJSON(w, http.StatusForbidden, StepUpErrorResponse{Error: "Confirm with your password again", Code: CodeTOTPExpired})
+		return
+	}
+	h.issueStepUp(w, r, u, input.Handoff)
+}
+
+// issueStepUp ends a confirmation with a session for u: a login handoff when asked for, otherwise a token in the response.
+func (h *Handler) issueStepUp(w http.ResponseWriter, r *http.Request, authenticated *user.User, handoff bool) {
+	if handoff {
 		if err := h.issueLoginHandoff(w, r, authenticated.ID); err != nil {
 			log.Error().Err(err).Str("user_id", authenticated.ID).Msg("Failed to issue the handoff after confirming it's them")
 			common.RespondError(w, http.StatusInternalServerError, "Could not confirm it's you")

@@ -40,7 +40,7 @@ func (s *grantAwareAuthService) GenerateTokenForPrincipal(ctx context.Context, p
 	return "principal|" + string(p.Type()) + "|" + p.ID(), nil
 }
 
-func (s *grantAwareAuthService) GenerateTokenForClient(_ context.Context, u *user.User, clientID, grantID string) (string, error) {
+func (s *grantAwareAuthService) GenerateTokenForClient(_ context.Context, u *user.User, clientID, grantID string, _ map[string]interface{}) (string, error) {
 	return "client|" + u.ID + "|" + clientID + "|" + grantID, nil
 }
 

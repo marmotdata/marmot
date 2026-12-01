@@ -34,7 +34,7 @@ func (m *mockAuthService) RevokeToken(_ context.Context, _ string) error {
 func (m *mockAuthService) GetSigningKey(_ context.Context) ([]byte, error) {
 	return nil, nil
 }
-func (m *mockAuthService) GenerateTokenForClient(_ context.Context, _ *user.User, _, _ string) (string, error) {
+func (m *mockAuthService) GenerateTokenForClient(_ context.Context, _ *user.User, _, _ string, _ map[string]interface{}) (string, error) {
 	return "", nil
 }
 
@@ -118,6 +118,7 @@ func (m *mockUserService) UpdatePreferences(_ context.Context, _ string, _ map[s
 func (m *mockUserService) UpdatePassword(_ context.Context, _, _, _ string, _ user.PasswordChangeOptions) (*user.User, error) {
 	return nil, nil
 }
+func (m *mockUserService) RequirePasswordChange(_ context.Context, _ string) error { return nil }
 
 type mockOAuthProvider struct {
 	typ string
