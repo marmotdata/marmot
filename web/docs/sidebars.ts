@@ -183,6 +183,7 @@ const sidebars: SidebarsConfig = {
             doc('Configure/Authentication/slack-oidc', 'Slack'),
           ],
         },
+        doc('Configure/Authentication/totp', 'Two-factor authentication'),
         doc('Configure/anonymous-access', 'Anonymous access'),
       ],
     },
