@@ -156,6 +156,7 @@
 	);
 	let spark = $derived((day?.series ?? []).map((p) => p.succeeded + p.failed + p.denied));
 	let deniedToday = $derived(day?.totals?.denied ?? 0);
+	let deniedDelta = $derived(day && yesterday ? deniedToday - yesterday.totals.denied : undefined);
 
 	interface JumpItem {
 		key: string;
@@ -529,8 +530,8 @@
 			<mm-kpi-tile
 				label={m.home_kpi_refused()}
 				value={deniedToday}
-				delta={day && yesterday ? deniedToday - yesterday.totals.denied : undefined}
-				trend="bad"
+				delta={deniedDelta}
+				trend={!deniedDelta ? 'neutral' : deniedDelta > 0 ? 'bad' : 'good'}
 				context={day && yesterday ? m.home_kpi_on_yesterday() : ''}
 			></mm-kpi-tile>
 		{/if}
