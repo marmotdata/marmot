@@ -51,5 +51,6 @@ To create a team for every group automatically instead of mapping them one by on
 
 ## Next steps
 
+- [Two-factor authentication](./totp.md): protect password sign-in with an authenticator app.
 - [Users, roles and access](../access-control.md): what each role grants.
 - [Anonymous access](../anonymous-access.md): let people browse without signing in.

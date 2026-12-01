@@ -57,6 +57,7 @@ import (
 	glossaryService "github.com/marmotdata/marmot/internal/core/glossary"
 	knowledgeService "github.com/marmotdata/marmot/internal/core/knowledge"
 	lineageService "github.com/marmotdata/marmot/internal/core/lineage"
+	"github.com/marmotdata/marmot/internal/core/mfa"
 	notificationService "github.com/marmotdata/marmot/internal/core/notification"
 	recentService "github.com/marmotdata/marmot/internal/core/recent"
 	roleService "github.com/marmotdata/marmot/internal/core/role"
@@ -504,6 +505,8 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 
 	common.SetOAuthManager(oauthManager)
 	common.SetServiceAccountService(serviceAccountSvc)
+	totpService := mfa.NewService(db, scheduleEncryptor, config.Auth.TOTP.Issuer)
+	common.SetTOTPService(totpService)
 
 	signingKey, signingKeyErr := authSvc.GetSigningKey(context.Background())
 	if signingKeyErr != nil {
@@ -653,7 +656,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	server.handlers = []interface{ Routes() []common.Route }{
 		health.NewHandler(),
 		assets.NewHandler(assetSvc, assetDocsSvc, userSvc, authSvc, metricsService, runsSvc, scheduleSvc, teamSvc, assetRuleSvc, scheduleEncryptor, config, lookupsRecorder).WithDetails(assetdetail.NewStore(db)).WithSignals(assetsignal.New(db)).WithIdentity(db),
-		users.NewHandler(userSvc, authSvc, config).WithTeams(teamSvc),
+		users.NewHandler(userSvc, authSvc, config, totpService).WithTeams(teamSvc),
 		authHandler,
 		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder),
 		mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithSignals(assetsignal.New(db)),

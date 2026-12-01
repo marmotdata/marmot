@@ -45,6 +45,8 @@
 	let error = $state('');
 	let adding = $state(false);
 	let editing = $state<User | null>(null);
+	let totpPolicy = $state<'loading' | 'off' | 'optional' | 'required' | 'error'>('loading');
+	let totpUsers = $state<Set<string> | null>(null);
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let seq = 0;
 
@@ -153,6 +155,67 @@
 		}
 	}
 
+	async function loadTOTP() {
+		try {
+			const response = await fetch('/auth-providers');
+			if (!response.ok) throw new Error(String(response.status));
+			const config = await response.json();
+			totpPolicy = !config.totp_enabled ? 'off' : config.totp_required ? 'required' : 'optional';
+			if (!config.totp_enabled) return;
+			const enrolled = await fetchApi('/users/totp/enrolled');
+			if (enrolled.ok) totpUsers = new Set((await enrolled.json()).user_ids);
+		} catch {
+			totpPolicy = 'error';
+		}
+	}
+
+	async function resetTOTP(user: User) {
+		const name = user.name || user.username;
+		const ok = await MmConfirmDialog.confirm({
+			heading: m.totp_reset(),
+			body: m.totp_reset_help({ name }),
+			confirmLabel: m.totp_reset()
+		});
+		if (!ok) return;
+		const response = await fetchApi(`/users/totp/reset/${encodeURIComponent(user.id)}`, {
+			method: 'DELETE'
+		});
+		if (!response.ok) {
+			toasts.error(m.totp_error());
+			return;
+		}
+		toasts.success(m.totp_reset_done());
+		totpUsers = new Set([...(totpUsers ?? [])].filter((id) => id !== user.id));
+	}
+
+	async function requirePasswordChange(user: User) {
+		const ok = await MmConfirmDialog.confirm({
+			heading: m.users_require_password_change(),
+			body: m.users_password_reset_confirm({ name: user.name || user.username }),
+			confirmLabel: m.users_require_password_change()
+		});
+		if (!ok) return;
+		const response = await fetchApi(
+			`/users/password/require-change/${encodeURIComponent(user.id)}`,
+			{ method: 'POST' }
+		);
+		if (!response.ok) {
+			toasts.error(m.users_password_reset_error());
+			return;
+		}
+		toasts.success(m.users_password_reset_done());
+	}
+
+	const policyLabel = $derived(
+		{
+			loading: '',
+			off: '',
+			optional: m.users_totp_policy_optional(),
+			required: m.users_totp_policy_required(),
+			error: m.totp_status_unavailable()
+		}[totpPolicy]
+	);
+
 	function statusLabel(u: User): string {
 		if (u.status === 'invited') return m.members_status_invited();
 		return u.active ? m.common_active() : m.members_status_deactivated();
@@ -165,7 +228,15 @@
 		else if (action === 'deactivate') setActive(user, false);
 		else if (action === 'reactivate') setActive(user, true);
 		else if (action === 'delete') deleteUser(user);
+		else if (action === 'reset-totp') resetTOTP(user);
+		else if (action === 'require-password') requirePasswordChange(user);
 	}
+
+	// Takes the set as an argument so the columns, and with them the table, refresh when it changes
+	const totpCell = (enrolled: Set<string> | null) => (u: User) => {
+		if (!enrolled || u.identities?.length) return '';
+		return enrolled.has(u.id) ? m.totp_on() : m.totp_not_enabled();
+	};
 
 	let columns = $derived<DataTableColumn<User>[]>([
 		{
@@ -207,6 +278,20 @@
 					? html`<span class="mm-muted">${m.members_status_deactivated()}</span>`
 					: statusLabel(u)
 		},
+		// Kept from the first render while the policy loads: the table appends columns that appear later
+		...(totpPolicy !== 'off' && totpPolicy !== 'error'
+			? [
+					{
+						key: 'totp',
+						header: m.totp_badge(),
+						width: 170,
+						minWidth: 150,
+						// Single sign-on accounts follow their identity provider's MFA, so they show none
+						value: totpCell(totpUsers),
+						empty: '–'
+					}
+				]
+			: []),
 		{
 			key: 'last_seen_at',
 			header: m.members_col_last_seen(),
@@ -247,6 +332,18 @@
 						u.active
 							? { value: 'deactivate', label: m.members_deactivate_member(), icon: 'block' }
 							: { value: 'reactivate', label: m.members_reactivate_member(), icon: 'check-circle' },
+						...(!u.identities?.length
+							? [
+									{
+										value: 'require-password',
+										label: m.users_require_password_change(),
+										icon: 'key'
+									}
+								]
+							: []),
+						...(totpUsers?.has(u.id)
+							? [{ value: 'reset-totp', label: m.totp_reset(), icon: 'lock-open' }]
+							: []),
 						...(u.username !== 'admin'
 							? [
 									{
@@ -266,6 +363,7 @@
 
 	onMount(() => {
 		fetchUsers();
+		loadTOTP();
 		listRoles()
 			.then((list) => (roles = list))
 			.catch(() => (roles = []));
@@ -282,7 +380,12 @@
 </svelte:head>
 
 <div class="mm-stack" style="--mm-gap: var(--space-5)">
-	<mm-page-header heading={m.settings_members()} compact count={error ? undefined : total}>
+	<mm-page-header
+		heading={m.settings_members()}
+		compact
+		count={error ? undefined : total}
+		description={policyLabel ? `${m.users_totp_policy_label()}: ${policyLabel}` : ''}
+	>
 		{#if canManage}
 			<mm-button slot="actions" variant="primary" icon="person-add" onclick={() => (adding = true)}>
 				{m.members_add_button()}

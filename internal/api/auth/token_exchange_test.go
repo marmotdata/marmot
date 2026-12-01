@@ -49,7 +49,7 @@ func (m *mockAuthService) GetSigningKey(ctx context.Context) ([]byte, error) {
 	return nil, nil
 }
 
-func (m *mockAuthService) GenerateTokenForClient(ctx context.Context, u *user.User, clientID, grantID string) (string, error) {
+func (m *mockAuthService) GenerateTokenForClient(ctx context.Context, u *user.User, clientID, grantID string, _ map[string]interface{}) (string, error) {
 	return m.GenerateToken(ctx, u, nil)
 }
 
