@@ -38,6 +38,7 @@
 		if (path.startsWith('/account/subscriptions')) return 'subscriptions';
 		if (path.startsWith('/account/api-keys')) return 'keys';
 		if (path.startsWith('/account/connected-apps')) return 'apps';
+		if (path.startsWith('/account/security')) return 'security';
 		return 'profile';
 	});
 
@@ -95,6 +96,11 @@
 			href={resolve('/account/connected-apps')}
 			count={$connectedApps.items?.length}>{m.account_connected_apps()}</mm-tab
 		>
+		{#if $userProfile && !$userProfile.identities?.length}
+			<mm-tab value="security" icon="shield" href={resolve('/account/security')}
+				>{m.settings_group_security()}</mm-tab
+			>
+		{/if}
 	</mm-tabs>
 
 	{@render children()}
