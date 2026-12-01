@@ -89,14 +89,12 @@ func (h *Hub) Start(ctx context.Context) {
 				return centrifuge.ConnectReply{}, centrifuge.ErrorInternal
 			}
 			if err == nil {
-				u, err := h.userSvc.Get(ctx, claims.Subject)
-				if err != nil {
-					log.Debug().Err(err).Msg("WS: failed to look up user from JWT subject")
+				principal, err := auth.NewResolver(h.userSvc).Resolve(ctx, claims)
+				if err != nil || principal.AsUser() == nil {
+					log.Debug().Err(err).Msg("WS: invalid or revoked user session")
 					return centrifuge.ConnectReply{}, centrifuge.ErrorPermissionDenied
 				}
-				if err := auth.CheckUserSession(u, claims.IssuedTime()); err != nil {
-					return centrifuge.ConnectReply{}, centrifuge.ErrorPermissionDenied
-				}
+				u := principal.AsUser()
 				if err := h.requireIngestionView(ctx, u.ID); err != nil {
 					return centrifuge.ConnectReply{}, err
 				}
