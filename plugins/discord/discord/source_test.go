@@ -1,0 +1,352 @@
+package discord
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+)
+
+const (
+	testToken = "discord-test-bot-token-never-logged"
+	guildID   = "100000000000000001"
+	origin    = "task_run:3f2a7c1e-0000-4000-8000-000000000001"
+)
+
+// fakeDiscord answers the REST calls the plugin makes, from one server with
+// a few channels. It records every request so tests can tell what was read.
+type fakeDiscord struct {
+	t   *testing.T
+	srv *httptest.Server
+
+	mu       sync.Mutex
+	channels []map[string]any
+	paths    []string
+	posted   []map[string]any
+	deleted  []string
+	// messages are what GET on a message answers; absent is 403, as for a
+	// bot without Read Message History.
+	messages map[string]map[string]any
+	// limited answers the next n requests 429.
+	limited int
+	nextID  int
+}
+
+func newFake(t *testing.T) *fakeDiscord {
+	f := &fakeDiscord{t: t, messages: map[string]map[string]any{}, nextID: 900000000000000000}
+	f.channels = []map[string]any{
+		{"id": "200000000000000001", "type": 4, "name": "Business", "position": 0},
+		{"id": "200000000000000002", "type": 0, "name": "sales", "topic": "Sales\nfigures", "position": 1, "parent_id": "200000000000000001"},
+		{"id": "200000000000000003", "type": 0, "name": "leadership", "position": 2, "permission_overwrites": []any{
+			map[string]any{"id": guildID, "type": 0, "allow": "0", "deny": "1024"},
+		}},
+		{"id": "200000000000000004", "type": 2, "name": "voice", "position": 3},
+		{"id": "200000000000000005", "type": 15, "name": "ideas", "position": 4},
+		{"id": "200000000000000006", "type": 0, "name": "off-topic", "position": 5},
+	}
+	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fakeDiscord) serve(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.paths = append(f.paths, r.Method+" "+r.URL.Path)
+	if r.Header.Get("Authorization") != "Bot "+testToken {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, `{"message":"401: Unauthorized","code":0}`)
+		return
+	}
+	if f.limited > 0 {
+		f.limited--
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = io.WriteString(w, `{"message":"You are being rate limited.","retry_after":0.01}`)
+		return
+	}
+	reply := func(v any) { _ = json.NewEncoder(w).Encode(v) }
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	switch {
+	case r.Method == "GET" && len(parts) == 2 && parts[0] == "guilds":
+		assert.Equal(f.t, "true", r.URL.Query().Get("with_counts"))
+		reply(map[string]any{"id": guildID, "name": "Acme", "description": "Acme's server", "approximate_member_count": 42, "preferred_locale": "en-GB"})
+	case r.Method == "GET" && len(parts) == 3 && parts[0] == "guilds" && parts[2] == "channels":
+		reply(f.channels)
+	case r.Method == "POST" && len(parts) == 3 && parts[2] == "messages":
+		var body map[string]any
+		require.NoError(f.t, json.NewDecoder(r.Body).Decode(&body))
+		body["_channel"] = parts[1]
+		f.posted = append(f.posted, body)
+		f.nextID++
+		reply(map[string]any{"id": jsonID(f.nextID), "channel_id": parts[1]})
+	case r.Method == "GET" && len(parts) == 2 && parts[0] == "channels":
+		for _, ch := range f.channels {
+			if ch["id"] == parts[1] {
+				out := map[string]any{"guild_id": guildID}
+				for k, v := range ch {
+					out[k] = v
+				}
+				reply(out)
+				return
+			}
+		}
+		if parts[1] == "300000000000000001" {
+			reply(map[string]any{"id": parts[1], "type": 1})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	case r.Method == "GET" && len(parts) == 4 && parts[2] == "messages":
+		if m, ok := f.messages[parts[3]]; ok {
+			reply(m)
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"message":"Missing Access","code":50001}`)
+	case r.Method == "DELETE" && len(parts) == 4 && parts[2] == "messages":
+		f.deleted = append(f.deleted, parts[1]+"/"+parts[3])
+		w.WriteHeader(http.StatusNoContent)
+	default:
+		f.t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func jsonID(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}
+
+func (f *fakeDiscord) source() *Source { return &Source{api: f.srv.URL} }
+
+func config(extra map[string]any) pluginsdk.RawConfig {
+	c := pluginsdk.RawConfig{"token": testToken, "guild_id": guildID}
+	for k, v := range extra {
+		c[k] = v
+	}
+	return c
+}
+
+func byName(assets []pluginsdk.Asset) map[string]pluginsdk.Asset {
+	out := map[string]pluginsdk.Asset{}
+	for _, a := range assets {
+		out[*a.Name] = a
+	}
+	return out
+}
+
+func TestDiscoverCataloguesTheServerAndPublicChannelsWithoutReadingMessages(t *testing.T) {
+	f := newFake(t)
+	result, err := f.source().Discover(context.Background(), config(nil))
+	require.NoError(t, err)
+
+	assets := byName(result.Assets)
+	require.Len(t, assets, 4, "the server, #sales, #ideas and #off-topic: not the voice channel, the category or the private channel")
+	server := assets["Acme"]
+	assert.Equal(t, serverType, server.Type)
+	assert.Equal(t, 42, server.Metadata["member_count"])
+	sales := assets["#sales"]
+	assert.Equal(t, channelType, sales.Type)
+	assert.Equal(t, "Sales figures", sales.Metadata["topic"], "a topic is kept on one line")
+	assert.Equal(t, "Business", sales.Metadata["category"])
+	assert.Equal(t, false, sales.Metadata["private"])
+	assert.Equal(t, "forum", assets["#ideas"].Metadata["channel_type"])
+	assert.Len(t, result.Lineage, 3)
+	for _, p := range f.paths {
+		assert.NotContains(t, p, "/messages", "discovery never reads a message")
+	}
+}
+
+func TestDiscoverAppliesChannelFiltersAndPrivateChannelsOnlyWhenAsked(t *testing.T) {
+	f := newFake(t)
+	result, err := f.source().Discover(context.Background(), config(map[string]any{
+		"include_private": true, "include_channels": []any{"#sales", "lead*", "off-*"}, "exclude_channels": []any{"off-topic"},
+	}))
+	require.NoError(t, err)
+	assets := byName(result.Assets)
+	assert.Contains(t, assets, "#sales")
+	assert.Contains(t, assets, "#leadership")
+	assert.Equal(t, true, assets["#leadership"].Metadata["private"])
+	assert.NotContains(t, assets, "#off-topic")
+	assert.NotContains(t, assets, "#ideas")
+}
+
+func TestDiscoverRetriesARateLimitedRequest(t *testing.T) {
+	f := newFake(t)
+	f.limited = 2
+	_, err := f.source().Discover(context.Background(), config(nil))
+	require.NoError(t, err)
+}
+
+func TestDiscoverRefusesAConnectionMarmotDidNotExchange(t *testing.T) {
+	_, err := (&Source{}).Discover(context.Background(), pluginsdk.RawConfig{"connection": "conn_0123"})
+	require.ErrorIs(t, err, errConnectionNotExchanged)
+
+	_, err = (&Source{}).Discover(context.Background(), pluginsdk.RawConfig{"token": testToken})
+	require.ErrorContains(t, err, "guild_id")
+}
+
+func TestValidateRefusesABadServerIDAndPattern(t *testing.T) {
+	_, err := (&Source{}).Validate(pluginsdk.RawConfig{"guild_id": "acme"})
+	require.Error(t, err)
+	_, err = (&Source{}).Validate(pluginsdk.RawConfig{"include_channels": []any{"[sales"}})
+	require.Error(t, err)
+}
+
+func TestTheManifestIsValid(t *testing.T) {
+	require.NoError(t, pluginsdk.ValidateManifest(ToolSpecs()))
+}
+
+func request(tool string, params map[string]any) pluginsdk.ToolRequest {
+	return pluginsdk.ToolRequest{Tool: tool, Params: params, Identity: "user:alice", Origin: origin}
+}
+
+func codeOf(err error) codes.Code { return status.Code(err) }
+
+func TestPostReportPostsAnEmbedThatPingsNobodyAndCanBeDeleted(t *testing.T) {
+	f := newFake(t)
+	s := f.source()
+	req := request(toolPostReport, map[string]any{
+		"channel": "#Sales", "title": "Sales, 4 December", "body": "Orders are up. @everyone",
+		"fields": "Orders: 1,204\n\nRevenue: £48,100\n", "url": "https://marmot.example.com/tasks/1",
+	})
+	require.NoError(t, pluginsdk.ValidateParams(ToolSpecs()[1], req.Params))
+
+	plan, err := s.PlanTool(context.Background(), config(nil), req)
+	require.NoError(t, err)
+	assert.Equal(t, "#sales", plan.Target)
+	assert.Contains(t, plan.Diff, "Orders: 1,204")
+	assert.Empty(t, f.posted, "planning posts nothing")
+
+	req.Precondition = plan.Precondition
+	result, err := s.ExecuteTool(context.Background(), config(nil), req)
+	require.NoError(t, err)
+	require.Len(t, f.posted, 1)
+	posted := f.posted[0]
+	assert.Equal(t, "200000000000000002", posted["_channel"])
+	assert.Equal(t, map[string]any{"parse": []any{}}, posted["allowed_mentions"])
+	embed := posted["embeds"].([]any)[0].(map[string]any)
+	assert.Equal(t, "Sales, 4 December", embed["title"])
+	assert.Equal(t, "https://marmot.example.com/tasks/1", embed["url"])
+	assert.Len(t, embed["fields"], 2)
+	assert.Contains(t, embed["footer"].(map[string]any)["text"], "3f2a7c1e-0000-4000-8000-000000000001")
+
+	require.NotNil(t, result.Undo)
+	assert.Equal(t, toolDeleteMessage, result.Undo.Tool)
+	undo := request(toolDeleteMessage, result.Undo.Params)
+	require.NoError(t, pluginsdk.ValidateParams(ToolSpecs()[2], undo.Params))
+	plan, err = s.PlanTool(context.Background(), config(nil), undo)
+	require.NoError(t, err)
+	assert.NotEmpty(t, plan.Warnings, "an unreadable message cannot be posted again")
+	undo.Precondition = plan.Precondition
+	result, err = s.ExecuteTool(context.Background(), config(nil), undo)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"200000000000000002/" + undo.StringParam("message_id")}, f.deleted)
+	assert.Nil(t, result.Undo)
+}
+
+func TestSendMessageStampsTheRunAndItsDeleteCanPostItAgain(t *testing.T) {
+	f := newFake(t)
+	s := f.source()
+	req := request(toolSendMessage, map[string]any{"channel": "#sales", "text": "Daily figures are in."})
+	plan, err := s.PlanTool(context.Background(), config(nil), req)
+	require.NoError(t, err)
+	req.Precondition = plan.Precondition
+	result, err := s.ExecuteTool(context.Background(), config(nil), req)
+	require.NoError(t, err)
+	content := f.posted[0]["content"].(string)
+	assert.True(t, strings.HasPrefix(content, "Daily figures are in.\n-# Sent by a Marmot task (run "))
+
+	msgID := result.Undo.StringParam("message_id")
+	f.messages[msgID] = map[string]any{"id": msgID, "content": content}
+	undo := request(toolDeleteMessage, result.Undo.Params)
+	plan, err = s.PlanTool(context.Background(), config(nil), undo)
+	require.NoError(t, err)
+	undo.Precondition = plan.Precondition
+	result, err = s.ExecuteTool(context.Background(), config(nil), undo)
+	require.NoError(t, err)
+	require.NotNil(t, result.Undo)
+	assert.Equal(t, map[string]any{"channel": "#sales", "text": "Daily figures are in."}, result.Undo.Params)
+}
+
+func TestExecuteRefusesWhenTheChannelChangedAfterThePlan(t *testing.T) {
+	f := newFake(t)
+	s := f.source()
+	req := request(toolSendMessage, map[string]any{"channel": "#sales", "text": "hi"})
+	plan, err := s.PlanTool(context.Background(), config(nil), req)
+	require.NoError(t, err)
+	f.channels[1]["id"] = "200000000000000099"
+	req.Precondition = plan.Precondition
+	_, err = s.ExecuteTool(context.Background(), config(nil), req)
+	assert.Equal(t, codes.FailedPrecondition, codeOf(err))
+	assert.Empty(t, f.posted)
+}
+
+func TestToolsPostOnlyToChannelsThePipelineKeeps(t *testing.T) {
+	f := newFake(t)
+	s := f.source()
+	for name, tc := range map[string]struct {
+		channel string
+		config  map[string]any
+		code    codes.Code
+	}{
+		"private":         {"#leadership", nil, codes.PermissionDenied},
+		"excluded":        {"#off-topic", map[string]any{"exclude_channels": []any{"off-*"}}, codes.PermissionDenied},
+		"not included":    {"#off-topic", map[string]any{"include_channels": []any{"sales"}}, codes.PermissionDenied},
+		"forum":           {"#ideas", nil, codes.NotFound},
+		"missing":         {"#nowhere", nil, codes.NotFound},
+		"voice not posts": {"#voice", nil, codes.NotFound},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := s.PlanTool(context.Background(), config(tc.config), request(toolSendMessage, map[string]any{"channel": tc.channel, "text": "hi"}))
+			assert.Equal(t, tc.code, codeOf(err), "%v", err)
+		})
+	}
+	assert.Empty(t, f.posted)
+}
+
+func TestDeleteRefusesAMessageWithoutItsReceiptOrOutsideTheServer(t *testing.T) {
+	f := newFake(t)
+	s := f.source()
+	forged := request(toolDeleteMessage, map[string]any{
+		"channel_id": "200000000000000002", "message_id": "900000000000000123", "receipt": strings.Repeat("0", 32),
+	})
+	_, err := s.PlanTool(context.Background(), config(nil), forged)
+	assert.Equal(t, codes.PermissionDenied, codeOf(err))
+
+	dm := request(toolDeleteMessage, map[string]any{
+		"channel_id": "300000000000000001", "message_id": "900000000000000123",
+		"receipt": receipt(testToken, "300000000000000001", "900000000000000123"),
+	})
+	_, err = s.PlanTool(context.Background(), config(nil), dm)
+	assert.Equal(t, codes.PermissionDenied, codeOf(err))
+
+	// A receipt made with another bot's token proves nothing here.
+	other := request(toolDeleteMessage, map[string]any{
+		"channel_id": "200000000000000002", "message_id": "900000000000000123",
+		"receipt": receipt("another-bot-token", "200000000000000002", "900000000000000123"),
+	})
+	_, err = s.PlanTool(context.Background(), config(nil), other)
+	assert.Equal(t, codes.PermissionDenied, codeOf(err))
+	assert.Empty(t, f.deleted)
+}
+
+func TestReportFieldsMustBeNameValueLines(t *testing.T) {
+	f := newFake(t)
+	_, err := f.source().PlanTool(context.Background(), config(nil), request(toolPostReport, map[string]any{
+		"channel": "#sales", "title": "T", "body": "B", "fields": "Orders 12",
+	}))
+	assert.Equal(t, codes.InvalidArgument, codeOf(err))
+
+	_, err = parseFields(strings.Repeat("A: 1\n", maxFields+1))
+	require.ErrorIs(t, err, ErrBadInput)
+}
