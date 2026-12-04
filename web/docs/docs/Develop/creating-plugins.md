@@ -468,6 +468,27 @@ type Querier interface {
 
 `PlanQuery` reports which assets a statement would read, as MRNs, without running it. Marmot checks those against what the caller may query before it calls `ExecuteQuery`, so `PlanQuery` must have no side effects and should refuse anything that isn't a read. `ExecuteQuery` runs the statement and sends the rows back in chunks through `emit`, with the column names in the first one. `Serve` detects the interface, so there's nothing to register.
 
+## Sign in without a secret
+
+A plugin whose system can trust an external issuer can sign in with [Marmot's identity](../workload-identity.md) instead of a password or key. List the ways to sign in in `Meta.SignIn`, and embed `pluginsdk.Federation` in the config. A method with `Identity: pluginsdk.SignInIdentityMarmot` declares in `Federation` how the system takes the token, which also decides the token's audience:
+
+| `Kind` | The system | Audience | Read the token with |
+| --- | --- | --- | --- |
+| `cloud-sts` | Swaps it at AWS, Google Cloud or Azure for the cloud's credentials | The cloud's own | `AWSIdentitySignIn()`, `GCPIdentitySignIn()` or `AzureIdentitySignIn()` and the SDK's cloud configs |
+| `bearer` | Takes it on each request | The origin of the URL in the `AudienceFrom` setting | `pluginsdk.IdentityBearerTransport` |
+| `client-assertion` | Takes it as a client assertion at its OAuth token endpoint | The same | `pluginsdk.IdentityClientAssertion` |
+| `token-exchange` | Swaps it for its own token at its OAuth token endpoint | The same | `pluginsdk.IdentityTokenExchange` |
+
+A database a cloud manages takes a password made from the cloud's credentials: keep `AWSDatabaseIdentity`, `GCPDatabaseIdentity` and `AzureDatabaseIdentity` in `aws`, `gcp` and `azure` settings, declare `AWSDatabaseSignIn()`, `GCPDatabaseSignIn()` and `AzureDatabaseSignIn()`, and ask `pluginsdk.DatabasePassword` for each connection's password.
+
+Marmot derives the audience from these declarations, never from the config, and the helpers send the token only to the audience's address. `Trust` lists the steps that make the system trust Marmot, with `{{issuer}}`, `{{subject}}`, `{{audience}}` and `{{config.<setting>}}` filled in on the add source form. Check the declarations in a test with `pluginsdk.ValidateSignIn(meta.SignIn, meta.ConfigSpec)`, and use `plugintest.NewIssuer(t)` for a fake issuer whose tokens a fake system can verify:
+
+```go
+issuer := plugintest.NewIssuer(t)
+ctx := issuer.Context(t, context.Background(), "pipeline:orders", server.URL)
+// In the fake server's handler: issuer.Verify(token, server.URL)
+```
+
 ## Write end-to-end tests
 
 The `plugintest` package tests your built binary over the same wire protocol Marmot uses, spawning a fresh process per call as the host does. That catches problems unit tests miss, like state that does not survive the process model:

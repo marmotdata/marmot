@@ -222,9 +222,48 @@ From the CLI, `marmot runs list --pipelines blobs` lists its runs.
 
 A user-assigned managed identity works in place of the app registration: add the federated credential to the identity with `az identity federated-credential create` and use its client ID in the config.
 
+## Azure databases
+
+Azure Database for PostgreSQL flexible server and Azure SQL Database sign in with an app registration's Entra ID token, so there's no database password to store. Your instance presents the pipeline's token as the app registration, and each connection signs in with the Entra ID token it gets back, over TLS. This section uses an app registration called `marmot-orders` with a federated credential for the subject `pipeline:orders`, made as in "Your first pipeline".
+
+<Steps>
+<Step title="Turn on Entra authentication">
+
+Turn on Microsoft Entra authentication on the server and set an Entra administrator. Azure SQL Database has it already once an administrator is set.
+
+</Step>
+<Step title="Create the database user">
+
+Connect as the Entra administrator and create a user for the app registration. On PostgreSQL, in the `postgres` database:
+
+```sql
+SELECT * FROM pgaadauth_create_principal('marmot-orders', false, false);
+```
+
+On Azure SQL, in each database the pipeline catalogs:
+
+```sql
+CREATE USER [marmot-orders] FROM EXTERNAL PROVIDER;
+ALTER ROLE db_datareader ADD MEMBER [marmot-orders];
+GRANT VIEW DEFINITION TO [marmot-orders];
+```
+
+On PostgreSQL, then grant the user read access, as the plugin's page in the [plugin directory](https://plugins.marmotdata.io) lists.
+
+</Step>
+<Step title="Add the pipeline">
+
+1. Open **Plugins** and select **PostgreSQL** or **Microsoft SQL Server** under **Add a source**.
+2. Choose **Azure with Marmot's identity** and enter the tenant ID and the app registration's client ID.
+3. Enter the server's host name as **Host**. On PostgreSQL, enter `marmot-orders` as **User**; on SQL Server, leave the login empty.
+4. Name the pipeline `orders`, select **Test connection**, then **Create pipeline**.
+
+</Step>
+</Steps>
+
 ## When a source needs a password
 
-An Azure Database for PostgreSQL or self-managed database can't federate, so its pipeline needs a real password. Keep it in Key Vault and let Marmot read it at run time through a [secret store](../secret-stores.md). The store gets an app registration of its own and authenticates as the subject `secretStore:<store-name>`.
+A self-managed database can't federate, so its pipeline needs a real password. Keep it in Key Vault and let Marmot read it at run time through a [secret store](../secret-stores.md). The store gets an app registration of its own and authenticates as the subject `secretStore:<store-name>`.
 
 <Steps>
 <Step title="Trust the store and grant it the vault">
@@ -373,6 +412,7 @@ resource "marmot_pipeline" "orders" {
 | `account_key is required when using account_name, unless ...` | Set both **Tenant ID** and **Client ID**. |
 | No matching federated identity record | The issuer, subject or audience differs from what Marmot sent. Check the subject names the pipeline's current name and the issuer has no trailing slash. |
 | Authenticated but the request is refused | The role assignment is missing, at the wrong scope or not yet propagated. Role assignments can take a few minutes. |
+| `password authentication failed for user "marmot-orders"`, or `Login failed for user '<token-identified principal>'` | The database has no user for the app registration. Create it as the Entra administrator, with the app registration's name. |
 
 ## Next steps
 

@@ -266,9 +266,76 @@ CloudTrail records each `AssumeRoleWithWebIdentity` call with the session name `
 
 Every other AWS plugin works the same way: a role per pipeline with read-only permissions for that service. S3 needs at least `s3:ListAllMyBuckets` and `s3:GetBucketLocation`. Each plugin's page in the [plugin directory](https://plugins.marmotdata.io) lists its configuration.
 
+## Databases on Amazon RDS
+
+PostgreSQL, MySQL and MariaDB on Amazon RDS or Aurora sign in with an IAM role too, so there's no database password to store. Your instance swaps the pipeline's token for the role's credentials and makes a 15-minute RDS authentication token from them as each connection's password, sent over TLS. This section catalogs a PostgreSQL database `orders` with a pipeline called `orders`.
+
+<Steps>
+<Step title="Turn on IAM authentication">
+
+Turn on IAM database authentication for the database:
+
+```bash
+aws rds modify-db-instance \
+  --db-instance-identifier orders \
+  --enable-iam-database-authentication \
+  --apply-immediately
+```
+
+For Aurora, use `aws rds modify-db-cluster` with the cluster's identifier.
+
+</Step>
+<Step title="Create the database user">
+
+Connect as the master user and create a user that signs in with IAM. On PostgreSQL:
+
+```sql
+CREATE USER marmot_reader;
+GRANT rds_iam TO marmot_reader;
+```
+
+On MySQL and MariaDB:
+
+```sql
+CREATE USER 'marmot_reader' IDENTIFIED WITH AWSAuthenticationPlugin AS 'RDS' REQUIRE SSL;
+```
+
+Then grant the user read access, as the plugin's page in the [plugin directory](https://plugins.marmotdata.io) lists.
+
+</Step>
+<Step title="Let a role connect as the user">
+
+Create a role called `marmot-orders` with a trust policy for the subject `pipeline:orders`, as in "Trust your instance". Give it this permission, with the database's resource ID (`db-` followed by letters and digits, or `cluster-` for Aurora) in place of `<resource-id>`:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "rds-db:connect",
+      "Resource": "arn:aws:rds-db:<region>:<account-id>:dbuser:<resource-id>/marmot_reader"
+    }
+  ]
+}
+```
+
+</Step>
+<Step title="Add the pipeline">
+
+1. Open **Plugins** and select **PostgreSQL**, **MySQL** or **MariaDB** under **Add a source**.
+2. Choose **Amazon RDS with Marmot's identity** and enter the role ARN, `arn:aws:iam::<account-id>:role/marmot-orders`, and the database's region.
+3. Enter the database's endpoint as **Host** and `marmot_reader` as **User**.
+4. Name the pipeline `orders`, select **Test connection**, then **Create pipeline**.
+
+</Step>
+</Steps>
+
+The password is only ever sent over TLS: PostgreSQL's **SSL Mode** `disable` becomes `require`, and MySQL's and MariaDB's **TLS** `false` or `preferred` becomes `skip-verify`.
+
 ## When a source needs a password
 
-An RDS or self-managed Postgres can't federate, so its pipeline needs a real password. Keep it in Secrets Manager and let Marmot read it at run time through a [secret store](../secret-stores.md). The store assumes a role of its own, as the subject `secretStore:<store-name>`, through the same identity provider.
+A self-managed database can't federate, so its pipeline needs a real password. Keep it in Secrets Manager and let Marmot read it at run time through a [secret store](../secret-stores.md). The store assumes a role of its own, as the subject `secretStore:<store-name>`, through the same identity provider.
 
 <Steps>
 <Step title="Create a role for the store">
@@ -448,6 +515,7 @@ resource "marmot_pipeline" "orders" {
 | `AccessDenied` from `AssumeRoleWithWebIdentity` | The trust policy didn't match. Check the condition keys use the bare host and the subject names the pipeline's current name. |
 | `InvalidIdentityToken` | The identity provider's URL doesn't exactly match the provider URL above. |
 | The role is assumed but an API call is denied | Add the missing action to the role's permissions policy. |
+| `PAM authentication failed for user "marmot_reader"`, or `Access denied for user 'marmot_reader'` on MySQL | The database refused the RDS authentication token. Check IAM authentication is on, the user was created for IAM, and the role's `rds-db:connect` resource names the database's resource ID and the user. |
 
 ## Next steps
 

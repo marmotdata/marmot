@@ -55,6 +55,7 @@ const sidebars: SidebarsConfig = {
             doc('Cloud/Guides/aws', 'AWS'),
             doc('Cloud/Guides/azure', 'Azure'),
             doc('Cloud/Guides/grafana', 'Grafana'),
+            doc('Cloud/Guides/databricks', 'Databricks'),
           ],
         },
         doc('Cloud/secret-stores'),

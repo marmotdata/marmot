@@ -191,9 +191,68 @@ From the CLI, `marmot runs list --pipelines analytics` lists its runs.
 
 Every other Google Cloud plugin works the same way: set the provider in its config and grant the pipeline principal a read-only role. For Cloud Storage that's `roles/storage.bucketViewer` on the project. Each plugin's page in the [plugin directory](https://plugins.marmotdata.io) lists its configuration.
 
+## Cloud SQL databases
+
+PostgreSQL and MySQL on Cloud SQL sign in as a service account the pipeline impersonates, so there's no database password to store. Your instance swaps the pipeline's token for the service account's access token, which Cloud SQL takes as the password of the service account's database user, over TLS. This section catalogs a PostgreSQL instance `orders` with a pipeline called `orders`.
+
+Cloud SQL knows service accounts as users, not pipelines, so each pipeline needs a service account it alone may impersonate.
+
+<Steps>
+<Step title="Turn on IAM authentication">
+
+Set the instance's IAM authentication flag. On PostgreSQL:
+
+```bash
+gcloud sql instances patch orders \
+  --database-flags=cloudsql.iam_authentication=on
+```
+
+On MySQL the flag is `cloudsql_iam_authentication`. Patching flags replaces the instance's other flags, so list them all.
+
+</Step>
+<Step title="Create the service account">
+
+Create a service account, let the pipeline act as it and let it sign in to Cloud SQL:
+
+```bash
+gcloud iam service-accounts create marmot-orders
+
+gcloud iam service-accounts add-iam-policy-binding \
+  marmot-orders@analytics-prod.iam.gserviceaccount.com \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principal://iam.googleapis.com/$POOL/subject/pipeline:orders"
+
+gcloud projects add-iam-policy-binding analytics-prod \
+  --role=roles/cloudsql.instanceUser \
+  --member=serviceAccount:marmot-orders@analytics-prod.iam.gserviceaccount.com
+```
+
+</Step>
+<Step title="Add the service account as a database user">
+
+```bash
+gcloud sql users create marmot-orders@analytics-prod.iam \
+  --instance=orders --type=cloud_iam_service_account
+```
+
+On PostgreSQL the user name is the service account's email without `.gserviceaccount.com`. On MySQL, use the full email; the database user is the part before the `@`. Then grant the user read access, as the plugin's page in the [plugin directory](https://plugins.marmotdata.io) lists.
+
+</Step>
+<Step title="Add the pipeline">
+
+1. Open **Plugins** and select **PostgreSQL** or **MySQL** under **Add a source**.
+2. Choose **Cloud SQL with Marmot's identity** and enter the provider, `$POOL/providers/marmot` with the pool written out, and the service account's email.
+3. Enter the instance's IP address as **Host**, and the database user as **User**: `marmot-orders@analytics-prod.iam` on PostgreSQL, `marmot-orders` on MySQL.
+4. Name the pipeline `orders`, select **Test connection**, then **Create pipeline**.
+
+</Step>
+</Steps>
+
+Your instance connects to the Cloud SQL instance's IP address, so the instance must accept connections from it. For an instance with a private IP address only, use a [runner](../../Configure/serving-plugins.md) with a password instead.
+
 ## When a source needs a password
 
-A Cloud SQL or self-managed Postgres can't federate, so its pipeline needs a real password. Keep it in Secret Manager and let Marmot read it at run time through a [secret store](../secret-stores.md). The store signs in through the same pool, as the subject `secretStore:<store-name>`.
+A self-managed database can't federate, so its pipeline needs a real password. Keep it in Secret Manager and let Marmot read it at run time through a [secret store](../secret-stores.md). The store signs in through the same pool, as the subject `secretStore:<store-name>`.
 
 <Steps>
 <Step title="Grant the store the secret">
@@ -332,6 +391,8 @@ resource "marmot_pipeline" "orders" {
 | The token exchange is rejected | Check the provider's issuer is exactly the issuer URL above. |
 | The exchange succeeds but the API call is denied | The binding names a different subject, usually after a rename. Grant `pipeline:<pipeline-name>` again. |
 | Everything is denied right after you grant access | IAM changes take a few minutes to propagate. Wait and run the pipeline again. |
+| `Cloud SQL signs in a service account, so name the one to impersonate` | Enter the service account's email next to the provider. |
+| `password authentication failed`, or `Access denied` on MySQL | Cloud SQL refused the token. Check the IAM authentication flag is on, the user name matches the service account as the step above describes, and the service account has `roles/cloudsql.instanceUser`. |
 
 ## Next steps
 

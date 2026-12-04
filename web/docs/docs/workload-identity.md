@@ -50,7 +50,9 @@ Marmot decides the audience, never the pipeline's settings. For a cloud it's the
 A plugin declares how its system takes the token, and the add source form offers **Marmot's identity** first wherever the plugin declares it:
 
 - **Your cloud swaps it for credentials.** Google Cloud, AWS and Azure exchange the token at their token service for a short-lived credential bound to the pipeline.
+- **Your cloud makes a database password with it.** On Amazon RDS, Cloud SQL and Azure, the cloud's credentials make a short-lived password for PostgreSQL, MySQL, MariaDB or SQL Server, sent over TLS.
 - **The system accepts it directly.** Grafana and Kubernetes check the token on each request and sign the pipeline in as a user of its own.
+- **The system swaps it for its own token.** Databricks exchanges the token at the workspace for a Databricks token of a service principal, once per run.
 - **A secret store reads a password with it.** For a system that can't take a token, a [secret store](Cloud/secret-stores.md) signs in to your vault with its own token and reads the password before each run.
 
 Choosing **Marmot's identity** shows the values the system needs (issuer, key set URL, subject and audience) and the plugin's own setup steps with them filled in, before you save the pipeline.
@@ -73,6 +75,7 @@ A [runner](Configure/serving-plugins.md) signs in with credentials you give it i
 
 - The system must reach Marmot's keys. AWS, Azure and most SaaS systems fetch them from the internet, so Marmot's address must be public for them. Grafana, Kubernetes and Vault need network reach only, and Google Cloud and Grafana can take the keys as a file instead.
 - A system that can't trust an external issuer, such as GitHub or a self-managed PostgreSQL, still needs a connection or a password from a secret store.
+- Cloud SQL signs in service accounts, not pipelines, so each pipeline impersonates a service account of its own.
 - Azure allows 20 federated credentials per identity, each matching one subject exactly, so plan 1 app registration or managed identity per 20 pipelines.
 - Kubernetes takes one authentication config per cluster, and GKE takes no external issuer at all. Use the GKE plugin there.
 
@@ -81,3 +84,4 @@ A [runner](Configure/serving-plugins.md) signs in with credentials you give it i
 - [Set up workload identity](Configure/workload-identity.md): turn it on for a server you run.
 - [Workload identity reference](workload-identity-reference.md): claims, subjects, endpoints and settings.
 - [Connect Grafana](Cloud/Guides/grafana.md): a pipeline that signs in to Grafana with no service account token.
+- [Connect Databricks](Cloud/Guides/databricks.md): a pipeline that signs in to Databricks with no personal access token.
