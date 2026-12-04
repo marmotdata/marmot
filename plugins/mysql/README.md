@@ -19,3 +19,14 @@ This plugin lets Marmot run read-only SQL against a MySQL source for data querie
 The statement is planned with `EXPLAIN FORMAT=JSON`, read alongside the optimizer trace that planning it leaves behind. The trace, not `EXPLAIN`'s own output, is what the plan is built from: once a statement or a view it reads through gives a table an alias, `EXPLAIN FORMAT=JSON`'s `table_name` field reports that alias instead of the table's name, and an alias chosen to match another real table's name would otherwise make the plan name the wrong table. Each resolved table is mapped to the MRN discovery would give it, so a grant written against a catalogued asset binds on the query path too; a statement that calls a stored function, which can run a query of its own that reads tables the plan never sees, is marked incomplete and falls back to requiring a grant on the whole source, as does a `SHOW` or `DESCRIBE` statement, which `EXPLAIN` cannot plan at all.
 
 None of this is a substitute for database-level permissions: the read-only transaction and the checks above stop a statement from writing or reaching outside the database, but the connecting user's own privileges are the real boundary on what it can read. Use a dedicated account with only `SELECT` for `marmot_reader` rather than relying on Marmot alone.
+
+## Sign in with Marmot's identity
+
+On Amazon RDS and Aurora and on Cloud SQL, the pipeline can sign in without a password. Marmot exchanges the pipeline's identity token for the cloud's credentials and makes a short-lived database password from them for each connection, sent as cleartext inside TLS as both clouds require. `tls` false or preferred becomes skip-verify; set true when the server's certificate authority is trusted.
+
+| Where | Settings | The database user |
+|---|---|---|
+| Amazon RDS, Aurora | `aws.role_arn`, `aws.region` | `CREATE USER 'marmot_reader' IDENTIFIED WITH AWSAuthenticationPlugin AS 'RDS' REQUIRE SSL;`, and the role allowed `rds-db:connect` |
+| Cloud SQL | `gcp.workload_identity_provider`, `gcp.service_account` | The service account added as an IAM user, with `roles/cloudsql.instanceUser`; `user` is its email up to the `@` |
+
+The Connect step shows the steps for the chosen cloud with your pipeline's values filled in. Grant the user the read access above.

@@ -341,7 +341,7 @@ func TestQuery_Integration(t *testing.T) {
 	// s.connect hands out, to prove the pool itself, not the statement
 	// check, is what stops it from being seen again.
 	t.Run("the connection pool never lets session state outlive the call that set it", func(t *testing.T) {
-		db, _, err := s.connect(ctx, raw)
+		db, _, _, err := s.connect(ctx, raw)
 		require.NoError(t, err)
 
 		_, err = db.ExecContext(ctx, "SET @leak = 'top-secret'")

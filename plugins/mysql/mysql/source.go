@@ -28,6 +28,7 @@ func Meta() pluginsdk.Meta {
 		Status:        "experimental",
 		Features:      []string{"Assets", "Lineage"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:        signInMethods(),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(MySQLFields{}, "MySQL",
 				"MySQL-specific metadata fields"),
@@ -42,13 +43,18 @@ func Meta() pluginsdk.Meta {
 // Config for MySQL plugin
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
+	pluginsdk.Federation `json:",inline"`
 
 	Host     string `json:"host" description:"MySQL server hostname or IP address" validate:"required"`
 	Port     int    `json:"port" description:"MySQL server port" default:"3306" validate:"omitempty,min=1,max=65535"`
-	User     string `json:"user" description:"Username for authentication" validate:"required"`
+	User     string `json:"user" description:"Username for authentication. With Cloud SQL, the service account's email up to the @" validate:"required"`
 	Password string `json:"password" description:"Password for authentication" sensitive:"true"`
 	Database string `json:"database" description:"Database name to connect to" validate:"required"`
-	TLS      string `json:"tls" group:"Authentication" description:"TLS configuration (false, true, skip-verify, preferred)" default:"false" validate:"omitempty,oneof=false true skip-verify preferred"`
+	TLS      string `json:"tls" group:"Authentication" description:"TLS configuration (false, true, skip-verify, preferred). Signing in with Marmot's identity needs TLS, so false and preferred become skip-verify" default:"false" validate:"omitempty,oneof=false true skip-verify preferred"`
+
+	// Signing in with Marmot's identity to a database a cloud manages, instead of a password
+	AWS *pluginsdk.AWSDatabaseIdentity `json:"aws,omitempty" label:"Amazon RDS" description:"The IAM role to connect to Amazon RDS or Aurora as"`
+	GCP *pluginsdk.GCPDatabaseIdentity `json:"gcp,omitempty" label:"Cloud SQL" description:"The service account to connect to Cloud SQL as"`
 
 	IncludeColumns      bool `json:"include_columns" group:"Discovery" description:"Whether to include column information in table metadata" default:"true"`
 	IncludeRowCounts    bool `json:"include_row_counts" group:"Advanced" description:"Whether to include approximate row counts" default:"true"`
@@ -87,6 +93,15 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		return nil, err
 	}
 
+	if err := pluginsdk.FederateDatabase(rawConfig, config.identities()...); err != nil {
+		return nil, err
+	}
+	if config.federated() && config.Password != "" {
+		return nil, pluginsdk.ValidationErrors{Errors: []pluginsdk.ValidationError{{
+			Field: "password", Message: "signing in with Marmot's identity needs no password; remove it",
+		}}}
+	}
+
 	s.config = config
 	return rawConfig, nil
 }
@@ -105,6 +120,13 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	}
 	if config.TLS == "" {
 		config.TLS = "false"
+	}
+	// A password made from a cloud's credentials goes as cleartext inside
+	// TLS, so it is never sent without TLS. Cloud database certificates
+	// are often from the cloud's own authority, which true would refuse
+	// unless the host trusts it.
+	if config.federated() && (config.TLS == "false" || config.TLS == "preferred") {
+		config.TLS = "skip-verify"
 	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
@@ -201,7 +223,7 @@ func (s *Source) initConnection(ctx context.Context, database string) error {
 		s.config.TLS,
 	)
 
-	db, err := sql.Open("mysql", dsn)
+	db, err := s.config.open(ctx, dsn)
 	if err != nil {
 		return fmt.Errorf("opening connection: %w", err)
 	}
