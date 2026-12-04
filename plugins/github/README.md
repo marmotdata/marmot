@@ -43,12 +43,47 @@ A classic token's `repo` scope grants all of this and much more besides, includi
 :::tip[Authentication]
 The token is read from `token` in the config, or from `$GITHUB_TOKEN` in the plugin's environment when `token` is unset. It is sent only to `base_url`, never logged, and never followed across a redirect.
 
-A GitHub App installation token expires after an hour, so whatever starts the plugin must mint a fresh one. A fine-grained token lasts as long as you set.
+A GitHub App installation token passed as `token` expires after an hour, so whatever starts the plugin must mint a fresh one. A fine-grained token lasts as long as you set. To have the plugin mint its own, see [Sign in as a GitHub App](#sign-in-as-a-github-app-no-personal-token).
 
 In the Marmot UI you can click "Connect to GitHub" instead of pasting a token. Marmot then stores a `connection` in the pipeline and, before each run, swaps it for a token that lasts an hour and covers only the repositories you can access yourself. The connection itself is not a token: the plugin never sends it to GitHub. `marmot ingest` cannot use a connection, so set `token` there.
 
 Marmot Cloud connects through the Marmot GitHub App. Self-hosted Marmot connects through a GitHub App your organisation owns: create one from **Settings → Integrations** (Marmot fills in GitHub's form, so it takes one click), or enter an existing App's ID, client ID, client secret and private key there. Marmot keeps the private key encrypted, so `server.encryption_key` must be set. Marmot Cloud can use your own App the same way.
 :::
+
+### Sign in as a GitHub App (no personal token)
+
+Instead of a token, the plugin can sign in as a GitHub App you own and mint its own installation tokens, so no long-lived token exists anywhere. Set `app_id` and `app_private_key_file` and leave `token` unset; setting both is a validation error.
+
+```yaml
+owner: "acme"
+app_id: "123456"                                  # or the App's client ID, Iv23li...
+app_private_key_file: /var/run/secrets/github-app/private-key.pem
+# installation_id: 4242                           # optional
+```
+
+1. Create a GitHub App on the organisation (Settings, Developer settings, GitHub Apps, New GitHub App). No callback or webhook is needed; turn the webhook off.
+2. Grant it these repository permissions, or only the rows of the table above for the features you use:
+
+   | Permission | Access |
+   | --- | --- |
+   | Metadata | Read |
+   | Contents | Read and write |
+   | Pull requests | Read and write |
+   | Issues | Read and write |
+   | Checks | Read |
+   | Commit statuses | Read |
+   | Workflows | Read and write, only with `tools.allow_ci_changes` |
+
+3. Generate a private key, and install the App on the organisation for only the repositories to catalogue.
+4. Put the `.pem` where the plugin runs, for example a Kubernetes Secret mounted as a file. The file is read again whenever it changes, so a rotated key takes effect without a restart.
+
+How the plugin signs in:
+
+- It signs a JWT with the key (RS256, issued 60 seconds in the past, expiring after 9 minutes, issuer `app_id`).
+- Without `installation_id` it looks up the App's installation on `owner` (`GET /orgs/{owner}/installation`, then `GET /users/{owner}/installation`) once, and remembers it.
+- It exchanges the JWT at `POST /app/installations/{id}/access_tokens` for an installation token, and reuses that token until 5 minutes before it expires. Discovery and tools both use it; the JWT is never sent anywhere else.
+- With `limit_permissions` (on by default) each token asks for only what the run needs: discovery asks for Metadata, Contents and, as enabled, Pull requests and Issues, all read; tools ask for read access plus Checks and Commit statuses, and write access to Contents, Pull requests and Issues only when `tools.repos` lists a repository. If the App lacks one of them the run fails and names it; grant it, or turn `limit_permissions` off to take whatever the installation holds.
+- The token is an installation's, so discovery lists `GET /installation/repositories` as described below, and `delete_comment` accepts only comments by the App's own bot, whose slug the plugin reads from `GET /app`. Unlike a connected pipeline, private repositories still need `include_private`.
 
 ### Connected pipelines and installation tokens
 
@@ -81,6 +116,10 @@ tags:
 | --- | --- | --- |
 | `owner` | required | The organisation or user whose repositories are catalogued |
 | `token` | `$GITHUB_TOKEN` | Fine-grained personal access token or GitHub App installation token |
+| `app_id` | unset | Sign in as this GitHub App (its ID or client ID) instead of with `token` |
+| `app_private_key_file` | unset | Path to the App's private key, required with `app_id` |
+| `installation_id` | the owner's | The App installation to use |
+| `limit_permissions` | true | Ask for installation tokens holding only what the run needs |
 | `repositories` | all | Only these repositories, by name without the owner |
 | `topics` | any | Only repositories with one of these topics |
 | `include_private` | false | Include private and internal repositories. Not needed in a connected pipeline, whose installation's private repositories are always included |

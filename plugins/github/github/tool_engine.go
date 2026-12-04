@@ -51,11 +51,7 @@ func newEngine(rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
 	}
 	// The SDK has already refused an origin that is not printable ASCII
 	// without spaces, so it cannot split the header.
-	token, err := config.credential()
-	if err != nil {
-		return nil, err
-	}
-	c, err := newClient(config.BaseURL, token, fmt.Sprintf("marmot-plugin-github/tools (origin %s)", origin))
+	c, err := config.newAPIClient(config.toolPermissions(), fmt.Sprintf("marmot-plugin-github/tools (origin %s)", origin))
 	if err != nil {
 		return nil, err
 	}
@@ -799,7 +795,11 @@ func (e *engine) comment(ctx context.Context, r *repository, req pluginsdk.ToolR
 // such as github-actions[bot], is not the plugin. Without app_slug the
 // token is a person's, and the comment must be theirs.
 func (e *engine) checkCommentAuthor(ctx context.Context, c *issueComment) error {
-	if slug := e.config.AppSlug; slug != "" {
+	slug, err := e.appSlug(ctx)
+	if err != nil {
+		return err
+	}
+	if slug != "" {
 		if c.PerformedViaGitHubApp == nil || c.PerformedViaGitHubApp.Slug != slug || c.User.Login != slug+"[bot]" {
 			return fmt.Errorf("%w: it was written by %s, not by the %s app", ErrNotOurs, c.User.Login, slug)
 		}
@@ -815,6 +815,15 @@ func (e *engine) checkCommentAuthor(ctx context.Context, c *issueComment) error 
 		return fmt.Errorf("%w: it was written by %s", ErrNotOurs, c.User.Login)
 	}
 	return nil
+}
+
+// appSlug names the GitHub App whose bot writes as the plugin: app_slug
+// when Marmot set it, or the App the plugin signs in as itself.
+func (e *engine) appSlug(ctx context.Context) (string, error) {
+	if e.config.AppSlug != "" {
+		return e.config.AppSlug, nil
+	}
+	return e.client.appSlug(ctx)
 }
 
 var issueNumber = regexp.MustCompile(`/issues/([0-9]+)$`)

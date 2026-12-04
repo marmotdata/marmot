@@ -61,8 +61,11 @@ func isNotFound(err error) bool { return statusOf(err) == http.StatusNotFound }
 // client is a small typed wrapper over the REST API: the plugin needs a
 // dozen endpoints, and go-github would bring a large dependency for them.
 type client struct {
-	base      *url.URL
-	token     string
+	base  *url.URL
+	token string
+	// app, when set, mints the token for each request instead, as a
+	// GitHub App installation; token is then empty.
+	app       *appAuth
 	userAgent string
 	http      *http.Client
 }
@@ -71,6 +74,15 @@ func newClient(baseURL, token, userAgent string) (*client, error) {
 	if token == "" {
 		return nil, errors.New("no GitHub token: set token in the config or GITHUB_TOKEN in the environment")
 	}
+	return newClientAuth(baseURL, token, nil, userAgent)
+}
+
+// newAppClient is a client that signs in as a GitHub App installation.
+func newAppClient(baseURL string, app *appAuth, userAgent string) (*client, error) {
+	return newClientAuth(baseURL, "", app, userAgent)
+}
+
+func newClientAuth(baseURL, token string, app *appAuth, userAgent string) (*client, error) {
 	base, err := parseBaseURL(baseURL)
 	if err != nil {
 		return nil, err
@@ -78,6 +90,7 @@ func newClient(baseURL, token, userAgent string) (*client, error) {
 	return &client{
 		base:      base,
 		token:     token,
+		app:       app,
 		userAgent: userAgent,
 		http: &http.Client{
 			Timeout: requestTimeout,
@@ -194,7 +207,40 @@ func rateLimitWait(resp *http.Response) time.Duration {
 	return max(wait, time.Second)
 }
 
+// bearer is the Authorization header for an API call: the configured
+// token, or a cached installation token in App mode.
+func (c *client) bearer(ctx context.Context) (string, error) {
+	if c.app == nil {
+		return "Bearer " + c.token, nil
+	}
+	t, err := c.app.token(ctx, c)
+	if err != nil {
+		return "", err
+	}
+	return "Bearer " + t.token, nil
+}
+
+// appSlug is the slug of the App the client signs in as, or "".
+func (c *client) appSlug(ctx context.Context) (string, error) {
+	if c.app == nil {
+		return "", nil
+	}
+	t, err := c.app.token(ctx, c)
+	if err != nil {
+		return "", err
+	}
+	return t.slug, nil
+}
+
 func (c *client) send(ctx context.Context, method, target, label string, data []byte, out any) (http.Header, time.Duration, error) {
+	auth, err := c.bearer(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	return c.sendAuth(ctx, auth, method, target, label, data, out)
+}
+
+func (c *client) sendAuth(ctx context.Context, auth, method, target, label string, data []byte, out any) (http.Header, time.Duration, error) {
 	var reader io.Reader
 	if data != nil {
 		reader = bytes.NewReader(data)
@@ -205,7 +251,7 @@ func (c *client) send(ctx context.Context, method, target, label string, data []
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", apiVersion)
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", auth)
 	req.Header.Set("User-Agent", c.userAgent)
 	if data != nil {
 		req.Header.Set("Content-Type", "application/json")

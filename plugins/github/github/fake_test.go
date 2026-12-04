@@ -61,6 +61,10 @@ type fakeGitHub struct {
 	// error instead.
 	noGraphQL    bool
 	graphqlError bool
+
+	// app, when set, is a GitHub App the fake knows, which mints
+	// installation tokens for a valid JWT.
+	app *fakeApp
 }
 
 type fakeRepo struct {
@@ -233,7 +237,8 @@ func (f *fakeGitHub) writes() int {
 	defer f.mu.Unlock()
 	n := 0
 	for _, r := range f.requests {
-		if !strings.HasPrefix(r, "GET ") {
+		// Minting an installation token changes nothing in a repository.
+		if !strings.HasPrefix(r, "GET ") && !strings.HasPrefix(r, "POST /app/") {
 			n++
 		}
 	}
@@ -261,7 +266,10 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, req *http.Request) {
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, req.Method+" "+req.URL.Path)
 	f.userAgents = append(f.userAgents, req.UserAgent())
-	if auth := req.Header.Get("Authorization"); auth != "Bearer "+testToken && auth != "Bearer "+testInstallationToken {
+	if f.app != nil && f.app.serve(f, w, req) {
+		return
+	}
+	if auth := req.Header.Get("Authorization"); auth != "Bearer "+testToken && auth != "Bearer "+testInstallationToken && !f.app.issued(auth) {
 		fail(w, http.StatusUnauthorized, "Bad credentials")
 		return
 	}

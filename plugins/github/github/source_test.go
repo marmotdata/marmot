@@ -522,6 +522,12 @@ func TestConfigSpecForm(t *testing.T) {
 		assert.Equal(t, "Advanced", field(name).Group, name)
 	}
 	assert.True(t, field("tools").Hidden, "runners set tools, not the pipeline form")
+	// A GitHub App's private key lives where the pipeline runs, so the App
+	// fields are for runners and the CLI; in the form, Connect to GitHub is
+	// how the App signs in.
+	for _, name := range []string{"app_id", "app_private_key_file", "installation_id", "limit_permissions"} {
+		assert.True(t, field(name).Hidden, name)
+	}
 	assert.Equal(t, "Owners from CODEOWNERS", field("include_codeowners").Label)
 	configKey := regexp.MustCompile(`\b[a-z]+_[a-z_]+\b`)
 	for _, f := range spec {

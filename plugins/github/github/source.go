@@ -38,6 +38,16 @@ type Config struct {
 	// carry no show_when, because Connect to GitHub fills them in itself
 	// and a form drops the values of fields it is not showing.
 	Token string `json:"token,omitempty" label:"Access token" description:"A fine-grained personal access token. Leave it empty to use the GITHUB_TOKEN environment variable where the pipeline runs." sensitive:"true" show_when:"connection:unset"`
+	// The GitHub App fields sign the plugin in as an App installation it
+	// mints its own short-lived tokens for, so no long-lived token exists.
+	// They need a private key file where the pipeline runs, so they are
+	// for runners and the CLI: hidden in Marmot's form, where signing in
+	// to GitHub is the connection. Kept in the spec so a pipeline that
+	// sets them keeps its values when edited in the UI.
+	AppID             string `json:"app_id,omitempty" label:"GitHub App ID" description:"The ID or client ID of a GitHub App to sign in as, instead of an access token." show_when:"token:unset" hidden:"true"`
+	AppPrivateKeyFile string `json:"app_private_key_file,omitempty" file:"true" label:"GitHub App private key file" description:"Path to the App's private key (PEM) where the pipeline runs, read again whenever the file changes." show_when:"token:unset" hidden:"true"`
+	InstallationID    int64  `json:"installation_id,omitempty" label:"Installation ID" description:"The App installation to use; leave empty to use the App's installation on the organisation." show_when:"token:unset" hidden:"true"`
+	LimitPermissions  bool   `json:"limit_permissions" label:"Request only needed permissions" description:"Ask for installation tokens that hold only the permissions the enabled features need." default:"true" show_when:"app_id:set" hidden:"true"`
 	// Connection is what "Connect to GitHub" stores. It is not a
 	// credential: before each run Marmot trades it for a token through the
 	// GitHub App that issued it and sets Token. The plugin never sends it
@@ -153,6 +163,9 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("topics: %q is not a GitHub topic", t)
 		}
 	}
+	if err := c.validateAuth(); err != nil {
+		return err
+	}
 	if c.Filter != nil {
 		for _, p := range append(slices.Clone(c.Filter.Include), c.Filter.Exclude...) {
 			if _, err := regexp.Compile(p); err != nil {
@@ -199,10 +212,52 @@ func (c *Config) credential() (string, error) {
 	return os.Getenv(tokenEnv), nil
 }
 
+// appMode reports whether the plugin signs in as a GitHub App.
+func (c *Config) appMode() bool {
+	return c.AppID != "" || c.AppPrivateKeyFile != "" || c.InstallationID != 0
+}
+
+// validateAuth refuses a config that mixes an access token, a connection
+// and GitHub App sign-in, or that sets only part of the App.
+func (c *Config) validateAuth() error {
+	if !c.appMode() {
+		return nil
+	}
+	if c.Token != "" {
+		return errors.New("token and app_id are mutually exclusive: sign in with an access token or as a GitHub App, not both")
+	}
+	if c.Connection != "" {
+		return errors.New("a pipeline connected with Connect to GitHub cannot also sign in as a GitHub App")
+	}
+	if !appIDPattern.MatchString(c.AppID) {
+		return errors.New("app_id must be a GitHub App ID or client ID when signing in as a GitHub App")
+	}
+	if c.AppPrivateKeyFile == "" {
+		return errors.New("app_private_key_file is required when signing in as a GitHub App")
+	}
+	if c.InstallationID < 0 {
+		return errors.New("installation_id must be a positive number")
+	}
+	return nil
+}
+
+// newAPIClient builds the client for a config: as a GitHub App
+// installation asking for perms, or with the access token.
+func (c *Config) newAPIClient(perms map[string]string, userAgent string) (*client, error) {
+	if c.appMode() {
+		return newAppClient(c.BaseURL, c.appAuthFor(perms), userAgent)
+	}
+	token, err := c.credential()
+	if err != nil {
+		return nil, err
+	}
+	return newClient(c.BaseURL, token, userAgent)
+}
+
 // installation reports whether the token is certainly a GitHub App
 // installation's, so a failure to list its repositories is real.
 func (c *Config) installation() bool {
-	return c.connected()
+	return c.connected() || c.appMode()
 }
 
 // connected reports whether Marmot set the token from a Connect to GitHub
@@ -356,11 +411,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
-	token, err := config.credential()
-	if err != nil {
-		return nil, err
-	}
-	c, err := newClient(config.BaseURL, token, "marmot-plugin-github")
+	c, err := config.newAPIClient(config.discoveryPermissions(), "marmot-plugin-github")
 	if err != nil {
 		return nil, err
 	}
