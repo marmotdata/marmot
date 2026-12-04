@@ -170,6 +170,28 @@ type Config struct {
 		} `mapstructure:"updates"`
 	} `mapstructure:"plugins"`
 
+	// WorkloadIdentity makes Marmot an OIDC issuer for its own workloads, so
+	// a pipeline signs in to a cloud or another system with a short-lived
+	// token instead of a stored secret.
+	WorkloadIdentity struct {
+		// Issuer is the iss claim of the tokens Marmot mints and the base URL
+		// of their discovery documents (MARMOT_WORKLOAD_IDENTITY_ISSUER).
+		// Empty uses server.root_url. Systems trust this URL, so it must not
+		// change casually, and it must be https and reachable by every
+		// system that fetches its keys.
+		Issuer string `mapstructure:"issuer"`
+		// PipelineSubject is how a pipeline's tokens name it: "name"
+		// (pipeline:<name>, the default) or "id" (pipeline-id:<uuid>, which
+		// a rename or a reused name cannot change). Changing it changes
+		// every pipeline's subject (MARMOT_WORKLOAD_IDENTITY_PIPELINE_SUBJECT).
+		PipelineSubject string `mapstructure:"pipeline_subject"`
+		// AllowUnencryptedKey keeps the signing keys in the database in
+		// plain text when server.encryption_key is not set. For local
+		// development only: the keys forge every identity Marmot mints
+		// (MARMOT_WORKLOAD_IDENTITY_ALLOW_UNENCRYPTED_KEY).
+		AllowUnencryptedKey bool `mapstructure:"allow_unencrypted_key"`
+	} `mapstructure:"workload_identity"`
+
 	// Query lets agents and users query queryable sources through Marmot.
 	Query struct {
 		Enabled        bool  `mapstructure:"enabled"`
@@ -404,6 +426,9 @@ func loadConfig(configPath string) error {
 	v.BindEnv("operator.service_account")
 
 	// Data query env vars
+	v.BindEnv("workload_identity.issuer")
+	v.BindEnv("workload_identity.pipeline_subject")
+	v.BindEnv("workload_identity.allow_unencrypted_key")
 	v.BindEnv("query.enabled")
 	v.BindEnv("query.query_timeout")
 	v.BindEnv("query.max_rows_default")
@@ -558,6 +583,9 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("pipelines.claim_expiry", 30)
 
 	// Data query defaults
+	v.SetDefault("workload_identity.issuer", "")
+	v.SetDefault("workload_identity.pipeline_subject", "name")
+	v.SetDefault("workload_identity.allow_unencrypted_key", false)
 	v.SetDefault("query.enabled", true)
 	v.SetDefault("query.query_timeout", 60)
 	v.SetDefault("query.max_rows_default", 1000)
@@ -636,6 +664,12 @@ func validate(cfg *Config) error {
 	}
 	if cfg.UI.Banner.Enabled && !validVariants[strings.ToLower(cfg.UI.Banner.Variant)] {
 		return fmt.Errorf("invalid banner variant: %s", cfg.UI.Banner.Variant)
+	}
+
+	switch cfg.WorkloadIdentity.PipelineSubject {
+	case "", "name", "id":
+	default:
+		return fmt.Errorf("invalid workload_identity.pipeline_subject %q: use name or id", cfg.WorkloadIdentity.PipelineSubject)
 	}
 
 	if cfg.Server.TLS != nil {

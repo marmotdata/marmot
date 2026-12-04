@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/api/v1/assets"
 	"github.com/marmotdata/marmot/internal/api/v1/health"
+	workloadidentityAPI "github.com/marmotdata/marmot/internal/api/v1/workloadidentity"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/integrations/githubapp"
 	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
@@ -395,6 +396,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	if pluginVersions != nil {
 		schedulerConfig.PluginVersions = pluginVersions
 	}
+	workloadIssuer := newWorkloadIssuer(config, authRepo, scheduleEncryptor, db)
 	scheduler := runService.NewScheduler(scheduleSvc, runsSvc, scheduleEncryptor, pluginRegistry, pluginLoadState, schedulerConfig)
 
 	if err := scheduler.Start(context.Background()); err != nil {
@@ -697,6 +699,9 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	if serveHub != nil {
 		server.serveHub = serveHub
 		server.handlers = append(server.handlers, serveAPI.NewHandler(serveEnroller, serveKeyring, userSvc, authSvc, config))
+	}
+	if workloadIssuer != nil {
+		server.handlers = append(server.handlers, workloadidentityAPI.NewHandler(workloadIssuer, userSvc, authSvc, config))
 	}
 
 	// Set up K8s SA token auth and operator syncer if enabled

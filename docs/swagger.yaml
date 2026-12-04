@@ -2855,6 +2855,13 @@ definitions:
         type: boolean
       protocol_version:
         type: integer
+      sign_in:
+        description: SignIn lists the ways to sign in, for a plugin with more than
+          one, so the host asks only for the settings of the one chosen. Empty shows
+          every setting.
+        items:
+          $ref: '#/definitions/pluginsdk.SignInMethod'
+        type: array
       status:
         type: string
       supports_data_preview:
@@ -5192,6 +5199,52 @@ definitions:
           $ref: '#/definitions/ValidationErrorDetail'
         type: array
     type: object
+  WorkloadIdentity:
+    properties:
+      issuer:
+        type: string
+      jwks_uri:
+        type: string
+      keys:
+        items:
+          $ref: '#/definitions/WorkloadIdentityKey'
+        type: array
+      pipeline_subject:
+        description: |-
+          PipelineSubject is how pipelines are named in tokens: name
+          (pipeline:<name>) or id (pipeline-id:<uuid>).
+        type: string
+    type: object
+  WorkloadIdentityKey:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      retires_at:
+        type: string
+      signs_from:
+        type: string
+      state:
+        description: |-
+          State is "next" before the key signs, "signing" while it does, and
+          "retiring" while it is published only to verify tokens it signed.
+        type: string
+    type: object
+  WorkloadIdentityRotateRequest:
+    properties:
+      immediate:
+        description: |-
+          Immediate signs with the new key at once and withdraws the others, so
+          tokens they signed stop verifying: for a key that may have leaked.
+        type: boolean
+      overlap_hours:
+        description: |-
+          OverlapHours is how long a graceful rotation publishes the new key
+          before it signs, so systems that cache the key set fetch it first.
+          Zero means 24.
+        type: integer
+    type: object
   ZoneBinding:
     properties:
       host:
@@ -5380,10 +5433,19 @@ definitions:
         items:
           $ref: '#/definitions/pluginsdk.ConfigField'
         type: array
+      file:
+        description: |-
+          File marks a setting whose value is a path the plugin reads from the
+          machine it runs on, such as a token, key or certificate file. A host
+          that runs plugins for other people uses it to refuse paths it has not
+          allowed, since the plugin would otherwise read any file the host can.
+        type: boolean
       group:
-        description: Group names the section a field belongs to in the UI, such as
-          "Authentication" or "Advanced"; fields without one are shown first and each
-          group renders as its own collapsed section
+        description: |-
+          Group names the section a field belongs to in the UI. Fields without
+          one are shown first; other groups follow as expanded sections in the
+          order they first appear, except "Advanced", which is collapsed at the
+          bottom. A group of only booleans renders as a checklist.
         type: string
       hidden:
         type: boolean
@@ -5409,6 +5471,29 @@ definitions:
         $ref: '#/definitions/pluginsdk.FieldType'
       validation:
         $ref: '#/definitions/pluginsdk.Validation'
+    type: object
+  pluginsdk.FederatedSignIn:
+    properties:
+      audience_from:
+        description: |-
+          AudienceFrom names the setting holding the URL the token is sent to,
+          such as "url", for every kind but FederationCloudSTS. The token's
+          audience is that URL's origin.
+        type: string
+      cloud:
+        description: Cloud is CloudAWS, CloudGCP or CloudAzure, for FederationCloudSTS.
+        type: string
+      kind:
+        description: Kind is one of the Federation kinds.
+        type: string
+      trust:
+        description: |-
+          Trust lists what the person sets up in the system so it trusts
+          Marmot's tokens, in order. The host shows them with its own values
+          filled in; see TrustStep.
+        items:
+          $ref: '#/definitions/pluginsdk.TrustStep'
+        type: array
     type: object
   pluginsdk.FieldOption:
     properties:
@@ -5489,8 +5574,55 @@ definitions:
     properties:
       field:
         type: string
+      operator:
+        description: |-
+          Operator is one of the ShowWhen operators. Empty means equals, so a
+          spec written before operators existed keeps its meaning. Value is
+          ignored by set and unset.
+        type: string
       value:
         type: string
+    type: object
+  pluginsdk.SignInMethod:
+    properties:
+      description:
+        description: |-
+          Description is one short line under the label that says what the
+          person does to use this method, not how it works, such as "Paste a
+          server URL and a token." Keep it about as long as the other methods'
+          lines. An identity method is described by the host and needs none.
+        type: string
+      federation:
+        allOf:
+        - $ref: '#/definitions/pluginsdk.FederatedSignIn'
+        description: |-
+          Federation says how the system takes Marmot's identity token. It is
+          set exactly when Identity is SignInIdentityMarmot.
+      fields:
+        description: Fields are the top-level settings this method asks for.
+        items:
+          type: string
+        type: array
+      id:
+        description: ID names the method, unique within the plugin, such as "token".
+        type: string
+      identity:
+        description: |-
+          Identity, when set, makes this a sign-in with an identity rather than
+          a secret someone has to create and rotate: SignInIdentityMarmot, which
+          needs Federation, or SignInIdentityKubernetes. The host offers the
+          method only while it can sign in with that identity.
+        type: string
+      label:
+        description: |-
+          Label names the method as a choice, such as "Service account token".
+          An identity method is named by the host and needs none.
+        type: string
+      required:
+        description: Required are those of Fields the method cannot work without.
+        items:
+          type: string
+        type: array
     type: object
   pluginsdk.ToolParam:
     properties:
@@ -5509,6 +5641,15 @@ definitions:
         type: integer
       min:
         type: integer
+      multiline:
+        description: |-
+          Multiline lets a tool's string parameter hold line breaks and tabs,
+          for text a plugin writes into a file and shows as a diff in its plan
+          before anything changes. No other control character is accepted,
+          carriage returns included, and MaxLength still bounds it. It is part
+          of the manifest, so a runner that pinned a manifest notices a plugin
+          that starts accepting it.
+        type: boolean
       name:
         type: string
       pattern:
@@ -5585,6 +5726,27 @@ definitions:
       version:
         description: Version is bumped whenever the trigger's meaning changes.
         type: integer
+    type: object
+  pluginsdk.TrustStep:
+    properties:
+      code:
+        description: Code is configuration or a command to copy.
+        type: string
+      filename:
+        description: Filename names the file Code goes in, such as "grafana.ini".
+        type: string
+      language:
+        description: Language names Code's language for highlighting, such as "ini".
+        type: string
+      text:
+        description: Text is at most one short sentence more, when the title is not
+          enough.
+        type: string
+      title:
+        description: |-
+          Title says what to do, in the imperative, such as "Turn on JWT
+          sign-in in grafana.ini".
+        type: string
     type: object
   pluginsdk.Validation:
     properties:
@@ -5780,6 +5942,55 @@ definitions:
       name:
         type: string
     type: object
+  workloadidentity.Discovery:
+    properties:
+      claims_supported:
+        items:
+          type: string
+        type: array
+      id_token_signing_alg_values_supported:
+        items:
+          type: string
+        type: array
+      issuer:
+        type: string
+      jwks_uri:
+        type: string
+      response_types_supported:
+        items:
+          type: string
+        type: array
+      scopes_supported:
+        items:
+          type: string
+        type: array
+      subject_types_supported:
+        items:
+          type: string
+        type: array
+    type: object
+  workloadidentity.JWK:
+    properties:
+      alg:
+        type: string
+      e:
+        type: string
+      kid:
+        type: string
+      kty:
+        type: string
+      "n":
+        type: string
+      use:
+        type: string
+    type: object
+  workloadidentity.JWKS:
+    properties:
+      keys:
+        items:
+          $ref: '#/definitions/workloadidentity.JWK'
+        type: array
+    type: object
 info:
   contact: {}
   description: API for interacting with Marmot
@@ -5789,6 +6000,38 @@ info:
   title: Marmot API
   version: "0.1"
 paths:
+  /.well-known/jwks.json:
+    get:
+      description: 'The public keys Marmot''s tokens are verified with: the signing
+        key, the next key during a rotation, and replaced keys until the tokens they
+        signed expire.'
+      operationId: getJWKS
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/workloadidentity.JWKS'
+      summary: JSON Web Key Set for workload identity tokens
+      tags:
+      - workload_identity
+  /.well-known/openid-configuration:
+    get:
+      description: Discovery document for the tokens Marmot mints for its pipelines,
+        secret stores and service accounts. Point a cloud's identity provider, a Kubernetes
+        API server, Grafana or Vault at this issuer.
+      operationId: getOpenIDConfiguration
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/workloadidentity.Discovery'
+      summary: OpenID provider configuration for workload identity tokens
+      tags:
+      - workload_identity
   /api/v1/admin/auth/providers:
     get:
       description: Every provider configured in the server config, whether it is switched
@@ -14509,6 +14752,64 @@ paths:
       summary: Rotate serving keys
       tags:
       - query
+  /workload-identity:
+    get:
+      description: The issuer URL and key set URL a system trusts to accept Marmot's
+        identity tokens, how pipelines are named in them, and the published keys.
+        Never returns a private key.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/WorkloadIdentity'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Show Marmot's workload identity issuer
+      tags:
+      - workload_identity
+  /workload-identity/keys/rotate:
+    post:
+      consumes:
+      - application/json
+      description: 'Adds a new signing key. A graceful rotation publishes it now,
+        signs with it after the overlap and keeps the old key published until its
+        tokens expire, so nothing that trusts Marmot notices. An immediate rotation
+        is for a key that may have leaked: it signs with the new key at once and withdraws
+        the old one.'
+      parameters:
+      - description: Rotation
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/WorkloadIdentityRotateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/WorkloadIdentity'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Rotate the workload identity signing key
+      tags:
+      - workload_identity
 securityDefinitions:
   ApiKeyAuth:
     in: header

@@ -11,6 +11,48 @@
         "version": "0.1"
     },
     "paths": {
+        "/.well-known/jwks.json": {
+            "get": {
+                "description": "The public keys Marmot's tokens are verified with: the signing key, the next key during a rotation, and replaced keys until the tokens they signed expire.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload_identity"
+                ],
+                "summary": "JSON Web Key Set for workload identity tokens",
+                "operationId": "getJWKS",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/workloadidentity.JWKS"
+                        }
+                    }
+                }
+            }
+        },
+        "/.well-known/openid-configuration": {
+            "get": {
+                "description": "Discovery document for the tokens Marmot mints for its pipelines, secret stores and service accounts. Point a cloud's identity provider, a Kubernetes API server, Grafana or Vault at this issuer.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload_identity"
+                ],
+                "summary": "OpenID provider configuration for workload identity tokens",
+                "operationId": "getOpenIDConfiguration",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/workloadidentity.Discovery"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/admin/auth/providers": {
             "get": {
                 "security": [
@@ -13606,6 +13648,93 @@
                     }
                 }
             }
+        },
+        "/workload-identity": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The issuer URL and key set URL a system trusts to accept Marmot's identity tokens, how pipelines are named in them, and the published keys. Never returns a private key.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload_identity"
+                ],
+                "summary": "Show Marmot's workload identity issuer",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/WorkloadIdentity"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/workload-identity/keys/rotate": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Adds a new signing key. A graceful rotation publishes it now, signs with it after the overlap and keeps the old key published until its tokens expire, so nothing that trusts Marmot notices. An immediate rotation is for a key that may have leaked: it signs with the new key at once and withdraws the old one.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload_identity"
+                ],
+                "summary": "Rotate the workload identity signing key",
+                "parameters": [
+                    {
+                        "description": "Rotation",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/WorkloadIdentityRotateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/WorkloadIdentity"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -17802,6 +17931,13 @@
                 "protocol_version": {
                     "type": "integer"
                 },
+                "sign_in": {
+                    "description": "SignIn lists the ways to sign in, for a plugin with more than one, so the host asks only for the settings of the one chosen. Empty shows every setting.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.SignInMethod"
+                    }
+                },
                 "status": {
                     "type": "string"
                 },
@@ -21162,6 +21298,61 @@
                 }
             }
         },
+        "WorkloadIdentity": {
+            "type": "object",
+            "properties": {
+                "issuer": {
+                    "type": "string"
+                },
+                "jwks_uri": {
+                    "type": "string"
+                },
+                "keys": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/WorkloadIdentityKey"
+                    }
+                },
+                "pipeline_subject": {
+                    "description": "PipelineSubject is how pipelines are named in tokens: name\n(pipeline:\u003cname\u003e) or id (pipeline-id:\u003cuuid\u003e).",
+                    "type": "string"
+                }
+            }
+        },
+        "WorkloadIdentityKey": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "retires_at": {
+                    "type": "string"
+                },
+                "signs_from": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is \"next\" before the key signs, \"signing\" while it does, and\n\"retiring\" while it is published only to verify tokens it signed.",
+                    "type": "string"
+                }
+            }
+        },
+        "WorkloadIdentityRotateRequest": {
+            "type": "object",
+            "properties": {
+                "immediate": {
+                    "description": "Immediate signs with the new key at once and withdraws the others, so\ntokens they signed stop verifying: for a key that may have leaked.",
+                    "type": "boolean"
+                },
+                "overlap_hours": {
+                    "description": "OverlapHours is how long a graceful rotation publishes the new key\nbefore it signs, so systems that cache the key set fetch it first.\nZero means 24.",
+                    "type": "integer"
+                }
+            }
+        },
         "ZoneBinding": {
             "type": "object",
             "properties": {
@@ -21438,8 +21629,12 @@
                         "$ref": "#/definitions/pluginsdk.ConfigField"
                     }
                 },
+                "file": {
+                    "description": "File marks a setting whose value is a path the plugin reads from the\nmachine it runs on, such as a token, key or certificate file. A host\nthat runs plugins for other people uses it to refuse paths it has not\nallowed, since the plugin would otherwise read any file the host can.",
+                    "type": "boolean"
+                },
                 "group": {
-                    "description": "Group names the section a field belongs to in the UI, such as \"Authentication\" or \"Advanced\"; fields without one are shown first and each group renders as its own collapsed section",
+                    "description": "Group names the section a field belongs to in the UI. Fields without\none are shown first; other groups follow as expanded sections in the\norder they first appear, except \"Advanced\", which is collapsed at the\nbottom. A group of only booleans renders as a checklist.",
                     "type": "string"
                 },
                 "hidden": {
@@ -21477,6 +21672,30 @@
                 },
                 "validation": {
                     "$ref": "#/definitions/pluginsdk.Validation"
+                }
+            }
+        },
+        "pluginsdk.FederatedSignIn": {
+            "type": "object",
+            "properties": {
+                "audience_from": {
+                    "description": "AudienceFrom names the setting holding the URL the token is sent to,\nsuch as \"url\", for every kind but FederationCloudSTS. The token's\naudience is that URL's origin.",
+                    "type": "string"
+                },
+                "cloud": {
+                    "description": "Cloud is CloudAWS, CloudGCP or CloudAzure, for FederationCloudSTS.",
+                    "type": "string"
+                },
+                "kind": {
+                    "description": "Kind is one of the Federation kinds.",
+                    "type": "string"
+                },
+                "trust": {
+                    "description": "Trust lists what the person sets up in the system so it trusts\nMarmot's tokens, in order. The host shows them with its own values\nfilled in; see TrustStep.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.TrustStep"
+                    }
                 }
             }
         },
@@ -21580,8 +21799,55 @@
                 "field": {
                     "type": "string"
                 },
+                "operator": {
+                    "description": "Operator is one of the ShowWhen operators. Empty means equals, so a\nspec written before operators existed keeps its meaning. Value is\nignored by set and unset.",
+                    "type": "string"
+                },
                 "value": {
                     "type": "string"
+                }
+            }
+        },
+        "pluginsdk.SignInMethod": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "description": "Description is one short line under the label that says what the\nperson does to use this method, not how it works, such as \"Paste a\nserver URL and a token.\" Keep it about as long as the other methods'\nlines. An identity method is described by the host and needs none.",
+                    "type": "string"
+                },
+                "federation": {
+                    "description": "Federation says how the system takes Marmot's identity token. It is\nset exactly when Identity is SignInIdentityMarmot.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/pluginsdk.FederatedSignIn"
+                        }
+                    ]
+                },
+                "fields": {
+                    "description": "Fields are the top-level settings this method asks for.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "description": "ID names the method, unique within the plugin, such as \"token\".",
+                    "type": "string"
+                },
+                "identity": {
+                    "description": "Identity, when set, makes this a sign-in with an identity rather than\na secret someone has to create and rotate: SignInIdentityMarmot, which\nneeds Federation, or SignInIdentityKubernetes. The host offers the\nmethod only while it can sign in with that identity.",
+                    "type": "string"
+                },
+                "label": {
+                    "description": "Label names the method as a choice, such as \"Service account token\".\nAn identity method is named by the host and needs none.",
+                    "type": "string"
+                },
+                "required": {
+                    "description": "Required are those of Fields the method cannot work without.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -21609,6 +21875,10 @@
                 },
                 "min": {
                     "type": "integer"
+                },
+                "multiline": {
+                    "description": "Multiline lets a tool's string parameter hold line breaks and tabs,\nfor text a plugin writes into a file and shows as a diff in its plan\nbefore anything changes. No other control character is accepted,\ncarriage returns included, and MaxLength still bounds it. It is part\nof the manifest, so a runner that pinned a manifest notices a plugin\nthat starts accepting it.",
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"
@@ -21703,6 +21973,31 @@
                 "version": {
                     "description": "Version is bumped whenever the trigger's meaning changes.",
                     "type": "integer"
+                }
+            }
+        },
+        "pluginsdk.TrustStep": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is configuration or a command to copy.",
+                    "type": "string"
+                },
+                "filename": {
+                    "description": "Filename names the file Code goes in, such as \"grafana.ini\".",
+                    "type": "string"
+                },
+                "language": {
+                    "description": "Language names Code's language for highlighting, such as \"ini\".",
+                    "type": "string"
+                },
+                "text": {
+                    "description": "Text is at most one short sentence more, when the title is not enough.",
+                    "type": "string"
+                },
+                "title": {
+                    "description": "Title says what to do, in the imperative, such as \"Turn on JWT\nsign-in in grafana.ini\".",
+                    "type": "string"
                 }
             }
         },
@@ -21982,6 +22277,81 @@
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "workloadidentity.Discovery": {
+            "type": "object",
+            "properties": {
+                "claims_supported": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id_token_signing_alg_values_supported": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "issuer": {
+                    "type": "string"
+                },
+                "jwks_uri": {
+                    "type": "string"
+                },
+                "response_types_supported": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "scopes_supported": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "subject_types_supported": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "workloadidentity.JWK": {
+            "type": "object",
+            "properties": {
+                "alg": {
+                    "type": "string"
+                },
+                "e": {
+                    "type": "string"
+                },
+                "kid": {
+                    "type": "string"
+                },
+                "kty": {
+                    "type": "string"
+                },
+                "n": {
+                    "type": "string"
+                },
+                "use": {
+                    "type": "string"
+                }
+            }
+        },
+        "workloadidentity.JWKS": {
+            "type": "object",
+            "properties": {
+                "keys": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/workloadidentity.JWK"
+                    }
                 }
             }
         }

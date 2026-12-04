@@ -64,3 +64,19 @@ func (r *repository) StoreSigningKey(ctx context.Context, key, value string) err
 
 	return nil
 }
+
+// CreateSigningKey stores a key only if none is stored under that name, and
+// reports whether it did. Replicas starting together then agree on the
+// first key written instead of each overwriting the last.
+func (r *repository) CreateSigningKey(ctx context.Context, key, value string) (bool, error) {
+	now := time.Now()
+	tag, err := r.db.Exec(ctx,
+		`INSERT INTO system_secrets (key, value, created_at, updated_at)
+		 VALUES ($1, $2, $3, $3)
+		 ON CONFLICT (key) DO NOTHING`,
+		key, value, now)
+	if err != nil {
+		return false, ErrDB
+	}
+	return tag.RowsAffected() == 1, nil
+}
