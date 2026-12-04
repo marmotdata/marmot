@@ -77,6 +77,7 @@ func Meta() pluginsdk.Meta {
 		// export destinations, so the manifest declares Lineage too.
 		Features:   []string{"Assets", "Lineage"},
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:     []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignInAt("")},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(TopicFields{}, "Topic",
 				"The metadata fields the plugin emits for topic assets."),

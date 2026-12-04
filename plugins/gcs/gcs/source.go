@@ -43,6 +43,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "gcs",
 		Category:      "storage",
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:        []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignInAt("")},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(GCSBucketFields{}, "Bucket",
 				"GCSBucketFields defines metadata fields for GCS buckets"),

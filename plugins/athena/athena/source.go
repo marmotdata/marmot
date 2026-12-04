@@ -42,6 +42,7 @@ func Meta() pluginsdk.Meta {
 		// declares Lineage alongside Assets.
 		Features:   []string{"Assets", "Lineage"},
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:     []pluginsdk.SignInMethod{pluginsdk.AWSIdentitySignIn()},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(AthenaTableFields{}, "Table",
 				"The metadata the plugin records for a table or view. The fields live under the `athena` key of the asset metadata, because the asset itself is owned by the Glue provider and shared with the Glue plugin."),

@@ -39,6 +39,7 @@ func Meta() pluginsdk.Meta {
 		// declares Lineage alongside Assets.
 		Features:   []string{"Assets", "Lineage"},
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:     []pluginsdk.SignInMethod{pluginsdk.AWSIdentitySignIn()},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(FirehoseFields{}, "AWS Firehose",
 				"The metadata fields the Firehose plugin emits for a delivery stream asset."),

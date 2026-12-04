@@ -63,6 +63,7 @@ func Meta() pluginsdk.Meta {
 		// from collections to their subcollections.
 		Features:   []string{"Assets", "Lineage"},
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:     []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignInAt("")},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(FirebaseProjectFields{}, "Project",
 				"The project-level metadata fields the plugin adds to every asset. They are kept as documentation-only structs so downstream tooling can introspect the shape of the metadata map."),

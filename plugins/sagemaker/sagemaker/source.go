@@ -32,6 +32,7 @@ func Meta() pluginsdk.Meta {
 		// training jobs, so the manifest declares all three features.
 		Features:   []string{"Assets", "Lineage", "Run History"},
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:     []pluginsdk.SignInMethod{pluginsdk.AWSIdentitySignIn()},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(SageMakerModelFields{}, "Model",
 				"The metadata a Model asset carries. Both a deployed model and a model registry group are filed as Models, told apart by the kind field."),

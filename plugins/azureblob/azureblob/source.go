@@ -26,6 +26,7 @@ func Meta() pluginsdk.Meta {
 		Status:        "experimental",
 		Features:      []string{"Assets"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:        []pluginsdk.SignInMethod{pluginsdk.AzureIdentitySignInAt("")},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(AzureBlobContainerFields{}, "Container",
 				"AzureBlobContainerFields defines metadata fields for Azure Blob containers"),

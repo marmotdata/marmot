@@ -60,6 +60,7 @@ func Meta() pluginsdk.Meta {
 		Status:        "experimental",
 		Features:      []string{"Assets", "Lineage", "Run History"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:        []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignIn()},
 	}
 }
 

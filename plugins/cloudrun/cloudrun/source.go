@@ -78,6 +78,7 @@ func Meta() pluginsdk.Meta {
 		// and reports job executions, so the manifest declares all three.
 		Features:   []string{"Assets", "Lineage", "Run History"},
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:     []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignInAt("")},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(ServiceFields{}, "Service",
 				"The metadata the Cloud Run plugin emits for a Service asset."),

@@ -31,6 +31,7 @@ func Meta() pluginsdk.Meta {
 		Status:        "experimental",
 		Features:      []string{"Assets"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:        []pluginsdk.SignInMethod{pluginsdk.AWSIdentitySignIn()},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(KinesisStreamFields{}, "Stream",
 				"The metadata fields the Kinesis plugin emits for Stream assets."),

@@ -67,6 +67,7 @@ func Meta() pluginsdk.Meta {
 		// the manifest declares Lineage alongside Assets.
 		Features:   []string{"Assets", "Lineage"},
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:     []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignIn()},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(BigtableInstanceFields{}, "Instance",
 				"The metadata fields the Bigtable plugin emits for instance assets."),

@@ -41,6 +41,7 @@ func Meta() pluginsdk.Meta {
 		Status:        "experimental",
 		Features:      []string{"Assets", "Lineage"},
 		ConfigSpec:    spec,
+		SignIn:        []pluginsdk.SignInMethod{pluginsdk.AWSIdentitySignIn()},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(IcebergNamespaceFields{}, "Namespace",
 				"Iceberg namespace metadata fields"),

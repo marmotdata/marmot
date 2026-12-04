@@ -33,6 +33,7 @@ func Meta() pluginsdk.Meta {
 		// pipeline jobs, so the manifest declares all three features.
 		Features:   []string{"Assets", "Lineage", "Run History"},
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:     []pluginsdk.SignInMethod{pluginsdk.GCPIdentitySignInAt("")},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(VertexAICommonFields{}, "Common",
 				"The metadata every Vertex AI asset carries, whatever its kind."),
