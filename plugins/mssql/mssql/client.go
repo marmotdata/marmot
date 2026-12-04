@@ -2,7 +2,6 @@ package mssql
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -44,9 +43,12 @@ func (s *Source) dsn(database string) string {
 
 	u := url.URL{
 		Scheme:   "sqlserver",
-		User:     url.UserPassword(s.config.User, s.config.Password),
 		Host:     hostPort(s.config.Host, s.config.Port),
 		RawQuery: query.Encode(),
+	}
+	// An Entra ID token signs in instead of a login.
+	if !s.config.Azure.Federated() {
+		u.User = url.UserPassword(s.config.User, s.config.Password)
 	}
 	return u.String()
 }
@@ -65,7 +67,7 @@ func hostPort(host string, port int) string {
 func (s *Source) connect(ctx context.Context, database string) error {
 	s.close()
 
-	db, err := sql.Open("sqlserver", s.dsn(database))
+	db, err := s.open(ctx, database)
 	if err != nil {
 		return fmt.Errorf("opening connection: %w", err)
 	}

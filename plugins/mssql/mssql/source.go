@@ -31,6 +31,7 @@ func Meta() pluginsdk.Meta {
 		// manifest declares Lineage alongside Assets.
 		Features:   []string{"Assets", "Lineage"},
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:     signInMethods(),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(MSSQLDatabaseFields{}, "Database",
 				"The metadata fields the SQL Server plugin emits for database assets."),
@@ -47,12 +48,16 @@ func Meta() pluginsdk.Meta {
 // Config for the SQL Server plugin.
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
+	pluginsdk.Federation `json:",inline"`
 
 	Host     string `json:"host" description:"SQL Server hostname or IP address" validate:"required"`
 	Port     int    `json:"port" description:"SQL Server port" default:"1433" validate:"omitempty,min=1,max=65535"`
-	User     string `json:"user" description:"Login to authenticate with. Use DOMAIN\\user for Windows authentication" validate:"required"`
-	Password string `json:"password" description:"Password for the login" sensitive:"true" validate:"required"`
-	Database string `json:"database" description:"Discover only this database. Leave empty to discover every database the login can open"`
+	User     string `json:"user" description:"Login to authenticate with. Use DOMAIN\\user for Windows authentication"`
+	Password string `json:"password" description:"Password for the login" sensitive:"true"`
+
+	// Signing in with Marmot's identity to Azure SQL, instead of a login
+	Azure    *pluginsdk.AzureDatabaseIdentity `json:"azure,omitempty" label:"Azure" description:"The app registration or managed identity to connect to Azure SQL as"`
+	Database string                           `json:"database" description:"Discover only this database. Leave empty to discover every database the login can open"`
 
 	ExcludeDatabases []string `json:"exclude_databases" group:"Discovery" description:"Databases to skip" default:"[\"master\",\"model\",\"msdb\",\"tempdb\"]"`
 	ExcludeSchemas   []string `json:"exclude_schemas" group:"Discovery" description:"Schemas to skip" default:"[\"sys\",\"INFORMATION_SCHEMA\",\"guest\",\"db_owner\",\"db_accessadmin\",\"db_securityadmin\",\"db_ddladmin\",\"db_backupoperator\",\"db_datareader\",\"db_datawriter\",\"db_denydatareader\",\"db_denydatawriter\"]"`
@@ -103,6 +108,12 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	pluginsdk.ApplyDefaults(config, rawConfig)
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
+		return nil, err
+	}
+	if err := pluginsdk.FederateDatabase(rawConfig, config.Azure); err != nil {
+		return nil, err
+	}
+	if err := config.checkSignIn(); err != nil {
 		return nil, err
 	}
 

@@ -19,3 +19,7 @@ SQL Server has no `COMMENT ON`, so descriptions come from `MS_Description` exten
 ## Query history
 
 Query history is not read. Usage-based lineage would need the plan cache or Query Store, which are per-database, expensive to scan and often disabled. Lineage comes from foreign keys and view definitions instead.
+
+## Sign in with Marmot's identity
+
+On Azure SQL Database and Azure SQL Managed Instance, the pipeline can sign in without a login. Marmot presents the pipeline's identity token to Microsoft Entra ID as an app registration or user-assigned managed identity, and signs in to the database with the Entra ID token it gets back, always encrypted. Set `azure.tenant_id` and `azure.client_id`, leave `user` and `password` empty, and in each database run `CREATE USER [<identity-name>] FROM EXTERNAL PROVIDER;` with read access.
