@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -31,6 +32,10 @@ type client struct {
 	// read on every request, so a rotated file, such as a projected
 	// Kubernetes service account token, takes effect at once.
 	tokenFile string
+	// tokenName names the token file in errors: the setting, or Marmot's
+	// identity token, whose path is the host's and means nothing to a
+	// person.
+	tokenName string
 	// userAgent, when set, names the task run a tool call is made for, so
 	// Grafana's request log ties the call back to it.
 	userAgent string
@@ -72,13 +77,24 @@ func newClient(host, token string, verifySSL bool, caPEM string) (*client, error
 }
 
 // newConfigClient builds the client for a config, authenticating with
-// its service account token or its token file.
-func newConfigClient(_ context.Context, config *Config) (*client, error) {
+// its service account token, its token file, or, for an audience, the
+// Marmot identity token the host minted for this call. The host rewrites
+// that token while the call runs, so it is read from the file the SDK
+// names on every request, as a token file is.
+func newConfigClient(ctx context.Context, config *Config) (*client, error) {
 	c, err := newClient(config.Host, config.APIKey, config.VerifySSL, config.CACertificate)
 	if err != nil {
 		return nil, err
 	}
 	c.tokenFile = config.TokenFile
+	if config.Audience != "" {
+		file, ok := pluginsdk.IdentityTokenFile(ctx)
+		if !ok {
+			return nil, pluginsdk.ErrNoIdentityToken
+		}
+		c.tokenFile = file
+		c.tokenName = "the Marmot identity token"
+	}
 	return c, nil
 }
 
@@ -137,7 +153,10 @@ func (c *client) bearerToken() (string, error) {
 	if c.tokenFile == "" {
 		return c.token, nil
 	}
-	name := "token_file"
+	name := c.tokenName
+	if name == "" {
+		name = "token_file"
+	}
 	f, err := os.Open(c.tokenFile)
 	if err != nil {
 		return "", fmt.Errorf("reading %s: %w", name, err)

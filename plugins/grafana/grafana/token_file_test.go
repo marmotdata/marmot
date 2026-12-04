@@ -86,17 +86,26 @@ func TestValidate_APIKeyAndTokenFileAreMutuallyExclusive(t *testing.T) {
 	})
 	require.ErrorContains(t, err, "mutually exclusive")
 
+	_, err = (&Source{}).Validate(pluginsdk.RawConfig{
+		"host": "https://grafana.example.com", "api_key": "glsa_x", "audience": "marmot",
+	})
+	require.ErrorContains(t, err, "mutually exclusive")
+
 	_, err = (&Source{}).Validate(pluginsdk.RawConfig{"host": "https://grafana.example.com"})
-	require.ErrorContains(t, err, "api_key or token_file is required")
+	require.ErrorContains(t, err, "api_key, token_file or audience is required")
 
 	_, err = (&Source{}).Validate(pluginsdk.RawConfig{"host": "https://grafana.example.com", "token_file": "/var/run/secrets/grafana/token"})
 	require.NoError(t, err, "the file is read when a request is made, not at validation")
 }
 
-func TestMeta_OffersAServiceAccountTokenOrATokenFile(t *testing.T) {
+func TestMeta_OffersMarmotsIdentityAServiceAccountTokenOrATokenFile(t *testing.T) {
 	methods := Meta().SignIn
-	require.Len(t, methods, 2)
-	assert.Equal(t, []string{"api_key"}, methods[0].Required)
-	assert.Equal(t, []string{"token_file"}, methods[1].Required)
+	require.Len(t, methods, 3)
+	assert.Equal(t, pluginsdk.SignInIdentityMarmot, methods[0].Identity, "Marmot's own identity comes first: it works wherever Marmot runs")
+	require.NotNil(t, methods[0].Federation)
+	assert.Equal(t, pluginsdk.FederationBearer, methods[0].Federation.Kind)
+	assert.Equal(t, "host", methods[0].Federation.AudienceFrom, "the token is bound to the Grafana it is sent to")
+	assert.Equal(t, []string{"api_key"}, methods[1].Required)
+	assert.Equal(t, []string{"token_file"}, methods[2].Required)
 	require.NoError(t, pluginsdk.ValidateSignIn(methods, Meta().ConfigSpec))
 }

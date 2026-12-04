@@ -27,6 +27,12 @@ type Config struct {
 	Host      string `json:"host" description:"Grafana URL, for example https://grafana.company.com" validate:"required,url"`
 	APIKey    string `json:"api_key,omitempty" label:"Service account token" description:"Token of a Grafana service account" sensitive:"true"`
 	TokenFile string `json:"token_file,omitempty" file:"true" label:"Token file" description:"Path to a file holding a token, read on every request, such as a runner's own Kubernetes service account token that Grafana's JWT sign-in trusts"`
+	// Audience signs in with Marmot's own identity: the host mints a
+	// token on every call, which Grafana's JWT sign-in verifies against
+	// Marmot's published keys. Whatever it is set to, the token's audience
+	// is Grafana's origin (pluginsdk.DeriveAudience), so a token is only
+	// ever good for the Grafana it is sent to.
+	Audience      string `json:"audience,omitempty" label:"Audience" hidden:"true"`
 	VerifySSL     bool   `json:"verify_ssl" group:"Advanced" label:"Verify TLS certificates" description:"Check the Grafana host's TLS certificate" default:"true"`
 	CACertificate string `json:"ca_certificate,omitempty" group:"Advanced" label:"CA certificate" description:"PEM certificate of the CA that signed the Grafana host's certificate, for a private CA. Replaces the system roots"`
 
@@ -57,16 +63,16 @@ func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 		return nil, err
 	}
 	set := 0
-	for _, v := range []string{config.APIKey, config.TokenFile} {
+	for _, v := range []string{config.APIKey, config.TokenFile, config.Audience} {
 		if v != "" {
 			set++
 		}
 	}
 	switch {
 	case set > 1:
-		return nil, errors.New("api_key and token_file are mutually exclusive: set one")
+		return nil, errors.New("api_key, token_file and audience are mutually exclusive: set one")
 	case set == 0:
-		return nil, errors.New("api_key or token_file is required")
+		return nil, errors.New("api_key, token_file or audience is required")
 	}
 	if err := config.Tools.Validate(); err != nil {
 		return nil, err
@@ -97,8 +103,10 @@ func Meta() pluginsdk.Meta {
 		Status:        "experimental",
 		Features:      []string{"Assets", "Lineage"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
-		// A runner can present an identity of its own through a token file
-		// instead of a service account token.
+		// Grafana's JWT sign-in trusts Marmot's own identity, so no service
+		// account token is created or rotated: the host mints a token bound
+		// to this Grafana on every call, wherever Marmot runs. A runner can
+		// present an identity of its own through a token file instead.
 		SignIn: signInMethods(),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(GrafanaDashboardFields{}, "Dashboard",
@@ -111,9 +119,36 @@ func Meta() pluginsdk.Meta {
 	}
 }
 
-// signInMethods are the ways a Grafana source signs in.
+// grafanaTrust is what a Grafana admin sets so Grafana's JWT sign-in
+// accepts this pipeline's tokens: Marmot's keys and issuer, this Grafana as
+// the audience, and this pipeline as the only subject, signing in as a
+// Viewer. The host fills in the placeholders.
+var grafanaTrust = []pluginsdk.TrustStep{
+	{
+		Title:    "Turn on JWT sign-in in grafana.ini",
+		Text:     "Grafana fetches Marmot's keys from the key set URL. Where it cannot reach Marmot, save them to a file and set jwk_set_file instead.",
+		Filename: "grafana.ini",
+		Language: "ini",
+		Code: `[auth.jwt]
+enabled = true
+header_name = Authorization
+username_claim = sub
+auto_sign_up = true
+jwk_set_url = {{jwks_uri}}
+expect_claims = {"iss": "{{issuer}}", "aud": ["{{audience}}"], "sub": "{{subject}}"}
+role_attribute_path = 'Viewer'
+role_attribute_strict = true`,
+	},
+	{Title: "Restart Grafana"},
+}
+
+// signInMethods are the ways a Grafana source signs in, Marmot's own
+// identity first.
 func signInMethods() []pluginsdk.SignInMethod {
 	return []pluginsdk.SignInMethod{
+		{ID: "marmot", Identity: pluginsdk.SignInIdentityMarmot, Federation: &pluginsdk.FederatedSignIn{
+			Kind: pluginsdk.FederationBearer, AudienceFrom: "host", Trust: grafanaTrust,
+		}},
 		{ID: "token", Label: "Service account token", Description: "Paste a token made in Grafana.", Fields: []string{"api_key"}, Required: []string{"api_key"}},
 		{ID: "token_file", Label: "Token file", Description: "Read a token from a file where the plugin runs.", Fields: []string{"token_file"}, Required: []string{"token_file"}},
 	}
@@ -137,6 +172,15 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	// unfamiliar token is worth a warning but not a refusal.
 	if config.APIKey != "" && !strings.HasPrefix(config.APIKey, "glsa_") {
 		log.Warn().Msg("api_key does not look like a service account token (expected a glsa_ prefix)")
+	}
+
+	// The audience is bound to the host the token goes to, never taken
+	// from the config: the host derives it the same way before minting.
+	if audience, federated, err := pluginsdk.DeriveAudience(signInMethods(), rawConfig); err != nil {
+		return nil, err
+	} else if federated {
+		pluginsdk.SetAudience(rawConfig, audience)
+		config.Audience = audience
 	}
 
 	s.config = config

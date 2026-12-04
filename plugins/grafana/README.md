@@ -24,11 +24,31 @@ The Viewer role is enough: it reads dashboards, library panels and the data sour
 
 The tools need the same token. A Viewer may query every data source by default, read Grafana's own alerts and read an Alertmanager data source's alerts. If your Grafana restricts data source permissions, grant the service account Query on the data sources the tools should reach.
 
+### Sign in with Marmot's identity (Grafana JWT authentication)
+
+In Marmot, choose "Marmot's identity" when adding the source. It works wherever Marmot has a workload identity issuer (Docker, a VM, Kubernetes or Marmot Cloud) and leaves no Grafana secret anywhere: before every run, connection test, query and tool call Marmot mints a 5-minute token for the pipeline (subject `pipeline:<pipeline-name>`, or `pipeline-id:<id>` where Marmot names pipelines by id), which the plugin sends as `Authorization: Bearer <token>`. Its audience is the origin of `host` (scheme, host and port), derived by Marmot and the plugin whatever the config's `audience` says, so a token is only good for the Grafana it was sent to. Grafana verifies it against Marmot's published keys:
+
+```ini
+[auth.jwt]
+enabled = true
+header_name = Authorization
+username_claim = sub
+auto_sign_up = true
+jwk_set_url = https://<marmot-host>/.well-known/jwks.json
+expect_claims = {"iss": "https://<marmot-host>", "aud": ["https://<grafana-host>"], "sub": "pipeline:<pipeline-name>"}
+role_attribute_path = 'Viewer'
+role_attribute_strict = true
+```
+
+Marmot shows this block, with its real issuer, audience and subject, under the tile. Grafana must reach the key set URL; where it cannot, save the key set to a file and set `jwk_set_file`, and refresh the file when Marmot rotates its keys. Each pipeline signs in as its own Grafana user, named by its subject, so with name subjects renaming the pipeline makes a new user.
+
+The plugin needs a token from its host for this: run outside Marmot (`marmot ingest`), a config with `audience` is refused.
+
 ### Sign in with a token file
 
 This is for a runner (`marmot ingest`) that presents an identity of its own, such as its Kubernetes service account. A Marmot server reads only the files an admin allowed (`plugins.allowed_file_paths`).
 
-Instead of `api_key`, set `token_file` to a file holding a bearer token. The plugin reads it on every request and sends it as `Authorization: Bearer <token>`, so a file that is rotated in place, such as a projected Kubernetes service account token, is picked up at once. Set one of `api_key` and `token_file`. The file must hold one line; it is never logged or quoted in an error.
+Instead of `api_key`, set `token_file` to a file holding a bearer token. The plugin reads it on every request and sends it as `Authorization: Bearer <token>`, so a file that is rotated in place, such as a projected Kubernetes service account token, is picked up at once. Set one of `api_key`, `token_file` and `audience`. The file must hold one line; it is never logged or quoted in an error.
 
 With a projected service account token, Grafana validates it as a JWT against the cluster's signing keys, so no Grafana secret exists anywhere. Mount the token with an audience of its own:
 

@@ -19,7 +19,7 @@ func TestValidate_RequiresAPIKey(t *testing.T) {
 	_, err := (&Source{}).Validate(pluginsdk.RawConfig{"host": "https://grafana.example.com"})
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "api_key or token_file")
+	assert.Contains(t, err.Error(), "api_key, token_file or audience")
 }
 
 func TestValidate_RejectsAHostThatIsNotAURL(t *testing.T) {
