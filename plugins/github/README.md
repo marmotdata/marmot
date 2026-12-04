@@ -39,6 +39,7 @@ The plugin needs a token. Prefer a [fine-grained personal access token](https://
 | `comment_on_pull_request`, `delete_comment` | Pull requests: write |
 | `review_pull_request`, `withdraw_review` | Pull requests: write |
 | `merge_pull_request` | Contents: write, Pull requests: write, Checks: read, Commit statuses: read |
+| `open_issue`, `close_issue`, `reopen_issue`, `comment_on_issue`, `delete_issue_comment` | Issues: write |
 | Any of the above with `tools.allow_ci_changes`, or merging a pull request that changes workflows | Workflows: write as well |
 
 A classic token's `repo` scope grants all of this and much more besides, including every repository its user can reach, so avoid it.
@@ -86,7 +87,7 @@ How the plugin signs in:
 - Without `installation_id` it looks up the App's installation on `owner` (`GET /orgs/{owner}/installation`, then `GET /users/{owner}/installation`) once, and remembers it.
 - It exchanges the JWT at `POST /app/installations/{id}/access_tokens` for an installation token, and reuses that token until 5 minutes before it expires. Discovery and tools both use it; the JWT is never sent anywhere else.
 - With `limit_permissions` (on by default) each token asks for only what the run needs: discovery asks for Metadata, Contents and, as enabled, Pull requests and Issues, all read; tools ask for read access plus Checks and Commit statuses, and write access to Contents, Pull requests and Issues only when `tools.repos` lists a repository. If the App lacks one of them the run fails and names it; grant it, or turn `limit_permissions` off to take whatever the installation holds.
-- The token is an installation's, so discovery lists `GET /installation/repositories` as described below, and `delete_comment` accepts only comments by the App's own bot, whose slug the plugin reads from `GET /app`. Unlike a connected pipeline, private repositories still need `include_private`.
+- The token is an installation's, so discovery lists `GET /installation/repositories` as described below, and `delete_comment` and `delete_issue_comment` accept only comments by the App's own bot, whose slug the plugin reads from `GET /app`. Unlike a connected pipeline, private repositories still need `include_private`.
 
 ### Connected pipelines and installation tokens
 
@@ -138,7 +139,7 @@ tags:
 
 ## Tools
 
-Besides discovery, the plugin can propose changes through pull requests. It pushes only to branches it created, never force-pushes, never deletes a branch other than its own, never touches repository settings, and merges only when the runner turns merging on. Every write is previewed first, and runs only if what it acts on is still exactly as previewed.
+Besides discovery, the plugin can propose changes through pull requests and issues. It pushes only to branches it created, never force-pushes, never deletes a branch other than its own, never touches repository settings, and merges only when the runner turns merging on. Every write is previewed first, and runs only if what it acts on is still exactly as previewed.
 
 Tools never run inside Marmot. They run on a [runner](https://marmotdata.io/docs/Configure/serving-plugins/): a `marmot ingest` process you run yourself, with the GitHub token, that connects out to Marmot. Two files you give the runner decide what it may do, and a change happens only if both allow it:
 
@@ -165,6 +166,10 @@ GITHUB_TOKEN=github_pat_... marmot ingest -c pipeline.yaml --serve --allow-tools
 | `withdraw_review` | Dismisses an approval or request for changes the plugin submitted, or posts a comment withdrawing it where GitHub will not dismiss it | `review_pull_request`, as a new review |
 | `merge_pull_request` | Merges, squashes or rebases a pull request whose checks all succeeded, if `tools.allow_merge` is set. See [Merging](#merging) | `open_revert_pull_request` |
 | `open_revert_pull_request` | Opens a pull request restoring the files a merged pull request changed. Refused if the base changed them since | `close_pull_request` |
+| `open_issue` | Opens an issue, once per request or `fingerprint` | `close_issue` |
+| `close_issue`, `reopen_issue` | Closes, as not planned, or reopens an issue the plugin opened | each other |
+| `comment_on_issue` | Adds a comment to an open issue. Refused if the issue changed since the plan | `delete_issue_comment` |
+| `delete_issue_comment` | Deletes an issue comment the plugin posted | `comment_on_issue`, as a new comment |
 
 Each edit replaces text that occurs exactly once in an existing file with new text, and the plan shows the change as a unified diff. An edit may span lines, so a task can insert a block, such as a missing column in a dbt `schema.yml`, by replacing the line it follows with that line and the new ones. Each side of an edit is at most 1 KiB, and may hold line breaks and tabs but no other control character. The plugin cannot create, delete or rename files, and refuses binary files, symbolic links and submodules.
 
@@ -232,6 +237,10 @@ An approval from the plugin's token is an agent's review, not a person's. GitHub
 - it is from one of the plugin's own branches, unless `tools.merge_any_branch` is set. A fork's pull request is never merged.
 
 A head with no checks at all is refused unless `tools.allow_merge_without_checks` is set, and the plan then warns that nothing tested it. Without branch protection, as on a private repository on GitHub Free, GitHub reports every pull request clean, so the clean state alone proves nothing there. It is the highest risk class, 3, so Marmot asks two different people to approve it, and never the person the task runs as. Its undo is `open_revert_pull_request`: a new pull request, from a new branch, restoring the files the merge changed to what they were before it, which someone must review and merge. Nothing is force-pushed. If the base has changed those files since the merge, the revert is refused and must be done by hand. A merge or squash commit carries the `Marmot-Origin` and `Marmot-Actor` trailers; GitHub writes its own messages for a rebase.
+
+### Issues
+
+`open_issue` opens an issue with the same footer as a pull request and a hidden key: the `fingerprint` when given, otherwise a hash of the request. Before opening one it reads the 300 most recent issues the token's identity opened; if one carries the key and is open, the plan changes nothing and names it ("already reported as #N"), and if it was closed the request is refused, so a decision someone made is not undone by reporting it again. Like comments, an issue is the plugin's only when its author is the token's identity: the token's user, or `<app_slug>[bot]` for a GitHub App. `close_issue`, `reopen_issue` and `delete_issue_comment` act only on the plugin's own, and the issue tools refuse pull requests, which have their own.
 
 ### Reads
 

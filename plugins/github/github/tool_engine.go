@@ -184,6 +184,16 @@ func (e *engine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*prepa
 		return e.merge(ctx, r, req)
 	case toolOpenRevert:
 		return e.openRevert(ctx, r, req)
+	case toolOpenIssue:
+		return e.openIssue(ctx, r, req)
+	case toolCloseIssue:
+		return e.setIssueState(ctx, r, req, "closed")
+	case toolReopenIssue:
+		return e.setIssueState(ctx, r, req, "open")
+	case toolCommentIssue:
+		return e.commentOnIssue(ctx, r, req)
+	case toolDeleteIssueComment:
+		return e.deleteIssueComment(ctx, r, req)
 	}
 	return nil, fmt.Errorf("unknown tool %q", req.Tool)
 }

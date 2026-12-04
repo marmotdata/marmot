@@ -45,6 +45,8 @@ func TestNewToolsInTheManifest(t *testing.T) {
 	assert.Equal(t, toolRevertCommit, specNamed(t, toolPush).Inverse)
 	assert.Equal(t, toolWithdrawReview, specNamed(t, toolReview).Inverse)
 	assert.Contains(t, specNamed(t, toolReview).Description, "never rely on its approval as a human review")
+	assert.Equal(t, toolCloseIssue, specNamed(t, toolOpenIssue).Inverse)
+	assert.Equal(t, toolDeleteIssueComment, specNamed(t, toolCommentIssue).Inverse)
 	assert.True(t, specNamed(t, toolReadPullRequest).ReadOnly())
 	// The original tools keep their places.
 	assert.Equal(t, toolOpenPullRequest, ToolSpecs()[0].Name)

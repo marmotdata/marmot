@@ -115,6 +115,15 @@ func (f *fakeGitHub) diffFiles(from, to string) []map[string]any {
 	return out
 }
 
+func (f *fakeGitHub) issueByNumber(r *fakeRepo, n int) map[string]any {
+	for _, is := range r.issues {
+		if fmt.Sprint(is["number"]) == strconv.Itoa(n) {
+			return is
+		}
+	}
+	return nil
+}
+
 func (f *fakeGitHub) writer() string {
 	if f.login == "" {
 		return "marmot-app[bot]"
@@ -192,6 +201,40 @@ func (f *fakeGitHub) serveMore(w http.ResponseWriter, req *http.Request, name st
 		writeJSON(w, 200, map[string]any{"ref": "refs/heads/" + branch, "object": map[string]any{"sha": sha}})
 	case len(rest) >= 3 && rest[0] == "pulls":
 		return f.servePullExtras(w, req, name, r, rest, body)
+	case m == "POST" && len(rest) == 1 && rest[0] == "issues":
+		now := f.tick()
+		n := 500 + len(r.issues)
+		is := map[string]any{"number": n, "title": body["title"], "body": body["body"], "state": "open", "locked": false,
+			"user": map[string]any{"login": f.writer()}, "html_url": fmt.Sprintf("https://github.com/%s/%s/issues/%d", f.owner, name, n),
+			"created_at": now, "updated_at": now}
+		r.issues = append(r.issues, is)
+		writeJSON(w, 201, is)
+	case (m == "GET" || m == "PATCH") && len(rest) == 2 && rest[0] == "issues" && rest[1] != "comments":
+		n, _ := strconv.Atoi(rest[1])
+		if pr, ok := r.pulls[n]; ok && m == "GET" {
+			writeJSON(w, 200, map[string]any{"number": n, "title": pr.title, "body": pr.body, "state": pr.state, "user": map[string]any{"login": pr.user},
+				"updated_at": pr.updated, "pull_request": map[string]any{"url": "x"}})
+			return true
+		}
+		is := f.issueByNumber(r, n)
+		if is == nil {
+			fail(w, 404, "Not Found")
+			return true
+		}
+		if m == "PATCH" {
+			is["state"] = body["state"]
+			is["state_reason"] = body["state_reason"]
+			is["updated_at"] = f.tick()
+		}
+		writeJSON(w, 200, is)
+	case m == "POST" && len(rest) == 3 && rest[0] == "issues" && rest[2] == "comments":
+		// Commenting changes the issue, as on GitHub; the comment itself is
+		// made by the general handler.
+		n, _ := strconv.Atoi(rest[1])
+		if is := f.issueByNumber(r, n); is != nil {
+			is["updated_at"] = f.tick()
+		}
+		return false
 	default:
 		return false
 	}

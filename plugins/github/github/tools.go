@@ -117,22 +117,28 @@ const (
 	kindComment     pluginsdk.TargetKind = "github/comment"
 	kindFile        pluginsdk.TargetKind = "github/file"
 	kindRepository  pluginsdk.TargetKind = "github/repository"
+	kindIssue       pluginsdk.TargetKind = "github/issue"
 	kindReview      pluginsdk.TargetKind = "github/review"
 )
 
 // Tool names.
 const (
-	toolOpenPullRequest   = "open_pull_request"
-	toolClosePullRequest  = "close_pull_request"
-	toolReopenPullRequest = "reopen_pull_request"
-	toolComment           = "comment_on_pull_request"
-	toolDeleteComment     = "delete_comment"
-	toolPush              = "push_to_pull_request"
-	toolRevertCommit      = "revert_pull_request_commit"
-	toolReview            = "review_pull_request"
-	toolWithdrawReview    = "withdraw_review"
-	toolMerge             = "merge_pull_request"
-	toolOpenRevert        = "open_revert_pull_request"
+	toolOpenPullRequest    = "open_pull_request"
+	toolClosePullRequest   = "close_pull_request"
+	toolReopenPullRequest  = "reopen_pull_request"
+	toolComment            = "comment_on_pull_request"
+	toolDeleteComment      = "delete_comment"
+	toolPush               = "push_to_pull_request"
+	toolRevertCommit       = "revert_pull_request_commit"
+	toolReview             = "review_pull_request"
+	toolWithdrawReview     = "withdraw_review"
+	toolMerge              = "merge_pull_request"
+	toolOpenRevert         = "open_revert_pull_request"
+	toolOpenIssue          = "open_issue"
+	toolCloseIssue         = "close_issue"
+	toolReopenIssue        = "reopen_issue"
+	toolCommentIssue       = "comment_on_issue"
+	toolDeleteIssueComment = "delete_issue_comment"
 )
 
 const (
@@ -151,6 +157,12 @@ var (
 	numberParam = pluginsdk.ToolParam{
 		Name: "number", Description: "Pull request number", Type: pluginsdk.ParamInt, Required: true, Min: 1, Max: math.MaxInt32,
 	}
+	issueNumberParam = pluginsdk.ToolParam{
+		Name: "number", Description: "Issue number", Type: pluginsdk.ParamInt, Required: true, Min: 1, Max: math.MaxInt32,
+	}
+	commentIDParam = pluginsdk.ToolParam{
+		Name: "comment_id", Description: "Comment id", Type: pluginsdk.ParamInt, Required: true, Min: 1, Max: 1<<53 - 1,
+	}
 	shaParam = func(name, description string) pluginsdk.ToolParam {
 		return pluginsdk.ToolParam{Name: name, Description: description, Type: pluginsdk.ParamString, Required: true, MaxLength: 40, Pattern: `[0-9a-f]{40}`}
 	}
@@ -162,11 +174,11 @@ var (
 
 // ToolSpecs is the plugin's tool manifest. The writes open, close and
 // reopen pull requests from the plugin's own branches, push to and revert
-// commits on those branches, comment, review and merge when the runner
-// allows it. None pushes to a branch the plugin did not create, deletes a
-// branch it did not just create, force-pushes or touches repository
-// settings. The reads, at the end, return files and pull requests and
-// change nothing.
+// commits on those branches, comment, review, merge when the runner allows
+// it, and open and comment on issues. None pushes to a branch the plugin
+// did not create, deletes a branch it did not just create, force-pushes or
+// touches repository settings. The reads, at the end, return files and pull
+// requests and change nothing.
 func ToolSpecs() []pluginsdk.ToolSpec {
 	return append(writeSpecs(), readSpecs()...)
 }
@@ -195,7 +207,7 @@ func editParams() []pluginsdk.ToolParam {
 func writeSpecs() []pluginsdk.ToolSpec {
 	// The original tools come first, so their places in the manifest stay
 	// where they were.
-	return append([]pluginsdk.ToolSpec{
+	return append(append([]pluginsdk.ToolSpec{
 		{
 			Name:    toolOpenPullRequest,
 			Version: 3,
@@ -277,7 +289,7 @@ func writeSpecs() []pluginsdk.ToolSpec {
 			Risk:          pluginsdk.RiskBounded,
 			Inverse:       toolComment,
 		},
-	}, pullRequestWriteSpecs()...)
+	}, pullRequestWriteSpecs()...), issueWriteSpecs()...)
 }
 
 // Tools returns the plugin's tool manifest.

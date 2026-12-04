@@ -494,7 +494,16 @@ func (f *fakeGitHub) serveRepo(w http.ResponseWriter, req *http.Request, name st
 			fail(w, 410, "Issues are disabled for this repo")
 			return
 		}
-		writeJSON(w, 200, r.issues)
+		// The issue tools filter by creator; discovery reads them all.
+		creator := req.URL.Query().Get("creator")
+		out := []map[string]any{}
+		for _, is := range r.issues {
+			if creator != "" && is["user"].(map[string]any)["login"] != creator {
+				continue
+			}
+			out = append(out, is)
+		}
+		writeJSON(w, 200, out)
 	case route == "GET pulls" && len(rest) == 1:
 		var out []map[string]any
 		for n := len(r.pulls); n >= 1; n-- {

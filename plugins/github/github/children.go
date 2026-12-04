@@ -56,6 +56,9 @@ type issue struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 	PullRequest *struct{} `json:"pull_request"`
+	// State and Locked are read by the issue tools.
+	State  string `json:"state"`
+	Locked bool   `json:"locked"`
 }
 
 type openPullRequest struct {
