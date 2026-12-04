@@ -1,6 +1,7 @@
 package github
 
 import (
+	"cmp"
 	"crypto/sha1" //nolint:gosec // G505: fake object ids
 	"encoding/base64"
 	"encoding/hex"
@@ -62,9 +63,16 @@ type fakeGitHub struct {
 	noGraphQL    bool
 	graphqlError bool
 
+	// checkRuns and statuses are the checks on each commit.
+	checkRuns map[string][]map[string]any
+	statuses  map[string][]map[string]any
+	reviews   map[int64]*fakeReview
 	// app, when set, is a GitHub App the fake knows, which mints
 	// installation tokens for a valid JWT.
 	app *fakeApp
+	// dismissFails makes GitHub refuse to dismiss a review, as on a
+	// protected branch that restricts who may.
+	dismissFails bool
 }
 
 type fakeRepo struct {
@@ -115,6 +123,9 @@ type fakePR struct {
 	merged              bool
 	draft               bool
 	created, updated    time.Time
+	// mergeableState is GitHub's merge state; empty means clean.
+	mergeableState string
+	mergeCommit    string
 }
 
 type fakeComment struct {
@@ -137,6 +148,7 @@ func newFake(t *testing.T) *fakeGitHub {
 		t: t, owner: "acme", ownerType: "Organization", login: "marmot-bot",
 		repos: map[string]*fakeRepo{}, blobs: map[string]string{}, trees: map[string]map[string]fakeFile{},
 		commits: map[string]fakeCommit{}, comments: map[int64]*fakeComment{},
+		checkRuns: map[string][]map[string]any{}, statuses: map[string][]map[string]any{}, reviews: map[int64]*fakeReview{},
 		clock: time.Date(2026, 11, 25, 9, 0, 0, 0, time.UTC), pageSize: 100,
 	}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
@@ -369,6 +381,9 @@ func (f *fakeGitHub) serveRepo(w http.ResponseWriter, req *http.Request, name st
 	if len(rest) > 1 && (rest[0] == "git" || rest[0] == "issues") {
 		route += " " + rest[1]
 	}
+	if f.serveMore(w, req, name, r, rest, body) {
+		return
+	}
 	switch {
 	case route == "GET":
 		writeJSON(w, 200, r.meta)
@@ -401,7 +416,11 @@ func (f *fakeGitHub) serveRepo(w http.ResponseWriter, req *http.Request, name st
 			fail(w, 404, "Not Found")
 			return
 		}
-		writeJSON(w, 200, map[string]any{"sha": rest[2], "tree": map[string]any{"sha": c.tree}, "message": c.message,
+		parents := []map[string]any{}
+		for _, p := range c.parents {
+			parents = append(parents, map[string]any{"sha": p})
+		}
+		writeJSON(w, 200, map[string]any{"sha": rest[2], "tree": map[string]any{"sha": c.tree}, "message": c.message, "parents": parents,
 			"committer": map[string]any{"date": f.committed(rest[2])}})
 	case route == "GET git trees":
 		f.serveTree(w, rest[2], req.URL.Query().Get("recursive") == "1")
@@ -420,10 +439,24 @@ func (f *fakeGitHub) serveRepo(w http.ResponseWriter, req *http.Request, name st
 		}
 		for _, e := range body["tree"].([]any) {
 			entry := e.(map[string]any)
+			path := entry["path"].(string)
+			// A null sha removes the path; a sha names an existing blob.
+			if sha, ok := entry["sha"]; ok {
+				if sha == nil {
+					delete(tree, path)
+					continue
+				}
+				if _, known := f.blobs[sha.(string)]; !known {
+					fail(w, 422, "unknown blob")
+					return
+				}
+				tree[path] = fakeFile{mode: entry["mode"].(string), sha: sha.(string)}
+				continue
+			}
 			content := entry["content"].(string)
 			sha := blobSHA(content)
 			f.blobs[sha] = content
-			tree[entry["path"].(string)] = fakeFile{mode: entry["mode"].(string), sha: sha}
+			tree[path] = fakeFile{mode: entry["mode"].(string), sha: sha}
 		}
 		writeJSON(w, 201, map[string]any{"sha": f.storeTree(tree)})
 	case route == "POST git commits":
@@ -597,8 +630,16 @@ func (f *fakeGitHub) prJSON(repo string, pr *fakePR) map[string]any {
 		"number": pr.number, "title": pr.title, "body": pr.body, "state": pr.state, "draft": pr.draft,
 		"html_url": fmt.Sprintf("https://github.com/%s/%s/pull/%d", f.owner, repo, pr.number),
 		"user":     map[string]any{"login": pr.user}, "created_at": pr.created, "updated_at": pr.updated,
-		"head": map[string]any{"ref": pr.head, "sha": pr.headSHA, "repo": map[string]any{"full_name": pr.headRepo}},
-		"base": map[string]any{"ref": pr.base},
+		"head":      map[string]any{"ref": pr.head, "sha": pr.headSHA, "repo": map[string]any{"full_name": pr.headRepo}},
+		"base":      map[string]any{"ref": pr.base, "sha": f.repos[repo].branches[pr.base]},
+		"mergeable": true, "mergeable_state": cmp.Or(pr.mergeableState, "clean"),
+		"commits": f.prCommits(repo, pr),
+	}
+	if pr.draft && pr.mergeableState == "" {
+		out["mergeable_state"] = "draft"
+	}
+	if pr.mergeCommit != "" {
+		out["merge_commit_sha"] = pr.mergeCommit
 	}
 	if pr.state == "closed" {
 		out["closed_at"] = pr.updated

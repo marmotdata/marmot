@@ -400,10 +400,14 @@ type gitRef struct {
 }
 
 type gitCommit struct {
-	SHA  string `json:"sha"`
-	Tree struct {
+	SHA     string `json:"sha"`
+	Message string `json:"message"`
+	Tree    struct {
 		SHA string `json:"sha"`
 	} `json:"tree"`
+	Parents []struct {
+		SHA string `json:"sha"`
+	} `json:"parents"`
 }
 
 // commitInfo is the REST commits endpoint's shape, which resolves any ref.
@@ -439,6 +443,7 @@ type blob struct {
 type pullRequest struct {
 	Number    int        `json:"number"`
 	Title     string     `json:"title"`
+	Body      string     `json:"body"`
 	State     string     `json:"state"`
 	Draft     bool       `json:"draft"`
 	Locked    bool       `json:"locked"`
@@ -450,6 +455,75 @@ type pullRequest struct {
 	MergedAt  *time.Time `json:"merged_at"`
 	Head      prBranch   `json:"head"`
 	Base      prBranch   `json:"base"`
+	// Only the single pull request endpoint fills these; mergeable is
+	// null while GitHub works it out.
+	Mergeable      *bool  `json:"mergeable"`
+	MergeableState string `json:"mergeable_state"`
+	MergeCommitSHA string `json:"merge_commit_sha"`
+	Commits        int    `json:"commits"`
+	Additions      int    `json:"additions"`
+	Deletions      int    `json:"deletions"`
+	ChangedFiles   int    `json:"changed_files"`
+}
+
+// prFile is one file of a pull request or a comparison. Patch is empty for
+// a binary file, or one too large for GitHub to show.
+type prFile struct {
+	Filename         string `json:"filename"`
+	PreviousFilename string `json:"previous_filename"`
+	Status           string `json:"status"`
+	SHA              string `json:"sha"`
+	Additions        int    `json:"additions"`
+	Deletions        int    `json:"deletions"`
+	Patch            string `json:"patch"`
+}
+
+type comparison struct {
+	Status string   `json:"status"`
+	Files  []prFile `json:"files"`
+}
+
+type checkRun struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+	HTMLURL    string `json:"html_url"`
+	DetailsURL string `json:"details_url"`
+}
+
+type checkRunPage struct {
+	TotalCount int        `json:"total_count"`
+	CheckRuns  []checkRun `json:"check_runs"`
+}
+
+type commitStatus struct {
+	Context     string `json:"context"`
+	State       string `json:"state"`
+	TargetURL   string `json:"target_url"`
+	Description string `json:"description"`
+}
+
+type combinedStatus struct {
+	State      string         `json:"state"`
+	TotalCount int            `json:"total_count"`
+	Statuses   []commitStatus `json:"statuses"`
+}
+
+type review struct {
+	ID       int64   `json:"id"`
+	User     account `json:"user"`
+	Body     string  `json:"body"`
+	State    string  `json:"state"`
+	CommitID string  `json:"commit_id"`
+	HTMLURL  string  `json:"html_url"`
+}
+
+type reviewComment struct {
+	ID   int64  `json:"id"`
+	Path string `json:"path"`
+	Line *int   `json:"line"`
+	Side string `json:"side"`
+	Body string `json:"body"`
 }
 
 type prBranch struct {

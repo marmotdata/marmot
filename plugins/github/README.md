@@ -33,10 +33,13 @@ The plugin needs a token. Prefer a [fine-grained personal access token](https://
 | Discovery, `read_file` and `list_files` | Metadata: read, Contents: read |
 | Discovery of pull requests and issues | Pull requests: read, Issues: read |
 | `list_pull_requests` | Pull requests: read |
-| `open_pull_request` | Contents: write, Pull requests: write |
+| `read_pull_request` | Pull requests: read, Checks: read, Commit statuses: read |
+| `open_pull_request`, `push_to_pull_request`, `revert_pull_request_commit`, `open_revert_pull_request` | Contents: write, Pull requests: write |
 | `close_pull_request`, `reopen_pull_request` | Pull requests: write |
 | `comment_on_pull_request`, `delete_comment` | Pull requests: write |
-| Any of the above with `tools.allow_ci_changes` | Workflows: write as well |
+| `review_pull_request`, `withdraw_review` | Pull requests: write |
+| `merge_pull_request` | Contents: write, Pull requests: write, Checks: read, Commit statuses: read |
+| Any of the above with `tools.allow_ci_changes`, or merging a pull request that changes workflows | Workflows: write as well |
 
 A classic token's `repo` scope grants all of this and much more besides, including every repository its user can reach, so avoid it.
 
@@ -135,7 +138,7 @@ tags:
 
 ## Tools
 
-Besides discovery, the plugin can propose changes through pull requests: it never merges, never pushes to a branch it did not just create, never deletes a branch other than its own and never touches repository settings. Every write is previewed first, and runs only if what it acts on is still exactly as previewed.
+Besides discovery, the plugin can propose changes through pull requests. It pushes only to branches it created, never force-pushes, never deletes a branch other than its own, never touches repository settings, and merges only when the runner turns merging on. Every write is previewed first, and runs only if what it acts on is still exactly as previewed.
 
 Tools never run inside Marmot. They run on a [runner](https://marmotdata.io/docs/Configure/serving-plugins/): a `marmot ingest` process you run yourself, with the GitHub token, that connects out to Marmot. Two files you give the runner decide what it may do, and a change happens only if both allow it:
 
@@ -151,11 +154,17 @@ GITHUB_TOKEN=github_pat_... marmot ingest -c pipeline.yaml --serve --allow-tools
 
 | Tool | Changes | Undone by |
 | --- | --- | --- |
-| `open_pull_request` | Creates a branch from `base`, commits up to three edits in one commit and opens a pull request, as a draft if `draft` is true. Refused if `base` has moved since the plan | `close_pull_request` |
+| `open_pull_request` | Creates a branch from `base`, commits up to `tools.max_edits` edits (10 by default) in one commit and opens a pull request, as a draft if `draft` is true. Refused if `base` has moved since the plan | `close_pull_request` |
+| `push_to_pull_request` | Commits up to `tools.max_edits` edits, in one commit, to an open pull request from one of the plugin's branches. Refused if the pull request has new commits since the plan | `revert_pull_request_commit` |
+| `revert_pull_request_commit` | Adds a commit to one of the plugin's open pull requests restoring the files a commit on its branch changed. Refused if a later commit changed them too | `revert_pull_request_commit`, on the new commit |
 | `close_pull_request` | Closes an open pull request from one of the plugin's branches. The branch is kept | `reopen_pull_request` |
 | `reopen_pull_request` | Reopens one, if its branch still exists | `close_pull_request` |
 | `comment_on_pull_request` | Adds a comment to an open pull request. Refused if the pull request has new commits since the plan | `delete_comment` |
 | `delete_comment` | Deletes a comment the plugin posted | `comment_on_pull_request`, as a new comment |
+| `review_pull_request` | Submits a review, `COMMENT`, `REQUEST_CHANGES` or, if `tools.allow_approve` is set, `APPROVE`, with a body and up to ten line comments, on the commit the plan saw | `withdraw_review` |
+| `withdraw_review` | Dismisses an approval or request for changes the plugin submitted, or posts a comment withdrawing it where GitHub will not dismiss it | `review_pull_request`, as a new review |
+| `merge_pull_request` | Merges, squashes or rebases a pull request whose checks all succeeded, if `tools.allow_merge` is set. See [Merging](#merging) | `open_revert_pull_request` |
+| `open_revert_pull_request` | Opens a pull request restoring the files a merged pull request changed. Refused if the base changed them since | `close_pull_request` |
 
 Each edit replaces text that occurs exactly once in an existing file with new text, and the plan shows the change as a unified diff. An edit may span lines, so a task can insert a block, such as a missing column in a dbt `schema.yml`, by replacing the line it follows with that line and the new ones. Each side of an edit is at most 1 KiB, and may hold line breaks and tabs but no other control character. The plugin cannot create, delete or rename files, and refuses binary files, symbolic links and submodules.
 
@@ -163,7 +172,9 @@ Each request without a `fingerprint` gets a branch of its own, named from `branc
 
 A pull request is the plugin's own when its branch starts with `tools.branch_prefix` in the same repository; a fork's branch never counts. Commits carry `Marmot-Origin` and `Marmot-Actor` trailers. Pull requests and comments end with a short footer, "Proposed by Marmot" on a pull request and "Posted by Marmot" on a comment, that links to the Marmot instance and, when a task run made the request, to that run. Marmot sets the instance's public root URL in the hidden `marmot_url` setting on every call; it must be an `https` URL with a host and nothing else (no user, query, fragment or path), and any other value is ignored, leaving the footer without links. The footer never shows who asked or anything a person or the agent wrote. The pull request body itself is the agent's: like a task result, a short paragraph on what changes and why, a short list of the changes, and links to the evidence it rests on. A comment also carries a hidden marker, and `delete_comment` deletes only a comment with the marker written by the identity holding the token. With a personal access token, that is the account `GET /user` returns. With a GitHub App installation token, which Marmot sets together with the app's slug in the hidden `app_slug` setting, the comment must be posted through that app by its bot, `<app_slug>[bot]`; a comment by any other app's bot, such as `github-actions[bot]`, is refused. A token with no user of its own and no `app_slug` can delete no comments.
 
-Changes to `.github/workflows` and `.github/actions` are refused. A pull request from a branch in the repository runs its own version of the workflows, with the repository's secrets, before anyone reviews it, so letting a tool change them would let it change what CI does with those secrets. Set `tools.allow_ci_changes` only if you accept that. Workflows on `pull_request` still run against every branch the plugin creates, and run whatever scripts the branch holds, so keep deployment secrets in [environments](https://docs.github.com/en/tools/deployment/targeting-different-environments/using-environments-for-deployment) that require review.
+A push, or a revert, goes only to an open pull request whose branch starts with `tools.branch_prefix` in the same repository: never the default branch, a branch someone else made or a fork. The new commit is built on the head the plan saw and the branch is only fast-forwarded, so a push someone makes in between is never overwritten. A revert adds a commit restoring each file's previous contents; history is never rewritten.
+
+Changes to `.github/workflows` and `.github/actions` are refused, in pushes and reverts as well as new pull requests. A pull request from a branch in the repository runs its own version of the workflows, with the repository's secrets, before anyone reviews it, so letting a tool change them would let it change what CI does with those secrets. Set `tools.allow_ci_changes` only if you accept that. Workflows on `pull_request` still run against every branch the plugin creates, and run whatever scripts the branch holds, so keep deployment secrets in [environments](https://docs.github.com/en/tools/deployment/targeting-different-environments/using-environments-for-deployment) that require review.
 
 ### Which repositories tools may change
 
@@ -177,24 +188,63 @@ runs:
       tools:
         repos: ["pipelines"]
         branch_prefix: "marmot/"
-        max_files: 3
+        max_edits: 10
+        max_files: 10
         max_file_bytes: 524288
         allow_ci_changes: false
+        allow_approve: false
+        allow_merge: false
+        merge_any_branch: false
+        allow_merge_without_checks: false
 ```
 
-Here tools may open pull requests in `acme/pipelines` only. If you also set `repositories` to narrow discovery, every repository in `tools.repos` must be in it too. `max_files` is at most 3 and `max_file_bytes`, the largest file an edit may touch, at most 1 MiB. Branch protection on `base` still applies when someone merges.
+Here tools may open pull requests in `acme/pipelines` only. If you also set `repositories` to narrow discovery, every repository in `tools.repos` must be in it too. Branch protection on `base` still applies when someone merges.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `repos` | none | Repositories, by name, tools may change. Empty allows no writes |
+| `branch_prefix` | `marmot/` | Prefix of every branch the plugin creates; only pull requests from such a branch are the plugin's own |
+| `max_edits` | 10 | Most edits one `open_pull_request` or `push_to_pull_request` makes, from 1 to 10 |
+| `max_files` | `max_edits` | Most files one of them changes, from 1 to 10 |
+| `max_file_bytes` | 524288 | Largest file an edit may touch, at most 1 MiB |
+| `allow_ci_changes` | false | Allow changes to `.github/workflows` and `.github/actions` |
+| `allow_approve` | false | Let `review_pull_request` approve. See [Reviews](#reviews) |
+| `allow_merge` | false | Turn `merge_pull_request` on. See [Merging](#merging) |
+| `merge_any_branch` | false | Let `merge_pull_request` merge any branch of the repository, not only the plugin's own. Forks are never merged |
+| `allow_merge_without_checks` | false | Let `merge_pull_request` merge a head with no check runs or commit statuses at all |
+
+### Reviews
+
+`review_pull_request` reviews any open pull request in `tools.repos`, on the commit the plan saw, so a review never lands on code it did not see. Each line comment must be on a line the pull request's diff shows in the new version of the file.
+
+An approval from the plugin's token is an agent's review, not a person's. GitHub counts it towards a protected branch's required reviews all the same, and anyone can then merge on the strength of it, so `APPROVE` is refused unless `tools.allow_approve` is set, and the plan warns every time. Do not rely on it as a human approval: if your branch protection requires review, require it from code owners or a team the token is not in. GitHub never lets a token approve a pull request it opened, so the plugin cannot approve its own changes. The tool is risk 2, so a policy cannot let it run without an approval.
+
+`withdraw_review` dismisses an approval or request for changes the plugin submitted. GitHub cannot dismiss a comment review, and on a protected branch may limit who can dismiss any review, so in those cases it posts a comment withdrawing the review instead; the review itself stays.
+
+### Merging
+
+`merge_pull_request` is off unless `tools.allow_merge` is set. Even then it refuses unless:
+
+- the head commit has at least one check run or commit status, and every one has succeeded (success, neutral or skipped), with none failing or still running,
+- the pull request is open and not a draft,
+- GitHub reports its merge state as clean, which also means its required checks and reviews are satisfied and it has no conflicts,
+- its head is still the commit the plan saw: GitHub is asked to merge only that commit, so a push after the plan fails the merge,
+- it is from one of the plugin's own branches, unless `tools.merge_any_branch` is set. A fork's pull request is never merged.
+
+A head with no checks at all is refused unless `tools.allow_merge_without_checks` is set, and the plan then warns that nothing tested it. Without branch protection, as on a private repository on GitHub Free, GitHub reports every pull request clean, so the clean state alone proves nothing there. It is the highest risk class, 3, so Marmot asks two different people to approve it, and never the person the task runs as. Its undo is `open_revert_pull_request`: a new pull request, from a new branch, restoring the files the merge changed to what they were before it, which someone must review and merge. Nothing is force-pushed. If the base has changed those files since the merge, the revert is refused and must be done by hand. A merge or squash commit carries the `Marmot-Origin` and `Marmot-Actor` trailers; GitHub writes its own messages for a rebase.
 
 ### Reads
 
-Three tools only read, so a task can look before it proposes a change. They need no plan and no approval, but the runner's policy must still name each one. They reach only the repositories discovery would catalogue and need no entry in `tools.repos`.
+Four tools only read, so a task can look before it proposes a change. They need no plan and no approval, but the runner's policy must still name each one. They reach only the repositories discovery would catalogue and need no entry in `tools.repos`.
 
 | Read | Returns |
 | --- | --- |
 | `read_file` | Up to 64 KiB of a text file at a branch, tag or commit, with its blob id and size. Binary files are reported, not returned |
 | `list_files` | Up to 500 file paths and sizes under a directory, recursively |
 | `list_pull_requests` | Up to 50 of the most recently updated open or closed pull requests, with branches, head commit, author and whether the plugin opened them |
+| `read_pull_request` | One pull request: title, body (up to 16 KiB), state, branches, mergeable state, the patch of each file it changes (up to 100 files, each patch cut at 16 KiB; binary files and diffs too large for GitHub are listed without one) and every check run and commit status on its head commit, with names, results and links |
 
-File contents and pull request titles are written by whoever can push or open a pull request, so every read is marked untrusted. Nothing is redacted: a secret committed to a repository is returned like any other text.
+File contents, pull request titles, bodies and diffs are written by whoever can push or open a pull request, so every read is marked untrusted. Nothing is redacted: a secret committed to a repository is returned like any other text.
 
 ### Runner policy
 
@@ -225,7 +275,7 @@ sources:
         approvals: 0
 ```
 
-This runner lets tasks read files and pull requests, open a pull request against `main` of `pipelines` and comment with 1 approval, and close what they opened or delete what they wrote with none.
+This runner lets tasks read files and pull requests, open a pull request against `main` of `pipelines` and comment with 1 approval, and close what they opened or delete what they wrote with none. To let a task merge, list `merge_pull_request` with `approvals: 2`, and `open_revert_pull_request` so the merge can be undone, as well as setting `tools.allow_merge`.
 
 ## Triggers
 

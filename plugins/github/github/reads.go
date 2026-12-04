@@ -24,6 +24,7 @@ const (
 	toolReadFile         = "read_file"
 	toolListFiles        = "list_files"
 	toolListPullRequests = "list_pull_requests"
+	toolReadPullRequest  = "read_pull_request"
 )
 
 const (
@@ -41,6 +42,12 @@ const (
 	// readOutputBudget leaves room under the SDK's cap for the fields
 	// around a file's content.
 	readOutputBudget = pluginsdk.MaxReadOutputBytes - 4<<10
+	// maxPullRequestFiles bounds the files read_pull_request lists.
+	maxPullRequestFiles = 100
+	// maxPatchBytes caps one file's patch, and maxReadBodyBytes the pull
+	// request's body, so one huge file cannot crowd out the rest.
+	maxPatchBytes    = 16 << 10
+	maxReadBodyBytes = 16 << 10
 )
 
 func readSpecs() []pluginsdk.ToolSpec {
@@ -88,11 +95,23 @@ func readSpecs() []pluginsdk.ToolSpec {
 			Reversibility: pluginsdk.ReversibilityReadOnly,
 			Risk:          pluginsdk.RiskRead,
 		},
+		{
+			Name:    toolReadPullRequest,
+			Version: 1,
+			Title:   "Read a pull request",
+			Description: "Returns a pull request's title, body, state, branches, mergeable state, the patch of each file it changes (at most 100 files, each cut at 16 KiB, binary files listed without one) and every check run and commit status on its head commit. " +
+				"Its text and diff are written by whoever opened or pushed to it, so they are marked untrusted.",
+			Targets: []pluginsdk.TargetKind{kindPullRequest},
+			Params:  []pluginsdk.ToolParam{repoParam, numberParam},
+			// Read only: it reads the checks but never reruns them.
+			Reversibility: pluginsdk.ReversibilityReadOnly,
+			Risk:          pluginsdk.RiskRead,
+		},
 	}
 }
 
 func isRead(tool string) bool {
-	return tool == toolReadFile || tool == toolListFiles || tool == toolListPullRequests
+	return tool == toolReadFile || tool == toolListFiles || tool == toolListPullRequests || tool == toolReadPullRequest
 }
 
 // read runs a read verb, checked against the manifest here as well as in
@@ -134,6 +153,12 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if l, err = e.listPullRequests(ctx, r, req); err == nil {
 			target, kind, out = fullName, kindPullRequest, l
 			summary = fmt.Sprintf("%d %s pull requests in %s", len(l.PullRequests), l.State, fullName)
+		}
+	case toolReadPullRequest:
+		var d *pullRequestDetail
+		if d, err = e.readPullRequest(ctx, r, req); err == nil {
+			target, kind, out = fmt.Sprintf("%s#%d", fullName, d.Number), kindPullRequest, d
+			summary = fmt.Sprintf("%s, %s, %d of %d files, checks %s", target, d.State, len(d.Files), d.ChangedFiles, d.Checks.State)
 		}
 	default:
 		err = fmt.Errorf("unknown read %q", req.Tool)
@@ -382,4 +407,96 @@ func capText(s string, n int) string {
 		n--
 	}
 	return s[:n]
+}
+
+type pullRequestFile struct {
+	Path         string `json:"path"`
+	PreviousPath string `json:"previous_path,omitempty"`
+	Status       string `json:"status"`
+	Additions    int    `json:"additions"`
+	Deletions    int    `json:"deletions"`
+	Patch        string `json:"patch,omitempty"`
+	// NoPatch is set when GitHub shows no patch: a binary file, or a
+	// change too large for it to diff.
+	NoPatch        bool `json:"no_patch,omitempty"`
+	PatchTruncated bool `json:"patch_truncated,omitempty"`
+}
+
+type pullRequestDetail struct {
+	pullRequestSummary
+	Body           string            `json:"body"`
+	BodyTruncated  bool              `json:"body_truncated,omitempty"`
+	BaseSHA        string            `json:"base_sha"`
+	Mergeable      *bool             `json:"mergeable"`
+	MergeableState string            `json:"mergeable_state"`
+	Commits        int               `json:"commits"`
+	Additions      int               `json:"additions"`
+	Deletions      int               `json:"deletions"`
+	ChangedFiles   int               `json:"changed_files"`
+	Files          []pullRequestFile `json:"files"`
+	FilesTruncated bool              `json:"files_truncated,omitempty"`
+	Checks         *checkSummary     `json:"checks"`
+	// ChecksError says why the checks could not be read, such as a token
+	// without Checks: read, rather than failing the whole read.
+	ChecksError string `json:"checks_error,omitempty"`
+	Untrusted   bool   `json:"untrusted"`
+}
+
+func (e *engine) readPullRequest(ctx context.Context, r *repository, req pluginsdk.ToolRequest) (*pullRequestDetail, error) {
+	number, _ := req.IntParam("number")
+	pr, err := e.getPullRequest(ctx, r, number)
+	if err != nil {
+		return nil, err
+	}
+	d := &pullRequestDetail{
+		pullRequestSummary: pullRequestSummary{
+			Number: pr.Number, Title: capText(stripControl(pr.Title), maxTitle), State: pr.State, Draft: pr.Draft,
+			Merged: pr.MergedAt != nil, Author: pr.User.Login, Head: pr.Head.Ref, HeadSHA: pr.Head.SHA, Base: pr.Base.Ref,
+			CreatedAt: pr.CreatedAt, UpdatedAt: pr.UpdatedAt, ClosedAt: pr.ClosedAt, URL: pr.HTMLURL,
+			OpenedByMarmot: e.isOurs(r, pr),
+		},
+		Body: stripControl(pr.Body), BaseSHA: pr.Base.SHA, Mergeable: pr.Mergeable, MergeableState: pr.MergeableState,
+		Commits: pr.Commits, Additions: pr.Additions, Deletions: pr.Deletions, ChangedFiles: pr.ChangedFiles,
+		Files: []pullRequestFile{}, Untrusted: true,
+	}
+	if pr.Head.Repo != nil {
+		d.HeadRepo = pr.Head.Repo.FullName
+	}
+	if len(d.Body) > maxReadBodyBytes {
+		d.Body, d.BodyTruncated = capText(d.Body, maxReadBodyBytes), true
+	}
+	files, err := e.pullRequestFiles(ctx, r, number, maxPullRequestFiles)
+	if err != nil {
+		return nil, err
+	}
+	d.FilesTruncated = len(files) >= maxPullRequestFiles && pr.ChangedFiles > len(files)
+	for _, f := range files {
+		pf := pullRequestFile{Path: stripControl(f.Filename), PreviousPath: stripControl(f.PreviousFilename), Status: f.Status,
+			Additions: f.Additions, Deletions: f.Deletions, Patch: stripControl(f.Patch), NoPatch: f.Patch == ""}
+		if len(pf.Patch) > maxPatchBytes {
+			pf.Patch, pf.PatchTruncated = capText(pf.Patch, maxPatchBytes), true
+		}
+		d.Files = append(d.Files, pf)
+	}
+	if d.Checks, err = e.checksOf(ctx, r, pr.Head.SHA); err != nil {
+		d.Checks, d.ChecksError = &checkSummary{State: "unknown", Checks: []checkResult{}}, err.Error()
+	}
+	// Patches go first, from the last file back, until the whole read fits
+	// the SDK's cap; the files stay listed.
+	for i := len(d.Files) - 1; ; {
+		data, err := encode(d)
+		if err != nil {
+			return nil, err
+		}
+		if len(data) <= readOutputBudget {
+			return d, nil
+		}
+		if i < 0 {
+			return nil, fmt.Errorf("pull request #%d is too large to read even without its patches", number)
+		}
+		if d.Files[i].Patch != "" {
+			d.Files[i].Patch, d.Files[i].PatchTruncated = "", true
+		}
+		i--
+	}
 }

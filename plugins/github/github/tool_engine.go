@@ -172,11 +172,23 @@ func (e *engine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*prepa
 		return e.comment(ctx, r, req)
 	case toolDeleteComment:
 		return e.deleteComment(ctx, r, req)
+	case toolPush:
+		return e.pushToPullRequest(ctx, r, req)
+	case toolRevertCommit:
+		return e.revertCommit(ctx, r, req)
+	case toolReview:
+		return e.review(ctx, r, req)
+	case toolWithdrawReview:
+		return e.withdrawReview(ctx, r, req)
+	case toolMerge:
+		return e.merge(ctx, r, req)
+	case toolOpenRevert:
+		return e.openRevert(ctx, r, req)
 	}
 	return nil, fmt.Errorf("unknown tool %q", req.Tool)
 }
 
-// edit is one slot of open_pull_request.
+// edit is one slot of open_pull_request or push_to_pull_request.
 type edit struct {
 	path, old, new string
 }
@@ -254,25 +266,78 @@ type fileChange struct {
 	newText string
 }
 
-func (e *engine) openPullRequest(ctx context.Context, r *repository, req pluginsdk.ToolRequest) (*prepared, error) {
+// checkEdits reads a request's edits and holds them to the runner's
+// limits, returning them with the distinct paths they touch.
+func (e *engine) checkEdits(req pluginsdk.ToolRequest) ([]edit, []string, error) {
 	edits, err := editsOf(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if limit := e.config.Tools.maxEdits(); len(edits) > limit {
+		return nil, nil, fmt.Errorf("%d edits is above this runner's tools.max_edits of %d", len(edits), limit)
 	}
 	var paths []string
 	for _, ed := range edits {
 		if err := checkPath(ed.path); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if isCIPath(ed.path) && !e.config.Tools.AllowCIChanges {
-			return nil, fmt.Errorf("%s is %w, which a pull request from this repository would run unreviewed with its secrets; set tools.allow_ci_changes to allow it: %w", ed.path, ErrCIPath, ErrOutOfScope)
+		if err := e.checkCIPath(ed.path); err != nil {
+			return nil, nil, err
 		}
 		if !slices.Contains(paths, ed.path) {
 			paths = append(paths, ed.path)
 		}
 	}
 	if limit := e.config.Tools.maxFiles(); len(paths) > limit {
-		return nil, fmt.Errorf("%d files is above this runner's tools.max_files of %d", len(paths), limit)
+		return nil, nil, fmt.Errorf("%d files is above this runner's tools.max_files of %d", len(paths), limit)
+	}
+	return edits, paths, nil
+}
+
+// checkCIPath refuses a change to a CI definition unless the runner allows
+// them.
+func (e *engine) checkCIPath(path string) error {
+	if isCIPath(path) && !e.config.Tools.AllowCIChanges {
+		return fmt.Errorf("%s is %w, which a pull request from this repository would run unreviewed with its secrets; set tools.allow_ci_changes to allow it: %w", path, ErrCIPath, ErrOutOfScope)
+	}
+	return nil
+}
+
+// applyEdits reads each path in the tree of commit and applies the edits to
+// it, refusing an edit whose old text does not occur exactly once.
+func (e *engine) applyEdits(ctx context.Context, r *repository, commit gitCommit, edits []edit, paths []string) ([]*fileChange, error) {
+	walker := &treeWalker{client: e.client, repo: repoPath(e.config.Owner, r.Name), cache: map[string]*tree{}}
+	var files []*fileChange
+	for _, p := range paths {
+		fc, err := e.readForEdit(ctx, walker, commit.Tree.SHA, p)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, fc)
+	}
+	for i, ed := range edits {
+		fc := files[slices.Index(paths, ed.path)]
+		if n := strings.Count(fc.newText, ed.old); n != 1 {
+			return nil, fmt.Errorf("old_%d occurs %d times in %s at %s; it must occur exactly once", i+1, n, ed.path, shortSHA(commit.SHA))
+		}
+		fc.newText = strings.Replace(fc.newText, ed.old, ed.new, 1)
+	}
+	for _, fc := range files {
+		if int64(len(fc.newText)) > e.config.Tools.maxFileBytes() {
+			return nil, fmt.Errorf("%s would be %d bytes, above this runner's tools.max_file_bytes of %d", fc.path, len(fc.newText), e.config.Tools.maxFileBytes())
+		}
+		if fc.newText == fc.oldText {
+			return nil, fmt.Errorf("the edits leave %s unchanged", fc.path)
+		}
+		fc.newSHA = blobSHA(fc.newText)
+	}
+	return files, nil
+}
+
+func (e *engine) openPullRequest(ctx context.Context, r *repository, req pluginsdk.ToolRequest) (*prepared, error) {
+	edits, paths, err := e.checkEdits(req)
+	if err != nil {
+		return nil, err
 	}
 
 	base := req.StringParam("base")
@@ -309,30 +374,10 @@ func (e *engine) openPullRequest(ctx context.Context, r *repository, req plugins
 		return nil, fmt.Errorf("reading commit %s: %w", baseSHA, err)
 	}
 
-	walker := &treeWalker{client: e.client, repo: repoPath(e.config.Owner, r.Name), cache: map[string]*tree{}}
-	var files []*fileChange
-	for _, p := range paths {
-		fc, err := e.readForEdit(ctx, walker, commit.Tree.SHA, p)
-		if err != nil {
-			return nil, err
-		}
-		files = append(files, fc)
-	}
-	for i, ed := range edits {
-		fc := files[slices.Index(paths, ed.path)]
-		if n := strings.Count(fc.newText, ed.old); n != 1 {
-			return nil, fmt.Errorf("old_%d occurs %d times in %s at %s; it must occur exactly once", i+1, n, ed.path, shortSHA(baseSHA))
-		}
-		fc.newText = strings.Replace(fc.newText, ed.old, ed.new, 1)
-	}
-	for _, fc := range files {
-		if int64(len(fc.newText)) > e.config.Tools.maxFileBytes() {
-			return nil, fmt.Errorf("%s would be %d bytes, above this runner's tools.max_file_bytes of %d", fc.path, len(fc.newText), e.config.Tools.maxFileBytes())
-		}
-		if fc.newText == fc.oldText {
-			return nil, fmt.Errorf("the edits leave %s unchanged", fc.path)
-		}
-		fc.newSHA = blobSHA(fc.newText)
+	commit.SHA = baseSHA
+	files, err := e.applyEdits(ctx, r, commit, edits, paths)
+	if err != nil {
+		return nil, err
 	}
 
 	title, body, draft := req.StringParam("title"), req.StringParam("body"), req.BoolParam("draft")

@@ -20,16 +20,33 @@ import (
 type ToolsConfig struct {
 	Repos          []string `json:"repos,omitempty" description:"Repositories, by name, that tools may change. Empty allows none; reads need no entry here"`
 	BranchPrefix   string   `json:"branch_prefix,omitempty" description:"Prefix of every branch the plugin creates, ending in a slash. Only pull requests from such a branch can be closed or reopened" default:"marmot/"`
-	MaxFiles       int      `json:"max_files,omitempty" description:"Most files one pull request may change, from 1 to 3" default:"3"`
+	MaxEdits       int      `json:"max_edits,omitempty" description:"Most edits one open_pull_request or push_to_pull_request may make, from 1 to 10" default:"10"`
+	MaxFiles       int      `json:"max_files,omitempty" description:"Most files one open_pull_request or push_to_pull_request may change, from 1 to 10. Defaults to max_edits"`
 	MaxFileBytes   int      `json:"max_file_bytes,omitempty" description:"Largest file, in bytes, a pull request may edit, up to 1 MiB" default:"524288"`
 	AllowCIChanges bool     `json:"allow_ci_changes,omitempty" label:"Allow CI changes" description:"Allow pull requests that change .github/workflows or .github/actions. A pull request from a branch in the repository runs its own workflow changes, with the repository's secrets"`
+	// AllowApprove is off by default because an approval from the
+	// plugin's token can satisfy a required review on a protected branch,
+	// though no person looked at the change.
+	AllowApprove bool `json:"allow_approve,omitempty" label:"Allow approvals" description:"Let review_pull_request approve. An approval from the plugin's token is an agent's review, never a person's; do not count it towards required reviews"`
+	AllowMerge   bool `json:"allow_merge,omitempty" label:"Allow merging" description:"Let merge_pull_request merge a pull request whose checks have all passed. Off by default"`
+	// MergeAnyBranch widens merging past the plugin's own branches; a
+	// fork's pull request stays refused, since nothing in it came from
+	// someone with push access.
+	MergeAnyBranch bool `json:"merge_any_branch,omitempty" label:"Merge any branch" description:"Let merge_pull_request merge pull requests from any branch of the repository, not only the plugin's own. Forks are never merged"`
+	// AllowMergeWithoutChecks is off by default because a repository
+	// without branch protection reports every pull request cleanly
+	// mergeable, so with no checks nothing at all vouches for the change.
+	AllowMergeWithoutChecks bool `json:"allow_merge_without_checks,omitempty" label:"Merge without checks" description:"Let merge_pull_request merge a pull request whose head has no check runs or commit statuses at all. Off by default"`
 }
 
 const (
 	defaultBranchPrefix = "marmot/"
 	// maxEdits is the manifest's number of edit slots, which is static so
-	// its digest is too; tools.max_files narrows it per runner.
-	maxEdits            = 3
+	// its digest is too; tools.max_edits and tools.max_files narrow it per
+	// runner. Tool parameters are scalars only, so each edit is three
+	// parameters, and ten keeps the schema a model reads small.
+	maxEdits            = 10
+	defaultMaxEdits     = 10
 	defaultMaxFileBytes = 512 << 10
 	maxFileBytesCeiling = 1 << 20
 )
@@ -45,6 +62,9 @@ func (c *ToolsConfig) Validate() error {
 	}
 	if c.BranchPrefix != "" && !branchPrefixPattern.MatchString(c.BranchPrefix) {
 		return fmt.Errorf("tools.branch_prefix %q must be lower case, at most 31 characters, and end in a slash, such as marmot/", c.BranchPrefix)
+	}
+	if c.MaxEdits < 0 || c.MaxEdits > maxEdits {
+		return fmt.Errorf("tools.max_edits must be between 1 and %d", maxEdits)
 	}
 	if c.MaxFiles < 0 || c.MaxFiles > maxEdits {
 		return fmt.Errorf("tools.max_files must be between 1 and %d", maxEdits)
@@ -64,9 +84,18 @@ func (c *ToolsConfig) branchPrefix() string {
 	return c.BranchPrefix
 }
 
+func (c *ToolsConfig) maxEdits() int {
+	if c.MaxEdits == 0 {
+		return defaultMaxEdits
+	}
+	return c.MaxEdits
+}
+
+// maxFiles defaults to the edit limit, since one edit never touches more
+// than one file.
 func (c *ToolsConfig) maxFiles() int {
 	if c.MaxFiles == 0 {
-		return maxEdits
+		return c.maxEdits()
 	}
 	return c.MaxFiles
 }
@@ -88,6 +117,7 @@ const (
 	kindComment     pluginsdk.TargetKind = "github/comment"
 	kindFile        pluginsdk.TargetKind = "github/file"
 	kindRepository  pluginsdk.TargetKind = "github/repository"
+	kindReview      pluginsdk.TargetKind = "github/review"
 )
 
 // Tool names.
@@ -97,6 +127,12 @@ const (
 	toolReopenPullRequest = "reopen_pull_request"
 	toolComment           = "comment_on_pull_request"
 	toolDeleteComment     = "delete_comment"
+	toolPush              = "push_to_pull_request"
+	toolRevertCommit      = "revert_pull_request_commit"
+	toolReview            = "review_pull_request"
+	toolWithdrawReview    = "withdraw_review"
+	toolMerge             = "merge_pull_request"
+	toolOpenRevert        = "open_revert_pull_request"
 )
 
 const (
@@ -115,6 +151,9 @@ var (
 	numberParam = pluginsdk.ToolParam{
 		Name: "number", Description: "Pull request number", Type: pluginsdk.ParamInt, Required: true, Min: 1, Max: math.MaxInt32,
 	}
+	shaParam = func(name, description string) pluginsdk.ToolParam {
+		return pluginsdk.ToolParam{Name: name, Description: description, Type: pluginsdk.ParamString, Required: true, MaxLength: 40, Pattern: `[0-9a-f]{40}`}
+	}
 	refParam = pluginsdk.ToolParam{
 		Name: "ref", Description: "Branch, tag or commit to read. Defaults to the default branch", Type: pluginsdk.ParamString,
 		MaxLength: 255, Pattern: refChars,
@@ -122,10 +161,12 @@ var (
 )
 
 // ToolSpecs is the plugin's tool manifest. The writes open, close and
-// reopen pull requests from the plugin's own branches and comment on pull
-// requests: none merges, pushes to an existing branch, deletes a branch it
-// did not just create, or touches repository settings. The reads, at the
-// end, return files and pull requests and change nothing.
+// reopen pull requests from the plugin's own branches, push to and revert
+// commits on those branches, comment, review and merge when the runner
+// allows it. None pushes to a branch the plugin did not create, deletes a
+// branch it did not just create, force-pushes or touches repository
+// settings. The reads, at the end, return files and pull requests and
+// change nothing.
 func ToolSpecs() []pluginsdk.ToolSpec {
 	return append(writeSpecs(), readSpecs()...)
 }
@@ -152,12 +193,14 @@ func editParams() []pluginsdk.ToolParam {
 }
 
 func writeSpecs() []pluginsdk.ToolSpec {
-	return []pluginsdk.ToolSpec{
+	// The original tools come first, so their places in the manifest stay
+	// where they were.
+	return append([]pluginsdk.ToolSpec{
 		{
 			Name:    toolOpenPullRequest,
-			Version: 2,
+			Version: 3,
 			Title:   "Open a pull request",
-			Description: "Creates a branch under the runner's branch prefix from the base branch, commits up to three text edits to existing files in one commit, and opens a pull request. Nothing is merged. " +
+			Description: "Creates a branch under the runner's branch prefix from the base branch, commits text edits to existing files in one commit (up to the runner's tools.max_edits, 10 by default), and opens a pull request. Nothing is merged. " +
 				"Changes to .github/workflows and .github/actions are refused unless the runner allows CI changes. Undone by closing the pull request.",
 			Targets: []pluginsdk.TargetKind{kindPullRequest},
 			Params: append([]pluginsdk.ToolParam{
@@ -234,7 +277,7 @@ func writeSpecs() []pluginsdk.ToolSpec {
 			Risk:          pluginsdk.RiskBounded,
 			Inverse:       toolComment,
 		},
-	}
+	}, pullRequestWriteSpecs()...)
 }
 
 // Tools returns the plugin's tool manifest.
@@ -276,6 +319,9 @@ var (
 	// ErrBadPath refuses a path that could leave the repository's tree or
 	// reach into .git.
 	ErrBadPath = errors.New("not a plain path inside the repository")
+	// ErrNotReady refuses a merge GitHub, the checks or the pull request
+	// itself are not ready for.
+	ErrNotReady = errors.New("not ready to merge")
 )
 
 // wireError gives a refusal the gRPC code that says what to do about it, so
@@ -288,7 +334,7 @@ func wireError(err error) error {
 		return err
 	}
 	switch {
-	case errors.Is(err, ErrStale):
+	case errors.Is(err, ErrStale), errors.Is(err, ErrNotReady):
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrNotOurs), errors.Is(err, ErrCIPath):
 		return status.Error(codes.PermissionDenied, err.Error())
