@@ -21,9 +21,12 @@ const provider = "Unity Catalog"
 // Config for the Unity Catalog plugin.
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
+	pluginsdk.Federation `json:",inline"`
 
-	Host  string `json:"host" description:"Unity Catalog server URL, for example http://localhost:8080" validate:"required,url"`
+	Host  string `json:"host" description:"Unity Catalog server URL, for example http://localhost:8080 or a Databricks workspace URL" validate:"required,url"`
 	Token string `json:"token" description:"Bearer token, when the server requires one" sensitive:"true"`
+	// ClientID names the Databricks service principal signed in as with Marmot's identity.
+	ClientID string `json:"client_id,omitempty" label:"Service principal" description:"The application ID of the Databricks service principal whose federation policy trusts this pipeline. Leave empty for an account-wide federation policy"`
 
 	Catalogs        []string `json:"catalogs" group:"Discovery" description:"Catalogs to discover (all when empty)"`
 	ExcludeCatalogs []string `json:"exclude_catalogs" group:"Discovery" description:"Catalogs to skip" default:"[\"system\",\"__databricks_internal\"]"`
@@ -67,6 +70,7 @@ func Meta() pluginsdk.Meta {
 		Status:        "experimental",
 		Features:      []string{"Assets", "Lineage"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:        signInMethods(),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(UnityCatalogCatalogFields{}, "Catalog",
 				"The metadata fields emitted for catalog assets."),
@@ -102,6 +106,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
 	}
+	if err := federate(config, rawConfig); err != nil {
+		return nil, err
+	}
 
 	s.config = config
 	return rawConfig, nil
@@ -119,9 +126,17 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 
+	client := newClient(s.config.Host, s.config.Token, s.config.PageSize, s.config.VerifySSL)
+	if pluginsdk.Federated(rawConfig) {
+		bearer, err := s.config.identityBearer(ctx, pluginsdk.Audience(rawConfig), client.httpClient)
+		if err != nil {
+			return nil, err
+		}
+		client.bearer = bearer
+	}
 	d := &discovery{
 		config:    s.config,
-		client:    newClient(s.config.Host, s.config.Token, s.config.PageSize, s.config.VerifySSL),
+		client:    client,
 		tableMRNs: make(map[string]string),
 		edges:     make(map[string]struct{}),
 	}

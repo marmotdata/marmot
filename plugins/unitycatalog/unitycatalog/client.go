@@ -195,8 +195,11 @@ func isNotFound(err error) bool {
 
 // client talks to one Unity Catalog server.
 type client struct {
-	baseURL    string
-	token      string
+	baseURL string
+	token   string
+	// bearer, when set, gives the token for each request instead: one
+	// swapped for Marmot's identity, which it renews when it expires.
+	bearer     func() (string, error)
 	pageSize   int
 	httpClient *http.Client
 }
@@ -230,8 +233,14 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 		return fmt.Errorf("creating request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	token := c.token
+	if c.bearer != nil {
+		if token, err = c.bearer(); err != nil {
+			return fmt.Errorf("signing in with Marmot's identity: %w", err)
+		}
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 
 	resp, err := c.httpClient.Do(req)
