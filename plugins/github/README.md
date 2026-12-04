@@ -58,6 +58,23 @@ tags:
   - "${language}"
 ```
 
+## Discovery settings
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `owner` | required | The organisation or user whose repositories are catalogued |
+| `token` | `$GITHUB_TOKEN` | Fine-grained personal access token or GitHub App installation token |
+| `repositories` | all | Only these repositories, by name without the owner |
+| `topics` | any | Only repositories with one of these topics |
+| `include_private` | false | Include private and internal repositories |
+| `include_archived` | false | Include archived repositories |
+| `include_readme` | true | Attach each repository's README as documentation |
+| `include_codeowners` | false | Set owners from CODEOWNERS |
+| `include_branches` | true | Catalogue branches |
+| `include_pull_requests` | true | Catalogue open pull requests, and the closed and merged ones the plugin opened |
+| `include_issues` | true | Catalogue open issues |
+| `base_url` | `https://api.github.com` | The API root; for GitHub Enterprise Server, `https://<host>/api/v3` |
+
 ## Tools
 
 Besides discovery, the plugin can propose changes through pull requests: it never merges, never pushes to a branch it did not just create, never deletes a branch other than its own and never touches repository settings. Every write is previewed first, and runs only if what it acts on is still exactly as previewed.

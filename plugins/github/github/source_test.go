@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"testing"
 
@@ -352,4 +353,36 @@ func TestDefaultOwners(t *testing.T) {
 	assert.Equal(t, []string{"@b"}, defaultOwners("* @a\n/src/ @x\n* @b # later wins\n"))
 	assert.Nil(t, defaultOwners("/src/ @x\n"))
 	assert.Equal(t, []string{"@team/x"}, defaultOwners("# c\n\n**   @team/x\n"))
+}
+
+func TestConfigSpecForm(t *testing.T) {
+	spec := Meta().ConfigSpec
+	require.NoError(t, pluginsdk.ValidateConfigSpec(spec))
+	field := func(name string) pluginsdk.ConfigField {
+		i := slices.IndexFunc(spec, func(f pluginsdk.ConfigField) bool { return f.Name == name })
+		require.GreaterOrEqual(t, i, 0, name)
+		return spec[i]
+	}
+	tokenMode := &pluginsdk.ShowWhen{Field: "connection", Operator: pluginsdk.ShowWhenUnset}
+	for _, name := range []string{"token", "topics", "include_archived"} {
+		assert.Equal(t, tokenMode, field(name).ShowWhen, name)
+	}
+	// Connect to GitHub fills these in, so hiding them would drop its values.
+	for _, name := range []string{"owner", "repositories", "include_private"} {
+		assert.Nil(t, field(name).ShowWhen, name)
+	}
+	for _, name := range []string{"include_readme", "include_codeowners", "include_branches", "include_pull_requests", "include_issues"} {
+		assert.Equal(t, "What to include", field(name).Group, name)
+	}
+	for _, name := range []string{"zone", "base_url", "tags", "filter", "external_links"} {
+		assert.Equal(t, "Advanced", field(name).Group, name)
+	}
+	assert.True(t, field("tools").Hidden, "runners set tools, not the pipeline form")
+	assert.Equal(t, "Owners from CODEOWNERS", field("include_codeowners").Label)
+	configKey := regexp.MustCompile(`\b[a-z]+_[a-z_]+\b`)
+	for _, f := range spec {
+		if !f.Hidden {
+			assert.NotRegexp(t, configKey, f.Description, "%s: people see labels, not config keys", f.Name)
+		}
+	}
 }

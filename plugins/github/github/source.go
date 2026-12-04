@@ -26,15 +26,22 @@ const maxRepositories = 10000
 
 // Config for the GitHub plugin.
 type Config struct {
-	pluginsdk.BaseConfig `json:",inline"`
+	// Tags, links, filters and the zone are rarely needed for GitHub, so
+	// they sit in the collapsed Advanced section.
+	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
-	Owner string `json:"owner" label:"Organisation" description:"GitHub organisation or user, for example acme" validate:"required"`
-	Token string `json:"token,omitempty" label:"Access Token" description:"Fine-grained personal access token. Defaults to $GITHUB_TOKEN" sensitive:"true"`
+	Owner string `json:"owner" label:"Organisation" description:"The GitHub organisation or user whose repositories to discover, for example acme." validate:"required"`
+	// Token, topics and archived repositories are asked for only without a
+	// connection: connected, Marmot mints the token and the person picks
+	// the repositories themselves. Owner, repositories and include_private
+	// carry no show_when, because Connect to GitHub fills them in itself
+	// and a form drops the values of fields it is not showing.
+	Token string `json:"token,omitempty" label:"Access token" description:"A fine-grained personal access token. Leave it empty to use the GITHUB_TOKEN environment variable where the pipeline runs." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to GitHub" stores. It is not a
 	// credential: before each run Marmot trades it for a token through the
 	// GitHub App that issued it and sets Token. The plugin never sends it
 	// to GitHub, and refuses to run with a Connection but no Token.
-	Connection string `json:"connection,omitempty" label:"GitHub Connection" description:"Set by Marmot when the pipeline is connected with Connect to GitHub. Marmot exchanges it for a short-lived token before each run" hidden:"true" sensitive:"true"`
+	Connection string `json:"connection,omitempty" label:"GitHub connection" description:"Set by Marmot when the pipeline is connected with Connect to GitHub. Marmot exchanges it for a short-lived token before each run." hidden:"true" sensitive:"true"`
 	// AppSlug names the GitHub App whose installation token Marmot set as
 	// Token. It is not secret: it is how delete_comment knows which bot's
 	// comments are the plugin's own. Empty means Token is a person's.
@@ -45,20 +52,23 @@ type Config struct {
 	// rejects is treated as unset.
 	MarmotURL string `json:"marmot_url,omitempty" label:"Marmot URL" description:"Set by Marmot: the public root URL of the Marmot instance, which pull requests and comments link to" hidden:"true"`
 
-	Repositories    []string `json:"repositories,omitempty" group:"Discovery" description:"Only these repositories. Empty means all"`
-	Topics          []string `json:"topics,omitempty" group:"Discovery" description:"Only repositories with one of these topics"`
-	IncludePrivate  bool     `json:"include_private" group:"Discovery" description:"Include private and internal repositories" default:"false"`
-	IncludeArchived bool     `json:"include_archived" group:"Discovery" description:"Include archived repositories" default:"false"`
-	IncludeReadme   bool     `json:"include_readme" group:"Discovery" label:"Include README" description:"Attach each repository's README as documentation" default:"true"`
-	IncludeOwners   bool     `json:"include_codeowners" group:"Discovery" label:"Include CODEOWNERS" description:"Set owners from CODEOWNERS" default:"false"`
+	Repositories    []string `json:"repositories,omitempty" description:"Only discover these repositories. Leave empty to discover all of them."`
+	Topics          []string `json:"topics,omitempty" description:"Only discover repositories with at least one of these topics." show_when:"connection:unset"`
+	IncludePrivate  bool     `json:"include_private" group:"What to include" label:"Private repositories" description:"Include private and internal repositories the token can read." default:"false"`
+	IncludeArchived bool     `json:"include_archived" group:"What to include" label:"Archived repositories" description:"Include archived repositories." default:"false" show_when:"connection:unset"`
+	IncludeReadme   bool     `json:"include_readme" group:"What to include" label:"README as documentation" description:"Attach each repository's README to it as documentation." default:"true"`
+	IncludeOwners   bool     `json:"include_codeowners" group:"What to include" label:"Owners from CODEOWNERS" description:"Set each repository's owners from its CODEOWNERS file." default:"false"`
 
-	IncludeBranches     bool `json:"include_branches" group:"Discovery" description:"Discover every branch of each repository" default:"true"`
-	IncludePullRequests bool `json:"include_pull_requests" group:"Discovery" description:"Discover open pull requests, and the most recently closed and merged ones Marmot opened" default:"true"`
-	IncludeIssues       bool `json:"include_issues" group:"Discovery" description:"Discover open issues" default:"true"`
+	IncludeBranches     bool `json:"include_branches" group:"What to include" label:"Branches" description:"Discover every branch of each repository." default:"true"`
+	IncludePullRequests bool `json:"include_pull_requests" group:"What to include" label:"Pull requests" description:"Discover open pull requests, and the most recently closed and merged ones that Marmot opened." default:"true"`
+	IncludeIssues       bool `json:"include_issues" group:"What to include" label:"Issues" description:"Discover open issues." default:"true"`
 
-	BaseURL string `json:"base_url,omitempty" group:"Advanced" label:"API URL" description:"Defaults to https://api.github.com. For GitHub Enterprise Server, https://<host>/api/v3"`
+	BaseURL string `json:"base_url,omitempty" group:"Advanced" label:"API URL" description:"Leave empty for github.com. For GitHub Enterprise Server, use https://<host>/api/v3."`
 
-	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them"`
+	// Tools bounds what tools may change. A runner sets it in its own
+	// config, and tools never run from a pipeline, so the pipeline form
+	// does not show it; it stays in the spec so its fields are known.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
 }
 
 // Example configuration for the plugin
@@ -225,7 +235,7 @@ func Meta() pluginsdk.Meta {
 		// GitHub asks for requests one at a time, and each repository costs
 		// several, so even a small organisation outlasts the default test.
 		ConnectionTestTimeoutSeconds: 120,
-		ConfigSpec:                   pluginsdk.GenerateConfigSpec(Config{}),
+		ConfigSpec:                   configSpec(),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(RepositoryFields{}, assetType,
 				"GitHub repository metadata fields"),
@@ -237,6 +247,12 @@ func Meta() pluginsdk.Meta {
 				"GitHub issue metadata fields"),
 		},
 	}
+}
+
+// configSpec is the form for Config. The zone keeps the SDK's shared
+// wording so it reads the same in every plugin.
+func configSpec() []pluginsdk.ConfigField {
+	return pluginsdk.DeriveSpec(Config{})
 }
 
 // Source implements the GitHub plugin.
