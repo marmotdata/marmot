@@ -380,7 +380,7 @@ func TestConnect_NeverKeepsASessionAliveForTheNextCaller(t *testing.T) {
 
 	s := &Source{}
 	ctx := context.Background()
-	db, _, err := s.connect(ctx, raw)
+	db, _, _, err := s.connect(ctx, raw)
 	require.NoError(t, err)
 
 	// Caller A: assign a value to a user variable, then let its connection

@@ -70,23 +70,32 @@ type cachedConn struct {
 // connect returns the connection pool for the config, plus the config itself
 // so callers can read QueryDatabase, opening one if this is the first call
 // for it.
-func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB, *Config, error) {
+//
+// A source signing in with Marmot's identity gets a pool of its own, closed by the release connect returns, since its passwords are made from this call's identity token, which ends with the call.
+func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*sql.DB, *Config, func(), error) {
 	config, err := parseConfig(raw)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
+	}
+	if config.federated() {
+		db, err := openQueryDB(ctx, config)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("connecting to MariaDB: %w", err)
+		}
+		return db, config, func() { _ = db.Close() }, nil
 	}
 	hash := configHash(config)
 
 	if db := s.query.get(hash); db != nil {
-		return db, config, nil
+		return db, config, func() {}, nil
 	}
 
 	// Opening can take seconds, so it happens outside the lock and never holds up queries to other sources.
 	db, err := openQueryDB(ctx, config)
 	if err != nil {
-		return nil, nil, fmt.Errorf("connecting to MariaDB: %w", err)
+		return nil, nil, nil, fmt.Errorf("connecting to MariaDB: %w", err)
 	}
-	return s.query.put(hash, db), config, nil
+	return s.query.put(hash, db), config, func() {}, nil
 }
 
 func (q *queryConns) get(hash string) *sql.DB {
@@ -151,7 +160,7 @@ func configHash(c *Config) string {
 // buildDSN never turns MultiStatements on either, which is what stops a
 // second statement from riding in on the back of a read.
 func openQueryDB(ctx context.Context, config *Config) (*sql.DB, error) {
-	db, err := sql.Open("mysql", buildDSN(config, config.QueryDatabase))
+	db, err := config.open(ctx, buildDSN(config, config.QueryDatabase))
 	if err != nil {
 		return nil, fmt.Errorf("opening connection: %w", err)
 	}
@@ -517,10 +526,11 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 		return nil, err
 	}
 
-	db, config, err := s.connect(ctx, raw)
+	db, config, release, err := s.connect(ctx, raw)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 
 	var plan *pluginsdk.QueryPlan
 	err = readOnlyTx(ctx, db, func(tx *sql.Tx) error {
@@ -565,10 +575,11 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 		return err
 	}
 
-	db, _, err := s.connect(ctx, raw)
+	db, _, release, err := s.connect(ctx, raw)
 	if err != nil {
 		return err
 	}
+	defer release()
 
 	return readOnlyTx(ctx, db, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, req.Statement)

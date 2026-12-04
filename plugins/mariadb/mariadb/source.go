@@ -34,6 +34,7 @@ func Meta() pluginsdk.Meta {
 		Status:        "experimental",
 		Features:      []string{"Assets", "Lineage"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:        signInMethods(),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(MariaDBDatabaseFields{}, "Database",
 				"The metadata fields the plugin emits for the database asset."),
@@ -52,13 +53,17 @@ func Meta() pluginsdk.Meta {
 // Config for the MariaDB plugin.
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
+	pluginsdk.Federation `json:",inline"`
 
 	Host     string `json:"host" description:"MariaDB server hostname or IP address" validate:"required"`
 	Port     int    `json:"port" description:"MariaDB server port" default:"3306" validate:"omitempty,min=1,max=65535"`
 	User     string `json:"user" description:"Username for authentication" validate:"required"`
 	Password string `json:"password" description:"Password for authentication" sensitive:"true"`
 	Database string `json:"database" description:"Database to discover" validate:"required"`
-	TLS      string `json:"tls" group:"Authentication" label:"TLS" description:"TLS mode (false, true, skip-verify, preferred)" default:"false" validate:"omitempty,oneof=false true skip-verify preferred"`
+	TLS      string `json:"tls" group:"Authentication" label:"TLS" description:"TLS mode (false, true, skip-verify, preferred). Signing in with Marmot's identity needs TLS, so false and preferred become skip-verify" default:"false" validate:"omitempty,oneof=false true skip-verify preferred"`
+
+	// Signing in with Marmot's identity to a database a cloud manages, instead of a password
+	AWS *pluginsdk.AWSDatabaseIdentity `json:"aws,omitempty" label:"Amazon RDS" description:"The IAM role to connect to Amazon RDS or Aurora as"`
 
 	IncludeColumns      bool `json:"include_columns" group:"Discovery" description:"Whether to include column information in table and view schemas" default:"true"`
 	IncludeViews        bool `json:"include_views" group:"Discovery" description:"Whether to discover views" default:"true"`
@@ -102,6 +107,15 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		return nil, err
 	}
 
+	if err := pluginsdk.FederateDatabase(rawConfig, config.identities()...); err != nil {
+		return nil, err
+	}
+	if config.federated() && config.Password != "" {
+		return nil, pluginsdk.ValidationErrors{Errors: []pluginsdk.ValidationError{{
+			Field: "password", Message: "signing in with Marmot's identity needs no password; remove it",
+		}}}
+	}
+
 	s.config = config
 	return rawConfig, nil
 }
@@ -124,6 +138,13 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	}
 	if config.TLS == "" {
 		config.TLS = "false"
+	}
+	// A password made from a cloud's credentials goes as cleartext inside
+	// TLS, so it is never sent without TLS. Cloud database certificates
+	// are often from the cloud's own authority, which true would refuse
+	// unless the host trusts it.
+	if config.federated() && (config.TLS == "false" || config.TLS == "preferred") {
+		config.TLS = "skip-verify"
 	}
 	if config.QueryDatabase == "" {
 		config.QueryDatabase = config.Database
@@ -241,7 +262,7 @@ func (s *Source) initConnection(ctx context.Context, database string) error {
 	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
-	db, err := sql.Open("mysql", buildDSN(s.config, database))
+	db, err := s.config.open(ctx, buildDSN(s.config, database))
 	if err != nil {
 		return fmt.Errorf("opening connection: %w", err)
 	}
