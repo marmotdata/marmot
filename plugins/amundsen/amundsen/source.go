@@ -28,14 +28,12 @@ func Meta() pluginsdk.Meta {
 		MarmotVersion: ">=0.13.0",
 		Name:          "Amundsen",
 		Description:   "Import tables, columns, owners, usage, dashboards and lineage from an Amundsen metadata graph",
-		// iconloader.ts has no amundsen entry, so this borrows the
-		// generic catalog icon the OpenMetadata import already uses.
-		Icon:       "openmetadata",
-		Category:   "catalog",
-		Status:     "experimental",
-		Features:   []string{"Assets", "Lineage"},
-		Federates:  true,
-		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
+		Icon:          "amundsen",
+		Category:      "catalog",
+		Status:        "experimental",
+		Features:      []string{"Assets", "Lineage"},
+		Federates:     true,
+		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(AmundsenTableFields{}, "Table",
 				"The metadata fields the plugin emits on a table or view asset."),
