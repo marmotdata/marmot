@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -51,7 +52,10 @@ type repoDetails struct {
 	readme, codeowners       string
 	hasReadme, hasCodeowners bool
 	branches                 []branch
-	pulls                    []openPullRequest
+	// refsCursor is where the next page of branches starts, when a query
+	// asked for their commit dates and there were more than one page.
+	refsCursor string
+	pulls      []openPullRequest
 	// decided is the most recently updated closed and merged pull
 	// requests, read whole when decidedRead.
 	decided                 []openPullRequest
@@ -76,7 +80,32 @@ type gqlLabels struct {
 }
 
 type gqlPage struct {
-	HasNextPage bool `json:"hasNextPage"`
+	HasNextPage bool   `json:"hasNextPage"`
+	EndCursor   string `json:"endCursor"`
+}
+
+// gqlRefs is a page of branches, each with its head commit and, when asked
+// for, that commit's date.
+type gqlRefs struct {
+	PageInfo gqlPage `json:"pageInfo"`
+	Nodes    []struct {
+		Name   string `json:"name"`
+		Target struct {
+			OID           string     `json:"oid"`
+			CommittedDate *time.Time `json:"committedDate"`
+		} `json:"target"`
+	} `json:"nodes"`
+}
+
+// branches converts a page of refs to the REST shape discovery uses.
+func (r *gqlRefs) branches() []branch {
+	out := make([]branch, 0, len(r.Nodes))
+	for _, n := range r.Nodes {
+		var b branch
+		b.Name, b.Commit.SHA, b.committed = n.Name, n.Target.OID, n.Target.CommittedDate
+		out = append(out, b)
+	}
+	return out
 }
 
 type gqlHeadRepository struct {
@@ -102,16 +131,8 @@ type gqlDecided struct {
 }
 
 type gqlRepository struct {
-	Name string `json:"name"`
-	Refs *struct {
-		PageInfo gqlPage `json:"pageInfo"`
-		Nodes    []struct {
-			Name   string `json:"name"`
-			Target struct {
-				OID string `json:"oid"`
-			} `json:"target"`
-		} `json:"nodes"`
-	} `json:"refs"`
+	Name         string   `json:"name"`
+	Refs         *gqlRefs `json:"refs"`
 	PullRequests *struct {
 		PageInfo gqlPage `json:"pageInfo"`
 		Nodes    []struct {
@@ -204,11 +225,20 @@ func detailsQuery(config *Config) string {
 		}
 	}
 	n := graphqlFirst
-	if config.IncludeBranches {
+	if config.activeBranches() {
+		// The commit date tells an active branch from a stale one. It is a
+		// field of the target commit the query reads anyway, so it adds no
+		// nodes to what the query costs.
+		fmt.Fprintf(&b, ` refs(refPrefix:"refs/heads/",first:%d){%s}`, n, refsFields)
+	} else if config.IncludeBranches {
 		fmt.Fprintf(&b, ` refs(refPrefix:"refs/heads/",first:%d){pageInfo{hasNextPage} nodes{name target{oid}}}`, n)
 	}
-	if config.IncludePullRequests {
+	// Open pull requests are read for active branches too, whose heads
+	// count as active however old their last commit.
+	if config.IncludePullRequests || config.activeBranches() {
 		fmt.Fprintf(&b, ` pullRequests(states:OPEN,first:%d,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage} nodes{number title body url isDraft createdAt updatedAt author{login} headRefName baseRefName headRepository{nameWithOwner} labels(first:20){nodes{name}} assignees(first:20){nodes{login}} reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}}}`, n)
+	}
+	if config.IncludePullRequests {
 		// Marmot's own pull requests that people closed or merged. The
 		// connection's headRefName argument matches one branch name exactly
 		// and there is no prefix filter, so the most recently updated are
@@ -221,6 +251,44 @@ func detailsQuery(config *Config) string {
 	}
 	b.WriteString("}}}")
 	return b.String()
+}
+
+// refsFields is what a query reads of a page of branches when it needs
+// their commit dates.
+const refsFields = `pageInfo{hasNextPage endCursor} nodes{name target{oid ... on Commit{committedDate}}}`
+
+// refsQuery reads one more page of a repository's branches.
+var refsQuery = `query($id:ID!,$after:String!,$first:Int!){node(id:$id){... on Repository{refs(refPrefix:"refs/heads/",first:$first,after:$after){` + refsFields + `}}}}`
+
+// moreBranches reads the rest of a repository's branches with their commit
+// dates, after the first page a details query read. Through REST each date
+// would cost a request of its own.
+func moreBranches(ctx context.Context, c *client, r *repository, d *repoDetails) ([]branch, error) {
+	branches := slices.Clone(d.branches)
+	cursor := d.refsCursor
+	for cursor != "" && len(branches) < maxChildren {
+		var data struct {
+			Node *struct {
+				Refs *gqlRefs `json:"refs"`
+			} `json:"node"`
+		}
+		vars := map[string]any{"id": r.NodeID, "after": cursor, "first": graphqlFirst}
+		if err := c.graphql(ctx, refsQuery, vars, &data); err != nil {
+			return nil, err
+		}
+		if data.Node == nil || data.Node.Refs == nil {
+			return nil, fmt.Errorf("GraphQL returned no branches for %s", r.Name)
+		}
+		branches = append(branches, data.Node.Refs.branches()...)
+		cursor = ""
+		if data.Node.Refs.PageInfo.HasNextPage {
+			cursor = data.Node.Refs.PageInfo.EndCursor
+		}
+	}
+	if len(branches) > maxChildren {
+		branches = branches[:maxChildren]
+	}
+	return branches, nil
 }
 
 // fetchDetails reads the repositories in batches, a few batches at a time.
@@ -345,10 +413,9 @@ func (r *gqlRepository) details(config *Config) *repoDetails {
 	}
 	if r.Refs != nil {
 		d.branchesDone = !r.Refs.PageInfo.HasNextPage
-		for _, n := range r.Refs.Nodes {
-			var b branch
-			b.Name, b.Commit.SHA = n.Name, n.Target.OID
-			d.branches = append(d.branches, b)
+		d.branches = r.Refs.branches()
+		if config.activeBranches() && r.Refs.PageInfo.HasNextPage {
+			d.refsCursor = r.Refs.PageInfo.EndCursor
 		}
 	}
 	if r.PullRequests != nil {

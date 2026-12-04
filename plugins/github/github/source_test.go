@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"testing"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -99,7 +100,7 @@ func childFixture(t *testing.T) *fakeGitHub {
 	f := orgFixture(t)
 	f.commit("pipelines", "feat/backfill", map[string]string{"dags/backfill.py": "x"}, nil)
 	f.repos["pipelines"].pulls[1] = &fakePR{number: 1, title: "Add backfill", body: "Backfills **2025**.", state: "open",
-		head: "feat/backfill", base: "main", user: "alice", created: f.clock, updated: f.clock}
+		head: "feat/backfill", base: "main", headRepo: "acme/pipelines", user: "alice", created: f.clock, updated: f.clock}
 	f.repos["pipelines"].pulls[2] = &fakePR{number: 2, title: "Old", state: "closed", head: "old", base: "main", user: "bob", created: f.clock, updated: f.clock}
 	f.repos["pipelines"].issues = []map[string]any{
 		{"number": 3, "title": "Nightly load is slow", "body": "Takes 4h.", "html_url": "https://github.com/acme/pipelines/issues/3",
@@ -170,11 +171,15 @@ func checkChildren(t *testing.T, f *fakeGitHub) {
 	assert.Empty(t, result.Lineage)
 }
 
-func TestDiscoverReadsOverflowingListsThroughREST(t *testing.T) {
+func TestDiscoverReadsOverflowingLists(t *testing.T) {
 	f := childFixture(t)
 	graphqlFirst = 1
 	t.Cleanup(func() { graphqlFirst = 100 })
 	checkChildren(t, f)
+	assert.False(t, f.requested("GET /repos/acme/pipelines/branches"), "active branches page through GraphQL, which gives their dates")
+
+	result := discover(t, f, map[string]any{"repositories": []string{"pipelines", "website"}, "branches": "all"})
+	assert.ElementsMatch(t, []string{"acme/pipelines:feat/backfill", "acme/pipelines:main", "acme/website:main"}, namesOf(result, branchType))
 	assert.True(t, f.requested("GET /repos/acme/pipelines/branches"), "two branches overflow a page of one")
 	assert.False(t, f.requested("GET /repos/acme/website/branches"), "one branch fits")
 }
@@ -315,6 +320,9 @@ func TestConfigValidation(t *testing.T) {
 		"too many files":           {"owner": "acme", "tools": map[string]any{"max_files": 4}},
 		"file size above ceiling":  {"owner": "acme", "tools": map[string]any{"max_file_bytes": 2 << 20}},
 		"negative file size limit": {"owner": "acme", "tools": map[string]any{"max_file_bytes": -1}},
+		"unknown branches mode":    {"owner": "acme", "branches": "recent"},
+		"negative branch age":      {"owner": "acme", "branch_max_age_days": -1},
+		"branch age too large":     {"owner": "acme", "branch_max_age_days": 100000},
 	}
 	for name, raw := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -355,6 +363,67 @@ func TestDefaultOwners(t *testing.T) {
 	assert.Equal(t, []string{"@team/x"}, defaultOwners("# c\n\n**   @team/x\n"))
 }
 
+// branchFixture is a repository whose branches are each active, or not,
+// for one reason.
+func branchFixture(t *testing.T) *fakeGitHub {
+	f := newFake(t)
+	// Pushed just now, so the repository is not skipped as quiet.
+	f.addRepo("pipelines", map[string]any{"pushed_at": time.Now().UTC().Format(time.RFC3339)}, map[string]string{"README.md": "x"})
+	for _, b := range []string{"feat/open", "fix/recent", "old/stale", "fork-name"} {
+		f.commit("pipelines", b, map[string]string{b: "x"}, nil)
+	}
+	f.age("pipelines", "main", 400*24*time.Hour)
+	f.age("pipelines", "feat/open", 90*24*time.Hour)
+	f.age("pipelines", "old/stale", 90*24*time.Hour)
+	f.age("pipelines", "fork-name", 90*24*time.Hour)
+	r := f.repos["pipelines"]
+	r.pulls[1] = &fakePR{number: 1, title: "Open", state: "open", head: "feat/open", base: "main", headRepo: "acme/pipelines", user: "alice", created: f.clock, updated: f.clock}
+	// A fork's branch sharing a name with one here does not keep it.
+	r.pulls[2] = &fakePR{number: 2, title: "Fork", state: "open", head: "fork-name", base: "main", headRepo: "mallory/pipelines", user: "mallory", created: f.clock, updated: f.clock}
+	return f
+}
+
+func TestDiscoverActiveBranches(t *testing.T) {
+	for _, path := range []string{"graphql", "rest"} {
+		t.Run(path, func(t *testing.T) {
+			f := branchFixture(t)
+			f.noGraphQL = path == "rest"
+
+			result := discover(t, f, nil)
+			assert.ElementsMatch(t, []string{"acme/pipelines:main", "acme/pipelines:feat/open", "acme/pipelines:fix/recent"}, namesOf(result, branchType),
+				"the default branch, an open pull request's head and a recent branch; never a stale one or a fork's name")
+
+			result = discover(t, f, map[string]any{"include_pull_requests": false})
+			assert.ElementsMatch(t, []string{"acme/pipelines:main", "acme/pipelines:feat/open", "acme/pipelines:fix/recent"}, namesOf(result, branchType),
+				"pull request heads count without cataloguing pull requests")
+			assert.Empty(t, namesOf(result, pullRequestType))
+
+			result = discover(t, f, map[string]any{"branch_max_age_days": 120})
+			assert.Len(t, namesOf(result, branchType), 5, "every branch is within 120 days but main, the default")
+
+			result = discover(t, f, map[string]any{"branches": "all"})
+			assert.Len(t, namesOf(result, branchType), 5)
+
+			// A branch that goes stale is no longer reported, which is what
+			// lets Marmot withdraw its asset after the run.
+			f.age("pipelines", "fix/recent", 31*24*time.Hour)
+			result = discover(t, f, nil)
+			assert.NotContains(t, namesOf(result, branchType), "acme/pipelines:fix/recent")
+		})
+	}
+}
+
+// A repository with no push since the cutoff has no active branch beyond
+// the default and pull request heads, so no commit dates are looked up.
+func TestDiscoverActiveBranchesSkipsQuietRepositories(t *testing.T) {
+	f := branchFixture(t)
+	f.noGraphQL = true
+	f.repos["pipelines"].meta["pushed_at"] = "2020-01-01T00:00:00Z"
+	result := discover(t, f, nil)
+	assert.ElementsMatch(t, []string{"acme/pipelines:main", "acme/pipelines:feat/open"}, namesOf(result, branchType))
+	assert.False(t, f.requested("GET /repos/acme/pipelines/git/commits"))
+}
+
 func TestConfigSpecForm(t *testing.T) {
 	spec := Meta().ConfigSpec
 	require.NoError(t, pluginsdk.ValidateConfigSpec(spec))
@@ -371,6 +440,8 @@ func TestConfigSpecForm(t *testing.T) {
 	for _, name := range []string{"owner", "repositories", "include_private"} {
 		assert.Nil(t, field(name).ShowWhen, name)
 	}
+	assert.Equal(t, &pluginsdk.ShowWhen{Field: "include_branches", Value: "true"}, field("branches").ShowWhen)
+	assert.Equal(t, &pluginsdk.ShowWhen{Field: "branches", Value: "active"}, field("branch_max_age_days").ShowWhen)
 	for _, name := range []string{"include_readme", "include_codeowners", "include_branches", "include_pull_requests", "include_issues"} {
 		assert.Equal(t, "What to include", field(name).Group, name)
 	}

@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -22,6 +23,9 @@ const (
 	// maxBodyBytes caps the pull request or issue body kept as
 	// documentation.
 	maxBodyBytes = 64 << 10
+	// maxBranchDateLookups bounds the requests spent finding the dates of
+	// one repository's branches when GraphQL could not give them.
+	maxBranchDateLookups = 100
 )
 
 type branch struct {
@@ -29,6 +33,9 @@ type branch struct {
 	Commit struct {
 		SHA string `json:"sha"`
 	} `json:"commit"`
+	// committed is when the head commit was made. GraphQL gives it; the
+	// REST branch list does not, so it is nil there until looked up.
+	committed *time.Time
 }
 
 type label struct {
@@ -69,29 +76,20 @@ type children struct {
 	result *pluginsdk.DiscoveryResult
 }
 
-// describeChildren adds a repository's branches, open pull requests, the
-// closed and merged ones Marmot opened, and open issues. Each list comes from d when a GraphQL query read all of it,
-// and otherwise from REST.
+// describeChildren adds a repository's branches (only the active ones
+// unless branches is all), open pull requests, the closed and merged ones
+// Marmot opened, and open issues. Each list comes from d when a GraphQL
+// query read all of it, and otherwise from REST.
 func describeChildren(ctx context.Context, c *client, config *Config, r *repository, d *repoDetails, parentMRN string, result *pluginsdk.DiscoveryResult) {
 	ch := &children{config: config, repo: r, parent: parentMRN, seen: map[string]bool{}, result: result}
 	path := repoPath(config.Owner, r.Name)
 	open := url.Values{"state": {"open"}, "sort": {"updated"}, "direction": {"desc"}}
 
-	if config.IncludeBranches {
-		branches := func() []branch {
-			if d != nil && d.branchesDone {
-				return d.branches
-			}
-			b, err := getPaged[branch](ctx, c, path+"/branches", nil, maxChildren)
-			ch.warn(err, "branches")
-			return b
-		}()
-		for _, b := range branches {
-			ch.addBranch(b)
-		}
-	}
-	if config.IncludePullRequests {
-		pulls := func() []openPullRequest {
+	// Open pull requests are read for active branches as well, whose
+	// heads stay in the catalogue however old their last commit.
+	var pulls []openPullRequest
+	if config.IncludePullRequests || config.activeBranches() {
+		pulls = func() []openPullRequest {
 			if d != nil && d.pullsDone {
 				return d.pulls
 			}
@@ -99,6 +97,31 @@ func describeChildren(ctx context.Context, c *client, config *Config, r *reposit
 			ch.warn(err, "pull requests")
 			return p
 		}()
+	}
+	if config.IncludeBranches {
+		branches := func() []branch {
+			if d != nil && d.branchesDone {
+				return d.branches
+			}
+			if d != nil && d.refsCursor != "" {
+				b, err := moreBranches(ctx, c, r, d)
+				if err == nil {
+					return b
+				}
+				log.Warn().Err(err).Str("repository", r.Name).Msg("GraphQL query for branches failed, reading them through REST")
+			}
+			b, err := getPaged[branch](ctx, c, path+"/branches", nil, maxChildren)
+			ch.warn(err, "branches")
+			return b
+		}()
+		if config.activeBranches() {
+			branches = ch.active(ctx, c, branches, pulls)
+		}
+		for _, b := range branches {
+			ch.addBranch(b)
+		}
+	}
+	if config.IncludePullRequests {
 		for i := range pulls {
 			ch.addPullRequest(&pulls[i])
 		}
@@ -135,6 +158,66 @@ func describeChildren(ctx context.Context, c *client, config *Config, r *reposit
 			}
 		}
 	}
+}
+
+// active keeps the branches worth cataloguing: the default branch, the
+// head of each open pull request from this repository and any branch whose
+// last commit is within branch_max_age_days. A branch left out this run is
+// simply not reported, and Marmot withdraws an asset a run no longer
+// reports, so a branch that goes stale leaves the catalogue by itself.
+func (ch *children) active(ctx context.Context, c *client, branches []branch, pulls []openPullRequest) []branch {
+	heads := map[string]bool{}
+	for i := range pulls {
+		// A fork's branch of the same name is not this repository's.
+		if h := pulls[i].Head; h.Repo != nil && strings.EqualFold(h.Repo.FullName, ch.fullName()) {
+			heads[h.Ref] = true
+		}
+	}
+	cutoff := time.Now().Add(-ch.config.branchMaxAge())
+	// Nothing was pushed to the repository since the cutoff, so no branch
+	// can have a commit after it: skip looking any up.
+	quiet := ch.repo.PushedAt != nil && ch.repo.PushedAt.Before(cutoff)
+
+	var out []branch
+	lookups, unknown := 0, 0
+	for _, b := range branches {
+		if b.Name == ch.repo.DefaultBranch || heads[b.Name] {
+			out = append(out, b)
+			continue
+		}
+		if b.committed == nil && !quiet {
+			if lookups == maxBranchDateLookups {
+				unknown++
+				continue
+			}
+			lookups++
+			b.committed = ch.commitDate(ctx, c, b.Commit.SHA)
+		}
+		if b.committed != nil && b.committed.After(cutoff) {
+			out = append(out, b)
+		}
+	}
+	if unknown > 0 {
+		log.Warn().Str("repository", ch.repo.Name).Int("branches", unknown).
+			Msg("Left out branches whose last commit date was not looked up; set branches to all to catalogue every branch")
+	}
+	return out
+}
+
+// commitDate is when a commit was made, or nil if GitHub would not say.
+// The git commits API answers with the commit alone, where the commits API
+// would add its whole diff.
+func (ch *children) commitDate(ctx context.Context, c *client, sha string) *time.Time {
+	var commit struct {
+		Committer struct {
+			Date *time.Time `json:"date"`
+		} `json:"committer"`
+	}
+	if err := c.do(ctx, "GET", repoPath(ch.config.Owner, ch.repo.Name)+"/git/commits/"+url.PathEscape(sha), nil, nil, &commit); err != nil {
+		log.Warn().Err(err).Str("repository", ch.repo.Name).Msg("Failed to read a branch's last commit date")
+		return nil
+	}
+	return commit.Committer.Date
 }
 
 // warn logs a failed listing and carries on: a repository with issues

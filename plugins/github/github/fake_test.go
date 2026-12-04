@@ -73,6 +73,25 @@ type fakeCommit struct {
 	tree    string
 	parents []string
 	message string
+	// date is when the commit was made; zero means just now.
+	date time.Time
+}
+
+// committed is when a commit was made, as GitHub reports it.
+func (f *fakeGitHub) committed(sha string) time.Time {
+	if d := f.commits[sha].date; !d.IsZero() {
+		return d
+	}
+	return time.Now().UTC()
+}
+
+// age backdates the head commit of a branch, so it reads as one last
+// committed to that long ago.
+func (f *fakeGitHub) age(repo, branch string, by time.Duration) {
+	sha := f.repos[repo].branches[branch]
+	c := f.commits[sha]
+	c.date = time.Now().UTC().Add(-by)
+	f.commits[sha] = c
 }
 
 type fakePR struct {
@@ -353,7 +372,8 @@ func (f *fakeGitHub) serveRepo(w http.ResponseWriter, req *http.Request, name st
 			fail(w, 404, "Not Found")
 			return
 		}
-		writeJSON(w, 200, map[string]any{"sha": rest[2], "tree": map[string]any{"sha": c.tree}, "message": c.message})
+		writeJSON(w, 200, map[string]any{"sha": rest[2], "tree": map[string]any{"sha": c.tree}, "message": c.message,
+			"committer": map[string]any{"date": f.committed(rest[2])}})
 	case route == "GET git trees":
 		f.serveTree(w, rest[2], req.URL.Query().Get("recursive") == "1")
 	case route == "GET git blobs":

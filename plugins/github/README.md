@@ -4,13 +4,21 @@ Inside each repository the plugin also catalogues:
 
 | Asset | Name | What it carries |
 | --- | --- | --- |
-| Branch | `acme/pipelines:main` | Whether it is the default branch, and the commit it points at |
+| Branch | `acme/pipelines:main` | Whether it is the default branch, and the commit it points at. Only active branches by default: see `branches` below |
 | Pull Request | `acme/pipelines#12` | Open pull requests: title, author, state, head and base branch, draft, labels, assignees and requested reviewers, with the body as documentation. Also the closed and merged ones the plugin opened (from a `tools.branch_prefix` branch in the same repository, never a fork), among the 100 most recently updated, with their state and when they were closed or merged |
 | Issue | `acme/pipelines#34` | Open issues only: title, author, labels, assignees and comment count, with the body as documentation |
 
 Each is linked to its repository by a `CONTAINS` edge, and labels become tags. Up to 1000 of each are read per repository. Each kind can be turned off with `include_branches`, `include_pull_requests` or `include_issues`.
 
-Discovery reads ten repositories per GraphQL query, with four queries in flight, and reads through REST only a list longer than 100 items or a repository a query could not answer. An organisation of 150 repositories takes well under a minute. Where the GraphQL API is missing, as on an old GitHub Enterprise Server, every repository is read through REST. A read GitHub turns away for a rate limit is retried after the wait it asks for, up to a minute.
+A busy repository can have hundreds of branches, most long abandoned, so by default (`branches: active`) only these are catalogued:
+
+- the default branch,
+- the head branch of each open pull request from the repository itself (a fork's branch of the same name does not count), even with `include_pull_requests` off,
+- any branch whose last commit is within `branch_max_age_days` (30 by default).
+
+Set `branches: all` to catalogue every branch, as before. A branch that stops being active is simply not reported by the next run, and Marmot withdraws the assets a run no longer reports, so it leaves the catalogue on its own; the same goes for a repository that leaves the filters.
+
+Discovery reads ten repositories per GraphQL query, with four queries in flight, and reads through REST only a list longer than 100 items or a repository a query could not answer. Active branches are the exception: a longer branch list is paged through GraphQL, which gives each branch's last commit date, while REST would need a request per branch. When GraphQL cannot answer, those dates are read through REST, up to 100 per repository, and none at all for a repository nothing was pushed to since the cutoff. An organisation of 150 repositories takes well under a minute. Where the GraphQL API is missing, as on an old GitHub Enterprise Server, every repository is read through REST. A read GitHub turns away for a rate limit is retried after the wait it asks for, up to a minute.
 
 Default owners can be read from CODEOWNERS: the owners of its catch-all `*` rule, which is who GitHub asks to review a file no later rule claims. It is off by default.
 
@@ -71,6 +79,8 @@ tags:
 | `include_readme` | true | Attach each repository's README as documentation |
 | `include_codeowners` | false | Set owners from CODEOWNERS |
 | `include_branches` | true | Catalogue branches |
+| `branches` | `active` | `active`: the default branch, open pull request heads and branches with a commit in the last `branch_max_age_days`. `all`: every branch |
+| `branch_max_age_days` | 30 | How recent a branch's last commit must be for `active` to keep it, from 1 to 3650 |
 | `include_pull_requests` | true | Catalogue open pull requests, and the closed and merged ones the plugin opened |
 | `include_issues` | true | Catalogue open issues |
 | `base_url` | `https://api.github.com` | The API root; for GitHub Enterprise Server, `https://<host>/api/v3` |

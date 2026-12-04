@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
@@ -59,9 +60,11 @@ type Config struct {
 	IncludeReadme   bool     `json:"include_readme" group:"What to include" label:"README as documentation" description:"Attach each repository's README to it as documentation." default:"true"`
 	IncludeOwners   bool     `json:"include_codeowners" group:"What to include" label:"Owners from CODEOWNERS" description:"Set each repository's owners from its CODEOWNERS file." default:"false"`
 
-	IncludeBranches     bool `json:"include_branches" group:"What to include" label:"Branches" description:"Discover every branch of each repository." default:"true"`
-	IncludePullRequests bool `json:"include_pull_requests" group:"What to include" label:"Pull requests" description:"Discover open pull requests, and the most recently closed and merged ones that Marmot opened." default:"true"`
-	IncludeIssues       bool `json:"include_issues" group:"What to include" label:"Issues" description:"Discover open issues." default:"true"`
+	IncludeBranches     bool   `json:"include_branches" group:"What to include" label:"Branches" description:"Discover the branches of each repository." default:"true"`
+	Branches            string `json:"branches,omitempty" group:"What to include" label:"Which branches" description:"Active covers the default branch, branches with an open pull request and branches with a recent commit. All covers every branch." default:"active" validate:"omitempty,oneof=active all" show_when:"include_branches:true"`
+	BranchMaxAgeDays    int    `json:"branch_max_age_days,omitempty" group:"What to include" label:"Active for (days)" description:"How many days after its last commit a branch still counts as active." default:"30" show_when:"branches:active"`
+	IncludePullRequests bool   `json:"include_pull_requests" group:"What to include" label:"Pull requests" description:"Discover open pull requests, and the most recently closed and merged ones that Marmot opened." default:"true"`
+	IncludeIssues       bool   `json:"include_issues" group:"What to include" label:"Issues" description:"Discover open issues." default:"true"`
 
 	BaseURL string `json:"base_url,omitempty" group:"Advanced" label:"API URL" description:"Leave empty for github.com. For GitHub Enterprise Server, use https://<host>/api/v3."`
 
@@ -81,6 +84,16 @@ include_private: true
 tags:
   - "github"
 `
+
+const (
+	// branchesActive and branchesAll are the values of branches.
+	branchesActive = "active"
+	branchesAll    = "all"
+	// defaultBranchMaxAgeDays is branch_max_age_days when unset, and
+	// maxBranchMaxAgeDays bounds it at about ten years.
+	defaultBranchMaxAgeDays = 30
+	maxBranchMaxAgeDays     = 3650
+)
 
 var (
 	// ownerPattern and repoPattern are GitHub's own name rules, so a value
@@ -144,6 +157,12 @@ func (c *Config) Validate() error {
 			}
 		}
 	}
+	if c.Branches != "" && c.Branches != branchesActive && c.Branches != branchesAll {
+		return fmt.Errorf("branches: %q is neither %s nor %s", c.Branches, branchesActive, branchesAll)
+	}
+	if c.BranchMaxAgeDays < 0 || c.BranchMaxAgeDays > maxBranchMaxAgeDays {
+		return fmt.Errorf("branch_max_age_days: %d is not between 1 and %d", c.BranchMaxAgeDays, maxBranchMaxAgeDays)
+	}
 	if err := c.Tools.Validate(); err != nil {
 		return err
 	}
@@ -175,6 +194,23 @@ func (c *Config) credential() (string, error) {
 		return "", errConnectionNotExchanged
 	}
 	return os.Getenv(tokenEnv), nil
+}
+
+// activeBranches reports whether discovery keeps only the active branches.
+// An unset branches means active, the default, so a config written before
+// the setting existed stops cataloguing stale branches too.
+func (c *Config) activeBranches() bool {
+	return c.IncludeBranches && c.Branches != branchesAll
+}
+
+// branchMaxAge is how recent a branch's last commit must be for it to
+// count as active.
+func (c *Config) branchMaxAge() time.Duration {
+	days := c.BranchMaxAgeDays
+	if days == 0 {
+		days = defaultBranchMaxAgeDays
+	}
+	return time.Duration(days) * 24 * time.Hour
 }
 
 // inScope reports whether the config allows a repository: catalogued,

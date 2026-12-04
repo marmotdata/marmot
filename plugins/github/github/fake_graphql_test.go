@@ -24,6 +24,18 @@ func (f *fakeGitHub) serveGraphQL(w http.ResponseWriter, body map[string]any) {
 	vars, _ := body["variables"].(map[string]any)
 	ids, _ := vars["ids"].([]any)
 
+	// The query for one more page of a repository's branches.
+	if strings.Contains(query, "node(id:") {
+		r, ok := f.repos[strings.TrimPrefix(fmt.Sprint(vars["id"]), "R_")]
+		if !ok {
+			writeJSON(w, 200, map[string]any{"data": map[string]any{"node": nil}})
+			return
+		}
+		start, _ := strconv.Atoi(strings.TrimPrefix(fmt.Sprint(vars["after"]), "cursor"))
+		writeJSON(w, 200, map[string]any{"data": map[string]any{"node": map[string]any{"refs": f.refsPage(r, query, start)}}})
+		return
+	}
+
 	nodes := []any{}
 	for _, id := range ids {
 		name := strings.TrimPrefix(fmt.Sprint(id), "R_")
@@ -53,16 +65,7 @@ func (f *fakeGitHub) serveGraphQL(w http.ResponseWriter, body map[string]any) {
 			}
 		}
 		if strings.Contains(query, "refs(") {
-			names := make([]string, 0, len(r.branches))
-			for b := range r.branches {
-				names = append(names, b)
-			}
-			slices.Sort(names)
-			var refs []any
-			for _, b := range names[:min(len(names), graphqlFirst)] {
-				refs = append(refs, map[string]any{"name": b, "target": map[string]any{"oid": r.branches[b]}})
-			}
-			node["refs"] = map[string]any{"pageInfo": map[string]any{"hasNextPage": len(names) > graphqlFirst}, "nodes": refs}
+			node["refs"] = f.refsPage(r, query, 0)
 		}
 		if strings.Contains(query, "pullRequests(") {
 			var prs []any
@@ -126,6 +129,27 @@ func (f *fakeGitHub) serveGraphQL(w http.ResponseWriter, body map[string]any) {
 		nodes = append(nodes, node)
 	}
 	writeJSON(w, 200, map[string]any{"data": map[string]any{"nodes": nodes}})
+}
+
+// refsPage is a page of a repository's branches, in name order, from
+// start; the cursor after it is "cursor<n>". A commit date is given only
+// when the query asks for one.
+func (f *fakeGitHub) refsPage(r *fakeRepo, query string, start int) map[string]any {
+	names := make([]string, 0, len(r.branches))
+	for b := range r.branches {
+		names = append(names, b)
+	}
+	slices.Sort(names)
+	end := min(len(names), start+graphqlFirst)
+	refs := []any{}
+	for _, b := range names[min(start, end):end] {
+		target := map[string]any{"oid": r.branches[b]}
+		if strings.Contains(query, "committedDate") {
+			target["committedDate"] = f.committed(r.branches[b])
+		}
+		refs = append(refs, map[string]any{"name": b, "target": target})
+	}
+	return map[string]any{"pageInfo": map[string]any{"hasNextPage": end < len(names), "endCursor": fmt.Sprintf("cursor%d", end)}, "nodes": refs}
 }
 
 // decidedQuery is the list of closed and merged pull requests, and how many
