@@ -3,11 +3,14 @@ package grafana
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -24,17 +27,34 @@ const maxSearchPages = 1000
 type client struct {
 	baseURL string
 	token   string
-	http    *http.Client
+	// tokenFile, when set, holds the bearer token instead of token. It is
+	// read on every request, so a rotated file, such as a projected
+	// Kubernetes service account token, takes effect at once.
+	tokenFile string
+	// userAgent, when set, names the task run a tool call is made for, so
+	// Grafana's request log ties the call back to it.
+	userAgent string
+	http      *http.Client
 }
 
-func newClient(host, token string, verifySSL bool) *client {
+// newClient builds a client for host. caPEM, when set, is the only set
+// of roots a server certificate is checked against, for a Grafana behind
+// a private CA, so verification can stay on.
+func newClient(host, token string, verifySSL bool, caPEM string) (*client, error) {
 	transport := http.DefaultTransport
-	if !verifySSL {
+	if !verifySSL || caPEM != "" {
 		// Clone rather than replace, so proxy settings and connection
-		// pooling behave the same with verification turned off.
-		insecure := http.DefaultTransport.(*http.Transport).Clone()
-		insecure.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-		transport = insecure
+		// pooling behave the same with a custom TLS config.
+		custom := http.DefaultTransport.(*http.Transport).Clone()
+		custom.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: !verifySSL}
+		if caPEM != "" {
+			pool := x509.NewCertPool()
+			if !pool.AppendCertsFromPEM([]byte(caPEM)) {
+				return nil, errors.New("ca_certificate holds no PEM certificate")
+			}
+			custom.TLSClientConfig.RootCAs = pool
+		}
+		transport = custom
 	}
 
 	return &client{
@@ -43,8 +63,23 @@ func newClient(host, token string, verifySSL bool) *client {
 		http: &http.Client{
 			Timeout:   30 * time.Second,
 			Transport: transport,
+			// A redirect could carry the bearer token to another host on
+			// an older Go, and Grafana's API never redirects a JSON call:
+			// one means the host is wrong, such as a login page.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
+	}, nil
+}
+
+// newConfigClient builds the client for a config, authenticating with
+// its service account token or its token file.
+func newConfigClient(_ context.Context, config *Config) (*client, error) {
+	c, err := newClient(config.Host, config.APIKey, config.VerifySSL, config.CACertificate)
+	if err != nil {
+		return nil, err
 	}
+	c.tokenFile = config.TokenFile
+	return c, nil
 }
 
 // get performs a GET against a path below the Grafana root and decodes
@@ -59,8 +94,9 @@ func (c *client) get(ctx context.Context, path string, query url.Values, out any
 	if err != nil {
 		return fmt.Errorf("building request for %s: %w", path, err)
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Accept", "application/json")
+	if err := c.setHeaders(req); err != nil {
+		return err
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -78,6 +114,96 @@ func (c *client) get(ctx context.Context, path string, query url.Values, out any
 	return nil
 }
 
+func (c *client) setHeaders(req *http.Request) error {
+	token, err := c.bearerToken()
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+	if c.userAgent != "" {
+		req.Header.Set("User-Agent", c.userAgent)
+	}
+	return nil
+}
+
+// maxTokenFileBytes bounds the token file; a Kubernetes service account
+// token is a JWT of a kilobyte or two.
+const maxTokenFileBytes = 64 << 10
+
+// bearerToken is the configured token, or the token file's content read
+// now. Errors never quote the file.
+func (c *client) bearerToken() (string, error) {
+	if c.tokenFile == "" {
+		return c.token, nil
+	}
+	name := "token_file"
+	f, err := os.Open(c.tokenFile)
+	if err != nil {
+		return "", fmt.Errorf("reading %s: %w", name, err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxTokenFileBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("reading %s: %w", name, err)
+	}
+	if len(data) > maxTokenFileBytes {
+		return "", fmt.Errorf("%s is too large to hold a token", name)
+	}
+	token := strings.TrimSpace(string(data))
+	if token == "" {
+		return "", fmt.Errorf("%s is empty", name)
+	}
+	// A token that could split the header is refused, not sent.
+	if strings.ContainsAny(token, "\r\n\x00") {
+		return "", fmt.Errorf("%s holds more than one line", name)
+	}
+	return token, nil
+}
+
+// errTooLarge is a response over the byte cap a tool reads.
+var errTooLarge = errors.New("the response is too large")
+
+// getLimited is get for the tools: it reads at most limit bytes of the
+// response before decoding, so a query matching far more than a task can
+// use fails fast instead of filling the plugin's memory. A non-200 answer
+// becomes an apiError carrying the status, which is how a bad query (400
+// or 422 from Prometheus and Loki) is told from a refused token.
+func (c *client) getLimited(ctx context.Context, path string, query url.Values, limit int64, out any) (int, error) {
+	endpoint := c.baseURL + path
+	if len(query) > 0 {
+		endpoint += "?" + query.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return 0, fmt.Errorf("building request for %s: %w", path, err)
+	}
+	if err := c.setHeaders(req); err != nil {
+		return 0, err
+	}
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("requesting %s: %w", path, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return resp.StatusCode, newAPIError(path, resp)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return resp.StatusCode, fmt.Errorf("reading %s: %w", path, err)
+	}
+	if int64(len(body)) > limit {
+		return resp.StatusCode, fmt.Errorf("%s: %w: over %d MiB, so narrow the query or its time range", path, errTooLarge, limit>>20)
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return resp.StatusCode, fmt.Errorf("decoding %s: %w", path, err)
+	}
+	return resp.StatusCode, nil
+}
+
 // apiError is a non-200 response from Grafana. Grafana wraps most
 // failures as {"message": "..."}; the message is kept because it is
 // what tells a wrong token ("Invalid API key") from a missing permission.
@@ -90,12 +216,17 @@ type apiError struct {
 func newAPIError(path string, resp *http.Response) *apiError {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 
+	// Prometheus and Loki answer through the data source proxy with
+	// {"status": "error", "error": "..."}; Grafana itself with message.
 	var payload struct {
 		Message string `json:"message"`
+		Error   string `json:"error"`
 	}
 	message := ""
 	if json.Unmarshal(body, &payload) == nil && payload.Message != "" {
 		message = payload.Message
+	} else if payload.Error != "" {
+		message = payload.Error
 	} else {
 		message = strings.TrimSpace(string(body))
 	}

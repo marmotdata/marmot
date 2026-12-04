@@ -19,7 +19,7 @@ func TestValidate_RequiresAPIKey(t *testing.T) {
 	_, err := (&Source{}).Validate(pluginsdk.RawConfig{"host": "https://grafana.example.com"})
 
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "api_key")
+	assert.Contains(t, err.Error(), "api_key or token_file")
 }
 
 func TestValidate_RejectsAHostThatIsNotAURL(t *testing.T) {
@@ -118,8 +118,8 @@ func TestMeta_MarksTheTokenSensitive(t *testing.T) {
 	for _, field := range Meta().ConfigSpec {
 		if field.Name == "api_key" {
 			assert.True(t, field.Sensitive)
-			assert.True(t, field.Required)
-			assert.Equal(t, "Service Account Token", field.Label)
+			assert.False(t, field.Required, "a token file can stand in for it")
+			assert.Equal(t, "Service account token", field.Label)
 			return
 		}
 	}

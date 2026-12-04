@@ -1,9 +1,11 @@
 // Package grafana discovers dashboards, panels and data sources from
-// Grafana, and links charts to the tables their SQL queries read.
+// Grafana, and links charts to the tables their SQL queries read. Its read
+// tools query metrics, logs and alerts through Grafana's data sources.
 package grafana
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -23,13 +25,53 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
 
 	Host      string `json:"host" description:"Grafana URL, for example https://grafana.company.com" validate:"required,url"`
-	APIKey    string `json:"api_key" label:"Service Account Token" description:"Token of a Grafana service account" sensitive:"true" validate:"required"`
-	VerifySSL bool   `json:"verify_ssl" group:"Authentication" label:"Verify SSL" description:"Verify the TLS certificate of the Grafana host" default:"true"`
+	APIKey    string `json:"api_key,omitempty" label:"Service account token" description:"Token of a Grafana service account" sensitive:"true"`
+	TokenFile string `json:"token_file,omitempty" file:"true" label:"Token file" description:"Path to a file holding a token, read on every request, such as a runner's own Kubernetes service account token that Grafana's JWT sign-in trusts"`
+	VerifySSL     bool   `json:"verify_ssl" group:"Advanced" label:"Verify TLS certificates" description:"Check the Grafana host's TLS certificate" default:"true"`
+	CACertificate string `json:"ca_certificate,omitempty" group:"Advanced" label:"CA certificate" description:"PEM certificate of the CA that signed the Grafana host's certificate, for a private CA. Replaces the system roots"`
 
 	IncludePanels      bool `json:"include_panels" group:"Discovery" description:"Discover dashboard panels as Chart assets" default:"true"`
 	IncludeDatasources bool `json:"include_datasources" group:"Discovery" description:"Discover data sources as DataSource assets" default:"true"`
 	DiscoverLineage    bool `json:"discover_lineage" group:"Discovery" description:"Link charts and dashboards to the tables their SQL queries read" default:"true"`
 	PageSize           int  `json:"page_size" group:"Advanced" description:"Dashboards per search request" default:"100" validate:"min=1,max=5000"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the metric, log and alert reads tools make. Tools run only in a runner that allows them"`
+}
+
+// loadConfig decodes, defaults and checks a raw config without calling
+// Grafana. Discovery and the tools share it, since the host starts a
+// fresh plugin process for each call.
+func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
+	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
+	if err != nil {
+		return nil, fmt.Errorf("unmarshalling config: %w", err)
+	}
+
+	pluginsdk.ApplyDefaults(config, rawConfig)
+
+	// Every API path is joined onto the host, so a copied-from-the-browser
+	// trailing slash would produce //api/... which Grafana serves as HTML.
+	config.Host = strings.TrimSuffix(strings.TrimSpace(config.Host), "/")
+
+	if err := pluginsdk.ValidateStruct(config); err != nil {
+		return nil, err
+	}
+	set := 0
+	for _, v := range []string{config.APIKey, config.TokenFile} {
+		if v != "" {
+			set++
+		}
+	}
+	switch {
+	case set > 1:
+		return nil, errors.New("api_key and token_file are mutually exclusive: set one")
+	case set == 0:
+		return nil, errors.New("api_key or token_file is required")
+	}
+	if err := config.Tools.Validate(); err != nil {
+		return nil, err
+	}
+	return config, nil
 }
 
 // Example configuration for the plugin
@@ -49,12 +91,15 @@ func Meta() pluginsdk.Meta {
 		ID:            "grafana",
 		MarmotVersion: ">=0.13.0",
 		Name:          "Grafana",
-		Description:   "Discover dashboards, panels and data sources from Grafana",
+		Description:   "Discover dashboards, panels and data sources from Grafana, and query metrics, logs and alerts through its data sources",
 		Icon:          "grafana",
 		Category:      "dashboard",
 		Status:        "experimental",
 		Features:      []string{"Assets", "Lineage"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
+		// A runner can present an identity of its own through a token file
+		// instead of a service account token.
+		SignIn: signInMethods(),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(GrafanaDashboardFields{}, "Dashboard",
 				"The metadata fields the Grafana plugin emits for Dashboard assets."),
@@ -66,31 +111,31 @@ func Meta() pluginsdk.Meta {
 	}
 }
 
+// signInMethods are the ways a Grafana source signs in.
+func signInMethods() []pluginsdk.SignInMethod {
+	return []pluginsdk.SignInMethod{
+		{ID: "token", Label: "Service account token", Description: "Paste a token made in Grafana.", Fields: []string{"api_key"}, Required: []string{"api_key"}},
+		{ID: "token_file", Label: "Token file", Description: "Read a token from a file where the plugin runs.", Fields: []string{"token_file"}, Required: []string{"token_file"}},
+	}
+}
+
 // Source represents the Grafana plugin.
 type Source struct {
 	config *Config
+	// now stands in for the clock in tests of the tools' time ranges.
+	now func() time.Time
 }
 
 // Validate validates and normalises the plugin configuration.
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
-	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
+	config, err := loadConfig(rawConfig)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshalling config: %w", err)
-	}
-
-	pluginsdk.ApplyDefaults(config, rawConfig)
-
-	// Every API path is joined onto the host, so a copied-from-the-browser
-	// trailing slash would produce //api/... which Grafana serves as HTML.
-	config.Host = strings.TrimSuffix(strings.TrimSpace(config.Host), "/")
-
-	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
 	}
 
 	// Grafana still accepts the API keys it deprecated in 9.1, so an
 	// unfamiliar token is worth a warning but not a refusal.
-	if !strings.HasPrefix(config.APIKey, "glsa_") {
+	if config.APIKey != "" && !strings.HasPrefix(config.APIKey, "glsa_") {
 		log.Warn().Msg("api_key does not look like a service account token (expected a glsa_ prefix)")
 	}
 
@@ -109,9 +154,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
 
+	c, err := newConfigClient(ctx, s.config)
+	if err != nil {
+		return nil, err
+	}
 	d := &discovery{
 		config:    s.config,
-		client:    newClient(s.config.Host, s.config.APIKey, s.config.VerifySSL),
+		client:    c,
 		library:   make(map[string]*panel),
 		seenEdges: make(map[string]bool),
 	}
