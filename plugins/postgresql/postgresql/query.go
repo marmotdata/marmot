@@ -46,22 +46,30 @@ type cachedPool struct {
 	lastUsed time.Time
 }
 
-func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*pgxpool.Pool, error) {
+// connect returns a pool for the source and a release to call when the call is done. A source signing in with Marmot's identity gets a pool of its own, closed on release, since its passwords are made from this call's identity token, which ends with the call.
+func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*pgxpool.Pool, func(), error) {
 	config, err := parseConfig(raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if config.federated() {
+		pool, err := openQueryPool(ctx, config)
+		if err != nil {
+			return nil, nil, err
+		}
+		return pool, pool.Close, nil
 	}
 	hash := configHash(config)
 
 	if pool := s.query.get(hash); pool != nil {
-		return pool, nil
+		return pool, func() {}, nil
 	}
 	// Opening can take seconds, so it happens outside the lock and never holds up queries to other sources.
 	pool, err := openQueryPool(ctx, config)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return s.query.put(hash, pool), nil
+	return s.query.put(hash, pool), func() {}, nil
 }
 
 func (q *queryPools) get(hash string) *pgxpool.Pool {
@@ -118,6 +126,7 @@ func openQueryPool(ctx context.Context, config *Config) (*pgxpool.Pool, error) {
 	poolConfig.MaxConns = 5
 	poolConfig.MaxConnIdleTime = 5 * time.Minute
 	poolConfig.ConnConfig.RuntimeParams["application_name"] = "marmot-query"
+	config.signIn(ctx, poolConfig)
 
 	timeoutCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
@@ -246,10 +255,11 @@ func parsePlan(planJSON []byte) (*planSummary, error) {
 // server does the SQL parsing, and maps each relation to the MRN discovery
 // gives it so grants written against catalog assets bind here too.
 func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
-	pool, err := s.connect(ctx, raw)
+	pool, release, err := s.connect(ctx, raw)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 	config, err := parseConfig(raw)
 	if err != nil {
 		return nil, err
@@ -301,10 +311,11 @@ func relationType(ctx context.Context, tx pgx.Tx, r relation) string {
 // ExecuteQuery runs the statement in a read-only transaction and streams rows
 // back in chunks, the first carrying the column schema.
 func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req pluginsdk.QueryRequest, emit func(pluginsdk.QueryResultChunk) error) error {
-	pool, err := s.connect(ctx, raw)
+	pool, release, err := s.connect(ctx, raw)
 	if err != nil {
 		return err
 	}
+	defer release()
 
 	return readOnly(ctx, pool, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, req.Statement, pgx.QueryExecModeExec)

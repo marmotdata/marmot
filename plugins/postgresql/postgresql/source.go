@@ -31,6 +31,7 @@ func Meta() pluginsdk.Meta {
 		Status:        "experimental",
 		Features:      []string{"Assets", "Lineage"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
+		SignIn:        signInMethods(),
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(PostgresFields{}, "Postgres",
 				"PostgreSQL-specific metadata fields"),
@@ -45,13 +46,19 @@ func Meta() pluginsdk.Meta {
 // Config for PostgreSQL plugin
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
+	pluginsdk.Federation `json:",inline"`
 
 	// Connection configuration
 	Host     string `json:"host" description:"PostgreSQL server hostname or IP address" validate:"required"`
 	Port     int    `json:"port" description:"PostgreSQL server port" default:"5432" validate:"omitempty,min=1,max=65535"`
-	User     string `json:"user" description:"Username for authentication" validate:"required"`
+	User     string `json:"user" description:"Username for authentication. With Cloud SQL, the service account's email without .gserviceaccount.com" validate:"required"`
 	Password string `json:"password" description:"Password for authentication" sensitive:"true"`
-	SSLMode  string `json:"ssl_mode" group:"Authentication" label:"SSL Mode" description:"SSL mode (disable, require, verify-ca, verify-full)" default:"disable" validate:"omitempty,oneof=disable require verify-ca verify-full"`
+	SSLMode  string `json:"ssl_mode" group:"Authentication" label:"SSL Mode" description:"SSL mode (disable, require, verify-ca, verify-full). Signing in with Marmot's identity needs at least require, which disable becomes" default:"disable" validate:"omitempty,oneof=disable require verify-ca verify-full"`
+
+	// Signing in with Marmot's identity to a database a cloud manages, instead of a password
+	AWS   *pluginsdk.AWSDatabaseIdentity   `json:"aws,omitempty" label:"Amazon RDS" description:"The IAM role to connect to Amazon RDS or Aurora as"`
+	GCP   *pluginsdk.GCPDatabaseIdentity   `json:"gcp,omitempty" label:"Cloud SQL" description:"The service account to connect to Cloud SQL as"`
+	Azure *pluginsdk.AzureDatabaseIdentity `json:"azure,omitempty" label:"Azure" description:"The app registration or managed identity to connect to Azure Database for PostgreSQL as"`
 
 	// Discovery configuration
 	IncludeDatabases     bool `json:"include_databases" group:"Discovery" description:"Whether to discover databases" default:"true"`
@@ -96,6 +103,15 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		return nil, err
 	}
 
+	if err := pluginsdk.FederateDatabase(rawConfig, config.identities()...); err != nil {
+		return nil, err
+	}
+	if config.federated() && config.Password != "" {
+		return nil, pluginsdk.ValidationErrors{Errors: []pluginsdk.ValidationError{{
+			Field: "password", Message: "signing in with Marmot's identity needs no password; remove it",
+		}}}
+	}
+
 	s.config = config
 	return rawConfig, nil
 }
@@ -114,6 +130,10 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 
 	if config.SSLMode == "" {
 		config.SSLMode = "disable"
+	}
+	// A password made from a cloud's credentials is never sent in the clear.
+	if config.federated() && config.SSLMode == "disable" {
+		config.SSLMode = "require"
 	}
 
 	if config.QueryDatabase == "" {
@@ -273,6 +293,7 @@ func (s *Source) initConnection(ctx context.Context, database string) error {
 	config.MaxConnLifetime = 2 * time.Minute
 	config.MaxConnIdleTime = 30 * time.Second
 
+	s.config.signIn(ctx, config)
 	config.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
 	config.ConnConfig.RuntimeParams["statement_timeout"] = "30000"
 

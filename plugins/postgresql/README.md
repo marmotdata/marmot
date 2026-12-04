@@ -11,3 +11,15 @@ GRANT CONNECT ON DATABASE your_db TO marmot_reader;
 GRANT USAGE ON SCHEMA public TO marmot_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO marmot_reader;
 ```
+
+## Sign in with Marmot's identity
+
+On Amazon RDS and Aurora, Cloud SQL and Azure Database for PostgreSQL, the pipeline can sign in without a password. Marmot exchanges the pipeline's identity token for the cloud's credentials and makes a short-lived database password from them for each connection, always over TLS.
+
+| Where | Settings | The database user |
+|---|---|---|
+| Amazon RDS, Aurora | `aws.role_arn`, `aws.region` | `CREATE USER marmot_reader; GRANT rds_iam TO marmot_reader;`, and the role allowed `rds-db:connect` |
+| Cloud SQL | `gcp.workload_identity_provider`, `gcp.service_account` | The service account added as an IAM user, with `roles/cloudsql.instanceUser`; `user` is its email without `.gserviceaccount.com` |
+| Azure | `azure.tenant_id`, `azure.client_id` | `pgaadauth_create_principal('<identity-name>', false, false)`, with `user` set to that name |
+
+The Connect step shows the steps for the chosen cloud with your pipeline's values filled in. Grant the user the read access above.
