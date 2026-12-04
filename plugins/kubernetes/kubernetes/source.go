@@ -591,11 +591,12 @@ func Meta() pluginsdk.Meta {
 		// Marmot's own identity, where the API server trusts its issuer,
 		// leaves no token to create or rotate. With none of these settings
 		// the plugin signs in as the service account of the cluster it runs
-		// in.
+		// in. That needs nothing set up, so it is recommended wherever the
+		// host runs in a cluster, and Marmot's identity everywhere else.
 		SignIn: []pluginsdk.SignInMethod{
 			{ID: "marmot", Identity: pluginsdk.SignInIdentityMarmot, Fields: []string{"host", "ca_certificate"}, Required: []string{"host"},
-				Federation: &pluginsdk.FederatedSignIn{Kind: pluginsdk.FederationBearer, AudienceFrom: "host", Trust: apiServerTrust}},
-			{ID: "in-cluster", Identity: pluginsdk.SignInIdentityKubernetes},
+				Federation: &pluginsdk.FederatedSignIn{Kind: pluginsdk.FederationBearer, AudienceFrom: "host", Trust: apiServerTrust}, Recommended: 2},
+			{ID: "in-cluster", Identity: pluginsdk.SignInIdentityKubernetes, Recommended: 1},
 			{ID: "token", Label: "API server and token", Description: "Paste a server URL and a token.", Fields: []string{"host", "token", "ca_certificate"}, Required: []string{"host", "token"}},
 			{ID: "kubeconfig", Label: "Kubeconfig file", Description: "Point to a kubeconfig on the server.", Fields: []string{"kubeconfig_path", "context"}, Required: []string{"kubeconfig_path"}},
 		},

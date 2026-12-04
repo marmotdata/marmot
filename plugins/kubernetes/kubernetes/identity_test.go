@@ -17,6 +17,11 @@ func TestMeta_OffersMarmotsIdentityFirst(t *testing.T) {
 	assert.Equal(t, pluginsdk.FederationBearer, methods[0].Federation.Kind)
 	assert.Equal(t, "host", methods[0].Federation.AudienceFrom)
 	assert.Equal(t, pluginsdk.SignInIdentityKubernetes, methods[1].Identity)
+	// The cluster's service account is recommended where the host runs in a
+	// cluster, and Marmot's identity everywhere else.
+	assert.Equal(t, 1, methods[1].Recommended)
+	assert.Equal(t, 2, methods[0].Recommended)
+	assert.Zero(t, methods[2].Recommended+methods[3].Recommended)
 	require.NoError(t, pluginsdk.ValidateSignIn(methods, Meta().ConfigSpec))
 }
 
