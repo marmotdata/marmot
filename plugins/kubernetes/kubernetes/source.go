@@ -19,6 +19,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/client-go/dynamic"
 	k8s "k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -75,6 +76,9 @@ type Discoverer struct {
 	extraMetadata        map[string]interface{}
 	clusterMetadata      map[string]interface{}
 	clusterExternalLinks []pluginsdk.AssetExternalLink
+	custom               *CustomResources
+	// catalogue is what the current run has catalogued, for lineage.
+	catalogue *catalogue
 }
 
 // NewDiscoverer returns a Discoverer for the given client and config.
@@ -107,9 +111,19 @@ func (d *Discoverer) WithClusterExternalLinks(links []pluginsdk.AssetExternalLin
 	return d
 }
 
-// Discover discovers namespaces, services, workloads, and cron jobs and
-// the lineage and run history between them.
+// WithCustomResources also catalogues the custom resource types and
+// profiles cr holds, and links everything catalogued by owner references
+// and by what the profiles know.
+func (d *Discoverer) WithCustomResources(cr *CustomResources) *Discoverer {
+	d.custom = cr
+	return d
+}
+
+// Discover discovers namespaces, services, workloads, cron jobs and any
+// configured custom resources, and the lineage and run history between
+// them.
 func (d *Discoverer) Discover(ctx context.Context) (*pluginsdk.DiscoveryResult, error) {
+	d.catalogue = newCatalogue(d.assetMRN)
 	namespaces, err := d.listNamespaces(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("listing namespaces: %w", err)
@@ -129,6 +143,7 @@ func (d *Discoverer) Discover(ctx context.Context) (*pluginsdk.DiscoveryResult, 
 	if d.config.DiscoverNamespaces {
 		for _, ns := range namespaces {
 			assets = append(assets, d.createNamespaceAsset(ns))
+			d.catalogue.add(&record{kind: "Namespace", assetType: "Namespace", name: ns.Name, labels: ns.Labels})
 			if d.config.ClusterName != "" {
 				lineage = append(lineage, pluginsdk.LineageEdge{
 					Source: d.clusterMRN(),
@@ -149,6 +164,24 @@ func (d *Discoverer) Discover(ctx context.Context) (*pluginsdk.DiscoveryResult, 
 		lineage = append(lineage, nsLineage...)
 		runHistory = append(runHistory, nsRunHistory...)
 	}
+
+	if d.custom != nil {
+		names := make([]string, 0, len(namespaces))
+		for _, ns := range namespaces {
+			names = append(names, ns.Name)
+		}
+		crAssets, crLineage, err := d.discoverCustom(ctx, names)
+		if err != nil {
+			return nil, err
+		}
+		assets = append(assets, crAssets...)
+		lineage = append(lineage, crLineage...)
+		for _, p := range d.custom.profiles {
+			lineage = append(lineage, p.lineage(d.catalogue)...)
+		}
+	}
+	lineage = append(lineage, d.catalogue.ownerLineage()...)
+	lineage = dedupeLineage(lineage)
 
 	log.Info().
 		Int("assets", len(assets)).
@@ -185,6 +218,7 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 		}
 		for _, dep := range deployments {
 			assets = append(assets, d.createDeploymentAsset(dep))
+			d.catalogue.addObject("apps", "Deployment", dep.ObjectMeta)
 			lineage = append(lineage, d.namespaceEdge("Deployment", namespace, dep.Name)...)
 			workloads = append(workloads, workloadRef{"Deployment", dep.Name, dep.Spec.Template.Labels})
 		}
@@ -197,6 +231,7 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 		}
 		for _, sts := range statefulSets {
 			assets = append(assets, d.createStatefulSetAsset(sts))
+			d.catalogue.addObject("apps", "StatefulSet", sts.ObjectMeta)
 			lineage = append(lineage, d.namespaceEdge("StatefulSet", namespace, sts.Name)...)
 			workloads = append(workloads, workloadRef{"StatefulSet", sts.Name, sts.Spec.Template.Labels})
 		}
@@ -209,6 +244,7 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 		}
 		for _, svc := range services {
 			assets = append(assets, d.createServiceAsset(svc))
+			d.catalogue.addObject("", "Service", svc.ObjectMeta)
 			lineage = append(lineage, d.namespaceEdge("Service", namespace, svc.Name)...)
 
 			for _, w := range workloads {
@@ -239,6 +275,7 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 
 		for _, cj := range cronJobs {
 			assets = append(assets, d.createCronJobAsset(cj))
+			d.catalogue.addObject("batch", "CronJob", cj.ObjectMeta)
 			lineage = append(lineage, d.namespaceEdge("CronJob", namespace, cj.Name)...)
 
 			if runs := cronJobRunHistory(d.assetMRN("CronJob", namespace, cj.Name), namespace, cj.Name, jobsByCronJob[cj.Name]); len(runs.Runs) > 0 {
@@ -263,6 +300,7 @@ func (d *Discoverer) discoverNamespace(ctx context.Context, namespace string) ([
 
 		for _, pod := range pods {
 			assets = append(assets, d.createPodAsset(pod))
+			d.catalogue.addObject("", "Pod", pod.ObjectMeta)
 			lineage = append(lineage, d.namespaceEdge("Pod", namespace, pod.Name)...)
 
 			ownerKind, ownerName := podController(pod)
@@ -497,12 +535,18 @@ func podController(pod corev1.Pod) (kind, name string) {
 type Config struct {
 	DiscoveryConfig `json:",inline"`
 
-	KubeconfigPath string `json:"kubeconfig_path,omitempty" description:"Kubeconfig path. Defaults to in-cluster, then $KUBECONFIG"`
-	Context        string `json:"context,omitempty" description:"Kubeconfig context. Defaults to the current context"`
+	KubeconfigPath string `json:"kubeconfig_path,omitempty" file:"true" label:"Kubeconfig path" description:"Path to a kubeconfig file on the machine the plugin runs on"`
+	Context        string `json:"context,omitempty" label:"Context" description:"Kubeconfig context. Defaults to the current context"`
 
-	Host          string `json:"host,omitempty" description:"API server URL for direct token authentication" validate:"omitempty,url"`
-	Token         string `json:"token,omitempty" description:"Bearer token, typically a service account token" sensitive:"true"`
-	CACertificate string `json:"ca_certificate,omitempty" group:"Authentication" label:"CA Certificate" description:"PEM-encoded CA certificate of the API server"`
+	Host          string `json:"host,omitempty" label:"API server URL" description:"Address of the cluster's API server" validate:"omitempty,url"`
+	Token         string `json:"token,omitempty" label:"Token" description:"Bearer token, typically a service account token" sensitive:"true"`
+	CACertificate string `json:"ca_certificate,omitempty" label:"CA certificate" description:"PEM certificate of the API server's CA"`
+
+	// Resources and Profiles live here rather than in DiscoveryConfig for
+	// the reason Tools does: the cloud plugins do not build a dynamic
+	// client, so they would silently ignore them.
+	Resources []ResourceType `json:"resources,omitempty" group:"Custom resources" description:"Extra resource types to catalogue, such as CRDs, read through the dynamic client"`
+	Profiles  []string       `json:"profiles,omitempty" group:"Custom resources" description:"Built-in profiles whose objects to catalogue and watch, such as flux, each adding resource types and lineage for one family of CRDs. Their tools are on whenever the cluster serves their types"`
 
 	// Tools lives here rather than in DiscoveryConfig so the cloud
 	// plugins, which embed that, gain no tool settings until they
@@ -528,7 +572,7 @@ func Meta() pluginsdk.Meta {
 		ID:            "kubernetes",
 		MarmotVersion: ">=0.13.0",
 		Name:          "Kubernetes",
-		Description:   "Discover namespaces, services, workloads, and cron jobs from Kubernetes clusters",
+		Description:   "Discover namespaces, services, workloads, cron jobs and custom resources, such as Flux's, from Kubernetes clusters",
 		Icon:          "kubernetes",
 		Category:      "compute",
 		Status:        "experimental",
@@ -549,14 +593,23 @@ func Meta() pluginsdk.Meta {
 				"Kubernetes cron job metadata fields"),
 			pluginsdk.AssetSchemaOf(PodFields{}, "Pod",
 				"Kubernetes pod metadata fields"),
+			pluginsdk.AssetSchemaOf(CustomResourceFields{}, "Custom Resource",
+				"Fields every catalogued custom resource carries, read from its conditions and generations"),
+			pluginsdk.AssetSchemaOf(FluxSourceFields{}, "Flux Source",
+				"Extra fields the flux profile adds to GitRepository, OCIRepository, HelmRepository, HelmChart and Bucket assets"),
+			pluginsdk.AssetSchemaOf(FluxKustomizationFields{}, "Flux Kustomization",
+				"Extra fields the flux profile adds to Kustomization assets"),
+			pluginsdk.AssetSchemaOf(FluxHelmReleaseFields{}, "Flux HelmRelease",
+				"Extra fields the flux profile adds to HelmRelease assets"),
 		},
 	}
 }
 
 // Source implements the standalone Kubernetes plugin.
 type Source struct {
-	config *Config
-	client k8s.Interface
+	config  *Config
+	client  k8s.Interface
+	dynamic dynamic.Interface
 }
 
 // Validate validates the plugin configuration.
@@ -571,7 +624,10 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		return nil, err
 	}
 
-	if err := config.DiscoveryConfig.Validate(); err != nil {
+	if err := config.DiscoveryConfig.Validate(); err != nil && !config.hasCustomResources() {
+		return nil, err
+	}
+	if err := config.validateCustomResources(); err != nil {
 		return nil, err
 	}
 	if err := config.Tools.Validate(); err != nil {
@@ -609,7 +665,17 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		s.client = client
 	}
 
-	result, err := NewDiscoverer(s.client, &config.DiscoveryConfig).Discover(ctx)
+	d := NewDiscoverer(s.client, &config.DiscoveryConfig)
+	if config.hasCustomResources() {
+		dyn := s.dynamic
+		if dyn == nil {
+			if dyn, err = newDynamicClient(config, "marmot-plugin-kubernetes/discovery", "discovery"); err != nil {
+				return nil, fmt.Errorf("creating Kubernetes dynamic client: %w", err)
+			}
+		}
+		d.WithCustomResources(NewCustomResources(dyn, s.client.Discovery(), config.Resources, config.Profiles))
+	}
+	result, err := d.Discover(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -679,4 +745,39 @@ func buildRestConfig(config *Config) (*rest.Config, error) {
 		return nil, fmt.Errorf("no usable connection: set host and token to connect to a remote cluster, or kubeconfig_path to point at a kubeconfig file (in-cluster and default kubeconfig are both unavailable): %w", err)
 	}
 	return restConfig, nil
+}
+
+func (c *Config) hasCustomResources() bool {
+	return len(c.Resources) > 0 || len(c.Profiles) > 0
+}
+
+func (c *Config) validateCustomResources() error {
+	for _, t := range c.Resources {
+		if err := t.validate(); err != nil {
+			return err
+		}
+	}
+	for _, name := range c.Profiles {
+		if profileNamed(name) == nil {
+			return fmt.Errorf("profiles: %q is not a built-in profile, which are: %s", name, strings.Join(profileNames(), ", "))
+		}
+	}
+	return nil
+}
+
+// newDynamicClient builds the dynamic client custom resources are read and
+// changed through. Like the typed clients for tools and triggers, it never
+// impersonates, and names what it is for in its User-Agent.
+func newDynamicClient(config *Config, userAgent, purpose string) (dynamic.Interface, error) {
+	restConfig, err := buildRestConfig(config)
+	if err != nil {
+		return nil, err
+	}
+	imp := restConfig.Impersonate
+	if purpose != "discovery" && (imp.UserName != "" || imp.UID != "" || len(imp.Groups) > 0 || len(imp.Extra) > 0) {
+		return nil, fmt.Errorf("the kubeconfig impersonates %q, which %s never do: use the runner's own credentials", imp.UserName, purpose)
+	}
+	restConfig = rest.CopyConfig(restConfig)
+	restConfig.UserAgent = userAgent
+	return dynamic.NewForConfig(restConfig)
 }

@@ -44,6 +44,9 @@ var (
 	// ErrOutOfScope is returned for an object the runner's tools config
 	// does not allow.
 	ErrOutOfScope = errors.New("outside the tools scope")
+	// ErrNotInstalled is returned for a profile tool on a cluster that
+	// serves none of the profile's resource types.
+	ErrNotInstalled = errors.New("not installed on the cluster")
 	// ErrLastNode refuses a cordon that would leave no node new pods can land on.
 	ErrLastNode = errors.New("the last schedulable node")
 )
@@ -56,6 +59,9 @@ type ToolEngine struct {
 	config   ToolsConfig
 	selector labels.Selector
 	now      func() time.Time
+	// custom is the custom resources and profiles the runner's config
+	// enables, or nil when it enables none.
+	custom *CustomResources
 }
 
 // NewToolEngine returns an engine bound by config.
@@ -68,6 +74,13 @@ func NewToolEngine(client k8s.Interface, config ToolsConfig) (*ToolEngine, error
 		return nil, err
 	}
 	return &ToolEngine{client: client, config: config, selector: selector, now: time.Now}, nil
+}
+
+// WithCustomResources lets the engine run the tools of the profiles cr
+// enables or detects. Without it, every profile tool is refused.
+func (e *ToolEngine) WithCustomResources(cr *CustomResources) *ToolEngine {
+	e.custom = cr
+	return e
 }
 
 // object is what every target kind's typed client returns.
@@ -199,6 +212,10 @@ type change struct {
 	ops      []patchOp
 	summary  string
 	warnings []string
+	// annotations are set on the object along with the origin and actor
+	// stamps, in the same operations, since JSON patch would otherwise add
+	// a missing annotations map twice and keep only the second.
+	annotations map[string]string
 	// undo is the inverse request, filled from the state before the change.
 	undo *pluginsdk.ToolRequest
 }
@@ -288,6 +305,9 @@ func (e *ToolEngine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*t
 	if _, err := pluginsdk.CheckToolRequest(ToolSpecs(), req, false); err != nil {
 		return nil, nil, nil, err
 	}
+	if p := profileForTool(req.Tool); p != nil {
+		return e.prepareProfile(ctx, p, req)
+	}
 	t, err := e.resolve(req)
 	if err != nil {
 		return nil, nil, nil, err
@@ -329,10 +349,14 @@ func (e *ToolEngine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*t
 func (e *ToolEngine) patchFor(obj object, resourceVersion string, ch *change, req pluginsdk.ToolRequest) []byte {
 	ops := []patchOp{{Op: "test", Path: "/metadata/resourceVersion", Value: resourceVersion}}
 	ops = append(ops, ch.ops...)
-	ops = append(ops, annotationOps("/metadata/annotations", obj.GetAnnotations(), map[string]string{
+	stamps := map[string]string{
 		annotationOrigin: req.Origin,
 		annotationActor:  req.Identity,
-	})...)
+	}
+	for k, v := range ch.annotations {
+		stamps[k] = v
+	}
+	ops = append(ops, annotationOps("/metadata/annotations", obj.GetAnnotations(), stamps)...)
 	data, err := json.Marshal(ops)
 	if err != nil {
 		// Only strings, bools, ints and API types go in.
@@ -607,6 +631,9 @@ var ignoredPaths = [][]string{
 // readable diff. Lists are compared whole, since their elements have no
 // stable path.
 func diffObjects(before, after runtime.Object) (json.RawMessage, json.RawMessage, string, error) {
+	// The converter hands back an unstructured object's own map rather than
+	// a copy, and the paths below are removed from what it returns.
+	before, after = before.DeepCopyObject(), after.DeepCopyObject()
 	b, err := runtime.DefaultUnstructuredConverter.ToUnstructured(before)
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("converting the object: %w", err)

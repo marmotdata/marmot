@@ -19,6 +19,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/client-go/dynamic/dynamicinformer"
 	"k8s.io/client-go/informers"
 	k8s "k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/cache"
@@ -54,9 +55,21 @@ type observation struct {
 	countFact    string
 	restartCount int64
 	detail       string
+	// since seeds when the condition began, from a timestamp the object
+	// itself carries, so a watch that restarts does not start the clock
+	// again. Zero means the first look it is seen at.
+	since time.Time
+	// resourceKind is a custom resource's group and kind, which tells apart
+	// two objects of one name the generic target kind cannot.
+	resourceKind string
+	// facts are extra facts for the event.
+	facts map[string]any
 }
 
 func (o observation) key() string {
+	if o.resourceKind != "" {
+		return pluginsdk.TriggerFingerprint(o.condition, string(o.target.Kind), o.resourceKind, o.target.Namespace, o.target.Name)
+	}
 	return pluginsdk.TriggerFingerprint(o.condition, string(o.target.Kind), o.target.Namespace, o.target.Name)
 }
 
@@ -83,6 +96,9 @@ type TriggerWatch struct {
 	now        func() time.Time
 
 	factories []informers.SharedInformerFactory
+	// dynamicFactories hold the informers of custom resources.
+	dynamicFactories []dynamicinformer.DynamicSharedInformerFactory
+	custom           *CustomResources
 	// need lists the resources to check access to before anything starts.
 	need []resourceCheck
 
@@ -98,10 +114,19 @@ type resourceCheck struct {
 	cluster bool
 }
 
+// WatchOption adds to what a TriggerWatch can read.
+type WatchOption func(*TriggerWatch)
+
+// WithWatchCustomResources lets resource_not_ready watch the custom
+// resources cr holds.
+func WithWatchCustomResources(cr *CustomResources) WatchOption {
+	return func(w *TriggerWatch) { w.custom = cr }
+}
+
 // NewTriggerWatch builds the watch for trigger with params from the
 // runner's policy, checking them against the tools scope. It reads
 // nothing yet.
-func NewTriggerWatch(client k8s.Interface, config ToolsConfig, trigger string, params map[string]any, emit func(pluginsdk.TriggerEvent) error) (*TriggerWatch, error) {
+func NewTriggerWatch(client k8s.Interface, config ToolsConfig, trigger string, params map[string]any, emit func(pluginsdk.TriggerEvent) error, opts ...WatchOption) (*TriggerWatch, error) {
 	if err := config.Validate(); err != nil {
 		return nil, invalid("%v", err)
 	}
@@ -132,6 +157,9 @@ func NewTriggerWatch(client k8s.Interface, config ToolsConfig, trigger string, p
 		forDur: time.Duration(intParam(params, "for_minutes", defaultForMinutes)) * time.Minute,
 		emit:   emit, now: time.Now, state: map[string]*held{},
 	}
+	for _, opt := range opts {
+		opt(w)
+	}
 	if trigger != triggerNodeUnhealthy && !(trigger == triggerCustomCondition && params["kind"] == "node") {
 		named, _ := params["namespaces"].([]string)
 		if w.namespaces, err = scopeNamespaces(config, named); err != nil {
@@ -148,6 +176,8 @@ func NewTriggerWatch(client k8s.Interface, config ToolsConfig, trigger string, p
 		err = w.setupEvents(params)
 	case triggerCustomCondition:
 		err = w.setupCustom(params)
+	case triggerResourceNotReady:
+		err = w.setupResources(params)
 	}
 	if err != nil {
 		return nil, err
@@ -236,8 +266,21 @@ func (w *TriggerWatch) start(ctx context.Context) error {
 	for _, f := range w.factories {
 		f.Start(ctx.Done())
 	}
+	for _, f := range w.dynamicFactories {
+		f.Start(ctx.Done())
+	}
 	syncCtx, cancel := context.WithTimeout(ctx, syncTimeout)
 	defer cancel()
+	for _, f := range w.dynamicFactories {
+		for gvr, ok := range f.WaitForCacheSync(syncCtx.Done()) {
+			if !ok {
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				return status.Errorf(codes.Unavailable, "%s: the first list of %v did not finish", w.trigger, gvr)
+			}
+		}
+	}
 	for _, f := range w.factories {
 		for typ, ok := range f.WaitForCacheSync(syncCtx.Done()) {
 			if !ok {
@@ -275,6 +318,9 @@ func (w *TriggerWatch) evaluate(now time.Time) error {
 				continue
 			}
 			h = &held{since: now}
+			if !o.since.IsZero() && o.since.Before(now) {
+				h.since = o.since
+			}
 			w.state[key] = h
 		}
 		if h.fired || now.Sub(h.since) < w.forDur {
@@ -323,6 +369,9 @@ func (w *TriggerWatch) event(o observation, h *held, now time.Time) pluginsdk.Tr
 	}
 	if o.restartCount > 0 {
 		facts["restart_count"] = o.restartCount
+	}
+	for k, v := range o.facts {
+		facts[k] = v
 	}
 	return pluginsdk.TriggerEvent{
 		Trigger:     w.trigger,

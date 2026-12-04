@@ -27,6 +27,7 @@ const (
 	triggerNodeUnhealthy     = "node_unhealthy"
 	triggerWarningEvents     = "warning_events"
 	triggerCustomCondition   = "custom_condition"
+	triggerResourceNotReady  = "resource_not_ready"
 )
 
 // Further target kinds a trigger can name.
@@ -156,6 +157,22 @@ func TriggerSpecs() []pluginsdk.TriggerSpec {
 				forMinutesTriggerParam,
 			},
 		},
+		{
+			Name:        triggerResourceNotReady,
+			Version:     1,
+			Title:       "Custom resource not ready",
+			Description: "Fires once per object and condition when a custom resource from the plugin's resources or enabled profiles has been not ready, stalled, stuck in progress or stuck terminating for for_minutes, read from its Ready, Reconciling and Stalled conditions and its observed generation as kstatus reads them. Suspended objects are left out unless include_suspended is set. The condition message travels only as untrusted detail.",
+			Targets:     append([]pluginsdk.TargetKind{kindCustomResource}, profileTargetKinds()...),
+			Conditions:  resourceConditions,
+			Params: []pluginsdk.ToolParam{
+				{Name: "kinds", Description: "Kinds to watch, such as Kustomization, each one the plugin's resources or profiles catalogue. Defaults to all of them", Type: pluginsdk.ParamStringList, MaxItems: 64, MaxLength: 63, Pattern: `[A-Z][A-Za-z0-9]{0,62}`},
+				namespacesTriggerParam, selectorTriggerParam,
+				{Name: "conditions", Description: "Conditions to report. Defaults to every condition", Type: pluginsdk.ParamEnumList, MaxItems: len(resourceConditions), Enum: resourceConditions},
+				{Name: "ignore_reasons", Description: "Condition reasons not to report, such as Flux's DependencyNotReady, whose cause fires on its own", Type: pluginsdk.ParamStringList, MaxItems: 32, MaxLength: 128, Pattern: `[A-Za-z][A-Za-z0-9_]{0,127}`},
+				{Name: "include_suspended", Description: "Report suspended objects too, whose status stops changing while suspended", Type: pluginsdk.ParamBool},
+				forMinutesTriggerParam,
+			},
+		},
 	}
 }
 
@@ -181,7 +198,17 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 			return fmt.Errorf("creating Kubernetes client: %w", err)
 		}
 	}
-	w, err := NewTriggerWatch(client, config.Tools, trigger, params, emit)
+	var opts []WatchOption
+	if config.hasCustomResources() && trigger == triggerResourceNotReady {
+		dyn := s.dynamic
+		if dyn == nil {
+			if dyn, err = newDynamicClient(config, "marmot-plugin-kubernetes/triggers", "triggers"); err != nil {
+				return fmt.Errorf("creating Kubernetes dynamic client: %w", err)
+			}
+		}
+		opts = append(opts, WithWatchCustomResources(NewCustomResources(dyn, client.Discovery(), config.Resources, config.Profiles)))
+	}
+	w, err := NewTriggerWatch(client, config.Tools, trigger, params, emit, opts...)
 	if err != nil {
 		return err
 	}

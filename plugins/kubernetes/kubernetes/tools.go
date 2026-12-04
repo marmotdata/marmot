@@ -103,9 +103,12 @@ var (
 // ToolSpecs is the plugin's tool manifest. Every write changes one
 // existing object through a fixed patch: none creates or deletes anything,
 // reads a Secret, or reaches into a pod, and there is no generic patch. The
-// reads, at the end, return status, logs and events and change nothing.
+// reads return status, logs and events and change nothing. The profiles'
+// tools come last: they are always declared, so the manifest and its digest
+// are the same whatever a runner enables, and refused unless the profile is
+// enabled.
 func ToolSpecs() []pluginsdk.ToolSpec {
-	return append(writeSpecs(), readSpecs()...)
+	return append(append(writeSpecs(), readSpecs()...), profileToolSpecs()...)
 }
 
 func writeSpecs() []pluginsdk.ToolSpec {
@@ -237,7 +240,7 @@ func wireError(err error) error {
 		return err
 	}
 	switch {
-	case errors.Is(err, ErrStale), errors.Is(err, ErrLastNode), apierrors.IsConflict(err):
+	case errors.Is(err, ErrStale), errors.Is(err, ErrLastNode), errors.Is(err, ErrNotInstalled), apierrors.IsConflict(err):
 		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.Is(err, ErrOutOfScope), errors.Is(err, ErrGitOpsManaged), apierrors.IsForbidden(err):
 		return status.Error(codes.PermissionDenied, err.Error())
@@ -263,7 +266,27 @@ func (s *Source) toolEngine(rawConfig pluginsdk.RawConfig, origin string) (*Tool
 			return nil, fmt.Errorf("creating Kubernetes client: %w", err)
 		}
 	}
-	return NewToolEngine(client, config.Tools)
+	engine, err := NewToolEngine(client, config.Tools)
+	if err != nil {
+		return nil, err
+	}
+	dyn := s.dynamic
+	if dyn == nil {
+		// The SDK has already refused an origin that is not printable
+		// ASCII without spaces, so it cannot split the header.
+		if dyn, err = newDynamicClient(config, fmt.Sprintf("marmot-plugin-kubernetes/tools (origin %s)", origin), "tools"); err != nil {
+			if !config.hasCustomResources() {
+				// Detection is a convenience: the plugin's own tools
+				// still run on a typed client that was supplied.
+				return engine, nil
+			}
+			return nil, fmt.Errorf("creating Kubernetes dynamic client: %w", err)
+		}
+	}
+	// Profiles are detected as well as configured, so a source on a cluster
+	// running Flux has Flux's tools without a setting the form never shows;
+	// which of them a run may call is still the tools policy's to say.
+	return engine.WithCustomResources(NewCustomResources(dyn, client.Discovery(), config.Resources, config.Profiles).DetectProfiles()), nil
 }
 
 // newToolClient builds a client whose User-Agent names the origin, so the

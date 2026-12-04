@@ -37,6 +37,8 @@ const (
 const (
 	kindPod       pluginsdk.TargetKind = "kubernetes/pod"
 	kindNamespace pluginsdk.TargetKind = "kubernetes/namespace"
+	// kindCluster is the target of a read across every namespace.
+	kindCluster pluginsdk.TargetKind = "kubernetes/cluster"
 )
 
 const (
@@ -110,7 +112,10 @@ func readSpecs() []pluginsdk.ToolSpec {
 }
 
 func isRead(tool string) bool {
-	return tool == toolWorkloadStatus || tool == toolPodLogs || tool == toolRecentEvents
+	if tool == toolWorkloadStatus || tool == toolPodLogs || tool == toolRecentEvents {
+		return true
+	}
+	return slices.ContainsFunc(profileToolSpecs(), func(s pluginsdk.ToolSpec) bool { return s.Name == tool && s.ReadOnly() })
 }
 
 // read runs a read verb. The request is checked against the manifest here
@@ -118,6 +123,19 @@ func isRead(tool string) bool {
 func (e *ToolEngine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
 	if _, err := pluginsdk.CheckToolRequest(ToolSpecs(), req, true); err != nil {
 		return nil, err
+	}
+	if p := profileForTool(req.Tool); p != nil {
+		if p.lists(req.Tool) {
+			if err := e.profileOn(p); err != nil {
+				return nil, err
+			}
+			return p.list(ctx, e, req)
+		}
+		_, obj, err := e.profileObject(ctx, p, req)
+		if err != nil {
+			return nil, err
+		}
+		return p.read(ctx, e, req, obj)
 	}
 	ns := req.StringParam("namespace")
 	if !e.config.inScope(ns) {
