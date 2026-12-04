@@ -8,7 +8,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Pipelines
 
-A pipeline on Marmot Cloud doesn't need to hold a credential. For a source in Google Cloud, AWS or Azure it authenticates as itself, and for anything else it reads a password from your secret manager shortly before each run.
+A pipeline on Marmot Cloud doesn't need to hold a credential. For a source in Google Cloud, AWS or Azure, or one that trusts your instance directly such as Grafana or Kubernetes, it signs in as itself with [Marmot's identity](identity.md). For anything else it reads a password from your secret manager shortly before each run.
 
 
 [Pipelines](../Populating/Pipelines.md) work as they do in open source Marmot: a plugin pointed at a source, run on a schedule. Your pipelines are listed under **Plugins** in your instance:
@@ -41,26 +41,25 @@ Your instance is an OIDC issuer, and your cloud exchanges the tokens it signs fo
   </svg>
 </figure>
 
-The instance publishes its signing key at `/.well-known/openid-configuration` and `/.well-known/jwks.json`. Each token describes one pipeline:
+Each token names one pipeline as its subject, so you grant access to that pipeline rather than to Marmot as a whole. Runs, connection tests, queries and the tools tasks call each get their own token. [Workload identity](../workload-identity.md) covers the issuer, subjects and lifetimes in one place.
 
-- **Issuer**: `https://<instance>.marmotdata.cloud`. It stays the same after you add a custom domain.
-- **Subject**: `pipeline:<pipeline-name>`, so you grant access to each pipeline rather than to Marmot as a whole.
-- **Audience**: set by the plugin, as the table below shows.
-- **Lifetime**: 5 minutes. Marmot issues a fresh one every 2 minutes for as long as it needs access.
+A pipeline federates as soon as its config names the identity to use:
 
-A pipeline federates as soon as its config names the cloud identity to use:
-
-| Cloud | Plugins | Config that federates | Audience |
+| System | Plugins | Config that federates | Audience |
 | --- | --- | --- | --- |
 | Google Cloud | BigQuery, Bigtable, Cloud Run, Firebase, Cloud Storage, GKE, Google Drive, Pub/Sub, Vertex AI | A Workload Identity provider, and optionally a service account to impersonate | `https://iam.googleapis.com/<provider>` |
 | AWS | Athena, DynamoDB, EKS, Firehose, Glue, Glue pipelines, Iceberg, Kinesis, Lambda, S3, SageMaker, SNS, SQS | A role ARN and a region | `sts.amazonaws.com` |
 | Azure | Blob Storage | A tenant ID and client ID, with no account key | `api://AzureADTokenExchange` |
+| Grafana | Grafana | **Marmot's identity** chosen as the way to sign in | Grafana's own address, `https://<grafana-host>` |
+| Kubernetes | Kubernetes | **Marmot's identity** chosen as the way to sign in | The API server's own address |
 
-The guide for your cloud sets one up end to end: [Google Cloud](Guides/google.md), [AWS](Guides/aws.md) or [Azure](Guides/azure.md).
+The guide sets one up end to end: [Google Cloud](Guides/google.md), [AWS](Guides/aws.md), [Azure](Guides/azure.md) or [Grafana](Guides/grafana.md). Marmot sets the audience itself, whatever the config says, so a token only works where the pipeline sends it.
 
 ## Pipeline names are identities
 
 The subject follows the pipeline's name, so renaming a pipeline breaks its grants in your cloud until you update them. A new pipeline given a deleted pipeline's name gets that pipeline's access, so remove the grants on your cloud's side when you delete a pipeline.
+
+A server you run can name pipelines by id instead (`pipeline-id:<pipeline-id>`), which a rename or a reused name can't change. [Names or ids](../workload-identity.md#names-or-ids) explains the choice.
 
 If you manage pipelines with Terraform, the `marmot_pipeline` resource exposes `issuer` and `subject`. Reference them from the grant on your cloud's side, and a rename updates both sides at once.
 

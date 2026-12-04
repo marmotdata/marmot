@@ -32,6 +32,7 @@ const sidebars: SidebarsConfig = {
         doc('Cloud/service-accounts'),
         doc('Cloud/single-sign-on'),
         doc('Cloud/pipelines'),
+        doc('Cloud/identity'),
         {
           type: 'category',
           label: 'Tasks',
@@ -48,8 +49,13 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'category',
-          label: 'Connect your cloud',
-          items: [doc('Cloud/Guides/google', 'Google Cloud'), doc('Cloud/Guides/aws', 'AWS'), doc('Cloud/Guides/azure', 'Azure')],
+          label: 'Connect your systems',
+          items: [
+            doc('Cloud/Guides/google', 'Google Cloud'),
+            doc('Cloud/Guides/aws', 'AWS'),
+            doc('Cloud/Guides/azure', 'Azure'),
+            doc('Cloud/Guides/grafana', 'Grafana'),
+          ],
         },
         doc('Cloud/secret-stores'),
         doc('Cloud/plugin-registry'),
@@ -82,6 +88,7 @@ const sidebars: SidebarsConfig = {
             doc('Configure/elasticsearch', 'Search backend'),
             doc('Configure/banner', 'Banner'),
             doc('Configure/plugin-updates', 'Plugin updates'),
+            doc('Configure/workload-identity', 'Workload identity'),
             doc('metrics', 'Monitoring and metrics'),
             doc('Configure/telemetry', 'Telemetry'),
           ],
@@ -94,6 +101,8 @@ const sidebars: SidebarsConfig = {
       link: {type: 'doc', id: 'Populating/index'},
       items: [
         doc('Populating/Pipelines', 'Pipelines'),
+        doc('workload-identity', 'Workload identity'),
+        doc('workload-identity-reference', 'Workload identity reference'),
         doc('Populating/UI', 'From the UI'),
         doc('Populating/CLI', 'From the CLI'),
         doc('Populating/Terraform', 'Terraform'),

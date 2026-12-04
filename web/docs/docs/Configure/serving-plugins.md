@@ -79,6 +79,10 @@ With `--audit-log`, the runner also keeps its own record: one JSON line per quer
 
 Every change a tool makes in Kubernetes is also stamped on the object with the task run that proposed it and the person who approved it.
 
+## Signing in to sources
+
+A runner signs in to its source with credentials you give it in your network: a password, its own Kubernetes service account, a cloud instance role or a token file. It doesn't use [Marmot's workload identity](../workload-identity.md), because a target that trusted Marmot's tokens could be reached by a Marmot someone had taken over, without going through the runner and its policy.
+
 ## Trust and keys
 
 The runner learns which keys to trust from its first enrolment, and from then on only accepts new keys Marmot announces alongside ones it already trusts. Pass `--ca-fingerprint` to check that first enrolment too.
