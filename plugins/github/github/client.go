@@ -249,9 +249,29 @@ func (c *client) send(ctx context.Context, method, target, label string, data []
 var nextLink = regexp.MustCompile(`<([^>]+)>;\s*rel="next"`)
 
 // getPaged follows Link headers until limit items are read or the pages
-// run out. A next link is followed only on the configured API host, so a
-// forged header cannot send the token elsewhere.
+// run out.
 func getPaged[T any](ctx context.Context, c *client, path string, query url.Values, limit int) ([]T, error) {
+	return getPages(ctx, c, path, query, limit, func(page *[]T) any { return page }, func(page *[]T) []T { return *page })
+}
+
+// getPagedField is getPaged for a list GitHub wraps in an object under
+// field, as /installation/repositories does.
+func getPagedField[T any](ctx context.Context, c *client, path, field string, limit int) ([]T, error) {
+	return getPages(ctx, c, path, nil, limit,
+		func(page *map[string]json.RawMessage) any { return page },
+		func(page *map[string]json.RawMessage) []T {
+			var items []T
+			// A page that does not decode holds no items, and ends the
+			// listing as an empty page would.
+			_ = json.Unmarshal((*page)[field], &items)
+			return items
+		})
+}
+
+// getPages reads pages of P, taking the items of each with items. A next
+// link is followed only on the configured API host, so a forged header
+// cannot send the token elsewhere.
+func getPages[T, P any](ctx context.Context, c *client, path string, query url.Values, limit int, decode func(*P) any, items func(*P) []T) ([]T, error) {
 	if query == nil {
 		query = url.Values{}
 	}
@@ -259,14 +279,15 @@ func getPaged[T any](ctx context.Context, c *client, path string, query url.Valu
 	target := c.url(path, query)
 	var out []T
 	for target != "" && len(out) < limit {
-		var page []T
-		header, err := c.doURL(ctx, http.MethodGet, target, path, nil, &page)
+		var page P
+		header, err := c.doURL(ctx, http.MethodGet, target, path, nil, decode(&page))
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, page...)
+		got := items(&page)
+		out = append(out, got...)
 		target = ""
-		if m := nextLink.FindStringSubmatch(header.Get("Link")); m != nil {
+		if m := nextLink.FindStringSubmatch(header.Get("Link")); m != nil && len(got) > 0 {
 			next, err := url.Parse(m[1])
 			if err == nil && next.Scheme == c.base.Scheme && next.Host == c.base.Host && strings.HasPrefix(next.Path, c.base.Path+"/") {
 				target = next.String()

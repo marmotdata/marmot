@@ -93,6 +93,9 @@ const (
 	// maxBranchMaxAgeDays bounds it at about ten years.
 	defaultBranchMaxAgeDays = 30
 	maxBranchMaxAgeDays     = 3650
+	// installationTokenPrefix starts every GitHub App installation token,
+	// including the GITHUB_TOKEN of a GitHub Actions job.
+	installationTokenPrefix = "ghs_"
 )
 
 var (
@@ -196,6 +199,27 @@ func (c *Config) credential() (string, error) {
 	return os.Getenv(tokenEnv), nil
 }
 
+// installation reports whether the token is certainly a GitHub App
+// installation's, so a failure to list its repositories is real.
+func (c *Config) installation() bool {
+	return c.connected()
+}
+
+// connected reports whether Marmot set the token from a Connect to GitHub
+// connection. The token then belongs to a GitHub App installation, which
+// someone granted exactly the repositories they want catalogued.
+func (c *Config) connected() bool {
+	return c.Connection != ""
+}
+
+// installationToken reports whether token is a GitHub App installation's.
+// Such a token can read every public repository on GitHub, so the owner's
+// public repositories say nothing about what the installation was granted:
+// only /installation/repositories does.
+func (c *Config) installationToken(token string) bool {
+	return c.installation() || strings.HasPrefix(token, installationTokenPrefix)
+}
+
 // activeBranches reports whether discovery keeps only the active branches.
 // An unset branches means active, the default, so a config written before
 // the setting existed stops cataloguing stale branches too.
@@ -224,7 +248,10 @@ func (c *Config) inScope(r *repository) bool {
 	if len(c.Repositories) > 0 && !slices.Contains(c.Repositories, r.Name) {
 		return false
 	}
-	if !r.isPublic() && !c.IncludePrivate {
+	// A connected pipeline's installation holds only the repositories
+	// someone chose to grant it, private ones included, so choosing them
+	// again with include_private is not asked for.
+	if !r.isPublic() && !c.IncludePrivate && !c.connected() {
 		return false
 	}
 	if r.Archived && !c.IncludeArchived {
@@ -373,10 +400,31 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	return result, nil
 }
 
-// listRepositories reads the configured repositories one by one, or lists
-// the owner's. An organisation lists every repository the token can see;
-// a user only lists their private ones through /user/repos, as themselves.
+// listRepositories lists the repositories discovery considers. With a
+// GitHub App installation token that is the installation's repositories;
+// otherwise it reads the configured repositories one by one, or lists the
+// owner's. An organisation lists every repository the token can see; a
+// user only lists their private ones through /user/repos, as themselves.
 func listRepositories(ctx context.Context, c *client, config *Config) ([]repository, error) {
+	if config.installationToken(c.token) {
+		repos, err := installationRepositories(ctx, c)
+		if err == nil {
+			for _, name := range config.Repositories {
+				if !slices.ContainsFunc(repos, func(r repository) bool { return strings.EqualFold(r.Name, name) }) {
+					log.Warn().Str("repository", name).Msg("Configured repository is not in the GitHub App installation")
+				}
+			}
+			return repos, nil
+		}
+		// A connected pipeline's token is always an installation's, so a
+		// failure here is real. A token that only looks like one gets the
+		// listing it had before installations were told apart.
+		if config.installation() {
+			return nil, fmt.Errorf("listing the repositories of the GitHub App installation: %w", err)
+		}
+		log.Warn().Err(err).Msg("The token looks like a GitHub App installation token but cannot list the installation's repositories, so the owner's are listed instead")
+	}
+
 	if len(config.Repositories) > 0 {
 		var repos []repository
 		for _, name := range config.Repositories {
@@ -410,6 +458,26 @@ func listRepositories(ctx context.Context, c *client, config *Config) ([]reposit
 	return getPaged[repository](ctx, c, "/users/"+url.PathEscape(config.Owner)+"/repos", url.Values{"type": {"owner"}}, maxRepositories)
 }
 
+// installationRepositories lists every repository a GitHub App installation
+// token was granted, private ones included. GitHub wraps the list in an
+// object, so getPaged cannot read it.
+func installationRepositories(ctx context.Context, c *client) ([]repository, error) {
+	return getPagedField[repository](ctx, c, "/installation/repositories", "repositories", maxRepositories)
+}
+
+// inInstallation reports whether a GitHub App installation token was
+// granted the named repository. It is checked before a tool reads one, as
+// the token can read any public repository, granted or not.
+func inInstallation(ctx context.Context, c *client, config *Config, name string) (bool, error) {
+	repos, err := installationRepositories(ctx, c)
+	if err != nil {
+		return false, fmt.Errorf("listing the repositories of the GitHub App installation: %w", err)
+	}
+	return slices.ContainsFunc(repos, func(r repository) bool {
+		return strings.EqualFold(r.Owner.Login, config.Owner) && strings.EqualFold(r.Name, name)
+	}), nil
+}
+
 // repositoryInScope fetches a repository named in a tool and refuses it
 // unless the config allows it, before anything else is read from it.
 func repositoryInScope(ctx context.Context, c *client, config *Config, name string) (*repository, error) {
@@ -425,6 +493,18 @@ func repositoryInScope(ctx context.Context, c *client, config *Config, name stri
 	}
 	if !config.inScope(&r) {
 		return nil, fmt.Errorf("repository %s/%s is %w: the discovery settings leave it out", config.Owner, name, ErrOutOfScope)
+	}
+	// Discovery lists only the installation's repositories, so a tool must
+	// not reach past them. As in discovery, a token that only looks like an
+	// installation's and cannot list one is not held to it.
+	if config.installationToken(c.token) {
+		granted, err := inInstallation(ctx, c, config, name)
+		switch {
+		case err != nil && config.installation():
+			return nil, err
+		case err == nil && !granted:
+			return nil, fmt.Errorf("repository %s/%s is %w: the GitHub App installation does not include it", config.Owner, name, ErrOutOfScope)
+		}
 	}
 	return &r, nil
 }

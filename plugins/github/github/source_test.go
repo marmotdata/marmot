@@ -424,6 +424,79 @@ func TestDiscoverActiveBranchesSkipsQuietRepositories(t *testing.T) {
 	assert.False(t, f.requested("GET /repos/acme/pipelines/git/commits"))
 }
 
+// installationFixture is orgFixture with a GitHub App installed on some
+// of its repositories, and the token the plugin gets from it.
+func installationFixture(t *testing.T) *fakeGitHub {
+	f := orgFixture(t)
+	f.installed = []string{"pipelines", "internal-tools", "legacy"}
+	return f
+}
+
+// A connected pipeline catalogues the repositories the installation was
+// granted, private ones included, and never the owner's other public ones.
+func TestDiscoverConnectedListsTheInstallation(t *testing.T) {
+	f := installationFixture(t)
+	connected := map[string]any{"connection": "mgg1.cGF5bG9hZA.bWFj", "include_private": false}
+
+	result := discover(t, f, connected)
+	assert.ElementsMatch(t, []string{"acme/pipelines", "acme/internal-tools"}, assetNames(result),
+		"private and internal repositories in the installation need no include_private; archived still needs include_archived; website is not installed")
+	assert.False(t, f.requested("GET /orgs/acme/repos"))
+	assert.False(t, f.requested("GET /repos/acme/website"))
+
+	f.pageSize = 1
+	result = discover(t, f, connected)
+	assert.ElementsMatch(t, []string{"acme/pipelines", "acme/internal-tools"}, assetNames(result), "every page of the installation is read")
+	f.pageSize = 100
+
+	connected["repositories"] = []string{"pipelines", "website"}
+	result = discover(t, f, connected)
+	assert.Equal(t, []string{"acme/pipelines"}, assetNames(result), "repositories narrows the installation, never widens it")
+
+	delete(connected, "repositories")
+	connected["include_archived"] = true
+	connected["topics"] = []string{"data"}
+	result = discover(t, f, connected)
+	assert.ElementsMatch(t, []string{"acme/pipelines", "acme/legacy", "acme/internal-tools"}, assetNames(result))
+
+	f.noInstallation = true
+	_, err := (&Source{}).Discover(context.Background(), f.config(connected))
+	require.ErrorContains(t, err, "GitHub App installation", "a connected token that cannot list its installation fails the run")
+}
+
+// A token with the installation prefix lists the installation too, but
+// leaves private repositories to include_private, and falls back to the
+// owner's listing if GitHub says it is not an installation's after all.
+func TestDiscoverInstallationToken(t *testing.T) {
+	f := installationFixture(t)
+	opts := map[string]any{"token": testInstallationToken, "include_private": false}
+
+	result := discover(t, f, opts)
+	assert.Empty(t, assetNames(result), "only private, internal and archived repositories are installed")
+
+	opts["include_private"] = true
+	result = discover(t, f, opts)
+	assert.ElementsMatch(t, []string{"acme/pipelines", "acme/internal-tools"}, assetNames(result))
+
+	f.noInstallation = true
+	result = discover(t, f, opts)
+	assert.ElementsMatch(t, []string{"acme/pipelines", "acme/website", "acme/internal-tools"}, assetNames(result))
+}
+
+// A tool reaches only the installation's repositories, although the token
+// can read any public repository.
+func TestReadsStayInTheInstallation(t *testing.T) {
+	f := installationFixture(t)
+	connected := map[string]any{"connection": "mgg1.cGF5bG9hZA.bWFj", "include_private": false}
+	e := testEngine(t, f, connected)
+
+	_, err := e.Execute(context.Background(), request(toolReadFile, map[string]any{"repo": "website", "path": "index.html"}))
+	require.ErrorIs(t, err, ErrOutOfScope)
+
+	_, err = e.Execute(context.Background(), request(toolReadFile, map[string]any{"repo": "pipelines", "path": "README.md"}))
+	require.NoError(t, err, "a private repository in the installation is readable without include_private")
+}
+
 func TestConfigSpecForm(t *testing.T) {
 	spec := Meta().ConfigSpec
 	require.NoError(t, pluginsdk.ValidateConfigSpec(spec))

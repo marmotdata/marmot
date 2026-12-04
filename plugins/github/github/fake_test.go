@@ -20,6 +20,9 @@ import (
 
 const testToken = "ghp_test-token-never-logged"
 
+// testInstallationToken has the prefix of a GitHub App installation token.
+const testInstallationToken = "ghs_test-installation-token"
+
 // fakeGitHub is an in-memory GitHub with just enough git underneath that a
 // pull request really is a tree, a commit and a ref: the plugin's writes
 // can be read back the way GitHub would serve them.
@@ -48,6 +51,11 @@ type fakeGitHub struct {
 	failPulls  bool
 	// foreignNext makes list pages link to another host.
 	foreignNext bool
+	// installed is what /installation/repositories lists: every repository
+	// when nil. noInstallation answers it 403, as GitHub does for a token
+	// that is not an installation's.
+	installed      []string
+	noInstallation bool
 	// noGraphQL answers the GraphQL API with 404, as an old GitHub
 	// Enterprise Server does; graphqlError answers every query with an
 	// error instead.
@@ -253,7 +261,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, req *http.Request) {
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, req.Method+" "+req.URL.Path)
 	f.userAgents = append(f.userAgents, req.UserAgent())
-	if req.Header.Get("Authorization") != "Bearer "+testToken {
+	if auth := req.Header.Get("Authorization"); auth != "Bearer "+testToken && auth != "Bearer "+testInstallationToken {
 		fail(w, http.StatusUnauthorized, "Bad credentials")
 		return
 	}
@@ -285,6 +293,12 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, req *http.Request) {
 		writeJSON(w, 200, map[string]any{"login": f.owner, "type": f.ownerType})
 	case route == "GET orgs" && len(seg) == 3, route == "GET users" && len(seg) == 3, route == "GET user" && len(seg) == 2:
 		f.listRepos(w, req, seg)
+	case route == "GET installation" && len(seg) == 2 && seg[1] == "repositories":
+		if f.noInstallation {
+			fail(w, http.StatusForbidden, "This endpoint requires you to be authenticated as a GitHub App installation")
+			return
+		}
+		f.listRepos(w, req, seg)
 	case seg[0] == "repos" && len(seg) >= 3:
 		if seg[1] != f.owner {
 			fail(w, 404, "Not Found")
@@ -305,6 +319,9 @@ func (f *fakeGitHub) listRepos(w http.ResponseWriter, req *http.Request, seg []s
 	var all []map[string]any
 	for _, name := range f.order {
 		r := f.repos[name]
+		if seg[0] == "installation" && f.installed != nil && !slices.Contains(f.installed, name) {
+			continue
+		}
 		// Only /user/repos and an organisation list private repositories,
 		// as on GitHub.
 		if seg[0] == "users" && r.meta["private"] == true {
@@ -328,6 +345,10 @@ func (f *fakeGitHub) listRepos(w http.ResponseWriter, req *http.Request, seg []s
 		w.Header().Set("Link", fmt.Sprintf(`<%s%s?%s>; rel="next"`, host, req.URL.Path, q.Encode()))
 	} else {
 		end = len(all)
+	}
+	if seg[0] == "installation" {
+		writeJSON(w, 200, map[string]any{"total_count": len(all), "repositories": all[start:end]})
+		return
 	}
 	writeJSON(w, 200, all[start:end])
 }

@@ -1,4 +1,4 @@
-The GitHub plugin catalogues the repositories of a GitHub organisation or user. Each repository becomes an asset with its description, default branch, language, visibility, licence and URL, its topics as tags and, when it has one, its README as documentation. Discovery can be narrowed to named repositories or to those with given topics, and leaves private, internal and archived repositories out unless asked.
+The GitHub plugin catalogues the repositories of a GitHub organisation or user. Each repository becomes an asset with its description, default branch, language, visibility, licence and URL, its topics as tags and, when it has one, its README as documentation. Discovery can be narrowed to named repositories or to those with given topics, and leaves private, internal and archived repositories out unless asked. With a GitHub App installation token, discovery starts from the repositories the installation was granted instead of the owner's (see [Connected pipelines and installation tokens](#connected-pipelines-and-installation-tokens)).
 
 Inside each repository the plugin also catalogues:
 
@@ -16,7 +16,7 @@ A busy repository can have hundreds of branches, most long abandoned, so by defa
 - the head branch of each open pull request from the repository itself (a fork's branch of the same name does not count), even with `include_pull_requests` off,
 - any branch whose last commit is within `branch_max_age_days` (30 by default).
 
-Set `branches: all` to catalogue every branch, as before. A branch that stops being active is simply not reported by the next run, and Marmot withdraws the assets a run no longer reports, so it leaves the catalogue on its own; the same goes for a repository that leaves the filters.
+Set `branches: all` to catalogue every branch, as before. A branch that stops being active is simply not reported by the next run, and Marmot withdraws the assets a run no longer reports, so it leaves the catalogue on its own; the same goes for a repository that leaves the installation or the filters.
 
 Discovery reads ten repositories per GraphQL query, with four queries in flight, and reads through REST only a list longer than 100 items or a repository a query could not answer. Active branches are the exception: a longer branch list is paged through GraphQL, which gives each branch's last commit date, while REST would need a request per branch. When GraphQL cannot answer, those dates are read through REST, up to 100 per repository, and none at all for a repository nothing was pushed to since the cutoff. An organisation of 150 repositories takes well under a minute. Where the GraphQL API is missing, as on an old GitHub Enterprise Server, every repository is read through REST. A read GitHub turns away for a rate limit is retried after the wait it asks for, up to a minute.
 
@@ -50,6 +50,15 @@ In the Marmot UI you can click "Connect to GitHub" instead of pasting a token. M
 Marmot Cloud connects through the Marmot GitHub App. Self-hosted Marmot connects through a GitHub App your organisation owns: create one from **Settings → Integrations** (Marmot fills in GitHub's form, so it takes one click), or enter an existing App's ID, client ID, client secret and private key there. Marmot keeps the private key encrypted, so `server.encryption_key` must be set. Marmot Cloud can use your own App the same way.
 :::
 
+### Connected pipelines and installation tokens
+
+A GitHub App installation token can read every public repository on GitHub, so listing the owner's repositories with one catalogues whatever the owner made public, not what the installation was granted. When the pipeline is connected (it has a `connection`, and Marmot sets `token`), or the token starts with `ghs_`, as every installation token does, discovery instead lists the repositories the installation was granted, through `GET /installation/repositories`:
+
+- `repositories`, `topics`, `include_archived` and `filter` still narrow that list; they never widen it. A name in `repositories` that the installation was not granted is logged and skipped.
+- In a connected pipeline, private and internal repositories in the installation are catalogued without `include_private`: whoever installed the app chose them. With a `ghs_` token alone, `include_private` still decides.
+- Reads and tools reach only the installation's repositories, even public ones the token could otherwise read.
+- If a connected token cannot list its installation, the run fails. A `ghs_` token that GitHub does not treat as an installation's falls back to listing the owner's repositories, as a personal access token does.
+
 :::tip[GitHub Enterprise Server]
 Set `base_url` to `https://<host>/api/v3`. Plain `http` is refused except on a loopback address.
 :::
@@ -74,7 +83,7 @@ tags:
 | `token` | `$GITHUB_TOKEN` | Fine-grained personal access token or GitHub App installation token |
 | `repositories` | all | Only these repositories, by name without the owner |
 | `topics` | any | Only repositories with one of these topics |
-| `include_private` | false | Include private and internal repositories |
+| `include_private` | false | Include private and internal repositories. Not needed in a connected pipeline, whose installation's private repositories are always included |
 | `include_archived` | false | Include archived repositories |
 | `include_readme` | true | Attach each repository's README as documentation |
 | `include_codeowners` | false | Set owners from CODEOWNERS |
