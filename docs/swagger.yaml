@@ -1947,6 +1947,18 @@ definitions:
       period:
         type: string
     type: object
+  IdentityPreviewRequest:
+    properties:
+      config:
+        additionalProperties: true
+        type: object
+      name:
+        type: string
+      plugin_id:
+        type: string
+      schedule_id:
+        type: string
+    type: object
   ImagePurpose:
     enum:
     - icon
@@ -2759,6 +2771,20 @@ definitions:
     properties:
       pinned:
         type: boolean
+    type: object
+  PipelineIdentity:
+    properties:
+      audience:
+        type: string
+      issuer:
+        type: string
+      jwks_uri:
+        type: string
+      subject:
+        description: |-
+          Subject is empty for a pipeline not yet saved on a server that names
+          pipelines by id.
+        type: string
     type: object
   PluginAdvisory:
     properties:
@@ -4208,6 +4234,13 @@ definitions:
         type: boolean
       id:
         type: string
+      identity:
+        allOf:
+        - $ref: '#/definitions/PipelineIdentity'
+        description: |-
+          Identity is what a system must trust to accept this pipeline's
+          tokens; attached by the API on servers with a workload identity
+          issuer, absent otherwise.
       ingest_on_query:
         type: boolean
       last_run_at:
@@ -4676,6 +4709,8 @@ definitions:
       config:
         additionalProperties: true
         type: object
+      name:
+        type: string
       plugin_id:
         type: string
       schedule_id:
@@ -8903,6 +8938,47 @@ paths:
       summary: Suggest assets for a term
       tags:
       - glossary
+  /api/v1/ingestion/identity:
+    post:
+      consumes:
+      - application/json
+      description: 'What a system must trust to accept the tokens of a pipeline with
+        these settings: Marmot''s issuer, its key set URL, the pipeline''s subject
+        and the audience Marmot derives from the settings, so trust can be set up
+        before the pipeline is saved. Never returns a token.'
+      operationId: postIngestionIdentity
+      parameters:
+      - description: Plugin, settings and name
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/IdentityPreviewRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PipelineIdentity'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Show the identity a pipeline would sign in with
+      tags:
+      - ingestion
   /api/v1/ingestion/runs:
     get:
       operationId: getIngestionRuns

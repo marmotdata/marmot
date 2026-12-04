@@ -54,6 +54,10 @@ type Schedule struct {
 	LastRunStatus  *string                `json:"last_run_status,omitempty"`
 	NextRunAt      *time.Time             `json:"next_run_at,omitempty"`
 	ManagedBy      *string                `json:"managed_by,omitempty"`
+	// Identity is what a system must trust to accept this pipeline's
+	// tokens; attached by the API on servers with a workload identity
+	// issuer, absent otherwise.
+	Identity *PipelineIdentity `json:"identity,omitempty"`
 	// ServedByType and ServedByID name the principal whose plugin, running outside Marmot, serves this source's queries; nil when Marmot runs the plugin itself.
 	ServedByType *string `json:"served_by_type,omitempty"`
 	ServedByID   *string `json:"served_by_id,omitempty"`

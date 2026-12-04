@@ -4521,6 +4521,67 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/ingestion/identity": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What a system must trust to accept the tokens of a pipeline with these settings: Marmot's issuer, its key set URL, the pipeline's subject and the audience Marmot derives from the settings, so trust can be set up before the pipeline is saved. Never returns a token.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "ingestion"
+                ],
+                "summary": "Show the identity a pipeline would sign in with",
+                "operationId": "postIngestionIdentity",
+                "parameters": [
+                    {
+                        "description": "Plugin, settings and name",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/IdentityPreviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/PipelineIdentity"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/ingestion/runs": {
             "get": {
                 "security": [
@@ -16607,6 +16668,24 @@ const docTemplate = `{
                 }
             }
         },
+        "IdentityPreviewRequest": {
+            "type": "object",
+            "properties": {
+                "config": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "name": {
+                    "type": "string"
+                },
+                "plugin_id": {
+                    "type": "string"
+                },
+                "schedule_id": {
+                    "type": "string"
+                }
+            }
+        },
         "ImagePurpose": {
             "type": "string",
             "enum": [
@@ -17811,6 +17890,24 @@ const docTemplate = `{
             "properties": {
                 "pinned": {
                     "type": "boolean"
+                }
+            }
+        },
+        "PipelineIdentity": {
+            "type": "object",
+            "properties": {
+                "audience": {
+                    "type": "string"
+                },
+                "issuer": {
+                    "type": "string"
+                },
+                "jwks_uri": {
+                    "type": "string"
+                },
+                "subject": {
+                    "description": "Subject is empty for a pipeline not yet saved on a server that names\npipelines by id.",
+                    "type": "string"
                 }
             }
         },
@@ -19888,6 +19985,14 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "identity": {
+                    "description": "Identity is what a system must trust to accept this pipeline's\ntokens; attached by the API on servers with a workload identity\nissuer, absent otherwise.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/PipelineIdentity"
+                        }
+                    ]
+                },
                 "ingest_on_query": {
                     "type": "boolean"
                 },
@@ -20550,6 +20655,9 @@ const docTemplate = `{
                 "config": {
                     "type": "object",
                     "additionalProperties": true
+                },
+                "name": {
+                    "type": "string"
                 },
                 "plugin_id": {
                     "type": "string"

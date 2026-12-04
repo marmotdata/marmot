@@ -7,6 +7,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
+	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/pkg/config"
@@ -60,4 +62,18 @@ func newWorkloadIssuer(cfg *config.Config, keys workloadidentity.KeyStore, encry
 	}
 	log.Info().Str("issuer", issuerURL).Str("pipeline_subject", issuer.PipelineSubjectForm()).Msg("Workload identity issuer ready")
 	return issuer
+}
+
+// queryPipelineIdentity gives queries on a source that signs in with
+// Marmot's identity the pipeline's tokens. With no issuer such a query is
+// refused with the reason.
+func queryPipelineIdentity(issuer *workloadidentity.Issuer) func(ctx context.Context, source *dataquery.Source, config map[string]any, actor string) (context.Context, error) {
+	var minter runs.IdentityMinter
+	if issuer != nil {
+		minter = issuer
+	}
+	return func(ctx context.Context, source *dataquery.Source, config map[string]any, actor string) (context.Context, error) {
+		schedule := &runs.Schedule{ID: source.ID, Name: source.Name, PluginID: source.PluginID}
+		return runs.WithPipelineIdentity(ctx, minter, schedule, config, workloadidentity.OperationQuery, actor)
+	}
 }

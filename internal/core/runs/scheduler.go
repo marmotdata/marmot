@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/marmotdata/marmot/internal/background"
 	"github.com/marmotdata/marmot/internal/core/asset"
+	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/install"
@@ -36,6 +37,7 @@ type Scheduler struct {
 	linkAssets     bool
 	pluginInstall  *install.Options
 	pluginVersions PluginVersions
+	identity       IdentityMinter
 	connections    ConnectionInjector
 
 	maxWorkers        int
@@ -69,6 +71,9 @@ type SchedulerConfig struct {
 	// PluginInstall configures installing a core plugin on demand when
 	// a job needs one that is not loaded. Nil disables it.
 	PluginInstall *install.Options
+	// IdentityMinter is optional; nil refuses schedules whose plugin
+	// config federates, before the plugin starts.
+	IdentityMinter IdentityMinter
 	// Connections trades a connection in a pipeline's config, such as a Connect to GitHub grant, for a short-lived credential before the plugin runs. Nil runs pipelines with their stored config.
 	Connections ConnectionInjector
 }
@@ -116,6 +121,7 @@ func NewScheduler(service *ScheduleService, runsService Service, encryptor *cryp
 		linkAssets:        config.LinkAssets,
 		pluginInstall:     config.PluginInstall,
 		pluginVersions:    config.PluginVersions,
+		identity:          config.IdentityMinter,
 		connections:       config.Connections,
 		maxWorkers:        maxWorkers,
 		schedulerInterval: schedulerInterval,
@@ -231,6 +237,7 @@ func (s *Scheduler) jobDispatcher() {
 
 				worker := newWorker(s.service, s.runsService, s.encryptor, s.registry, s.linkAssets, s.pluginInstall)
 				worker.versions = s.pluginVersions
+				worker.identity = s.identity
 				worker.connections = s.connections
 				worker.id = s.workerID
 				if err := worker.executeJob(s.ctx, j); err != nil {
@@ -357,6 +364,7 @@ type worker struct {
 	linkAssets    bool
 	pluginInstall *install.Options
 	versions      PluginVersions
+	identity      IdentityMinter
 	connections   ConnectionInjector
 }
 
@@ -465,6 +473,16 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		return fmt.Errorf("validating plugin config: %s", errorMsg)
 	}
 
+	// A federated plugin config gets the means to mint the pipeline's
+	// identity; on a server that cannot, the run fails here, before the
+	// plugin starts, the way a missing secret does.
+	discoverCtx, err := WithPipelineIdentity(ctx, w.identity, schedule, validatedConfig, workloadidentity.OperationDiscover, "schedule:"+schedule.ID)
+	if err != nil {
+		errorMsg := fmt.Sprintf("Failed to prepare pipeline identity: %v", err)
+		_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
+		return fmt.Errorf("preparing pipeline identity: %w", err)
+	}
+
 	pluginRun, err := w.runsService.StartRunAs(ctx, schedule.Name, schedule.PluginID, run.CreatedBy, "schedule:"+schedule.ID, validatedConfig)
 	if err != nil {
 		errorMsg := fmt.Sprintf("Failed to start run: %v", err)
@@ -478,7 +496,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	}
 
 	w.markPhase(ctx, run.ID, JobPhaseExtracting)
-	result, err := source.Discover(ctx, validatedConfig)
+	result, err := source.Discover(discoverCtx, validatedConfig)
 	if err != nil {
 		errorMsg := redact(fmt.Sprintf("Plugin discovery failed: %v", err))
 		_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)

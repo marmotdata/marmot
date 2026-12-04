@@ -36,6 +36,7 @@ type Handler struct {
 	config               *config.Config
 	encryptionConfigured bool
 	runCRDTrigger        RunCRDTrigger
+	identity             identityIssuer
 	connections          connectionInjector
 }
 
@@ -67,7 +68,7 @@ func (h *Handler) SetRunCRDTrigger(trigger RunCRDTrigger) {
 }
 
 func (h *Handler) Routes() []common.Route {
-	return []common.Route{
+	return append(h.identityRoutes(), []common.Route{
 		{
 			Path:    "/api/v1/ingestion/validate",
 			Method:  http.MethodPost,
@@ -181,7 +182,7 @@ func (h *Handler) Routes() []common.Route {
 				common.RequirePermission(h.userSvc, "ingestion", "view"),
 			},
 		},
-	}
+	}...)
 }
 
 type ValidateConfigRequest struct {
@@ -263,11 +264,12 @@ func (h *Handler) validateConfig(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// TestConnectionRequest is a plugin and the settings to try. ScheduleID names the pipeline being edited, so secrets it returned masked are tested with their stored values.
+// TestConnectionRequest is a plugin and the settings to try. ScheduleID names the pipeline being edited, so secrets it returned masked are tested with their stored values. Name is the name a new pipeline will have, which a config signing in with Marmot's identity is tested as.
 type TestConnectionRequest struct {
 	PluginID   string                 `json:"plugin_id"`
 	Config     map[string]interface{} `json:"config"`
 	ScheduleID string                 `json:"schedule_id,omitempty"`
+	Name       string                 `json:"name,omitempty"`
 } // @name TestConnectionRequest
 
 // TestConnectionResponse reports a connection test. Errors lists settings that failed validation, in which case the plugin was never started; otherwise Result says what the plugin could see.
@@ -320,6 +322,8 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 		req.Config = map[string]interface{}{}
 	}
 
+	// The pipeline a test signs in as, when its config federates.
+	testedAs := &runs.Schedule{Name: strings.TrimSpace(req.Name), PluginID: req.PluginID}
 	if req.ScheduleID != "" {
 		existing, err := h.service.GetSchedule(r.Context(), req.ScheduleID)
 		if err != nil {
@@ -331,6 +335,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 			common.RespondError(w, http.StatusInternalServerError, "Failed to get schedule")
 			return
 		}
+		testedAs.ID, testedAs.Name = existing.ID, existing.Name
 		var previous map[string]interface{}
 		if existing.PluginID == req.PluginID {
 			if err := runs.DecryptScheduleConfig(existing, h.encryptor); err != nil {
@@ -395,7 +400,14 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := runs.TestConnection(r.Context(), entry.Source, validated, runs.ConnectionTestTimeout(entry.Meta))
+	// A config that signs in as Marmot is tested as the pipeline it will be, with the audience a run would have.
+	testCtx, identityErr := h.withTestIdentity(r.Context(), testedAs, validated)
+	if identityErr != nil {
+		common.RespondJSON(w, http.StatusOK, TestConnectionResponse{Errors: []common.ValidationError{*identityErr}})
+		return
+	}
+
+	result := runs.TestConnection(testCtx, entry.Source, validated, runs.ConnectionTestTimeout(entry.Meta))
 	if result != nil {
 		result.Error = redact(result.Error)
 	}
@@ -544,6 +556,7 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 
 	runs.MaskScheduleConfig(schedule)
 
+	h.attachIdentity(schedule)
 	common.RespondJSON(w, http.StatusCreated, schedule)
 }
 
@@ -615,6 +628,7 @@ func (h *Handler) listSchedules(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	h.attachIdentity(schedules...)
 	common.RespondJSON(w, http.StatusOK, ListSchedulesResponse{
 		Schedules:    schedules,
 		Total:        total,
@@ -665,6 +679,7 @@ func (h *Handler) getSchedule(w http.ResponseWriter, r *http.Request) {
 		runs.RedactScheduleConfig(schedule)
 	}
 
+	h.attachIdentity(schedule)
 	common.RespondJSON(w, http.StatusOK, schedule)
 }
 
@@ -794,6 +809,7 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 
 	runs.MaskScheduleConfig(schedule)
 
+	h.attachIdentity(schedule)
 	common.RespondJSON(w, http.StatusOK, schedule)
 }
 

@@ -397,6 +397,9 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		schedulerConfig.PluginVersions = pluginVersions
 	}
 	workloadIssuer := newWorkloadIssuer(config, authRepo, scheduleEncryptor, db)
+	if workloadIssuer != nil {
+		schedulerConfig.IdentityMinter = workloadIssuer
+	}
 	scheduler := runService.NewScheduler(scheduleSvc, runsSvc, scheduleEncryptor, pluginRegistry, pluginLoadState, schedulerConfig)
 
 	if err := scheduler.Start(context.Background()); err != nil {
@@ -630,6 +633,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 				Served:               servedRunner(serveHub),
 				Notifier:             notificationSvc,
 				Grantors:             queryGrantors(db),
+				PipelineIdentity:     queryPipelineIdentity(workloadIssuer),
 				Connections:          githubConnections,
 			},
 		)
@@ -654,6 +658,9 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	}
 
 	schedulesHandler := schedulesAPI.NewHandler(scheduleSvc, runsSvc, userSvc, authSvc, scheduleEncryptor, config, encryptionConfigured)
+	if workloadIssuer != nil {
+		schedulesHandler.SetIdentityIssuer(workloadIssuer)
+	}
 	schedulesHandler.SetConnections(githubConnections)
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider)

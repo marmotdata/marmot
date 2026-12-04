@@ -122,6 +122,11 @@ type Options struct {
 	// Notifier and Grantors tell the people who can grant access about access requests. When either is nil, requests are recorded without notifying anyone.
 	Notifier Notifier
 	Grantors Grantors
+	// PipelineIdentity gives a query on a source whose config signs in with
+	// Marmot's identity the means to mint the pipeline's tokens, naming the
+	// person or agent the query is for. It writes the audience it derives
+	// into config. Nil leaves such a source unable to sign in.
+	PipelineIdentity func(ctx context.Context, source *Source, config map[string]any, actor string) (context.Context, error)
 	// Connections exchanges a connection in a source's decrypted config, such as a Connect to GitHub grant, for a short-lived credential before the plugin sees it. When nil, configs reach the plugin as stored.
 	Connections ConnectionInjector
 }
@@ -633,7 +638,13 @@ func (s *service) runnerFor(ctx context.Context, source *Source) (sourceRunner, 
 	if err := s.injectConnection(ctx, source.PluginID, config); err != nil {
 		return nil, err
 	}
-	return localRunner{runner: s.runner, pluginID: source.PluginID, config: config}, nil
+	runner := localRunner{runner: s.runner, pluginID: source.PluginID, config: config}
+	if s.opts.PipelineIdentity != nil {
+		runner.identity = func(ctx context.Context, actor string) (context.Context, error) {
+			return s.opts.PipelineIdentity(ctx, source, config, actor)
+		}
+	}
+	return runner, nil
 }
 
 // loadedPlugin returns a source's plugin, waiting up to pluginLoadWait for startup loading to finish when the plugin is not registered yet. Plugins load in the background so a new replica serves the catalog straight away; only queries need their plugin, so they wait here instead.
@@ -658,13 +669,32 @@ type localRunner struct {
 	runner   QueryRunner
 	pluginID string
 	config   map[string]any
+	// identity attaches the pipeline's identity for a config that signs in
+	// with Marmot's, minted for each call with who it is for; nil when the
+	// server has none to attach.
+	identity func(ctx context.Context, actor string) (context.Context, error)
+}
+
+func (l localRunner) withIdentity(ctx context.Context, req pluginsdk.QueryRequest) (context.Context, error) {
+	if l.identity == nil {
+		return ctx, nil
+	}
+	return l.identity(ctx, req.Identity)
 }
 
 func (l localRunner) plan(ctx context.Context, _ string, req pluginsdk.QueryRequest) (*pluginsdk.QueryPlan, error) {
+	ctx, err := l.withIdentity(ctx, req)
+	if err != nil {
+		return nil, err
+	}
 	return l.runner.PlanQuery(ctx, l.pluginID, l.config, req)
 }
 
 func (l localRunner) execute(ctx context.Context, _, _ string, req pluginsdk.QueryRequest) (pluginsdk.QueryStream, error) {
+	ctx, err := l.withIdentity(ctx, req)
+	if err != nil {
+		return nil, err
+	}
 	return l.runner.ExecuteQuery(ctx, l.pluginID, l.config, req)
 }
 
