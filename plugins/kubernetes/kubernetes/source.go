@@ -542,6 +542,16 @@ type Config struct {
 	Token         string `json:"token,omitempty" label:"Token" description:"Bearer token, typically a service account token" sensitive:"true"`
 	CACertificate string `json:"ca_certificate,omitempty" label:"CA certificate" description:"PEM certificate of the API server's CA"`
 
+	// Federation signs in to the API server at Host with Marmot's own
+	// identity: the host mints a token bound to that API server on every
+	// call, which the API server's JWT authenticator verifies against
+	// Marmot's published keys.
+	pluginsdk.Federation `json:",inline"`
+
+	// identityTokenFile is the Marmot identity token the host keeps fresh
+	// for this call, set by attachIdentity.
+	identityTokenFile string
+
 	// Resources and Profiles live here rather than in DiscoveryConfig for
 	// the reason Tools does: the cloud plugins do not build a dynamic
 	// client, so they would silently ignore them.
@@ -578,9 +588,13 @@ func Meta() pluginsdk.Meta {
 		Status:        "experimental",
 		Features:      []string{"Assets", "Lineage", "Run History"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
-		// With none of these settings, the plugin signs in as the service
-		// account of the cluster it runs in.
+		// Marmot's own identity, where the API server trusts its issuer,
+		// leaves no token to create or rotate. With none of these settings
+		// the plugin signs in as the service account of the cluster it runs
+		// in.
 		SignIn: []pluginsdk.SignInMethod{
+			{ID: "marmot", Identity: pluginsdk.SignInIdentityMarmot, Fields: []string{"host", "ca_certificate"}, Required: []string{"host"},
+				Federation: &pluginsdk.FederatedSignIn{Kind: pluginsdk.FederationBearer, AudienceFrom: "host", Trust: apiServerTrust}},
 			{ID: "in-cluster", Identity: pluginsdk.SignInIdentityKubernetes},
 			{ID: "token", Label: "API server and token", Description: "Paste a server URL and a token.", Fields: []string{"host", "token", "ca_certificate"}, Required: []string{"host", "token"}},
 			{ID: "kubeconfig", Label: "Kubeconfig file", Description: "Point to a kubeconfig on the server.", Fields: []string{"kubeconfig_path", "context"}, Required: []string{"kubeconfig_path"}},
@@ -641,7 +655,23 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		return nil, err
 	}
 
-	if config.Host != "" && config.Token == "" {
+	if config.Audience != "" {
+		// Field by field, so the form highlights the setting.
+		if config.Host == "" {
+			return nil, pluginsdk.ValidationErrors{Errors: []pluginsdk.ValidationError{{Field: "host", Message: "host is required to sign in with Marmot's identity"}}}
+		}
+		if config.Token != "" {
+			return nil, pluginsdk.ValidationErrors{Errors: []pluginsdk.ValidationError{{Field: "token", Message: "token and Marmot's identity are separate authentication methods: set one or the other"}}}
+		}
+		// The audience is bound to the API server the token goes to, never
+		// taken from the config: the host derives it the same way.
+		audience, _, err := pluginsdk.DeriveAudience(Meta().SignIn, rawConfig)
+		if err != nil {
+			return nil, err
+		}
+		pluginsdk.SetAudience(rawConfig, audience)
+	}
+	if config.Host != "" && config.Token == "" && config.Audience == "" {
 		return nil, fmt.Errorf("token is required when host is set")
 	}
 	if config.Token != "" && config.Host == "" {
@@ -663,6 +693,9 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 	pluginsdk.ApplyDefaults(config, rawConfig)
 	s.config = config
+	if err := config.attachIdentity(ctx); err != nil {
+		return nil, err
+	}
 
 	if s.client == nil {
 		client, err := newClient(config)
@@ -726,11 +759,70 @@ func newClient(config *Config) (k8s.Interface, error) {
 	return k8s.NewForConfig(restConfig)
 }
 
+// attachIdentity points a config that signs in with Marmot's identity at
+// the token file the host keeps fresh for this call. A call that carries
+// none is refused before any request, rather than sent unauthenticated.
+func (c *Config) attachIdentity(ctx context.Context) error {
+	if c.Audience == "" {
+		return nil
+	}
+	file, ok := pluginsdk.IdentityTokenFile(ctx)
+	if !ok {
+		return pluginsdk.ErrNoIdentityToken
+	}
+	c.identityTokenFile = file
+	return nil
+}
+
+// apiServerTrust is what a cluster admin sets so the API server accepts
+// this pipeline's tokens, as the host shows it with its values filled in.
+var apiServerTrust = []pluginsdk.TrustStep{
+	{
+		Title:    "Trust Marmot's issuer in the API server",
+		Text:     "Pass this file to the API server with --authentication-config (Kubernetes 1.30 or later). On EKS, add Marmot as an OIDC identity provider instead. GKE does not take another issuer.",
+		Filename: "authentication-config.yaml",
+		Language: "yaml",
+		Code: `apiVersion: apiserver.config.k8s.io/v1beta1
+kind: AuthenticationConfiguration
+jwt:
+  - issuer:
+      url: {{issuer}}
+      audiences:
+        - {{audience}}
+    claimMappings:
+      username:
+        claim: sub
+        prefix: "marmot:"`,
+	},
+	{
+		Title:    "Let this pipeline read the cluster",
+		Filename: "marmot-pipeline.yaml",
+		Language: "yaml",
+		Code: `apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: marmot-pipeline
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: "marmot:{{subject}}"`,
+	},
+}
+
 func buildRestConfig(config *Config) (*rest.Config, error) {
 	if config.Host != "" {
 		restConfig := &rest.Config{
 			Host:        config.Host,
 			BearerToken: config.Token,
+		}
+		// client-go re-reads the file as the host rewrites it while the
+		// call runs.
+		if config.identityTokenFile != "" {
+			restConfig.BearerToken, restConfig.BearerTokenFile = "", config.identityTokenFile
 		}
 		if config.CACertificate != "" {
 			restConfig.TLSClientConfig = rest.TLSClientConfig{CAData: []byte(config.CACertificate)}

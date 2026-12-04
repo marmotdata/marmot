@@ -52,13 +52,34 @@ This plugin is for self-managed and on-prem clusters. For managed clusters that 
 :::
 
 :::tip[Authentication]
-The plugin supports three authentication methods:
+The plugin supports four authentication methods:
 
+- Marmot's identity: set `host` and choose "Marmot's identity". Marmot mints a short-lived token for the pipeline on every call, bound to that API server, which the API server's JWT authenticator verifies against Marmot's published keys. Nothing to create or rotate; see [Connecting with Marmot's identity](#connecting-with-marmots-identity).
 - In-cluster: when Marmot runs inside Kubernetes and no connection settings are provided, the pod's service account is used automatically. The projected token is rotated automatically, so there is nothing to refresh.
 - Kubeconfig: `$KUBECONFIG` or `~/.kube/config` is used when Marmot runs somewhere kubectl already works. Set `kubeconfig_path` and `context` to pick a specific file and context.
 - Direct token: set `host`, `token`, and `ca_certificate` to connect to any cluster with a service account token.
 
 :::
+
+### Connecting with Marmot's identity
+
+The API server must trust Marmot's workload identity issuer, which takes structured authentication (Kubernetes 1.30 or later) and an API server that can fetch the issuer's keys. Marmot shows both files below with its issuer, the audience (the API server's own address) and the pipeline's subject filled in:
+
+```yaml
+apiVersion: apiserver.config.k8s.io/v1beta1
+kind: AuthenticationConfiguration
+jwt:
+  - issuer:
+      url: https://<marmot-host>
+      audiences:
+        - https://<api-server-host>:6443
+    claimMappings:
+      username:
+        claim: sub
+        prefix: "marmot:"
+```
+
+Pass it to the API server with `--authentication-config`, which cannot be combined with the `--oidc-*` flags. Then bind the pipeline's user, `marmot:pipeline:<pipeline-name>`, to the read-only role above. On EKS, add Marmot as an OIDC identity provider for the cluster instead. GKE does not take another issuer: use the GKE plugin.
 
 ### Connecting with a service account token
 

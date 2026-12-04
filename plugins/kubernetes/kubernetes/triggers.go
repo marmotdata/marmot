@@ -191,6 +191,9 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 		return fmt.Errorf("unmarshaling config: %w", err)
 	}
 	pluginsdk.ApplyDefaults(config, rawConfig)
+	if err := config.attachIdentity(ctx); err != nil {
+		return err
+	}
 
 	client := s.client
 	if client == nil {

@@ -701,9 +701,9 @@ func TestAPIServerBinding(t *testing.T) {
 
 func TestMetaSignInMethodsNameRealSettings(t *testing.T) {
 	methods := Meta().SignIn
-	require.Len(t, methods, 3)
-	assert.Equal(t, pluginsdk.SignInIdentityKubernetes, methods[0].Identity, "in-cluster leaves every sign-in setting empty")
-	assert.Empty(t, methods[0].Fields)
+	require.Len(t, methods, 4)
+	assert.Equal(t, pluginsdk.SignInIdentityKubernetes, methods[1].Identity, "in-cluster leaves every sign-in setting empty")
+	assert.Empty(t, methods[1].Fields)
 
 	fields := map[string]bool{}
 	for _, field := range Meta().ConfigSpec {

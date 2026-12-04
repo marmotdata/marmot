@@ -213,7 +213,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 
 // PlanTool previews a tool with a server-side dry run.
 func (s *Source) PlanTool(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
-	engine, err := s.toolEngine(rawConfig, req.Origin)
+	engine, err := s.toolEngine(ctx, rawConfig, req.Origin)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +223,7 @@ func (s *Source) PlanTool(ctx context.Context, rawConfig pluginsdk.RawConfig, re
 
 // ExecuteTool runs a tool against the state its plan saw.
 func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
-	engine, err := s.toolEngine(rawConfig, req.Origin)
+	engine, err := s.toolEngine(ctx, rawConfig, req.Origin)
 	if err != nil {
 		return nil, err
 	}
@@ -253,12 +253,15 @@ func wireError(err error) error {
 	return err
 }
 
-func (s *Source) toolEngine(rawConfig pluginsdk.RawConfig, origin string) (*ToolEngine, error) {
+func (s *Source) toolEngine(ctx context.Context, rawConfig pluginsdk.RawConfig, origin string) (*ToolEngine, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
 	}
 	pluginsdk.ApplyDefaults(config, rawConfig)
+	if err := config.attachIdentity(ctx); err != nil {
+		return nil, err
+	}
 
 	client := s.client
 	if client == nil {
