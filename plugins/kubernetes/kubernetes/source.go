@@ -578,6 +578,13 @@ func Meta() pluginsdk.Meta {
 		Status:        "experimental",
 		Features:      []string{"Assets", "Lineage", "Run History"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
+		// With none of these settings, the plugin signs in as the service
+		// account of the cluster it runs in.
+		SignIn: []pluginsdk.SignInMethod{
+			{ID: "in-cluster", Identity: pluginsdk.SignInIdentityKubernetes},
+			{ID: "token", Label: "API server and token", Description: "Paste a server URL and a token.", Fields: []string{"host", "token", "ca_certificate"}, Required: []string{"host", "token"}},
+			{ID: "kubeconfig", Label: "Kubeconfig file", Description: "Point to a kubeconfig on the server.", Fields: []string{"kubeconfig_path", "context"}, Required: []string{"kubeconfig_path"}},
+		},
 		AssetSchemas: []pluginsdk.AssetSchema{
 			pluginsdk.AssetSchemaOf(ClusterFields{}, "Cluster",
 				"Kubernetes cluster metadata fields"),
