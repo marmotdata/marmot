@@ -36,7 +36,9 @@
 		'compute',
 		'container',
 		'api',
-		'source-control'
+		'source-control',
+		'knowledge',
+		'communication'
 	];
 
 	const CATEGORY_LABELS: Record<string, () => string> = {
@@ -55,7 +57,9 @@
 		compute: m.plugins_category_compute,
 		container: m.plugins_category_container,
 		api: m.plugins_category_api,
-		'source-control': m.plugins_category_source_control
+		'source-control': m.plugins_category_source_control,
+		knowledge: m.plugins_category_knowledge,
+		communication: m.plugins_category_communication
 	};
 
 	let search = $state('');
