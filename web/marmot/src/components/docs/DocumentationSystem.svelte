@@ -5,6 +5,7 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate } from '#lib/utils/index.ts';
+	import { toasts } from '#lib/stores/toast.ts';
 	import type { Page, PageTree, EntityType } from '#lib/docs/types.ts';
 	import { marked } from 'marked';
 	import { common, createLowlight } from 'lowlight';
@@ -66,6 +67,15 @@
 	let showEmojiPicker = $state(false);
 	let emojiPickerElement = $state<HTMLElement | null>(null);
 	let expandedIds = $state<string[]>([]);
+	// Naming a page in place: a new page (under parentId) or the selected one being renamed. A page is named before it exists, so there is never an "Untitled" page to clean up.
+	let naming = $state<{ mode: 'add' | 'rename'; parentId: string | null } | null>(null);
+	let nameDraft = $state('');
+	let namingBusy = $state(false);
+	let nameField = $state<HTMLElement>();
+
+	$effect(() => {
+		if (naming && nameField) nameField.focus();
+	});
 
 	const canEdit = auth.hasPermission('assets', 'manage');
 
@@ -174,13 +184,13 @@
 		}
 	}
 
-	async function createPage(parentId: string | null) {
+	async function createPage(parentId: string | null, title: string) {
 		try {
 			const response = await fetchApi(
 				`/docs/entity/${entityType}/${encodeURIComponent(entityId)}/pages`,
 				{
 					method: 'POST',
-					body: JSON.stringify({ parent_id: parentId, title: m.docs_untitled_page(), content: '' })
+					body: JSON.stringify({ parent_id: parentId, title, content: '' })
 				}
 			);
 			if (!response.ok) throw new Error('Failed to create page');
@@ -191,6 +201,93 @@
 			isEditing = true;
 		} catch (err) {
 			console.error('Failed to create page:', err);
+			toasts.error(m.docs_add_page_error());
+		}
+	}
+
+	function startNaming(mode: 'add' | 'rename', parentId: string | null = null) {
+		naming = { mode, parentId };
+		nameDraft = mode === 'rename' ? (selectedPage?.title ?? '') : '';
+	}
+
+	async function submitName() {
+		const title = nameDraft.trim();
+		if (!naming || !title) return;
+		namingBusy = true;
+		try {
+			if (naming.mode === 'add') await createPage(naming.parentId, title);
+			else await renamePage(title);
+			naming = null;
+		} finally {
+			namingBusy = false;
+		}
+	}
+
+	async function renamePage(title: string) {
+		if (!selectedPage) return;
+		const res = await fetchApi(`/docs/pages/${selectedPage.id}`, {
+			method: 'PUT',
+			body: JSON.stringify({
+				title,
+				emoji: selectedPage.emoji,
+				content: selectedPage.content ?? ''
+			})
+		});
+		if (!res.ok) {
+			toasts.error(m.docs_rename_page_error());
+			return;
+		}
+		selectedPage = await res.json();
+		await loadPageTree();
+	}
+
+	// The siblings a page can swap places with. In tabs the first page is the write-up's overview, so it stays first.
+	function siblingsOf(p: Page): Page[] {
+		const all = p.parent_id
+			? (findPageById(pageTree?.pages ?? [], p.parent_id)?.children ?? [])
+			: (pageTree?.pages ?? []);
+		return [...all].sort((a, b) => a.position - b.position);
+	}
+
+	function isOverview(p: Page | null): boolean {
+		return single && !!p && flatPages[0]?.id === p.id;
+	}
+
+	let moveTargets = $derived.by(() => {
+		const p = selectedPage;
+		if (!p || isOverview(p)) return { before: null, after: null };
+		const sibs = siblingsOf(p);
+		const i = sibs.findIndex((s) => s.id === p.id);
+		const before = sibs[i - 1] ?? null;
+		return {
+			before: before && !isOverview(before) ? before : null,
+			after: sibs[i + 1] ?? null
+		};
+	});
+
+	async function movePage(direction: 'before' | 'after') {
+		const p = selectedPage;
+		const other = moveTargets[direction];
+		if (!p || !other) return;
+		const res = await fetchApi(`/docs/pages/${p.id}/move`, {
+			method: 'PUT',
+			body: JSON.stringify({
+				parent_id: p.parent_id,
+				position: direction === 'before' ? other.position : other.position + 1
+			})
+		});
+		if (!res.ok) toasts.error(m.docs_move_page_error());
+		await loadPageTree();
+	}
+
+	function onPageAction(e: CustomEvent<{ value: string }>) {
+		const v = e.detail.value;
+		if (v === 'rename') startNaming('rename');
+		if (v === 'move-before') movePage('before');
+		if (v === 'move-after') movePage('after');
+		if (v === 'delete' && selectedPage) {
+			pageToDelete = selectedPage;
+			deleteDialog?.show();
 		}
 	}
 
@@ -236,7 +333,7 @@
 		if (!target) return;
 		try {
 			const response = await fetchApi(`/docs/pages/${target.id}`, { method: 'DELETE' });
-			if (!response.ok) throw new Error('Failed to delete page');
+			if (!response.ok) throw new Error(m.docs_delete_page_error());
 			if (selectedPage?.id === target.id) selectedPage = null;
 			pageToDelete = null;
 			await loadPageTree();
@@ -244,7 +341,7 @@
 				await selectPage(pageTree.pages[0]);
 			}
 		} catch (err) {
-			console.error('Failed to delete page:', err);
+			toasts.error(err instanceof Error ? err.message : m.docs_delete_page_error());
 		}
 	}
 
@@ -256,7 +353,7 @@
 	function onTreeAction(e: CustomEvent<MmTreeActionDetail>) {
 		const p = e.detail.node.data as Page | undefined;
 		if (!p) return;
-		if (e.detail.action === 'add') createPage(p.id);
+		if (e.detail.action === 'add') startNaming('add', p.id);
 		if (e.detail.action === 'delete') {
 			pageToDelete = p;
 			deleteDialog?.show();
@@ -296,6 +393,34 @@
 	}
 </script>
 
+{#snippet nameForm()}
+	{#if naming}
+		<form
+			class="mm-cluster name-form"
+			onsubmit={(e) => {
+				e.preventDefault();
+				submitName();
+			}}
+		>
+			<mm-text-field
+				label={naming.mode === 'add' ? m.docs_new_page_title_label() : m.docs_rename_page_label()}
+				value={nameDraft}
+				required
+				bind:this={nameField}
+				style="flex: 1; min-inline-size: 12rem"
+				onmm-input={(e: CustomEvent<{ value: string }>) => (nameDraft = e.detail.value)}
+				onkeydown={(e: KeyboardEvent) => e.key === 'Escape' && (naming = null)}
+			></mm-text-field>
+			<mm-button disabled={namingBusy} onclick={() => (naming = null)}
+				>{m.common_cancel()}</mm-button
+			>
+			<mm-button variant="secondary" type="submit" loading={namingBusy} disabled={!nameDraft.trim()}
+				>{naming.mode === 'add' ? m.docs_add_page() : m.docs_rename_page()}</mm-button
+			>
+		</form>
+	{/if}
+{/snippet}
+
 {#if isLoading && !pageTree}
 	<mm-skeleton count={6}></mm-skeleton>
 {:else if loadError}
@@ -304,6 +429,8 @@
 			>{m.common_retry()}</mm-button
 		>
 	</mm-callout>
+{:else if pageTree && pageTree.pages.length === 0 && naming}
+	{@render nameForm()}
 {:else if pageTree && pageTree.pages.length === 0}
 	<mm-empty-state
 		heading={m.docs_no_documentation_yet()}
@@ -311,8 +438,11 @@
 		seed={4}
 	>
 		{#if canEdit}
-			<mm-button slot="action" variant="secondary" icon="note-add" onclick={() => createPage(null)}
-				>{m.asset_page_docs_write_first()}</mm-button
+			<mm-button
+				slot="action"
+				variant="secondary"
+				icon="note-add"
+				onclick={() => startNaming('add')}>{m.asset_page_docs_write_first()}</mm-button
 			>
 		{/if}
 	</mm-empty-state>
@@ -335,7 +465,7 @@
 						: expandedIds.filter((id) => id !== e.detail.node.id))}
 			></mm-tree>
 			{#if canEdit}
-				<mm-button variant="ghost" size="sm" icon="note-add" onclick={() => createPage(null)}
+				<mm-button variant="ghost" size="sm" icon="note-add" onclick={() => startNaming('add')}
 					>{m.docs_add_page()}</mm-button
 				>
 			{/if}
@@ -422,15 +552,48 @@
 									variant="ghost"
 									size="sm"
 									icon="note-add"
-									onclick={() => createPage(null)}>{m.docs_add_page()}</mm-button
+									onclick={() => startNaming('add')}>{m.docs_add_page()}</mm-button
 								>
 							{/if}
-							<mm-button variant="secondary" size="sm" icon="edit" onclick={startEditing}
-								>{m.asset_page_docs_edit_page()}</mm-button
+							{#if selectedPage.content}
+								<mm-button variant="secondary" size="sm" icon="edit" onclick={startEditing}
+									>{m.asset_page_docs_edit_page()}</mm-button
+								>
+							{/if}
+							<mm-menu-button
+								size="sm"
+								variant="ghost"
+								icon="more-horiz"
+								icon-only
+								label={m.docs_page_options({ title: selectedPage.title })}
 							>
+								<mm-menu
+									label={m.docs_page_options({ title: selectedPage.title })}
+									onmm-select={onPageAction}
+								>
+									<mm-menu-item value="rename" icon="edit">{m.docs_rename_page()}</mm-menu-item>
+									{#if moveTargets.before}
+										<mm-menu-item value="move-before" icon="arrow-back"
+											>{single ? m.docs_move_page_left() : m.docs_move_page_up()}</mm-menu-item
+										>
+									{/if}
+									{#if moveTargets.after}
+										<mm-menu-item value="move-after" icon="arrow-forward"
+											>{single ? m.docs_move_page_right() : m.docs_move_page_down()}</mm-menu-item
+										>
+									{/if}
+									{#if !isOverview(selectedPage)}
+										<mm-menu-separator></mm-menu-separator>
+										<mm-menu-item value="delete" icon="delete" danger
+											>{m.asset_page_docs_delete_page()}</mm-menu-item
+										>
+									{/if}
+								</mm-menu>
+							</mm-menu-button>
 						</div>
 					{/if}
 				</div>
+				{@render nameForm()}
 				<div class="mm-prose doc-content" use:docImages>
 					{#if !hideTitle || selectedPage.title !== hideTitle || selectedPage.emoji}
 						<h1>
@@ -441,6 +604,12 @@
 					{#if selectedPage.content}
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitized via DOMPurify in renderMarkdown() -->
 						{@html renderMarkdown(selectedPage.content)}
+					{:else if canEdit}
+						<div class="write">
+							<mm-button variant="secondary" icon="edit" onclick={startEditing}
+								>{m.docs_write_page()}</mm-button
+							>
+						</div>
 					{:else}
 						<p class="empty">{m.docs_page_empty()}</p>
 					{/if}
@@ -516,6 +685,17 @@
 		--category-font-color: var(--mm-text-2);
 		--button-active-background: var(--mm-selected);
 		--button-hover-background: var(--mm-selected);
+	}
+	.name-form {
+		--mm-gap: var(--space-2);
+		align-items: flex-end;
+	}
+	.write {
+		padding-block: var(--space-6);
+		border: 1px dashed var(--mm-rule);
+		border-radius: var(--radius-md);
+		display: flex;
+		justify-content: center;
 	}
 	.doc-content .empty {
 		color: var(--mm-text-2);
