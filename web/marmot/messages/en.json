@@ -1606,6 +1606,7 @@
 	"knowledge_effective_from_help": "Leave empty if it applies now.",
 	"knowledge_effective_from_label": "In force from",
 	"knowledge_empty_description": "Start with the thing people ask you about most. Pick a kind below and Marmot gives you an outline to fill in.",
+	"knowledge_empty_description_readonly": "When someone writes down how things work here, it shows up on this page.",
 	"knowledge_empty_title": "Nothing written down yet",
 	"knowledge_entries_label": "Knowledge entries",
 	"knowledge_entry_back": "Back to Knowledge",

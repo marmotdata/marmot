@@ -185,7 +185,9 @@
 	{#if counts && counts.total === 0}
 		<mm-empty-state
 			heading={m.knowledge_empty_title()}
-			description={m.knowledge_empty_description()}
+			description={canManage
+				? m.knowledge_empty_description()
+				: m.knowledge_empty_description_readonly()}
 			seed={7}
 		></mm-empty-state>
 		{#if canManage}
