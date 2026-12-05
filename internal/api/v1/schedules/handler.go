@@ -15,7 +15,6 @@ import (
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/pkg/config"
-	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -232,29 +231,9 @@ func (h *Handler) validateConfig(w http.ResponseWriter, r *http.Request) {
 
 	_, err = entry.Source.Validate(req.Config)
 	if err != nil {
-		if validationErrs, ok := err.(pluginsdk.ValidationErrors); ok {
-			apiErrors := make([]common.ValidationError, len(validationErrs.Errors))
-			for i, e := range validationErrs.Errors {
-				apiErrors[i] = common.ValidationError{
-					Field:   e.Field,
-					Message: e.Message,
-				}
-			}
-			common.RespondJSON(w, http.StatusOK, ValidateConfigResponse{
-				Valid:  false,
-				Errors: apiErrors,
-			})
-			return
-		}
-
 		common.RespondJSON(w, http.StatusOK, ValidateConfigResponse{
-			Valid: false,
-			Errors: []common.ValidationError{
-				{
-					Field:   "config",
-					Message: err.Error(),
-				},
-			},
+			Valid:  false,
+			Errors: pluginFieldErrors(err, entry.Meta.ConfigSpec, func(s string) string { return s }),
 		})
 		return
 	}
@@ -376,18 +355,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 
 	validated, err := entry.Source.Validate(req.Config)
 	if err != nil {
-		var validationErrs pluginsdk.ValidationErrors
-		if errors.As(err, &validationErrs) {
-			apiErrors := make([]common.ValidationError, len(validationErrs.Errors))
-			for i, e := range validationErrs.Errors {
-				apiErrors[i] = common.ValidationError{Field: e.Field, Message: redact(e.Message)}
-			}
-			common.RespondJSON(w, http.StatusOK, TestConnectionResponse{Errors: apiErrors})
-			return
-		}
-		common.RespondJSON(w, http.StatusOK, TestConnectionResponse{
-			Errors: []common.ValidationError{{Field: "config", Message: redact(err.Error())}},
-		})
+		common.RespondJSON(w, http.StatusOK, TestConnectionResponse{Errors: pluginFieldErrors(err, entry.Meta.ConfigSpec, redact)})
 		return
 	}
 
