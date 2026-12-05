@@ -2523,6 +2523,7 @@
 	"plugins_filter_queryable": "Supports querying",
 	"plugins_gallery_no_match_body": "Try a different search, or turn off Supports querying.",
 	"plugins_gallery_no_match_heading": "No plugins match",
+	"plugins_gallery_no_match_search_body": "Try a different search.",
 	"plugins_health_label": "Pipeline health",
 	"plugins_id_copied": "Copied the pipeline ID.",
 	"plugins_last_run_failed": "The last run of this pipeline failed.",

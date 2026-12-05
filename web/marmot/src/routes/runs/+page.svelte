@@ -235,12 +235,16 @@
 		}
 	]);
 
+	let pluginsLoading = $state(true);
+
 	async function fetchPlugins() {
 		try {
 			const res = await fetchApi('/plugins');
 			if (res.ok) plugins = (await res.json()).plugins ?? [];
 		} catch {
 			// The gallery stays empty; connected pipelines still show
+		} finally {
+			pluginsLoading = false;
 		}
 	}
 
@@ -540,6 +544,7 @@
 			{plugins}
 			connected={connectedCounts}
 			canAdd={canManage && $encryptionConfigured}
+			loading={pluginsLoading}
 			bind:queryOnly
 		/>
 	</div>

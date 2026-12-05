@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '@marmotdata/elements/skeleton.js';
 	import '@marmotdata/elements/filter-pill.js';
 	import '@marmotdata/elements/toolbar.js';
 	import '@marmotdata/elements/tag.js';
@@ -12,9 +13,17 @@
 		connected: Record<string, number>;
 		canAdd: boolean;
 		queryOnly?: boolean;
+		// True until the plugin list has loaded, so the gallery never shows "No plugins match" while waiting
+		loading?: boolean;
 	}
 
-	let { plugins, connected, canAdd, queryOnly = $bindable(false) }: Props = $props();
+	let {
+		plugins,
+		connected,
+		canAdd,
+		queryOnly = $bindable(false),
+		loading = false
+	}: Props = $props();
 
 	// Every plugin Marmot can connect, grouped by what it connects to; picking one opens the create flow with it chosen
 	type NewRoute = `/pipelines/new?${string}`;
@@ -132,11 +141,17 @@
 			{/if}
 		</mm-toolbar>
 
-		{#if matches.length === 0}
+		{#if loading}
+			<div class="mm-columns" style="columns: 3 20rem">
+				<mm-skeleton loading shape="text" count={12}></mm-skeleton>
+			</div>
+		{:else if matches.length === 0}
 			<mm-empty-state
 				compact
 				heading={m.plugins_gallery_no_match_heading()}
-				description={m.plugins_gallery_no_match_body()}
+				description={queryOnly
+					? m.plugins_gallery_no_match_body()
+					: m.plugins_gallery_no_match_search_body()}
 			></mm-empty-state>
 		{:else}
 			<div class="mm-columns" style="columns: 3 20rem">
