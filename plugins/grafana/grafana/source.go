@@ -122,7 +122,9 @@ func Meta() pluginsdk.Meta {
 // grafanaTrust is what a Grafana admin sets so Grafana's JWT sign-in
 // accepts this pipeline's tokens: Marmot's keys and issuer, this Grafana as
 // the audience, and this pipeline as the only subject, signing in as a
-// Viewer. The host fills in the placeholders.
+// Viewer. The host fills in the placeholders. The role is join('', ['Viewer'])
+// rather than the literal 'Viewer': grafana.ini strips a value's outer quotes,
+// which leaves Viewer as a claim name that never matches, so strict sign-in fails.
 var grafanaTrust = []pluginsdk.TrustStep{
 	{
 		Title:    "Turn on JWT sign-in in grafana.ini",
@@ -136,7 +138,7 @@ username_claim = sub
 auto_sign_up = true
 jwk_set_url = {{jwks_uri}}
 expect_claims = {"iss": "{{issuer}}", "aud": ["{{audience}}"], "sub": "{{subject}}"}
-role_attribute_path = 'Viewer'
+role_attribute_path = join('', ['Viewer'])
 role_attribute_strict = true`,
 	},
 	{Title: "Restart Grafana"},

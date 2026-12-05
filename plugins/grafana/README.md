@@ -36,7 +36,7 @@ username_claim = sub
 auto_sign_up = true
 jwk_set_url = https://<marmot-host>/.well-known/jwks.json
 expect_claims = {"iss": "https://<marmot-host>", "aud": ["https://<grafana-host>"], "sub": "pipeline:<pipeline-name>"}
-role_attribute_path = 'Viewer'
+role_attribute_path = join('', ['Viewer'])
 role_attribute_strict = true
 ```
 
@@ -84,15 +84,16 @@ jwk_set_file = /etc/grafana/jwks/jwks.json
 # jwk_set_bearer_token_file = /var/run/secrets/kubernetes.io/serviceaccount/token
 # Accept only this service account, for this audience, from this cluster.
 expect_claims = {"iss": "https://kubernetes.default.svc.cluster.local", "sub": "system:serviceaccount:marmot:marmot-runner", "aud": ["grafana"]}
-# A JMESPath literal: every user signed in this way is a Viewer.
-role_attribute_path = 'Viewer'
+# Every user signed in this way is a Viewer. Not the literal 'Viewer': grafana.ini strips
+# the outer quotes and reads Viewer as a claim name.
+role_attribute_path = join('', ['Viewer'])
 role_attribute_strict = true
 ```
 
 Notes:
 
 - `iss` must equal the cluster's service account issuer exactly (`kubectl get --raw /.well-known/openid-configuration`). `iss` and `sub` must be strings; `aud` may be a string or a list. Any other key in `expect_claims` must match the claim exactly.
-- Without `role_attribute_path`, Grafana gives the user `auto_assign_org_role` (Viewer by default); `role_attribute_strict = true` with the literal above makes the role explicit and refuses sign-in if it ever evaluates to nothing.
+- Without `role_attribute_path`, Grafana gives the user `auto_assign_org_role` (Viewer by default); `role_attribute_strict = true` with the expression above makes the role explicit and refuses sign-in if it ever evaluates to nothing.
 - A user signed in by JWT has the user's permissions, not a service account's: grant data source Query to that user (or a team it is in) if your Grafana restricts data sources.
 - The JWKS is cached for `cache_ttl` (60m by default) when fetched from `jwk_set_url`. A `jwk_set_file` must be refreshed when the cluster's signing key rotates.
 
