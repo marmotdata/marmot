@@ -144,6 +144,8 @@ type Server struct {
 }
 
 func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Recorder) *Server {
+	guardPluginFiles(config)
+
 	metricsStore := metrics.NewPostgresStore(db)
 	metricsService := metrics.NewService(metricsStore, db)
 	metricsService.Start(context.Background())

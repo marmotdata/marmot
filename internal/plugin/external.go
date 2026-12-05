@@ -135,7 +135,7 @@ func openExternalPlugin(path string) (*pluginsdk.Meta, Source, error) {
 		return nil, nil, err
 	}
 
-	return sdkMeta, &ExternalSource{binary: binary}, nil
+	return sdkMeta, &ExternalSource{binary: binary, meta: *sdkMeta}, nil
 }
 
 // Binary is a plugin binary Marmot has decided to trust, pinned to the sha256 it had at that moment so every later launch runs exactly those bytes.
@@ -153,6 +153,12 @@ func (b Binary) open() (*pluginsdk.PluginProcess, error) {
 // call over gRPC, and kills the process again.
 type ExternalSource struct {
 	binary Binary
+	meta   pluginsdk.Meta
+}
+
+// Meta returns the metadata the binary reported when it was registered.
+func (s *ExternalSource) Meta() pluginsdk.Meta {
+	return s.meta
 }
 
 // Binary returns the pinned plugin binary so the instance manager can
@@ -162,6 +168,9 @@ func (s *ExternalSource) Binary() Binary {
 }
 
 func (s *ExternalSource) Validate(config RawPluginConfig) (RawPluginConfig, error) {
+	if err := checkFiles(s.meta, config); err != nil {
+		return nil, err
+	}
 	process, err := s.binary.open()
 	if err != nil {
 		return nil, err
@@ -176,6 +185,9 @@ func (s *ExternalSource) Validate(config RawPluginConfig) (RawPluginConfig, erro
 }
 
 func (s *ExternalSource) Discover(ctx context.Context, config RawPluginConfig) (*DiscoveryResult, error) {
+	if err := checkFiles(s.meta, config); err != nil {
+		return nil, err
+	}
 	process, err := s.binary.open()
 	if err != nil {
 		return nil, err

@@ -512,6 +512,11 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 		createdBy = &user.ID
 	}
 
+	if err := plugin.CheckConfigFiles(req.PluginID, req.Config); err != nil {
+		common.RespondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
 	if h.encryptor != nil {
 		if err := runs.EncryptScheduleConfig(&runs.Schedule{
 			PluginID: req.PluginID,
@@ -758,6 +763,11 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous); err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Unknown plugin")
+		return
+	}
+
+	if err := plugin.CheckConfigFiles(req.PluginID, req.Config); err != nil {
+		common.RespondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 

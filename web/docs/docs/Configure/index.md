@@ -218,5 +218,16 @@ See [Telemetry](./telemetry.md) for what is collected and how to opt out.
 | `plugins.updates.auto_update` | Plugin updates Marmot applies by itself: `off`, `security` or `patch` | `security` |
 | `plugins.updates.check_interval` | Seconds between plugin index checks | `43200` |
 | `plugins.updates.index` | OCI reference or `https://` URL of the plugin index | `<registry>/index:latest` |
+| `plugins.allowed_file_paths` | Files and directories on the server that a source's file settings, such as a token or certificate file, may name | - |
 
 See [plugin updates](./plugin-updates.md) for how plugin versions are chosen and changed.
+
+A plugin the server runs reads a file setting as the server, so a source may name only a path in `plugins.allowed_file_paths`. Any other path is refused when the source is saved and again before every run. Paths under `/var/run/secrets`, `/run/secrets`, `/proc` and `/etc` are refused even under a broader entry, unless the entry itself lies inside them. Mount the files plugins need and list them:
+
+```yaml
+plugins:
+  allowed_file_paths:
+    - /mnt/marmot/kubeconfigs
+```
+
+The CLI and plugins served from your own network are not checked: their files are their operator's business.

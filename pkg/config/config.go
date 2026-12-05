@@ -168,6 +168,15 @@ type Config struct {
 			// CheckInterval is how often the index is checked, in seconds. Defaults to 12 hours.
 			CheckInterval int `mapstructure:"check_interval"`
 		} `mapstructure:"updates"`
+		// AllowedFilePaths are the files and directories on the server that
+		// a source's file settings, such as a token or certificate file, may
+		// name, for admins who mount files for plugins deliberately. Any
+		// other path is refused when a source is saved and when it runs,
+		// because a plugin reads it as the server. Paths under
+		// /var/run/secrets, /run/secrets, /proc and /etc are refused unless
+		// an entry lies inside them. Empty by default
+		// (MARMOT_PLUGINS_ALLOWED_FILE_PATHS, comma separated).
+		AllowedFilePaths []string `mapstructure:"allowed_file_paths"`
 	} `mapstructure:"plugins"`
 
 	// WorkloadIdentity makes Marmot an OIDC issuer for its own workloads, so
@@ -464,6 +473,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("search.elasticsearch.tls.cert_path")
 	v.BindEnv("search.elasticsearch.tls.key_path")
 
+	v.BindEnv("plugins.allowed_file_paths")
+
 	// Set defaults
 	setDefaults(v)
 
@@ -511,6 +522,7 @@ func setDefaults(v *viper.Viper) {
 
 	v.SetDefault("plugins.autoinstall", true)
 	v.SetDefault("plugins.registry", "")
+	v.SetDefault("plugins.allowed_file_paths", []string{})
 	v.SetDefault("plugins.updates.enabled", true)
 	v.SetDefault("plugins.updates.index", "")
 	v.SetDefault("plugins.updates.auto_update", "security")
