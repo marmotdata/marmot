@@ -253,6 +253,7 @@
 				>{pendingConsent.redirect_uri}</mm-description
 			>
 		</mm-description-list>
+		<!-- design-check-allow button-caption: the person needs this to decide whether to allow access -->
 		<mm-text variant="caption" tone="secondary" block
 			>{m.login_consent_warning({ command: 'marmot login' })}</mm-text
 		>
@@ -263,6 +264,7 @@
 				>{m.login_authorize_button()}</mm-button
 			>
 		</div>
+		<!-- design-check-allow button-caption: says how to undo the choice above -->
 		<mm-text variant="caption" tone="secondary" block>{m.login_consent_revoke_hint()}</mm-text>
 	{:else if showPasswordChangeForm}
 		<mm-heading level={1} variant="display-title">{m.login_change_password_heading()}</mm-heading>

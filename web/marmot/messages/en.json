@@ -2360,7 +2360,6 @@
 	"pipelines_test_connection": "Test connection",
 	"pipelines_test_error": "Marmot could not run the connection test. Try again.",
 	"pipelines_test_failed": "Marmot could not connect with these settings.",
-	"pipelines_test_hint": "Starts the plugin and lists what it can see, without changing the catalog.",
 	"pipelines_test_invalid": "Fix the highlighted settings, then test the connection again.",
 	"pipelines_test_ok": "Marmot connected with these settings.",
 	"pipelines_test_timed_out": "The test stopped after {seconds} seconds, before the plugin finished.",

@@ -5,7 +5,12 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 import i18next from 'eslint-plugin-i18next';
 import noUntranslatedStrings from './eslint-rules/no-untranslated-strings.js';
-import { iconNamesRule, onePrimaryRule, rawColourRule } from './eslint-rules/design-system.js';
+import {
+	buttonCaptionRule,
+	iconNamesRule,
+	onePrimaryRule,
+	rawColourRule
+} from './eslint-rules/design-system.js';
 import plainTextParser from './eslint-rules/plain-text-parser.js';
 
 // Local plugin housing Marmot-specific rules from ./eslint-rules.
@@ -14,7 +19,8 @@ const marmot = {
 		'no-untranslated-strings': noUntranslatedStrings,
 		'design-icon-names': iconNamesRule,
 		'design-raw-colour': rawColourRule,
-		'design-one-primary': onePrimaryRule
+		'design-one-primary': onePrimaryRule,
+		'design-button-caption': buttonCaptionRule
 	}
 };
 
@@ -83,7 +89,8 @@ export default ts.config(
 		rules: {
 			'marmot/design-icon-names': 'error',
 			'marmot/design-raw-colour': 'error',
-			'marmot/design-one-primary': 'warn'
+			'marmot/design-one-primary': 'warn',
+			'marmot/design-button-caption': 'warn'
 		}
 	},
 	{

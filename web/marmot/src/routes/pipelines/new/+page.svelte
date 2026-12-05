@@ -628,7 +628,6 @@
 						{/if}
 					</mm-description-list>
 				{:else if step === 'configure'}
-					<mm-text block variant="dense" tone="secondary">{m.pipelines_test_hint()}</mm-text>
 					<div>
 						<mm-button
 							variant="secondary"

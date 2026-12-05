@@ -13,6 +13,10 @@
  * - one-primary (warning): a component with more than one `variant="primary"` mm-button that can
  *   show at the same time. Buttons in different branches of one {#if} or {#await}, or inside a
  *   dialog, drawer, popover or blade (a view of its own), don't count against each other.
+ * - button-caption (warning): a caption or dense `mm-text` right beside an `mm-button`. A button's
+ *   label says what it does; a caption next to it usually explains the mechanics instead. Keep one
+ *   only when the person needs it to choose or to fix something, and mark it
+ *   `design-check-allow button-caption` with the reason.
  *
  * To allow a raw colour that genuinely has to be one (a third-party brand colour, say), put the
  * marker `design-check-allow raw-colour` with the reason in a comment on the same line or the line
@@ -24,6 +28,16 @@ import { dirname, join, relative } from 'path';
 import { fileURLToPath } from 'url';
 
 export const ALLOW_RAW_COLOUR = 'design-check-allow raw-colour';
+export const ALLOW_BUTTON_CAPTION = 'design-check-allow button-caption';
+
+// A caption or dense mm-text directly after a button (optionally after closing its wrapper or an
+// {#if}), or directly before one (optionally inside a wrapper element)
+const CAPTION_TEXT = String.raw`<mm-text\b[^>]*\svariant=["'](?:caption|dense)["'][^>]*>`;
+const BUTTON_CAPTION = new RegExp(
+	String.raw`</mm-button\s*>\s*(?:</div\s*>\s*|\{/if\}\s*)?(${CAPTION_TEXT})` +
+		String.raw`|${CAPTION_TEXT}(?:(?!</mm-text)[\s\S])*?</mm-text\s*>\s*(?:<div\b[^>]*>\s*)?<mm-button\b`,
+	'g'
+);
 
 /** The icon names the design system registers, from @marmotdata/icons' bundled set. */
 export async function loadIconNames() {
@@ -201,6 +215,19 @@ export function checkFile(text, kind, iconNames) {
 		if (tag === 'mm-button' && /\svariant=(["'])primary\1/.test(attrs)) primaries.push(offset);
 	}
 	findings.push(...primaryWarnings(text, markup, primaries));
+
+	for (const m of markup.matchAll(BUTTON_CAPTION)) {
+		const at = m.index + (m[1] ? m[0].indexOf(m[1]) : 0);
+		const line = lineOf(text, at);
+		if (allowed(lines, line, ALLOW_BUTTON_CAPTION)) continue;
+		findings.push({
+			line,
+			check: 'button-caption',
+			severity: 'warning',
+			message:
+				'Caption beside an mm-button: say what the button does in its label and drop text that explains the mechanics. Keep a caption only when the person needs it to choose or to fix something.'
+		});
+	}
 	return findings;
 }
 

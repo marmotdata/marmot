@@ -385,10 +385,10 @@
 				>
 					{#if plugin}
 						<PluginSummary {plugin} />
+						<!-- design-check-allow button-caption: says why the plugin cannot be changed -->
 						<mm-text block variant="caption" tone="secondary"
 							>{m.pipelines_plugin_locked_hint()}</mm-text
 						>
-						<mm-text block variant="dense" tone="secondary">{m.pipelines_test_hint()}</mm-text>
 						<div>
 							<mm-button
 								variant="secondary"

@@ -39,3 +39,7 @@ export const rawColourRule = rule(
 	'colours come from design tokens, never raw values'
 );
 export const onePrimaryRule = rule('one-primary', 'at most one primary button shows at a time');
+export const buttonCaptionRule = rule(
+	'button-caption',
+	'a button says what it does in its label, without a caption explaining the mechanics'
+);
