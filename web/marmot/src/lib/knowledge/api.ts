@@ -38,6 +38,18 @@ export interface KnowledgeEntry {
 	rules: KnowledgeRule[];
 	updated_by?: string;
 	updated_at?: string;
+	/** The latest status change made with Publish, Approve, Request changes or Reject. */
+	last_status_change?: KnowledgeStatusChange;
+}
+
+export interface KnowledgeStatusChange {
+	from: string;
+	to: string;
+	note?: string;
+	/** Fields filled in for the change, such as a decision's date. */
+	defaulted?: string[];
+	by: string;
+	at: string;
 }
 
 export interface KnowledgeLink {
@@ -186,6 +198,31 @@ export async function markReviewed(assetId: string, reviewBy?: string): Promise<
 	);
 }
 
+export interface StatusChangeInput {
+	to: string;
+	/** The status the person saw, so nothing changes if someone else moved it since. */
+	from?: string;
+	note?: string;
+	/** Only fields the new status needs that are empty and have no default. */
+	fields?: Record<string, FieldValue>;
+}
+
+/** Moves an entry to another status and changes nothing else. A date the status needs is filled with the person's today. */
+export async function changeStatus(
+	assetId: string,
+	input: StatusChangeInput
+): Promise<KnowledgeEntry> {
+	return json(
+		await fetchApi(`/knowledge/entries/${encodeURIComponent(assetId)}/status`, {
+			method: 'POST',
+			body: JSON.stringify({
+				...input,
+				time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone
+			})
+		})
+	);
+}
+
 export interface AboutParams {
 	kinds?: string[];
 	states?: KnowledgeState[];
@@ -234,6 +271,12 @@ export async function allEntryLinks(assetId: string, max = 1000): Promise<Knowle
 		cursor = page.next ?? '';
 	} while (cursor);
 	return out;
+}
+
+/** A day as YYYY-MM-DD, the only form a date input takes, from a day or a full ISO timestamp, or empty for anything else. */
+export function isoDay(v: string | undefined): string {
+	const day = /^(\d{4}-\d{2}-\d{2})(?:T|$)/.exec((v ?? '').trim())?.[1];
+	return day ?? '';
 }
 
 /** A date as YYYY-MM-DD, a number of months from today, for review presets. */

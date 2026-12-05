@@ -20,6 +20,8 @@ export interface KnowledgeField {
 	type: FieldType;
 	required?: boolean;
 	required_when?: string[];
+	/** Filled with the day of the change when a status that requires it is reached without it. */
+	default_today?: boolean;
 	max_rows?: number;
 	options?: KnowledgeOption[];
 	columns?: KnowledgeField[];

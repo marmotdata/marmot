@@ -5831,6 +5831,79 @@
                 }
             }
         },
+        "/api/v1/knowledge/entries/{asset_id}/status": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "Change a knowledge entry's status",
+                "operationId": "postKnowledgeEntryStatus",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Asset ID of the entry",
+                        "name": "asset_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The new status",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/KnowledgeTransitionInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/KnowledgeEntry"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/knowledge/kinds": {
             "get": {
                 "security": [
@@ -17030,6 +17103,14 @@
                 "last_reviewed_by": {
                     "type": "string"
                 },
+                "last_status_change": {
+                    "description": "LastStatusChange is the latest status change made with Publish, Approve, Request changes or Reject, so a note sent with it reaches the author.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/KnowledgeStatusChange"
+                        }
+                    ]
+                },
                 "link_count": {
                     "type": "integer"
                 },
@@ -17095,6 +17176,10 @@
                     "items": {
                         "$ref": "#/definitions/KnowledgeField"
                     }
+                },
+                "default_today": {
+                    "description": "DefaultToday fills a date field with the day of the change when an entry moves to a status that requires it and it is empty, such as a decision's date when it is approved.",
+                    "type": "boolean"
                 },
                 "help": {
                     "type": "string"
@@ -17361,6 +17446,33 @@
                 }
             }
         },
+        "KnowledgeStatusChange": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "by": {
+                    "type": "string"
+                },
+                "defaulted": {
+                    "description": "Defaulted lists the fields filled in for the change, such as a decision's date.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                }
+            }
+        },
         "KnowledgeSummary": {
             "type": "object",
             "properties": {
@@ -17415,6 +17527,31 @@
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "KnowledgeTransitionInput": {
+            "type": "object",
+            "properties": {
+                "fields": {
+                    "description": "Fields fills fields the new status requires that are empty and have no default. Only those fields may be given.",
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "from": {
+                    "description": "From is the status the caller saw. When set and the entry is no longer in it, nothing changes.",
+                    "type": "string"
+                },
+                "note": {
+                    "description": "Note says why, such as what to change before it is sent again. It is kept with the change.",
+                    "type": "string"
+                },
+                "time_zone": {
+                    "description": "TimeZone is the caller's IANA time zone, so a date filled in by default is their today. UTC when empty or unknown.",
+                    "type": "string"
+                },
+                "to": {
                     "type": "string"
                 }
             }
@@ -21920,7 +22057,7 @@
             "type": "object",
             "properties": {
                 "description": {
-                    "description": "Description is one short line under the label that says what the\nperson does to use this method, not how it works, such as \"Paste a\nserver URL and a token.\" Keep it about as long as the other methods'\nlines. An identity method is described by the host and needs none.",
+                    "description": "Description is one short line under the label that says what the\nperson does to use this method, not how it works, such as \"Paste a\nserver URL and a token.\" Keep it about as long as the other methods'\nlines. An identity method is described by the host and needs none,\nunless it has a Label.",
                     "type": "string"
                 },
                 "federation": {
@@ -21932,7 +22069,7 @@
                     ]
                 },
                 "fields": {
-                    "description": "Fields are the top-level settings this method asks for.",
+                    "description": "Fields are the settings this method asks for, by path: a top-level\nsetting's name, or names joined with dots for one inside an object,\nsuch as \"credentials.role_arn\".",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -21947,8 +22084,12 @@
                     "type": "string"
                 },
                 "label": {
-                    "description": "Label names the method as a choice, such as \"Service account token\".\nAn identity method is named by the host and needs none.",
+                    "description": "Label names the method as a choice, such as \"Service account token\".\nAn identity method is named by the host and needs none, unless the\nplugin offers it more than once, such as through several clouds.",
                     "type": "string"
+                },
+                "recommended": {
+                    "description": "Recommended ranks the methods the host may tag as recommended, 1\nfirst; zero is never recommended. The host tags exactly one: the\noffered method with the lowest rank. An identity method is offered only\nwhere the host holds that identity, so ranking the cluster's service\naccount 1 and Marmot's identity 2 recommends the first inside a cluster\nand the second everywhere else. With no ranks, the host recommends the\nfirst identity method it offers.",
+                    "type": "integer"
                 },
                 "required": {
                     "description": "Required are those of Fields the method cannot work without.",

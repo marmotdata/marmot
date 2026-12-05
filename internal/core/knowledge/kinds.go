@@ -40,6 +40,8 @@ type Field struct {
 	Required    bool      `json:"required,omitempty"`
 	// RequiredWhen lists statuses in which the field becomes required, such as a decision's date once it is accepted.
 	RequiredWhen []string `json:"required_when,omitempty"`
+	// DefaultToday fills a date field with the day of the change when an entry moves to a status that requires it and it is empty, such as a decision's date when it is approved.
+	DefaultToday bool `json:"default_today,omitempty"`
 	// MaxRows caps a table field below the general limit.
 	MaxRows int      `json:"max_rows,omitempty"`
 	Options []Option `json:"options,omitempty"`
@@ -99,7 +101,7 @@ var kinds = []Kind{
 		ID:          "decision",
 		Type:        "Decision",
 		Label:       "Decision",
-		Description: "What was decided, when and by whom, and what it replaced. Rejected decisions stay findable so nobody proposes them again.",
+		Description: "What was decided, when and by whom, and what it replaced.",
 		Icon:        "flag",
 		Statuses: []Status{
 			{Value: "proposed", Label: "Proposed", State: StatePending},
@@ -110,7 +112,7 @@ var kinds = []Kind{
 		},
 		DefaultStatus: "accepted",
 		Fields: []Field{
-			{Key: "decided_at", Label: "Decided on", Type: FieldDate, RequiredWhen: []string{"accepted", "rejected"}},
+			{Key: "decided_at", Label: "Decided on", Type: FieldDate, RequiredWhen: []string{"accepted", "rejected"}, DefaultToday: true},
 			{Key: "deciders", Label: "Decided by", Type: FieldList, Help: "The people or roles who made the call."},
 		},
 		Template: "## Context\n\nThe problem and the constraints at the time.\n\n## Options considered\n\n- \n\n## Consequences\n\nWhat changes as a result, good and bad.\n",
@@ -344,6 +346,15 @@ func (k Kind) status(value string) (Status, bool) {
 		}
 	}
 	return Status{}, false
+}
+
+func (k Kind) hasField(key string) bool {
+	for _, f := range k.Fields {
+		if f.Key == key {
+			return true
+		}
+	}
+	return false
 }
 
 // StateOf returns the state of one of the kind's statuses, or an empty state for a status the kind does not have.

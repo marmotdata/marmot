@@ -3,7 +3,9 @@ package knowledge
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
@@ -412,6 +414,126 @@ func TestEveryKindIsWellFormed(t *testing.T) {
 			if f.Type == FieldSelect {
 				assert.NotEmpty(t, f.Options, "%s.%s has options", k.ID, f.Key)
 			}
+			if f.DefaultToday {
+				assert.Equal(t, FieldDate, f.Type, "%s.%s defaults to a day only as a date", k.ID, f.Key)
+			}
 		}
 	}
+}
+
+// at fixes the service's clock, so a date filled in by default is known.
+func at(svc Service, now time.Time) Service {
+	s := svc.(*service)
+	s.now = func() time.Time { return now }
+	return s
+}
+
+func TestApprovingADecisionFillsItsDateWithTheApproversToday(t *testing.T) {
+	svc, ctx, db := seed(t)
+	// 23:30 UTC on 4 December is already 5 December in Auckland.
+	svc = at(svc, time.Date(2026, 12, 4, 23, 30, 0, 0, time.UTC))
+	_, err := svc.Save(ctx, "d1", SaveInput{Status: "proposed", Fields: map[string]any{"deciders": []any{"Platform team"}}, Links: links("t1")}, "Alice")
+	require.NoError(t, err)
+
+	e, err := svc.Transition(ctx, "d1", TransitionInput{To: "accepted", From: "proposed", TimeZone: "Pacific/Auckland"}, Actor{Name: "Bob", Subject: "user:bob"})
+	require.NoError(t, err)
+	assert.Equal(t, "accepted", e.Status)
+	assert.Equal(t, StateCurrent, e.State)
+	assert.Equal(t, map[string]any{"decided_at": "2026-12-05", "deciders": []any{"Platform team"}}, e.Fields, "the date is the approver's today and who decided is left alone")
+	assert.Equal(t, 1, e.LinkCount, "links are kept")
+	assert.Equal(t, "Bob", e.UpdatedBy)
+	require.NotNil(t, e.LastStatusChange)
+	assert.Equal(t, "proposed", e.LastStatusChange.From)
+	assert.Equal(t, "accepted", e.LastStatusChange.To)
+	assert.Equal(t, []string{"decided_at"}, e.LastStatusChange.Defaulted)
+	assert.Equal(t, "Bob", e.LastStatusChange.By)
+
+	var subject string
+	require.NoError(t, db.QueryRow(ctx, `SELECT changed_by_subject FROM knowledge_status_events WHERE asset_id = 'd1'`).Scan(&subject))
+	assert.Equal(t, "user:bob", subject, "the change is recorded against who made it")
+	_, err = db.Exec(ctx, `DELETE FROM knowledge_status_events`)
+	assert.Error(t, err, "the record of changes is append-only")
+}
+
+func TestApprovingKeepsADateAlreadySet(t *testing.T) {
+	svc, ctx, _ := seed(t)
+	svc = at(svc, time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC))
+	_, err := svc.Save(ctx, "d1", SaveInput{Status: "proposed", Fields: map[string]any{"decided_at": "2026-12-02"}}, "Alice")
+	require.NoError(t, err)
+
+	e, err := svc.Transition(ctx, "d1", TransitionInput{To: "accepted"}, Actor{Name: "Bob"})
+	require.NoError(t, err)
+	assert.Equal(t, "2026-12-02", e.Fields["decided_at"])
+	assert.Empty(t, e.LastStatusChange.Defaulted)
+}
+
+func TestRequestingChangesKeepsTheNoteForTheAuthor(t *testing.T) {
+	svc, ctx, _ := seed(t)
+	_, err := svc.Save(ctx, "p1", SaveInput{Status: "in_review"}, "Alice")
+	require.NoError(t, err)
+
+	e, err := svc.Transition(ctx, "p1", TransitionInput{To: "draft", Note: "  Say who approves exceptions. "}, Actor{Name: "Bob"})
+	require.NoError(t, err)
+	assert.Equal(t, "draft", e.Status)
+	require.NotNil(t, e.LastStatusChange)
+	assert.Equal(t, "Say who approves exceptions.", e.LastStatusChange.Note)
+}
+
+func TestAStatusWithAMissingFieldAndNoDefaultNeedsJustThatField(t *testing.T) {
+	svc, ctx, db := seed(t)
+	_, err := db.Exec(ctx, `INSERT INTO assets (id, name, mrn, type, providers, created_by) VALUES ('i1', 'Orders outage', 'mrn://asset/incident/marmot/orders-outage', 'Incident', '{Marmot}', 'test')`)
+	require.NoError(t, err)
+	_, err = svc.Save(ctx, "i1", SaveInput{Status: "in_review", Fields: map[string]any{"severity": "sev2"}}, "Alice")
+	require.NoError(t, err)
+
+	_, err = svc.Transition(ctx, "i1", TransitionInput{To: "active"}, Actor{Name: "Bob"})
+	assert.ErrorIs(t, err, ErrInvalid, "an incident's start has no sensible default")
+
+	_, err = svc.Transition(ctx, "i1", TransitionInput{To: "active", Fields: map[string]any{"started_at": "2026-12-01", "severity": "sev1"}}, Actor{Name: "Bob"})
+	assert.ErrorIs(t, err, ErrInvalid, "a status change may not edit other fields")
+
+	e, err := svc.Transition(ctx, "i1", TransitionInput{To: "active", Fields: map[string]any{"started_at": "2026-12-01"}}, Actor{Name: "Bob"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]any{"started_at": "2026-12-01", "severity": "sev2"}, e.Fields)
+}
+
+func TestAStatusChangeRefusesWhatTheKindDoesNotAllow(t *testing.T) {
+	svc, ctx, _ := seed(t)
+	_, err := svc.Save(ctx, "d1", SaveInput{Status: "proposed"}, "Alice")
+	require.NoError(t, err)
+
+	for name, in := range map[string]TransitionInput{
+		"unknown status": {To: "active"},
+		"same status":    {To: "proposed"},
+		"unknown field":  {To: "accepted", Fields: map[string]any{"colour": "red"}},
+		"bad date":       {To: "accepted", Fields: map[string]any{"decided_at": "Dec 2, 2026"}},
+		"long note":      {To: "rejected", Note: strings.Repeat("x", 1001)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := svc.Transition(ctx, "d1", in, Actor{Name: "Bob"})
+			assert.ErrorIs(t, err, ErrInvalid)
+		})
+	}
+
+	_, err = svc.Transition(ctx, "d1", TransitionInput{To: "accepted", From: "accepted"}, Actor{Name: "Bob"})
+	assert.ErrorIs(t, err, ErrStale, "nobody approves something other than what they saw")
+	_, err = svc.Transition(ctx, "t1", TransitionInput{To: "accepted"}, Actor{Name: "Bob"})
+	assert.ErrorIs(t, err, ErrNotFound)
+
+	e, err := svc.Get(ctx, "d1")
+	require.NoError(t, err)
+	assert.Equal(t, "proposed", e.Status, "nothing changed")
+	assert.Nil(t, e.LastStatusChange)
+}
+
+func TestApprovingAReplacementRetiresTheOldEntry(t *testing.T) {
+	svc, ctx, _ := seed(t)
+	old := "d1"
+	_, err := svc.Save(ctx, "d2", SaveInput{Status: "proposed", Supersedes: &old}, "Alice")
+	require.NoError(t, err)
+
+	e, err := svc.Transition(ctx, "d2", TransitionInput{To: "accepted"}, Actor{Name: "Bob"})
+	require.NoError(t, err)
+	require.NotNil(t, e.Supersedes)
+	assert.Equal(t, "superseded", e.Supersedes.Status)
 }

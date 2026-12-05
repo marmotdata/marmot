@@ -7,7 +7,7 @@
 	import { formatDate } from '#lib/utils/format.ts';
 	import { monthsFromToday } from '#lib/knowledge/api.ts';
 	import { isRequired, statusOf, type KnowledgeKind } from '#lib/knowledge/kinds.ts';
-	import { visibleFields, type EntryDraft } from '#lib/knowledge/draft.ts';
+	import { hasValue, visibleFields, type EntryDraft } from '#lib/knowledge/draft.ts';
 	import FieldEditor from './FieldEditor.svelte';
 	import AssetLinks from './AssetLinks.svelte';
 	import LinksEditor from './LinksEditor.svelte';
@@ -82,7 +82,7 @@
 					field={f}
 					value={draft.fields[f.key]}
 					required={isRequired(f, draft.status)}
-					error={errors[f.key] ?? ''}
+					error={hasValue(draft.fields[f.key]) ? '' : (errors[f.key] ?? '')}
 					onchange={(v) => {
 						const next = { ...draft.fields };
 						if (v === undefined) delete next[f.key];

@@ -28,6 +28,7 @@
 	import { ruleCoverage, ruleDiscoverHref, ruleLabel } from '#lib/knowledge/rules.ts';
 	import {
 		allEntryLinks,
+		changeStatus,
 		getEntry,
 		markReviewed,
 		monthsFromToday,
@@ -40,13 +41,16 @@
 		draftErrors,
 		draftFrom,
 		hasValue,
+		missingFor,
 		toInput,
 		type EntryDraft
 	} from '#lib/knowledge/draft.ts';
+	import type { FieldValue as FieldValueType } from '#lib/knowledge/api.ts';
 	import type { Asset } from '#lib/assets/types.ts';
 	import AssetOwnerPicker, { type AssetOwner } from '#components/asset/AssetOwnerPicker.svelte';
 	import DocumentationSystem from '#components/docs/DocumentationSystem.svelte';
 	import EntryDetailsForm from '#components/knowledge/EntryDetailsForm.svelte';
+	import FieldEditor from '#components/knowledge/FieldEditor.svelte';
 	import FieldValue from '#components/knowledge/FieldValue.svelte';
 	import LinksEditor from '#components/knowledge/LinksEditor.svelte';
 	import AssetMark from '#components/asset/AssetMark.svelte';
@@ -71,6 +75,7 @@
 	let reviewing = $state(false);
 	let deleteDialog = $state<MmConfirmDialog>();
 	let deleting = $state(false);
+	let moving = $state('');
 
 	$effect(() => {
 		const current = id;
@@ -202,6 +207,67 @@
 		}
 	}
 
+	// A step that needs saying why (Request changes, Reject) or a field the new status needs that the server cannot fill in asks for just that in a small dialog; anything else is one click.
+	interface PendingStep extends Step {
+		withNote: boolean;
+		fields: KnowledgeField[];
+	}
+	let stepDialog = $state<PendingStep | null>(null);
+	let stepNote = $state('');
+	let stepFields = $state<Record<string, FieldValueType>>({});
+	let stepError = $state('');
+
+	function takeStep(step: Step) {
+		if (!kind || !entry) return;
+		const fields = missingFor(kind, entry, step.to);
+		if (!step.withNote && !fields.length) {
+			moveTo(step.to);
+			return;
+		}
+		stepNote = '';
+		stepFields = {};
+		stepError = '';
+		stepDialog = { ...step, withNote: !!step.withNote, fields };
+	}
+
+	async function confirmStep() {
+		if (!stepDialog) return;
+		const missing = stepDialog.fields.find((f) => !hasValue(stepFields[f.key]));
+		if (missing) {
+			stepError = m.knowledge_error_field_required({ field: missing.label });
+			return;
+		}
+		if (await moveTo(stepDialog.to, stepNote, stepFields)) stepDialog = null;
+	}
+
+	// Changes the status and nothing else. The status the person saw goes with it, so a change someone else made since is never approved unseen.
+	async function moveTo(
+		next: string,
+		note = '',
+		fields: Record<string, FieldValueType> = {}
+	): Promise<boolean> {
+		if (!entry || !asset) return false;
+		moving = next;
+		try {
+			entry = await changeStatus(asset.id, {
+				to: next,
+				from: entry.status,
+				note: note.trim() || undefined,
+				fields: Object.keys(fields).length ? fields : undefined
+			});
+			toasts.success(m.knowledge_entry_saved());
+			return true;
+		} catch (err) {
+			const message = err instanceof Error ? err.message : m.knowledge_entry_save_error();
+			if (stepDialog) stepError = message;
+			else toasts.error(message);
+			if ((err as { status?: number }).status === 409) load(asset.id);
+			return false;
+		} finally {
+			moving = '';
+		}
+	}
+
 	function onAction(e: CustomEvent<{ value: string }>) {
 		const v = e.detail.value;
 		if (v === 'delete') deleteDialog?.show();
@@ -233,6 +299,65 @@
 	}
 
 	let status = $derived(entry && kind ? statusOf(kind, entry.status) : undefined);
+	// The note sent with the change that put the entry in its status, such as what to change before sending it again.
+	let statusNote = $derived.by(() => {
+		const c = entry?.last_status_change;
+		return c?.note && c.to === entry?.status ? { by: c.by, note: c.note } : null;
+	});
+
+	interface Step {
+		to: string;
+		label: string;
+		/** Request changes and Reject ask for an optional note. */
+		withNote?: boolean;
+	}
+	interface Lifecycle {
+		tone: 'info' | 'warning';
+		icon: string;
+		heading: string;
+		body: string;
+		primary?: Step;
+		secondary?: Step;
+	}
+
+	// What the entry's status asks of the people who may change it: a draft is published (or sent for review), something under review or proposed is approved or sent back. The first current status of the kind is the published one.
+	let lifecycle = $derived.by((): Lifecycle | null => {
+		if (!kind || !entry || entry.state !== 'pending' || !status) return null;
+		const kindWord = kind.label.toLowerCase();
+		const statusWord = status.label.toLowerCase();
+		if (status.state === 'current') return null;
+		const byValue = (v: string) => kind!.statuses.find((x) => x.value === v);
+		const current = kind.statuses.find((x) => x.state === 'current');
+		const firstPending = kind.statuses.find((x) => x.state === 'pending');
+		const isDraft = entry.status === firstPending?.value && !!byValue('in_review');
+		if (isDraft) {
+			return {
+				tone: 'info',
+				icon: 'edit-note',
+				heading: m.knowledge_callout_pending({ kind: kindWord, status: statusWord }),
+				body: m.knowledge_lifecycle_publish_body(),
+				primary: current && { to: current.value, label: m.knowledge_lifecycle_publish() },
+				secondary: { to: 'in_review', label: m.knowledge_lifecycle_send_for_review() }
+			};
+		}
+		const sendBack = entry.status !== firstPending?.value ? firstPending : undefined;
+		const reject = kind.statuses.find((x) => x.value === 'rejected');
+		return {
+			tone: 'warning',
+			icon: 'gavel',
+			heading: m.knowledge_callout_waiting({ kind: kindWord }),
+			body: m.knowledge_lifecycle_approve_body(),
+			primary: current && { to: current.value, label: m.knowledge_lifecycle_approve() },
+			secondary: sendBack
+				? { to: sendBack.value, label: m.knowledge_lifecycle_request_changes(), withNote: true }
+				: reject && { to: reject.value, label: m.knowledge_lifecycle_reject(), withNote: true }
+		};
+	});
+	// A review more than a month late is shown in the stronger tone
+	let reviewOverdue = $derived(
+		!!entry?.review_by &&
+			Date.now() - new Date(`${entry.review_by}T00:00:00`).getTime() > 30 * 86_400_000
+	);
 	let catalogHref = $derived.by(() => {
 		const path = discoverPath(asset?.mrn);
 		return path ? `${path}?view=asset` : '';
@@ -273,9 +398,11 @@
 	// Short facts sit in one row under the header: status, then the kind's short fields that are set (and required ones that are not), then dates. Long text and tables get their own blocks.
 	let facts = $derived.by((): Fact[] => {
 		if (!kind || !entry) return [];
-		const out: Fact[] = [
-			{ key: 'status', label: m.knowledge_status_label(), text: status?.label ?? '' }
-		];
+		// The banner above names any status that is not simply in use, so the row repeats only a current one
+		const out: Fact[] =
+			entry.state === 'current' && status
+				? [{ key: 'status', label: m.knowledge_status_label(), text: status.label }]
+				: [];
 		for (const f of kind.fields) {
 			if (!SHORT_TYPES.includes(f.type)) continue;
 			if (hasValue(entry.fields[f.key])) out.push({ key: f.key, label: f.label, field: f });
@@ -405,7 +532,7 @@
 					label={m.knowledge_entry_more()}
 				>
 					<mm-menu label={m.knowledge_entry_more()} onmm-select={onAction}>
-						{#if canManage && entry.status}
+						{#if canManage && entry.status && !(entry.review_due && entry.state === 'current')}
 							<mm-menu-group label={m.knowledge_entry_mark_reviewed()}>
 								<mm-menu-item value="review-3" icon="task-alt"
 									>{m.knowledge_review_again_3_months()}</mm-menu-item
@@ -435,7 +562,23 @@
 			</div>
 		</mm-page-header>
 
-		{#if !editing}
+		{#if editing && draft}
+			<div class="mm-stack" style="--mm-gap: var(--space-6); max-width: 46rem">
+				<EntryDetailsForm {kind} bind:draft errors={fieldErrors} assetId={asset.id} />
+				{#if saveError}
+					<mm-callout tone="danger" heading={m.knowledge_entry_save_error()}>{saveError}</mm-callout
+					>
+				{/if}
+				<div class="mm-cluster footer">
+					<mm-button disabled={saving} onclick={() => (editing = false)}
+						>{m.common_cancel()}</mm-button
+					>
+					<mm-button variant="primary" loading={saving} onclick={save}
+						>{m.knowledge_entry_save()}</mm-button
+					>
+				</div>
+			</div>
+		{:else}
 			{#if entry.superseded_by.length && status?.state === 'historical'}
 				<mm-callout
 					tone="warning"
@@ -455,6 +598,44 @@
 					})}
 				>
 					{m.knowledge_callout_historical_body()}
+					{#if statusNote}
+						<mm-text block variant="dense" class="note"
+							><strong>{m.knowledge_status_note_from({ who: statusNote.by })}</strong>
+							{statusNote.note}</mm-text
+						>
+					{/if}
+				</mm-callout>
+			{:else if lifecycle}
+				<mm-callout tone={lifecycle.tone} icon={lifecycle.icon} heading={lifecycle.heading}>
+					{canManage ? lifecycle.body : m.knowledge_callout_pending_body()}
+					{#if statusNote}
+						<mm-text block variant="dense" class="note"
+							><strong>{m.knowledge_status_note_from({ who: statusNote.by })}</strong>
+							{statusNote.note}</mm-text
+						>
+					{/if}
+					{#if canManage && lifecycle.primary}
+						<mm-button
+							slot="actions"
+							size="sm"
+							variant="primary"
+							loading={moving === lifecycle.primary.to}
+							disabled={!!moving}
+							onclick={() => lifecycle?.primary && takeStep(lifecycle.primary)}
+							>{lifecycle.primary.label}</mm-button
+						>
+					{/if}
+					{#if canManage && lifecycle.secondary}
+						<mm-button
+							slot="actions"
+							size="sm"
+							variant="secondary"
+							loading={moving === lifecycle.secondary.to}
+							disabled={!!moving}
+							onclick={() => lifecycle?.secondary && takeStep(lifecycle.secondary)}
+							>{lifecycle.secondary.label}</mm-button
+						>
+					{/if}
 				</mm-callout>
 			{:else if entry.state === 'pending'}
 				<mm-callout
@@ -478,41 +659,27 @@
 						>
 					{/if}
 				</mm-callout>
-			{/if}
-			{#if entry.review_due && entry.state !== 'historical'}
+			{:else if entry.review_due && entry.state === 'current'}
 				<mm-callout
-					tone="warning"
+					tone={reviewOverdue ? 'danger' : 'warning'}
 					icon="schedule"
-					compact
 					heading={m.knowledge_callout_review_due({ date: formatDate(entry.review_by ?? '') })}
 				>
-					{m.knowledge_callout_review_due_body()}
+					{canManage ? m.knowledge_lifecycle_review_body() : m.knowledge_callout_review_due_body()}
 					{#if canManage}
-						<mm-button slot="actions" size="sm" loading={reviewing} onclick={() => review(6)}
-							>{m.knowledge_entry_still_true()}</mm-button
+						<mm-button
+							slot="actions"
+							size="sm"
+							variant="primary"
+							loading={reviewing}
+							onclick={() => review(6)}>{m.knowledge_lifecycle_mark_reviewed()}</mm-button
+						>
+						<mm-button slot="actions" size="sm" variant="secondary" onclick={startEditing}
+							>{m.knowledge_lifecycle_update()}</mm-button
 						>
 					{/if}
 				</mm-callout>
 			{/if}
-		{/if}
-
-		{#if editing && draft}
-			<div class="mm-stack" style="--mm-gap: var(--space-6); max-width: 46rem">
-				<EntryDetailsForm {kind} bind:draft errors={fieldErrors} assetId={asset.id} />
-				{#if saveError}
-					<mm-callout tone="danger" heading={m.knowledge_entry_save_error()}>{saveError}</mm-callout
-					>
-				{/if}
-				<div class="mm-cluster footer">
-					<mm-button disabled={saving} onclick={() => (editing = false)}
-						>{m.common_cancel()}</mm-button
-					>
-					<mm-button variant="primary" loading={saving} onclick={save}
-						>{m.knowledge_entry_save()}</mm-button
-					>
-				</div>
-			</div>
-		{:else}
 			{#if facts.length}
 				<mm-description-list layout="inline-grid" columns={4} class="facts">
 					{#each facts as f (f.key)}
@@ -702,6 +869,66 @@
 		</div>
 	</mm-dialog>
 
+	<mm-dialog
+		heading={stepDialog
+			? m.knowledge_status_heading({ action: stepDialog.label, name: asset.name })
+			: ''}
+		description={stepDialog?.fields.length
+			? m.knowledge_status_fields_description({
+					status: (statusOf(kind, stepDialog.to)?.label ?? '').toLowerCase()
+				})
+			: undefined}
+		open={!!stepDialog}
+		onmm-close={() => (stepDialog = null)}
+	>
+		{#if stepDialog}
+			<div class="mm-stack" style="--mm-gap: var(--space-5)">
+				{#each stepDialog.fields as f (f.key)}
+					<FieldEditor
+						field={f}
+						value={stepFields[f.key]}
+						required
+						onchange={(v) => {
+							const next = { ...stepFields };
+							if (v === undefined) delete next[f.key];
+							else next[f.key] = v;
+							stepFields = next;
+						}}
+					/>
+				{/each}
+				{#if stepDialog.withNote}
+					<mm-textarea
+						label={m.knowledge_status_note_label()}
+						placeholder={stepDialog.to === 'rejected'
+							? m.knowledge_status_note_reject_placeholder()
+							: m.knowledge_status_note_changes_placeholder()}
+						optional
+						rows={3}
+						autosize
+						value={stepNote}
+						onmm-input={(e: CustomEvent<{ value: string }>) => (stepNote = e.detail.value)}
+					></mm-textarea>
+				{/if}
+				{#if stepError}
+					<mm-callout tone="danger" heading={m.knowledge_entry_save_error()}>{stepError}</mm-callout
+					>
+				{/if}
+			</div>
+		{/if}
+		<div
+			slot="footer"
+			class="mm-cluster"
+			style="--mm-gap: var(--space-2); justify-content: flex-end"
+		>
+			<mm-button disabled={!!moving} onclick={() => (stepDialog = null)}
+				>{m.common_cancel()}</mm-button
+			>
+			<mm-button variant="primary" loading={!!moving} onclick={confirmStep}
+				>{stepDialog?.label}</mm-button
+			>
+		</div>
+	</mm-dialog>
+
 	<mm-confirm-dialog
 		bind:this={deleteDialog}
 		heading={m.knowledge_entry_delete_heading({ name: asset.name })}
@@ -792,6 +1019,9 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
+	}
+	.note {
+		margin-block-start: var(--space-2);
 	}
 	.footer {
 		--mm-gap: var(--space-2);

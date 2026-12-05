@@ -2198,6 +2198,11 @@ definitions:
         type: string
       last_reviewed_by:
         type: string
+      last_status_change:
+        allOf:
+        - $ref: '#/definitions/KnowledgeStatusChange'
+        description: LastStatusChange is the latest status change made with Publish,
+          Approve, Request changes or Reject, so a note sent with it reaches the author.
       link_count:
         type: integer
       links:
@@ -2246,6 +2251,11 @@ definitions:
         items:
           $ref: '#/definitions/KnowledgeField'
         type: array
+      default_today:
+        description: DefaultToday fills a date field with the day of the change when
+          an entry moves to a status that requires it and it is empty, such as a decision's
+          date when it is approved.
+        type: boolean
       help:
         type: string
       key:
@@ -2425,6 +2435,25 @@ definitions:
       value:
         type: string
     type: object
+  KnowledgeStatusChange:
+    properties:
+      at:
+        type: string
+      by:
+        type: string
+      defaulted:
+        description: Defaulted lists the fields filled in for the change, such as
+          a decision's date.
+        items:
+          type: string
+        type: array
+      from:
+        type: string
+      note:
+        type: string
+      to:
+        type: string
+    type: object
   KnowledgeSummary:
     properties:
       asset_id:
@@ -2461,6 +2490,28 @@ definitions:
       id:
         type: string
       name:
+        type: string
+    type: object
+  KnowledgeTransitionInput:
+    properties:
+      fields:
+        additionalProperties: {}
+        description: Fields fills fields the new status requires that are empty and
+          have no default. Only those fields may be given.
+        type: object
+      from:
+        description: From is the status the caller saw. When set and the entry is
+          no longer in it, nothing changes.
+        type: string
+      note:
+        description: Note says why, such as what to change before it is sent again.
+          It is kept with the change.
+        type: string
+      time_zone:
+        description: TimeZone is the caller's IANA time zone, so a date filled in
+          by default is their today. UTC when empty or unknown.
+        type: string
+      to:
         type: string
     type: object
   LineageEdge:
@@ -5625,7 +5676,8 @@ definitions:
           Description is one short line under the label that says what the
           person does to use this method, not how it works, such as "Paste a
           server URL and a token." Keep it about as long as the other methods'
-          lines. An identity method is described by the host and needs none.
+          lines. An identity method is described by the host and needs none,
+          unless it has a Label.
         type: string
       federation:
         allOf:
@@ -5634,7 +5686,10 @@ definitions:
           Federation says how the system takes Marmot's identity token. It is
           set exactly when Identity is SignInIdentityMarmot.
       fields:
-        description: Fields are the top-level settings this method asks for.
+        description: |-
+          Fields are the settings this method asks for, by path: a top-level
+          setting's name, or names joined with dots for one inside an object,
+          such as "credentials.role_arn".
         items:
           type: string
         type: array
@@ -5651,8 +5706,19 @@ definitions:
       label:
         description: |-
           Label names the method as a choice, such as "Service account token".
-          An identity method is named by the host and needs none.
+          An identity method is named by the host and needs none, unless the
+          plugin offers it more than once, such as through several clouds.
         type: string
+      recommended:
+        description: |-
+          Recommended ranks the methods the host may tag as recommended, 1
+          first; zero is never recommended. The host tags exactly one: the
+          offered method with the lowest rank. An identity method is offered only
+          where the host holds that identity, so ranking the cluster's service
+          account 1 and Marmot's identity 2 recommends the first inside a cluster
+          and the second everywhere else. With no ranks, the host recommends the
+          first identity method it offers.
+        type: integer
       required:
         description: Required are those of Fields the method cannot work without.
         items:
@@ -9772,6 +9838,52 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Mark a knowledge entry reviewed
+      tags:
+      - knowledge
+  /api/v1/knowledge/entries/{asset_id}/status:
+    post:
+      consumes:
+      - application/json
+      operationId: postKnowledgeEntryStatus
+      parameters:
+      - description: Asset ID of the entry
+        in: path
+        name: asset_id
+        required: true
+        type: string
+      - description: The new status
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/KnowledgeTransitionInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/KnowledgeEntry'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Change a knowledge entry's status
       tags:
       - knowledge
   /api/v1/knowledge/kinds:

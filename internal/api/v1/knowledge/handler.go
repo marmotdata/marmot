@@ -12,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/pkg/config"
+	"github.com/rs/zerolog/log"
 )
 
 type Handler struct {
@@ -41,6 +42,7 @@ func (h *Handler) Routes() []common.Route {
 		{Path: "/api/v1/knowledge/entries/{asset_id}", Method: http.MethodGet, Handler: h.getEntry, Middleware: view},
 		{Path: "/api/v1/knowledge/entries/{asset_id}", Method: http.MethodPut, Handler: h.saveEntry, Middleware: manage},
 		{Path: "/api/v1/knowledge/entries/{asset_id}/reviewed", Method: http.MethodPost, Handler: h.markReviewed, Middleware: manage},
+		{Path: "/api/v1/knowledge/entries/{asset_id}/status", Method: http.MethodPost, Handler: h.changeStatus, Middleware: manage},
 		{Path: "/api/v1/knowledge/entries/{asset_id}/links", Method: http.MethodGet, Handler: h.listLinks, Middleware: view},
 		{Path: "/api/v1/knowledge/about/{asset_id}", Method: http.MethodGet, Handler: h.about, Middleware: view},
 	}
@@ -220,6 +222,46 @@ func (h *Handler) markReviewed(w http.ResponseWriter, r *http.Request) {
 		by = p.DisplayName()
 	}
 	e, err := h.service.MarkReviewed(r.Context(), r.PathValue("asset_id"), req.ReviewBy, by)
+	respondEntry(w, e, err)
+}
+
+// changeStatus moves an entry to another status and changes nothing else: Publish, Approve, Request changes and Reject. A field the new status requires that has a default, such as a decision's date, is filled with the caller's today; any other missing one must be given in fields. Each change is recorded with who made it and the note.
+//
+// @Summary  Change a knowledge entry's status
+// @Tags     knowledge
+// @Accept   json
+// @Produce  json
+// @Param    asset_id path string                     true "Asset ID of the entry"
+// @Param    request  body knowledge.TransitionInput  true "The new status"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success  200 {object} knowledge.Entry
+// @Failure  400 {object} common.ErrorResponse
+// @Failure  403 {object} common.ErrorResponse
+// @Failure  404 {object} common.ErrorResponse
+// @Failure  409 {object} common.ErrorResponse
+// @ID postKnowledgeEntryStatus
+// @Router   /api/v1/knowledge/entries/{asset_id}/status [post]
+func (h *Handler) changeStatus(w http.ResponseWriter, r *http.Request) {
+	var in knowledge.TransitionInput
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	p, ok := common.PrincipalFromContext(r.Context())
+	if !ok {
+		// The change is recorded against who made it, so one nobody can be named for is refused.
+		common.RespondError(w, http.StatusForbidden, "Permission denied")
+		return
+	}
+	e, err := h.service.Transition(r.Context(), r.PathValue("asset_id"), in, knowledge.Actor{Name: p.DisplayName(), Subject: p.AuditSubject()})
+	if errors.Is(err, knowledge.ErrStale) {
+		common.RespondError(w, http.StatusConflict, "Someone changed this entry since you opened it. Reload it and try again.")
+		return
+	}
+	if err == nil {
+		log.Info().Str("asset_id", e.AssetID).Str("to", e.Status).Str("by", p.AuditSubject()).Msg("Knowledge entry status changed")
+	}
 	respondEntry(w, e, err)
 }
 

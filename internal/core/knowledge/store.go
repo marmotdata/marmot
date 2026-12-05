@@ -78,7 +78,20 @@ type Entry struct {
 	Rules     []Rule     `json:"rules"`
 	UpdatedBy string     `json:"updated_by,omitempty"`
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	// LastStatusChange is the latest status change made with Publish, Approve, Request changes or Reject, so a note sent with it reaches the author.
+	LastStatusChange *StatusChange `json:"last_status_change,omitempty"`
 } // @name KnowledgeEntry
+
+// StatusChange is one status change of an entry, kept for the record.
+type StatusChange struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Note string `json:"note,omitempty"`
+	// Defaulted lists the fields filled in for the change, such as a decision's date.
+	Defaulted []string  `json:"defaulted,omitempty"`
+	By        string    `json:"by"`
+	At        time.Time `json:"at"`
+} // @name KnowledgeStatusChange
 
 // EntryLinkLimit is how many links an entry carries inline.
 const EntryLinkLimit = 20
@@ -184,6 +197,14 @@ type record struct {
 	updatedBy string
 	// retire is the entry Supersedes points at when this one is current, which is then marked superseded.
 	retire *string
+	// event records a status change made on its own, in the same transaction as the change.
+	event *statusEvent
+}
+
+type statusEvent struct {
+	from, to, note    string
+	defaulted         []string
+	byName, bySubject string
 }
 
 type Repository interface {
@@ -246,7 +267,7 @@ var ruleMatchesSQL = fmt.Sprintf(`(SELECT COUNT(*) FROM (SELECT 1 FROM assets m 
 func (r *PostgresRepository) Get(ctx context.Context, assetID string) (*Entry, error) {
 	var (
 		e                                 Entry
-		fields, supersedes                []byte
+		fields, supersedes, lastChange    []byte
 		supersededBy, links, rules        []byte
 		status, updatedBy, lastReviewedBy *string
 	)
@@ -262,11 +283,14 @@ func (r *PostgresRepository) Get(ctx context.Context, assetID string) (*Entry, e
 		       COALESCE((SELECT json_agg(json_build_object('id', r.id, 'relation', r.relation, 'selector_type', r.selector_type,
 		                    'selector_value', r.selector_value, 'matches', `+ruleMatchesSQL+`) ORDER BY r.created_at)
 		                 FROM knowledge_rules r WHERE r.entry_id = a.id), '[]'),
-		       k.updated_by, k.updated_at
+		       k.updated_by, k.updated_at,
+		       (SELECT json_build_object('from', ev.from_status, 'to', ev.to_status, 'note', ev.note, 'defaulted', ev.defaulted,
+		                                 'by', ev.changed_by, 'at', ev.created_at)
+		        FROM knowledge_status_events ev WHERE ev.asset_id = a.id ORDER BY ev.id DESC LIMIT 1)
 		FROM assets a
 		LEFT JOIN knowledge_entries k ON k.asset_id = a.id
 		WHERE a.id = $1`, assetID).Scan(&status, &fields, &e.EffectiveFrom, &e.ReviewBy, &e.ReviewDue,
-		&e.LastReviewedAt, &lastReviewedBy, &supersedes, &supersededBy, &links, &e.LinkCount, &rules, &updatedBy, &e.UpdatedAt)
+		&e.LastReviewedAt, &lastReviewedBy, &supersedes, &supersededBy, &links, &e.LinkCount, &rules, &updatedBy, &e.UpdatedAt, &lastChange)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -292,6 +316,12 @@ func (r *PostgresRepository) Get(ctx context.Context, assetID string) (*Entry, e
 	}{{supersededBy, &e.SupersededBy}, {links, &e.Links}, {rules, &e.Rules}} {
 		if err := json.Unmarshal(d.raw, d.into); err != nil {
 			return nil, fmt.Errorf("decoding entry: %w", err)
+		}
+	}
+	if len(lastChange) > 0 {
+		e.LastStatusChange = &StatusChange{}
+		if err := json.Unmarshal(lastChange, e.LastStatusChange); err != nil {
+			return nil, fmt.Errorf("decoding the last status change: %w", err)
 		}
 	}
 	e.Status = deref(status)
@@ -341,6 +371,18 @@ func (r *PostgresRepository) Save(ctx context.Context, assetID string, rec recor
 				ON CONFLICT (asset_id) DO UPDATE SET status = 'superseded', updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
 				*rec.retire, rec.kind, rec.updatedBy); err != nil {
 				return fmt.Errorf("marking the replaced entry superseded: %w", err)
+			}
+		}
+		if ev := rec.event; ev != nil {
+			defaulted := ev.defaulted
+			if defaulted == nil {
+				defaulted = []string{}
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO knowledge_status_events (asset_id, from_status, to_status, note, defaulted, changed_by, changed_by_subject)
+				VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+				assetID, ev.from, ev.to, ev.note, defaulted, ev.byName, ev.bySubject); err != nil {
+				return fmt.Errorf("recording the status change: %w", err)
 			}
 		}
 		return nil

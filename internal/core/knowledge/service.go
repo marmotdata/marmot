@@ -3,9 +3,14 @@ package knowledge
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
+
+// ErrStale is returned when a status change names the status the caller saw and the entry has since moved on, so nobody approves something other than what they read.
+var ErrStale = errors.New("knowledge entry has changed")
 
 // ErrUnsaved is returned when marking an entry reviewed that has never been saved, since there is nothing yet to vouch for.
 var ErrUnsaved = errors.New("knowledge entry has not been saved")
@@ -36,6 +41,27 @@ type RuleInput struct {
 	SelectorValue string `json:"selector_value"`
 } // @name KnowledgeRuleInput
 
+// TransitionInput moves an entry to another of its kind's statuses and changes nothing else, the way Publish, Approve, Request changes and Reject do.
+type TransitionInput struct {
+	To string `json:"to"`
+	// From is the status the caller saw. When set and the entry is no longer in it, nothing changes.
+	From string `json:"from,omitempty"`
+	// Note says why, such as what to change before it is sent again. It is kept with the change.
+	Note string `json:"note,omitempty"`
+	// Fields fills fields the new status requires that are empty and have no default. Only those fields may be given.
+	Fields map[string]any `json:"fields,omitempty"`
+	// TimeZone is the caller's IANA time zone, so a date filled in by default is their today. UTC when empty or unknown.
+	TimeZone string `json:"time_zone,omitempty"`
+} // @name KnowledgeTransitionInput
+
+// Actor is who changed an entry: a name to show and a subject for the audit trail.
+type Actor struct {
+	Name    string
+	Subject string
+}
+
+const maxNote = 1000
+
 const (
 	maxLinksPerSave = 5000
 	maxRules        = 50
@@ -45,6 +71,7 @@ type Service interface {
 	Get(ctx context.Context, assetID string) (*Entry, error)
 	Save(ctx context.Context, assetID string, in SaveInput, updatedBy string) (*Entry, error)
 	MarkReviewed(ctx context.Context, assetID string, nextReviewBy *string, by string) (*Entry, error)
+	Transition(ctx context.Context, assetID string, in TransitionInput, by Actor) (*Entry, error)
 	List(ctx context.Context, f ListFilter) ([]Summary, int, error)
 	Links(ctx context.Context, assetID, relation, cursor string, limit int) (*LinkPage, error)
 	About(ctx context.Context, assetID string, f AboutFilter) (*AboutPage, error)
@@ -191,6 +218,106 @@ func (s *service) MarkReviewed(ctx context.Context, assetID string, nextReviewBy
 		return nil, err
 	}
 	return s.Get(ctx, assetID)
+}
+
+func (s *service) Transition(ctx context.Context, assetID string, in TransitionInput, by Actor) (*Entry, error) {
+	k, err := s.kindOf(ctx, assetID)
+	if err != nil {
+		return nil, err
+	}
+	to, ok := k.status(in.To)
+	if !ok {
+		values := make([]string, len(k.Statuses))
+		for i, st := range k.Statuses {
+			values[i] = st.Value
+		}
+		return nil, invalid("status must be one of %s", strings.Join(values, ", "))
+	}
+	note := strings.TrimSpace(in.Note)
+	if utf8.RuneCountInString(note) > maxNote {
+		return nil, invalid("the note must be at most %d characters", maxNote)
+	}
+	e, err := s.repo.Get(ctx, assetID)
+	if err != nil {
+		return nil, err
+	}
+	if in.From != "" && in.From != e.Status {
+		return nil, ErrStale
+	}
+	if e.Status == to.Value {
+		return nil, invalid("it is already %s", strings.ToLower(to.Label))
+	}
+
+	fields := make(map[string]any, len(e.Fields)+len(in.Fields))
+	for key, v := range e.Fields {
+		fields[key] = v
+	}
+	var defaulted []string
+	today := s.now().In(zone(in.TimeZone)).Format(dateLayout)
+	for _, f := range k.Fields {
+		required := f.Required || slices.Contains(f.RequiredWhen, to.Value)
+		given, isGiven := in.Fields[f.Key]
+		if isGiven {
+			// A status change is not an edit: it may only fill what the new status needs and the entry lacks.
+			if v, _ := cleanValue(f, fields[f.Key]); !required || v != nil {
+				return nil, invalid("%s can only be changed by editing the %s", f.Label, strings.ToLower(k.Label))
+			}
+			fields[f.Key] = given
+			continue
+		}
+		if v, _ := cleanValue(f, fields[f.Key]); required && v == nil && f.DefaultToday && f.Type == FieldDate {
+			fields[f.Key] = today
+			defaulted = append(defaulted, f.Key)
+		}
+	}
+	for key := range in.Fields {
+		if !k.hasField(key) {
+			return nil, invalid("%s has no field %q", k.Label, key)
+		}
+	}
+	cleaned, err := cleanFields(k, to.Value, fields)
+	if err != nil {
+		return nil, err
+	}
+
+	var supersedes *string
+	if e.Supersedes != nil {
+		supersedes = &e.Supersedes.ID
+	}
+	rec := record{
+		kind:          k.ID,
+		status:        to.Value,
+		fields:        cleaned,
+		effectiveFrom: e.EffectiveFrom,
+		reviewBy:      e.ReviewBy,
+		supersedes:    supersedes,
+		updatedBy:     by.Name,
+		event: &statusEvent{
+			from:      e.Status,
+			to:        to.Value,
+			note:      note,
+			defaulted: defaulted,
+			byName:    by.Name,
+			bySubject: by.Subject,
+		},
+	}
+	if supersedes != nil && stateOn(k, to.Value, e.EffectiveFrom, s.now()) == StateCurrent {
+		rec.retire = supersedes
+	}
+	if err := s.repo.Save(ctx, assetID, rec); err != nil {
+		return nil, err
+	}
+	return s.Get(ctx, assetID)
+}
+
+// zone is the named time zone, or UTC for one that is empty or unknown, since a wrong guess at the caller's day is better than refusing the change.
+func zone(name string) *time.Location {
+	if name = strings.TrimSpace(name); name != "" {
+		if loc, err := time.LoadLocation(name); err == nil {
+			return loc
+		}
+	}
+	return time.UTC
 }
 
 func (s *service) List(ctx context.Context, f ListFilter) ([]Summary, int, error) {

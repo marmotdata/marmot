@@ -1,13 +1,14 @@
 import { m } from '#lib/paraglide/messages.js';
 import { isRequired, type KnowledgeField, type KnowledgeKind } from './kinds.ts';
-import type {
-	FieldRow,
-	FieldValue,
-	KnowledgeAssetRef,
-	KnowledgeEntry,
-	KnowledgeLink,
-	KnowledgeRule,
-	SaveEntryInput
+import {
+	isoDay,
+	type FieldRow,
+	type FieldValue,
+	type KnowledgeAssetRef,
+	type KnowledgeEntry,
+	type KnowledgeLink,
+	type KnowledgeRule,
+	type SaveEntryInput
 } from './api.ts';
 
 /** An entry being written or edited: what the details form holds before it is saved. */
@@ -35,9 +36,15 @@ export function newDraft(kind: KnowledgeKind): EntryDraft {
 }
 
 export function draftFrom(kind: KnowledgeKind, e: KnowledgeEntry): EntryDraft {
+	const fields = structuredClone(e.fields ?? {});
+	// A date input shows only YYYY-MM-DD, so a date held any other way would look empty and still be sent.
+	for (const f of kind.fields) {
+		const v = fields[f.key];
+		if (f.type === 'date' && typeof v === 'string') fields[f.key] = isoDay(v) || v;
+	}
 	return {
 		status: e.status || kind.default_status,
-		fields: structuredClone(e.fields ?? {}),
+		fields,
 		effective_from: e.effective_from ?? '',
 		review_by: e.review_by ?? '',
 		supersedes: e.supersedes ? [e.supersedes] : [],
@@ -84,6 +91,13 @@ export function draftErrors(kind: KnowledgeKind, d: EntryDraft): Record<string, 
 		}
 	}
 	return errors;
+}
+
+/** The fields an entry must be given before it can move to a status: required there, empty, and with no default the server fills in. */
+export function missingFor(kind: KnowledgeKind, e: KnowledgeEntry, to: string): KnowledgeField[] {
+	return kind.fields.filter(
+		(f) => isRequired(f, to) && !hasValue(e.fields?.[f.key]) && !f.default_today
+	);
 }
 
 /** Fields shown before anyone asks for more: the required ones and any already filled in. */

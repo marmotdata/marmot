@@ -1,8 +1,9 @@
 <script lang="ts">
+	import '@marmotdata/elements/date-field.js';
 	import '@marmotdata/elements/fieldset.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { KnowledgeField } from '#lib/knowledge/kinds.ts';
-	import type { FieldRow, FieldValue } from '#lib/knowledge/api.ts';
+	import { isoDay, type FieldRow, type FieldValue } from '#lib/knowledge/api.ts';
 
 	// One typed field of a knowledge kind, as an input. Lists are edited a line at a time and tables a row at a time, so neither needs a format to learn.
 	let {
@@ -91,9 +92,22 @@
 				<mm-option value={o.value} label={o.label}></mm-option>
 			{/each}
 		</mm-select>
+	{:else if f.type === 'date'}
+		<!-- A day is ISO 8601 (YYYY-MM-DD) on both sides. A browser's date picker can commit a value with only a change event, so both events are read. -->
+		<mm-date-field
+			label={f.label}
+			hide-label={hideLabel}
+			help={hideLabel ? '' : (f.help ?? '')}
+			required={req}
+			optional={!req && !hideLabel}
+			error={err}
+			value={isoDay(v)}
+			onmm-input={(e: CustomEvent<{ value: string }>) => set(e.detail.value)}
+			onmm-change={(e: CustomEvent<{ value: string }>) => set(e.detail.value)}
+		></mm-date-field>
 	{:else}
 		<mm-text-field
-			type={f.type === 'date' ? 'date' : f.type === 'url' ? 'url' : 'text'}
+			type={f.type === 'url' ? 'url' : 'text'}
 			label={f.label}
 			hide-label={hideLabel}
 			help={hideLabel ? '' : (f.help ?? '')}
