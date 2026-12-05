@@ -5,11 +5,16 @@ import globals from 'globals';
 import ts from 'typescript-eslint';
 import i18next from 'eslint-plugin-i18next';
 import noUntranslatedStrings from './eslint-rules/no-untranslated-strings.js';
+import { iconNamesRule, onePrimaryRule, rawColourRule } from './eslint-rules/design-system.js';
+import plainTextParser from './eslint-rules/plain-text-parser.js';
 
 // Local plugin housing Marmot-specific rules from ./eslint-rules.
 const marmot = {
 	rules: {
-		'no-untranslated-strings': noUntranslatedStrings
+		'no-untranslated-strings': noUntranslatedStrings,
+		'design-icon-names': iconNamesRule,
+		'design-raw-colour': rawColourRule,
+		'design-one-primary': onePrimaryRule
 	}
 };
 
@@ -69,6 +74,21 @@ export default ts.config(
 		rules: {
 			'marmot/no-untranslated-strings': 'error'
 		}
+	},
+	{
+		// Design-system checks (scripts/check-design-system.mjs); CSS goes through a parser that only keeps the text
+		files: ['src/**/*.svelte', 'src/**/*.ts', 'src/**/*.css'],
+		ignores: ['src/lib/paraglide/**', 'src/lib/icon-*', 'src/lib/schema/generated/**', '**/*.d.ts'],
+		plugins: { marmot },
+		rules: {
+			'marmot/design-icon-names': 'error',
+			'marmot/design-raw-colour': 'error',
+			'marmot/design-one-primary': 'warn'
+		}
+	},
+	{
+		files: ['src/**/*.css'],
+		languageOptions: { parser: plainTextParser }
 	},
 	{
 		// Hand-written TS only: the Paraglide output is generated and the icon bundles are data.

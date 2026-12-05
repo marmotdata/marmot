@@ -1,4 +1,5 @@
 <script lang="ts">
+	import '@marmotdata/elements/date-field.js';
 	import '@marmotdata/elements/fieldset.js';
 	import '@marmotdata/elements/filter-pill.js';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -112,18 +113,16 @@
 
 			{#if show.review}
 				<div class="pair">
-					<mm-text-field
-						type="date"
+					<mm-date-field
 						label={m.knowledge_effective_from_label()}
 						help={m.knowledge_effective_from_help()}
 						optional
 						value={draft.effective_from}
 						onmm-input={(e: CustomEvent<{ value: string }>) =>
 							(draft = { ...draft, effective_from: e.detail.value })}
-					></mm-text-field>
+					></mm-date-field>
 					<div class="mm-stack" style="--mm-gap: var(--space-2)">
-						<mm-text-field
-							type="date"
+						<mm-date-field
 							label={m.knowledge_review_by_label()}
 							help={draft.review_by
 								? m.knowledge_review_by_set({ date: formatDate(draft.review_by) })
@@ -132,7 +131,7 @@
 							value={draft.review_by}
 							onmm-input={(e: CustomEvent<{ value: string }>) =>
 								(draft = { ...draft, review_by: e.detail.value })}
-						></mm-text-field>
+						></mm-date-field>
 						<div class="mm-cluster" style="--mm-gap: var(--space-1)">
 							{#each presets as p (p.value)}
 								<mm-filter-pill

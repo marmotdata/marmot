@@ -10,6 +10,8 @@
 	import { assetHref, providerKey } from './assetFormat';
 	import AboutPanel from '#components/knowledge/AboutPanel.svelte';
 	import AssetMark from '#components/asset/AssetMark.svelte';
+	import { containedByType, flowNeighbourIds } from '#components/lineage/graph.ts';
+	import { containedName } from '#lib/lineage/names.ts';
 
 	// The asset page's blade: what decides whether the asset can be used, then what it means and where it flows; owners, tags and freshness live in the page header so they are not repeated here.
 	let {
@@ -31,8 +33,11 @@
 	let latestRun = $state<LatestRun | null>(null);
 
 	let isAgent = $derived((asset.type || '').toLowerCase() === 'agent');
-	let upstream = $derived(lineage?.nodes.filter((n) => n.depth < 0) ?? []);
-	let downstream = $derived(lineage?.nodes.filter((n) => n.depth > 0) ?? []);
+	// Containment is structure, not flow: a repository's branches are what it holds, not where its data goes, so they are summarised under "What it contains" instead.
+	let flowIds = $derived(flowNeighbourIds(lineage?.edges ?? [], asset.mrn));
+	let upstream = $derived(lineage?.nodes.filter((n) => n.depth < 0 && flowIds.has(n.id)) ?? []);
+	let downstream = $derived(lineage?.nodes.filter((n) => n.depth > 0 && flowIds.has(n.id)) ?? []);
+	let contained = $derived(containedByType(lineage, asset.mrn));
 	let nearest = $derived([
 		...upstream.slice(0, NEAREST_LIMIT).map((n) => ({ n, dir: m.asset_lineage_upstream() })),
 		...downstream.slice(0, NEAREST_LIMIT).map((n) => ({ n, dir: m.asset_lineage_downstream() }))
@@ -125,30 +130,45 @@
 
 	<AboutPanel assetId={asset.id} />
 
-	<mm-blade-section
-		heading={isAgent ? m.asset_page_what_it_reads() : m.asset_page_where_it_flows()}
-		flush={nearest.length > 0}
-	>
-		{#if nearest.length > 0}
-			<mm-link slot="actions" href="?tab=lineage">{m.asset_page_open_lineage()}</mm-link>
-			<mm-list dense aria-label={m.asset_page_nearest_lineage()}>
-				{#each nearest as { n, dir } (n.id)}
-					<mm-list-item href={href(n)} secondary={nodeSecondary(n, dir)}>
-						<span slot="start" style="display: contents"
-							><AssetMark asset={{ type: n.asset?.type, provider: providerKey(n.asset) }} /></span
-						>
-						{n.asset?.name ?? n.id}
-					</mm-list-item>
-				{/each}
-			</mm-list>
-		{:else if lineageError}
-			<mm-text variant="dense" tone="secondary" block>{m.asset_lineage_load_error()}</mm-text>
-		{:else if lineage}
-			<mm-text variant="dense" tone="secondary" block>{m.asset_page_no_lineage()}</mm-text>
-		{:else}
-			<mm-skeleton count={3}></mm-skeleton>
-		{/if}
-	</mm-blade-section>
+	<!-- With contents but no flows, "What it contains" says all there is, so an empty "Where it flows" would only add noise. -->
+	{#if nearest.length > 0 || contained.length === 0}
+		<mm-blade-section
+			heading={isAgent ? m.asset_page_what_it_reads() : m.asset_page_where_it_flows()}
+			flush={nearest.length > 0}
+		>
+			{#if nearest.length > 0}
+				<mm-link slot="actions" href="?tab=lineage">{m.asset_page_open_lineage()}</mm-link>
+				<mm-list dense aria-label={m.asset_page_nearest_lineage()}>
+					{#each nearest as { n, dir } (n.id)}
+						<mm-list-item href={href(n)} secondary={nodeSecondary(n, dir)}>
+							<span slot="start" style="display: contents"
+								><AssetMark asset={{ type: n.asset?.type, provider: providerKey(n.asset) }} /></span
+							>
+							{n.asset?.name ?? n.id}
+						</mm-list-item>
+					{/each}
+				</mm-list>
+			{:else if lineageError}
+				<mm-text variant="dense" tone="secondary" block>{m.asset_lineage_load_error()}</mm-text>
+			{:else if lineage}
+				<mm-text variant="dense" tone="secondary" block>{m.asset_page_no_lineage()}</mm-text>
+			{:else}
+				<mm-skeleton count={3}></mm-skeleton>
+			{/if}
+		</mm-blade-section>
+	{/if}
+
+	{#if contained.length > 0}
+		<mm-blade-section heading={m.asset_page_contains()}>
+			<!-- Search has no filter for an asset's children, so the counts lead to the lineage canvas with structure drawn. -->
+			<mm-link slot="actions" href="?tab=lineage&structure=on"
+				>{m.asset_page_contains_show()}</mm-link
+			>
+			<mm-text variant="dense" block
+				>{contained.map((c) => containedName(c.count, c.type)).join(' · ')}</mm-text
+			>
+		</mm-blade-section>
+	{/if}
 
 	<mm-blade-section heading={m.asset_page_more_details()} collapsible>
 		<mm-description-list>

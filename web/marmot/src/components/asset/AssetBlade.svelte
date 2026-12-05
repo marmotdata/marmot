@@ -18,6 +18,7 @@
 	import { compactNumber, providerLabel, typeLabel } from '#components/query/catalogSearch.ts';
 	import '@marmotdata/elements/popularity.js';
 	import AssetMark from '#components/asset/AssetMark.svelte';
+	import { flowNeighbourIds } from '#components/lineage/graph.ts';
 
 	interface Owner {
 		id: string;
@@ -74,8 +75,12 @@
 		asset ? ((assetUrl as DiscoverAssetRoute | undefined) ?? routeOf(asset)) : ''
 	);
 	let shownLineage = $derived(lineage ?? ownLineage);
+	// Containment is structure, not flow, so a repository's branches are not listed as where its data goes.
+	let flowIds = $derived(flowNeighbourIds(shownLineage?.edges ?? [], asset?.mrn ?? ''));
 	let neighbours = $derived(
-		(shownLineage?.nodes ?? []).filter((n) => n.depth !== 0 && !n.asset?.is_stub)
+		(shownLineage?.nodes ?? []).filter(
+			(n) => n.depth !== 0 && !n.asset?.is_stub && flowIds.has(n.id)
+		)
 	);
 	let upstream = $derived(neighbours.filter((n) => n.depth < 0));
 	let downstream = $derived(neighbours.filter((n) => n.depth > 0));

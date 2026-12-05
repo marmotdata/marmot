@@ -31,6 +31,52 @@ export function edgeKind(type: string | undefined): LineageEdgeKind {
 	return KINDS.has(t) ? t : 'FEEDS';
 }
 
+/** Whether a stored edge moves data; CONTAINS (a repository holds a branch) is structure, not flow. */
+export function isFlowEdge(type: string | undefined): boolean {
+	return edgeKind(type) !== 'CONTAINS';
+}
+
+/** The assets one data-flow edge away from `mrn`. */
+export function flowNeighbourIds(
+	edges: Pick<LineageEdge, 'source' | 'target' | 'type'>[],
+	mrn: string
+): Set<string> {
+	const ids = new Set<string>();
+	for (const e of edges) {
+		if (!isFlowEdge(e.type) || e.source === e.target) continue;
+		if (e.source === mrn) ids.add(e.target);
+		else if (e.target === mrn) ids.add(e.source);
+	}
+	return ids;
+}
+
+/** The distinct assets one data-flow edge away from `mrn`, as the Lineage tab counts them. */
+export function flowNeighbourCount(
+	edges: Pick<LineageEdge, 'source' | 'target' | 'type'>[],
+	mrn: string
+): number {
+	return flowNeighbourIds(edges, mrn).size;
+}
+
+/** What `mrn` directly contains, counted by asset type, largest first. */
+export function containedByType(
+	data: LineageResponse | null,
+	mrn: string
+): { type: string; count: number }[] {
+	const children = new Set(
+		(data?.edges ?? [])
+			.filter((e) => !isFlowEdge(e.type) && e.source === mrn && e.target !== mrn)
+			.map((e) => e.target)
+	);
+	const counts = new Map<string, number>();
+	for (const n of data?.nodes ?? []) {
+		if (!children.has(n.id)) continue;
+		const type = (n.asset?.type || n.type || '').toLowerCase();
+		counts.set(type, (counts.get(type) ?? 0) + 1);
+	}
+	return [...counts].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count);
+}
+
 function edgeOrigin(e: LineageEdge): LineageEdgeOrigin {
 	if (e.origin) return e.origin;
 	return edgeKind(e.type) === 'AGENT_LOOKUP' ? 'observed' : 'declared';
@@ -58,13 +104,20 @@ export function assetHref(asset: Pick<Asset, 'mrn' | 'type'> | null | undefined)
 	return discoverPath(asset?.mrn) ?? '';
 }
 
+/** A parent holding more than this many leaf children of one type draws them as one group node instead. */
+export const CONTAINED_GROUP_THRESHOLD = 5;
+
 interface BuildOptions {
 	/** Group the current asset's neighbours by provider and type, as an agent can touch dozens of tables. */
 	groupNeighbours: boolean;
+	/** Fold a parent's leaf children of one type into a group node, as a repository can hold hundreds of branches. Only while structure is drawn: with it hidden the CONTAINS edges are not on the canvas to fold. */
+	groupContained: boolean;
 	/** Group ids the person has expanded. */
 	expanded: ReadonlySet<string>;
 	/** Names a group node, e.g. "12 tables". */
 	groupName: (count: number, type: string) => string;
+	/** Names a group of contained children, e.g. "312 branches". */
+	containedGroupName: (count: number, type: string) => string;
 	/** A job whose column edges are drawn so their columns can be traced, while the person has it selected. */
 	tracedJob?: string;
 }
@@ -88,6 +141,82 @@ function withoutJobShortcuts(
 			!pairs.has(`${e.source}\n${e.job_mrn}`) ||
 			!pairs.has(`${e.job_mrn}\n${e.target}`)
 	);
+}
+
+/**
+ * Containment is structure, not lineage: a repository CONTAINS every branch, pull request and issue it holds, and drawn one by one they fan out into a hairball. Only leaves are folded, children whose one edge is that CONTAINS, so a child that feeds something or holds children of its own stays on the canvas where its lineage can be followed.
+ */
+function containedGroups(
+	nodes: Map<string, LineageGraphNode>,
+	edges: LineageGraphEdge[],
+	currentId: string
+): Map<string, string[]> {
+	const degree = new Map<string, number>();
+	for (const e of edges) {
+		degree.set(e.source, (degree.get(e.source) ?? 0) + 1);
+		degree.set(e.target, (degree.get(e.target) ?? 0) + 1);
+	}
+	const groups = new Map<string, string[]>();
+	for (const e of edges) {
+		if (e.kind !== 'CONTAINS' || e.target === currentId || degree.get(e.target) !== 1) continue;
+		const child = nodes.get(e.target);
+		if (!child || !nodes.has(e.source)) continue;
+		const key = `${GROUP_PREFIX}contains:${e.source}::${child.provider}::${child.type}`;
+		(groups.get(key) ?? groups.set(key, []).get(key)!).push(e.target);
+	}
+	for (const [key, members] of groups)
+		if (members.length <= CONTAINED_GROUP_THRESHOLD) groups.delete(key);
+	return groups;
+}
+
+/** Replaces each group's members with one group node, unless the person expanded it, and returns the edges moved onto the groups. */
+function collapse(
+	nodes: Map<string, LineageGraphNode>,
+	edges: LineageGraphEdge[],
+	groups: Map<string, string[]>,
+	opts: Pick<BuildOptions, 'expanded'>,
+	name: (count: number, type: string) => string
+): LineageGraphEdge[] {
+	const memberOf = new Map<string, string>();
+	for (const [key, members] of groups) {
+		if (opts.expanded.has(key)) continue;
+		const first = nodes.get(members[0])!;
+		for (const id of members) {
+			memberOf.set(id, key);
+			nodes.delete(id);
+		}
+		nodes.set(key, {
+			id: key,
+			mrn: '',
+			name: name(members.length, first.type),
+			type: first.type,
+			provider: first.provider
+		});
+	}
+	if (!memberOf.size) return edges;
+
+	// Edges touching a grouped member move onto the group, merged so one line stands for them all.
+	const merged = new Map<string, LineageGraphEdge>();
+	for (const e of edges) {
+		const source = memberOf.get(e.source) ?? e.source;
+		const target = memberOf.get(e.target) ?? e.target;
+		if (source === target) continue;
+		const k = `${source}\u0000${target}`;
+		const prev = merged.get(k);
+		if (!prev) {
+			merged.set(k, { ...e, source, target });
+			continue;
+		}
+		if (prev.origin !== e.origin) prev.origin = 'mixed';
+		if (prev.kind !== e.kind) prev.kind = 'FEEDS';
+		const obs = (prev.observations ?? 0) + (e.observations ?? 0);
+		if (obs) prev.observations = obs;
+		if (e.lastSeen && (!prev.lastSeen || e.lastSeen > prev.lastSeen)) prev.lastSeen = e.lastSeen;
+		if (prev.job !== e.job) delete prev.job;
+		// A merged line stands for several assets, so no single set of columns applies to it.
+		delete prev.columns;
+	}
+	return [...merged.values()];
 }
 
 /** Turns the lineage API response into the canvas graph. */
@@ -135,63 +264,31 @@ export function buildGraph(
 		})
 	);
 
+	if (opts.groupContained) {
+		edges = collapse(
+			nodes,
+			edges,
+			containedGroups(nodes, edges, currentId),
+			opts,
+			opts.containedGroupName
+		);
+	}
+
 	if (opts.groupNeighbours) {
 		const groups = new Map<string, string[]>();
 		const seen = new Set<string>();
 		for (const e of edges) {
 			if (e.source !== currentId && e.target !== currentId) continue;
 			const other = e.source === currentId ? e.target : e.source;
-			if (other === currentId || seen.has(other)) continue;
+			if (other === currentId || seen.has(other) || isGroupId(other)) continue;
 			const n = nodes.get(other);
 			if (!n) continue;
 			seen.add(other);
 			const key = `${GROUP_PREFIX}${e.target === currentId ? 'up' : 'down'}:${n.provider}::${n.type}`;
 			(groups.get(key) ?? groups.set(key, []).get(key)!).push(other);
 		}
-
-		const memberOf = new Map<string, string>();
-		for (const [key, members] of groups) {
-			if (members.length < 2) continue;
-			if (opts.expanded.has(key)) continue;
-			const first = nodes.get(members[0])!;
-			for (const id of members) {
-				memberOf.set(id, key);
-				nodes.delete(id);
-			}
-			nodes.set(key, {
-				id: key,
-				mrn: '',
-				name: opts.groupName(members.length, first.type),
-				type: first.type,
-				provider: first.provider
-			});
-		}
-
-		if (memberOf.size) {
-			// Edges touching a grouped member move onto the group, merged so one line stands for them all.
-			const merged = new Map<string, LineageGraphEdge>();
-			for (const e of edges) {
-				const source = memberOf.get(e.source) ?? e.source;
-				const target = memberOf.get(e.target) ?? e.target;
-				if (source === target) continue;
-				const k = `${source}\u0000${target}`;
-				const prev = merged.get(k);
-				if (!prev) {
-					merged.set(k, { ...e, source, target });
-					continue;
-				}
-				if (prev.origin !== e.origin) prev.origin = 'mixed';
-				if (prev.kind !== e.kind) prev.kind = 'FEEDS';
-				const obs = (prev.observations ?? 0) + (e.observations ?? 0);
-				if (obs) prev.observations = obs;
-				if (e.lastSeen && (!prev.lastSeen || e.lastSeen > prev.lastSeen))
-					prev.lastSeen = e.lastSeen;
-				if (prev.job !== e.job) delete prev.job;
-				// A merged line stands for several assets, so no single set of columns applies to it.
-				delete prev.columns;
-			}
-			edges = [...merged.values()];
-		}
+		for (const [key, members] of groups) if (members.length < 2) groups.delete(key);
+		edges = collapse(nodes, edges, groups, opts, opts.groupName);
 	}
 
 	return { currentId, nodes: [...nodes.values()], edges };

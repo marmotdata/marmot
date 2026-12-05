@@ -268,6 +268,8 @@
 	"asset_page_blade_heading": "About this asset",
 	"asset_page_caption_updated": "Updated {when}",
 	"asset_page_caption_zone": "Zone {zone}",
+	"asset_page_contains": "What it contains",
+	"asset_page_contains_show": "Show in lineage",
 	"asset_page_contents_empty_heading": "Nothing inside",
 	"asset_page_created": "Created",
 	"asset_page_created_by": "Created by",
@@ -277,6 +279,8 @@
 	"asset_page_delete_heading": "Delete {name}?",
 	"asset_page_delete_schema": "Delete schema",
 	"asset_page_delete_schema_heading": "Delete the {name} schema?",
+	"asset_page_description_from": "From {source}",
+	"asset_page_description_from_plugin": "From its plugin",
 	"asset_page_docs_add_emoji": "Add emoji",
 	"asset_page_docs_delete_body": "The page, its sub-pages and their images are deleted. This cannot be undone.",
 	"asset_page_docs_delete_heading": "Delete {title}?",
@@ -1847,6 +1851,36 @@
 		}
 	],
 	"lineage_collapse_groups": "Collapse groups",
+	"lineage_contained_branches": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} branch",
+				"countPlural=other": "{formatted} branches"
+			}
+		}
+	],
+	"lineage_contained_issues": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} issue",
+				"countPlural=other": "{formatted} issues"
+			}
+		}
+	],
+	"lineage_contained_pull_requests": [
+		{
+			"declarations": ["input count", "input formatted", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{formatted} pull request",
+				"countPlural=other": "{formatted} pull requests"
+			}
+		}
+	],
 	"lineage_copy_link": "Copy link",
 	"lineage_create_error": "The lineage could not be added. Try again.",
 	"lineage_delete_body": "The edge from {source} to {target} leaves the catalog. If a plugin declares it, it comes back on the plugin's next run.",

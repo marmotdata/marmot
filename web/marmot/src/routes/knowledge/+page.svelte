@@ -421,7 +421,7 @@
 		gap: var(--space-2);
 		padding: var(--space-1) var(--space-3);
 		border: 1px solid var(--mm-rule);
-		border-radius: 999px;
+		border-radius: var(--radius-full);
 		background: var(--mm-surface);
 		color: var(--mm-text);
 		font: var(--text-dense);

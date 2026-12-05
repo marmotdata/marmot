@@ -24,7 +24,8 @@
 	import { BladeSlot } from '#lib/mm/index.ts';
 	import type { Asset } from '#lib/assets/types.ts';
 	import type { LineageResponse } from '#lib/lineage/types.ts';
-	import { buildGraph, edgeKind, isGroupId } from './graph';
+	import { containedName } from '#lib/lineage/names.ts';
+	import { buildGraph, edgeKind, flowNeighbourCount, isGroupId } from './graph';
 	import LineageNodeBlade from './LineageNodeBlade.svelte';
 	import AddLineageDialog from './AddLineageDialog.svelte';
 
@@ -42,7 +43,15 @@
 	let fetchedDepth = 0;
 	// Observed edges (agent lookups, OpenLineage runs) start on for agents and off elsewhere, so chatty agents don't crowd pipeline lineage.
 	let showObserved = $state(false);
-	let showStructure = $state(true);
+	// Containment (a repository holds its branches) moves no data, so it starts hidden when the asset has data flows to show, and shown when containment is all it has, so the canvas never opens empty. Once the viewer flips the toggle, their choice is remembered in this browser and wins.
+	const STRUCTURE_KEY = 'marmot.lineage.show-structure';
+	let chosenStructure = $state<boolean | null>(readStructure());
+	let hasFlows = $derived(
+		!lineageData || flowNeighbourCount(lineageData.edges ?? [], currentId) > 0
+	);
+	// A link made to show what an asset contains (the blade's Contains section) asks for structure with ?structure=on, for that visit only.
+	let linkedStructure = $state(false);
+	let showStructure = $derived(linkedStructure || (chosenStructure ?? !hasFlows));
 	let selectedId = $state('');
 	let full = $state(false);
 	let addOpen = $state(false);
@@ -51,6 +60,23 @@
 	const expandedGroups = new SvelteSet<string>();
 	let refetchTimer: ReturnType<typeof setTimeout> | undefined;
 	let fetchSeq = 0;
+
+	function readStructure(): boolean | null {
+		try {
+			const saved = typeof window === 'undefined' ? null : localStorage.getItem(STRUCTURE_KEY);
+			return saved === null ? null : saved === '1';
+		} catch {
+			return null;
+		}
+	}
+
+	function rememberStructure(on: boolean) {
+		try {
+			localStorage.setItem(STRUCTURE_KEY, on ? '1' : '0');
+		} catch {
+			// A private window or blocked storage only loses the remembered toggle
+		}
+	}
 
 	async function fetchLineage() {
 		const mine = ++fetchSeq;
@@ -85,6 +111,7 @@
 			fetchedDepth = 0;
 			expandedGroups.clear();
 			showObserved = isAgentAsset;
+			linkedStructure = page.url.searchParams.get('structure') === 'on';
 			fetchLineage();
 		});
 	});
@@ -125,8 +152,10 @@
 	let graph = $derived(
 		buildGraph(lineageData, currentAsset, {
 			groupNeighbours: isAgentAsset,
+			groupContained: showStructure,
 			expanded: expandedGroups,
 			groupName: (count, type) => m.lineage_cluster_asset_count({ count, type }),
+			containedGroupName: containedName,
 			tracedJob
 		})
 	);
@@ -253,7 +282,12 @@
 	function onOptions(e: CustomEvent<MmLineageOptionsDetail>) {
 		depth = e.detail.depth;
 		showObserved = e.detail.showObserved;
-		showStructure = e.detail.showStructure;
+		// The canvas reports options only for the viewer's own changes, so a changed Structure value is their choice to keep.
+		if (e.detail.showStructure !== showStructure) {
+			linkedStructure = false;
+			chosenStructure = e.detail.showStructure;
+			rememberStructure(e.detail.showStructure);
+		}
 		// The server cut the graph at the depth it was asked for, so a deeper view needs a new request.
 		if (depth > fetchedDepth) {
 			clearTimeout(refetchTimer);

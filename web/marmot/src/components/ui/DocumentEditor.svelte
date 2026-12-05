@@ -62,10 +62,6 @@
 	let controller = $state<EditorController | null>(null);
 	let failed = $state(false);
 
-	function isDark(): boolean {
-		return document.documentElement.classList.contains('dark');
-	}
-
 	/** Moves the cursor to a problem and selects the text it is about. */
 	export function reveal(diagnostic: Pick<EditorDiagnostic, 'path' | 'line'>) {
 		controller?.reveal(diagnostic);
@@ -78,8 +74,6 @@
 	onMount(() => {
 		let destroyed = false;
 		let created: EditorController | null = null;
-		const observer = new MutationObserver(() => created?.setDark(isDark()));
-		observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 		// Escape belongs to the editor (closing suggestions, or the first half of Escape then Tab), so it must not also close the blade or modal around it.
 		const keepEscape = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') event.stopPropagation();
@@ -95,7 +89,6 @@
 					mode,
 					schema,
 					readOnly: readonly,
-					dark: isDark(),
 					label,
 					describedBy: describedBy ? `${describedBy} ${hintId}` : hintId,
 					placeholder,
@@ -114,7 +107,6 @@
 
 		return () => {
 			destroyed = true;
-			observer.disconnect();
 			host?.removeEventListener('keydown', keepEscape);
 			created?.destroy();
 		};

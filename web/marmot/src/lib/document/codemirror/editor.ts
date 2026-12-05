@@ -25,13 +25,11 @@ import {
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import {
-	HighlightStyle,
 	bracketMatching,
 	foldGutter,
 	foldKeymap,
 	indentOnInput,
-	indentUnit,
-	syntaxHighlighting
+	indentUnit
 } from '@codemirror/language';
 import { linter, lintGutter, lintKeymap, type Diagnostic } from '@codemirror/lint';
 import {
@@ -45,7 +43,7 @@ import {
 } from '@codemirror/autocomplete';
 import { json } from '@codemirror/lang-json';
 import { yaml } from '@codemirror/lang-yaml';
-import { tags } from '@lezer/highlight';
+import { marmotEditor } from '@marmotdata/elements/codemirror-theme.js';
 import { load, CORE_SCHEMA } from 'js-yaml';
 import type { DocumentMode } from '../format';
 import { formatPath, parsePath, type PathSegment } from '../paths';
@@ -66,7 +64,6 @@ export interface EditorOptions {
 	mode: DocumentMode;
 	schema?: Schema | null;
 	readOnly?: boolean;
-	dark?: boolean;
 	label: string;
 	describedBy?: string;
 	placeholder?: string;
@@ -83,7 +80,6 @@ export interface EditorController {
 	setMode(mode: DocumentMode): void;
 	setSchema(schema: Schema | null): void;
 	setReadOnly(readOnly: boolean): void;
-	setDark(dark: boolean): void;
 	setDiagnostics(diagnostics: EditorDiagnostic[]): void;
 	setHints(hints: Record<string, string>): void;
 	setCompletions(provider: CompletionProvider | undefined): void;
@@ -93,106 +89,16 @@ export interface EditorController {
 	destroy(): void;
 }
 
-// Colours from the app's palette (tailwind.config.js) so the editor reads as part of the page in both themes.
-const LIGHT = {
-	background: '#ffffff',
-	text: '#1A1A1A',
-	gutter: '#F9F9F9',
-	gutterText: '#B0B0B0',
-	border: '#ECECEC',
-	activeLine: 'rgba(26, 26, 26, 0.03)',
-	selection: '#ffd7c8',
-	cursor: '#d25a30',
-	key: '#c74624',
-	string: '#35593b',
-	number: '#4a656f',
-	punctuation: '#8F8F8F',
-	hint: '#8F8F8F',
-	tooltip: '#ffffff'
-};
-
-const DARK = {
-	background: '#1A1A1A',
-	text: '#ECECEC',
-	gutter: '#2E2E2E',
-	gutterText: '#696969',
-	border: '#4D4D4D',
-	activeLine: 'rgba(255, 255, 255, 0.04)',
-	selection: 'rgba(245, 112, 74, 0.32)',
-	cursor: '#ffa382',
-	key: '#ffa382',
-	string: '#b9cdb9',
-	number: '#a2b4c6',
-	punctuation: '#8F8F8F',
-	hint: '#8F8F8F',
-	tooltip: '#2E2E2E'
-};
-
-function themeFor(dark: boolean): Extension {
-	const c = dark ? DARK : LIGHT;
-	const theme = EditorView.theme(
-		{
-			'&': {
-				backgroundColor: c.background,
-				color: c.text,
-				fontSize: '13px',
-				height: '100%'
-			},
-			'&.cm-focused': { outline: 'none' },
-			'.cm-scroller': {
-				fontFamily:
-					'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
-				lineHeight: '1.6'
-			},
-			'.cm-content': { caretColor: c.cursor, padding: '8px 0' },
-			'.cm-cursor, .cm-dropCursor': { borderLeftColor: c.cursor },
-			'&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection':
-				{ backgroundColor: c.selection },
-			'.cm-gutters': {
-				backgroundColor: c.gutter,
-				color: c.gutterText,
-				borderRight: `1px solid ${c.border}`
-			},
-			'.cm-activeLine': { backgroundColor: c.activeLine },
-			'.cm-activeLineGutter': { backgroundColor: c.activeLine },
-			'.cm-tooltip': {
-				backgroundColor: c.tooltip,
-				color: c.text,
-				border: `1px solid ${c.border}`,
-				borderRadius: '8px',
-				overflow: 'hidden'
-			},
-			'.cm-tooltip-autocomplete > ul > li[aria-selected]': {
-				backgroundColor: dark ? '#4D4D4D' : '#ECECEC',
-				color: c.text
-			},
-			'.cm-completionDetail': { color: c.hint, fontStyle: 'normal', marginLeft: '0.75em' },
-			'.cm-completionInfo': { padding: '6px 10px', maxWidth: '22rem' },
-			'.cm-diagnostic': { padding: '4px 8px' },
-			'.cm-value-hint': {
-				color: c.hint,
-				fontFamily: 'ui-sans-serif, system-ui, sans-serif',
-				fontSize: '12px',
-				marginLeft: '0.75em',
-				userSelect: 'none'
-			},
-			'.cm-placeholder': { color: c.gutterText }
-		},
-		{ dark }
-	);
-	const highlight = HighlightStyle.define([
-		{ tag: [tags.propertyName, tags.definition(tags.propertyName)], color: c.key },
-		{ tag: [tags.string, tags.special(tags.string)], color: c.string },
-		{ tag: [tags.number, tags.bool, tags.null, tags.atom], color: c.number },
-		{
-			tag: [tags.punctuation, tags.separator, tags.bracket, tags.squareBracket, tags.brace],
-			color: c.punctuation
-		},
-		{ tag: [tags.comment, tags.lineComment], color: c.gutterText, fontStyle: 'italic' },
-		{ tag: [tags.meta, tags.keyword, tags.labelName], color: c.number }
-	]);
-	return [theme, syntaxHighlighting(highlight)];
-}
+// The design system's theme draws the editor from the --mm-code-* and --mm-syn-* tokens, on the code ground in both colour modes, so it follows a theme switch without reconfiguring. Only the parts it does not know about are added here: the value hints, and the focus ring, which the wrapper in DocumentEditor draws because the theme's outset ring would be clipped by its rounded, overflow-hidden frame.
+const appTheme = EditorView.theme({
+	'&.cm-focused': { outline: 'none' },
+	'.cm-value-hint': {
+		color: 'var(--mm-syn-comment)',
+		font: 'var(--text-caption)',
+		marginInlineStart: '0.75em',
+		userSelect: 'none'
+	}
+});
 
 const setServerDiagnostics = StateEffect.define<EditorDiagnostic[]>();
 const refresh = StateEffect.define<null>();
@@ -299,7 +205,6 @@ export function createEditor(options: EditorOptions): EditorController {
 	let applyingExternal = false;
 
 	const language = new Compartment();
-	const theme = new Compartment();
 	const readOnly = new Compartment();
 	const hints = new Compartment();
 	const attributes = new Compartment();
@@ -500,7 +405,8 @@ export function createEditor(options: EditorOptions): EditorController {
 						options.onChange?.(update.state.doc.toString());
 				}),
 				language.of(languageFor(mode)),
-				theme.of(themeFor(!!options.dark)),
+				marmotEditor,
+				appTheme,
 				readOnly.of(readOnlyFor(!!options.readOnly)),
 				hints.of(hintPlugin(options.hints ?? {})),
 				attributes.of(attributesFor(options.label, options.describedBy))
@@ -539,9 +445,6 @@ export function createEditor(options: EditorOptions): EditorController {
 		},
 		setReadOnly(value) {
 			view.dispatch({ effects: readOnly.reconfigure(readOnlyFor(value)) });
-		},
-		setDark(dark) {
-			view.dispatch({ effects: theme.reconfigure(themeFor(dark)) });
 		},
 		setDiagnostics(diagnostics) {
 			view.dispatch({ effects: setServerDiagnostics.of(diagnostics) });

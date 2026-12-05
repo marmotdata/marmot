@@ -8,6 +8,7 @@
 	import { formatMs } from './assetFormat';
 	import '@marmotdata/elements/run-strip.js';
 	import '@marmotdata/elements/code-sample.js';
+	import '@marmotdata/elements/toolbar.js';
 	import type { Run as StripRun } from '@marmotdata/elements/classes/run-strip.js';
 
 	// An agent's runs as a list on the left and the selected run read as a story on the right, as the guidelines ask for runs and traces.
@@ -436,13 +437,13 @@
 		position: relative;
 		height: 4px;
 		background: var(--mm-sunken);
-		border-radius: 2px;
+		border-radius: var(--radius-sm);
 	}
 	.bar > div {
 		position: absolute;
 		inset-block: 0;
 		min-width: 2px;
-		border-radius: 2px;
+		border-radius: var(--radius-sm);
 	}
 	.wrap {
 		overflow-wrap: anywhere;

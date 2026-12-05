@@ -18,6 +18,7 @@
 	import { kindOfType, knowledgeKinds, loadKinds } from '#lib/knowledge/kinds.ts';
 	import AssetMetadata from '#components/asset/AssetMetadata.svelte';
 	import Lineage from '#components/lineage/Lineage.svelte';
+	import { flowNeighbourCount } from '#components/lineage/graph.ts';
 	import AssetContents from '#components/asset/AssetContents.svelte';
 	import SchemaEditor from '#components/schema/SchemaEditor.svelte';
 	import AssetEnvironmentsView from '#components/asset/AssetEnvironmentsView.svelte';
@@ -66,6 +67,8 @@
 	let counts = $state<AssetTabCounts | null>(null);
 	let children: Asset[] = $state([]);
 	let parents: Asset[] = $state([]);
+	// Assets one data-flow edge away; null until known, so the tab falls back to the server's count meanwhile.
+	let flowNeighbours = $state<number | null>(null);
 	let loadingChildren = $state(false);
 
 	let editingNotes = $state(false);
@@ -138,7 +141,8 @@
 				id: 'lineage',
 				label: m.discover_tab_lineage(),
 				icon: 'account-tree',
-				count: counts?.lineage || undefined,
+				// Containment moves no data, so a repository holding 36 branches is not "Lineage 36"; with no flows the tab carries no number and the canvas opens on its structure instead.
+				count: (flowNeighbours ?? counts?.lineage) || undefined,
 				show: true
 			},
 			{
@@ -261,6 +265,7 @@
 		if (!asset?.id || !asset?.mrn) {
 			children = [];
 			parents = [];
+			flowNeighbours = null;
 			return;
 		}
 		const self = asset.mrn;
@@ -279,10 +284,12 @@
 				.filter((a: Asset | undefined): a is Asset => !!a);
 			children = assets.filter((a) => childMrns.has(a.mrn));
 			parents = assets.filter((a) => parentMrns.has(a.mrn));
+			flowNeighbours = flowNeighbourCount(data.edges || [], self);
 		} catch (err) {
 			console.error('Failed to fetch contents:', err);
 			children = [];
 			parents = [];
+			flowNeighbours = null;
 		} finally {
 			loadingChildren = false;
 		}
@@ -467,6 +474,7 @@
 	$effect(() => {
 		if (asset?.id) {
 			counts = null;
+			flowNeighbours = null;
 			fetchOwners();
 			fetchChildren();
 			fetchCounts();

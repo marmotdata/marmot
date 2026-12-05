@@ -3,6 +3,7 @@
 	import type { Asset } from '#lib/assets/types.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { providerLabel } from '#components/query/catalogSearch.ts';
 
 	// The "About" blade section: the plugin's description and, unless the page header already shows them, the notes people wrote.
 	let {
@@ -20,6 +21,8 @@
 	$effect(() => {
 		userDescription = asset?.user_description || '';
 	});
+
+	let source = $derived(asset.providers?.[0] ? providerLabel(asset.providers[0]) : '');
 
 	let hasNotes = $derived(showNotes && (!!asset.user_description || canManageAssets));
 
@@ -110,7 +113,12 @@
 			{/if}
 			{#if asset.description}
 				<div class="mm-stack" style="--mm-gap: var(--space-1); align-items: flex-start">
-					<mm-tag variant="plugin"></mm-tag>
+					<!-- Says where the description came from, as a quiet caption, so it does not read as a tag about the asset. -->
+					<mm-text variant="caption" tone="secondary"
+						>{source
+							? m.asset_page_description_from({ source })
+							: m.asset_page_description_from_plugin()}</mm-text
+					>
 					<mm-text
 						variant="dense"
 						tone={showNotes && asset.user_description ? 'secondary' : 'default'}
