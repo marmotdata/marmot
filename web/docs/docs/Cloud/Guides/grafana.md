@@ -46,13 +46,13 @@ username_claim = sub
 auto_sign_up = true
 jwk_set_url = https://<instance>.marmotdata.cloud/.well-known/jwks.json
 expect_claims = {"iss": "https://<instance>.marmotdata.cloud", "aud": ["https://<grafana-host>"], "sub": "pipeline:<pipeline-name>"}
-role_attribute_path = 'Viewer'
+role_attribute_path = join('', ['Viewer'])
 role_attribute_strict = true
 ```
 
 `expect_claims` admits this pipeline only. Then restart Grafana. With the Helm chart or Docker, set the same keys as `GF_AUTH_JWT_ENABLED`, `GF_AUTH_JWT_JWK_SET_URL` and so on.
 
-`role_attribute_path = 'Viewer'` makes every pipeline a Viewer, which reads dashboards, library panels, the data source list and, for tools, queries. If your Grafana restricts data source permissions, grant each pipeline's user Query on the data sources it should reach.
+`role_attribute_path = join('', ['Viewer'])` makes every pipeline a Viewer, which reads dashboards, library panels, the data source list and, for tools, queries. If your Grafana restricts data source permissions, grant each pipeline's user Query on the data sources it should reach. Don't shorten it to `'Viewer'`: `grafana.ini` strips the outer quotes, so Grafana reads `Viewer` as a claim name and refuses sign-in.
 
 </Step>
 <Step title="Add the pipeline">
