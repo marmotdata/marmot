@@ -35,8 +35,14 @@ export function newDraft(kind: KnowledgeKind): EntryDraft {
 	};
 }
 
+// A deep copy that also works on Svelte's $state proxies, which structuredClone refuses. An entry is
+// plain JSON from the API, so a JSON round trip loses nothing.
+function copy<T>(v: T): T {
+	return JSON.parse(JSON.stringify(v)) as T;
+}
+
 export function draftFrom(kind: KnowledgeKind, e: KnowledgeEntry): EntryDraft {
-	const fields = structuredClone(e.fields ?? {});
+	const fields = copy(e.fields ?? {});
 	// A date input shows only YYYY-MM-DD, so a date held any other way would look empty and still be sent.
 	for (const f of kind.fields) {
 		const v = fields[f.key];
@@ -48,8 +54,8 @@ export function draftFrom(kind: KnowledgeKind, e: KnowledgeEntry): EntryDraft {
 		effective_from: e.effective_from ?? '',
 		review_by: e.review_by ?? '',
 		supersedes: e.supersedes ? [e.supersedes] : [],
-		links: e.link_count <= e.links.length ? structuredClone(e.links) : null,
-		rules: structuredClone(e.rules ?? [])
+		links: e.link_count <= e.links.length ? copy(e.links) : null,
+		rules: copy(e.rules ?? [])
 	};
 }
 
