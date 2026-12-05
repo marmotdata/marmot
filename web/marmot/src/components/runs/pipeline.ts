@@ -305,6 +305,44 @@ export function detectSourceType(spec: ConfigField[] | null | undefined, config:
 	config.source_type = detected;
 }
 
+// The label of the setting an error path such as tools.max_series or filter.include[0] names, or undefined when the plugin declares no such setting
+export function fieldLabel(
+	spec: ConfigField[] | null | undefined,
+	path: string
+): string | undefined {
+	let fields = spec ?? [];
+	let label: string | undefined;
+	for (const name of path.split(/[.[\]]/).filter((s) => s && !/^\d+$/.test(s))) {
+		const field = fields.find((f) => f.name === name);
+		if (!field) break;
+		label = field.label || field.name;
+		fields = field.fields ?? [];
+	}
+	return label;
+}
+
+// Whether the form shows a setting's field, so its error is highlighted there
+export function fieldShown(path: string): boolean {
+	const el = document.querySelector(`[data-field-path="${CSS.escape(path)}"]`);
+	return !!el && el.getClientRects().length > 0;
+}
+
+// The errors on settings the form does not show, such as one a sign-in method fills in or a runner-only group, each told with its setting's label, so an error is never left to a highlight nobody can see
+export function unshownErrors(
+	errors: { field: string; message: string }[],
+	spec: ConfigField[] | null | undefined,
+	shown: (path: string) => boolean = fieldShown
+): string[] {
+	return errors
+		.filter((e) => !shown(e.field))
+		.map((e) => {
+			const label = fieldLabel(spec, e.field);
+			return !label || e.message.toLowerCase().startsWith(label.toLowerCase())
+				? e.message
+				: m.pipelines_error_setting({ label, message: e.message });
+		});
+}
+
 // Fields of a plugin's spec split into the ungrouped connection essentials and its named groups, in display order
 export function groupFields(spec: ConfigField[] | null | undefined) {
 	const fields = (spec ?? []).filter((f) => !BASE_FIELDS.has(f.name) && !f.hidden);

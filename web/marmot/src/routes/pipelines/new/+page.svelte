@@ -25,6 +25,7 @@
 	import {
 		AWS_PLUGINS,
 		cleanConfigForSubmit,
+		unshownErrors,
 		detectSourceType,
 		formatList,
 		initializeConfigDefaults,
@@ -246,8 +247,12 @@
 				const errors: Record<string, string> = {};
 				for (const e of res.errors) errors[e.field] = e.message;
 				fieldErrors = errors;
-				testError = m.pipelines_test_invalid();
 				focusField(res.errors[0].field);
+				await tick();
+				const unshown = unshownErrors(res.errors, selectedPlugin?.config_spec);
+				testError = unshown.length
+					? m.pipelines_test_invalid_unshown({ details: unshown.join(' ') })
+					: m.pipelines_test_invalid();
 				return;
 			}
 			connectionTest = res.result ?? null;
@@ -285,9 +290,17 @@
 				const errors: Record<string, string> = {};
 				for (const e of result.errors) errors[e.field] = e.message;
 				fieldErrors = errors;
-				error = m.pipelines_error_check_fields();
 				configValidated = false;
 				focusField(result.errors[0].field);
+				// An error with no field to highlight, such as on a setting a sign-in method fills in, or about no one setting, such as the plugin failing to start, is told in the banner
+				await tick();
+				const unshown = unshownErrors(result.errors, selectedPlugin?.config_spec);
+				const details = unshown.join(' ');
+				error = !unshown.length
+					? m.pipelines_error_check_fields()
+					: unshown.length === result.errors.length
+						? m.pipelines_error_unshown_fields({ details })
+						: m.pipelines_error_check_fields_and_unshown({ details });
 				return false;
 			}
 			configValidated = true;
