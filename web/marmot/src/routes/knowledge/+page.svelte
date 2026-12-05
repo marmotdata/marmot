@@ -8,7 +8,7 @@
 	import { setCrumbs } from '#lib/mm/index.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatRelativeTime } from '#lib/utils/format.ts';
+	import { formatRelativeTime, formatWaitedFor } from '#lib/utils/format.ts';
 	import { kindById, knowledgeKinds, loadKinds, statusOf } from '#lib/knowledge/kinds.ts';
 	import {
 		getCounts,
@@ -121,16 +121,23 @@
 	}
 
 	const DAY = 86_400_000;
-	// Reviews more than this many days late are shown as long overdue, in the danger tone; anything less is a warning.
-	const LONG_OVERDUE_DAYS = 90;
+	// Reviews more than this many days late are overdue, in the danger tone; anything less is due, a warning. Home's inbox uses the same line.
+	const LONG_OVERDUE_DAYS = 30;
 
 	function daysOverdue(reviewBy: string | undefined): number {
 		if (!reviewBy) return 0;
 		return Math.max(0, Math.floor((Date.now() - new Date(`${reviewBy}T00:00:00`).getTime()) / DAY));
 	}
 
-	function overdueTone(reviewBy: string | undefined): 'warning' | 'danger' {
-		return daysOverdue(reviewBy) > LONG_OVERDUE_DAYS ? 'danger' : 'warning';
+	function isOverdue(reviewBy: string | undefined): boolean {
+		return daysOverdue(reviewBy) > LONG_OVERDUE_DAYS;
+	}
+
+	// A draft is still being written, so it waits on its author; anything further along (in review, proposed) waits on a decision.
+	function isDraft(e: KnowledgeSummary): boolean {
+		const k = kindById(e.kind, $knowledgeKinds);
+		const first = k?.statuses.find((x) => x.state === 'pending');
+		return e.status === first?.value && !!k?.statuses.some((x) => x.value === 'in_review');
 	}
 
 	// How late a review is in plain words, such as "5 months ago", whatever the distance; the shared helper switches to a date after a week.
@@ -349,6 +356,7 @@
 						<mm-panel
 							heading={attentionIsMine ? m.knowledge_attention_mine() : m.knowledge_attention_all()}
 							icon="flag"
+							tone="attention"
 							count={attention.length}
 							link-href={resolve(browsePath({ show: 'review' }) as '/knowledge/browse')}
 							link-label={m.knowledge_attention_link()}
@@ -356,24 +364,26 @@
 							<mm-list aria-label={m.knowledge_attention_all()}>
 								{#each attention as e (e.asset_id)}
 									{@const k = kindById(e.kind, $knowledgeKinds)}
-									<mm-list-item
-										href={resolve('/knowledge/[id]', { id: e.asset_id })}
-										secondary={e.review_due
-											? m.knowledge_attention_review({ ago: overdueFor(e.review_by) })
-											: m.knowledge_attention_waiting({ ago: formatRelativeTime(e.updated_at) })}
-									>
+									{@const late = e.review_due && isOverdue(e.review_by)}
+									<mm-list-item href={resolve('/knowledge/[id]', { id: e.asset_id })}>
 										<mm-icon slot="start" name={k?.icon ?? 'description'} aria-hidden="true"
 										></mm-icon>
 										{e.name}
+										<mm-text slot="secondary" variant="caption" tone={late ? 'danger' : 'secondary'}
+											>{e.review_due
+												? m.knowledge_attention_review({ ago: overdueFor(e.review_by) })
+												: m.knowledge_attention_waiting({
+														duration: formatWaitedFor(e.updated_at)
+													})}</mm-text
+										>
 										{#if e.review_due}
-											{@const tone = overdueTone(e.review_by)}
-											<mm-status-pill slot="end" status={tone} icon="schedule"
-												>{tone === 'danger'
-													? m.knowledge_attention_long_overdue()
-													: m.knowledge_attention_overdue()}</mm-status-pill
+											<mm-status-pill slot="end" state={late ? 'overdue' : 'review-due'}
+												>{late
+													? m.knowledge_attention_overdue()
+													: m.knowledge_status_review_due()}</mm-status-pill
 											>
 										{:else}
-											<mm-status-pill slot="end" status="neutral" icon="edit-note"
+											<mm-status-pill slot="end" state={isDraft(e) ? 'draft' : 'proposed'}
 												>{statusWord(e)}</mm-status-pill
 											>
 										{/if}

@@ -42,6 +42,7 @@
 	<mm-panel
 		heading={m.settings_attention_heading()}
 		icon="flag"
+		tone={sorted.length > 0 ? 'attention' : 'default'}
 		count={loading ? undefined : sorted.length}
 		{loading}
 		empty={!loading && sorted.length === 0}

@@ -50,6 +50,25 @@ export function formatRelativeTime(dateString: string): string {
 }
 
 /**
+ * How long something has waited, as a plain length of time ("3 days", "5 hours") in the active UI locale, for "Waiting 3 days". Under a minute counts as one minute.
+ */
+export function formatWaitedFor(dateString: string, now: number = Date.now()): string {
+	const mins = Math.max(1, Math.floor((now - new Date(dateString).getTime()) / 60000));
+	const unit = (value: number, u: 'minute' | 'hour' | 'day' | 'week' | 'month' | 'year') =>
+		new Intl.NumberFormat(getLocale(), { style: 'unit', unit: u, unitDisplay: 'long' }).format(
+			value
+		);
+	if (mins < 60) return unit(mins, 'minute');
+	const hours = Math.floor(mins / 60);
+	if (hours < 24) return unit(hours, 'hour');
+	const days = Math.floor(hours / 24);
+	if (days < 14) return unit(days, 'day');
+	if (days < 60) return unit(Math.round(days / 7), 'week');
+	if (days < 365) return unit(Math.round(days / 30), 'month');
+	return unit(Math.round(days / 365), 'year');
+}
+
+/**
  * Format a number with grouping separators in the active UI locale
  */
 export function formatNumber(value: number): string {
