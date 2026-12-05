@@ -1947,6 +1947,26 @@ definitions:
       period:
         type: string
     type: object
+  HostIdentities:
+    properties:
+      identities:
+        items:
+          $ref: '#/definitions/HostIdentity'
+        type: array
+    type: object
+  HostIdentity:
+    properties:
+      issuer:
+        description: |-
+          Issuer and JWKSURL are, for Marmot's own identity, the issuer URL a
+          system trusts and where it publishes the keys its tokens verify with.
+        type: string
+      jwks_url:
+        type: string
+      name:
+        description: Name is the identity a plugin's sign-in method asks for.
+        type: string
+    type: object
   IdentityPreviewRequest:
     properties:
       config:
@@ -9004,6 +9024,27 @@ paths:
       summary: Suggest assets for a term
       tags:
       - glossary
+  /api/v1/host-identities:
+    get:
+      description: 'Which identities a source can sign in with instead of a secret
+        on this server: Marmot''s own identity, with its issuer and key set URL, wherever
+        the server has an issuer, and the service account of the Kubernetes cluster
+        Marmot runs in. Never returns a token.'
+      operationId: listHostIdentities
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/HostIdentities'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      summary: List the identities Marmot can sign in to sources with
+      tags:
+      - plugins
   /api/v1/ingestion/identity:
     post:
       consumes:

@@ -4521,6 +4521,33 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/host-identities": {
+            "get": {
+                "description": "Which identities a source can sign in with instead of a secret on this server: Marmot's own identity, with its issuer and key set URL, wherever the server has an issuer, and the service account of the Kubernetes cluster Marmot runs in. Never returns a token.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "List the identities Marmot can sign in to sources with",
+                "operationId": "listHostIdentities",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/HostIdentities"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/ingestion/identity": {
             "post": {
                 "security": [
@@ -16737,6 +16764,33 @@ const docTemplate = `{
                     }
                 },
                 "period": {
+                    "type": "string"
+                }
+            }
+        },
+        "HostIdentities": {
+            "type": "object",
+            "properties": {
+                "identities": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/HostIdentity"
+                    }
+                }
+            }
+        },
+        "HostIdentity": {
+            "type": "object",
+            "properties": {
+                "issuer": {
+                    "description": "Issuer and JWKSURL are, for Marmot's own identity, the issuer URL a\nsystem trusts and where it publishes the keys its tokens verify with.",
+                    "type": "string"
+                },
+                "jwks_url": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is the identity a plugin's sign-in method asks for.",
                     "type": "string"
                 }
             }

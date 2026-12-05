@@ -8,6 +8,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/core/dataquery"
+	"github.com/marmotdata/marmot/internal/core/hostidentity"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/crypto"
@@ -76,4 +77,13 @@ func queryPipelineIdentity(issuer *workloadidentity.Issuer) func(ctx context.Con
 		schedule := &runs.Schedule{ID: source.ID, Name: source.Name, PluginID: source.PluginID}
 		return runs.WithPipelineIdentity(ctx, minter, schedule, config, workloadidentity.OperationQuery, actor)
 	}
+}
+
+// hostIdentityDetector offers Marmot's own identity wherever the server has
+// an issuer, beside the cluster's service account where it runs in one.
+func hostIdentityDetector(issuer *workloadidentity.Issuer) hostidentity.Detector {
+	if issuer == nil {
+		return hostidentity.Detector{}
+	}
+	return hostidentity.Detector{Issuer: issuer.IssuerURL(), JWKSURL: issuer.JWKSURL()}
 }

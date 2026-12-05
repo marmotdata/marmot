@@ -28,6 +28,7 @@ import (
 	docsAPI "github.com/marmotdata/marmot/internal/api/v1/docpages"
 	githubconnectAPI "github.com/marmotdata/marmot/internal/api/v1/githubconnect"
 	"github.com/marmotdata/marmot/internal/api/v1/glossary"
+	hostidentityAPI "github.com/marmotdata/marmot/internal/api/v1/hostidentity"
 	knowledgeAPI "github.com/marmotdata/marmot/internal/api/v1/knowledge"
 	"github.com/marmotdata/marmot/internal/api/v1/lineage"
 	mcpAPI "github.com/marmotdata/marmot/internal/api/v1/mcp"
@@ -693,6 +694,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		rolesAPI.NewHandler(roleSvc, userSvc, authSvc, config),
 		serviceaccountsAPI.NewHandler(serviceAccountSvc, userSvc, authSvc, config),
 		plugins.NewHandler(userSvc, authSvc, config).WithVersions(pluginVersions),
+		hostidentityAPI.NewHandler(hostIdentityDetector(workloadIssuer), userSvc, authSvc, config),
 		ui.NewHandler(config, encryptionConfigured),
 		adminAPI.NewHandler(reindexer, userSvc, authSvc, config).With(adminAPI.Extras{DB: db, Settings: settingsStore, OAuth: oauthManager, Teams: teamSvc, Roles: roleSvc}),
 		agentsAPI.NewHandler(agentSvc, userSvc, authSvc, config),
