@@ -18,6 +18,7 @@ import (
 // @Tags auth
 // @Produce json
 // @Param provider path string true "OAuth provider (okta, google, github, etc.)"
+// @Param step_up query string false "A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked"
 // @Success 307 {string} string "Temporary Redirect"
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
@@ -36,12 +37,19 @@ func (h *Handler) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if ticket, ok := isStepUpRequest(r); ok {
+		h.redirectStepUp(w, r, provider, ticket)
+		return
+	}
+	// A sign-in started now is not the step-up an abandoned popup may have left a cookie for.
+	h.clearCookie(w, r, stepUpCookie)
+
 	state := generateRandomState()
 
 	isSecure := h.cookiesAreSecure(r)
 
 	http.SetCookie(w, &http.Cookie{
-		Name:     "oauth_state",
+		Name:     oauthStateCookie,
 		Value:    state,
 		Path:     "/auth",
 		MaxAge:   int(time.Hour.Seconds()),
@@ -80,7 +88,7 @@ func (h *Handler) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stateCookie, err := r.Cookie("oauth_state")
+	stateCookie, err := r.Cookie(oauthStateCookie)
 	if err != nil {
 		common.RespondError(w, http.StatusBadRequest, "State cookie not found")
 		return
@@ -93,6 +101,11 @@ func (h *Handler) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	code := r.URL.Query().Get("code")
 	if code == "" {
 		common.RespondError(w, http.StatusBadRequest, "Code not found")
+		return
+	}
+
+	if ticket := h.takeStepUpCookie(w, r); ticket != "" {
+		h.finishStepUp(w, r, provider, ticket, code)
 		return
 	}
 
@@ -116,6 +129,20 @@ func (h *Handler) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.Redirect(w, r, "/auth/callback", http.StatusTemporaryRedirect)
+}
+
+const oauthStateCookie = "oauth_state"
+
+func (h *Handler) clearCookie(w http.ResponseWriter, r *http.Request, name string) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     name,
+		Value:    "",
+		Path:     "/auth",
+		MaxAge:   -1,
+		Secure:   h.cookiesAreSecure(r),
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 func generateRandomState() string {

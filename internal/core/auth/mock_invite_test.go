@@ -36,3 +36,6 @@ func (m *mockUserService) CountIdentitiesByProvider(_ context.Context) (map[stri
 func (m *mockUserService) GetMember(ctx context.Context, id string) (*user.User, error) {
 	return m.Get(ctx, id)
 }
+func (m *mockUserService) PasswordSignInAvailable(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}

@@ -463,7 +463,10 @@ func TestPendingAuthorizeVisibleOnAnotherReplica(t *testing.T) {
 }
 
 type mockUserService struct {
-	getFn func(ctx context.Context, id string) (*user.User, error)
+	getFn             func(ctx context.Context, id string) (*user.User, error)
+	authenticateFn    func(ctx context.Context, username, password string) (*user.User, error)
+	passwordSignInFn  func(ctx context.Context, userID string) (bool, error)
+	getByProviderIDFn func(ctx context.Context, provider, providerUserID string) (*user.User, error)
 }
 
 func (m *mockUserService) Get(ctx context.Context, id string) (*user.User, error) {
@@ -489,7 +492,10 @@ func (m *mockUserService) FindSimilarUsernames(_ context.Context, _ string, _ in
 func (m *mockUserService) List(_ context.Context, _ user.Filter) ([]*user.User, int, error) {
 	return nil, 0, nil
 }
-func (m *mockUserService) Authenticate(_ context.Context, _, _ string) (*user.User, error) {
+func (m *mockUserService) Authenticate(ctx context.Context, username, password string) (*user.User, error) {
+	if m.authenticateFn != nil {
+		return m.authenticateFn(ctx, username, password)
+	}
 	return nil, nil
 }
 func (m *mockUserService) InvalidateSessions(_ context.Context, _ string) error { return nil }
@@ -503,7 +509,10 @@ func (m *mockUserService) HasPermission(_ context.Context, _, _ string, _ string
 func (m *mockUserService) GetPermissionsByRoleName(_ context.Context, _ string) ([]user.Permission, error) {
 	return nil, nil
 }
-func (m *mockUserService) GetUserByProviderID(_ context.Context, _, _ string) (*user.User, error) {
+func (m *mockUserService) GetUserByProviderID(ctx context.Context, provider, providerUserID string) (*user.User, error) {
+	if m.getByProviderIDFn != nil {
+		return m.getByProviderIDFn(ctx, provider, providerUserID)
+	}
 	return nil, nil
 }
 func (m *mockUserService) AuthenticateOAuth(_ context.Context, _, _ string, _ map[string]interface{}) (*user.User, error) {

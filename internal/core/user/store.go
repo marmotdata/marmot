@@ -48,6 +48,7 @@ type Repository interface {
 	HasPermission(ctx context.Context, userID string, resourceType string, action string) (bool, error)
 	GetPermissionsByRoleName(ctx context.Context, roleName string) ([]Permission, error)
 	ValidatePassword(ctx context.Context, userID string, password string) error
+	HasPassword(ctx context.Context, userID string) (bool, error)
 
 	UsernameExists(ctx context.Context, username string) (bool, error)
 

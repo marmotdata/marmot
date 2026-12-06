@@ -2886,6 +2886,172 @@
                 }
             }
         },
+        "/api/v1/auth/step-up/methods": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Lists the ways the signed-in person can confirm it's them before an action that needs a recent sign-in: the single sign-on providers they have an identity at, then their password when they can sign in with one. Marmot does not record which way they last signed in, so the order is fixed: the operator's own identity provider first, then the others, then a password. Needs a web session.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "List ways to confirm it's you",
+                "operationId": "getAuthStepUpMethods",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/StepUpMethodsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/step-up/password": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Confirm it's you with your password",
+                "operationId": "postAuthStepUpPassword",
+                "parameters": [
+                    {
+                        "description": "The account's password",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/StepUpPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/StepUpTokenResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/StepUpErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/step-up/sso": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in ends on /auth/step-up/done, which tells the opening window and closes; the opener then redeems the new session at /auth/exchange. Signing in as anyone else is refused.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Start confirming it's you at a single sign-on provider",
+                "operationId": "postAuthStepUpSso",
+                "parameters": [
+                    {
+                        "description": "The provider",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/StepUpSSORequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/StepUpSSOResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/docs/entity/{entityType}/{entityId}/pages": {
             "get": {
                 "security": [
@@ -13212,6 +13378,12 @@
                         "name": "provider",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked",
+                        "name": "step_up",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -19930,6 +20102,93 @@
                 },
                 "tokens_out": {
                     "type": "integer"
+                }
+            }
+        },
+        "StepUpErrorResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is wrong_password or password_sign_in_off.",
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                }
+            }
+        },
+        "StepUpMethod": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "description": "Name is the provider's display name, as the operator configured it.",
+                    "type": "string"
+                },
+                "provider": {
+                    "description": "Provider is the sign-in provider an sso method goes through, such as oidc or google.",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "Type is password or sso.",
+                    "type": "string",
+                    "enum": [
+                        "password",
+                        "sso"
+                    ]
+                }
+            }
+        },
+        "StepUpMethodsResponse": {
+            "type": "object",
+            "properties": {
+                "methods": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/StepUpMethod"
+                    }
+                },
+                "name": {
+                    "description": "Name is the person's display name.",
+                    "type": "string"
+                }
+            }
+        },
+        "StepUpPasswordRequest": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "type": "string"
+                }
+            }
+        },
+        "StepUpSSORequest": {
+            "type": "object",
+            "properties": {
+                "provider": {
+                    "type": "string"
+                }
+            }
+        },
+        "StepUpSSOResponse": {
+            "type": "object",
+            "properties": {
+                "url": {
+                    "description": "URL is a path on this Marmot that redirects to the provider. Open it in a popup, or in this tab when the popup is blocked.",
+                    "type": "string"
+                }
+            }
+        },
+        "StepUpTokenResponse": {
+            "type": "object",
+            "properties": {
+                "access_token": {
+                    "type": "string"
+                },
+                "expires_in": {
+                    "type": "integer"
+                },
+                "token_type": {
+                    "type": "string"
                 }
             }
         },

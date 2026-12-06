@@ -3,6 +3,7 @@ package auth
 import (
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -17,6 +18,8 @@ type Handler struct {
 	oauthManager  *auth.OAuthManager
 	oauthProvider *marmotOAuth2.Provider
 	config        *config.Config
+	// now is the clock a step-up's freshness is judged by; nil is the wall clock.
+	now func() time.Time
 }
 
 func NewHandler(authService auth.Service, oauthManager *auth.OAuthManager, userService user.Service, config *config.Config, oauthProvider *marmotOAuth2.Provider) *Handler {
@@ -40,7 +43,7 @@ func (h *Handler) cookiesAreSecure(r *http.Request) bool {
 }
 
 func (h *Handler) Routes() []common.Route {
-	return []common.Route{
+	return append(h.stepUpRoutes(), []common.Route{
 		{
 			Path:    "/.well-known/oauth-protected-resource",
 			Method:  http.MethodGet,
@@ -130,5 +133,5 @@ func (h *Handler) Routes() []common.Route {
 				common.WithAuth(h.userService, h.authService, h.config),
 			},
 		},
-	}
+	}...)
 }

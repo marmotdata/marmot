@@ -153,6 +153,8 @@ type Service interface {
 	ProvisionSSO(ctx context.Context, input CreateUserInput) (*User, bool, error)
 	SetRolesFromSSO(ctx context.Context, userID string, roleNames []string) error
 	CountIdentitiesByProvider(ctx context.Context) (map[string]int, error)
+	// PasswordSignInAvailable reports whether the person can sign in with a password, under the same rules as Authenticate.
+	PasswordSignInAvailable(ctx context.Context, userID string) (bool, error)
 }
 
 type service struct {
