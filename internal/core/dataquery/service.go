@@ -122,6 +122,24 @@ type Options struct {
 	// Notifier and Grantors tell the people who can grant access about access requests. When either is nil, requests are recorded without notifying anyone.
 	Notifier Notifier
 	Grantors Grantors
+	// Connections exchanges a connection in a source's decrypted config, such as a Connect to GitHub grant, for a short-lived credential before the plugin sees it. When nil, configs reach the plugin as stored.
+	Connections ConnectionInjector
+}
+
+// ConnectionInjector sets a short-lived credential in an in-memory plugin config in place of its connection. *githubconnect.Injector satisfies it.
+type ConnectionInjector interface {
+	Inject(ctx context.Context, pluginID string, config map[string]any, write bool) ([]string, error)
+}
+
+// injectConnection asks for a read credential: a query only reads.
+func (s *service) injectConnection(ctx context.Context, pluginID string, config map[string]any) error {
+	if s.opts.Connections == nil {
+		return nil
+	}
+	if _, err := s.opts.Connections.Inject(ctx, pluginID, config, false); err != nil {
+		return fmt.Errorf("connecting source: %w", err)
+	}
+	return nil
 }
 
 // QueryInput is one statement to run against a queryable source.
@@ -611,6 +629,9 @@ func (s *service) runnerFor(ctx context.Context, source *Source) (sourceRunner, 
 		if err := plugin.DecryptConfigForPlugin(source.PluginID, config, s.encryptor); err != nil {
 			return nil, fmt.Errorf("decrypting source config: %w", err)
 		}
+	}
+	if err := s.injectConnection(ctx, source.PluginID, config); err != nil {
+		return nil, err
 	}
 	return localRunner{runner: s.runner, pluginID: source.PluginID, config: config}, nil
 }

@@ -37,7 +37,9 @@ The token is read from `token` in the config, or from `$GITHUB_TOKEN` in the plu
 
 A GitHub App installation token expires after an hour, so whatever starts the plugin must mint a fresh one. A fine-grained token lasts as long as you set.
 
-On Marmot Cloud you can click "Connect to GitHub" instead of pasting a token. Marmot then stores a `connection` in the pipeline and, before each run, swaps it for a token that lasts an hour and covers only the repositories you can access yourself. The connection itself is not a token: the plugin never sends it to GitHub. Self-hosted Marmot and `marmot ingest` cannot use a connection, so set `token` there.
+In the Marmot UI you can click "Connect to GitHub" instead of pasting a token. Marmot then stores a `connection` in the pipeline and, before each run, swaps it for a token that lasts an hour and covers only the repositories you can access yourself. The connection itself is not a token: the plugin never sends it to GitHub. `marmot ingest` cannot use a connection, so set `token` there.
+
+Marmot Cloud connects through the Marmot GitHub App. Self-hosted Marmot connects through a GitHub App your organisation owns: create one from **Settings → Integrations** (Marmot fills in GitHub's form, so it takes one click), or enter an existing App's ID, client ID, client secret and private key there. Marmot keeps the private key encrypted, so `server.encryption_key` must be set. Marmot Cloud can use your own App the same way.
 :::
 
 :::tip[GitHub Enterprise Server]

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -35,6 +36,7 @@ type Scheduler struct {
 	linkAssets     bool
 	pluginInstall  *install.Options
 	pluginVersions PluginVersions
+	connections    ConnectionInjector
 
 	maxWorkers        int
 	schedulerInterval time.Duration
@@ -67,6 +69,13 @@ type SchedulerConfig struct {
 	// PluginInstall configures installing a core plugin on demand when
 	// a job needs one that is not loaded. Nil disables it.
 	PluginInstall *install.Options
+	// Connections trades a connection in a pipeline's config, such as a Connect to GitHub grant, for a short-lived credential before the plugin runs. Nil runs pipelines with their stored config.
+	Connections ConnectionInjector
+}
+
+// ConnectionInjector trades a connection in a decrypted plugin config for a short-lived credential, set in the in-memory config only, and returns the keys it set. *githubconnect.Injector satisfies it.
+type ConnectionInjector interface {
+	Inject(ctx context.Context, pluginID string, config map[string]interface{}, write bool) ([]string, error)
 }
 
 func NewScheduler(service *ScheduleService, runsService Service, encryptor *crypto.Encryptor, registry *plugin.Registry, loadState *plugin.LoadState, config *SchedulerConfig) *Scheduler {
@@ -107,6 +116,7 @@ func NewScheduler(service *ScheduleService, runsService Service, encryptor *cryp
 		linkAssets:        config.LinkAssets,
 		pluginInstall:     config.PluginInstall,
 		pluginVersions:    config.PluginVersions,
+		connections:       config.Connections,
 		maxWorkers:        maxWorkers,
 		schedulerInterval: schedulerInterval,
 		leaseExpiry:       leaseExpiry,
@@ -221,6 +231,7 @@ func (s *Scheduler) jobDispatcher() {
 
 				worker := newWorker(s.service, s.runsService, s.encryptor, s.registry, s.linkAssets, s.pluginInstall)
 				worker.versions = s.pluginVersions
+				worker.connections = s.connections
 				worker.id = s.workerID
 				if err := worker.executeJob(s.ctx, j); err != nil {
 					log.Error().
@@ -346,6 +357,7 @@ type worker struct {
 	linkAssets    bool
 	pluginInstall *install.Options
 	versions      PluginVersions
+	connections   ConnectionInjector
 }
 
 // PluginVersions keeps a plugin at the version the cluster chose for it.
@@ -433,11 +445,24 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		return fmt.Errorf("getting plugin source: %w", err)
 	}
 
+	// After decryption, before validation, so a plugin that requires the credential validates against it. Discovery only reads, so it asks for a read token.
+	var injected []string
+	if w.connections != nil && schedule.Config != nil {
+		injected, err = w.connections.Inject(ctx, schedule.PluginID, schedule.Config, false)
+		if err != nil {
+			errorMsg := fmt.Sprintf("Failed to connect: %v", err)
+			_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
+			return fmt.Errorf("connecting: %w", err)
+		}
+	}
+	// A plugin's errors may quote the credential it was given, and they are stored and served.
+	redact := redactor(injectedValues(schedule.Config, injected))
+
 	validatedConfig, err := source.Validate(schedule.Config)
 	if err != nil {
-		errorMsg := fmt.Sprintf("Failed to validate plugin config: %v", err)
+		errorMsg := redact(fmt.Sprintf("Failed to validate plugin config: %v", err))
 		_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
-		return fmt.Errorf("validating plugin config: %w", err)
+		return fmt.Errorf("validating plugin config: %s", errorMsg)
 	}
 
 	pluginRun, err := w.runsService.StartRunAs(ctx, schedule.Name, schedule.PluginID, run.CreatedBy, "schedule:"+schedule.ID, validatedConfig)
@@ -455,10 +480,10 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	w.markPhase(ctx, run.ID, JobPhaseExtracting)
 	result, err := source.Discover(ctx, validatedConfig)
 	if err != nil {
-		errorMsg := fmt.Sprintf("Plugin discovery failed: %v", err)
+		errorMsg := redact(fmt.Sprintf("Plugin discovery failed: %v", err))
 		_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
-		_ = w.runsService.CompleteRun(ctx, pluginRun.RunID, plugin.StatusFailed, nil, err.Error())
-		return fmt.Errorf("executing plugin: %w", err)
+		_ = w.runsService.CompleteRun(ctx, pluginRun.RunID, plugin.StatusFailed, nil, redact(err.Error()))
+		return fmt.Errorf("executing plugin: %s", errorMsg)
 	}
 
 	plugin.FilterDiscoveryResult(result, validatedConfig)
@@ -688,4 +713,25 @@ func convertAssetExternalLinks(links []asset.ExternalLink) []map[string]string {
 		})
 	}
 	return result
+}
+
+// injectedValues reads back the string values a connection set, so everything leaving the worker can be swept for them.
+func injectedValues(config map[string]interface{}, keys []string) []string {
+	values := make([]string, 0, len(keys))
+	for _, k := range keys {
+		if v, ok := config[k].(string); ok && v != "" {
+			values = append(values, v)
+		}
+	}
+	return values
+}
+
+// redactor returns a function that replaces each of values in a message.
+func redactor(values []string) func(string) string {
+	return func(msg string) string {
+		for _, v := range values {
+			msg = strings.ReplaceAll(msg, v, "[redacted]")
+		}
+		return msg
+	}
 }

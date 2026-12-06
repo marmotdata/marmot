@@ -30,10 +30,10 @@ type Config struct {
 
 	Owner string `json:"owner" label:"Organisation" description:"GitHub organisation or user, for example acme" validate:"required"`
 	Token string `json:"token,omitempty" label:"Access Token" description:"Fine-grained personal access token. Defaults to $GITHUB_TOKEN" sensitive:"true"`
-	// Connection is what "Connect to GitHub" stores on Marmot Cloud. It is
-	// not a credential: before each run Marmot Cloud trades it for a token
-	// and sets Token. The plugin never sends it to GitHub, and refuses to
-	// run with a Connection but no Token.
+	// Connection is what "Connect to GitHub" stores. It is not a
+	// credential: before each run Marmot trades it for a token through the
+	// GitHub App that issued it and sets Token. The plugin never sends it
+	// to GitHub, and refuses to run with a Connection but no Token.
 	Connection string `json:"connection,omitempty" label:"GitHub Connection" description:"Set by Marmot when the pipeline is connected with Connect to GitHub. Marmot exchanges it for a short-lived token before each run" hidden:"true" sensitive:"true"`
 	// AppSlug names the GitHub App whose installation token Marmot set as
 	// Token. It is not secret: it is how delete_comment knows which bot's

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -35,6 +36,17 @@ type Handler struct {
 	config               *config.Config
 	encryptionConfigured bool
 	runCRDTrigger        RunCRDTrigger
+	connections          connectionInjector
+}
+
+// connectionInjector exchanges a connection in a decrypted plugin config, such as a Connect to GitHub grant, for a short-lived credential set in that in-memory config only. *githubconnect.Injector satisfies it.
+type connectionInjector interface {
+	Inject(ctx context.Context, pluginID string, config map[string]interface{}, write bool) ([]string, error)
+}
+
+// SetConnections lets connection tests exchange a pipeline's connection for a credential, the way runs do. Without it a connection reaches the plugin as it is, and the plugin refuses it.
+func (h *Handler) SetConnections(c connectionInjector) {
+	h.connections = c
 }
 
 func NewHandler(service *runs.ScheduleService, runService runs.Service, userSvc user.Service, authSvc auth.Service, encryptor *crypto.Encryptor, config *config.Config, encryptionConfigured bool) *Handler {
@@ -334,19 +346,42 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// A connection is exchanged for a read credential, in this request's copy of the config only; it is never stored. Whatever the plugin says back is swept for that credential.
+	var secrets []string
+	if h.connections != nil {
+		injected, err := h.connections.Inject(r.Context(), req.PluginID, req.Config, false)
+		if err != nil {
+			common.RespondJSON(w, http.StatusOK, TestConnectionResponse{
+				Errors: []common.ValidationError{{Field: "connection", Message: err.Error()}},
+			})
+			return
+		}
+		for _, k := range injected {
+			if v, ok := req.Config[k].(string); ok && v != "" {
+				secrets = append(secrets, v)
+			}
+		}
+	}
+	redact := func(msg string) string {
+		for _, v := range secrets {
+			msg = strings.ReplaceAll(msg, v, "[redacted]")
+		}
+		return msg
+	}
+
 	validated, err := entry.Source.Validate(req.Config)
 	if err != nil {
 		var validationErrs pluginsdk.ValidationErrors
 		if errors.As(err, &validationErrs) {
 			apiErrors := make([]common.ValidationError, len(validationErrs.Errors))
 			for i, e := range validationErrs.Errors {
-				apiErrors[i] = common.ValidationError{Field: e.Field, Message: e.Message}
+				apiErrors[i] = common.ValidationError{Field: e.Field, Message: redact(e.Message)}
 			}
 			common.RespondJSON(w, http.StatusOK, TestConnectionResponse{Errors: apiErrors})
 			return
 		}
 		common.RespondJSON(w, http.StatusOK, TestConnectionResponse{
-			Errors: []common.ValidationError{{Field: "config", Message: err.Error()}},
+			Errors: []common.ValidationError{{Field: "config", Message: redact(err.Error())}},
 		})
 		return
 	}
@@ -361,6 +396,9 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result := runs.TestConnection(r.Context(), entry.Source, validated, runs.ConnectionTestTimeout(entry.Meta))
+	if result != nil {
+		result.Error = redact(result.Error)
+	}
 	common.RespondJSON(w, http.StatusOK, TestConnectionResponse{Valid: true, Result: result})
 }
 

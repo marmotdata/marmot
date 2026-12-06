@@ -14,6 +14,8 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/assets"
 	"github.com/marmotdata/marmot/internal/api/v1/health"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/integrations/githubapp"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 
 	"github.com/marmotdata/marmot/internal/api/auth"
 	adminAPI "github.com/marmotdata/marmot/internal/api/v1/admin"
@@ -23,6 +25,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/dataproducts"
 	queryAPI "github.com/marmotdata/marmot/internal/api/v1/dataquery"
 	docsAPI "github.com/marmotdata/marmot/internal/api/v1/docpages"
+	githubconnectAPI "github.com/marmotdata/marmot/internal/api/v1/githubconnect"
 	"github.com/marmotdata/marmot/internal/api/v1/glossary"
 	knowledgeAPI "github.com/marmotdata/marmot/internal/api/v1/knowledge"
 	"github.com/marmotdata/marmot/internal/api/v1/lineage"
@@ -369,14 +372,18 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 
 	pluginRegistry := plugin.GetRegistry()
 
+	githubApp, githubProviders := newGitHubConnect(config, settingsStore, scheduleEncryptor)
+	githubConnections := githubconnect.NewInjector(githubProviders)
+
 	schedulerConfig := &runService.SchedulerConfig{
 		MaxWorkers:        config.Pipelines.MaxWorkers,
 		SchedulerInterval: time.Duration(config.Pipelines.SchedulerInterval) * time.Second,
 		LeaseExpiry:       time.Duration(config.Pipelines.LeaseExpiry) * time.Second,
 		ClaimExpiry:       time.Duration(config.Pipelines.ClaimExpiry) * time.Second,
 		// The query API lists a source's tables from these links, so they are kept whenever data querying is on.
-		LinkAssets: config.Query.Enabled,
-		DB:         db,
+		LinkAssets:  config.Query.Enabled,
+		DB:          db,
+		Connections: githubConnections,
 	}
 	if config.Plugins.Autoinstall {
 		pluginInstall := install.Options{Registry: config.Plugins.Registry}
@@ -621,6 +628,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 				Served:               servedRunner(serveHub),
 				Notifier:             notificationSvc,
 				Grantors:             queryGrantors(db),
+				Connections:          githubConnections,
 			},
 		)
 	}
@@ -644,6 +652,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	}
 
 	schedulesHandler := schedulesAPI.NewHandler(scheduleSvc, runsSvc, userSvc, authSvc, scheduleEncryptor, config, encryptionConfigured)
+	schedulesHandler.SetConnections(githubConnections)
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider)
 	common.SetOAuthAuthorizeCompleter(authHandler)
@@ -678,6 +687,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		agentsAPI.NewHandler(agentSvc, userSvc, authSvc, config),
 		knowledgeAPI.NewHandler(knowledgeSvc, userSvc, authSvc, config),
 		recentAPI.NewHandler(recentService.NewStore(db), userSvc, authSvc, config),
+		githubconnectAPI.NewHandler(config, userSvc, authSvc, githubProviders, githubApp, encryptionKeyBytes(config)),
 	}
 	if querySvc != nil {
 		server.pluginInstances = pluginInstances
@@ -1621,4 +1631,25 @@ func (s *Server) getMetricPath(routePath, actualPath string) string {
 		return routePath
 	}
 	return actualPath
+}
+
+// newGitHubConnect sets up Connect to GitHub through a GitHub App the instance's administrators set up in Settings. Without an encryption key there is nowhere safe to keep the App's key, so only access tokens are offered.
+func newGitHubConnect(cfg *config.Config, store settingsService.Store, encryptor *crypto.Encryptor) (*githubapp.Service, *githubconnect.Providers) {
+	app := githubapp.New(store, encryptor, encryptionKeyBytes(cfg))
+	if app == nil {
+		return nil, &githubconnect.Providers{}
+	}
+	return app, &githubconnect.Providers{App: app}
+}
+
+// encryptionKeyBytes is the decoded encryption key, nil without a valid one.
+func encryptionKeyBytes(cfg *config.Config) []byte {
+	if cfg.Server.EncryptionKey == "" {
+		return nil
+	}
+	key, err := crypto.DecodeKey(cfg.Server.EncryptionKey)
+	if err != nil {
+		return nil
+	}
+	return key
 }
