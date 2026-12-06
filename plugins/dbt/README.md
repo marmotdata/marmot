@@ -1,28 +1,20 @@
-The DBT plugin ingests metadata from dbt (Data Build Tool) projects, including models, sources, seeds, and lineage relationships. It reads dbt's generated artifacts to understand your data transformation layer and how it connects to your warehouse.
+The dbt plugin reads the artifacts dbt writes to a project's `target/` directory, from a local path, an S3 prefix or a Git repository. Each model becomes an asset that depends on the sources, seeds and models it reads, with column lineage parsed from the compiled SQL for supported warehouses, and creates the warehouse table it builds. Sources and seeds are filed as the warehouse's own tables.
 
-## Prerequisites
+## Before you start
 
-Before Marmot can ingest your dbt project, you need to generate the artifact files in your project's `target/` directory.
+Generate the artifacts in your dbt project. `manifest.json` is required:
 
-:::warning[Required]
-Generate `manifest.json` by running:
-```bash
+```sh
 dbt compile
 ```
-:::
 
-:::tip[Recommended]
-Generate `catalog.json` for column types and statistics:
-```bash
+`catalog.json` adds column types and statistics:
+
+```sh
 dbt docs generate
 ```
-:::
 
-## File Sources
-
-The `target_path` field accepts local paths, S3 URIs (`s3://bucket/prefix`) or Git URIs (`git::https://...`). For S3 and Git sources, the target directory is downloaded to a temporary location before discovery and cleaned up afterwards.
-
-See [File Sources](./Shared%20Configuration/File%20Sources.md) for the full list of supported backends, authentication options and configuration examples.
+With run results turned on, `run_results.json` (written by `dbt run`, `dbt test` or `dbt build`) adds each node's last run status, time and failures.
 
 ## Naming
 

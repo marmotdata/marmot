@@ -1,19 +1,19 @@
-The BigQuery plugin discovers datasets, tables, views, and external tables from Google BigQuery projects. It captures schemas, statistics, and lineage relationships.
+The BigQuery plugin catalogues the datasets, tables, views and external tables in a Google Cloud project, with their schemas, row counts and sizes. Each dataset contains its tables, and each view's SQL is parsed into lineage, down to columns, from the tables it reads.
 
-## Required Permissions
+## Required permissions
 
-Assign `roles/bigquery.metadataViewer` to your service account, or these individual permissions:
+Grant `roles/bigquery.metadataViewer` on the project, or these permissions:
 
 - `bigquery.datasets.get`
 - `bigquery.tables.get`
 - `bigquery.tables.list`
 
-## Keyless authentication
+## Sign in with Marmot's identity
 
-Wherever the Marmot server has a workload identity issuer, the pipeline can sign in with Marmot's identity instead of a service account key. Choose **Marmot's identity** when adding the source: the form shows the issuer, subject and audience to trust, and the setup steps with them filled in. Set `workload_identity_provider` to a Workload Identity Federation provider that trusts your Marmot instance as an OIDC issuer, and grant the pipeline's subject, `pipeline:<name>` as reported by the pipeline API, the role above directly (`principal://iam.googleapis.com/<pool>/subject/pipeline:<name>`), or grant it `roles/iam.workloadIdentityUser` on a service account named in `service_account`. No key exists anywhere; Marmot mints a short-lived token for each run.
+Instead of a service account key, the pipeline can sign in through a Workload Identity Federation provider that trusts your Marmot instance as an OIDC issuer. Grant the pipeline's subject, `pipeline:<name>`, the role above directly, or `roles/iam.workloadIdentityUser` on a service account for the pipeline to impersonate. The Connect step shows these steps with your pipeline's values filled in.
 
-## Querying
+## Data queries
 
-The plugin can run read-only data queries against this source. Every statement is first validated with a BigQuery dry run, which is free and has no side effects: anything that is not a plain `SELECT`, including scripts, DDL, DML and `EXPORT DATA` statements, is refused before it ever reaches a real job. The same dry run maps the tables and views the statement reads to the assets discovery catalogued, so grants written against those assets apply to the query too; a statement that calls `EXTERNAL_QUERY` is treated as reading more than the plan can name, since the external database's own tables never appear in it.
+Marmot can run read-only queries against this source. Every statement is first checked with a BigQuery dry run, which is free and has no side effects: anything that is not a plain `SELECT`, including scripts, DDL, DML and `EXPORT DATA`, is refused before it reaches a real job. The dry run also maps the tables and views a statement reads to the catalogued assets, so grants on those assets apply to the query. A statement that calls `EXTERNAL_QUERY` needs a grant on the whole source, since the external database's tables never appear in the plan.
 
-BigQuery has no read-only session or transaction to run a statement under, so the real boundary is the service account's IAM: grant it `roles/bigquery.dataViewer` on the datasets it may query and `roles/bigquery.jobUser` on the billing project, and nothing more. `max_bytes_billed` additionally caps the bytes a single query may bill for, 10GiB by default; BigQuery fails the query rather than exceed it. Set it to `0` to fall back to the project's own default limit instead.
+BigQuery has no read-only session, so the real boundary is the service account's IAM: grant it `roles/bigquery.dataViewer` on the datasets it may query and `roles/bigquery.jobUser` on the billing project, and nothing more. Each query is also capped at `max_bytes_billed`, 10 GiB by default.

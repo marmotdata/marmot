@@ -1,5 +1,5 @@
-The Elasticsearch plugin discovers indices, data streams and aliases from Elasticsearch clusters.
+The Elasticsearch plugin catalogues indices, data streams and aliases, reading each index's mapping for its fields.
 
-## Required Permissions
+## Required permissions
 
-The connecting user needs `monitor` cluster privilege and `view_index_metadata` on indices. The built-in `viewer` role is usually sufficient.
+The connecting user needs the `monitor` cluster privilege and `view_index_metadata` on the indices to discover. The built-in `viewer` role is usually enough.

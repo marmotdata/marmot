@@ -1,26 +1,14 @@
-The Redpanda plugin discovers topics from Redpanda clusters. It uses the same discovery engine as the Kafka plugin since Redpanda is Kafka API-compatible.
+The Redpanda plugin catalogues the topics of a Redpanda cluster with their configuration and partition details. Redpanda speaks the Kafka API, so this is the Kafka plugin under Redpanda's name, and it can attach each topic's key and value schemas from Redpanda's Schema Registry the same way.
 
-Because it is the same engine, topics are catalogued under the Kafka provider and addressed as `mrn://asset/topic/kafka@<zone>/<topic>`, not under a Redpanda provider. Set `zone` to tell clusters apart (a name you choose, not a cloud availability zone); clusters left without a zone that share a topic name will land on one asset.
+Because it is the same engine, topics are catalogued under the Kafka provider and addressed as `mrn://asset/topic/kafka@<zone>/<topic>`, not under a Redpanda provider. Set `zone` to tell clusters apart (a name you choose, not a cloud availability zone); clusters left without a zone that share a topic name land on one asset.
 
-## Connection
+## Required permissions
 
-### Redpanda Cloud
+The plugin lists topics and reads their configuration. With authorization enabled, allow the user `describe` and `describe_configs` on the topics to discover:
 
-```yaml
-bootstrap_servers: "seed-xxxxx.cloud.redpanda.com:9092"
-client_id: "marmot-discovery"
-authentication:
-  type: "sasl_ssl"
-  username: "your-username"
-  password: "your-password"
-  mechanism: "SCRAM-SHA-256"
-tls:
-  enabled: true
+```sh
+rpk security acl create --allow-principal User:marmot \
+  --operation describe,describe_configs --topic '*'
 ```
 
-### Self-Hosted Redpanda
-
-```yaml
-bootstrap_servers: "redpanda-0.example.com:9092,redpanda-1.example.com:9092"
-client_id: "marmot-discovery"
-```
+Redpanda Cloud uses SASL over TLS, usually with `SCRAM-SHA-256`.

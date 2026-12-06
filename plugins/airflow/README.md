@@ -1,25 +1,15 @@
-The Airflow plugin ingests metadata from Apache Airflow, including DAGs (Directed Acyclic Graphs), tasks, and dataset lineage. It connects to Airflow's REST API to discover your orchestration layer and track data dependencies through Airflow's native Dataset feature.
+The Airflow plugin reads DAGs, their tasks and recent runs from Airflow's stable REST API (`/api/v1`), and turns Airflow Datasets into lineage between each DAG and the tables, buckets and topics it reads and writes.
 
-## Prerequisites
+## Before you start
 
-- **Airflow 2.0+** for basic DAG and task discovery
-- **Airflow 2.4+** for Dataset-based lineage tracking
-- REST API enabled with authentication configured
-
-:::tip[Authentication]
-The plugin supports two authentication methods:
-
-- **Basic Auth**: Username and password
-- **API Token**: For token-based authentication
-
-Configure authentication in your Airflow instance via `airflow.cfg`:
+You need Airflow 2.0 or later, and 2.4 or later for Dataset lineage. The REST API must accept the sign-in you choose. For a username and password, enable basic auth in `airflow.cfg`:
 
 ```ini
 [api]
 auth_backends = airflow.api.auth.backend.basic_auth
 ```
 
-:::
+With an API token, the plugin sends it as `Authorization: Bearer <token>`. The account reads DAGs, tasks, DAG runs, datasets and dataset events; Airflow's built-in Viewer role covers these.
 
 ## Naming
 

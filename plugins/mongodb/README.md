@@ -1,8 +1,8 @@
-The MongoDB plugin discovers databases and collections from MongoDB instances. It samples documents to infer schema and captures index information.
+The MongoDB plugin catalogues databases and collections, inferring each collection's schema from a sample of its documents and recording its indexes.
 
-## Required Permissions
+## Required permissions
 
-The user needs read access to discover collections:
+The user needs read access to the databases to discover:
 
 ```javascript
 db.createUser({
@@ -12,4 +12,4 @@ db.createUser({
 })
 ```
 
-For discovering all databases, use the `readAnyDatabase` role.
+To discover every database, grant `readAnyDatabase` instead.

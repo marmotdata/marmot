@@ -1,31 +1,7 @@
-The Confluent Cloud plugin discovers Kafka topics from Confluent Cloud clusters. It uses the same discovery engine as the Kafka plugin with defaults tuned for Confluent Cloud.
+The Confluent Cloud plugin is the Kafka plugin with Confluent Cloud's connection settings fixed: it signs in over SASL/SSL with an API key and secret, and catalogues each topic with its configuration and partition details. With Schema Registry turned on, it attaches each topic's latest key and value schemas from subjects named `<topic>-value` or `<topic>-key`.
 
-Because it is the same engine, topics are catalogued under the Kafka provider and addressed as `mrn://asset/topic/kafka@<zone>/<topic>`, not under a Confluent provider. Set `zone` to tell clusters apart (a name you choose, not a cloud availability zone); clusters left without a zone that share a topic name will land on one asset.
+Because it is the same engine, topics are catalogued under the Kafka provider and addressed as `mrn://asset/topic/kafka@<zone>/<topic>`, not under a Confluent provider. Set `zone` to tell clusters apart (a name you choose, not a cloud availability zone); clusters left without a zone that share a topic name land on one asset.
 
-## Connection
+## Before you start
 
-Confluent Cloud requires SASL/SSL authentication with an API key pair. You can create API keys in the Confluent Cloud Console.
-
-```yaml
-bootstrap_servers: "pkc-xxxxx.us-west-2.aws.confluent.cloud:9092"
-client_id: "marmot-discovery"
-authentication:
-  type: "sasl_ssl"
-  username: "your-api-key"
-  password: "your-api-secret"
-  mechanism: "PLAIN"
-tls:
-  enabled: true
-```
-
-## Schema Registry
-
-If your Confluent Cloud environment has Schema Registry enabled, add the following to pull schema metadata:
-
-```yaml
-schema_registry:
-  url: "https://psrc-xxxxx.us-west-2.aws.confluent.cloud"
-  enabled: true
-  config:
-    basic.auth.user.info: "sr-key:sr-secret"
-```
+In the Confluent Cloud Console, create an API key for the Kafka cluster. The key's service account needs `DESCRIBE` and `DESCRIBE_CONFIGS` on the topics to discover. Schema Registry has its own API key, created under the environment's Schema Registry.

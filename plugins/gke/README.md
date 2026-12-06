@@ -1,14 +1,11 @@
-The GKE plugin discovers namespaces, services, deployments, stateful sets, cron jobs, and pods from Google Kubernetes Engine clusters. It is the [Kubernetes plugin](./Kubernetes)'s discovery engine with Google Cloud authentication, so the assets, lineage, and run history it produces are identical. See the Kubernetes plugin for details on what gets discovered and how resources are linked.
+The GKE plugin runs the Kubernetes plugin's discovery against Google Kubernetes Engine clusters, signing in with Google Cloud IAM instead of a stored token, so the assets and lineage it produces are the same. You name the project, location and cluster; it looks up the endpoint and CA certificate itself.
 
-Authentication uses Google Cloud IAM: on each run the plugin mints a short-lived OAuth token from the Google credentials of wherever Marmot runs. There is no static token to store or rotate. This is the clean way to read a GKE cluster from a GCE instance, Cloud Run, or another Google Cloud workload.
+## Required permissions
 
-## Prerequisites
+The identity Marmot uses needs two grants:
 
-The identity Marmot runs as needs read access to the cluster, granted two ways:
-
-First, a Google Cloud IAM role that allows connecting to the cluster (for example `roles/container.viewer`), so Google authorizes the token.
-
-Second, a read-only Kubernetes RBAC role bound to that identity:
+1. A Google Cloud IAM role that lets it reach the cluster, such as `roles/container.viewer`, which includes the `container.clusters.get` the plugin uses to find the cluster.
+2. A read-only Kubernetes RBAC role bound to that identity:
 
 ```yaml
 apiVersion: rbac.authorization.k8s.io/v1
@@ -27,20 +24,8 @@ rules:
     verbs: ["get", "list"]
 ```
 
-:::tip[Google credentials]
-Credentials resolve from Application Default Credentials: Workload Identity, a Cloud Run or GCE service account, or `GOOGLE_APPLICATION_CREDENTIALS`. When Marmot runs outside Google Cloud, set `credentials.credentials_json` (or `credentials.credentials_file`) to a service account key.
-:::
+Credentials come from Application Default Credentials (Workload Identity, a GCE or Cloud Run service account, or `GOOGLE_APPLICATION_CREDENTIALS`) unless you set a service account key.
 
-## Connecting to a cluster
+## Sign in with Marmot's identity
 
-Name the cluster and the plugin resolves its endpoint and CA certificate from the GKE management API. Set `project_id`, `location`, and `cluster`. This needs the `container.clusters.get` permission (included in `roles/container.viewer`).
-
-```yaml
-project_id: "my-project"
-location: "us-central1"
-cluster: "autopilot-cluster-1"
-```
-
-## Keyless authentication
-
-Wherever the Marmot server has a workload identity issuer, the pipeline can sign in with Marmot's identity instead of a service account key. Choose **Marmot's identity** when adding the source: the form shows the issuer, subject and audience to trust, and the setup steps with them filled in. Set `credentials.workload_identity_provider` to a Workload Identity Federation provider that trusts your Marmot instance as an OIDC issuer, and grant the pipeline's subject, `pipeline:<name>` as reported by the pipeline API, the role above directly (`principal://iam.googleapis.com/<pool>/subject/pipeline:<name>`), or grant it `roles/iam.workloadIdentityUser` on a service account named in `credentials.service_account`. No key exists anywhere; Marmot mints a short-lived token for each run.
+Choose **Marmot's identity** when adding the source to sign in without a service account key. Create a Workload Identity Federation provider that trusts your Marmot instance, then grant the IAM role above to the pipeline's principal, or let it impersonate a service account that holds it, and bind that identity to the RBAC role. The form shows the steps with your pipeline's values filled in, and Marmot mints a short-lived token for each run.

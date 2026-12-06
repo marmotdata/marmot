@@ -1,15 +1,7 @@
-The NATS plugin discovers JetStream streams from NATS servers. It connects using the NATS client protocol and enumerates streams via the JetStream API, collecting configuration and runtime state for each stream.
+The NATS plugin catalogues the JetStream streams on a NATS server through the JetStream API, with each stream's configuration and current state: subjects, retention, limits, message counts and consumers. Core NATS subjects are not persistent, so they are not catalogued.
 
-## Requirements
+## Required permissions
 
-- **JetStream must be enabled** on the NATS server (start with `-js` flag or configure in `nats-server.conf`). Core NATS subjects are ephemeral and not discoverable as persistent assets.
-- The connecting user needs permission to access the JetStream API (`$JS.API.>`).
+JetStream must be enabled on the server (start it with `-js`, or enable it in `nats-server.conf`). The connecting user needs access to the JetStream API, `$JS.API.>`.
 
-## Authentication
-
-The plugin supports several authentication methods:
-
-- **Token**: Set the `token` field for token-based auth.
-- **Username/Password**: Set `username` and `password` fields.
-- **Credentials file**: Set `credentials_file` to the path of a `.creds` file (NKey-based auth).
-- **TLS**: Enable `tls` for encrypted connections. Use `tls_insecure` to skip certificate verification in development.
+TLS is on by default. Turn it off for a server that does not offer TLS.

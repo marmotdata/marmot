@@ -1,9 +1,3 @@
-The OpenAPI plugin discovers API specifications from OpenAPI v3 files. It creates assets for services and their endpoints.
+The OpenAPI plugin reads every `.json`, `.yaml` and `.yml` file under `spec_path`, including subdirectories, and catalogues each OpenAPI v3 specification as a Service with one Endpoint per operation. `spec_path` can be a local directory, an S3 prefix or a Git repository, which is downloaded for the run and removed afterwards.
 
-The plugin scans for `.json` and `.yaml` files and parses them as OpenAPI v3 specifications.
-
-## File Sources
-
-The `spec_path` field accepts local paths, S3 URIs (`s3://bucket/prefix`) or Git URIs (`git::https://...`). For S3 and Git sources, files are downloaded to a temporary directory before discovery and cleaned up afterwards.
-
-See [File Sources](./Shared%20Configuration/File%20Sources.md) for the full list of supported backends, authentication options and configuration examples.
+A Service is named after the specification's `info.title` and an Endpoint after its method and path, for example `GET /orders/{id}`. Two files with the same title produce one Service, so give each API its own title. Files that are not valid OpenAPI v3, including Swagger 2.0, are skipped with a warning in the run log.

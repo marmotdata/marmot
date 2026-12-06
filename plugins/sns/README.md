@@ -1,40 +1,26 @@
-The SNS plugin discovers and catalogs Amazon SNS topics across your AWS accounts. It captures topic configurations, subscription details, and tags.
+The SNS plugin catalogues the Amazon SNS topics of an AWS account and region, each with its owner, access policy, display name, confirmed and pending subscription counts, and tags. Subscriptions themselves are not catalogued, and no lineage is drawn to their endpoints.
 
-## Required Permissions
+## Required permissions
 
-<Collapsible
-  title="IAM Policy"
-  icon="mdi:shield-check"
-  policyJson={{
-    Version: "2012-10-17",
-    Statement: [
-      {
-        Effect: "Allow",
-        Action: [
-          "sns:ListTopics",
-          "sns:GetTopicAttributes",
-          "sns:ListTagsForResource"
-        ],
-        Resource: "*"
-      }
-    ]
-  }}
-  minimalPolicyJson={{
-    Version: "2012-10-17",
-    Statement: [
-      {
-        Effect: "Allow",
-        Action: ["sns:ListTopics", "sns:GetTopicAttributes"],
-        Resource: "*"
-      }
-    ]
-  }}
-/>
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "sns:ListTopics",
+        "sns:GetTopicAttributes",
+        "sns:ListTagsForResource"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
 
-## AWS Configuration
+`sns:ListTagsForResource` is only needed with `tags_to_metadata`; a denied call logs a warning and the topic is still catalogued. A topic whose attributes cannot be read is skipped.
 
-See [AWS Configuration](./Shared%20Configuration/AWS%20Configuration.md) for the supported AWS configuration options.
+## Sign in with Marmot's identity
 
-## Keyless authentication
-
-Wherever the Marmot server has a workload identity issuer, the pipeline can sign in with Marmot's identity instead of access keys. Choose **Marmot's identity** when adding the source: the form shows the issuer, subject and audience to trust, and the setup steps with them filled in. Register your Marmot instance as an IAM OIDC identity provider (client id `sts.amazonaws.com`), create a role whose trust policy allows `sts:AssumeRoleWithWebIdentity` for that provider with `<issuer host>:sub` equal to the pipeline's subject, `pipeline:<name>` as reported by the pipeline API, and set `credentials.role_arn` and `credentials.region`. No key exists anywhere; Marmot mints a short-lived token for each run.
+Choose **Marmot's identity** when adding the source to sign in without access keys. Register your Marmot instance as an IAM OIDC identity provider and create a role the pipeline may assume with `sts:AssumeRoleWithWebIdentity`, holding the policy above. The form shows the trust policy with your pipeline's values filled in, and Marmot mints a short-lived token for each run.

@@ -1,19 +1,9 @@
-The Dagster plugin discovers jobs, the ops inside them, and software-defined assets from a Dagster webserver.
+The Dagster plugin reads jobs, their ops and software-defined assets through the webserver's GraphQL endpoint at `{host}/graphql`, so it works against open source Dagster and Dagster+. For Dagster+, set `token` to a Dagster+ API token and the plugin sends it as the `Dagster-Cloud-Api-Token` header.
 
-It reads everything through the GraphQL endpoint at `{host}/graphql`, so it works against both open source Dagster and Dagster+. For Dagster+, set `token` and the plugin sends it as the `Dagster-Cloud-Api-Token` header.
-
-## Assets
-
-- `Pipeline` per job, named after the job. Schedules, sensors and a summary of recent runs are attached as metadata.
-- `Task` per op, named after its op handle. Its MRN is `mrn://asset/task/dagster/<job>.<op handle>`.
-- `Dataset` per software-defined asset, named after its asset key joined with `/`, with one MRN level per key segment. A `TableSchema` metadata entry becomes the asset's columns.
-
-Dagster's implicit asset jobs (the ones named `__ASSET_JOB`) are skipped.
-
-Set `zone` when you catalogue more than one Dagster deployment. It becomes part of every MRN, for example `mrn://asset/pipeline/dagster@prod/etl_job`.
+A job is named after itself, with its schedules, sensors and a summary of recent runs as metadata. An op is named by its job and op handle, for example `mrn://asset/task/dagster/etl_job.load`. A software-defined asset is named by its asset key joined with `/`, and a `TableSchema` metadata entry becomes its columns. Dagster's implicit asset jobs (named with a leading `__`) are skipped. Set `zone` when you catalogue more than one Dagster deployment, for example `mrn://asset/pipeline/dagster@prod/etl_job`.
 
 ## Lineage
 
-Pipelines contain their Tasks, Tasks depend on the Tasks feeding their inputs, Datasets feed the Datasets built from them, and a Pipeline produces every Dataset it materialises. When an asset names a warehouse table and its compute kind is Snowflake, BigQuery, Postgres or DuckDB, the Dataset also produces that native table, named `<database>.<schema>.<table>` as the warehouse's own plugin names it.
+Jobs contain their ops, ops depend on the ops feeding their inputs, assets feed the assets built from them, and a job produces every asset it materialises. When an asset names a warehouse table and its compute kind is Snowflake, BigQuery, Postgres or DuckDB, the asset also produces that table, named `<database>.<schema>.<table>` as the warehouse's own plugin names it.
 
-An asset with `dagster/column_lineage` metadata carries its column lineage on the edges from its upstream Datasets: each column's dependencies on another asset's columns go on the edge from that asset. The lineage recorded by the latest materialization is used when there is one, since integrations such as dagster-dbt only record it there; otherwise the asset definition's is.
+An asset with `dagster/column_lineage` metadata carries its column lineage on the edges from its upstream assets. The lineage recorded by the latest materialisation is used when there is one, since integrations such as dagster-dbt only record it there; otherwise the asset definition's is.

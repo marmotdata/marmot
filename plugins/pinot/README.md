@@ -1,12 +1,10 @@
-The Pinot plugin discovers tables from Apache Pinot clusters through the controller REST API. It captures the schema (dimensions, metrics and date-time fields), table settings, segment counts, row counts and sizes, and links realtime tables to the Kafka topic or Kinesis stream they consume.
+The Pinot plugin catalogues the tables of an Apache Pinot cluster through the controller REST API, with each table's schema (dimensions, metrics and date-time fields), settings, segment counts, row counts and sizes. Realtime tables are linked to the Kafka topic or Kinesis stream they consume.
 
-## Connection
+Row counts and sample data run as SQL. They go through the controller's `/sql` proxy, or straight to a broker's `/query/sql` when `broker_url` is set.
 
-`controller_url` is required. Row counts and sample data run as SQL; they go through the controller's `/sql` proxy unless `broker_url` points at a broker directly. Basic auth (`username`, `password`) and a bearer `token` are both supported when the cluster has authentication enabled. Set `database` to discover one logical database on Pinot 1.1 or later.
+## Required permissions
 
-## Required Permissions
-
-A read-only user with access to the table, schema, segment and query endpoints of the controller is enough:
+On a cluster with authentication enabled, a read-only user with access to these controller endpoints is enough:
 
 ```
 GET  /health

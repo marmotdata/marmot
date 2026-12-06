@@ -1,16 +1,6 @@
-The Vertex AI plugin discovers models, prediction endpoints, managed datasets, feature groups and pipeline jobs from a Google Cloud project.
+The Vertex AI plugin catalogues the models, prediction endpoints, managed datasets, feature groups and, when turned on, pipeline jobs of a Google Cloud project. Managed datasets and feature groups are both catalogued as Datasets, with a feature group's features as the schema, and pipeline jobs as Jobs with run history.
 
-Managed datasets and feature groups are both catalogued as Datasets, with a feature group's features as the schema. Pipeline jobs are catalogued as Jobs with run history.
-
-Pipeline jobs are off by default because a project keeps a long job history. Turn them on with `include_pipeline_jobs: true`.
-
-Vertex AI has no wildcard location and serves regional resources from the location's own host, so `locations` is required and each one is scanned through its own endpoint.
-
-## Naming
-
-Vertex AI display names are not unique. An asset is named after its display name, and when more than one resource of the same kind shares one, every one of them is named `display name (resource id)`. A feature group is named after its id.
-
-## Lineage
+Vertex AI has no wildcard location and serves regional resources from each location's own host, so `locations` is required and each one is scanned separately.
 
 | Edge | Meaning |
 |------|---------|
@@ -21,20 +11,14 @@ Vertex AI display names are not unique. An asset is named after its display name
 | GCS bucket FEEDS dataset | The bucket a dataset reads its files or blobs from |
 | BigQuery table FEEDS feature group | The table the feature group reads its features from |
 
-Edges into BigQuery and Cloud Storage name assets those plugins own. Marmot drops an edge whose other end is not catalogued.
+Tables and buckets belong to the BigQuery and GCS plugins, and BigQuery tables are named `<project>.<dataset>.<table>` as that plugin names them. Marmot drops an edge whose other end is not catalogued.
 
-## Required Permissions
+Vertex AI display names are not unique. An asset is named after its display name, and when more than one resource of the same kind shares one, each is named `display name (resource id)`. A feature group is named after its id. Set `zone` when you catalogue more than one project or region; it becomes part of every MRN the plugin owns, for example `mrn://asset/model/vertex-ai@prod/churn-predictor`.
+
+## Required permissions
 
 `roles/aiplatform.viewer` covers every call this plugin makes. With no credentials set, Application Default Credentials are used.
 
-## Testing
+## Sign in with Marmot's identity
 
-Google publishes no Vertex AI emulator. The end to end tests serve the aiplatform API themselves, built from the generated API structs, and drive the plugin binary over the gRPC wire:
-
-    MARMOT_TEST_VERTEXAI_ENDPOINT=http://127.0.0.1:18821 go test ./...
-
-## Keyless authentication
-
-Wherever the Marmot server has a workload identity issuer, the pipeline can sign in with Marmot's identity instead of a service account key. Choose **Marmot's identity** when adding the source: the form shows the issuer, subject and audience to trust, and the setup steps with them filled in. Set `workload_identity_provider` to a Workload Identity Federation provider that trusts your Marmot zone as an OIDC issuer, and grant the pipeline's subject, `pipeline:<name>` as reported by the pipeline API, the role above directly (`principal://iam.googleapis.com/<pool>/subject/pipeline:<name>`), or grant it `roles/iam.workloadIdentityUser` on a service account named in `service_account`. No key exists anywhere; Marmot mints a short-lived token for each run.
-
-Set `zone` when you catalogue more than one project or region. It becomes part of every MRN the plugin owns, for example `mrn://asset/model/vertex-ai@prod/churn-predictor`. BigQuery tables are named `<project>.<dataset>.<table>` as the BigQuery plugin names them.
+The pipeline can sign in without a service account key. Set `workload_identity_provider` to a Workload Identity Federation provider that trusts Marmot as an OIDC issuer, then grant the pipeline's subject the role above directly, or `roles/iam.workloadIdentityUser` on a service account named in `service_account`. The form shows the issuer, subject and audience with your pipeline's values filled in.

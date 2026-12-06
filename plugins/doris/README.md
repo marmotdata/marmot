@@ -1,8 +1,6 @@
-The Doris plugin discovers databases, tables, views and async materialized views from Apache Doris clusters. It reads the table model, partitioning, distribution and column aggregation types from the DDL, and emits row counts, data sizes, view lineage and foreign key relationships.
+The Doris plugin connects to a frontend over the MySQL protocol and catalogues databases, tables, views and async materialized views. It reads each table's model, partitioning, distribution and column aggregation types from its DDL, and records row counts, data sizes, foreign keys and lineage from the tables each view reads.
 
-It connects to a frontend over the MySQL protocol (port 9030 by default) with `github.com/go-sql-driver/mysql`.
-
-## Required Permissions
+## Required permissions
 
 The user needs to read the catalog and the definitions of views:
 
