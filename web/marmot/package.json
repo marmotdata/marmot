@@ -85,7 +85,7 @@
 		"centrifuge": "^5.7.4",
 		"croner": "^10.0.1",
 		"cronstrue": "^3.38.0",
-		"dompurify": ">=3.4.17",
+		"dompurify": ">=3.5.0",
 		"emoji-picker-element": "^1.29.1",
 		"emoji-picker-element-data": "^1.8.0",
 		"hast-util-to-html": "^9.0.5",
