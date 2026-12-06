@@ -90,8 +90,8 @@
       "digest": "sha256:2d0b7850f89043118fd2bca8f209b90648866408d5dffbd566e2b2df1d9b26e8"
     },
     "elasticsearch": {
-      "version": "0.4.0",
-      "digest": "sha256:efaf88595437d80c6732bb0ec584663ea60ce5551196bef6a31d5057d486e00d"
+      "version": "0.4.1",
+      "digest": "sha256:884c99bc3537b52bc442155a9b07b31118e9834679a6cb7f4e94884ee2c901c7"
     },
     "firebase": {
       "version": "0.4.2",
