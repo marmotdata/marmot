@@ -11,11 +11,16 @@
 	let starting = $state(false);
 	let saving = $state(false);
 
+	const purpose = { kind: 'password' };
+
+	// Changing the password needs a recent sign-in, so an older one is confirmed first in a small window, straight from the click so the browser lets it open
 	async function start() {
 		if (starting) return;
 		starting = true;
 		try {
-			if (await ensureRecentSignIn()) editing = true;
+			if (await ensureRecentSignIn(purpose)) editing = true;
+		} catch {
+			toasts.error(m.account_password_error());
 		} finally {
 			starting = false;
 		}
@@ -44,7 +49,7 @@
 		const body: { fields?: { field: string }[] } = await response.json().catch(() => ({}));
 		const fields = body.fields ?? [];
 		if (fields.some((f) => f.field === 'current_password') && mayConfirm) {
-			if (await confirmIdentity()) return save(false);
+			if (await confirmIdentity(purpose)) return save(false);
 			return;
 		}
 		if (fields.some((f) => f.field === 'new_password')) {

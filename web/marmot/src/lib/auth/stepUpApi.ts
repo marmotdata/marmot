@@ -1,4 +1,4 @@
-// Confirming it's you: a fresh sign-in, made without leaving the page, for actions that need one (changing a password). Every way through ends with a session token minted exactly as a sign-in mints one.
+// Confirming it's you: a fresh sign-in for actions that need one, such as changing a password. It happens on the confirm page, in a small window over the page that asked or, when the browser blocks that window, in the same tab. Every way through ends with a session token minted exactly as a sign-in mints one.
 import { fetchApi } from '#lib/api.ts';
 import { auth } from '#lib/stores/auth.ts';
 
@@ -36,9 +36,69 @@ export class StepUpError extends Error {
 	}
 }
 
-/** The sessionStorage key the sign-in page reads to come back here when the sign-in ran in this tab. */
+/** What a confirmation is for, as the confirm page says it: a kind the page knows the words for, and for some kinds the name of the thing. */
+export interface StepUpPurpose {
+	kind: string;
+	name?: string;
+}
+
+/** The confirm page's path. */
+export const CONFIRM_PATH = '/confirm';
+/** The window name the confirm page opens under, so a second ask reuses it. */
+export const POPUP_NAME = 'marmot-step-up';
+/** The message the confirm page and /auth/step-up/done send the page that opened them. */
+export const STEP_UP_MESSAGE = 'marmot:step-up';
+export const STEP_UP_CHANNEL = 'marmot-step-up';
+/** The sessionStorage key /auth/step-up/done reads to come back to the confirm page when a sign-in at a provider could not say where to return. */
 export const STEP_UP_RETURN_KEY = 'marmot:step-up-return';
-const CHANNEL = 'marmot-step-up';
+
+const MAX_RETURN_LENGTH = 1024;
+const MAX_NAME_LENGTH = 80;
+
+/** Whether p is a path on this origin to send the browser back to: one leading slash, no scheme, host, backslash or control character, and a page of the app rather than a server endpoint. The server holds return_to to the same rules. */
+export function safeReturnPath(p: string | null | undefined): p is string {
+	if (!p || p.length > MAX_RETURN_LENGTH || p[0] !== '/' || p[1] === '/' || p[1] === '\\') {
+		return false;
+	}
+	// eslint-disable-next-line no-control-regex
+	if (/[\u0000-\u001f\u007f\\]/.test(p)) return false;
+	let url: URL;
+	try {
+		url = new URL(p, window.location.origin);
+	} catch {
+		return false;
+	}
+	if (url.origin !== window.location.origin) return false;
+	let path: string;
+	try {
+		path = decodeURIComponent(url.pathname).toLowerCase();
+	} catch {
+		return false;
+	}
+	if (path.startsWith('//') || path.includes('\\')) return false;
+	return !['/api/', '/auth/', '/oauth/', '/mcp'].some(
+		(prefix) => path.startsWith(prefix) || path === prefix.replace(/\/$/, '')
+	);
+}
+
+/** A name to show on the confirm page: one line of plain text, cut short. The page renders it as text, never as markup. */
+export function cleanPurposeName(name: string | null | undefined): string {
+	const flat = (name ?? '')
+		// eslint-disable-next-line no-control-regex
+		.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+	return flat.length > MAX_NAME_LENGTH ? `${flat.slice(0, MAX_NAME_LENGTH - 1).trimEnd()}…` : flat;
+}
+
+/** The confirm page's URL for purpose. With returnTo the page runs in this tab and goes back there afterwards; without it the page is a window that tells its opener. */
+export function confirmPageUrl(purpose: StepUpPurpose, returnTo?: string): string {
+	const params = new URLSearchParams({ for: purpose.kind });
+	const name = cleanPurposeName(purpose.name);
+	if (name) params.set('name', name);
+	if (returnTo !== undefined) params.set('return', safeReturnPath(returnTo) ? returnTo : '/');
+	return `${CONFIRM_PATH}?${params}`;
+}
 
 export async function getStepUpMethods(): Promise<StepUpMethods> {
 	const res = await fetchApi('/auth/step-up/methods');
@@ -61,8 +121,8 @@ function subjectOf(token: string): string | null {
 	return typeof sub === 'string' ? sub : null;
 }
 
-// The server counts a sign-in as recent for five minutes; stopping short of that leaves time to use it
-const RECENT_SIGN_IN_MS = 4 * 60 * 1000;
+// The server counts a sign-in as recent for an hour; stopping short of that leaves time to use it
+const RECENT_SIGN_IN_MS = 55 * 60 * 1000;
 
 /** Whether this session was signed in recently enough for an action that asks for a recent sign-in. The server decides; this only saves asking the person when it is plain they must. */
 export function signedInRecently(): boolean {
@@ -90,117 +150,60 @@ function adopt(token: unknown) {
 	}
 }
 
+/** Checks the password and leaves the fresh session as a login handoff, for redeemHandoff here or in the page that opened this window. */
 export async function confirmWithPassword(password: string): Promise<void> {
 	const res = await fetchApi('/auth/step-up/password', {
 		method: 'POST',
-		body: JSON.stringify({ password })
+		body: JSON.stringify({ password, handoff: true })
 	});
-	const body = (await res.json().catch(() => null)) as {
-		access_token?: string;
-		code?: string;
-	} | null;
 	if (res.status === 429) throw new StepUpError('rate_limited');
-	if (!res.ok) {
-		if (body?.code === 'wrong_password' || body?.code === 'password_sign_in_off') {
-			throw new StepUpError(body.code);
-		}
-		throw new StepUpError('failed');
+	if (res.ok) return;
+	const body = (await res.json().catch(() => null)) as { code?: string } | null;
+	if (body?.code === 'wrong_password' || body?.code === 'password_sign_in_off') {
+		throw new StepUpError(body.code);
 	}
-	adopt(body?.access_token);
+	throw new StepUpError('failed');
 }
 
-async function redeemHandoff(): Promise<void> {
+/** Redeems the login handoff a confirmation left and takes its session in place of this one. */
+export async function redeemHandoff(): Promise<void> {
 	const res = await fetchApi('/auth/exchange', { method: 'POST', prefix: '', skipAuth: true });
 	if (!res.ok) throw new StepUpError('failed');
 	const body = (await res.json().catch(() => null)) as { access_token?: string } | null;
 	adopt(body?.access_token);
 }
 
-/**
- * Signs in again at a single sign-on provider in a popup, and adopts the fresh session it ends with. When the browser blocks the popup, the sign-in runs in this tab instead and comes back to this page signed in, so the promise never settles.
- *
- * Call it straight from a click handler: the popup opens before anything is awaited, so the browser treats it as the click's own window.
- */
-export function confirmWithSSO(provider: string): Promise<void> {
-	// Not noopener, since the sign-in page answers through window.opener
-	const popup = window.open('', 'marmot-step-up', 'popup,width=520,height=720');
-
-	return new Promise<void>((resolvePromise, rejectPromise) => {
-		let done = false;
-		const channel =
-			popup && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL) : null;
-		let closed: ReturnType<typeof setInterval> | undefined;
-
-		function cleanup() {
-			done = true;
-			window.removeEventListener('message', onMessage);
-			channel?.close();
-			clearInterval(closed);
-		}
-		function fail(code: StepUpErrorCode) {
-			if (done) return;
-			cleanup();
-			try {
-				popup?.close();
-			} catch {
-				// Already gone.
-			}
-			rejectPromise(new StepUpError(code));
-		}
-		function handle(data: unknown) {
-			if (done || typeof data !== 'object' || data === null) return;
-			const msg = data as { type?: unknown; ok?: unknown; error?: unknown };
-			if (msg.type !== 'marmot:step-up') return;
-			cleanup();
-			if (msg.ok !== true) {
-				const code = msg.error === 'other_user' || msg.error === 'stale' ? msg.error : 'failed';
-				rejectPromise(new StepUpError(code));
-				return;
-			}
-			redeemHandoff().then(resolvePromise, rejectPromise);
-		}
-		function onMessage(event: MessageEvent) {
-			if (event.origin !== window.location.origin || event.source !== popup) return;
-			handle(event.data);
-		}
-
-		(async () => {
-			let url: string;
-			try {
-				const res = await fetchApi('/auth/step-up/sso', {
-					method: 'POST',
-					body: JSON.stringify({ provider })
-				});
-				if (res.status === 429) return fail('rate_limited');
-				if (!res.ok) return fail('failed');
-				url = ((await res.json()) as { url?: string }).url ?? '';
-			} catch {
-				return fail('failed');
-			}
-			if (!url.startsWith('/') || url.startsWith('//')) return fail('failed');
-
-			if (!popup) {
-				try {
-					sessionStorage.setItem(
-						STEP_UP_RETURN_KEY,
-						window.location.pathname + window.location.search + window.location.hash
-					);
-				} catch {
-					// Without sessionStorage the sign-in page cannot come back here; it still signs in.
-				}
-				window.location.assign(url);
-				return;
-			}
-
-			if (channel) channel.onmessage = (event: MessageEvent) => handle(event.data);
-			window.addEventListener('message', onMessage);
-			popup.location.href = url;
-			// A closed popup that never answered ends the wait; one that cut the opener can still answer on the channel, so allow it a moment
-			closed = setInterval(() => {
-				if (!popup.closed) return;
-				clearInterval(closed);
-				setTimeout(() => fail('cancelled'), 1500);
-			}, 500);
-		})();
+/** Sends this window to a single sign-on provider to sign in again. The sign-in comes back to returnTo with step_up=done, or with the reason it failed. */
+export async function startSSO(provider: string, returnTo: string): Promise<void> {
+	const res = await fetchApi('/auth/step-up/sso', {
+		method: 'POST',
+		body: JSON.stringify({ provider, return_to: returnTo })
 	});
+	if (res.status === 429) throw new StepUpError('rate_limited');
+	if (!res.ok) throw new StepUpError('failed');
+	const url = ((await res.json().catch(() => null)) as { url?: string } | null)?.url ?? '';
+	if (!url.startsWith('/') || url.startsWith('//')) throw new StepUpError('failed');
+	try {
+		sessionStorage.setItem(STEP_UP_RETURN_KEY, returnTo);
+	} catch {
+		// Only needed when the provider sign-in fails before the server knows where to return.
+	}
+	window.location.assign(url);
+}
+
+/** Tells the page that opened this window how the confirmation went, on this origin only. */
+export function tellOpener(ok: boolean, error = '') {
+	const msg = { type: STEP_UP_MESSAGE, ok, error };
+	try {
+		window.opener?.postMessage(msg, window.location.origin);
+	} catch {
+		// The opener is gone or on another origin; the channel still reaches it.
+	}
+	try {
+		const channel = new BroadcastChannel(STEP_UP_CHANNEL);
+		channel.postMessage(msg);
+		channel.close();
+	} catch {
+		// No BroadcastChannel here.
+	}
 }

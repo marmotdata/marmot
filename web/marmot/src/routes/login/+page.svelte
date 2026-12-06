@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { onMount, tick } from 'svelte';
+	import AuthSheet from '#components/auth/AuthSheet.svelte';
 	import OAuthButtons from '#components/auth/OAuthButtons.svelte';
 	import { auth } from '#lib/stores/auth.ts';
 	import { userProfile } from '#lib/stores/user.ts';
@@ -211,193 +212,135 @@
 	}
 </script>
 
-<div class="sheet">
-	<section class="brand" aria-label="Marmot">
-		<mm-topography seed={5} fade="end"></mm-topography>
-		<mm-logo size={36} clear-space></mm-logo>
-	</section>
-
-	<main class="side">
-		<div class="mm-stack form">
-			{#if pendingConsent && denied}
-				<mm-heading level={1} variant="display-title">{m.login_denied_heading()}</mm-heading>
-				<mm-text variant="body" tone="secondary" block
-					>{m.login_denied_body({ client: consentClient })}</mm-text
-				>
-				<mm-button href={resolve('/')} icon="home">{m.login_go_home()}</mm-button>
-			{:else if pendingConsent}
-				<mm-heading level={1} variant="display-title">{m.login_authorize_heading()}</mm-heading>
-				<mm-text variant="body" block>{m.login_consent_asking({ client: consentClient })}</mm-text>
-				{#if $userProfile}
-					<mm-owner-chip
-						name={$userProfile.name || $userProfile.username}
-						email={$userProfile.email ?? ''}
-						avatar-size={24}
-					></mm-owner-chip>
-				{/if}
-				{#if error}
-					<mm-callout tone="danger" compact urgent>{error}</mm-callout>
-				{/if}
-				{#if pendingConsent.scope_descriptions?.length}
-					<div class="mm-stack" style="--mm-gap: var(--space-2)">
-						<mm-text variant="label" block>{m.login_consent_can({ client: consentClient })}</mm-text
+<AuthSheet>
+	{#if pendingConsent && denied}
+		<mm-heading level={1} variant="display-title">{m.login_denied_heading()}</mm-heading>
+		<mm-text variant="body" tone="secondary" block
+			>{m.login_denied_body({ client: consentClient })}</mm-text
+		>
+		<mm-button href={resolve('/')} icon="home">{m.login_go_home()}</mm-button>
+	{:else if pendingConsent}
+		<mm-heading level={1} variant="display-title">{m.login_authorize_heading()}</mm-heading>
+		<mm-text variant="body" block>{m.login_consent_asking({ client: consentClient })}</mm-text>
+		{#if $userProfile}
+			<mm-owner-chip
+				name={$userProfile.name || $userProfile.username}
+				email={$userProfile.email ?? ''}
+				avatar-size={24}
+			></mm-owner-chip>
+		{/if}
+		{#if error}
+			<mm-callout tone="danger" compact urgent>{error}</mm-callout>
+		{/if}
+		{#if pendingConsent.scope_descriptions?.length}
+			<div class="mm-stack" style="--mm-gap: var(--space-2)">
+				<mm-text variant="label" block>{m.login_consent_can({ client: consentClient })}</mm-text>
+				<mm-list dense style="--mm-list-inset: 0">
+					{#each pendingConsent.scope_descriptions as d (d.scope)}
+						<mm-list-item
+							><mm-icon slot="start" name="account-circle"></mm-icon>{scopeCopy[d.scope]?.() ??
+								d.summary}</mm-list-item
 						>
-						<mm-list dense style="--mm-list-inset: 0">
-							{#each pendingConsent.scope_descriptions as d (d.scope)}
-								<mm-list-item
-									><mm-icon slot="start" name="account-circle"></mm-icon>{scopeCopy[d.scope]?.() ??
-										d.summary}</mm-list-item
-								>
-							{/each}
-						</mm-list>
-					</div>
-				{/if}
-				<mm-description-list layout="stacked">
-					<mm-description term={m.login_consent_client()} mono
-						>{pendingConsent.client_id}</mm-description
-					>
-					<mm-description term={m.login_consent_returns_to()} mono
-						>{pendingConsent.redirect_uri}</mm-description
-					>
-				</mm-description-list>
-				<mm-text variant="caption" tone="secondary" block
-					>{m.login_consent_warning({ command: 'marmot login' })}</mm-text
-				>
-				<div class="mm-cluster" style="--mm-gap: var(--space-3)">
-					<mm-button disabled={loading} onclick={handleConsentCancel}
-						>{m.login_deny_button()}</mm-button
-					>
-					<mm-button variant="primary" disabled={loading} onclick={handleConsentAllow}
-						>{m.login_authorize_button()}</mm-button
-					>
-				</div>
-				<mm-text variant="caption" tone="secondary" block>{m.login_consent_revoke_hint()}</mm-text>
-			{:else if showPasswordChangeForm}
-				<mm-heading level={1} variant="display-title"
-					>{m.login_change_password_heading()}</mm-heading
-				>
-				<mm-text variant="body" tone="secondary" block>{m.login_change_password_hint()}</mm-text>
-				<form class="mm-stack fields" onsubmit={handlePasswordChange}>
-					{#if error}
-						<mm-callout tone="danger" compact urgent>{error}</mm-callout>
-					{/if}
-					<mm-text-field
-						bind:this={newPasswordInput}
-						name="new-password"
-						type="password"
-						label={m.login_new_password_label()}
-						autocomplete="new-password"
-						help={m.login_new_password_help()}
-						value={newPassword}
-						required
-						oninput={(e: Event) => (newPassword = valueOf(e))}
-					></mm-text-field>
-					<mm-text-field
-						name="confirm-password"
-						type="password"
-						label={m.login_confirm_password_label()}
-						autocomplete="new-password"
-						value={confirmPassword}
-						required
-						oninput={(e: Event) => (confirmPassword = valueOf(e))}
-					></mm-text-field>
-					<mm-button class="block" variant="primary" type="submit" disabled={loading}
-						>{m.login_change_password_button()}</mm-button
-					>
-				</form>
-				<mm-button variant="ghost" icon="arrow-back" onclick={goBackToLogin}
-					>{m.login_back_to_login_button()}</mm-button
-				>
-			{:else}
-				<mm-heading level={1} variant="display-title">{m.login_signin_heading()}</mm-heading>
-				{#if ssoFailed}
-					<mm-callout tone="danger" heading={m.login_sso_failed_heading()}
-						>{m.login_sso_failed_body()}</mm-callout
-					>
-				{/if}
-				<OAuthButtons />
-				<form class="mm-stack fields" onsubmit={handleSubmit}>
-					{#if error}
-						<mm-callout tone="danger" compact urgent>{error}</mm-callout>
-					{/if}
-					<mm-text-field
-						bind:this={usernameInput}
-						name="username"
-						label={m.login_username_label()}
-						autocomplete="username"
-						value={username}
-						required
-						oninput={(e: Event) => (username = valueOf(e))}
-					></mm-text-field>
-					<mm-text-field
-						name="password"
-						type="password"
-						label={m.login_password_label()}
-						autocomplete="current-password"
-						value={password}
-						required
-						oninput={(e: Event) => (password = valueOf(e))}
-					></mm-text-field>
-					<mm-button class="block" variant="primary" type="submit" disabled={loading}
-						>{m.login_signin_button()}</mm-button
-					>
-				</form>
-				<mm-text variant="caption" tone="secondary" block>{m.login_forgotten_password()}</mm-text>
-			{/if}
+					{/each}
+				</mm-list>
+			</div>
+		{/if}
+		<mm-description-list layout="stacked">
+			<mm-description term={m.login_consent_client()} mono
+				>{pendingConsent.client_id}</mm-description
+			>
+			<mm-description term={m.login_consent_returns_to()} mono
+				>{pendingConsent.redirect_uri}</mm-description
+			>
+		</mm-description-list>
+		<mm-text variant="caption" tone="secondary" block
+			>{m.login_consent_warning({ command: 'marmot login' })}</mm-text
+		>
+		<div class="mm-cluster" style="--mm-gap: var(--space-3)">
+			<mm-button disabled={loading} onclick={handleConsentCancel}>{m.login_deny_button()}</mm-button
+			>
+			<mm-button variant="primary" disabled={loading} onclick={handleConsentAllow}
+				>{m.login_authorize_button()}</mm-button
+			>
 		</div>
-	</main>
-</div>
+		<mm-text variant="caption" tone="secondary" block>{m.login_consent_revoke_hint()}</mm-text>
+	{:else if showPasswordChangeForm}
+		<mm-heading level={1} variant="display-title">{m.login_change_password_heading()}</mm-heading>
+		<mm-text variant="body" tone="secondary" block>{m.login_change_password_hint()}</mm-text>
+		<form class="mm-stack fields" onsubmit={handlePasswordChange}>
+			{#if error}
+				<mm-callout tone="danger" compact urgent>{error}</mm-callout>
+			{/if}
+			<mm-text-field
+				bind:this={newPasswordInput}
+				name="new-password"
+				type="password"
+				label={m.login_new_password_label()}
+				autocomplete="new-password"
+				help={m.login_new_password_help()}
+				value={newPassword}
+				required
+				oninput={(e: Event) => (newPassword = valueOf(e))}
+			></mm-text-field>
+			<mm-text-field
+				name="confirm-password"
+				type="password"
+				label={m.login_confirm_password_label()}
+				autocomplete="new-password"
+				value={confirmPassword}
+				required
+				oninput={(e: Event) => (confirmPassword = valueOf(e))}
+			></mm-text-field>
+			<mm-button class="block" variant="primary" type="submit" disabled={loading}
+				>{m.login_change_password_button()}</mm-button
+			>
+		</form>
+		<mm-button variant="ghost" icon="arrow-back" onclick={goBackToLogin}
+			>{m.login_back_to_login_button()}</mm-button
+		>
+	{:else}
+		<mm-heading level={1} variant="display-title">{m.login_signin_heading()}</mm-heading>
+		{#if ssoFailed}
+			<mm-callout tone="danger" heading={m.login_sso_failed_heading()}
+				>{m.login_sso_failed_body()}</mm-callout
+			>
+		{/if}
+		<OAuthButtons />
+		<form class="mm-stack fields" onsubmit={handleSubmit}>
+			{#if error}
+				<mm-callout tone="danger" compact urgent>{error}</mm-callout>
+			{/if}
+			<mm-text-field
+				bind:this={usernameInput}
+				name="username"
+				label={m.login_username_label()}
+				autocomplete="username"
+				value={username}
+				required
+				oninput={(e: Event) => (username = valueOf(e))}
+			></mm-text-field>
+			<mm-text-field
+				name="password"
+				type="password"
+				label={m.login_password_label()}
+				autocomplete="current-password"
+				value={password}
+				required
+				oninput={(e: Event) => (password = valueOf(e))}
+			></mm-text-field>
+			<mm-button class="block" variant="primary" type="submit" disabled={loading}
+				>{m.login_signin_button()}</mm-button
+			>
+		</form>
+		<mm-text variant="caption" tone="secondary" block>{m.login_forgotten_password()}</mm-text>
+	{/if}
+</AuthSheet>
 
 <style>
-	.sheet {
-		min-height: 100vh;
-		background: var(--mm-paper);
-		color: var(--mm-text);
-		display: grid;
-		grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
-	}
-	.brand {
-		position: relative;
-		isolation: isolate;
-		overflow: hidden;
-		display: flex;
-		flex-direction: column;
-		justify-content: space-between;
-		gap: var(--space-6);
-		padding: var(--space-8);
-		background: var(--mm-sunken);
-		border-inline-end: 1px solid var(--mm-rule);
-	}
-	.side {
-		display: grid;
-		align-items: center;
-		justify-items: start;
-		padding: var(--space-8) var(--space-12);
-	}
-	.form {
-		--mm-gap: var(--space-5);
-		inline-size: min(100%, 24rem);
-	}
 	.fields {
 		--mm-gap: var(--space-4);
 	}
 	.block {
 		display: flex;
-	}
-	@media (max-width: 768px) {
-		.sheet {
-			grid-template-columns: minmax(0, 1fr);
-			grid-template-rows: auto 1fr;
-		}
-		.brand {
-			min-height: 220px;
-			padding: var(--space-5) var(--space-4);
-			border-inline-end: 0;
-			border-block-end: 1px solid var(--mm-rule);
-		}
-		.side {
-			align-items: start;
-			padding: var(--space-6) var(--space-4) var(--space-8);
-		}
 	}
 </style>
