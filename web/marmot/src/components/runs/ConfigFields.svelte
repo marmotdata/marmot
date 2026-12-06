@@ -4,6 +4,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatList } from '#lib/utils/format.ts';
 	import ListInput from './ListInput.svelte';
+	import GitHubConnect from './GitHubConnect.svelte';
+	import { getGitHubStatus, type GitHubStatus } from '#lib/integrations/github.ts';
 	import {
 		AWS_PLUGINS,
 		FOLDED_GROUPS,
@@ -31,6 +33,17 @@
 	}
 
 	let { pluginId, spec, config = $bindable(), fieldErrors, awsStatus, onedit }: Props = $props();
+
+	// Connect to GitHub stands in for the token field of a plugin whose spec has the hidden, secret connection field it fills
+	let githubConnect = $derived(
+		pluginId === 'github' &&
+			spec.some((f) => f.name === 'connection' && f.hidden === true && f.sensitive === true)
+	);
+	// Until the server says it can connect, only the access token is offered
+	let githubStatus = $state<GitHubStatus>({ available: false, kind: '', can_set_up: false });
+	$effect(() => {
+		if (githubConnect) getGitHubStatus().then((s) => (githubStatus = s));
+	});
 
 	// A plugin's settings in the sections its spec names: the connection essentials first, then Authentication and Discovery, then the rarely touched groups folded
 	let layout = $derived(groupFields(spec));
@@ -63,7 +76,15 @@
 {#snippet fieldGrid(fields: ConfigField[], obj: ConfigObject, prefix: string)}
 	<div class="config-grid">
 		{#each fields as field (field.name)}
-			{#if !shouldHideField(field, obj, config)}
+			{#if githubConnect && !prefix && field.name === 'token'}
+				<div class="wide">
+					<GitHubConnect bind:config status={githubStatus} {onedit}>
+						{#snippet token()}
+							{@render renderField(field, field.name, obj)}
+						{/snippet}
+					</GitHubConnect>
+				</div>
+			{:else if !shouldHideField(field, obj, config)}
 				<div class={isWide(field) ? 'wide' : undefined}>
 					{@render renderField(field, prefix ? `${prefix}.${field.name}` : field.name, obj)}
 				</div>
