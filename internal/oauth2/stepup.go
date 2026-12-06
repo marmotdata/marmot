@@ -18,6 +18,8 @@ const StepUpTTL = 10 * time.Minute
 type StepUp struct {
 	UserID   string `json:"user_id"`
 	Provider string `json:"provider"`
+	// ReturnTo is the path the sign-in comes back to, or empty for the page that tells the opening window.
+	ReturnTo string `json:"return_to,omitempty"`
 }
 
 // PutStepUp parks a step-up for the user, keyed by a digest of the ticket so the table never holds one that works.

@@ -14,7 +14,7 @@ import (
 )
 
 type UpdatePasswordRequest struct {
-	// Required unless the account is waiting on a forced password change or the session was signed in within the last five minutes.
+	// Required unless the account is waiting on a forced password change or the session was signed in within the last hour.
 	CurrentPassword string `json:"current_password,omitempty"`
 	NewPassword     string `json:"new_password" validate:"required,min=8"`
 } // @name UpdatePasswordRequest
@@ -224,7 +224,7 @@ func (h *Handler) signOutAllSessions(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Update user password
-// @Description Update current user's password. current_password is required unless the account is waiting on a forced password change or the session token was issued by a sign-in within the last five minutes, such as one from POST /api/v1/auth/step-up/password. A recent sign-in does not apply to API keys.
+// @Description Update current user's password. current_password is required unless the account is waiting on a forced password change or the session token was issued by a sign-in within the last hour, such as one from POST /api/v1/auth/step-up/password. A recent sign-in does not apply to API keys.
 // @Tags users
 // @Accept json
 // @Produce json

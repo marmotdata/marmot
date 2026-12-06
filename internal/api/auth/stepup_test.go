@@ -279,6 +279,28 @@ func TestStepUpPassword(t *testing.T) {
 	}
 }
 
+// A sign-in window asks for the session as a handoff, so the page that opened it redeems it and no token passes between windows.
+func TestStepUpPasswordHandoff(t *testing.T) {
+	rig := newStepUpRig(t)
+	rig.addUser("u1", "Ada")
+
+	rec := rig.call(t, http.MethodPost, "/api/v1/auth/step-up/password", "session-u1", `{"password":"right","handoff":true}`)
+	if rec.Code != http.StatusNoContent || rec.Body.Len() != 0 {
+		t.Fatalf("right password: %d %q, want 204 and no body", rec.Code, rec.Body.String())
+	}
+	if !handoffCookie(rec) {
+		t.Fatal("no login handoff")
+	}
+	if len(rig.minted) != 0 {
+		t.Fatalf("a token was minted before the handoff was redeemed: %v", rig.minted)
+	}
+
+	rec = rig.call(t, http.MethodPost, "/api/v1/auth/step-up/password", "session-u1", `{"password":"wrong","handoff":true}`)
+	if rec.Code != http.StatusForbidden || handoffCookie(rec) {
+		t.Fatalf("wrong password: %d, handoff %v", rec.Code, handoffCookie(rec))
+	}
+}
+
 func TestStepUpPasswordIsRateLimitedLikeSignIn(t *testing.T) {
 	rig := newStepUpRig(t)
 	rig.h.config.RateLimit.Enabled = true
@@ -308,7 +330,13 @@ func ssoRig(t *testing.T, result *coreauth.Reauthentication) *stepUpRig {
 // stepUpAtProvider starts a step-up as u1 and follows it to the provider's callback, returning that response.
 func (rig *stepUpRig) stepUpAtProvider(t *testing.T) *httptest.ResponseRecorder {
 	t.Helper()
-	rec := rig.call(t, http.MethodPost, "/api/v1/auth/step-up/sso", "session-u1", `{"provider":"oidc"}`)
+	return rig.stepUpAtProviderWith(t, `{"provider":"oidc"}`)
+}
+
+// stepUpAtProviderWith is stepUpAtProvider started with body.
+func (rig *stepUpRig) stepUpAtProviderWith(t *testing.T, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := rig.call(t, http.MethodPost, "/api/v1/auth/step-up/sso", "session-u1", body)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
 	}
@@ -459,5 +487,84 @@ func TestStepUpDonePageIsLockedDown(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), stepUpDoneScript) {
 		t.Fatal("the page does not carry the script its CSP allows")
+	}
+}
+
+func TestSafeReturnPath(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{"/confirm", true},
+		{"/confirm?for=approve&name=Roll+back+checkout-api", true},
+		{"/tasks/t1/proposals/p1?tab=preview#evidence", true},
+		{"/", true},
+		{"", false},
+		{"confirm", false},
+		{"https://evil.example/confirm", false},
+		{"//evil.example/confirm", false},
+		{"/\\evil.example", false},
+		{"/confirm\\..\\x", false},
+		{"/%2F/evil.example", false},
+		{"/%2f%2fevil.example", false},
+		{"javascript:alert(1)", false},
+		{"/confirm\nLocation: https://evil.example", false},
+		{"/confirm\t", false},
+		{"/api/v1/users/sign-out", false},
+		{"/auth/oidc/login", false},
+		{"/AUTH/exchange", false},
+		{"/oauth/authorize", false},
+		{"/mcp", false},
+		{"/" + strings.Repeat("a", 2048), false},
+	} {
+		if got := SafeReturnPath(tc.path); got != tc.want {
+			t.Errorf("SafeReturnPath(%q) = %v, want %v", tc.path, got, tc.want)
+		}
+	}
+}
+
+func TestWithStepUpOutcome(t *testing.T) {
+	for in, want := range map[string]string{
+		"/confirm":                  "/confirm?step_up=done",
+		"/confirm?for=password":     "/confirm?for=password&step_up=done",
+		"/confirm?for=password#top": "/confirm?for=password&step_up=done#top",
+		"/confirm#top":              "/confirm?step_up=done#top",
+	} {
+		if got := withStepUpOutcome(in, stepUpDone); got != want {
+			t.Errorf("withStepUpOutcome(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A step-up that names where to come back to ends there, with the outcome, rather than on the page that tells an opener.
+func TestStepUpSSOComesBackToReturnTo(t *testing.T) {
+	rig := ssoRig(t, nil)
+	rig.idp.result = &coreauth.Reauthentication{User: rig.users["u1"], AuthTime: stepUpNow}
+	rec := rig.stepUpAtProviderWith(t, `{"provider":"oidc","return_to":"/confirm?for=password"}`)
+	if got := rec.Header().Get("Location"); got != "/confirm?for=password&step_up=done" {
+		t.Fatalf("callback to %q", got)
+	}
+	if !handoffCookie(rec) {
+		t.Fatal("a fresh sign-in got no login handoff")
+	}
+
+	rig = ssoRig(t, nil)
+	rig.idp.result = &coreauth.Reauthentication{User: rig.users["u2"], AuthTime: stepUpNow}
+	rec = rig.stepUpAtProviderWith(t, `{"provider":"oidc","return_to":"/confirm?for=password"}`)
+	if got := rec.Header().Get("Location"); got != "/confirm?for=password&step_up="+stepUpOtherUser {
+		t.Fatalf("someone else signed in, callback to %q", got)
+	}
+	if handoffCookie(rec) {
+		t.Fatal("a refused step-up got a login handoff")
+	}
+}
+
+func TestStepUpSSORefusesAReturnToOffThisOrigin(t *testing.T) {
+	rig := ssoRig(t, nil)
+	for _, to := range []string{"https://evil.example/", "//evil.example/", "/\\\\evil.example", "/auth/exchange"} {
+		body, _ := json.Marshal(StepUpSSORequest{Provider: "oidc", ReturnTo: to})
+		if rec := rig.call(t, http.MethodPost, "/api/v1/auth/step-up/sso", "session-u1", string(body)); rec.Code != http.StatusBadRequest {
+			t.Errorf("return_to %q: %d, want 400", to, rec.Code)
+		}
 	}
 }

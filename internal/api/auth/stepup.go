@@ -62,6 +62,8 @@ type StepUpMethodsResponse struct {
 // StepUpPasswordRequest confirms with the account's password.
 type StepUpPasswordRequest struct {
 	Password string `json:"password"`
+	// Handoff asks for the new session as a login handoff, redeemed at /auth/exchange, instead of in the response, so a sign-in window can leave it for the page that opened it.
+	Handoff bool `json:"handoff,omitempty"`
 } // @name StepUpPasswordRequest
 
 // StepUpTokenResponse is the session token a confirmation issues in place of the one the person held.
@@ -74,6 +76,8 @@ type StepUpTokenResponse struct {
 // StepUpSSORequest starts a confirmation at a single sign-on provider.
 type StepUpSSORequest struct {
 	Provider string `json:"provider"`
+	// ReturnTo is the path on this Marmot the sign-in comes back to, with step_up=done or the reason it failed added to its query. It must be a relative path on this origin. Without it the sign-in ends on /auth/step-up/done.
+	ReturnTo string `json:"return_to,omitempty"`
 } // @name StepUpSSORequest
 
 // StepUpSSOResponse is where to send the browser to sign in again.
@@ -220,13 +224,14 @@ func (h *Handler) getStepUpMethods(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Confirm it's you with your password
-// @Description Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
+// @Description Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
 // @Tags auth
 // @Accept json
 // @Produce json
 // @Param request body StepUpPasswordRequest true "The account's password"
 // @Security BearerAuth
 // @Success 200 {object} StepUpTokenResponse
+// @Success 204 "Confirmed, with the session left as a login handoff"
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 403 {object} StepUpErrorResponse
@@ -260,6 +265,17 @@ func (h *Handler) stepUpPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if input.Handoff {
+		if err := h.issueLoginHandoff(w, r, authenticated.ID); err != nil {
+			log.Error().Err(err).Str("user_id", authenticated.ID).Msg("Failed to issue the handoff after confirming it's them")
+			common.RespondError(w, http.StatusInternalServerError, "Could not confirm it's you")
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
 	token, err := h.authService.GenerateToken(r.Context(), authenticated, sessionClaims(authenticated))
 	if err != nil {
 		log.Error().Err(err).Str("user_id", authenticated.ID).Msg("Failed to issue a token after confirming it's them")
@@ -280,7 +296,7 @@ func sessionClaims(u *user.User) map[string]interface{} {
 }
 
 // @Summary Start confirming it's you at a single sign-on provider
-// @Description Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in ends on /auth/step-up/done, which tells the opening window and closes; the opener then redeems the new session at /auth/exchange. Signing in as anyone else is refused.
+// @Description Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in comes back to return_to with step_up=done, or with the reason it failed, or without return_to ends on /auth/step-up/done, which tells the opening window and closes; the new session is then redeemed at /auth/exchange. return_to must be a relative path on this origin. Signing in as anyone else is refused.
 // @Tags auth
 // @Accept json
 // @Produce json
@@ -302,6 +318,10 @@ func (h *Handler) startStepUpSSO(w http.ResponseWriter, r *http.Request) {
 	var input StepUpSSORequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil || input.Provider == "" {
 		common.RespondError(w, http.StatusBadRequest, "Name the provider to sign in with")
+		return
+	}
+	if input.ReturnTo != "" && !SafeReturnPath(input.ReturnTo) {
+		common.RespondError(w, http.StatusBadRequest, "return_to must be a path on this Marmot")
 		return
 	}
 	u, err := h.userService.Get(r.Context(), caller.ID)
@@ -334,7 +354,7 @@ func (h *Handler) startStepUpSSO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ticket := base64.RawURLEncoding.EncodeToString(buf)
-	if err := h.oauthProvider.Store.PutStepUp(r.Context(), ticket, marmotOAuth2.StepUp{UserID: u.ID, Provider: input.Provider}); err != nil {
+	if err := h.oauthProvider.Store.PutStepUp(r.Context(), ticket, marmotOAuth2.StepUp{UserID: u.ID, Provider: input.Provider, ReturnTo: input.ReturnTo}); err != nil {
 		log.Error().Err(err).Msg("Failed to store a step-up ticket")
 		common.RespondError(w, http.StatusInternalServerError, "Could not start signing in")
 		return
@@ -383,6 +403,7 @@ func (h *Handler) takeStepUpCookie(w http.ResponseWriter, r *http.Request) strin
 
 // Why a step-up at a provider failed, for the page that tells the opener.
 const (
+	stepUpDone      = "done"
 	stepUpFailed    = "failed"
 	stepUpOtherUser = "other_user"
 	stepUpStale     = "stale"
@@ -390,7 +411,12 @@ const (
 
 // finishStepUp completes a step-up at the provider's callback. The provider must say the person signed in as the same Marmot user who asked, and recently; then they get a login handoff like any sign-in.
 func (h *Handler) finishStepUp(w http.ResponseWriter, r *http.Request, provider coreauth.OAuthProvider, ticket, code string) {
+	var returnTo string
 	fail := func(reason string) {
+		if returnTo != "" {
+			http.Redirect(w, r, withStepUpOutcome(returnTo, reason), http.StatusTemporaryRedirect)
+			return
+		}
 		http.Redirect(w, r, stepUpDonePath+"?"+url.Values{"error": {reason}}.Encode(), http.StatusTemporaryRedirect)
 	}
 	stepUp, err := h.oauthProvider.Store.TakeStepUp(r.Context(), ticket)
@@ -400,6 +426,10 @@ func (h *Handler) finishStepUp(w http.ResponseWriter, r *http.Request, provider 
 		}
 		fail(stepUpFailed)
 		return
+	}
+	// Checked again on the way out, since the ticket store is not where the path was vetted
+	if SafeReturnPath(stepUp.ReturnTo) {
+		returnTo = stepUp.ReturnTo
 	}
 	re, ok := provider.(coreauth.Reauthenticator)
 	if !ok || stepUp.Provider != provider.Type() {
@@ -436,7 +466,61 @@ func (h *Handler) finishStepUp(w http.ResponseWriter, r *http.Request, provider 
 		fail(stepUpFailed)
 		return
 	}
+	if returnTo != "" {
+		http.Redirect(w, r, withStepUpOutcome(returnTo, stepUpDone), http.StatusTemporaryRedirect)
+		return
+	}
 	http.Redirect(w, r, stepUpDonePath, http.StatusTemporaryRedirect)
+}
+
+// stepUpOutcomeParam is the query parameter a step-up's outcome comes back to return_to in: done, or why it failed.
+const stepUpOutcomeParam = "step_up"
+
+// returnPathPrefixes are where a step-up never returns to: the server's own endpoints, where a GET can start something.
+var returnPathPrefixes = []string{"/api/", "/auth/", "/oauth/", "/mcp"}
+
+// SafeReturnPath reports whether p is a path on this origin a step-up may send the browser back to. It must start with a single slash and carry no scheme, host, backslash or control character, and it must be a page of the app rather than one of the server's endpoints.
+func SafeReturnPath(p string) bool {
+	if p == "" || len(p) > 2048 || p[0] != '/' {
+		return false
+	}
+	if len(p) > 1 && (p[1] == '/' || p[1] == '\\') {
+		return false
+	}
+	for _, c := range p {
+		if c < 0x20 || c == 0x7f || c == '\\' {
+			return false
+		}
+	}
+	u, err := url.Parse(p)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" {
+		return false
+	}
+	// A path that only decodes to a protocol relative one, such as /%2F/example.com
+	if strings.HasPrefix(u.Path, "//") || strings.Contains(u.Path, "\\") {
+		return false
+	}
+	lower := strings.ToLower(u.Path)
+	for _, prefix := range returnPathPrefixes {
+		if strings.HasPrefix(lower, prefix) || lower == strings.TrimSuffix(prefix, "/") {
+			return false
+		}
+	}
+	return true
+}
+
+// withStepUpOutcome adds the outcome to a path SafeReturnPath accepted, keeping its query and fragment.
+func withStepUpOutcome(p, outcome string) string {
+	base, fragment, hasFragment := strings.Cut(p, "#")
+	sep := "?"
+	if strings.Contains(base, "?") {
+		sep = "&"
+	}
+	out := base + sep + stepUpOutcomeParam + "=" + url.QueryEscape(outcome)
+	if hasFragment {
+		out += "#" + fragment
+	}
+	return out
 }
 
 func (h *Handler) clock() time.Time {
