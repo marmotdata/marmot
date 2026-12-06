@@ -1,0 +1,117 @@
+<script lang="ts">
+	import { fetchApi } from '#lib/api.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { confirmIdentity, ensureRecentSignIn } from '#lib/auth/stepUp.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { toasts } from '#lib/stores/toast.ts';
+
+	let editing = $state(false);
+	let next = $state('');
+	let nextError = $state('');
+	let starting = $state(false);
+	let saving = $state(false);
+
+	async function start() {
+		if (starting) return;
+		starting = true;
+		try {
+			if (await ensureRecentSignIn()) editing = true;
+		} finally {
+			starting = false;
+		}
+	}
+
+	function cancel() {
+		editing = false;
+		next = '';
+		nextError = '';
+	}
+
+	// The server answers a missing current password when the sign-in has aged out while the person was typing, so confirm it's them once and send it again
+	async function save(mayConfirm: boolean): Promise<void> {
+		const response = await fetchApi('/users/update-password', {
+			method: 'POST',
+			body: JSON.stringify({ new_password: next })
+		});
+		if (response.ok) {
+			// Changing the password signs every other session out, so the token it returns replaces this one
+			const data: { access_token?: string } = await response.json();
+			if (data.access_token) auth.setToken(data.access_token);
+			cancel();
+			toasts.success(m.account_password_changed());
+			return;
+		}
+		const body: { fields?: { field: string }[] } = await response.json().catch(() => ({}));
+		const fields = body.fields ?? [];
+		if (fields.some((f) => f.field === 'current_password') && mayConfirm) {
+			if (await confirmIdentity()) return save(false);
+			return;
+		}
+		if (fields.some((f) => f.field === 'new_password')) {
+			nextError = m.login_error_password_too_short();
+		} else {
+			toasts.error(m.account_password_error());
+		}
+	}
+
+	async function submit(e: Event) {
+		e.preventDefault();
+		if (saving) return;
+		nextError = '';
+		if (next.length < 8) {
+			nextError = m.login_error_password_too_short();
+			return;
+		}
+		saving = true;
+		try {
+			await save(true);
+		} catch {
+			toasts.error(m.account_password_error());
+		} finally {
+			saving = false;
+		}
+	}
+</script>
+
+<mm-section heading={m.account_password()}>
+	{#if editing}
+		<form class="mm-stack fields" onsubmit={submit}>
+			<mm-text-field
+				name="new-password"
+				type="password"
+				label={m.login_new_password_label()}
+				autocomplete="new-password"
+				help={m.login_new_password_help()}
+				value={next}
+				error={nextError}
+				oninput={(e: Event) => (next = (e.target as HTMLInputElement).value)}
+			></mm-text-field>
+			<div class="actions">
+				<mm-button type="submit" variant="secondary" disabled={!next || saving}
+					>{m.common_save()}</mm-button
+				>
+				<mm-button type="button" variant="ghost" onclick={cancel}>{m.common_cancel()}</mm-button>
+			</div>
+		</form>
+	{:else}
+		<div class="mm-stack fields">
+			<p class="mm-caption m-0">{m.account_password_intro()}</p>
+			<div>
+				<mm-button variant="secondary" loading={starting} onclick={start}
+					>{m.login_change_password_button()}</mm-button
+				>
+			</div>
+		</div>
+	{/if}
+</mm-section>
+
+<style>
+	.fields {
+		--mm-gap: var(--space-4);
+		max-width: 32rem;
+	}
+	.actions {
+		display: flex;
+		gap: var(--space-2);
+	}
+</style>

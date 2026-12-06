@@ -137,7 +137,7 @@ type Service interface {
 	UpdateJobTitle(ctx context.Context, userID string, jobTitle string) error
 
 	UpdatePreferences(ctx context.Context, userID string, preferences map[string]interface{}) error
-	UpdatePassword(ctx context.Context, userID string, currentPassword string, newPassword string) (*User, error)
+	UpdatePassword(ctx context.Context, userID string, currentPassword string, newPassword string, opts PasswordChangeOptions) (*User, error)
 	InvalidateSessions(ctx context.Context, userID string) error
 
 	// Invitations
@@ -458,7 +458,13 @@ func (s *service) HasPermission(ctx context.Context, userID string, resourceType
 	return hasPermission, nil
 }
 
-func (s *service) UpdatePassword(ctx context.Context, userID string, currentPassword string, newPassword string) (*User, error) {
+// PasswordChangeOptions describes how a voluntary password change was authorised other than by the current password.
+type PasswordChangeOptions struct {
+	// RecentSignIn is set by a caller that has checked the session was signed in recently. It stands in for the current password on an account that has one, because the sign-in has just proved who the person is.
+	RecentSignIn bool
+}
+
+func (s *service) UpdatePassword(ctx context.Context, userID string, currentPassword string, newPassword string, opts PasswordChangeOptions) (*User, error) {
 	// Var validation has no struct field, so the name comes from the request
 	// body rather than being left blank.
 	if err := s.validator.Var(newPassword, "required,min=8"); err != nil {
@@ -473,22 +479,32 @@ func (s *service) UpdatePassword(ctx context.Context, userID string, currentPass
 		return nil, err
 	}
 
-	// A forced change follows a sign-in that has just proved the password, so only a voluntary change asks for it again, which stops a stolen session token from being turned into a permanent account takeover.
+	// A forced change follows a sign-in that has just proved the password. A voluntary one needs the current password or a recent sign-in, which stops a stolen old session token from being turned into a permanent account takeover. A recent sign-in only counts for an account that already has a password, so it cannot add one to an account that signs in through single sign-on.
 	if !existing.MustChangePassword {
-		if currentPassword == "" {
-			return nil, &InvalidInputError{Fields: []FieldError{{
-				Field:   "current_password",
-				Message: "is required",
-			}}}
+		recent := false
+		if opts.RecentSignIn && currentPassword == "" {
+			has, err := s.repo.HasPassword(ctx, userID)
+			if err != nil {
+				return nil, fmt.Errorf("checking password: %w", err)
+			}
+			recent = has
 		}
-		if err := s.repo.ValidatePassword(ctx, userID, currentPassword); err != nil {
-			if errors.Is(err, ErrInvalidPassword) {
+		if !recent {
+			if currentPassword == "" {
 				return nil, &InvalidInputError{Fields: []FieldError{{
 					Field:   "current_password",
-					Message: "is incorrect",
+					Message: "is required",
 				}}}
 			}
-			return nil, fmt.Errorf("checking current password: %w", err)
+			if err := s.repo.ValidatePassword(ctx, userID, currentPassword); err != nil {
+				if errors.Is(err, ErrInvalidPassword) {
+					return nil, &InvalidInputError{Fields: []FieldError{{
+						Field:   "current_password",
+						Message: "is incorrect",
+					}}}
+				}
+				return nil, fmt.Errorf("checking current password: %w", err)
+			}
 		}
 	}
 

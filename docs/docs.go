@@ -12946,7 +12946,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Update current user's password. current_password is required unless the account is waiting on a forced password change.",
+                "description": "Update current user's password. current_password is required unless the account is waiting on a forced password change or the session token was issued by a sign-in within the last five minutes, such as one from POST /api/v1/auth/step-up/password. A recent sign-in does not apply to API keys.",
                 "consumes": [
                     "application/json"
                 ],
@@ -20715,7 +20715,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "current_password": {
-                    "description": "Required unless the account is waiting on a forced password change.",
+                    "description": "Required unless the account is waiting on a forced password change or the session was signed in within the last five minutes.",
                     "type": "string"
                 },
                 "new_password": {

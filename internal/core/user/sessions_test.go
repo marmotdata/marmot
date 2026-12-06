@@ -32,6 +32,10 @@ func (s *stubSessionsRepo) ValidatePassword(_ context.Context, _ string, passwor
 	return nil
 }
 
+func (s *stubSessionsRepo) HasPassword(context.Context, string) (bool, error) {
+	return s.password != "", nil
+}
+
 func (s *stubSessionsRepo) GetUserIdentities(_ context.Context, _ string) ([]*UserIdentity, error) {
 	return nil, nil
 }
@@ -55,7 +59,7 @@ func TestInvalidateSessions_SetsCutoff(t *testing.T) {
 // change signs out every existing session as well.
 func TestUpdatePassword_InvalidatesSessions(t *testing.T) {
 	repo := &stubSessionsRepo{password: "old-password"}
-	if _, err := NewService(repo).UpdatePassword(context.Background(), "u1", "old-password", "brand-new-password"); err != nil {
+	if _, err := NewService(repo).UpdatePassword(context.Background(), "u1", "old-password", "brand-new-password", PasswordChangeOptions{}); err != nil {
 		t.Fatalf("UpdatePassword: %v", err)
 	}
 
@@ -78,7 +82,7 @@ func TestUpdatePassword_RequiresCurrentPassword(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := &stubSessionsRepo{password: "old-password"}
-			_, err := NewService(repo).UpdatePassword(context.Background(), "u1", tc.current, "brand-new-password")
+			_, err := NewService(repo).UpdatePassword(context.Background(), "u1", tc.current, "brand-new-password", PasswordChangeOptions{})
 
 			var invalid *InvalidInputError
 			if !errors.As(err, &invalid) || len(invalid.Fields) != 1 || invalid.Fields[0].Field != "current_password" {
@@ -91,10 +95,52 @@ func TestUpdatePassword_RequiresCurrentPassword(t *testing.T) {
 	}
 }
 
+// A sign-in from moments ago proves who the person is as well as the old password does, so a voluntary change may skip it.
+func TestUpdatePassword_RecentSignInStandsInForCurrentPassword(t *testing.T) {
+	repo := &stubSessionsRepo{password: "old-password"}
+	if _, err := NewService(repo).UpdatePassword(context.Background(), "u1", "", "brand-new-password", PasswordChangeOptions{RecentSignIn: true}); err != nil {
+		t.Fatalf("UpdatePassword: %v", err)
+	}
+	if _, ok := repo.updates["password_hash"]; !ok {
+		t.Fatalf("updates = %v, want the password written", repo.updates)
+	}
+	if _, ok := repo.updates["sessions_invalidated_at"].(time.Time); !ok {
+		t.Fatalf("updates = %v, want sessions_invalidated_at set", repo.updates)
+	}
+}
+
+// A current password that is supplied is still checked, recent sign-in or not.
+func TestUpdatePassword_RecentSignInDoesNotExcuseAWrongCurrentPassword(t *testing.T) {
+	repo := &stubSessionsRepo{password: "old-password"}
+	_, err := NewService(repo).UpdatePassword(context.Background(), "u1", "not-the-password", "brand-new-password", PasswordChangeOptions{RecentSignIn: true})
+
+	var invalid *InvalidInputError
+	if !errors.As(err, &invalid) || invalid.Fields[0].Field != "current_password" {
+		t.Fatalf("err = %v, want a current_password field error", err)
+	}
+	if repo.updates != nil {
+		t.Fatalf("updates = %v, want nothing written", repo.updates)
+	}
+}
+
+// Someone who signs in through single sign-on has no password to change, and a recent sign-in must not be a way to add one.
+func TestUpdatePassword_RecentSignInCannotAddAPassword(t *testing.T) {
+	repo := &stubSessionsRepo{}
+	_, err := NewService(repo).UpdatePassword(context.Background(), "u1", "", "brand-new-password", PasswordChangeOptions{RecentSignIn: true})
+
+	var invalid *InvalidInputError
+	if !errors.As(err, &invalid) || invalid.Fields[0].Field != "current_password" {
+		t.Fatalf("err = %v, want a current_password field error", err)
+	}
+	if repo.updates != nil {
+		t.Fatalf("updates = %v, want nothing written", repo.updates)
+	}
+}
+
 // The forced first change follows a sign-in with the password just checked, so it does not ask for it again.
 func TestUpdatePassword_ForcedChangeSkipsCurrentPassword(t *testing.T) {
 	repo := &stubSessionsRepo{mustChangePassword: true, password: "admin"}
-	if _, err := NewService(repo).UpdatePassword(context.Background(), "u1", "", "brand-new-password"); err != nil {
+	if _, err := NewService(repo).UpdatePassword(context.Background(), "u1", "", "brand-new-password", PasswordChangeOptions{}); err != nil {
 		t.Fatalf("UpdatePassword: %v", err)
 	}
 	if repo.updates["must_change_password"] != false {

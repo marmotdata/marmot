@@ -2,12 +2,14 @@
 	import { onMount } from 'svelte';
 	import MrnValue from '#components/shared/MrnValue.svelte';
 	import { fetchApi } from '#lib/api.ts';
+	import { getStepUpMethods } from '#lib/auth/stepUpApi.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { locales } from '#lib/paraglide/runtime.js';
 	import { changeLocale, locale, type Locale } from '#lib/i18n/index.ts';
 	import { theme } from '#lib/stores/theme.ts';
 	import { toasts, handleApiError } from '#lib/stores/toast.ts';
 	import { userProfile } from '#lib/stores/user.ts';
+	import PasswordSection from './PasswordSection.svelte';
 	import { providerName } from './providers';
 
 	type ThemeChoice = 'auto' | 'light' | 'dark';
@@ -55,6 +57,8 @@
 	let savingLanguage = $state(false);
 	let jobTitle = $state('');
 	let jobTitleError = $state('');
+	// Offered only to someone who can sign in with a password, which is also what confirming it's them can use
+	let hasPassword = $state(false);
 	let savingProfile = $state(false);
 
 	const profileChanged = $derived(!!user && jobTitle.trim() !== (user.job_title ?? ''));
@@ -96,6 +100,10 @@
 			if (!response.ok) throw new Error(m.profile_load_error());
 			user = await response.json();
 			jobTitle = user?.job_title ?? '';
+			getStepUpMethods().then(
+				(r) => (hasPassword = r.methods.some((x) => x.type === 'password')),
+				() => (hasPassword = false)
+			);
 			// The saved preference wins over whatever this browser last used
 			const saved = user?.preferences?.theme;
 			if (saved && saved !== $theme) theme.set(saved);
@@ -186,63 +194,68 @@
 	<mm-skeleton loading shape="text" count={6}></mm-skeleton>
 {:else}
 	<div class="mm-split">
-		<form class="mm-stack" style="--mm-gap: 0" onsubmit={saveProfile}>
-			<mm-section
-				heading={m.account_profile()}
-				description={idpName ? m.account_profile_from_idp({ provider: idpName }) : ''}
-			>
-				<div class="mm-stack fields">
-					<mm-text-field label={m.common_name()} value={user.name} readonly></mm-text-field>
-					{#if user.username}
-						<mm-text-field label={m.profile_username_label()} value={user.username} readonly
-						></mm-text-field>
-					{/if}
-					{#if identity?.provider_email}
-						<mm-text-field
-							label={m.account_email()}
-							type="email"
-							value={identity.provider_email}
-							readonly
-						></mm-text-field>
-					{/if}
-					<mm-text-field
-						label={m.account_job_title()}
-						name="job-title"
-						value={jobTitle}
-						error={jobTitleError}
-						oninput={(e: Event) => (jobTitle = (e.target as HTMLInputElement).value)}
-					></mm-text-field>
-				</div>
-			</mm-section>
-			<mm-section heading={m.account_appearance()}>
-				<div class="mm-stack fields">
-					<mm-segmented-control
-						label={m.profile_theme_label()}
-						value={$theme}
-						onmm-change={changeTheme}
-					>
-						<mm-segment value="auto" label={m.account_theme_system()}></mm-segment>
-						<mm-segment value="light" label={m.account_theme_light()}></mm-segment>
-						<mm-segment value="dark" label={m.account_theme_peat()}></mm-segment>
-					</mm-segmented-control>
-					<mm-select
-						label={m.profile_language_label()}
-						value={$locale}
-						disabled={(locales as readonly string[]).length < 2 || savingLanguage}
-						onmm-change={changeLanguage}
-					>
-						{#each locales as value (value)}
-							<mm-option {value} label={displayName(value)}></mm-option>
-						{/each}
-					</mm-select>
-				</div>
-			</mm-section>
-			<div class="save">
-				<mm-button variant="primary" type="submit" disabled={!profileChanged || savingProfile}
-					>{m.account_save_profile()}</mm-button
+		<div class="mm-stack" style="--mm-gap: var(--space-8)">
+			<form class="mm-stack" style="--mm-gap: 0" onsubmit={saveProfile}>
+				<mm-section
+					heading={m.account_profile()}
+					description={idpName ? m.account_profile_from_idp({ provider: idpName }) : ''}
 				>
-			</div>
-		</form>
+					<div class="mm-stack fields">
+						<mm-text-field label={m.common_name()} value={user.name} readonly></mm-text-field>
+						{#if user.username}
+							<mm-text-field label={m.profile_username_label()} value={user.username} readonly
+							></mm-text-field>
+						{/if}
+						{#if identity?.provider_email}
+							<mm-text-field
+								label={m.account_email()}
+								type="email"
+								value={identity.provider_email}
+								readonly
+							></mm-text-field>
+						{/if}
+						<mm-text-field
+							label={m.account_job_title()}
+							name="job-title"
+							value={jobTitle}
+							error={jobTitleError}
+							oninput={(e: Event) => (jobTitle = (e.target as HTMLInputElement).value)}
+						></mm-text-field>
+					</div>
+				</mm-section>
+				<mm-section heading={m.account_appearance()}>
+					<div class="mm-stack fields">
+						<mm-segmented-control
+							label={m.profile_theme_label()}
+							value={$theme}
+							onmm-change={changeTheme}
+						>
+							<mm-segment value="auto" label={m.account_theme_system()}></mm-segment>
+							<mm-segment value="light" label={m.account_theme_light()}></mm-segment>
+							<mm-segment value="dark" label={m.account_theme_peat()}></mm-segment>
+						</mm-segmented-control>
+						<mm-select
+							label={m.profile_language_label()}
+							value={$locale}
+							disabled={(locales as readonly string[]).length < 2 || savingLanguage}
+							onmm-change={changeLanguage}
+						>
+							{#each locales as value (value)}
+								<mm-option {value} label={displayName(value)}></mm-option>
+							{/each}
+						</mm-select>
+					</div>
+				</mm-section>
+				<div class="save">
+					<mm-button variant="primary" type="submit" disabled={!profileChanged || savingProfile}
+						>{m.account_save_profile()}</mm-button
+					>
+				</div>
+			</form>
+			{#if hasPassword}
+				<PasswordSection />
+			{/if}
+		</div>
 
 		<mm-section heading={m.account_roles_heading()}>
 			<div class="mm-stack">

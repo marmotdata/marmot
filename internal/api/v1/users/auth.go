@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -13,7 +14,7 @@ import (
 )
 
 type UpdatePasswordRequest struct {
-	// Required unless the account is waiting on a forced password change.
+	// Required unless the account is waiting on a forced password change or the session was signed in within the last five minutes.
 	CurrentPassword string `json:"current_password,omitempty"`
 	NewPassword     string `json:"new_password" validate:"required,min=8"`
 } // @name UpdatePasswordRequest
@@ -223,7 +224,7 @@ func (h *Handler) signOutAllSessions(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Update user password
-// @Description Update current user's password. current_password is required unless the account is waiting on a forced password change.
+// @Description Update current user's password. current_password is required unless the account is waiting on a forced password change or the session token was issued by a sign-in within the last five minutes, such as one from POST /api/v1/auth/step-up/password. A recent sign-in does not apply to API keys.
 // @Tags users
 // @Accept json
 // @Produce json
@@ -248,7 +249,9 @@ func (h *Handler) updatePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	updatedUser, err := h.userService.UpdatePassword(r.Context(), usr.ID, input.CurrentPassword, input.NewPassword)
+	updatedUser, err := h.userService.UpdatePassword(r.Context(), usr.ID, input.CurrentPassword, input.NewPassword, user.PasswordChangeOptions{
+		RecentSignIn: common.SignedInRecently(r, h.authService, time.Now()),
+	})
 	if err != nil {
 		if respondUserError(w, err) {
 			return
