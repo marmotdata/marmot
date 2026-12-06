@@ -68,20 +68,20 @@ importers:
         specifier: 1.2.5
         version: 1.2.5
       '@marmotdata/css':
-        specifier: ^0.1.13
-        version: 0.1.13
+        specifier: ^0.1.14
+        version: 0.1.14
       '@marmotdata/elements':
-        specifier: ^0.1.13
-        version: 0.1.13
+        specifier: ^0.1.14
+        version: 0.1.14
       '@marmotdata/icons':
-        specifier: ^0.1.13
-        version: 0.1.13
+        specifier: ^0.1.14
+        version: 0.1.14
       '@marmotdata/svelte':
-        specifier: ^0.1.13
-        version: 0.1.13(@marmotdata/elements@0.1.13)(svelte@5.57.2(@typescript-eslint/types@8.71.2))
+        specifier: ^0.1.14
+        version: 0.1.14(@marmotdata/elements@0.1.14)(svelte@5.57.2(@typescript-eslint/types@8.71.2))
       '@marmotdata/tokens':
-        specifier: ^0.1.13
-        version: 0.1.13
+        specifier: ^0.1.14
+        version: 0.1.14
       '@tiptap/core':
         specifier: ^3.32.0
         version: 3.32.0(@tiptap/pm@3.32.0)
@@ -560,23 +560,23 @@ packages:
   '@marijn/find-cluster-break@1.0.4':
     resolution: {integrity: sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==}
 
-  '@marmotdata/css@0.1.13':
-    resolution: {integrity: sha512-BAuV85vG/Eid1t5EfBrhr6jXene/hxgUK44VF+xpw8qfmTGZpih6SSWyvRK8vm/aRMo86a/fS9uBNJ8jPXQjug==}
+  '@marmotdata/css@0.1.14':
+    resolution: {integrity: sha512-ZJJZDkZ7vYzP8Wo1u4opdFK5QEHXloJsjeUO7vpXTYsiBMQ/xM5pxw3dY2N6lIX+yfLZVNruRi83P2ytXAbL2g==}
 
-  '@marmotdata/elements@0.1.13':
-    resolution: {integrity: sha512-xAySgJaqWxRQGbTrd4en63YaAatoS2+0cRFcbcci+6Pog5ofPs+o6911YQxC0S3jxc+LL00K8/IctcPVUOJdqQ==}
+  '@marmotdata/elements@0.1.14':
+    resolution: {integrity: sha512-gxRbzhaHKwh4GaGDi+ydqx7JCmymx3jNrGZP8UMx0DS/8990HB4Z5exqvOenSQm5EMJ4QtdQUDateTTpM0lc+A==}
 
-  '@marmotdata/icons@0.1.13':
-    resolution: {integrity: sha512-Rgh9RPvdcaivVPCSaXZH1nlZ8MDvsKNfgF4Dv2nHQ1SU+Cg+hojopM+oWWGg6XhRr6Ye5Rr4D8e/h8qMtvNjjQ==}
+  '@marmotdata/icons@0.1.14':
+    resolution: {integrity: sha512-/8wtZhLXTODFVE4qf2u9lswWBxJv1msRRGYwTdocjgqc8i6wjxBP63faeKzqN0lboDcOa2O3O9Ob9Oa7jTuUXg==}
 
-  '@marmotdata/svelte@0.1.13':
-    resolution: {integrity: sha512-WcXnRQkNSP/sbYkd5rdSeUyaSKH/6pmNo0MSoMjbCMnkJLxUH601izVrcYGtSZHoF4pDW5na0fSSsTNCABRn2g==}
+  '@marmotdata/svelte@0.1.14':
+    resolution: {integrity: sha512-CX9xAA+iL7P4UB/P83qhkNlTOGiP7XcpyOwpLtBSHJHl0n6C2MO3VPETciGSdA5MYDRsRg8/U1is+zDKgHJ92w==}
     peerDependencies:
-      '@marmotdata/elements': ^0.1.13
+      '@marmotdata/elements': ^0.1.14
       svelte: ^5.0.0
 
-  '@marmotdata/tokens@0.1.13':
-    resolution: {integrity: sha512-XQDBxQn9tkqCTsHnq/Zflvj54CTQcqZYnD43J8RyRwJOEdA8jA/T0QZe9im7ohYu+ZBXTrbJB1DJbMkch6s9qg==}
+  '@marmotdata/tokens@0.1.14':
+    resolution: {integrity: sha512-NaPCb94DB7HMu28mv3jl4ktcPxEtlTUMJkuQu9zAmXRYtFq/P+c6j9/AcpoQ5v1ebMfk3x4yP1+9J7Fphq2ulQ==}
 
   '@mixmark-io/domino@2.2.0':
     resolution: {integrity: sha512-Y28PR25bHXUg88kCV7nivXrP2Nj2RueZ3/l/jdx6J9f8J4nsEGcgX0Qe6lt7Pa+J79+kPiJU3LguR6O/6zrLOw==}
@@ -3458,11 +3458,11 @@ snapshots:
 
   '@marijn/find-cluster-break@1.0.4': {}
 
-  '@marmotdata/css@0.1.13':
+  '@marmotdata/css@0.1.14':
     dependencies:
-      '@marmotdata/tokens': 0.1.13
+      '@marmotdata/tokens': 0.1.14
 
-  '@marmotdata/elements@0.1.13':
+  '@marmotdata/elements@0.1.14':
     dependencies:
       '@codemirror/autocomplete': 6.20.4
       '@codemirror/commands': 6.11.1
@@ -3477,8 +3477,8 @@ snapshots:
       '@floating-ui/dom': 1.8.0
       '@lezer/highlight': 1.2.5
       '@lit-labs/virtualizer': 2.1.1
-      '@marmotdata/icons': 0.1.13
-      '@marmotdata/tokens': 0.1.13
+      '@marmotdata/icons': 0.1.14
+      '@marmotdata/tokens': 0.1.14
       '@tanstack/virtual-core': 3.19.8
       codemirror: 6.0.2
       d3-array: 3.2.4
@@ -3490,17 +3490,17 @@ snapshots:
       lit: 3.3.3
       tslib: 2.8.1
 
-  '@marmotdata/icons@0.1.13':
+  '@marmotdata/icons@0.1.14':
     dependencies:
       lit: 3.3.3
       tslib: 2.8.1
 
-  '@marmotdata/svelte@0.1.13(@marmotdata/elements@0.1.13)(svelte@5.57.2(@typescript-eslint/types@8.71.2))':
+  '@marmotdata/svelte@0.1.14(@marmotdata/elements@0.1.14)(svelte@5.57.2(@typescript-eslint/types@8.71.2))':
     dependencies:
-      '@marmotdata/elements': 0.1.13
+      '@marmotdata/elements': 0.1.14
       svelte: 5.57.2(@typescript-eslint/types@8.71.2)
 
-  '@marmotdata/tokens@0.1.13': {}
+  '@marmotdata/tokens@0.1.14': {}
 
   '@mixmark-io/domino@2.2.0': {}
 
