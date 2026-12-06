@@ -3,10 +3,12 @@ module github.com/marmotdata/marmot/plugins/github
 go 1.26.5
 
 require (
-	github.com/marmotdata/plugin-sdk v0.0.0-20261126070507-e1e59c7054da
+	github.com/marmotdata/plugin-sdk v0.0.0-20261204222210-213cdf53de50
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 )
+
+require github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.6.31 // indirect
 
 require (
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect

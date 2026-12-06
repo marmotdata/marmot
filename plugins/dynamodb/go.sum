@@ -20,6 +20,8 @@ github.com/aws/aws-sdk-go-v2/credentials v1.21.0 h1:OViwhqeipkQzSHuO2eQDUCdLrI6r
 github.com/aws/aws-sdk-go-v2/credentials v1.21.0/go.mod h1:OffaVQod3fyZzhZJyPtw11WpHPF1uIHADc+/MYlXmbA=
 github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.9 h1:oH1E0tjN0g+ZRusbX1dsuat4FJ0z05l8hWaycSbDuNc=
 github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.9/go.mod h1:3ZaQGigIoaS45x9HgnLZ4sP475Fs7QoxU3IsZX/J3h4=
+github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.6.31 h1:8KBboKqeQIpqrKc1wSdFTa9h4c+dokjaRkzAEtfwUZU=
+github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.6.31/go.mod h1:e68nsSeAI5H2Yq3v4GiGxljrU+0gUfn1olY7W2Lu9jU=
 github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.12 h1:W0yUUzKBA8SofGQ0yZafEUuZq9UxfvijRgdc6vcRQPA=
 github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.12/go.mod h1:xwKv6vwBNdpPFOxEm/ld4IODZK2s/1ksHvdBqLfH6Gs=
 github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.12 h1:lqSi8qvAnKC1vfosImdmOsuiJLr/jdybZX5299beB6Q=
@@ -82,8 +84,8 @@ github.com/kylelemons/godebug v1.1.0 h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0
 github.com/kylelemons/godebug v1.1.0/go.mod h1:9/0rRGxNHcop5bhtWyNeEfOS8JIWk580+fNqagV/RAw=
 github.com/leodido/go-urn v1.4.0 h1:WT9HwE9SGECu3lg4d/dIA+jxlljEa1/ffXKmRjqdmIQ=
 github.com/leodido/go-urn v1.4.0/go.mod h1:bvxc+MVxLKB4z00jd1z+Dvzr47oO32F/QSNjSBOlFxI=
-github.com/marmotdata/plugin-sdk v0.0.0-20261129214247-1d35fdfa1084 h1:xwW3jLUwmAtH2YTAgFLksVG87AuAvDg9m2m7e35XQ8Y=
-github.com/marmotdata/plugin-sdk v0.0.0-20261129214247-1d35fdfa1084/go.mod h1:81zMHzCJLjsqDkKWsQMXgJx7fCYtsHfmLZ6N8MhABZ4=
+github.com/marmotdata/plugin-sdk v0.0.0-20261204222210-213cdf53de50 h1:nz8cTvrb9l4UKhV7m1LrF+Lwq9OofQLq7l1qMTxzNQQ=
+github.com/marmotdata/plugin-sdk v0.0.0-20261204222210-213cdf53de50/go.mod h1:GI0h8Kb1soiP5EgaxO6gCSoOH6oS72D/nHdVQsIl4vg=
 github.com/mattn/go-colorable v0.1.9/go.mod h1:u6P/XSegPjTcexA+o6vUJrdnUu04hMope9wVRipJSqc=
 github.com/mattn/go-colorable v0.1.12/go.mod h1:u5H1YNBxpqRaxsYJYSkiCWKzEfiAb1Gb520KVy5xxl4=
 github.com/mattn/go-colorable v0.1.14 h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHPsaIE=

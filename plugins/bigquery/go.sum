@@ -185,8 +185,8 @@ github.com/kylelemons/godebug v1.1.0 h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0
 github.com/kylelemons/godebug v1.1.0/go.mod h1:9/0rRGxNHcop5bhtWyNeEfOS8JIWk580+fNqagV/RAw=
 github.com/leodido/go-urn v1.4.0 h1:WT9HwE9SGECu3lg4d/dIA+jxlljEa1/ffXKmRjqdmIQ=
 github.com/leodido/go-urn v1.4.0/go.mod h1:bvxc+MVxLKB4z00jd1z+Dvzr47oO32F/QSNjSBOlFxI=
-github.com/marmotdata/plugin-sdk v0.0.0-20261113105736-7bb09ec63903 h1:FPuYfRMZQr13Xel6yPNUcHme7ZNbip0ASFAMPwRPLtc=
-github.com/marmotdata/plugin-sdk v0.0.0-20261113105736-7bb09ec63903/go.mod h1:81zMHzCJLjsqDkKWsQMXgJx7fCYtsHfmLZ6N8MhABZ4=
+github.com/marmotdata/plugin-sdk v0.0.0-20261204222210-213cdf53de50 h1:nz8cTvrb9l4UKhV7m1LrF+Lwq9OofQLq7l1qMTxzNQQ=
+github.com/marmotdata/plugin-sdk v0.0.0-20261204222210-213cdf53de50/go.mod h1:GI0h8Kb1soiP5EgaxO6gCSoOH6oS72D/nHdVQsIl4vg=
 github.com/mattn/go-colorable v0.1.9/go.mod h1:u6P/XSegPjTcexA+o6vUJrdnUu04hMope9wVRipJSqc=
 github.com/mattn/go-colorable v0.1.12/go.mod h1:u5H1YNBxpqRaxsYJYSkiCWKzEfiAb1Gb520KVy5xxl4=
 github.com/mattn/go-colorable v0.1.14 h1:9A9LHSqF/7dyVVX6g0U9cwm9pG3kP9gSzcuIPHPsaIE=

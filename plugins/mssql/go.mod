@@ -3,7 +3,7 @@ module github.com/marmotdata/marmot/plugins/mssql
 go 1.26.5
 
 require (
-	github.com/marmotdata/plugin-sdk v0.0.0-20261113105736-7bb09ec63903
+	github.com/marmotdata/plugin-sdk v0.0.0-20261204222210-213cdf53de50
 	github.com/microsoft/go-mssqldb v1.11.2
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
