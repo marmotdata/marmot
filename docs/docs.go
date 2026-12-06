@@ -2981,7 +2981,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.",
+                "description": "Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3010,6 +3010,9 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/StepUpTokenResponse"
                         }
+                    },
+                    "204": {
+                        "description": "Confirmed, with the session left as a login handoff"
                     },
                     "400": {
                         "description": "Bad Request",
@@ -3045,7 +3048,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in ends on /auth/step-up/done, which tells the opening window and closes; the opener then redeems the new session at /auth/exchange. Signing in as anyone else is refused.",
+                "description": "Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in comes back to return_to with step_up=done, or with the reason it failed, or without return_to ends on /auth/step-up/done, which tells the opening window and closes; the new session is then redeemed at /auth/exchange. return_to must be a relative path on this origin. Signing in as anyone else is refused.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13149,7 +13152,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Update current user's password. current_password is required unless the account is waiting on a forced password change or the session token was issued by a sign-in within the last five minutes, such as one from POST /api/v1/auth/step-up/password. A recent sign-in does not apply to API keys.",
+                "description": "Update current user's password. current_password is required unless the account is waiting on a forced password change or the session token was issued by a sign-in within the last hour, such as one from POST /api/v1/auth/step-up/password. A recent sign-in does not apply to API keys.",
                 "consumes": [
                     "application/json"
                 ],
@@ -20596,6 +20599,10 @@ const docTemplate = `{
         "StepUpPasswordRequest": {
             "type": "object",
             "properties": {
+                "handoff": {
+                    "description": "Handoff asks for the new session as a login handoff, redeemed at /auth/exchange, instead of in the response, so a sign-in window can leave it for the page that opened it.",
+                    "type": "boolean"
+                },
                 "password": {
                     "type": "string"
                 }
@@ -20605,6 +20612,10 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "provider": {
+                    "type": "string"
+                },
+                "return_to": {
+                    "description": "ReturnTo is the path on this Marmot the sign-in comes back to, with step_up=done or the reason it failed added to its query. It must be a relative path on this origin. Without it the sign-in ends on /auth/step-up/done.",
                     "type": "string"
                 }
             }
@@ -21150,7 +21161,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "current_password": {
-                    "description": "Required unless the account is waiting on a forced password change or the session was signed in within the last five minutes.",
+                    "description": "Required unless the account is waiting on a forced password change or the session was signed in within the last hour.",
                     "type": "string"
                 },
                 "new_password": {
