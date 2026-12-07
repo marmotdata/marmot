@@ -4,6 +4,7 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import QueryWorkspace from '#components/dataquery/QueryWorkspace.svelte';
+	import NoAccess from '#components/ui/NoAccess.svelte';
 
 	const canRun = auth.hasPermission('assets', 'query');
 
@@ -24,11 +25,7 @@
 	<QueryWorkspace {initialSource} {initialStatement} {autoRun} />
 {:else}
 	<div class="no-access">
-		<mm-empty-state
-			level={1}
-			heading={m.dataquery_no_access_title()}
-			description={m.dataquery_no_access_body()}
-		></mm-empty-state>
+		<NoAccess level={1} thing={m.dataquery_no_access_thing()} />
 	</div>
 {/if}
 

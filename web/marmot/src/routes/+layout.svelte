@@ -11,7 +11,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { settingsAttention, refreshSettingsAttention } from '#lib/settings/attention.ts';
 	import { myAccess, loadMyAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
-	import { visibleItems } from '#lib/settings/sections.ts';
+	import { settingsGroups } from '#lib/settings/sections.ts';
 	import { locale } from '#lib/i18n/index.ts';
 	import { userProfile } from '#lib/stores/user.ts';
 	import { theme } from '#lib/stores/theme.ts';
@@ -94,10 +94,12 @@
 		if (browser && $auth) loadMyAccess();
 	});
 
-	const canQueryData = $derived(browser && !!$auth && auth.hasPermission('assets', 'query'));
-	const canViewQueryLog = $derived(browser && !!$auth && holdsAtRoot($myAccess, 'access:view'));
-	const settingsItems = $derived(browser && $auth ? visibleItems($myAccess) : []);
-	const canSeeSettings = $derived(settingsItems.length > 0);
+	// Every page the instance offers is listed to everyone signed in, whatever they may do there, and one they cannot use says so when opened
+	const signedIn = $derived(browser && !!$auth);
+	const showQuery = $derived(signedIn);
+	const showQueryLog = $derived(signedIn);
+	const settingsItems = $derived(signedIn ? settingsGroups.flatMap((group) => group.items) : []);
+	const showSettings = $derived(signedIn);
 	const canManagePlugins = $derived(
 		browser && !!$auth && holdsAtRoot($myAccess, 'ingestion:manage')
 	);
@@ -111,7 +113,7 @@
 
 	// Re-checked on navigation, at most every few minutes, so the dot clears without a reload once things are fixed
 	$effect(() => {
-		if (canSeeSettings && $myAccess.checked && path) refreshSettingsAttention($myAccess);
+		if (showSettings && $myAccess.checked && path) refreshSettingsAttention($myAccess);
 	});
 
 	// Opening an asset, term, product or saved query puts it on the viewer's Jump back in list on Home
@@ -245,12 +247,12 @@
 	});
 
 	const settingsLabel = $derived(
-		canSeeSettings && $settingsAttention > 0
+		showSettings && $settingsAttention > 0
 			? m.settings_attention_dot({ count: $settingsAttention })
 			: ''
 	);
 
-	// The palette offers every page the caller may open, from the same definitions as the sidebar and the Settings sub-navigation, so it never offers a page they cannot see
+	// The palette offers every page the sidebar and the Settings sub-navigation list, from the same definitions, so the two never disagree
 	const commands = $derived.by((): PaletteCommand[] => {
 		void $locale;
 		const list: PaletteCommand[] = [
@@ -278,7 +280,7 @@
 			},
 			{ id: 'products', label: m.nav_data_products(), icon: 'package-2', href: '/products' }
 		];
-		if (canQueryData)
+		if (showQuery)
 			list.push({
 				id: 'query',
 				label: m.nav_query(),
@@ -296,10 +298,10 @@
 				keywords: ['pipelines', 'ingestion', 'runs']
 			}
 		);
-		if (canViewQueryLog)
+		if (showQueryLog)
 			list.push({ id: 'audit', label: m.nav_query_audit(), icon: 'policy', href: '/query-audit' });
 		list.push({ id: 'rules', label: m.nav_asset_rules(), icon: 'rule', href: '/asset-rules' });
-		if (canSeeSettings) {
+		if (showSettings) {
 			list.push({
 				id: 'settings',
 				label: m.nav_settings(),
@@ -489,7 +491,7 @@
 					>
 				</mm-nav-group>
 				<mm-nav-group label={m.nav_group_work()}>
-					{#if canQueryData}
+					{#if showQuery}
 						<mm-nav-item href={resolve('/query')} icon="terminal" current={current === 'query'}
 							>{m.nav_query()}</mm-nav-item
 						>
@@ -502,7 +504,7 @@
 					<mm-nav-item href={resolve('/runs')} icon="extension" current={current === 'plugins'}
 						>{m.nav_runs()}</mm-nav-item
 					>
-					{#if canViewQueryLog}
+					{#if showQueryLog}
 						<mm-nav-item href={resolve('/query-audit')} icon="policy" current={current === 'audit'}
 							>{m.nav_query_audit()}</mm-nav-item
 						>
@@ -511,7 +513,7 @@
 						>{m.nav_asset_rules()}</mm-nav-item
 					>
 				</mm-nav-group>
-				{#if canSeeSettings}
+				{#if showSettings}
 					<div slot="footer">
 						<mm-nav-item
 							href={resolve('/settings')}

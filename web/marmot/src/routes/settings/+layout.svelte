@@ -6,12 +6,15 @@
 	import { goto } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
 	import { myAccess, loadMyAccess } from '#lib/iam/myAccess.ts';
+	import NoAccess from '#components/ui/NoAccess.svelte';
 	import { mmIcon, setCrumbs } from '#lib/mm/index.ts';
 	import {
-		visibleGroups,
+		canSee,
 		searchSettings,
 		sectionForPath,
+		sectionNoun,
 		settingsCrumbs,
+		settingsGroups,
 		type SettingsItem
 	} from '#lib/settings/sections.ts';
 	import { settingsAttentionRows } from '#lib/settings/attention.ts';
@@ -20,9 +23,11 @@
 
 	onMount(loadMyAccess);
 
-	let groups = $derived(visibleGroups($myAccess));
+	// Every section is listed to everyone; one the caller may not use says so in place of its page, which then never asks the server for what it would be refused
+	const groups = settingsGroups;
 	let path = $derived(page.url.pathname);
 	let section = $derived(sectionForPath(path));
+	let noAccess = $derived(!!section && $myAccess.checked && !canSee($myAccess, section));
 	let current = $derived(path === '/settings' ? 'overview' : (section?.id ?? ''));
 
 	// A section's own index page gets "Settings › Section"; deeper pages (a team, a role) set their own trail
@@ -41,7 +46,7 @@
 
 	// Searching narrows the sub-navigation to matching sections, including the words a label does not say (SSO finds Authentication, tokens find Service accounts)
 	let query = $state('');
-	let results = $derived(searchSettings($myAccess, query));
+	let results = $derived(searchSettings(query));
 
 	function open(href: string) {
 		query = '';
@@ -111,7 +116,12 @@
 	</nav>
 
 	<div class="mm-stack min-w-0">
-		{@render children()}
+		{#if section && noAccess}
+			<mm-page-header heading={section.label()}></mm-page-header>
+			<NoAccess thing={sectionNoun(section)} />
+		{:else if !section || $myAccess.checked}
+			{@render children()}
+		{/if}
 	</div>
 </div>
 
