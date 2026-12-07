@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -122,7 +123,7 @@ func (tc *ToolContext) queryData(
 	}
 
 	tc.recordLookup(ctx, lookups.CategoryAssetDetail)
-	return textResult(renderQueryResult(result)), nil, nil
+	return textResult(renderQueryResult(result, tc.queryPageURL(args.Source, args.Statement))), nil, nil
 }
 
 // queryBudget and maxCell keep a result table under the size clients warn about; a wide text column can't push one row past maxCell runes.
@@ -131,10 +132,23 @@ const (
 	maxCell     = 500
 )
 
-// renderQueryResult formats rows as a markdown table followed by the
-// catalog's description of every table the query read, so the agent gets
-// meaning alongside the data.
-func renderQueryResult(result *dataquery.QueryResult) string {
+// maxQueryLink bounds the Open in Query link; a longer statement is left for the user to paste.
+const maxQueryLink = 6000
+
+// queryPageURL is the Query page with this source and statement filled in and run, as Ask Marmot's query card opens it, or empty when the root URL is unknown or the statement too long for a link.
+func (tc *ToolContext) queryPageURL(source, statement string) string {
+	if tc.rootURL == "" {
+		return ""
+	}
+	u := tc.rootURL + "/query?" + url.Values{"source": {source}, "q": {statement}, "run": {"1"}}.Encode()
+	if len(u) > maxQueryLink {
+		return ""
+	}
+	return u
+}
+
+// renderQueryResult formats rows as a markdown table, with a single value also given on its own with its column's name, then the catalog's description of every table the query read, so the agent gets meaning alongside the data, and a link to open the query in Marmot. The heading and table come first in that shape, as Ask Marmot's query card reads them.
+func renderQueryResult(result *dataquery.QueryResult, openURL string) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "# Query result: %d row(s)", result.RowCount)
@@ -142,6 +156,9 @@ func renderQueryResult(result *dataquery.QueryResult) string {
 		b.WriteString(", truncated at the row limit")
 	}
 	b.WriteString("\n\n")
+	if len(result.Columns) == 1 && len(result.Rows) == 1 && len(result.Rows[0]) == 1 {
+		fmt.Fprintf(&b, "**%s**: %s\n\n", formatCell(result.Columns[0].Name), formatCell(result.Rows[0][0]))
+	}
 
 	if len(result.Columns) > 0 {
 		header := make([]string, len(result.Columns))
@@ -183,6 +200,9 @@ func renderQueryResult(result *dataquery.QueryResult) string {
 		}
 	}
 
+	if openURL != "" {
+		fmt.Fprintf(&b, "\n[Open in Query](%s)\n", openURL)
+	}
 	fmt.Fprintf(&b, "\n_Recorded in Marmot's query log as %s._", result.QueryID)
 	return b.String()
 }

@@ -168,6 +168,15 @@ The server gives an assistant these tools:
 | `create_knowledge` | Saves something to knowledge as a draft, after showing a preview the user approves |
 | `update_entity` | Changes an asset's summary, tags, owners or glossary terms, or a term's definition, after showing a preview the user approves. Owners and terms are given by name |
 | `list_queryable_sources`, `query_data` | Runs a read-only SQL statement against a source whose pipeline is set up to answer queries; see [data queries](../data-queries.md) |
+| `get_my_attention` | What needs the person: knowledge they or their teams own that's due a review or in draft, and failed pipelines they or their teams own |
+| `get_runs` | Pipeline runs, newest first, for one pipeline or one status, with why each failed run failed. Listed for identities with `ingestion:view` |
+| `get_my_assets` | What the person and their teams own |
+| `get_stale_assets` | Assets whose pipeline has stopped refreshing them, with when each was last refreshed |
+| `get_recent_items` | What the person opened most recently in Marmot |
+| `get_catalog_metrics` | How many assets there are by type and provider, how many have an owner and which are viewed most. Listed for identities with `metrics:view` |
+| `discover_link` | A link to Discover with filters or a query, and how many things it lists |
+
+Lists come back with each item's name linked to its page in Marmot, and a long list ends with a link to see it all in Discover. A `query_data` answer ends with a link that opens the statement in Query.
 
 `search` and `fetch` also return structured results in the shape ChatGPT's company knowledge expects, so the same server works there.
 

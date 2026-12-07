@@ -54,6 +54,12 @@ func (h *Handler) WithSignals(signals mcp.StaleChecker) *Handler {
 	return h
 }
 
+// WithActivity passes the services behind the activity tools, such as pipeline runs and recent items, through to the MCP server.
+func (h *Handler) WithActivity(a mcp.Activity) *Handler {
+	h.mcpServer.WithActivity(a)
+	return h
+}
+
 func (h *Handler) Routes() []common.Route {
 	return []common.Route{
 		{

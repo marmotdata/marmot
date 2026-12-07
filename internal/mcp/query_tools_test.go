@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -69,13 +70,29 @@ func TestRenderQueryResult(t *testing.T) {
 		Context: []dataquery.AssetContext{
 			{MRN: "mrn://table/postgresql/orders", Name: "orders", Type: "Table", Description: "One row per order", Tags: []string{"pii"}},
 		},
-	})
+	}, "")
 
 	assert.Contains(t, out, "2 row(s), truncated")
 	assert.Contains(t, out, "| id | note |")
 	assert.Contains(t, out, `| 1 | a\|b c |`, "pipes are escaped and newlines flattened")
 	assert.Contains(t, out, "**orders** (Table): One row per order · tags: pii")
 	assert.Contains(t, out, "q-1")
+	assert.NotContains(t, out, "Open in Query", "no link without a root URL")
+}
+
+func TestRenderQueryResultSingleValueAndLink(t *testing.T) {
+	tc := &ToolContext{rootURL: "https://m.example"}
+	link := tc.queryPageURL("shop", "SELECT count(*) AS closed_carts FROM carts WHERE closed")
+	assert.Equal(t, "https://m.example/query?q=SELECT+count%28%2A%29+AS+closed_carts+FROM+carts+WHERE+closed&run=1&source=shop", link)
+	assert.Empty(t, (&ToolContext{}).queryPageURL("shop", "SELECT 1"))
+	assert.Empty(t, tc.queryPageURL("shop", strings.Repeat("x", maxQueryLink)), "too long a statement gets no link")
+
+	out := renderQueryResult(&dataquery.QueryResult{QueryID: "q-2", Columns: []dataquery.QueryColumn{{Name: "closed_carts"}}, Rows: [][]any{{75}}, RowCount: 1}, link)
+	assert.True(t, strings.HasPrefix(out, "# Query result: 1 row(s)\n\n**closed_carts**: 75\n\n| closed_carts |\n"), "the heading and table stay first for Ask Marmot's query card")
+	assert.Contains(t, out, "[Open in Query]("+link+")")
+
+	many := renderQueryResult(&dataquery.QueryResult{Columns: []dataquery.QueryColumn{{Name: "a"}, {Name: "b"}}, Rows: [][]any{{1, 2}}, RowCount: 1}, "")
+	assert.NotContains(t, many, "**a**", "only a single value is given on its own")
 }
 
 // stubQuery satisfies dataquery.Service for tool registration tests.

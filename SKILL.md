@@ -64,6 +64,14 @@ Reading the catalog:
 - **search_knowledge**: the company's written knowledge, or with `about`, every entry that applies to an asset.
 - **read_knowledge**: one knowledge entry in full, with its fields and write-up.
 
+Your own work:
+
+- **get_my_attention**: what needs you, most urgent first, each linked to where it is dealt with.
+- **get_runs**: pipeline runs by `pipeline` or `status`, with why failed runs failed (only listed for callers with `ingestion:view`).
+- **get_my_assets**, **get_stale_assets**, **get_recent_items**: what you and your teams own, what has stopped refreshing, and what you opened recently.
+- **get_catalog_metrics**: asset counts by type and provider and the most viewed assets (only listed for callers with `metrics:view`).
+- **discover_link**: a link to Discover with filters or a query, and how many it lists.
+
 Changing the catalog (only listed for callers with `assets:manage`):
 
 - **update_entity**: an asset's summary, tags, owners or linked terms, or a term's definition. Owners and terms by name.

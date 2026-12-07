@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/dataproduct"
+	"github.com/marmotdata/marmot/internal/core/discoverlink"
 	"github.com/marmotdata/marmot/internal/core/glossary"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
 	"github.com/marmotdata/marmot/internal/core/lineage"
@@ -68,6 +69,8 @@ type SearchOutput struct {
 	HasMore    bool           `json:"has_more"`
 	Counts     map[string]int `json:"counts,omitempty"`
 	NextCursor string         `json:"next_cursor,omitempty"`
+	// DiscoverURL opens the whole list in Discover, given when there are more results than shown.
+	DiscoverURL string `json:"discover_url,omitempty"`
 	// Note and Next carry the guidance the Markdown answer gives, for clients that show the model only this structured result.
 	Note string   `json:"note,omitempty"`
 	Next []string `json:"next,omitempty"`
@@ -310,12 +313,31 @@ func (tc *ToolContext) search(ctx context.Context, _ *mcpsdk.CallToolRequest, in
 	if countsOnly {
 		out.Results = []SearchHit{}
 	}
+	if out.Total > 0 && (out.HasMore || countsOnly) {
+		out.DiscoverURL = tc.searchDiscoverURL(in, kinds, filter.Owners)
+	}
 	var hints []step
 	if out.Total == 0 && in.Query != "" {
 		hints = tc.tagHints(ctx, in)
 	}
 	text := renderSearch(in, &out, offset, countsOnly, ownerName, tc.knowledgeService != nil, hints...)
 	return textResult(text), out, nil
+}
+
+// searchDiscoverURL is Discover listing what a search found, or empty when Discover cannot show the same list, such as one across two kinds.
+func (tc *ToolContext) searchDiscoverURL(in SearchInput, kinds, owners []string) string {
+	if len(kinds) > 1 {
+		return ""
+	}
+	link := discoverlink.Input{Types: in.Types, Providers: in.Providers, Tags: in.Tags, Owners: owners, Query: in.Query}
+	if len(kinds) == 1 {
+		link.Kind = kinds[0]
+	}
+	l, err := discoverlink.Build(link)
+	if err != nil || l.Note != "" {
+		return ""
+	}
+	return tc.pageURL(l.Path)
 }
 
 // tagHints suggests a tag filter when a word search found nothing but a word is one of the catalog's tags, since tags aren't part of the searched text.
@@ -558,6 +580,13 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 		out.Note = "Nothing matched. Words are matched against names and descriptions, not tags; try fewer words, or a tag or type filter on its own."
 	} else if out.HasMore && in.Query != "" {
 		out.Note = "Word searches aren't counted; there are more results than shown."
+	}
+	if out.DiscoverURL != "" {
+		label := discoverlink.Label(out.Total)
+		if in.Query != "" {
+			label = discoverlink.Label(0)
+		}
+		fmt.Fprintf(&b, "\n\n%s: %s", label, out.DiscoverURL)
 	}
 	out.Next = nextLines(next...)
 	writeNext(&b, next...)

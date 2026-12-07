@@ -43,6 +43,7 @@ type ToolContext struct {
 	docsService        DocsService
 	previewKey         []byte
 	signals            StaleChecker
+	activity           Activity
 	// rootURL is the address people open Marmot at, from config or else from the request, so links work without a configured root URL.
 	rootURL string
 }
