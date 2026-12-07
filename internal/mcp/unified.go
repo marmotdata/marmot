@@ -501,8 +501,12 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 		if len(h.Owners) > 0 {
 			fmt.Fprintf(&b, "\n  owners: %s", strings.Join(h.Owners, ", "))
 		}
-		if h.UpdatedAt != "" {
+		// The date follows the owners, or has a line of its own, so the id line holds only the id
+		switch {
+		case h.UpdatedAt != "" && len(h.Owners) > 0:
 			fmt.Fprintf(&b, "; updated %s", h.UpdatedAt)
+		case h.UpdatedAt != "":
+			fmt.Fprintf(&b, "\n  updated %s", h.UpdatedAt)
 		}
 		if h.Snippet != "" {
 			fmt.Fprintf(&b, "\n  %s", h.Snippet)
