@@ -4,7 +4,6 @@ package clickhouse
 
 import (
 	"context"
-	"crypto/tls"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -52,11 +51,17 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
 
 	Host     string `json:"host" description:"ClickHouse server hostname or IP address" validate:"required"`
-	Port     int    `json:"port" description:"ClickHouse native protocol port" default:"9000" validate:"omitempty,min=1,max=65535"`
-	User     string `json:"user" description:"Username for authentication" validate:"required"`
-	Password string `json:"password" description:"Password for authentication" sensitive:"true"`
+	Protocol string `json:"protocol" description:"How to talk to ClickHouse: native, its own TCP protocol, or http, its HTTP interface" default:"native" validate:"omitempty,oneof=native http"`
+	Port     int    `json:"port" description:"ClickHouse port: 9000 by default for native, 8123 for http and 8443 for http with secure on" validate:"omitempty,min=1,max=65535"`
+	User     string `json:"user" description:"Username for authentication; with a client certificate, the user whose ssl_certificates match the certificate's common name" validate:"required"`
+	Password string `json:"password" description:"Password for authentication; leave empty to sign in with a client certificate" sensitive:"true"`
 	Database string `json:"database" description:"Default database to connect to" default:"default"`
 	Secure   bool   `json:"secure" group:"Authentication" description:"Use TLS/SSL connection" default:"true"`
+
+	CAFile     string `json:"ca_file,omitempty" file:"true" group:"Authentication" label:"CA file" description:"Path to a PEM file of the CA certificates that signed the server certificate; the system's CAs when empty" show_when:"secure:true"`
+	CertFile   string `json:"cert_file,omitempty" file:"true" group:"Authentication" label:"Client certificate file" description:"Path to the PEM client certificate to sign in with, read again on every new connection so renewals need no restart" show_when:"secure:true"`
+	KeyFile    string `json:"key_file,omitempty" file:"true" group:"Authentication" label:"Client key file" description:"Path to the PEM private key of the client certificate" show_when:"secure:true"`
+	ServerName string `json:"server_name,omitempty" group:"Authentication" label:"TLS server name" description:"Name to expect on the server certificate and send as SNI, when it differs from host" show_when:"secure:true"`
 
 	IncludeDatabases    bool `json:"include_databases" group:"Discovery" description:"Whether to discover databases" default:"true"`
 	IncludeColumns      bool `json:"include_columns" group:"Discovery" description:"Whether to include column information in table metadata" default:"true"`
@@ -67,6 +72,7 @@ type Config struct {
 // Example configuration for the plugin
 var _ = `
 host: "clickhouse.company.com"
+protocol: native
 port: 9000
 user: "default"
 password: "${CLICKHOUSE_PASSWORD}"
@@ -90,6 +96,8 @@ tags:
 type Source struct {
 	config *Config
 	conn   clickhouse.Conn
+	// allow is which per-query settings conn's user may send, worked out when it opens.
+	allow settingsAllowance
 
 	// query holds the connections data queries use, kept separate from conn because discovery and queries run concurrently against the same long-lived plugin process.
 	query queryConns
@@ -113,8 +121,11 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
 	}
 
+	if config.Protocol == "" {
+		config.Protocol = protocolNative
+	}
 	if config.Port == 0 {
-		config.Port = 9000
+		config.Port = defaultPort(config.Protocol, config.Secure)
 	}
 
 	if config.Database == "" {
@@ -122,6 +133,9 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
+		return nil, err
+	}
+	if err := checkConnection(config); err != nil {
 		return nil, err
 	}
 
@@ -143,6 +157,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		return nil, fmt.Errorf("initializing database connection: %w", err)
 	}
 	defer s.closeConnection()
+	ctx = s.allow.apply(ctx, false, 0)
 
 	var assets []pluginsdk.Asset
 	var lineages []pluginsdk.LineageEdge
@@ -211,44 +226,20 @@ func assetMRN(cfg *Config, assetType string, path ...string) string {
 func (s *Source) initConnection(ctx context.Context) error {
 	s.closeConnection()
 
-	options := &clickhouse.Options{
-		Addr: []string{fmt.Sprintf("%s:%d", s.config.Host, s.config.Port)},
-		Auth: clickhouse.Auth{
-			Database: s.config.Database,
-			Username: s.config.User,
-			Password: s.config.Password,
-		},
-		Settings: clickhouse.Settings{
-			"max_execution_time": 60,
-		},
-		DialTimeout:     10 * time.Second,
-		MaxOpenConns:    5,
-		MaxIdleConns:    2,
-		ConnMaxLifetime: 2 * time.Minute,
-	}
-
-	if s.config.Secure {
-		options.TLS = &tls.Config{
-			MinVersion: tls.VersionTLS12,
-		}
-	}
-
-	conn, err := clickhouse.Open(options)
+	conn, allow, err := openConn(ctx, s.config)
 	if err != nil {
-		return fmt.Errorf("opening connection: %w", err)
-	}
-
-	if err := conn.Ping(ctx); err != nil {
-		return fmt.Errorf("pinging database: %w", err)
+		return err
 	}
 
 	log.Debug().
 		Str("host", s.config.Host).
 		Int("port", s.config.Port).
+		Str("protocol", s.config.Protocol).
 		Str("database", s.config.Database).
 		Msg("Successfully connected to ClickHouse")
 
 	s.conn = conn
+	s.allow = allow
 	return nil
 }
 
@@ -557,7 +548,7 @@ func (s *Source) FetchSampleData(ctx context.Context, config pluginsdk.RawConfig
 		return nil, nil, fmt.Errorf("asset or asset metadata is nil")
 	}
 
-	parsedConfig, err := pluginsdk.UnmarshalConfig[Config](config)
+	parsedConfig, err := parseConfig(config)
 	if err != nil {
 		return nil, nil, fmt.Errorf("parsing plugin config: %w", err)
 	}
@@ -595,7 +586,7 @@ func (s *Source) FetchSampleData(ctx context.Context, config pluginsdk.RawConfig
 		Str("table", table).
 		Msg("Fetching sample data from ClickHouse")
 
-	rows, err := s.conn.Query(fetchCtx, query)
+	rows, err := s.conn.Query(s.allow.apply(fetchCtx, true, 20), query)
 	if err != nil {
 		return nil, nil, fmt.Errorf("querying table: %w", err)
 	}

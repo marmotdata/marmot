@@ -3,7 +3,6 @@ package clickhouse
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -26,9 +25,11 @@ import (
 // instead keeps one connection per config, keyed by a hash of it.
 //
 // Every statement runs with the readonly setting, which ClickHouse enforces
-// server-side: it refuses writes, DDL and changes to settings, and the
-// native protocol accepts one statement per call, so a statement can
-// neither write nor smuggle a second statement past it. readonly does not,
+// server-side: it refuses writes, DDL and changes to settings, and both the
+// native and HTTP protocols accept one statement per call, so a statement can
+// neither write nor smuggle a second statement past it. A user whose
+// profile is already readonly refuses some of these settings, and the server
+// then enforces readonly itself; see probeSettings. readonly does not,
 // however, stop table functions that read data outside ClickHouse (url,
 // s3, remote, mysql, and the like), so this plugin refuses those outright
 // before a statement ever reaches the server. The ClickHouse user's own
@@ -52,34 +53,35 @@ type queryConns struct {
 
 type cachedConn struct {
 	conn     clickhouse.Conn
+	allow    settingsAllowance
 	lastUsed time.Time
 }
 
-// connect returns a live connection for the config, reusing the cached one when it still answers a ping.
-func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (clickhouse.Conn, error) {
+// connect returns a live connection for the config, reusing the cached one when it still answers a ping. The cache key covers the TLS files as they are on disk, so a renewed CA or client certificate gets a fresh connection and the old one closes once idle.
+func (s *Source) connect(ctx context.Context, raw pluginsdk.RawConfig) (*cachedConn, error) {
 	config, err := parseConfig(raw)
 	if err != nil {
 		return nil, err
 	}
-	hash := configHash(config)
+	hash := configHash(config) + fileStamp(config)
 
 	if c := s.query.get(hash); c != nil {
 		pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		err := c.conn.Ping(pingCtx)
 		cancel()
 		if err == nil {
-			return c.conn, nil
+			return c, nil
 		}
 		log.Warn().Err(err).Msg("Cached ClickHouse connection failed ping, reconnecting")
 		s.query.drop(hash, c)
 	}
 
 	// Opening can take seconds, so it happens outside the lock and never holds up queries to other sources.
-	conn, err := openQueryConn(ctx, config)
+	conn, allow, err := openConn(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to ClickHouse: %w", err)
 	}
-	return s.query.put(hash, &cachedConn{conn: conn}).conn, nil
+	return s.query.put(hash, &cachedConn{conn: conn, allow: allow}), nil
 }
 
 func (q *queryConns) get(hash string) *cachedConn {
@@ -138,54 +140,6 @@ func configHash(c *Config) string {
 	}
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
-}
-
-func openQueryConn(ctx context.Context, config *Config) (clickhouse.Conn, error) {
-	options := &clickhouse.Options{
-		Addr: []string{fmt.Sprintf("%s:%d", config.Host, config.Port)},
-		Auth: clickhouse.Auth{
-			Database: config.Database,
-			Username: config.User,
-			Password: config.Password,
-		},
-		DialTimeout:     10 * time.Second,
-		MaxOpenConns:    5,
-		MaxIdleConns:    2,
-		ConnMaxLifetime: 2 * time.Minute,
-	}
-	if config.Secure {
-		options.TLS = &tls.Config{MinVersion: tls.VersionTLS12}
-	}
-
-	conn, err := clickhouse.Open(options)
-	if err != nil {
-		return nil, fmt.Errorf("opening connection: %w", err)
-	}
-
-	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := conn.Ping(pingCtx); err != nil {
-		_ = conn.Close()
-		return nil, fmt.Errorf("pinging ClickHouse: %w", err)
-	}
-	return conn, nil
-}
-
-// readOnlyContext returns ctx carrying the settings that make ClickHouse
-// refuse anything but a read. readonly=1 blocks writes, DDL and setting
-// changes server-side; max_result_rows with result_overflow_mode=break
-// stops the server once maxRows is reached rather than raising an error,
-// backing up the limit the caller already applies as it streams rows.
-func readOnlyContext(ctx context.Context, maxRows int64) context.Context {
-	settings := clickhouse.Settings{
-		"readonly":           1,
-		"max_execution_time": queryExecutionTimeoutSeconds,
-	}
-	if maxRows > 0 {
-		settings["max_result_rows"] = maxRows
-		settings["result_overflow_mode"] = "break"
-	}
-	return clickhouse.Context(ctx, clickhouse.WithSettings(settings))
 }
 
 // readKeywords are the statements that only read. Anything else is refused before a statement reaches ClickHouse, because PlanQuery must have no side effects and EXPLAIN itself only accepts SELECT.
@@ -371,7 +325,7 @@ func (s *Source) PlanQuery(ctx context.Context, raw pluginsdk.RawConfig, req plu
 	}
 
 	var planJSON string
-	if err := conn.QueryRow(readOnlyContext(ctx, req.MaxRows), "EXPLAIN PLAN json=1 "+req.Statement).Scan(&planJSON); err != nil {
+	if err := conn.conn.QueryRow(conn.allow.apply(ctx, true, req.MaxRows), "EXPLAIN PLAN json=1 "+req.Statement).Scan(&planJSON); err != nil {
 		return nil, fmt.Errorf("planning statement: %w", err)
 	}
 
@@ -409,7 +363,7 @@ func (s *Source) ExecuteQuery(ctx context.Context, raw pluginsdk.RawConfig, req 
 		return err
 	}
 
-	rows, err := conn.Query(readOnlyContext(ctx, req.MaxRows), req.Statement)
+	rows, err := conn.conn.Query(conn.allow.apply(ctx, true, req.MaxRows), req.Statement)
 	if err != nil {
 		return fmt.Errorf("executing statement: %w", err)
 	}
