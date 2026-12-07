@@ -566,7 +566,7 @@
 				tone="danger"
 				urgent
 				heading={refusal.rule === 'permission' && refusal.permission
-					? m.dataquery_workspace_denied_permission_heading({ permission: refusal.permission })
+					? m.dataquery_workspace_denied_permission_heading()
 					: m.dataquery_workspace_denied_heading()}
 			>
 				<span class="reason">{denied}</span>
@@ -608,11 +608,6 @@
 			<mm-description-list layout="inline-grid" columns={3}>
 				{#if refusal.policy}
 					<mm-description term={m.dataquery_refusal_policy()}>{refusal.policy}</mm-description>
-				{/if}
-				{#if refusal.permission}
-					<mm-description term={m.dataquery_refusal_permission()}
-						>{refusal.permission}</mm-description
-					>
 				{/if}
 				<mm-description term={m.dataquery_refusal_roles()}
 					>{refusal.roles.length > 0
