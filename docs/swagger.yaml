@@ -2651,6 +2651,13 @@ definitions:
           $ref: '#/definitions/SSOTeamMapping'
         type: array
     type: object
+  ListSSOSeenGroupsResponse:
+    properties:
+      groups:
+        items:
+          $ref: '#/definitions/SSOSeenGroup'
+        type: array
+    type: object
   ListSavedQueriesResponse:
     properties:
       queries:
@@ -4228,6 +4235,15 @@ definitions:
         items:
           $ref: '#/definitions/SSOProvider'
         type: array
+    type: object
+  SSOSeenGroup:
+    properties:
+      group_name:
+        type: string
+      last_seen_at:
+        type: string
+      provider:
+        type: string
     type: object
   SSOTeamMapping:
     properties:
@@ -13339,6 +13355,33 @@ paths:
       summary: List configured SSO providers (admin)
       tags:
       - auth
+  /api/v1/sso/seen-groups:
+    get:
+      description: List the group names each single sign-on provider has sent at sign-in
+        in the last 90 days, with when each was last sent
+      operationId: getSsoSeenGroups
+      parameters:
+      - description: Filter by SSO provider
+        in: query
+        name: provider
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ListSSOSeenGroupsResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List groups seen at sign-in
+      tags:
+      - sso
   /api/v1/sso/team-mappings:
     get:
       consumes:

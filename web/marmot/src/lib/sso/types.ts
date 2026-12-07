@@ -39,3 +39,10 @@ export interface SignInSettings {
 	default_team_id: string;
 	allow_password_sign_in: boolean;
 }
+
+/** A group name a provider has sent at sign-in recently. No member is recorded with it. */
+export interface SeenGroup {
+	provider: string;
+	group_name: string;
+	last_seen_at: string;
+}

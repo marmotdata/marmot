@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -50,6 +51,9 @@ type Repository interface {
 	GetMappingsForGroups(ctx context.Context, provider string, groups []string) ([]*SSOTeamMapping, error)
 	UpdateGroupMapping(ctx context.Context, id, teamID, roleID, memberRole string) error
 	SummariseTeams(ctx context.Context, teams []*Team) ([]*TeamSummary, error)
+
+	RecordSeenGroups(ctx context.Context, provider string, groups []string, retention time.Duration) error
+	ListSeenGroups(ctx context.Context, provider string, since time.Time) ([]*SeenGroup, error)
 
 	AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error
 	RemoveAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error

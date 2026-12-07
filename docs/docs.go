@@ -11245,6 +11245,49 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/sso/seen-groups": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List the group names each single sign-on provider has sent at sign-in in the last 90 days, with when each was last sent",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso"
+                ],
+                "summary": "List groups seen at sign-in",
+                "operationId": "getSsoSeenGroups",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by SSO provider",
+                        "name": "provider",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ListSSOSeenGroupsResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/sso/team-mappings": {
             "get": {
                 "security": [
@@ -17797,6 +17840,17 @@ const docTemplate = `{
                 }
             }
         },
+        "ListSSOSeenGroupsResponse": {
+            "type": "object",
+            "properties": {
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SSOSeenGroup"
+                    }
+                }
+            }
+        },
         "ListSavedQueriesResponse": {
             "type": "object",
             "properties": {
@@ -20069,6 +20123,20 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/SSOProvider"
                     }
+                }
+            }
+        },
+        "SSOSeenGroup": {
+            "type": "object",
+            "properties": {
+                "group_name": {
+                    "type": "string"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
                 }
             }
         },

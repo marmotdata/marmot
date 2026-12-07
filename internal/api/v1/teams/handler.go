@@ -86,6 +86,11 @@ type UpdateSSOMappingRequest struct {
 	MemberRole string  `json:"member_role"`
 } // @name UpdateSSOMappingRequest
 
+// ListSeenGroupsResponse lists the group names identity providers have sent at sign-in recently.
+type ListSeenGroupsResponse struct {
+	Groups []team.SeenGroup `json:"groups"`
+} // @name ListSSOSeenGroupsResponse
+
 // SearchOwnersResponse represents the response from the search owners endpoint.
 type SearchOwnersResponse struct {
 	Owners []team.Owner `json:"owners"`
@@ -232,6 +237,15 @@ func (h *Handler) Routes() []common.Route {
 			Path:    "/api/v1/sso/team-mappings/{id}",
 			Method:  http.MethodDelete,
 			Handler: h.deleteSSOMapping,
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
+				common.WithAuth(h.userService, h.authService, h.config),
+				common.RequirePermission(h.userService, "sso", "manage"),
+			},
+		},
+		{
+			Path:    "/api/v1/sso/seen-groups",
+			Method:  http.MethodGet,
+			Handler: h.listSeenGroups,
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
 				common.WithAuth(h.userService, h.authService, h.config),
 				common.RequirePermission(h.userService, "sso", "manage"),
@@ -657,6 +671,29 @@ func (h *Handler) listSSOMappings(w http.ResponseWriter, r *http.Request) {
 
 	common.RespondJSON(w, http.StatusOK, map[string]interface{}{
 		"mappings": mappings,
+	})
+}
+
+// @Summary List groups seen at sign-in
+// @Description List the group names each single sign-on provider has sent at sign-in in the last 90 days, with when each was last sent
+// @Tags sso
+// @Produce json
+// @Param provider query string false "Filter by SSO provider"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} ListSeenGroupsResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID getSsoSeenGroups
+// @Router /api/v1/sso/seen-groups [get]
+func (h *Handler) listSeenGroups(w http.ResponseWriter, r *http.Request) {
+	groups, err := h.teamService.ListSeenGroups(r.Context(), r.URL.Query().Get("provider"))
+	if err != nil {
+		common.RespondError(w, http.StatusInternalServerError, "Failed to list groups seen at sign-in")
+		return
+	}
+
+	common.RespondJSON(w, http.StatusOK, map[string]interface{}{
+		"groups": groups,
 	})
 }
 
