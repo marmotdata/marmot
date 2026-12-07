@@ -8,6 +8,7 @@
 	import ConnectDrawer, { type ConnectTab } from '#components/home/ConnectDrawer.svelte';
 	import SetupChecklist, { type SetupStep } from '#components/home/SetupChecklist.svelte';
 	import QueryBlade from '#components/home/QueryBlade.svelte';
+	import NoAccess from '#components/ui/NoAccess.svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import { kindOfType, knowledgeKinds } from '#lib/knowledge/kinds.ts';
 	import { auth } from '#lib/stores/auth.ts';
@@ -74,6 +75,7 @@
 	const canQuery = auth.hasPermission('assets', 'query');
 	const canViewAccess = auth.hasPermission('access', 'view');
 	const canManageIngestion = auth.hasPermission('ingestion', 'manage');
+	const canViewIngestion = canManageIngestion || auth.hasPermission('ingestion', 'view');
 	const isAdmin = auth.hasRole('admin');
 
 	let loading = $state(true);
@@ -534,6 +536,11 @@
 				trend={!deniedDelta ? 'neutral' : deniedDelta > 0 ? 'bad' : 'good'}
 				context={day && yesterday ? m.home_kpi_on_yesterday() : ''}
 			></mm-kpi-tile>
+		{:else}
+			<!-- The tiles stay for everyone, with a dash where the viewer may not see the number -->
+			{#each [m.home_kpi_queries(), m.home_kpi_agents(), m.home_kpi_refused()] as label (label)}
+				<mm-kpi-tile {label} value="—" context={m.common_no_access_short()}></mm-kpi-tile>
+			{/each}
 		{/if}
 		<mm-kpi-tile label={m.home_kpi_assets()} value={sourceAssets}></mm-kpi-tile>
 	</mm-kpi-row>
@@ -541,8 +548,10 @@
 
 {#snippet activity()}
 	{#if !canQuery}
-		<mm-panel heading={m.home_activity_heading()} icon="history" padding="default">
-			<mm-text variant="dense" tone="secondary" block>{m.home_needs_query()}</mm-text>
+		<mm-panel heading={m.home_activity_heading()} icon="history" empty>
+			<div slot="empty">
+				<NoAccess compact thing={m.home_activity_no_access_thing()} />
+			</div>
 		</mm-panel>
 	{:else}
 		<mm-panel
@@ -578,7 +587,11 @@
 {/snippet}
 
 {#snippet jumpBackIn()}
-	{#if jumpItems.length > 0}
+	{#if jumpItems.length === 0}
+		<mm-panel heading={m.home_jump_heading()} icon="history" padding="default">
+			<mm-text variant="dense" tone="secondary" block>{m.home_jump_empty()}</mm-text>
+		</mm-panel>
+	{:else}
 		<mm-panel heading={m.home_jump_heading()} icon="history">
 			<mm-list aria-label={m.home_jump_heading()}>
 				{#each jumpItems as a (a.key)}
@@ -625,46 +638,56 @@
 {/snippet}
 
 {#snippet agentsPanel()}
-	{#if canQuery}
-		{#if agents.length === 0}
-			<mm-panel heading={m.home_agents_heading()} icon="smart-toy" empty>
-				<mm-empty-state
-					slot="empty"
-					compact
-					seed={11}
-					heading={m.home_agents_empty_heading()}
-					description={m.home_agents_empty()}
-				>
-					<mm-button slot="action" icon="smart-toy" onclick={() => (connect = 'agent')}
-						>{m.home_step_agent_action()}</mm-button
-					>
-				</mm-empty-state>
-			</mm-panel>
-		{:else}
-			<mm-panel
-				heading={m.home_agents_heading()}
-				icon="smart-toy"
-				link-href={resolve('/insights')}
-				link-label={m.home_agents_link()}
+	{#if !canQuery}
+		<mm-panel heading={m.home_agents_heading()} icon="smart-toy" empty>
+			<div slot="empty">
+				<NoAccess compact thing={m.home_agents_no_access_thing()} />
+			</div>
+		</mm-panel>
+	{:else if agents.length === 0}
+		<mm-panel heading={m.home_agents_heading()} icon="smart-toy" empty>
+			<mm-empty-state
+				slot="empty"
+				compact
+				seed={11}
+				heading={m.home_agents_empty_heading()}
+				description={m.home_agents_empty()}
 			>
-				<mm-list>
-					{#each agents as a (a.key)}
-						<mm-list-item
-							href={a.href || undefined}
-							secondary={m.home_agents_queries({ count: formatNumber(a.total) })}
-						>
-							<mm-avatar slot="start" kind="agent" name={a.name} decorative></mm-avatar>
-							{a.name}
-						</mm-list-item>
-					{/each}
-				</mm-list>
-			</mm-panel>
-		{/if}
+				<mm-button slot="action" icon="smart-toy" onclick={() => (connect = 'agent')}
+					>{m.home_step_agent_action()}</mm-button
+				>
+			</mm-empty-state>
+		</mm-panel>
+	{:else}
+		<mm-panel
+			heading={m.home_agents_heading()}
+			icon="smart-toy"
+			link-href={resolve('/insights')}
+			link-label={m.home_agents_link()}
+		>
+			<mm-list>
+				{#each agents as a (a.key)}
+					<mm-list-item
+						href={a.href || undefined}
+						secondary={m.home_agents_queries({ count: formatNumber(a.total) })}
+					>
+						<mm-avatar slot="start" kind="agent" name={a.name} decorative></mm-avatar>
+						{a.name}
+					</mm-list-item>
+				{/each}
+			</mm-list>
+		</mm-panel>
 	{/if}
 {/snippet}
 
 {#snippet pipelinesPanel()}
-	{#if pipelineRows.length === 0}
+	{#if !canViewIngestion}
+		<mm-panel heading={m.home_pipelines_heading()} icon="extension" empty>
+			<div slot="empty">
+				<NoAccess compact thing={m.home_pipelines_no_access_thing()} />
+			</div>
+		</mm-panel>
+	{:else if pipelineRows.length === 0}
 		<mm-panel heading={m.home_pipelines_heading()} icon="extension" padding="default">
 			<mm-text variant="dense" tone="secondary" block>{m.home_pipelines_empty()}</mm-text>
 		</mm-panel>
