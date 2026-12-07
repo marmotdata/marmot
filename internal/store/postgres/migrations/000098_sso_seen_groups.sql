@@ -1,7 +1,6 @@
 -- The group names each single sign-on provider has sent at sign-in and
--- when each was last sent, so the group mappings settings can show which
--- groups arrive and flag a mapping that matches none of them. No user is
--- recorded. Rows not seen for 90 days are pruned at sign-in.
+-- when each was last sent, so adding a group mapping can suggest the exact
+-- names that arrive. No user is recorded. Rows not seen for 90 days are pruned at sign-in.
 CREATE TABLE IF NOT EXISTS sso_seen_groups (
     provider     VARCHAR(50) NOT NULL,
     group_name   TEXT NOT NULL,

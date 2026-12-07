@@ -64,7 +64,6 @@ export async function createGroupMapping(input: {
 	sso_group_name: string;
 	team_id?: string;
 	role_id?: string;
-	member_role?: GroupMapping['member_role'];
 }): Promise<GroupMapping> {
 	const res = await fetchApi('/sso/team-mappings', { method: 'POST', body: JSON.stringify(input) });
 	if (!res.ok) throw await failure(res);

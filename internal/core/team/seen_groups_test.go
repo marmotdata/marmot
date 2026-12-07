@@ -8,33 +8,6 @@ import (
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
-func TestGroupNearMatch(t *testing.T) {
-	tests := []struct {
-		name     string
-		mapping  string
-		seen     []string
-		wantNear string
-		wantOK   bool
-	}{
-		{name: "differs by case", mapping: "Homelab", seen: []string{"admins", "homelab"}, wantNear: "homelab", wantOK: true},
-		{name: "differs by surrounding spaces", mapping: "homelab ", seen: []string{"homelab"}, wantNear: "homelab", wantOK: true},
-		{name: "seen group has the spaces", mapping: "homelab", seen: []string{" homelab"}, wantNear: " homelab", wantOK: true},
-		{name: "case and spaces", mapping: " HomeLab", seen: []string{"homelab"}, wantNear: "homelab", wantOK: true},
-		{name: "exact match wins over a near one", mapping: "Homelab", seen: []string{"homelab", "Homelab"}},
-		{name: "no close group", mapping: "Homelab", seen: []string{"home-lab", "lab"}},
-		{name: "inner spaces are not ignored", mapping: "home lab", seen: []string{"homelab"}},
-		{name: "nothing seen", mapping: "Homelab"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			near, ok := GroupNearMatch(tt.mapping, tt.seen)
-			if ok != tt.wantOK || near != tt.wantNear {
-				t.Fatalf("GroupNearMatch(%q, %q) = %q, %v; want %q, %v", tt.mapping, tt.seen, near, ok, tt.wantNear, tt.wantOK)
-			}
-		})
-	}
-}
-
 func TestSeenGroups_Postgres(t *testing.T) {
 	ctx := context.Background()
 	db := pgtest.TempDB(t)

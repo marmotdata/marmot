@@ -371,7 +371,7 @@ func applyNewMemberDefaults(ctx context.Context, userSvc user.Service, teamSvc *
 
 // syncSSOGroups applies a member's group mappings at sign-in: the teams their groups feed and, when any group is mapped to a role, those roles in place of whatever they had.
 func syncSSOGroups(ctx context.Context, userSvc user.Service, teamSvc *team.Service, userID, provider string, groups []string, teamSync config.TeamSyncConfig) error {
-	// The names are kept so the group mappings settings can show which groups arrive, since a mapping that differs only by case otherwise fails silently.
+	// The names are kept so adding a group mapping can suggest them exactly as sent, since a mapping that differs only by case otherwise fails silently.
 	if err := teamSvc.RecordSeenGroups(ctx, provider, groups); err != nil {
 		log.Warn().Err(err).Str("provider", provider).Msg("Failed to record the groups sent at sign-in")
 	}

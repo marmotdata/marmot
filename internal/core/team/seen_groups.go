@@ -3,7 +3,6 @@ package team
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -13,7 +12,7 @@ const SeenGroupRetention = 90 * 24 * time.Hour
 // maxSeenGroupsPerSignIn caps how many of one sign-in's groups are remembered, so a directory that sends thousands of groups cannot grow the table without bound.
 const maxSeenGroupsPerSignIn = 500
 
-// SeenGroup is a group name an identity provider sent at sign-in, kept so an administrator can see why a group mapping does or does not apply. It records no user.
+// SeenGroup is a group name an identity provider sent at sign-in, kept so adding a group mapping can suggest it exactly as sent. It records no user.
 type SeenGroup struct {
 	Provider   string    `json:"provider"`
 	GroupName  string    `json:"group_name"`
@@ -49,22 +48,6 @@ func (s *Service) RecordSeenGroups(ctx context.Context, provider string, groups 
 // ListSeenGroups lists the groups seen at sign-in within SeenGroupRetention, for one provider or for all when provider is empty.
 func (s *Service) ListSeenGroups(ctx context.Context, provider string) ([]*SeenGroup, error) {
 	return s.repo.ListSeenGroups(ctx, provider, time.Now().Add(-SeenGroupRetention))
-}
-
-// GroupNearMatch returns the group in candidates that differs from name only by letter case or surrounding spaces, and false when name matches one exactly or none is that close. Mappings still match exactly; this only explains why one does not.
-func GroupNearMatch(name string, candidates []string) (string, bool) {
-	folded := strings.TrimSpace(name)
-	var near string
-	found := false
-	for _, c := range candidates {
-		if c == name {
-			return "", false
-		}
-		if !found && strings.EqualFold(strings.TrimSpace(c), folded) {
-			near, found = c, true
-		}
-	}
-	return near, found
 }
 
 func (r *PostgresRepository) RecordSeenGroups(ctx context.Context, provider string, groups []string, retention time.Duration) error {
