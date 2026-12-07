@@ -106,7 +106,7 @@
 				}}
 			></mm-text-field>
 			<div class="actions">
-				<mm-button type="submit" variant="primary" loading={saving} disabled={!long || saving}
+				<mm-button type="submit" variant="secondary" loading={saving} disabled={!long || saving}
 					>{m.common_save()}</mm-button
 				>
 				<mm-button type="button" variant="ghost" onclick={cancel}>{m.common_cancel()}</mm-button>
