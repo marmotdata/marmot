@@ -466,7 +466,7 @@
 				</div>
 			{/if}
 			<mm-sidebar-nav slot="sidebar" label={m.nav_main_label()}>
-				<a slot="header" href={resolve('/')} aria-label="Marmot">
+				<a slot="header" href={resolve('/')} aria-label="Marmot" class="logo">
 					<mm-logo size={24}></mm-logo>
 				</a>
 				<mm-nav-group label={m.nav_group_catalog()}>
@@ -575,3 +575,10 @@
 {/key}
 
 <ToastContainer />
+
+<style>
+	/* The rail crops a logo slotted straight into it to its "M"; ours sits inside the home link, so it is cropped here */
+	:global(mm-sidebar-nav[collapsed]) .logo mm-logo {
+		--mm-logo-monogram: 1;
+	}
+</style>
