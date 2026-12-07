@@ -754,9 +754,7 @@
 	</div>
 {:else if onboarding}
 	<div class="mm-stack">
-		<!-- The welcome and setup sit on a faint contour field, the one decoration Home allows, and only before setup is done -->
-		<section class="welcome">
-			<mm-topography seed={7} fade="edges"></mm-topography>
+		<section>
 			<div class="mm-stack">
 				<mm-page-header
 					heading={firstName ? m.home_welcome({ name: firstName }) : m.home_welcome_anonymous()}
@@ -833,13 +831,3 @@
 {#if detailId}
 	<QueryBlade queryId={detailId} onClose={() => (detailId = null)} />
 {/if}
-
-<style>
-	.welcome {
-		position: relative;
-		isolation: isolate;
-		padding: var(--space-6);
-		margin: calc(-1 * var(--space-6));
-		margin-block-end: 0;
-	}
-</style>

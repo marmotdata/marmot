@@ -236,8 +236,12 @@
 	});
 	// A section and its sub-pages, but not a sibling that shares the prefix: /query is full-bleed, /query-audit is not
 	const within = (section: string) => path === section || path.startsWith(`${section}/`);
+	// Query is a full-bleed workspace only for someone who may query; anyone else gets a normal page with its title
+	const queryWorkspace = $derived(signedIn && auth.hasPermission('assets', 'query'));
 	const bleed = $derived(
-		($chrome.path === path && $chrome.bleed) || within('/query') || within('/glossary')
+		($chrome.path === path && $chrome.bleed) ||
+			(within('/query') && queryWorkspace) ||
+			within('/glossary')
 	);
 
 	const title = $derived.by(() => {
