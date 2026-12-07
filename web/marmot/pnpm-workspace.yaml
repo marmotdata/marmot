@@ -7,7 +7,7 @@ minimumReleaseAgeExclude:
   - '@marmotdata/*'
 
 overrides:
-  pbkdf2: '>=3.1.5'
+  pbkdf2: '>=3.1.7'
   sha.js: '>=2.4.12'
   devalue: '>=5.6.4'
   glob: '>=10.5.0'
