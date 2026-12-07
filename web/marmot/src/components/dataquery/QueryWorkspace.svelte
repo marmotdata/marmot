@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { mrnShortName } from '#lib/mrn.ts';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import '@marmotdata/elements/split-pane.js';
 	import '@marmotdata/elements/toolbar.js';
 	import '@marmotdata/elements/sql-editor.js';
@@ -101,16 +101,14 @@
 
 	let explorerOpen = $state(true);
 	let wide = $state(true);
-	// The toolbar's own width in rem, so it adapts to a narrow pane (such as beside a blade) and not only a narrow viewport
-	let toolbarRem = $state(Infinity);
-	// Below these widths the toolbar drops the shortcut hint and the Format SQL text, then the Run query text, so the row limit and Run query keep one line
-	let toolbarCompact = $derived(toolbarRem < 36);
-	let toolbarTight = $derived(toolbarRem < 23);
-	// Set once the row limit and run controls drop below the source select, which hides the separator that would otherwise trail the first line
-	let toolbarWrapped = $state(false);
+	// Below these toolbar widths (in rem, so a narrow pane beside a blade counts and not only a narrow viewport) the toolbar drops the shortcut hint and the Format SQL text, then the Run query text, so the row limit and run controls keep one line
+	const COMPACT_BELOW = 36;
+	const TIGHT_BELOW = 23;
+	// Each mode turns off only this far above where it turns on, which is wider than any scrollbar, so a scrollbar that a mode change brings or removes cannot flip it back
+	const TOOLBAR_HYSTERESIS = 2;
+	let toolbarCompact = $state(false);
+	let toolbarTight = $state(false);
 	let toolbarEl = $state<HTMLElement>();
-	let sourceSelectEl = $state<HTMLElement>();
-	let runGroupEl = $state<HTMLElement>();
 	let tab = $state<Tab>('results');
 	let outputHeight = $state(0);
 
@@ -479,18 +477,20 @@
 
 	$effect(() => {
 		const bar = toolbarEl;
-		const first = sourceSelectEl;
-		const group = runGroupEl;
-		if (!bar || !first || !group) return;
+		if (!bar) return;
+		// A wrapped toolbar is taller, which can bring in the pane's scrollbar and narrow the toolbar, so without the hysteresis the modes would flip on every frame at the threshold
+		const mode = (on: boolean, width: number, below: number) =>
+			width < below ? true : width >= below + TOOLBAR_HYSTERESIS ? false : on;
 		const check = () => {
 			const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-			toolbarRem = bar.getBoundingClientRect().width / rem;
-			toolbarWrapped = group.getBoundingClientRect().top >= first.getBoundingClientRect().bottom;
+			const width = bar.getBoundingClientRect().width / rem;
+			toolbarCompact = mode(toolbarCompact, width, COMPACT_BELOW);
+			toolbarTight = mode(toolbarTight, width, TIGHT_BELOW);
 		};
 		const ro = new ResizeObserver(check);
 		ro.observe(bar);
-		ro.observe(group);
-		check();
+		// Untracked, or reading the modes would rerun this effect on every switch
+		untrack(check);
 		return () => ro.disconnect();
 	});
 
@@ -747,7 +747,6 @@
 				value={source}
 				onmm-change={(e: CustomEvent<{ value: string }>) => selectSource(e.detail.value)}
 				class="source-select"
-				bind:this={sourceSelectEl}
 			>
 				{#if source && !current}
 					<mm-option value={source}>{source}</mm-option>
@@ -759,9 +758,8 @@
 			<mm-status-pill status="neutral" icon="lock" title={m.dataquery_workspace_read_only_hint()}
 				>{m.dataquery_console_read_only()}</mm-status-pill
 			>
-			<mm-toolbar-separator class:hidden={toolbarWrapped}></mm-toolbar-separator>
-			<!-- The row limit and run controls share the end slot so they wrap as one line, and the slot grows so Run query stays right-aligned -->
-			<span slot="end" class="run-group" bind:this={runGroupEl}>
+			<!-- The row limit and run controls share the end slot, so they move to the next line as one group and stay right-aligned there -->
+			<span slot="end" class="run-group">
 				<mm-select
 					label={m.dataquery_console_row_limit()}
 					hide-label
@@ -950,14 +948,9 @@
 		padding: var(--space-3) var(--space-5);
 	}
 
-	/* The start group keeps its content width and the end group takes the rest of its line, so the row limit sits after the source controls on one line and leads its own line once wrapped */
+	/* The source controls keep their content width and the run controls sit at the end of the line, or of their own line once wrapped */
 	.toolbar::part(start) {
 		flex: 0 1 auto;
-	}
-
-	.toolbar::part(end) {
-		flex: 1 1 auto;
-		margin-inline-start: 0;
 	}
 
 	/* The source select gives up width before anything wraps, down to a width that still shows a source name */
@@ -976,14 +969,11 @@
 		flex-basis: 10rem;
 	}
 
-	.hidden {
-		visibility: hidden;
-	}
-
+	/* The toolbar moves the whole group to its own line before it wraps inside, and the compact modes keep the group narrower than any pane wide enough to show the editor, so the inner wrap is only a last resort */
 	.run-group {
 		display: flex;
-		flex: 1 1 auto;
 		flex-wrap: wrap;
+		justify-content: flex-end;
 		align-items: center;
 		gap: var(--space-2);
 		min-inline-size: 0;
@@ -997,7 +987,6 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		margin-inline-start: auto;
 	}
 
 	.output {
