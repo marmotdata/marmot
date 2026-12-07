@@ -1114,6 +1114,9 @@ class QueryApi:
             StrictStr | None, Field(description="allowed, denied, failed, cancelled or running")
         ] = None,
         reason: Annotated[StrictStr | None, Field(description="Outcome reason")] = None,
+        origin: Annotated[
+            StrictStr | None, Field(description="Only queries with this origin")
+        ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
@@ -1145,6 +1148,8 @@ class QueryApi:
         :type outcome: str
         :param reason: Outcome reason
         :type reason: str
+        :param origin: Only queries with this origin
+        :type origin: str
         :param client: Comma-separated clients
         :type client: str
         :param var_from: RFC 3339
@@ -1184,6 +1189,7 @@ class QueryApi:
             caller=caller,
             outcome=outcome,
             reason=reason,
+            origin=origin,
             client=client,
             var_from=var_from,
             to=to,
@@ -1220,6 +1226,9 @@ class QueryApi:
             StrictStr | None, Field(description="allowed, denied, failed, cancelled or running")
         ] = None,
         reason: Annotated[StrictStr | None, Field(description="Outcome reason")] = None,
+        origin: Annotated[
+            StrictStr | None, Field(description="Only queries with this origin")
+        ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
@@ -1251,6 +1260,8 @@ class QueryApi:
         :type outcome: str
         :param reason: Outcome reason
         :type reason: str
+        :param origin: Only queries with this origin
+        :type origin: str
         :param client: Comma-separated clients
         :type client: str
         :param var_from: RFC 3339
@@ -1290,6 +1301,7 @@ class QueryApi:
             caller=caller,
             outcome=outcome,
             reason=reason,
+            origin=origin,
             client=client,
             var_from=var_from,
             to=to,
@@ -1326,6 +1338,9 @@ class QueryApi:
             StrictStr | None, Field(description="allowed, denied, failed, cancelled or running")
         ] = None,
         reason: Annotated[StrictStr | None, Field(description="Outcome reason")] = None,
+        origin: Annotated[
+            StrictStr | None, Field(description="Only queries with this origin")
+        ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
@@ -1357,6 +1372,8 @@ class QueryApi:
         :type outcome: str
         :param reason: Outcome reason
         :type reason: str
+        :param origin: Only queries with this origin
+        :type origin: str
         :param client: Comma-separated clients
         :type client: str
         :param var_from: RFC 3339
@@ -1396,6 +1413,7 @@ class QueryApi:
             caller=caller,
             outcome=outcome,
             reason=reason,
+            origin=origin,
             client=client,
             var_from=var_from,
             to=to,
@@ -1428,6 +1446,9 @@ class QueryApi:
             StrictStr | None, Field(description="allowed, denied, failed, cancelled or running")
         ] = None,
         reason: Annotated[StrictStr | None, Field(description="Outcome reason")] = None,
+        origin: Annotated[
+            StrictStr | None, Field(description="Only queries with this origin")
+        ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
@@ -1456,6 +1477,7 @@ class QueryApi:
                 caller=caller,
                 outcome=outcome,
                 reason=reason,
+                origin=origin,
                 client=client,
                 var_from=var_from,
                 to=to,
@@ -1483,6 +1505,9 @@ class QueryApi:
             StrictStr | None, Field(description="allowed, denied, failed, cancelled or running")
         ] = None,
         reason: Annotated[StrictStr | None, Field(description="Outcome reason")] = None,
+        origin: Annotated[
+            StrictStr | None, Field(description="Only queries with this origin")
+        ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
@@ -1511,6 +1536,7 @@ class QueryApi:
                 caller=caller,
                 outcome=outcome,
                 reason=reason,
+                origin=origin,
                 client=client,
                 var_from=var_from,
                 to=to,
@@ -1538,6 +1564,9 @@ class QueryApi:
             StrictStr | None, Field(description="allowed, denied, failed, cancelled or running")
         ] = None,
         reason: Annotated[StrictStr | None, Field(description="Outcome reason")] = None,
+        origin: Annotated[
+            StrictStr | None, Field(description="Only queries with this origin")
+        ] = None,
         client: Annotated[StrictStr | None, Field(description="Comma-separated clients")] = None,
         var_from: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
         to: Annotated[StrictStr | None, Field(description="RFC 3339")] = None,
@@ -1566,6 +1595,7 @@ class QueryApi:
                 caller=caller,
                 outcome=outcome,
                 reason=reason,
+                origin=origin,
                 client=client,
                 var_from=var_from,
                 to=to,
@@ -1587,6 +1617,7 @@ class QueryApi:
         caller,
         outcome,
         reason,
+        origin,
         client,
         var_from,
         to,
@@ -1628,6 +1659,9 @@ class QueryApi:
 
         if reason is not None:
             _query_params.append(("reason", reason))
+
+        if origin is not None:
+            _query_params.append(("origin", origin))
 
         if client is not None:
             _query_params.append(("client", client))
@@ -1698,6 +1732,10 @@ class QueryApi:
         mrn: Annotated[
             StrictStr | None, Field(description="Only queries that referenced this MRN")
         ] = None,
+        origin: Annotated[
+            StrictStr | None,
+            Field(description="Only queries with this origin, such as task_run:<id>"),
+        ] = None,
         principal_type: Annotated[StrictStr | None, Field(description="Principal type")] = None,
         principal_id: Annotated[StrictStr | None, Field(description="Principal ID")] = None,
         mine: Annotated[
@@ -1750,6 +1788,8 @@ class QueryApi:
         :type status: str
         :param mrn: Only queries that referenced this MRN
         :type mrn: str
+        :param origin: Only queries with this origin, such as task_run:<id>
+        :type origin: str
         :param principal_type: Principal type
         :type principal_type: str
         :param principal_id: Principal ID
@@ -1799,6 +1839,7 @@ class QueryApi:
             decision=decision,
             status=status,
             mrn=mrn,
+            origin=origin,
             principal_type=principal_type,
             principal_id=principal_id,
             mine=mine,
@@ -1853,6 +1894,10 @@ class QueryApi:
         mrn: Annotated[
             StrictStr | None, Field(description="Only queries that referenced this MRN")
         ] = None,
+        origin: Annotated[
+            StrictStr | None,
+            Field(description="Only queries with this origin, such as task_run:<id>"),
+        ] = None,
         principal_type: Annotated[StrictStr | None, Field(description="Principal type")] = None,
         principal_id: Annotated[StrictStr | None, Field(description="Principal ID")] = None,
         mine: Annotated[
@@ -1905,6 +1950,8 @@ class QueryApi:
         :type status: str
         :param mrn: Only queries that referenced this MRN
         :type mrn: str
+        :param origin: Only queries with this origin, such as task_run:<id>
+        :type origin: str
         :param principal_type: Principal type
         :type principal_type: str
         :param principal_id: Principal ID
@@ -1954,6 +2001,7 @@ class QueryApi:
             decision=decision,
             status=status,
             mrn=mrn,
+            origin=origin,
             principal_type=principal_type,
             principal_id=principal_id,
             mine=mine,
@@ -2008,6 +2056,10 @@ class QueryApi:
         mrn: Annotated[
             StrictStr | None, Field(description="Only queries that referenced this MRN")
         ] = None,
+        origin: Annotated[
+            StrictStr | None,
+            Field(description="Only queries with this origin, such as task_run:<id>"),
+        ] = None,
         principal_type: Annotated[StrictStr | None, Field(description="Principal type")] = None,
         principal_id: Annotated[StrictStr | None, Field(description="Principal ID")] = None,
         mine: Annotated[
@@ -2060,6 +2112,8 @@ class QueryApi:
         :type status: str
         :param mrn: Only queries that referenced this MRN
         :type mrn: str
+        :param origin: Only queries with this origin, such as task_run:<id>
+        :type origin: str
         :param principal_type: Principal type
         :type principal_type: str
         :param principal_id: Principal ID
@@ -2109,6 +2163,7 @@ class QueryApi:
             decision=decision,
             status=status,
             mrn=mrn,
+            origin=origin,
             principal_type=principal_type,
             principal_id=principal_id,
             mine=mine,
@@ -2159,6 +2214,10 @@ class QueryApi:
         mrn: Annotated[
             StrictStr | None, Field(description="Only queries that referenced this MRN")
         ] = None,
+        origin: Annotated[
+            StrictStr | None,
+            Field(description="Only queries with this origin, such as task_run:<id>"),
+        ] = None,
         principal_type: Annotated[StrictStr | None, Field(description="Principal type")] = None,
         principal_id: Annotated[StrictStr | None, Field(description="Principal ID")] = None,
         mine: Annotated[
@@ -2206,6 +2265,7 @@ class QueryApi:
                 decision=decision,
                 status=status,
                 mrn=mrn,
+                origin=origin,
                 principal_type=principal_type,
                 principal_id=principal_id,
                 mine=mine,
@@ -2250,6 +2310,10 @@ class QueryApi:
         ] = None,
         mrn: Annotated[
             StrictStr | None, Field(description="Only queries that referenced this MRN")
+        ] = None,
+        origin: Annotated[
+            StrictStr | None,
+            Field(description="Only queries with this origin, such as task_run:<id>"),
         ] = None,
         principal_type: Annotated[StrictStr | None, Field(description="Principal type")] = None,
         principal_id: Annotated[StrictStr | None, Field(description="Principal ID")] = None,
@@ -2298,6 +2362,7 @@ class QueryApi:
                 decision=decision,
                 status=status,
                 mrn=mrn,
+                origin=origin,
                 principal_type=principal_type,
                 principal_id=principal_id,
                 mine=mine,
@@ -2342,6 +2407,10 @@ class QueryApi:
         ] = None,
         mrn: Annotated[
             StrictStr | None, Field(description="Only queries that referenced this MRN")
+        ] = None,
+        origin: Annotated[
+            StrictStr | None,
+            Field(description="Only queries with this origin, such as task_run:<id>"),
         ] = None,
         principal_type: Annotated[StrictStr | None, Field(description="Principal type")] = None,
         principal_id: Annotated[StrictStr | None, Field(description="Principal ID")] = None,
@@ -2390,6 +2459,7 @@ class QueryApi:
                 decision=decision,
                 status=status,
                 mrn=mrn,
+                origin=origin,
                 principal_type=principal_type,
                 principal_id=principal_id,
                 mine=mine,
@@ -2417,6 +2487,7 @@ class QueryApi:
         decision,
         status,
         mrn,
+        origin,
         principal_type,
         principal_id,
         mine,
@@ -2468,6 +2539,9 @@ class QueryApi:
 
         if mrn is not None:
             _query_params.append(("mrn", mrn))
+
+        if origin is not None:
+            _query_params.append(("origin", origin))
 
         if principal_type is not None:
             _query_params.append(("principal_type", principal_type))
@@ -7844,6 +7918,7 @@ class QueryApi:
     ) -> list[ServeKeyGeneration]:
         """List serving key generations
 
+        Lists the trusted generations of the serving CA and query signing key, with each CA's SHA-256 fingerprint. Pass a fingerprint to a serving plugin with --ca-fingerprint so it checks Marmot's CA before it first trusts it.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -7897,6 +7972,7 @@ class QueryApi:
     ) -> ApiResponse[list[ServeKeyGeneration]]:
         """List serving key generations
 
+        Lists the trusted generations of the serving CA and query signing key, with each CA's SHA-256 fingerprint. Pass a fingerprint to a serving plugin with --ca-fingerprint so it checks Marmot's CA before it first trusts it.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -7950,6 +8026,7 @@ class QueryApi:
     ) -> RESTResponseType:
         """List serving key generations
 
+        Lists the trusted generations of the serving CA and query signing key, with each CA's SHA-256 fingerprint. Pass a fingerprint to a serving plugin with --ca-fingerprint so it checks Marmot's CA before it first trusts it.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request

@@ -17,6 +17,11 @@ from marmot.generated.api_client import ApiClient, RequestSerialized
 from marmot.generated.api_response import ApiResponse
 from marmot.generated.models.auth_config import AuthConfig
 from marmot.generated.models.sso_providers_response import SSOProvidersResponse
+from marmot.generated.models.step_up_methods_response import StepUpMethodsResponse
+from marmot.generated.models.step_up_password_request import StepUpPasswordRequest
+from marmot.generated.models.step_up_sso_request import StepUpSSORequest
+from marmot.generated.models.step_up_sso_response import StepUpSSOResponse
+from marmot.generated.models.step_up_token_response import StepUpTokenResponse
 from marmot.generated.models.token_exchange_response import TokenExchangeResponse
 from marmot.generated.rest import RESTResponseType
 from marmot.generated.sync_helper import run_sync
@@ -409,6 +414,12 @@ class AuthApi:
         provider: Annotated[
             StrictStr, Field(description="OAuth provider (okta, google, github, etc.)")
         ],
+        step_up: Annotated[
+            StrictStr | None,
+            Field(
+                description="A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -423,6 +434,8 @@ class AuthApi:
 
         :param provider: OAuth provider (okta, google, github, etc.) (required)
         :type provider: str
+        :param step_up: A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked
+        :type step_up: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -447,6 +460,7 @@ class AuthApi:
 
         _param = self._get_auth_provider_login_serialize(
             provider=provider,
+            step_up=step_up,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -471,6 +485,12 @@ class AuthApi:
         provider: Annotated[
             StrictStr, Field(description="OAuth provider (okta, google, github, etc.)")
         ],
+        step_up: Annotated[
+            StrictStr | None,
+            Field(
+                description="A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -485,6 +505,8 @@ class AuthApi:
 
         :param provider: OAuth provider (okta, google, github, etc.) (required)
         :type provider: str
+        :param step_up: A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked
+        :type step_up: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -509,6 +531,7 @@ class AuthApi:
 
         _param = self._get_auth_provider_login_serialize(
             provider=provider,
+            step_up=step_up,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -533,6 +556,12 @@ class AuthApi:
         provider: Annotated[
             StrictStr, Field(description="OAuth provider (okta, google, github, etc.)")
         ],
+        step_up: Annotated[
+            StrictStr | None,
+            Field(
+                description="A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -547,6 +576,8 @@ class AuthApi:
 
         :param provider: OAuth provider (okta, google, github, etc.) (required)
         :type provider: str
+        :param step_up: A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked
+        :type step_up: str
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -571,6 +602,7 @@ class AuthApi:
 
         _param = self._get_auth_provider_login_serialize(
             provider=provider,
+            step_up=step_up,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -591,6 +623,12 @@ class AuthApi:
         provider: Annotated[
             StrictStr, Field(description="OAuth provider (okta, google, github, etc.)")
         ],
+        step_up: Annotated[
+            StrictStr | None,
+            Field(
+                description="A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -607,6 +645,7 @@ class AuthApi:
         return run_sync(
             self.get_auth_provider_login(
                 provider=provider,
+                step_up=step_up,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -621,6 +660,12 @@ class AuthApi:
         provider: Annotated[
             StrictStr, Field(description="OAuth provider (okta, google, github, etc.)")
         ],
+        step_up: Annotated[
+            StrictStr | None,
+            Field(
+                description="A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -637,6 +682,7 @@ class AuthApi:
         return run_sync(
             self.get_auth_provider_login_with_http_info(
                 provider=provider,
+                step_up=step_up,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -651,6 +697,12 @@ class AuthApi:
         provider: Annotated[
             StrictStr, Field(description="OAuth provider (okta, google, github, etc.)")
         ],
+        step_up: Annotated[
+            StrictStr | None,
+            Field(
+                description="A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked"
+            ),
+        ] = None,
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -667,6 +719,7 @@ class AuthApi:
         return run_sync(
             self.get_auth_provider_login_without_preload_content(
                 provider=provider,
+                step_up=step_up,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -678,6 +731,7 @@ class AuthApi:
     def _get_auth_provider_login_serialize(
         self,
         provider,
+        step_up,
         _request_auth,
         _content_type,
         _headers,
@@ -699,6 +753,9 @@ class AuthApi:
         if provider is not None:
             _path_params["provider"] = provider
         # process the query parameters
+        if step_up is not None:
+            _query_params.append(("step_up", step_up))
+
         # process the header parameters
         # process the form parameters
         # process the body parameter
@@ -1009,6 +1066,295 @@ class AuthApi:
         )
 
     @validate_call
+    async def get_auth_step_up_methods(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> StepUpMethodsResponse:
+        """List ways to confirm it's you
+
+        Lists the ways the signed-in person can confirm it's them before an action that needs a recent sign-in: the single sign-on providers they have an identity at, then their password when they can sign in with one. Marmot does not record which way they last signed in, so the order is fixed: the operator's own identity provider first, then the others, then a password. Needs a web session.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._get_auth_step_up_methods_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpMethodsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def get_auth_step_up_methods_with_http_info(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[StepUpMethodsResponse]:
+        """List ways to confirm it's you
+
+        Lists the ways the signed-in person can confirm it's them before an action that needs a recent sign-in: the single sign-on providers they have an identity at, then their password when they can sign in with one. Marmot does not record which way they last signed in, so the order is fixed: the operator's own identity provider first, then the others, then a password. Needs a web session.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._get_auth_step_up_methods_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpMethodsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def get_auth_step_up_methods_without_preload_content(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """List ways to confirm it's you
+
+        Lists the ways the signed-in person can confirm it's them before an action that needs a recent sign-in: the single sign-on providers they have an identity at, then their password when they can sign in with one. Marmot does not record which way they last signed in, so the order is fixed: the operator's own identity provider first, then the others, then a password. Needs a web session.
+
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._get_auth_step_up_methods_serialize(
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpMethodsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def get_auth_step_up_methods_sync(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> StepUpMethodsResponse:
+        """List ways to confirm it's you (synchronous)
+
+        Synchronous variant of :meth:`get_auth_step_up_methods`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.get_auth_step_up_methods(
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def get_auth_step_up_methods_sync_with_http_info(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[StepUpMethodsResponse]:
+        """List ways to confirm it's you (synchronous)
+
+        Synchronous variant of :meth:`get_auth_step_up_methods_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.get_auth_step_up_methods_with_http_info(
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def get_auth_step_up_methods_sync_without_preload_content(
+        self,
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """List ways to confirm it's you (synchronous)
+
+        Synchronous variant of :meth:`get_auth_step_up_methods_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.get_auth_step_up_methods_without_preload_content(
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _get_auth_step_up_methods_serialize(
+        self,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, str | None] = _headers or {}
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if "Accept" not in _header_params:
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="GET",
+            resource_path="/api/v1/auth/step-up/methods",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
     async def get_sso_providers(
         self,
         _request_timeout: None
@@ -1279,6 +1625,669 @@ class AuthApi:
         return self.api_client.param_serialize(
             method="GET",
             resource_path="/api/v1/sso-providers",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def post_auth_step_up_password(
+        self,
+        step_up_password_request: Annotated[
+            StepUpPasswordRequest, Field(description="The account's password")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> StepUpTokenResponse:
+        """Confirm it's you with your password
+
+        Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
+
+        :param step_up_password_request: The account's password (required)
+        :type step_up_password_request: StepUpPasswordRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_auth_step_up_password_serialize(
+            step_up_password_request=step_up_password_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpTokenResponse",
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "StepUpErrorResponse",
+            "429": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def post_auth_step_up_password_with_http_info(
+        self,
+        step_up_password_request: Annotated[
+            StepUpPasswordRequest, Field(description="The account's password")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[StepUpTokenResponse]:
+        """Confirm it's you with your password
+
+        Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
+
+        :param step_up_password_request: The account's password (required)
+        :type step_up_password_request: StepUpPasswordRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_auth_step_up_password_serialize(
+            step_up_password_request=step_up_password_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpTokenResponse",
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "StepUpErrorResponse",
+            "429": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def post_auth_step_up_password_without_preload_content(
+        self,
+        step_up_password_request: Annotated[
+            StepUpPasswordRequest, Field(description="The account's password")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Confirm it's you with your password
+
+        Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
+
+        :param step_up_password_request: The account's password (required)
+        :type step_up_password_request: StepUpPasswordRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_auth_step_up_password_serialize(
+            step_up_password_request=step_up_password_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpTokenResponse",
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "StepUpErrorResponse",
+            "429": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def post_auth_step_up_password_sync(
+        self,
+        step_up_password_request: Annotated[
+            StepUpPasswordRequest, Field(description="The account's password")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> StepUpTokenResponse:
+        """Confirm it's you with your password (synchronous)
+
+        Synchronous variant of :meth:`post_auth_step_up_password`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_auth_step_up_password(
+                step_up_password_request=step_up_password_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_auth_step_up_password_sync_with_http_info(
+        self,
+        step_up_password_request: Annotated[
+            StepUpPasswordRequest, Field(description="The account's password")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[StepUpTokenResponse]:
+        """Confirm it's you with your password (synchronous)
+
+        Synchronous variant of :meth:`post_auth_step_up_password_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_auth_step_up_password_with_http_info(
+                step_up_password_request=step_up_password_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_auth_step_up_password_sync_without_preload_content(
+        self,
+        step_up_password_request: Annotated[
+            StepUpPasswordRequest, Field(description="The account's password")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Confirm it's you with your password (synchronous)
+
+        Synchronous variant of :meth:`post_auth_step_up_password_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_auth_step_up_password_without_preload_content(
+                step_up_password_request=step_up_password_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _post_auth_step_up_password_serialize(
+        self,
+        step_up_password_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, str | None] = _headers or {}
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if step_up_password_request is not None:
+            _body_params = step_up_password_request
+
+        # set the HTTP header `Accept`
+        if "Accept" not in _header_params:
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            _header_params["Content-Type"] = _content_type
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                _header_params["Content-Type"] = _default_content_type
+
+        # authentication setting
+        _auth_settings: list[str] = ["BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/auth/step-up/password",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def post_auth_step_up_sso(
+        self,
+        step_up_sso_request: Annotated[StepUpSSORequest, Field(description="The provider")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> StepUpSSOResponse:
+        """Start confirming it's you at a single sign-on provider
+
+        Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in comes back to return_to with step_up=done, or with the reason it failed, or without return_to ends on /auth/step-up/done, which tells the opening window and closes; the new session is then redeemed at /auth/exchange. return_to must be a relative path on this origin. Signing in as anyone else is refused.
+
+        :param step_up_sso_request: The provider (required)
+        :type step_up_sso_request: StepUpSSORequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_auth_step_up_sso_serialize(
+            step_up_sso_request=step_up_sso_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpSSOResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "429": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def post_auth_step_up_sso_with_http_info(
+        self,
+        step_up_sso_request: Annotated[StepUpSSORequest, Field(description="The provider")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[StepUpSSOResponse]:
+        """Start confirming it's you at a single sign-on provider
+
+        Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in comes back to return_to with step_up=done, or with the reason it failed, or without return_to ends on /auth/step-up/done, which tells the opening window and closes; the new session is then redeemed at /auth/exchange. return_to must be a relative path on this origin. Signing in as anyone else is refused.
+
+        :param step_up_sso_request: The provider (required)
+        :type step_up_sso_request: StepUpSSORequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_auth_step_up_sso_serialize(
+            step_up_sso_request=step_up_sso_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpSSOResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "429": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def post_auth_step_up_sso_without_preload_content(
+        self,
+        step_up_sso_request: Annotated[StepUpSSORequest, Field(description="The provider")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Start confirming it's you at a single sign-on provider
+
+        Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in comes back to return_to with step_up=done, or with the reason it failed, or without return_to ends on /auth/step-up/done, which tells the opening window and closes; the new session is then redeemed at /auth/exchange. return_to must be a relative path on this origin. Signing in as anyone else is refused.
+
+        :param step_up_sso_request: The provider (required)
+        :type step_up_sso_request: StepUpSSORequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_auth_step_up_sso_serialize(
+            step_up_sso_request=step_up_sso_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpSSOResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "429": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def post_auth_step_up_sso_sync(
+        self,
+        step_up_sso_request: Annotated[StepUpSSORequest, Field(description="The provider")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> StepUpSSOResponse:
+        """Start confirming it's you at a single sign-on provider (synchronous)
+
+        Synchronous variant of :meth:`post_auth_step_up_sso`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_auth_step_up_sso(
+                step_up_sso_request=step_up_sso_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_auth_step_up_sso_sync_with_http_info(
+        self,
+        step_up_sso_request: Annotated[StepUpSSORequest, Field(description="The provider")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[StepUpSSOResponse]:
+        """Start confirming it's you at a single sign-on provider (synchronous)
+
+        Synchronous variant of :meth:`post_auth_step_up_sso_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_auth_step_up_sso_with_http_info(
+                step_up_sso_request=step_up_sso_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_auth_step_up_sso_sync_without_preload_content(
+        self,
+        step_up_sso_request: Annotated[StepUpSSORequest, Field(description="The provider")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Start confirming it's you at a single sign-on provider (synchronous)
+
+        Synchronous variant of :meth:`post_auth_step_up_sso_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_auth_step_up_sso_without_preload_content(
+                step_up_sso_request=step_up_sso_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _post_auth_step_up_sso_serialize(
+        self,
+        step_up_sso_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, str | None] = _headers or {}
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if step_up_sso_request is not None:
+            _body_params = step_up_sso_request
+
+        # set the HTTP header `Accept`
+        if "Accept" not in _header_params:
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            _header_params["Content-Type"] = _content_type
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                _header_params["Content-Type"] = _default_content_type
+
+        # authentication setting
+        _auth_settings: list[str] = ["BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/auth/step-up/sso",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,

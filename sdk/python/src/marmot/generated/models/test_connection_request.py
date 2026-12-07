@@ -27,9 +27,10 @@ class TestConnectionRequest(BaseModel):
     """
 
     config: dict[str, Any] | None = None
+    name: StrictStr | None = None
     plugin_id: StrictStr | None = None
     schedule_id: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["config", "plugin_id", "schedule_id"]
+    __properties: ClassVar[list[str]] = ["config", "name", "plugin_id", "schedule_id"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -81,6 +82,7 @@ class TestConnectionRequest(BaseModel):
         return cls.model_validate(
             {
                 "config": obj.get("config"),
+                "name": obj.get("name"),
                 "plugin_id": obj.get("plugin_id"),
                 "schedule_id": obj.get("schedule_id"),
             }

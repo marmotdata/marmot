@@ -21,6 +21,9 @@ type KnowledgeField struct {
 	// columns
 	Columns []*KnowledgeField `json:"columns"`
 
+	// DefaultToday fills a date field with the day of the change when an entry moves to a status that requires it and it is empty, such as a decision's date when it is approved.
+	DefaultToday bool `json:"default_today,omitempty"`
+
 	// help
 	Help string `json:"help,omitempty"`
 

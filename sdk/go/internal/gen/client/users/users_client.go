@@ -1694,7 +1694,7 @@ func (a *Client) PostUsersSignOutContext(ctx context.Context, params *PostUsersS
 
 // PostUsersUpdatePassword updates user password.
 //
-// Update current user's password. current_password is required unless the account is waiting on a forced password change..
+// Update current user's password. current_password is required unless the account is waiting on a forced password change or the session token was issued by a sign-in within the last hour, such as one from POST /api/v1/auth/step-up/password. A recent sign-in does not apply to API keys..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1713,7 +1713,7 @@ func (a *Client) PostUsersUpdatePassword(params *PostUsersUpdatePasswordParams, 
 
 // PostUsersUpdatePasswordContext updates user password.
 //
-// Update current user's password. current_password is required unless the account is waiting on a forced password change..
+// Update current user's password. current_password is required unless the account is waiting on a forced password change or the session token was issued by a sign-in within the last hour, such as one from POST /api/v1/auth/step-up/password. A recent sign-in does not apply to API keys..
 //
 // Do not use the deprecated [PostUsersUpdatePasswordParams.Context] with this method: it would be ignored.
 func (a *Client) PostUsersUpdatePasswordContext(ctx context.Context, params *PostUsersUpdatePasswordParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostUsersUpdatePasswordOK, error) {
@@ -1895,7 +1895,7 @@ func (a *Client) PutUsersMeProfileContext(ctx context.Context, params *PutUsersM
 
 // PutUsersPreferences updates user preferences.
 //
-// Update preferences for the current user.
+// Update preferences for the current user. Only the settings named change. theme is light, dark or auto; language is a tag such as en; notifications maps each kind to true or false..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1914,7 +1914,7 @@ func (a *Client) PutUsersPreferences(params *PutUsersPreferencesParams, authInfo
 
 // PutUsersPreferencesContext updates user preferences.
 //
-// Update preferences for the current user.
+// Update preferences for the current user. Only the settings named change. theme is light, dark or auto; language is a tag such as en; notifications maps each kind to true or false..
 //
 // Do not use the deprecated [PutUsersPreferencesParams.Context] with this method: it would be ignored.
 func (a *Client) PutUsersPreferencesContext(ctx context.Context, params *PutUsersPreferencesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutUsersPreferencesOK, error) {

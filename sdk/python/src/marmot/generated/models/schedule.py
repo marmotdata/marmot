@@ -20,6 +20,8 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
+from marmot.generated.models.pipeline_identity import PipelineIdentity
+
 
 class Schedule(BaseModel):
     """
@@ -40,6 +42,10 @@ class Schedule(BaseModel):
     )
     enabled: StrictBool | None = None
     id: StrictStr | None = None
+    identity: PipelineIdentity | None = Field(
+        default=None,
+        description="Identity is what a system must trust to accept this pipeline's tokens; attached by the API on servers with a workload identity issuer, absent otherwise.",
+    )
     ingest_on_query: StrictBool | None = None
     last_run_at: StrictStr | None = None
     last_run_status: StrictStr | None = None
@@ -76,6 +82,7 @@ class Schedule(BaseModel):
         "description",
         "enabled",
         "id",
+        "identity",
         "ingest_on_query",
         "last_run_at",
         "last_run_status",
@@ -126,11 +133,15 @@ class Schedule(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of identity
+        if self.identity:
+            _dict["identity"] = self.identity.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -151,6 +162,9 @@ class Schedule(BaseModel):
                 "description": obj.get("description"),
                 "enabled": obj.get("enabled"),
                 "id": obj.get("id"),
+                "identity": PipelineIdentity.from_dict(obj["identity"])
+                if obj.get("identity") is not None
+                else None,
                 "ingest_on_query": obj.get("ingest_on_query"),
                 "last_run_at": obj.get("last_run_at"),
                 "last_run_status": obj.get("last_run_status"),

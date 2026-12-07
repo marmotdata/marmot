@@ -23,6 +23,9 @@ from typing_extensions import Self
 from marmot.generated.models.pluginsdk_asset_schema import PluginsdkAssetSchema
 from marmot.generated.models.pluginsdk_config_field import PluginsdkConfigField
 from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope
+from marmot.generated.models.pluginsdk_sign_in_method import PluginsdkSignInMethod
+from marmot.generated.models.pluginsdk_tool_spec import PluginsdkToolSpec
+from marmot.generated.models.pluginsdk_trigger_spec import PluginsdkTriggerSpec
 
 
 class PluginInfo(BaseModel):
@@ -37,6 +40,10 @@ class PluginInfo(BaseModel):
     )
     category: StrictStr | None = None
     config_spec: list[PluginsdkConfigField] | None = None
+    connection_test_timeout_seconds: StrictInt | None = Field(
+        default=None,
+        description="ConnectionTestTimeoutSeconds is how long a connection test may run this plugin's discovery before it is stopped, for a plugin whose discovery is slow even on a small source, such as one that must make its API requests one at a time. Zero leaves the host's default, and the host caps it.",
+    )
     description: StrictStr | None = None
     features: list[StrictStr] | None = None
     federates: StrictBool | None = Field(
@@ -56,14 +63,25 @@ class PluginInfo(BaseModel):
         description="ProducesLineage reports whether the plugin says it discovers lineage between assets.",
     )
     protocol_version: StrictInt | None = None
+    sign_in: list[PluginsdkSignInMethod] | None = Field(
+        default=None,
+        description="SignIn lists the ways to sign in, for a plugin with more than one, so the host asks only for the settings of the one chosen. Empty shows every setting.",
+    )
     status: StrictStr | None = None
     supports_data_preview: StrictBool | None = None
     supports_query: StrictBool | None = None
+    supports_tools: StrictBool | None = None
+    supports_triggers: StrictBool | None = None
+    tools: list[PluginsdkToolSpec] | None = None
+    tools_digest: StrictStr | None = None
+    triggers: list[PluginsdkTriggerSpec] | None = None
+    triggers_digest: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "asset_schemas",
         "catalogs",
         "category",
         "config_spec",
+        "connection_test_timeout_seconds",
         "description",
         "features",
         "federates",
@@ -74,9 +92,16 @@ class PluginInfo(BaseModel):
         "name",
         "produces_lineage",
         "protocol_version",
+        "sign_in",
         "status",
         "supports_data_preview",
         "supports_query",
+        "supports_tools",
+        "supports_triggers",
+        "tools",
+        "tools_digest",
+        "triggers",
+        "triggers_digest",
     ]
 
     model_config = ConfigDict(
@@ -130,6 +155,27 @@ class PluginInfo(BaseModel):
                 if _item_config_spec:
                     _items.append(_item_config_spec.to_dict())
             _dict["config_spec"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in sign_in (list)
+        _items = []
+        if self.sign_in:
+            for _item_sign_in in self.sign_in:
+                if _item_sign_in:
+                    _items.append(_item_sign_in.to_dict())
+            _dict["sign_in"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in tools (list)
+        _items = []
+        if self.tools:
+            for _item_tools in self.tools:
+                if _item_tools:
+                    _items.append(_item_tools.to_dict())
+            _dict["tools"] = _items
+        # override the default output from pydantic by calling `to_dict()` of each item in triggers (list)
+        _items = []
+        if self.triggers:
+            for _item_triggers in self.triggers:
+                if _item_triggers:
+                    _items.append(_item_triggers.to_dict())
+            _dict["triggers"] = _items
         return _dict
 
     @classmethod
@@ -155,6 +201,7 @@ class PluginInfo(BaseModel):
                 ]
                 if obj.get("config_spec") is not None
                 else None,
+                "connection_test_timeout_seconds": obj.get("connection_test_timeout_seconds"),
                 "description": obj.get("description"),
                 "features": obj.get("features"),
                 "federates": obj.get("federates"),
@@ -165,8 +212,21 @@ class PluginInfo(BaseModel):
                 "name": obj.get("name"),
                 "produces_lineage": obj.get("produces_lineage"),
                 "protocol_version": obj.get("protocol_version"),
+                "sign_in": [PluginsdkSignInMethod.from_dict(_item) for _item in obj["sign_in"]]
+                if obj.get("sign_in") is not None
+                else None,
                 "status": obj.get("status"),
                 "supports_data_preview": obj.get("supports_data_preview"),
                 "supports_query": obj.get("supports_query"),
+                "supports_tools": obj.get("supports_tools"),
+                "supports_triggers": obj.get("supports_triggers"),
+                "tools": [PluginsdkToolSpec.from_dict(_item) for _item in obj["tools"]]
+                if obj.get("tools") is not None
+                else None,
+                "tools_digest": obj.get("tools_digest"),
+                "triggers": [PluginsdkTriggerSpec.from_dict(_item) for _item in obj["triggers"]]
+                if obj.get("triggers") is not None
+                else None,
+                "triggers_digest": obj.get("triggers_digest"),
             }
         )

@@ -67,6 +67,11 @@ type GetAuthProviderLoginParams struct {
 	// OAuth provider (okta, google, github, etc.)
 	Provider string
 
+	// StepUp.
+	//
+	// A ticket from POST /api/v1/auth/step-up/sso: asks the provider for a fresh sign-in to confirm it's the person who asked
+	StepUp *string
+
 	HTTPClient *http.Client
 
 	inner innerParams
@@ -135,6 +140,17 @@ func (o *GetAuthProviderLoginParams) SetProvider(provider string) {
 	o.Provider = provider
 }
 
+// WithStepUp adds the stepUp to the get auth provider login params.
+func (o *GetAuthProviderLoginParams) WithStepUp(stepUp *string) *GetAuthProviderLoginParams {
+	o.SetStepUp(stepUp)
+	return o
+}
+
+// SetStepUp adds the stepUp to the get auth provider login params.
+func (o *GetAuthProviderLoginParams) SetStepUp(stepUp *string) {
+	o.StepUp = stepUp
+}
+
 // WriteToRequest writes these params to a [runtime.ClientRequest].
 func (o *GetAuthProviderLoginParams) WriteToRequest(r runtime.ClientRequest, reg strfmt.Registry) error {
 	if err := r.SetTimeout(o.inner.timeout); err != nil {
@@ -145,6 +161,23 @@ func (o *GetAuthProviderLoginParams) WriteToRequest(r runtime.ClientRequest, reg
 	// path param provider
 	if err := r.SetPathParam("provider", o.Provider); err != nil {
 		return err
+	}
+
+	if o.StepUp != nil {
+
+		// query param step_up
+		var qrStepUp string
+
+		if o.StepUp != nil {
+			qrStepUp = *o.StepUp
+		}
+		qStepUp := qrStepUp
+		if qStepUp != "" {
+
+			if err := r.SetQueryParam("step_up", qStepUp); err != nil {
+				return err
+			}
+		}
 	}
 
 	if len(res) > 0 {

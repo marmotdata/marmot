@@ -48,6 +48,7 @@ class TestListSchedulesResponse(unittest.TestCase):
                         description = '',
                         enabled = True,
                         id = '',
+                        identity = null,
                         ingest_on_query = True,
                         last_run_at = '',
                         last_run_status = '',

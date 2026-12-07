@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
 // NewPutUsersPreferencesParams creates a new PutUsersPreferencesParams object,
@@ -64,8 +65,8 @@ type PutUsersPreferencesParams struct {
 
 	// Preferences.
 	//
-	// User preferences
-	Preferences any
+	// The settings to change
+	Preferences *models.V1UsersUpdatePreferencesRequest
 
 	HTTPClient *http.Client
 
@@ -125,13 +126,13 @@ func (o *PutUsersPreferencesParams) SetHTTPClient(client *http.Client) {
 }
 
 // WithPreferences adds the preferences to the put users preferences params.
-func (o *PutUsersPreferencesParams) WithPreferences(preferences any) *PutUsersPreferencesParams {
+func (o *PutUsersPreferencesParams) WithPreferences(preferences *models.V1UsersUpdatePreferencesRequest) *PutUsersPreferencesParams {
 	o.SetPreferences(preferences)
 	return o
 }
 
 // SetPreferences adds the preferences to the put users preferences params.
-func (o *PutUsersPreferencesParams) SetPreferences(preferences any) {
+func (o *PutUsersPreferencesParams) SetPreferences(preferences *models.V1UsersUpdatePreferencesRequest) {
 	o.Preferences = preferences
 }
 

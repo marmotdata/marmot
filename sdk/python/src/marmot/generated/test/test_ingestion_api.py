@@ -95,6 +95,18 @@ class TestIngestionApi(unittest.IsolatedAsyncioTestCase):
         Get an ingestion schedule by ID
         """
 
+    async def test_post_ingestion_identity(self) -> None:
+        """Test case for post_ingestion_identity
+
+        Show the identity a pipeline would sign in with
+        """
+
+    def test_post_ingestion_identity_sync(self) -> None:
+        """Test case for post_ingestion_identity (synchronous)
+
+        Show the identity a pipeline would sign in with
+        """
+
     async def test_post_ingestion_runs_id_cancel(self) -> None:
         """Test case for post_ingestion_runs_id_cancel
 

@@ -30,6 +30,10 @@ class KnowledgeField(BaseModel):
     """
 
     columns: list[KnowledgeField] | None = None
+    default_today: StrictBool | None = Field(
+        default=None,
+        description="DefaultToday fills a date field with the day of the change when an entry moves to a status that requires it and it is empty, such as a decision's date when it is approved.",
+    )
     help: StrictStr | None = None
     key: StrictStr | None = None
     label: StrictStr | None = None
@@ -46,6 +50,7 @@ class KnowledgeField(BaseModel):
     type: KnowledgeFieldType | None = None
     __properties: ClassVar[list[str]] = [
         "columns",
+        "default_today",
         "help",
         "key",
         "label",
@@ -124,6 +129,7 @@ class KnowledgeField(BaseModel):
                 "columns": [KnowledgeField.from_dict(_item) for _item in obj["columns"]]
                 if obj.get("columns") is not None
                 else None,
+                "default_today": obj.get("default_today"),
                 "help": obj.get("help"),
                 "key": obj.get("key"),
                 "label": obj.get("label"),

@@ -21,6 +21,7 @@ from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
 from marmot.generated.models.query_asset_context import QueryAssetContext
+from marmot.generated.models.query_runner_receipt import QueryRunnerReceipt
 
 
 class QueryRecord(BaseModel):
@@ -38,6 +39,10 @@ class QueryRecord(BaseModel):
     decision_detail: dict[str, Any] | None = None
     error: StrictStr | None = None
     id: StrictStr | None = None
+    origin: StrictStr | None = Field(
+        default=None,
+        description="Origin names what caused the query, such as task_run:<id>, when something other than a person's request did.",
+    )
     outcome_reason: StrictStr | None = Field(
         default=None,
         description="OutcomeReason refines the decision and status, such as role, permission, policy, source_error, timeout, unreachable or cancelled.",
@@ -46,6 +51,10 @@ class QueryRecord(BaseModel):
     principal_type: StrictStr | None = None
     referenced_mrns: list[StrictStr] | None = None
     rows_returned: StrictInt | None = None
+    runner_receipt: QueryRunnerReceipt | None = Field(
+        default=None,
+        description="RunnerReceipt is the serving plugin's signed receipt for a query on a served source, with whether it verified; nil for sources Marmot runs itself.",
+    )
     service_account: StrictStr | None = Field(
         default=None,
         description="ServiceAccount names the service account a machine caller ran as, Agent the client that identified itself on its behalf (an MCP client's name) and Credential how the request authenticated.",
@@ -71,11 +80,13 @@ class QueryRecord(BaseModel):
         "decision_detail",
         "error",
         "id",
+        "origin",
         "outcome_reason",
         "principal_id",
         "principal_type",
         "referenced_mrns",
         "rows_returned",
+        "runner_receipt",
         "service_account",
         "source_id",
         "source_name",
@@ -130,6 +141,9 @@ class QueryRecord(BaseModel):
                 if _item_context:
                     _items.append(_item_context.to_dict())
             _dict["context"] = _items
+        # override the default output from pydantic by calling `to_dict()` of runner_receipt
+        if self.runner_receipt:
+            _dict["runner_receipt"] = self.runner_receipt.to_dict()
         return _dict
 
     @classmethod
@@ -155,11 +169,15 @@ class QueryRecord(BaseModel):
                 "decision_detail": obj.get("decision_detail"),
                 "error": obj.get("error"),
                 "id": obj.get("id"),
+                "origin": obj.get("origin"),
                 "outcome_reason": obj.get("outcome_reason"),
                 "principal_id": obj.get("principal_id"),
                 "principal_type": obj.get("principal_type"),
                 "referenced_mrns": obj.get("referenced_mrns"),
                 "rows_returned": obj.get("rows_returned"),
+                "runner_receipt": QueryRunnerReceipt.from_dict(obj["runner_receipt"])
+                if obj.get("runner_receipt") is not None
+                else None,
                 "service_account": obj.get("service_account"),
                 "source_id": obj.get("source_id"),
                 "source_name": obj.get("source_name"),

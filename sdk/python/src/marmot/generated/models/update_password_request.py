@@ -28,7 +28,7 @@ class UpdatePasswordRequest(BaseModel):
 
     current_password: StrictStr | None = Field(
         default=None,
-        description="Required unless the account is waiting on a forced password change.",
+        description="Required unless the account is waiting on a forced password change or the session was signed in within the last hour.",
     )
     new_password: Annotated[str, Field(min_length=8, strict=True)]
     __properties: ClassVar[list[str]] = ["current_password", "new_password"]

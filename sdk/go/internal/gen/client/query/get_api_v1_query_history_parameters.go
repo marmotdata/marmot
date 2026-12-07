@@ -110,6 +110,11 @@ type GetAPIV1QueryHistoryParams struct {
 	// Page offset
 	Offset *int64
 
+	// Origin.
+	//
+	// Only queries with this origin, such as task_run:<id>
+	Origin *string
+
 	// Outcome.
 	//
 	// allowed (ran to completion), denied, failed, cancelled or running
@@ -318,6 +323,17 @@ func (o *GetAPIV1QueryHistoryParams) WithOffset(offset *int64) *GetAPIV1QueryHis
 // SetOffset adds the offset to the get API v1 query history params.
 func (o *GetAPIV1QueryHistoryParams) SetOffset(offset *int64) {
 	o.Offset = offset
+}
+
+// WithOrigin adds the origin to the get API v1 query history params.
+func (o *GetAPIV1QueryHistoryParams) WithOrigin(origin *string) *GetAPIV1QueryHistoryParams {
+	o.SetOrigin(origin)
+	return o
+}
+
+// SetOrigin adds the origin to the get API v1 query history params.
+func (o *GetAPIV1QueryHistoryParams) SetOrigin(origin *string) {
+	o.Origin = origin
 }
 
 // WithOutcome adds the outcome to the get API v1 query history params.
@@ -563,6 +579,23 @@ func (o *GetAPIV1QueryHistoryParams) WriteToRequest(r runtime.ClientRequest, reg
 		if qOffset != "" {
 
 			if err := r.SetQueryParam("offset", qOffset); err != nil {
+				return err
+			}
+		}
+	}
+
+	if o.Origin != nil {
+
+		// query param origin
+		var qrOrigin string
+
+		if o.Origin != nil {
+			qrOrigin = *o.Origin
+		}
+		qOrigin := qrOrigin
+		if qOrigin != "" {
+
+			if err := r.SetQueryParam("origin", qOrigin); err != nil {
 				return err
 			}
 		}

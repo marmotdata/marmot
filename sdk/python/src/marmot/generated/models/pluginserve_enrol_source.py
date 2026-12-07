@@ -16,9 +16,11 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
+
+from marmot.generated.models.pluginserve_served_tools import PluginserveServedTools
 
 
 class PluginserveEnrolSource(BaseModel):
@@ -29,7 +31,11 @@ class PluginserveEnrolSource(BaseModel):
     config: dict[str, Any] | None = None
     name: StrictStr | None = None
     plugin_id: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["config", "name", "plugin_id"]
+    tools: PluginserveServedTools | None = Field(
+        default=None,
+        description="Tools is the process's report of the source's tools and triggers, when it serves any. Informative only: see ServedTools.",
+    )
+    __properties: ClassVar[list[str]] = ["config", "name", "plugin_id", "tools"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -63,11 +69,15 @@ class PluginserveEnrolSource(BaseModel):
         """
         excluded_fields: set[str] = set([])
 
-        return self.model_dump(
+        _dict = self.model_dump(
             by_alias=True,
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of tools
+        if self.tools:
+            _dict["tools"] = self.tools.to_dict()
+        return _dict
 
     @classmethod
     def from_dict(cls, obj: dict[str, Any] | None) -> Self | None:
@@ -83,5 +93,8 @@ class PluginserveEnrolSource(BaseModel):
                 "config": obj.get("config"),
                 "name": obj.get("name"),
                 "plugin_id": obj.get("plugin_id"),
+                "tools": PluginserveServedTools.from_dict(obj["tools"])
+                if obj.get("tools") is not None
+                else None,
             }
         )

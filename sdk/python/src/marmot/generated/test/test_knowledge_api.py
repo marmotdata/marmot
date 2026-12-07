@@ -107,6 +107,18 @@ class TestKnowledgeApi(unittest.IsolatedAsyncioTestCase):
         Mark a knowledge entry reviewed
         """
 
+    async def test_post_knowledge_entry_status(self) -> None:
+        """Test case for post_knowledge_entry_status
+
+        Change a knowledge entry's status
+        """
+
+    def test_post_knowledge_entry_status_sync(self) -> None:
+        """Test case for post_knowledge_entry_status (synchronous)
+
+        Change a knowledge entry's status
+        """
+
     async def test_put_knowledge_entry(self) -> None:
         """Test case for put_knowledge_entry
 

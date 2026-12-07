@@ -35,6 +35,8 @@ class TestServeKeyGeneration(unittest.TestCase):
             return ServeKeyGeneration(
                 activates_at = '',
                 active = True,
+                approval_key_fingerprint = '',
+                ca_fingerprint = '',
                 id = '',
                 retires_at = '',
                 storage = ''

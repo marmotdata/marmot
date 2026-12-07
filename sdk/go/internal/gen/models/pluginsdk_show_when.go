@@ -17,6 +17,11 @@ type PluginsdkShowWhen struct {
 	// field
 	Field string `json:"field,omitempty"`
 
+	// Operator is one of the ShowWhen operators. Empty means equals, so a
+	// spec written before operators existed keeps its meaning. Value is
+	// ignored by set and unset.
+	Operator string `json:"operator,omitempty"`
+
 	// value
 	Value string `json:"value,omitempty"`
 }

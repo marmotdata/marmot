@@ -39,6 +39,7 @@ class TestPluginsdkConfigField(unittest.TestCase):
                     marmot.generated.models.pluginsdk/config_field.pluginsdk.ConfigField(
                         default = null,
                         description = '',
+                        file = True,
                         group = '',
                         hidden = True,
                         is_array = True,
@@ -54,6 +55,7 @@ class TestPluginsdkConfigField(unittest.TestCase):
                         sensitive = True,
                         show_when = marmot.generated.models.pluginsdk/show_when.pluginsdk.ShowWhen(
                             field = '',
+                            operator = '',
                             value = '', ),
                         type = 'string',
                         validation = marmot.generated.models.pluginsdk/validation.pluginsdk.Validation(
@@ -63,6 +65,7 @@ class TestPluginsdkConfigField(unittest.TestCase):
                             min_len = 56,
                             pattern = '', ), )
                     ],
+                file = True,
                 group = '',
                 hidden = True,
                 is_array = True,
@@ -78,6 +81,7 @@ class TestPluginsdkConfigField(unittest.TestCase):
                 sensitive = True,
                 show_when = marmot.generated.models.pluginsdk/show_when.pluginsdk.ShowWhen(
                     field = '',
+                    operator = '',
                     value = '', ),
                 type = 'string',
                 validation = marmot.generated.models.pluginsdk/validation.pluginsdk.Validation(

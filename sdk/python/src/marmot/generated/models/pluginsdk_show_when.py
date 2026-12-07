@@ -27,8 +27,12 @@ class PluginsdkShowWhen(BaseModel):
     """
 
     var_field: StrictStr | None = Field(default=None, alias="field")
+    operator: StrictStr | None = Field(
+        default=None,
+        description="Operator is one of the ShowWhen operators. Empty means equals, so a spec written before operators existed keeps its meaning. Value is ignored by set and unset.",
+    )
     value: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["field", "value"]
+    __properties: ClassVar[list[str]] = ["field", "operator", "value"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -77,4 +81,6 @@ class PluginsdkShowWhen(BaseModel):
         if not isinstance(obj, dict):
             return cls.model_validate(obj)
 
-        return cls.model_validate({"field": obj.get("field"), "value": obj.get("value")})
+        return cls.model_validate(
+            {"field": obj.get("field"), "operator": obj.get("operator"), "value": obj.get("value")}
+        )

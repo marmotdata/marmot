@@ -48,6 +48,9 @@ type QueryRecord struct {
 	// id
 	ID string `json:"id,omitempty"`
 
+	// Origin names what caused the query, such as task_run:<id>, when something other than a person's request did.
+	Origin string `json:"origin,omitempty"`
+
 	// OutcomeReason refines the decision and status, such as role, permission, policy, source_error, timeout, unreachable or cancelled.
 	OutcomeReason string `json:"outcome_reason,omitempty"`
 
@@ -62,6 +65,11 @@ type QueryRecord struct {
 
 	// rows returned
 	RowsReturned int64 `json:"rows_returned,omitempty"`
+
+	// RunnerReceipt is the serving plugin's signed receipt for a query on a served source, with whether it verified; nil for sources Marmot runs itself.
+	RunnerReceipt struct {
+		QueryRunnerReceipt
+	} `json:"runner_receipt,omitempty"`
 
 	// ServiceAccount names the service account a machine caller ran as, Agent the client that identified itself on its behalf (an MCP client's name) and Credential how the request authenticated.
 	ServiceAccount string `json:"service_account,omitempty"`
@@ -93,6 +101,10 @@ func (m *QueryRecord) Validate(formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.validateContext(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateRunnerReceipt(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -132,11 +144,23 @@ func (m *QueryRecord) validateContext(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *QueryRecord) validateRunnerReceipt(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.RunnerReceipt) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 // ContextValidate validate this query record based on the context it is used
 func (m *QueryRecord) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
 	if err := m.contextValidateContext(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateRunnerReceipt(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -171,6 +195,11 @@ func (m *QueryRecord) contextValidateContext(ctx context.Context, formats strfmt
 		}
 
 	}
+
+	return nil
+}
+
+func (m *QueryRecord) contextValidateRunnerReceipt(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

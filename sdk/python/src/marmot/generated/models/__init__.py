@@ -145,6 +145,9 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.glossary_term import GlossaryTerm
     from marmot.generated.models.histogram_bucket import HistogramBucket
     from marmot.generated.models.histogram_response import HistogramResponse
+    from marmot.generated.models.host_identities import HostIdentities
+    from marmot.generated.models.host_identity import HostIdentity
+    from marmot.generated.models.identity_preview_request import IdentityPreviewRequest
     from marmot.generated.models.image_purpose import ImagePurpose
     from marmot.generated.models.invite_info import InviteInfo
     from marmot.generated.models.invite_request import InviteRequest
@@ -173,8 +176,10 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.knowledge_save_input import KnowledgeSaveInput
     from marmot.generated.models.knowledge_state import KnowledgeState
     from marmot.generated.models.knowledge_status import KnowledgeStatus
+    from marmot.generated.models.knowledge_status_change import KnowledgeStatusChange
     from marmot.generated.models.knowledge_summary import KnowledgeSummary
     from marmot.generated.models.knowledge_team_count import KnowledgeTeamCount
+    from marmot.generated.models.knowledge_transition_input import KnowledgeTransitionInput
     from marmot.generated.models.lineage_edge import LineageEdge
     from marmot.generated.models.lineage_node import LineageNode
     from marmot.generated.models.lineage_response import LineageResponse
@@ -185,6 +190,7 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.list_plugins_response import ListPluginsResponse
     from marmot.generated.models.list_recent_response import ListRecentResponse
     from marmot.generated.models.list_sso_mappings_response import ListSSOMappingsResponse
+    from marmot.generated.models.list_sso_seen_groups_response import ListSSOSeenGroupsResponse
     from marmot.generated.models.list_saved_queries_response import ListSavedQueriesResponse
     from marmot.generated.models.list_schedules_response import ListSchedulesResponse
     from marmot.generated.models.list_teams_response import ListTeamsResponse
@@ -202,6 +208,7 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.owner_request import OwnerRequest
     from marmot.generated.models.permission import Permission
     from marmot.generated.models.pin_plugin_version_request import PinPluginVersionRequest
+    from marmot.generated.models.pipeline_identity import PipelineIdentity
     from marmot.generated.models.plugin_advisory import PluginAdvisory
     from marmot.generated.models.plugin_index_status import PluginIndexStatus
     from marmot.generated.models.plugin_info import PluginInfo
@@ -213,14 +220,27 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_asset_field import PluginsdkAssetField
     from marmot.generated.models.pluginsdk_asset_schema import PluginsdkAssetSchema
     from marmot.generated.models.pluginsdk_config_field import PluginsdkConfigField
+    from marmot.generated.models.pluginsdk_federated_sign_in import PluginsdkFederatedSignIn
     from marmot.generated.models.pluginsdk_field_option import PluginsdkFieldOption
     from marmot.generated.models.pluginsdk_field_type import PluginsdkFieldType
     from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope
+    from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType
+    from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility
+    from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier
     from marmot.generated.models.pluginsdk_show_when import PluginsdkShowWhen
+    from marmot.generated.models.pluginsdk_sign_in_method import PluginsdkSignInMethod
+    from marmot.generated.models.pluginsdk_tool_param import PluginsdkToolParam
+    from marmot.generated.models.pluginsdk_tool_spec import PluginsdkToolSpec
+    from marmot.generated.models.pluginsdk_trigger_spec import PluginsdkTriggerSpec
+    from marmot.generated.models.pluginsdk_trust_step import PluginsdkTrustStep
     from marmot.generated.models.pluginsdk_validation import PluginsdkValidation
     from marmot.generated.models.pluginserve_enrol_input import PluginserveEnrolInput
     from marmot.generated.models.pluginserve_enrol_result import PluginserveEnrolResult
     from marmot.generated.models.pluginserve_enrol_source import PluginserveEnrolSource
+    from marmot.generated.models.pluginserve_policy_summary import PluginservePolicySummary
+    from marmot.generated.models.pluginserve_served_tools import PluginserveServedTools
+    from marmot.generated.models.pluginserve_tool_summary import PluginserveToolSummary
+    from marmot.generated.models.pluginserve_trigger_summary import PluginserveTriggerSummary
     from marmot.generated.models.preview_request import PreviewRequest
     from marmot.generated.models.product_image_meta import ProductImageMeta
     from marmot.generated.models.profile_role_source import ProfileRoleSource
@@ -242,6 +262,7 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.query_refused_response import QueryRefusedResponse
     from marmot.generated.models.query_result import QueryResult
     from marmot.generated.models.query_run_input import QueryRunInput
+    from marmot.generated.models.query_runner_receipt import QueryRunnerReceipt
     from marmot.generated.models.query_source import QuerySource
     from marmot.generated.models.query_source_stats import QuerySourceStats
     from marmot.generated.models.query_source_table import QuerySourceTable
@@ -283,6 +304,7 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.sso_provider_status import SSOProviderStatus
     from marmot.generated.models.sso_provider_status_list import SSOProviderStatusList
     from marmot.generated.models.sso_providers_response import SSOProvidersResponse
+    from marmot.generated.models.sso_seen_group import SSOSeenGroup
     from marmot.generated.models.sso_team_mapping import SSOTeamMapping
     from marmot.generated.models.saved_query import SavedQuery
     from marmot.generated.models.saved_query_input import SavedQueryInput
@@ -301,6 +323,13 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.stale_asset_list import StaleAssetList
     from marmot.generated.models.start_run_request import StartRunRequest
     from marmot.generated.models.stats import Stats
+    from marmot.generated.models.step_up_error_response import StepUpErrorResponse
+    from marmot.generated.models.step_up_method import StepUpMethod
+    from marmot.generated.models.step_up_methods_response import StepUpMethodsResponse
+    from marmot.generated.models.step_up_password_request import StepUpPasswordRequest
+    from marmot.generated.models.step_up_sso_request import StepUpSSORequest
+    from marmot.generated.models.step_up_sso_response import StepUpSSOResponse
+    from marmot.generated.models.step_up_token_response import StepUpTokenResponse
     from marmot.generated.models.sysinfo_build import SysinfoBuild
     from marmot.generated.models.sysinfo_database import SysinfoDatabase
     from marmot.generated.models.system_response import SystemResponse
@@ -340,11 +369,23 @@ if __import__("typing").TYPE_CHECKING:
         V1RolesReplacePermissionsRequest,
     )
     from marmot.generated.models.v1_roles_update_role_request import V1RolesUpdateRoleRequest
+    from marmot.generated.models.v1_users_preferences_update import V1UsersPreferencesUpdate
+    from marmot.generated.models.v1_users_update_preferences_request import (
+        V1UsersUpdatePreferencesRequest,
+    )
     from marmot.generated.models.validate_config_request import ValidateConfigRequest
     from marmot.generated.models.validate_config_response import ValidateConfigResponse
     from marmot.generated.models.validate_role_response import ValidateRoleResponse
     from marmot.generated.models.validation_error_detail import ValidationErrorDetail
     from marmot.generated.models.validation_error_response import ValidationErrorResponse
+    from marmot.generated.models.workload_identity import WorkloadIdentity
+    from marmot.generated.models.workload_identity_key import WorkloadIdentityKey
+    from marmot.generated.models.workload_identity_rotate_request import (
+        WorkloadIdentityRotateRequest,
+    )
+    from marmot.generated.models.workloadidentity_discovery import WorkloadidentityDiscovery
+    from marmot.generated.models.workloadidentity_jwk import WorkloadidentityJWK
+    from marmot.generated.models.workloadidentity_jwks import WorkloadidentityJWKS
     from marmot.generated.models.zone_binding import ZoneBinding
 
 else:
@@ -481,6 +522,9 @@ from marmot.generated.models.glossary_suggested_assets_response import GlossaryS
 from marmot.generated.models.glossary_term import GlossaryTerm
 from marmot.generated.models.histogram_bucket import HistogramBucket
 from marmot.generated.models.histogram_response import HistogramResponse
+from marmot.generated.models.host_identities import HostIdentities
+from marmot.generated.models.host_identity import HostIdentity
+from marmot.generated.models.identity_preview_request import IdentityPreviewRequest
 from marmot.generated.models.image_purpose import ImagePurpose
 from marmot.generated.models.invite_info import InviteInfo
 from marmot.generated.models.invite_request import InviteRequest
@@ -509,8 +553,10 @@ from marmot.generated.models.knowledge_rule_input import KnowledgeRuleInput
 from marmot.generated.models.knowledge_save_input import KnowledgeSaveInput
 from marmot.generated.models.knowledge_state import KnowledgeState
 from marmot.generated.models.knowledge_status import KnowledgeStatus
+from marmot.generated.models.knowledge_status_change import KnowledgeStatusChange
 from marmot.generated.models.knowledge_summary import KnowledgeSummary
 from marmot.generated.models.knowledge_team_count import KnowledgeTeamCount
+from marmot.generated.models.knowledge_transition_input import KnowledgeTransitionInput
 from marmot.generated.models.lineage_edge import LineageEdge
 from marmot.generated.models.lineage_node import LineageNode
 from marmot.generated.models.lineage_response import LineageResponse
@@ -521,6 +567,7 @@ from marmot.generated.models.list_members_response import ListMembersResponse
 from marmot.generated.models.list_plugins_response import ListPluginsResponse
 from marmot.generated.models.list_recent_response import ListRecentResponse
 from marmot.generated.models.list_sso_mappings_response import ListSSOMappingsResponse
+from marmot.generated.models.list_sso_seen_groups_response import ListSSOSeenGroupsResponse
 from marmot.generated.models.list_saved_queries_response import ListSavedQueriesResponse
 from marmot.generated.models.list_schedules_response import ListSchedulesResponse
 from marmot.generated.models.list_teams_response import ListTeamsResponse
@@ -538,6 +585,7 @@ from marmot.generated.models.owner_facet_value import OwnerFacetValue
 from marmot.generated.models.owner_request import OwnerRequest
 from marmot.generated.models.permission import Permission
 from marmot.generated.models.pin_plugin_version_request import PinPluginVersionRequest
+from marmot.generated.models.pipeline_identity import PipelineIdentity
 from marmot.generated.models.plugin_advisory import PluginAdvisory
 from marmot.generated.models.plugin_index_status import PluginIndexStatus
 from marmot.generated.models.plugin_info import PluginInfo
@@ -549,14 +597,27 @@ from marmot.generated.models.plugin_version_status import PluginVersionStatus
 from marmot.generated.models.pluginsdk_asset_field import PluginsdkAssetField
 from marmot.generated.models.pluginsdk_asset_schema import PluginsdkAssetSchema
 from marmot.generated.models.pluginsdk_config_field import PluginsdkConfigField
+from marmot.generated.models.pluginsdk_federated_sign_in import PluginsdkFederatedSignIn
 from marmot.generated.models.pluginsdk_field_option import PluginsdkFieldOption
 from marmot.generated.models.pluginsdk_field_type import PluginsdkFieldType
 from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope
+from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType
+from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility
+from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier
 from marmot.generated.models.pluginsdk_show_when import PluginsdkShowWhen
+from marmot.generated.models.pluginsdk_sign_in_method import PluginsdkSignInMethod
+from marmot.generated.models.pluginsdk_tool_param import PluginsdkToolParam
+from marmot.generated.models.pluginsdk_tool_spec import PluginsdkToolSpec
+from marmot.generated.models.pluginsdk_trigger_spec import PluginsdkTriggerSpec
+from marmot.generated.models.pluginsdk_trust_step import PluginsdkTrustStep
 from marmot.generated.models.pluginsdk_validation import PluginsdkValidation
 from marmot.generated.models.pluginserve_enrol_input import PluginserveEnrolInput
 from marmot.generated.models.pluginserve_enrol_result import PluginserveEnrolResult
 from marmot.generated.models.pluginserve_enrol_source import PluginserveEnrolSource
+from marmot.generated.models.pluginserve_policy_summary import PluginservePolicySummary
+from marmot.generated.models.pluginserve_served_tools import PluginserveServedTools
+from marmot.generated.models.pluginserve_tool_summary import PluginserveToolSummary
+from marmot.generated.models.pluginserve_trigger_summary import PluginserveTriggerSummary
 from marmot.generated.models.preview_request import PreviewRequest
 from marmot.generated.models.product_image_meta import ProductImageMeta
 from marmot.generated.models.profile_role_source import ProfileRoleSource
@@ -578,6 +639,7 @@ from marmot.generated.models.query_refusal import QueryRefusal
 from marmot.generated.models.query_refused_response import QueryRefusedResponse
 from marmot.generated.models.query_result import QueryResult
 from marmot.generated.models.query_run_input import QueryRunInput
+from marmot.generated.models.query_runner_receipt import QueryRunnerReceipt
 from marmot.generated.models.query_source import QuerySource
 from marmot.generated.models.query_source_stats import QuerySourceStats
 from marmot.generated.models.query_source_table import QuerySourceTable
@@ -617,6 +679,7 @@ from marmot.generated.models.sso_provider import SSOProvider
 from marmot.generated.models.sso_provider_status import SSOProviderStatus
 from marmot.generated.models.sso_provider_status_list import SSOProviderStatusList
 from marmot.generated.models.sso_providers_response import SSOProvidersResponse
+from marmot.generated.models.sso_seen_group import SSOSeenGroup
 from marmot.generated.models.sso_team_mapping import SSOTeamMapping
 from marmot.generated.models.saved_query import SavedQuery
 from marmot.generated.models.saved_query_input import SavedQueryInput
@@ -635,6 +698,13 @@ from marmot.generated.models.stale_asset import StaleAsset
 from marmot.generated.models.stale_asset_list import StaleAssetList
 from marmot.generated.models.start_run_request import StartRunRequest
 from marmot.generated.models.stats import Stats
+from marmot.generated.models.step_up_error_response import StepUpErrorResponse
+from marmot.generated.models.step_up_method import StepUpMethod
+from marmot.generated.models.step_up_methods_response import StepUpMethodsResponse
+from marmot.generated.models.step_up_password_request import StepUpPasswordRequest
+from marmot.generated.models.step_up_sso_request import StepUpSSORequest
+from marmot.generated.models.step_up_sso_response import StepUpSSOResponse
+from marmot.generated.models.step_up_token_response import StepUpTokenResponse
 from marmot.generated.models.sysinfo_build import SysinfoBuild
 from marmot.generated.models.sysinfo_database import SysinfoDatabase
 from marmot.generated.models.system_response import SystemResponse
@@ -672,11 +742,19 @@ from marmot.generated.models.user_role import UserRole
 from marmot.generated.models.v1_roles_create_role_request import V1RolesCreateRoleRequest
 from marmot.generated.models.v1_roles_replace_permissions_request import V1RolesReplacePermissionsRequest
 from marmot.generated.models.v1_roles_update_role_request import V1RolesUpdateRoleRequest
+from marmot.generated.models.v1_users_preferences_update import V1UsersPreferencesUpdate
+from marmot.generated.models.v1_users_update_preferences_request import V1UsersUpdatePreferencesRequest
 from marmot.generated.models.validate_config_request import ValidateConfigRequest
 from marmot.generated.models.validate_config_response import ValidateConfigResponse
 from marmot.generated.models.validate_role_response import ValidateRoleResponse
 from marmot.generated.models.validation_error_detail import ValidationErrorDetail
 from marmot.generated.models.validation_error_response import ValidationErrorResponse
+from marmot.generated.models.workload_identity import WorkloadIdentity
+from marmot.generated.models.workload_identity_key import WorkloadIdentityKey
+from marmot.generated.models.workload_identity_rotate_request import WorkloadIdentityRotateRequest
+from marmot.generated.models.workloadidentity_discovery import WorkloadidentityDiscovery
+from marmot.generated.models.workloadidentity_jwk import WorkloadidentityJWK
+from marmot.generated.models.workloadidentity_jwks import WorkloadidentityJWKS
 from marmot.generated.models.zone_binding import ZoneBinding
 
 """,

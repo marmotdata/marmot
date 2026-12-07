@@ -23,6 +23,7 @@ from typing_extensions import Self
 from marmot.generated.models.knowledge_asset_ref import KnowledgeAssetRef
 from marmot.generated.models.knowledge_link import KnowledgeLink
 from marmot.generated.models.knowledge_rule import KnowledgeRule
+from marmot.generated.models.knowledge_status_change import KnowledgeStatusChange
 
 
 class KnowledgeEntry(BaseModel):
@@ -38,6 +39,10 @@ class KnowledgeEntry(BaseModel):
     kind: StrictStr | None = None
     last_reviewed_at: StrictStr | None = None
     last_reviewed_by: StrictStr | None = None
+    last_status_change: KnowledgeStatusChange | None = Field(
+        default=None,
+        description="LastStatusChange is the latest status change made with Publish, Approve, Request changes or Reject, so a note sent with it reaches the author.",
+    )
     link_count: StrictInt | None = None
     links: list[KnowledgeLink] | None = Field(
         default=None,
@@ -68,6 +73,7 @@ class KnowledgeEntry(BaseModel):
         "kind",
         "last_reviewed_at",
         "last_reviewed_by",
+        "last_status_change",
         "link_count",
         "links",
         "review_by",
@@ -128,6 +134,9 @@ class KnowledgeEntry(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
+        # override the default output from pydantic by calling `to_dict()` of last_status_change
+        if self.last_status_change:
+            _dict["last_status_change"] = self.last_status_change.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in links (list)
         _items = []
         if self.links:
@@ -171,6 +180,9 @@ class KnowledgeEntry(BaseModel):
                 "kind": obj.get("kind"),
                 "last_reviewed_at": obj.get("last_reviewed_at"),
                 "last_reviewed_by": obj.get("last_reviewed_by"),
+                "last_status_change": KnowledgeStatusChange.from_dict(obj["last_status_change"])
+                if obj.get("last_status_change") is not None
+                else None,
                 "link_count": obj.get("link_count"),
                 "links": [KnowledgeLink.from_dict(_item) for _item in obj["links"]]
                 if obj.get("links") is not None

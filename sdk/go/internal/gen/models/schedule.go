@@ -5,8 +5,10 @@ package models
 import (
 	"context"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
 )
 
 // Schedule schedule
@@ -37,6 +39,13 @@ type Schedule struct {
 
 	// id
 	ID string `json:"id,omitempty"`
+
+	// Identity is what a system must trust to accept this pipeline's
+	// tokens; attached by the API on servers with a workload identity
+	// issuer, absent otherwise.
+	Identity struct {
+		PipelineIdentity
+	} `json:"identity,omitempty"`
 
 	// ingest on query
 	IngestOnQuery bool `json:"ingest_on_query,omitempty"`
@@ -88,12 +97,43 @@ type Schedule struct {
 }
 
 // Validate validates this schedule
-func (m *Schedule) Validate(_ strfmt.Registry) error {
+func (m *Schedule) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateIdentity(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this schedule based on context it is used
-func (m *Schedule) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+func (m *Schedule) validateIdentity(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Identity) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+// ContextValidate validate this schedule based on the context it is used
+func (m *Schedule) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateIdentity(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *Schedule) contextValidateIdentity(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

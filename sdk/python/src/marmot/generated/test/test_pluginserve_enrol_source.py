@@ -37,7 +37,68 @@ class TestPluginserveEnrolSource(unittest.TestCase):
                     'key' : null
                     },
                 name = '',
-                plugin_id = ''
+                plugin_id = '',
+                tools = marmot.generated.models.pluginserve/served_tools.pluginserve.ServedTools(
+                    manifest = [
+                        marmot.generated.models.pluginsdk/tool_spec.pluginsdk.ToolSpec(
+                            description = '',
+                            inverse = '',
+                            name = '',
+                            params = [
+                                marmot.generated.models.pluginsdk/tool_param.pluginsdk.ToolParam(
+                                    description = '',
+                                    enum = [
+                                        ''
+                                        ],
+                                    max = 56,
+                                    max_items = 56,
+                                    max_length = 56,
+                                    min = 56,
+                                    multiline = True,
+                                    name = '',
+                                    pattern = '',
+                                    required = True,
+                                    type = 'string', )
+                                ],
+                            reversibility = 'reversible',
+                            risk = 0,
+                            targets = [
+                                ''
+                                ],
+                            title = '',
+                            version = 56, )
+                        ],
+                    manifest_digest = '',
+                    policy = marmot.generated.models.pluginserve/policy_summary.pluginserve.PolicySummary(
+                        approval_max_age = '',
+                        approval_trust = '',
+                        pinned_manifest = '',
+                        tools = [
+                            marmot.generated.models.pluginserve/tool_summary.pluginserve.ToolSummary(
+                                approvals = 56,
+                                approvers = [
+                                    ''
+                                    ],
+                                name = '',
+                                read = True, )
+                            ],
+                        tools_allowed = True,
+                        triggers = [
+                            marmot.generated.models.pluginserve/trigger_summary.pluginserve.TriggerSummary(
+                                cooldown = '',
+                                name = '', )
+                            ], ),
+                    triggers = [
+                        marmot.generated.models.pluginsdk/trigger_spec.pluginsdk.TriggerSpec(
+                            conditions = [
+                                ''
+                                ],
+                            description = '',
+                            name = '',
+                            title = '',
+                            version = 56, )
+                        ],
+                    triggers_digest = '', )
             )
         else:
             return PluginserveEnrolSource(

@@ -62,6 +62,12 @@ type ClientService interface {
 	// DeleteSsoTeamMappingsIDContext delete an s s o team mapping.
 	DeleteSsoTeamMappingsIDContext(ctx context.Context, params *DeleteSsoTeamMappingsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteSsoTeamMappingsIDOK, error)
 
+	// GetSsoSeenGroups list groups seen at sign in.
+	GetSsoSeenGroups(params *GetSsoSeenGroupsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoSeenGroupsOK, error)
+
+	// GetSsoSeenGroupsContext list groups seen at sign in.
+	GetSsoSeenGroupsContext(ctx context.Context, params *GetSsoSeenGroupsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoSeenGroupsOK, error)
+
 	// GetSsoTeamMappings list s s o team mappings.
 	GetSsoTeamMappings(params *GetSsoTeamMappingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoTeamMappingsOK, error)
 
@@ -153,6 +159,73 @@ func (a *Client) DeleteSsoTeamMappingsIDContext(ctx context.Context, params *Del
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for deleteSsoTeamMappingsID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetSsoSeenGroups lists groups seen at sign in.
+//
+// List the group names each single sign-on provider has sent at sign-in in the last 90 days, with when each was last sent.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetSsoSeenGroupsContext] instead.
+func (a *Client) GetSsoSeenGroups(params *GetSsoSeenGroupsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoSeenGroupsOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetSsoSeenGroupsContext(ctx, params, authInfo, opts...)
+}
+
+// GetSsoSeenGroupsContext lists groups seen at sign in.
+//
+// List the group names each single sign-on provider has sent at sign-in in the last 90 days, with when each was last sent.
+//
+// Do not use the deprecated [GetSsoSeenGroupsParams.Context] with this method: it would be ignored.
+func (a *Client) GetSsoSeenGroupsContext(ctx context.Context, params *GetSsoSeenGroupsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoSeenGroupsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetSsoSeenGroupsParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getSsoSeenGroups",
+		Method:             "GET",
+		PathPattern:        "/api/v1/sso/seen-groups",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetSsoSeenGroupsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetSsoSeenGroupsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getSsoSeenGroups: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

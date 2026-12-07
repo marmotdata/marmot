@@ -20,6 +20,12 @@ type ServeKeyGeneration struct {
 	// active
 	Active bool `json:"active,omitempty"`
 
+	// ApprovalKeyFingerprint is the SHA-256 of the generation's approval public key, to give a serving process as approvals.key_fingerprint. Empty when it has no approval key.
+	ApprovalKeyFingerprint string `json:"approval_key_fingerprint,omitempty"`
+
+	// CAFingerprint is the SHA-256 of the generation's CA certificate, as sha256:<hex>, to give a serving process with --ca-fingerprint so it checks the CA before it first trusts it.
+	CaFingerprint string `json:"ca_fingerprint,omitempty"`
+
 	// id
 	ID string `json:"id,omitempty"`
 

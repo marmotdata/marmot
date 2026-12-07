@@ -40,7 +40,8 @@ class TestPluginserveEnrolInput(unittest.TestCase):
                             'key' : null
                             },
                         name = '',
-                        plugin_id = '', )
+                        plugin_id = '',
+                        tools = null, )
                     ]
             )
         else:

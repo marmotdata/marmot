@@ -98,6 +98,12 @@ type ClientService interface {
 	// PostKnowledgeEntryReviewedContext mark a knowledge entry reviewed.
 	PostKnowledgeEntryReviewedContext(ctx context.Context, params *PostKnowledgeEntryReviewedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryReviewedOK, error)
 
+	// PostKnowledgeEntryStatus change a knowledge entry s status.
+	PostKnowledgeEntryStatus(params *PostKnowledgeEntryStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryStatusOK, error)
+
+	// PostKnowledgeEntryStatusContext change a knowledge entry s status.
+	PostKnowledgeEntryStatusContext(ctx context.Context, params *PostKnowledgeEntryStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryStatusOK, error)
+
 	// PutKnowledgeEntry save a knowledge entry.
 	PutKnowledgeEntry(params *PutKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutKnowledgeEntryOK, error)
 
@@ -545,6 +551,69 @@ func (a *Client) PostKnowledgeEntryReviewedContext(ctx context.Context, params *
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for postKnowledgeEntryReviewed: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostKnowledgeEntryStatus changes a knowledge entry s status.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostKnowledgeEntryStatusContext] instead.
+func (a *Client) PostKnowledgeEntryStatus(params *PostKnowledgeEntryStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryStatusOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostKnowledgeEntryStatusContext(ctx, params, authInfo, opts...)
+}
+
+// PostKnowledgeEntryStatusContext changes a knowledge entry s status.
+//
+// Do not use the deprecated [PostKnowledgeEntryStatusParams.Context] with this method: it would be ignored.
+func (a *Client) PostKnowledgeEntryStatusContext(ctx context.Context, params *PostKnowledgeEntryStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryStatusOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostKnowledgeEntryStatusParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postKnowledgeEntryStatus",
+		Method:             "POST",
+		PathPattern:        "/api/v1/knowledge/entries/{asset_id}/status",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostKnowledgeEntryStatusReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostKnowledgeEntryStatusOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postKnowledgeEntryStatus: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

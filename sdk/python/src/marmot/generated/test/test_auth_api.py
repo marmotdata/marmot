@@ -59,6 +59,18 @@ class TestAuthApi(unittest.IsolatedAsyncioTestCase):
         Get auth configuration
         """
 
+    async def test_get_auth_step_up_methods(self) -> None:
+        """Test case for get_auth_step_up_methods
+
+        List ways to confirm it's you
+        """
+
+    def test_get_auth_step_up_methods_sync(self) -> None:
+        """Test case for get_auth_step_up_methods (synchronous)
+
+        List ways to confirm it's you
+        """
+
     async def test_get_sso_providers(self) -> None:
         """Test case for get_sso_providers
 
@@ -69,6 +81,30 @@ class TestAuthApi(unittest.IsolatedAsyncioTestCase):
         """Test case for get_sso_providers (synchronous)
 
         List configured SSO providers (admin)
+        """
+
+    async def test_post_auth_step_up_password(self) -> None:
+        """Test case for post_auth_step_up_password
+
+        Confirm it's you with your password
+        """
+
+    def test_post_auth_step_up_password_sync(self) -> None:
+        """Test case for post_auth_step_up_password (synchronous)
+
+        Confirm it's you with your password
+        """
+
+    async def test_post_auth_step_up_sso(self) -> None:
+        """Test case for post_auth_step_up_sso
+
+        Start confirming it's you at a single sign-on provider
+        """
+
+    def test_post_auth_step_up_sso_sync(self) -> None:
+        """Test case for post_auth_step_up_sso (synchronous)
+
+        Start confirming it's you at a single sign-on provider
         """
 
     async def test_post_oauth_token(self) -> None:

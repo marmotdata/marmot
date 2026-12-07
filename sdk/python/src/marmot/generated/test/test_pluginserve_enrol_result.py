@@ -34,6 +34,9 @@ class TestPluginserveEnrolResult(unittest.TestCase):
         if include_optional:
             return PluginserveEnrolResult(
                 address = '',
+                approval_keys = [
+                    ''
+                    ],
                 ca_bundle = '',
                 certificate = '',
                 enrolment_id = '',

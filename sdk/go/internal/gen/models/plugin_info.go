@@ -30,6 +30,9 @@ type PluginInfo struct {
 	// config spec
 	ConfigSpec []*PluginsdkConfigField `json:"config_spec"`
 
+	// ConnectionTestTimeoutSeconds is how long a connection test may run this plugin's discovery before it is stopped, for a plugin whose discovery is slow even on a small source, such as one that must make its API requests one at a time. Zero leaves the host's default, and the host caps it.
+	ConnectionTestTimeoutSeconds int64 `json:"connection_test_timeout_seconds,omitempty"`
+
 	// description
 	Description string `json:"description,omitempty"`
 
@@ -64,6 +67,9 @@ type PluginInfo struct {
 	// protocol version
 	ProtocolVersion int64 `json:"protocol_version,omitempty"`
 
+	// SignIn lists the ways to sign in, for a plugin with more than one, so the host asks only for the settings of the one chosen. Empty shows every setting.
+	SignIn []*PluginsdkSignInMethod `json:"sign_in"`
+
 	// status
 	Status string `json:"status,omitempty"`
 
@@ -72,6 +78,24 @@ type PluginInfo struct {
 
 	// supports query
 	SupportsQuery bool `json:"supports_query,omitempty"`
+
+	// supports tools
+	SupportsTools bool `json:"supports_tools,omitempty"`
+
+	// supports triggers
+	SupportsTriggers bool `json:"supports_triggers,omitempty"`
+
+	// tools
+	Tools []*PluginsdkToolSpec `json:"tools"`
+
+	// tools digest
+	ToolsDigest string `json:"tools_digest,omitempty"`
+
+	// triggers
+	Triggers []*PluginsdkTriggerSpec `json:"triggers"`
+
+	// triggers digest
+	TriggersDigest string `json:"triggers_digest,omitempty"`
 }
 
 // Validate validates this plugin info
@@ -87,6 +111,18 @@ func (m *PluginInfo) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateIdentityScope(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateSignIn(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateTools(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateTriggers(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -164,6 +200,96 @@ func (m *PluginInfo) validateIdentityScope(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *PluginInfo) validateSignIn(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.SignIn) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.SignIn); i++ {
+		if typeutils.IsZero(m.SignIn[i]) { // not required
+			continue
+		}
+
+		if m.SignIn[i] != nil {
+			if err := m.SignIn[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("sign_in" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("sign_in" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *PluginInfo) validateTools(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Tools) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Tools); i++ {
+		if typeutils.IsZero(m.Tools[i]) { // not required
+			continue
+		}
+
+		if m.Tools[i] != nil {
+			if err := m.Tools[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("tools" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("tools" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *PluginInfo) validateTriggers(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Triggers) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Triggers); i++ {
+		if typeutils.IsZero(m.Triggers[i]) { // not required
+			continue
+		}
+
+		if m.Triggers[i] != nil {
+			if err := m.Triggers[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("triggers" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("triggers" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
 // ContextValidate validate this plugin info based on the context it is used
 func (m *PluginInfo) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
@@ -177,6 +303,18 @@ func (m *PluginInfo) ContextValidate(ctx context.Context, formats strfmt.Registr
 	}
 
 	if err := m.contextValidateIdentityScope(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateSignIn(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateTools(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateTriggers(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -245,6 +383,93 @@ func (m *PluginInfo) contextValidateConfigSpec(ctx context.Context, formats strf
 }
 
 func (m *PluginInfo) contextValidateIdentityScope(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *PluginInfo) contextValidateSignIn(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.SignIn); i++ {
+
+		if m.SignIn[i] != nil {
+
+			if typeutils.IsZero(m.SignIn[i]) { // not required
+				return nil
+			}
+
+			if err := m.SignIn[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("sign_in" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("sign_in" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *PluginInfo) contextValidateTools(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Tools); i++ {
+
+		if m.Tools[i] != nil {
+
+			if typeutils.IsZero(m.Tools[i]) { // not required
+				return nil
+			}
+
+			if err := m.Tools[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("tools" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("tools" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
+
+	return nil
+}
+
+func (m *PluginInfo) contextValidateTriggers(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Triggers); i++ {
+
+		if m.Triggers[i] != nil {
+
+			if typeutils.IsZero(m.Triggers[i]) { // not required
+				return nil
+			}
+
+			if err := m.Triggers[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("triggers" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("triggers" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
 
 	return nil
 }

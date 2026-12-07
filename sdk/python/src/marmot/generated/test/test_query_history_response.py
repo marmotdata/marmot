@@ -74,6 +74,7 @@ class TestQueryHistoryResponse(unittest.TestCase):
                             },
                         error = '',
                         id = '',
+                        origin = '',
                         outcome_reason = '',
                         principal_id = '',
                         principal_type = '',
@@ -81,6 +82,7 @@ class TestQueryHistoryResponse(unittest.TestCase):
                             ''
                             ],
                         rows_returned = 56,
+                        runner_receipt = null,
                         service_account = '',
                         source_id = '',
                         source_name = '',

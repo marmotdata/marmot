@@ -98,11 +98,29 @@ type ClientService interface {
 	// GetAuthProvidersContext get auth configuration.
 	GetAuthProvidersContext(ctx context.Context, params *GetAuthProvidersParams, opts ...ClientOption) (*GetAuthProvidersOK, error)
 
+	// GetAuthStepUpMethods list ways to confirm it s you.
+	GetAuthStepUpMethods(params *GetAuthStepUpMethodsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAuthStepUpMethodsOK, error)
+
+	// GetAuthStepUpMethodsContext list ways to confirm it s you.
+	GetAuthStepUpMethodsContext(ctx context.Context, params *GetAuthStepUpMethodsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAuthStepUpMethodsOK, error)
+
 	// GetSsoProviders list configured s s o providers admin.
 	GetSsoProviders(params *GetSsoProvidersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoProvidersOK, error)
 
 	// GetSsoProvidersContext list configured s s o providers admin.
 	GetSsoProvidersContext(ctx context.Context, params *GetSsoProvidersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoProvidersOK, error)
+
+	// PostAuthStepUpPassword confirm it s you with your password.
+	PostAuthStepUpPassword(params *PostAuthStepUpPasswordParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpPasswordOK, *PostAuthStepUpPasswordNoContent, error)
+
+	// PostAuthStepUpPasswordContext confirm it s you with your password.
+	PostAuthStepUpPasswordContext(ctx context.Context, params *PostAuthStepUpPasswordParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpPasswordOK, *PostAuthStepUpPasswordNoContent, error)
+
+	// PostAuthStepUpSso start confirming it s you at a single sign on provider.
+	PostAuthStepUpSso(params *PostAuthStepUpSsoParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpSsoOK, error)
+
+	// PostAuthStepUpSsoContext start confirming it s you at a single sign on provider.
+	PostAuthStepUpSsoContext(ctx context.Context, params *PostAuthStepUpSsoParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpSsoOK, error)
 
 	// PostOauthToken o auth token endpoint.
 	PostOauthToken(params *PostOauthTokenParams, opts ...ClientOption) (*PostOauthTokenOK, error)
@@ -289,6 +307,73 @@ func (a *Client) GetAuthProvidersContext(ctx context.Context, params *GetAuthPro
 	panic(msg)
 }
 
+// GetAuthStepUpMethods lists ways to confirm it s you.
+//
+// Lists the ways the signed-in person can confirm it's them before an action that needs a recent sign-in: the single sign-on providers they have an identity at, then their password when they can sign in with one. Marmot does not record which way they last signed in, so the order is fixed: the operator's own identity provider first, then the others, then a password. Needs a web session..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetAuthStepUpMethodsContext] instead.
+func (a *Client) GetAuthStepUpMethods(params *GetAuthStepUpMethodsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAuthStepUpMethodsOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetAuthStepUpMethodsContext(ctx, params, authInfo, opts...)
+}
+
+// GetAuthStepUpMethodsContext lists ways to confirm it s you.
+//
+// Lists the ways the signed-in person can confirm it's them before an action that needs a recent sign-in: the single sign-on providers they have an identity at, then their password when they can sign in with one. Marmot does not record which way they last signed in, so the order is fixed: the operator's own identity provider first, then the others, then a password. Needs a web session..
+//
+// Do not use the deprecated [GetAuthStepUpMethodsParams.Context] with this method: it would be ignored.
+func (a *Client) GetAuthStepUpMethodsContext(ctx context.Context, params *GetAuthStepUpMethodsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAuthStepUpMethodsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAuthStepUpMethodsParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getAuthStepUpMethods",
+		Method:             "GET",
+		PathPattern:        "/api/v1/auth/step-up/methods",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetAuthStepUpMethodsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAuthStepUpMethodsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getAuthStepUpMethods: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // GetSsoProviders lists configured s s o providers admin.
 //
 // Read-only view of SSO providers wired via server config. Editing is done in config.yaml..
@@ -353,6 +438,140 @@ func (a *Client) GetSsoProvidersContext(ctx context.Context, params *GetSsoProvi
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getSsoProviders: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostAuthStepUpPassword confirms it s you with your password.
+//
+// Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostAuthStepUpPasswordContext] instead.
+func (a *Client) PostAuthStepUpPassword(params *PostAuthStepUpPasswordParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpPasswordOK, *PostAuthStepUpPasswordNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostAuthStepUpPasswordContext(ctx, params, authInfo, opts...)
+}
+
+// PostAuthStepUpPasswordContext confirms it s you with your password.
+//
+// Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in..
+//
+// Do not use the deprecated [PostAuthStepUpPasswordParams.Context] with this method: it would be ignored.
+func (a *Client) PostAuthStepUpPasswordContext(ctx context.Context, params *PostAuthStepUpPasswordParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpPasswordOK, *PostAuthStepUpPasswordNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostAuthStepUpPasswordParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postAuthStepUpPassword",
+		Method:             "POST",
+		PathPattern:        "/api/v1/auth/step-up/password",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostAuthStepUpPasswordReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// several success responses have to be checked
+	switch value := result.(type) {
+	case *PostAuthStepUpPasswordOK:
+		return value, nil, nil
+	case *PostAuthStepUpPasswordNoContent:
+		return nil, value, nil
+	}
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for auth: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostAuthStepUpSso starts confirming it s you at a single sign on provider.
+//
+// Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in comes back to return_to with step_up=done, or with the reason it failed, or without return_to ends on /auth/step-up/done, which tells the opening window and closes; the new session is then redeemed at /auth/exchange. return_to must be a relative path on this origin. Signing in as anyone else is refused..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostAuthStepUpSsoContext] instead.
+func (a *Client) PostAuthStepUpSso(params *PostAuthStepUpSsoParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpSsoOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostAuthStepUpSsoContext(ctx, params, authInfo, opts...)
+}
+
+// PostAuthStepUpSsoContext starts confirming it s you at a single sign on provider.
+//
+// Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in comes back to return_to with step_up=done, or with the reason it failed, or without return_to ends on /auth/step-up/done, which tells the opening window and closes; the new session is then redeemed at /auth/exchange. return_to must be a relative path on this origin. Signing in as anyone else is refused..
+//
+// Do not use the deprecated [PostAuthStepUpSsoParams.Context] with this method: it would be ignored.
+func (a *Client) PostAuthStepUpSsoContext(ctx context.Context, params *PostAuthStepUpSsoParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpSsoOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostAuthStepUpSsoParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postAuthStepUpSso",
+		Method:             "POST",
+		PathPattern:        "/api/v1/auth/step-up/sso",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostAuthStepUpSsoReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostAuthStepUpSsoOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postAuthStepUpSso: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

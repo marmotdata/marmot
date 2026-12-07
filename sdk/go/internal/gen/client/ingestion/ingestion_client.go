@@ -92,6 +92,12 @@ type ClientService interface {
 	// GetIngestionSchedulesIDContext get an ingestion schedule by ID.
 	GetIngestionSchedulesIDContext(ctx context.Context, params *GetIngestionSchedulesIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetIngestionSchedulesIDOK, error)
 
+	// PostIngestionIdentity show the identity a pipeline would sign in with.
+	PostIngestionIdentity(params *PostIngestionIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionIdentityOK, error)
+
+	// PostIngestionIdentityContext show the identity a pipeline would sign in with.
+	PostIngestionIdentityContext(ctx context.Context, params *PostIngestionIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionIdentityOK, error)
+
 	// PostIngestionRunsIDCancel cancel a running job.
 	PostIngestionRunsIDCancel(params *PostIngestionRunsIDCancelParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionRunsIDCancelNoContent, error)
 
@@ -506,6 +512,73 @@ func (a *Client) GetIngestionSchedulesIDContext(ctx context.Context, params *Get
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getIngestionSchedulesID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostIngestionIdentity shows the identity a pipeline would sign in with.
+//
+// What a system must trust to accept the tokens of a pipeline with these settings: Marmot's issuer, its key set URL, the pipeline's subject and the audience Marmot derives from the settings, so trust can be set up before the pipeline is saved. Never returns a token..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostIngestionIdentityContext] instead.
+func (a *Client) PostIngestionIdentity(params *PostIngestionIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionIdentityOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostIngestionIdentityContext(ctx, params, authInfo, opts...)
+}
+
+// PostIngestionIdentityContext shows the identity a pipeline would sign in with.
+//
+// What a system must trust to accept the tokens of a pipeline with these settings: Marmot's issuer, its key set URL, the pipeline's subject and the audience Marmot derives from the settings, so trust can be set up before the pipeline is saved. Never returns a token..
+//
+// Do not use the deprecated [PostIngestionIdentityParams.Context] with this method: it would be ignored.
+func (a *Client) PostIngestionIdentityContext(ctx context.Context, params *PostIngestionIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionIdentityOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostIngestionIdentityParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postIngestionIdentity",
+		Method:             "POST",
+		PathPattern:        "/api/v1/ingestion/identity",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostIngestionIdentityReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostIngestionIdentityOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postIngestionIdentity: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

@@ -41,6 +41,15 @@ class TestKnowledgeEntry(unittest.TestCase):
                 kind = '',
                 last_reviewed_at = '',
                 last_reviewed_by = '',
+                last_status_change = marmot.generated.models.knowledge_status_change.KnowledgeStatusChange(
+                    at = '',
+                    by = '',
+                    defaulted = [
+                        ''
+                        ],
+                    from = '',
+                    note = '',
+                    to = '', ),
                 link_count = 56,
                 links = [
                     marmot.generated.models.knowledge_link.KnowledgeLink(

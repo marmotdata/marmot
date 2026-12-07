@@ -41,6 +41,11 @@ class TestSchedule(unittest.TestCase):
                 description = '',
                 enabled = True,
                 id = '',
+                identity = marmot.generated.models.pipeline_identity.PipelineIdentity(
+                    audience = '',
+                    issuer = '',
+                    jwks_uri = '',
+                    subject = '', ),
                 ingest_on_query = True,
                 last_run_at = '',
                 last_run_status = '',

@@ -57,6 +57,7 @@ class TestPluginInfo(unittest.TestCase):
                             marmot.generated.models.pluginsdk/config_field.pluginsdk.ConfigField(
                                 default = null,
                                 description = '',
+                                file = True,
                                 group = '',
                                 hidden = True,
                                 is_array = True,
@@ -72,6 +73,7 @@ class TestPluginInfo(unittest.TestCase):
                                 sensitive = True,
                                 show_when = marmot.generated.models.pluginsdk/show_when.pluginsdk.ShowWhen(
                                     field = '',
+                                    operator = '',
                                     value = '', ),
                                 type = 'string',
                                 validation = marmot.generated.models.pluginsdk/validation.pluginsdk.Validation(
@@ -81,6 +83,7 @@ class TestPluginInfo(unittest.TestCase):
                                     min_len = 56,
                                     pattern = '', ), )
                             ],
+                        file = True,
                         group = '',
                         hidden = True,
                         is_array = True,
@@ -96,6 +99,7 @@ class TestPluginInfo(unittest.TestCase):
                         sensitive = True,
                         show_when = marmot.generated.models.pluginsdk/show_when.pluginsdk.ShowWhen(
                             field = '',
+                            operator = '',
                             value = '', ),
                         type = 'string',
                         validation = marmot.generated.models.pluginsdk/validation.pluginsdk.Validation(
@@ -105,6 +109,7 @@ class TestPluginInfo(unittest.TestCase):
                             min_len = 56,
                             pattern = '', ), )
                     ],
+                connection_test_timeout_seconds = 56,
                 description = '',
                 features = [
                     ''
@@ -117,9 +122,86 @@ class TestPluginInfo(unittest.TestCase):
                 name = '',
                 produces_lineage = True,
                 protocol_version = 56,
+                sign_in = [
+                    marmot.generated.models.pluginsdk/sign_in_method.pluginsdk.SignInMethod(
+                        description = '',
+                        federation = null,
+                        fields = [
+                            ''
+                            ],
+                        id = '',
+                        identity = '',
+                        label = '',
+                        recommended = 56,
+                        required = [
+                            ''
+                            ], )
+                    ],
                 status = '',
                 supports_data_preview = True,
-                supports_query = True
+                supports_query = True,
+                supports_tools = True,
+                supports_triggers = True,
+                tools = [
+                    marmot.generated.models.pluginsdk/tool_spec.pluginsdk.ToolSpec(
+                        description = '',
+                        inverse = '',
+                        name = '',
+                        params = [
+                            marmot.generated.models.pluginsdk/tool_param.pluginsdk.ToolParam(
+                                description = '',
+                                enum = [
+                                    ''
+                                    ],
+                                max = 56,
+                                max_items = 56,
+                                max_length = 56,
+                                min = 56,
+                                multiline = True,
+                                name = '',
+                                pattern = '',
+                                required = True,
+                                type = 'string', )
+                            ],
+                        reversibility = 'reversible',
+                        risk = 0,
+                        targets = [
+                            ''
+                            ],
+                        title = '',
+                        version = 56, )
+                    ],
+                tools_digest = '',
+                triggers = [
+                    marmot.generated.models.pluginsdk/trigger_spec.pluginsdk.TriggerSpec(
+                        conditions = [
+                            ''
+                            ],
+                        description = '',
+                        name = '',
+                        params = [
+                            marmot.generated.models.pluginsdk/tool_param.pluginsdk.ToolParam(
+                                description = '',
+                                enum = [
+                                    ''
+                                    ],
+                                max = 56,
+                                max_items = 56,
+                                max_length = 56,
+                                min = 56,
+                                multiline = True,
+                                name = '',
+                                pattern = '',
+                                required = True,
+                                type = 'string', )
+                            ],
+                        targets = [
+                            ''
+                            ],
+                        title = '',
+                        version = 56, )
+                    ],
+                triggers_digest = ''
             )
         else:
             return PluginInfo(

@@ -34,6 +34,7 @@ import (
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/teams"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/ui"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/users"
+	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/workload_identity"
 )
 
 // Default marmot HTTP client.
@@ -105,6 +106,7 @@ func New(transport runtime.ContextualTransport, formats strfmt.Registry) *Marmot
 	cli.Teams = teams.New(transport, formats)
 	cli.UI = ui.New(transport, formats)
 	cli.Users = users.New(transport, formats)
+	cli.WorkloadIdentity = workload_identity.New(transport, formats)
 
 	return cli
 }
@@ -216,6 +218,8 @@ type Marmot struct {
 
 	Users users.ClientService
 
+	WorkloadIdentity workload_identity.ClientService
+
 	Transport runtime.ContextualTransport
 }
 
@@ -248,4 +252,5 @@ func (c *Marmot) SetTransport(transport runtime.ContextualTransport) {
 	c.Teams.SetTransport(transport)
 	c.UI.SetTransport(transport)
 	c.Users.SetTransport(transport)
+	c.WorkloadIdentity.SetTransport(transport)
 }
