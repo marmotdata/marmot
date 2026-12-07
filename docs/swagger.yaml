@@ -6089,6 +6089,35 @@ definitions:
       name:
         type: string
     type: object
+  v1_users.PreferencesUpdate:
+    properties:
+      language:
+        description: Language is a BCP 47 language tag such as en or pt-BR
+        example: en
+        type: string
+      notifications:
+        additionalProperties:
+          type: boolean
+        description: Notifications turns each kind of notification on or off; kinds
+          left out keep their setting
+        type: object
+      theme:
+        description: 'Theme is the colour theme: light or dark, or auto to follow
+          the device'
+        enum:
+        - light
+        - dark
+        - auto
+        example: dark
+        type: string
+    type: object
+  v1_users.UpdatePreferencesRequest:
+    properties:
+      preferences:
+        $ref: '#/definitions/v1_users.PreferencesUpdate'
+    required:
+    - preferences
+    type: object
   workloadidentity.Discovery:
     properties:
       claims_supported:
@@ -14624,16 +14653,17 @@ paths:
     put:
       consumes:
       - application/json
-      description: Update preferences for the current user
+      description: Update preferences for the current user. Only the settings named
+        change. theme is light, dark or auto; language is a tag such as en; notifications
+        maps each kind to true or false.
       operationId: putUsersPreferences
       parameters:
-      - description: User preferences
+      - description: The settings to change
         in: body
         name: preferences
         required: true
         schema:
-          additionalProperties: true
-          type: object
+          $ref: '#/definitions/v1_users.UpdatePreferencesRequest'
       produces:
       - application/json
       responses:

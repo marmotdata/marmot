@@ -13075,7 +13075,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Update preferences for the current user",
+                "description": "Update preferences for the current user. Only the settings named change. theme is light, dark or auto; language is a tag such as en; notifications maps each kind to true or false.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13089,13 +13089,12 @@ const docTemplate = `{
                 "operationId": "putUsersPreferences",
                 "parameters": [
                     {
-                        "description": "User preferences",
+                        "description": "The settings to change",
                         "name": "preferences",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/v1_users.UpdatePreferencesRequest"
                         }
                     }
                 ],
@@ -22667,6 +22666,44 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "v1_users.PreferencesUpdate": {
+            "type": "object",
+            "properties": {
+                "language": {
+                    "description": "Language is a BCP 47 language tag such as en or pt-BR",
+                    "type": "string",
+                    "example": "en"
+                },
+                "notifications": {
+                    "description": "Notifications turns each kind of notification on or off; kinds left out keep their setting",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    }
+                },
+                "theme": {
+                    "description": "Theme is the colour theme: light or dark, or auto to follow the device",
+                    "type": "string",
+                    "enum": [
+                        "light",
+                        "dark",
+                        "auto"
+                    ],
+                    "example": "dark"
+                }
+            }
+        },
+        "v1_users.UpdatePreferencesRequest": {
+            "type": "object",
+            "required": [
+                "preferences"
+            ],
+            "properties": {
+                "preferences": {
+                    "$ref": "#/definitions/v1_users.PreferencesUpdate"
                 }
             }
         },
