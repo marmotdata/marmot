@@ -177,6 +177,18 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 		podLabels[k] = v
 	}
 
+	secretVols, secretMounts := secretVolumes(run)
+	uid := ingestUID
+	// Meets the restricted Pod Security Standard; the fsGroup is only needed so the non-root user can read mounted Secrets.
+	securityContext := &corev1.PodSecurityContext{
+		RunAsNonRoot:   ptr(true),
+		RunAsUser:      &uid,
+		SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+	}
+	if len(secretVols) > 0 {
+		securityContext.FSGroup = &uid
+	}
+
 	automount := false
 	tokenLifetime := int64(marmotTokenLifetime.Seconds())
 	return corev1.PodTemplateSpec{
@@ -187,6 +199,9 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 		Spec: corev1.PodSpec{
 			ServiceAccountName:           cfg.IngestServiceAccount,
 			AutomountServiceAccountToken: &automount,
+			SecurityContext:              securityContext,
+			NodeSelector:                 run.Spec.NodeSelector,
+			Tolerations:                  run.Spec.Tolerations,
 			RestartPolicy:                restart,
 			Containers: []corev1.Container{
 				{
@@ -195,13 +210,17 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 					Command:   command,
 					Env:       jobEnv(run, cfg),
 					Resources: resources,
-					VolumeMounts: []corev1.VolumeMount{
-						{Name: "config", MountPath: "/config", ReadOnly: true},
-						{Name: "marmot-token", MountPath: marmotTokenDir, ReadOnly: true},
+					SecurityContext: &corev1.SecurityContext{
+						AllowPrivilegeEscalation: ptr(false),
+						Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
 					},
+					VolumeMounts: append([]corev1.VolumeMount{
+						{Name: "config", MountPath: configMountPath, ReadOnly: true},
+						{Name: "marmot-token", MountPath: marmotTokenDir, ReadOnly: true},
+					}, secretMounts...),
 				},
 			},
-			Volumes: []corev1.Volume{
+			Volumes: append([]corev1.Volume{
 				{
 					Name: "config",
 					VolumeSource: corev1.VolumeSource{
@@ -224,7 +243,7 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 						},
 					},
 				},
-			},
+			}, secretVols...),
 		},
 	}
 }
@@ -279,3 +298,5 @@ func commonLabels(run *runsv1alpha1.Run) map[string]string {
 		"runs.marmotdata.io/run":       run.Name,
 	}
 }
+
+func ptr[T any](v T) *T { return &v }

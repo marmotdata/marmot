@@ -448,3 +448,85 @@ func TestReconcile_ServingRunReplacesItsJob(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, apierrors.IsNotFound(k8sClient.Get(ctx, req.NamespacedName, &appsv1.Deployment{})), "the Deployment is removed once the Run stops serving")
 }
+
+func volumeRun() *runsv1alpha1.Run {
+	run := newTestRun("certs", "test-ns", "")
+	run.Spec.Volumes = []runsv1alpha1.SecretVolume{{
+		Name: "clickhouse", SecretName: "ch-tls", MountPath: "/etc/clickhouse",
+		Items: []runsv1alpha1.SecretKeyPath{{Key: "tls.crt", Path: "client.crt"}},
+	}}
+	return run
+}
+
+func TestSecretVolumesOnAllWorkloads(t *testing.T) {
+	run := volumeRun()
+	cron := newTestRun("certs", "test-ns", "0 * * * *")
+	cron.Spec.Volumes = run.Spec.Volumes
+	for name, spec := range map[string]corev1.PodSpec{
+		"job":        buildJob(run, testConfig()).Spec.Template.Spec,
+		"cronjob":    buildCronJob(cron, testConfig()).Spec.JobTemplate.Spec.Template.Spec,
+		"deployment": buildDeployment(run, testConfig()).Spec.Template.Spec,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var found *corev1.Volume
+			for i, v := range spec.Volumes {
+				if v.Name == "secret-clickhouse" {
+					found = &spec.Volumes[i]
+				}
+			}
+			require.NotNil(t, found)
+			require.NotNil(t, found.Secret)
+			assert.Equal(t, "ch-tls", found.Secret.SecretName)
+			assert.Equal(t, int32(0o440), *found.Secret.DefaultMode)
+			assert.Equal(t, []corev1.KeyToPath{{Key: "tls.crt", Path: "client.crt"}}, found.Secret.Items)
+			assert.Contains(t, spec.Containers[0].VolumeMounts, corev1.VolumeMount{Name: "secret-clickhouse", MountPath: "/etc/clickhouse", ReadOnly: true})
+			assert.Contains(t, spec.Containers[0].VolumeMounts, corev1.VolumeMount{Name: "config", MountPath: "/config", ReadOnly: true})
+			assert.Equal(t, int64(10001), *spec.SecurityContext.FSGroup)
+		})
+	}
+}
+
+func TestInvalidVolumesMountNothing(t *testing.T) {
+	run := volumeRun()
+	run.Spec.Volumes[0].MountPath = "/config"
+	require.Error(t, validateVolumes(run.Spec.Volumes))
+	spec := buildJob(run, testConfig()).Spec.Template.Spec
+	assert.Len(t, spec.Volumes, 2)
+	assert.Nil(t, spec.SecurityContext.FSGroup)
+
+	for _, p := range []string{"/var/run/secrets/kubernetes.io/x", "/var/run", "/config/a", "/a/../config", "rel", "/a/"} {
+		assert.Error(t, validateMountPath(p), p)
+	}
+	dup := []runsv1alpha1.SecretVolume{{Name: "a", SecretName: "s", MountPath: "/a"}, {Name: "b", SecretName: "s", MountPath: "/a"}}
+	assert.Error(t, validateVolumes(dup))
+}
+
+func TestPodMeetsRestrictedSecurityStandard(t *testing.T) {
+	run := newTestRun("psa", "test-ns", "")
+	spec := buildJob(run, testConfig()).Spec.Template.Spec
+	assert.True(t, *spec.SecurityContext.RunAsNonRoot)
+	assert.Equal(t, int64(10001), *spec.SecurityContext.RunAsUser)
+	assert.Equal(t, corev1.SeccompProfileTypeRuntimeDefault, spec.SecurityContext.SeccompProfile.Type)
+	assert.Nil(t, spec.SecurityContext.FSGroup)
+	sc := spec.Containers[0].SecurityContext
+	assert.False(t, *sc.AllowPrivilegeEscalation)
+	assert.Equal(t, []corev1.Capability{"ALL"}, sc.Capabilities.Drop)
+	assert.Equal(t, []string{"marmot", "ingest", "-c", "/config/pipeline.yaml", "--host", "$(MARMOT_HOST)"}, spec.Containers[0].Command)
+}
+
+func TestNodePlacementOnAllWorkloads(t *testing.T) {
+	sel := map[string]string{"kubernetes.io/arch": "arm64"}
+	tol := []corev1.Toleration{{Key: "arch", Operator: corev1.TolerationOpEqual, Value: "arm64", Effect: corev1.TaintEffectNoSchedule}}
+	run := newTestRun("place", "test-ns", "")
+	run.Spec.NodeSelector, run.Spec.Tolerations = sel, tol
+	cron := newTestRun("place", "test-ns", "0 * * * *")
+	cron.Spec.NodeSelector, cron.Spec.Tolerations = sel, tol
+	for name, spec := range map[string]corev1.PodSpec{
+		"job":        buildJob(run, testConfig()).Spec.Template.Spec,
+		"cronjob":    buildCronJob(cron, testConfig()).Spec.JobTemplate.Spec.Template.Spec,
+		"deployment": buildDeployment(run, testConfig()).Spec.Template.Spec,
+	} {
+		assert.Equal(t, sel, spec.NodeSelector, name)
+		assert.Equal(t, tol, spec.Tolerations, name)
+	}
+}

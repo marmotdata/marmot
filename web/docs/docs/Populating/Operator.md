@@ -72,6 +72,56 @@ Variables starting with `MARMOT_` are reserved for the operator and are rejected
 
 Ingestion pods authenticate to Marmot with their ServiceAccount token. That identity can only start and complete runs and write assets, lineage and documentation, so a token taken from an ingestion pod cannot administer Marmot.
 
+## Files from Secrets
+
+Some sources need files rather than values, such as a client certificate, key and CA. List them under `volumes` and each Secret is mounted read-only into the ingestion container. This example connects to ClickHouse over HTTPS with a client certificate:
+
+```yaml
+spec:
+  volumes:
+    - name: clickhouse-tls
+      secretName: clickhouse-client
+      mountPath: /etc/clickhouse
+      items:
+        - key: ca.crt
+          path: ca.crt
+        - key: tls.crt
+          path: client.crt
+        - key: tls.key
+          path: client.key
+  runs:
+    - clickhouse:
+        host: "clickhouse.example.com"
+        protocol: http
+        port: 8443
+        secure: true
+        user: "readonly"
+        ca_file: /etc/clickhouse/ca.crt
+        cert_file: /etc/clickhouse/client.crt
+        key_file: /etc/clickhouse/client.key
+```
+
+Leave out `items` to mount every key of the Secret as a file named after it. Only Secret volumes are accepted. The files are mode `0440` and the pod runs with `fsGroup: 10001`, the user of the Marmot image, so a custom image must run as that user to read them. The Run is rejected when a `mountPath` is not an absolute path, when two volumes share a `name` or `mountPath`, or when a path overlaps `/config`, `/var/run/secrets/marmot` or `/var/run/secrets/kubernetes.io`.
+
+The operator still needs no access to Secrets, because the kubelet mounts them into the pod. A pod can only mount Secrets from its own namespace, so a Run can use any Secret in the namespace it is created in. Whoever can create Runs in a namespace can therefore read that namespace's Secrets through a pipeline, so grant that permission accordingly.
+
+## Scheduling
+
+Set `nodeSelector` and `tolerations` to choose the nodes ingestion pods run on, for example when the image is built for one architecture only. They apply to Jobs, CronJobs and serving Deployments.
+
+```yaml
+spec:
+  nodeSelector:
+    kubernetes.io/arch: arm64
+  tolerations:
+    - key: arch
+      operator: Equal
+      value: arm64
+      effect: NoSchedule
+```
+
+Ingestion pods meet the `restricted` Pod Security Standard: they run as the non-root user 10001 with a `RuntimeDefault` seccomp profile, no privilege escalation and all capabilities dropped.
+
 ## Pod labels and annotations
 
 Use `podLabels` and `podAnnotations` to integrate ingestion pods with service meshes, observability tools or policy engines.
@@ -121,6 +171,9 @@ By default, deleting a Run resource runs `marmot ingest --destroy` to remove all
 | `failedJobsHistoryLimit`     | int                                                                                                                       | `1`      | Failed CronJob runs to retain                                   |
 | `resources`                  | [ResourceRequirements](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#resourcerequirements-v1-core) |          | CPU/memory requests and limits for the ingestion container      |
 | `env`                        | [EnvVar](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#envvar-v1-core) array                       |          | Environment variables for the ingestion container, referenced in `runs` as `${NAME}`. `MARMOT_` names are reserved |
+| `volumes`                    | array                                                                                                                     |          | Secrets mounted read-only into the ingestion container: `name`, `secretName`, `mountPath` and optional `items` (`key`, `path`). See [Files from Secrets](#files-from-secrets) |
+| `nodeSelector`               | map                                                                                                                       |          | Node labels the ingestion pod must match                        |
+| `tolerations`                | [Toleration](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#toleration-v1-core) array               |          | Taints the ingestion pod tolerates                              |
 | `podLabels`                  | map                                                                                                                       |          | Additional labels applied to the pod template                   |
 | `podAnnotations`             | map                                                                                                                       |          | Additional annotations applied to the pod template              |
 | `teardownOnDelete`           | boolean                                                                                                                   | `true`   | Run `marmot ingest --destroy` when the Run is deleted           |

@@ -250,6 +250,13 @@ spec:
                   CronJobs to retain.
                 format: int32
                 type: integer
+              nodeSelector:
+                additionalProperties:
+                  type: string
+                description: NodeSelector constrains the nodes the ingestion pod can
+                  run on, for example to match the architectures the image is built
+                  for.
+                type: object
               podAnnotations:
                 additionalProperties:
                   type: string
@@ -356,6 +363,135 @@ spec:
                   TeardownOnDelete controls whether all assets created by this pipeline are
                   destroyed when the Run resource is deleted. Defaults to true.
                 type: boolean
+              tolerations:
+                description: Tolerations lets the ingestion pod schedule onto tainted
+                  nodes.
+                items:
+                  description: |-
+                    The pod this Toleration is attached to tolerates any taint that matches
+                    the triple <key,value,effect> using the matching operator <operator>.
+                  properties:
+                    effect:
+                      description: |-
+                        Effect indicates the taint effect to match. Empty means match all taint effects.
+                        When specified, allowed values are NoSchedule, PreferNoSchedule and NoExecute.
+                      type: string
+                    key:
+                      description: |-
+                        Key is the taint key that the toleration applies to. Empty means match all taint keys.
+                        If the key is empty, operator must be Exists; this combination means to match all values and all keys.
+                      type: string
+                    operator:
+                      description: |-
+                        Operator represents a key's relationship to the value.
+                        Valid operators are Exists, Equal, Lt, and Gt. Defaults to Equal.
+                        Exists is equivalent to wildcard for value, so that a pod can
+                        tolerate all taints of a particular category.
+                        Lt and Gt perform numeric comparisons (requires feature gate TaintTolerationComparisonOperators).
+                      type: string
+                    tolerationSeconds:
+                      description: |-
+                        TolerationSeconds represents the period of time the toleration (which must be
+                        of effect NoExecute, otherwise this field is ignored) tolerates the taint. By default,
+                        it is not set, which means tolerate the taint forever (do not evict). Zero and
+                        negative values will be treated as 0 (evict immediately) by the system.
+                      format: int64
+                      type: integer
+                    value:
+                      description: |-
+                        Value is the taint value the toleration matches to.
+                        If the operator is Exists, the value should be empty, otherwise just a regular string.
+                      type: string
+                  type: object
+                type: array
+              volumes:
+                description: Volumes mounts files from Secrets into the ingestion
+                  container, for example a client certificate, key and CA. Only Secrets
+                  in the Run's own namespace can be mounted, always read-only. The
+                  kubelet mounts them, so the operator needs no access to Secrets.
+                items:
+                  description: SecretVolume mounts a Secret from the Run's namespace
+                    into the ingestion container, read-only.
+                  properties:
+                    items:
+                      description: Items selects keys of the Secret and the file each
+                        one is written to. When empty, every key becomes a file named
+                        after it.
+                      items:
+                        description: SecretKeyPath maps one key of a Secret to a file
+                          path inside the mount.
+                        properties:
+                          key:
+                            description: Key is the key in the Secret.
+                            maxLength: 253
+                            minLength: 1
+                            type: string
+                          path:
+                            description: Path is the file path relative to the mount.
+                            maxLength: 255
+                            pattern: ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$
+                            type: string
+                        required:
+                        - key
+                        - path
+                        type: object
+                        x-kubernetes-validations:
+                        - message: path must be relative
+                          rule: self.path.matches('^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$')
+                        - message: path must not contain . or .. segments
+                          rule: '!self.path.split(''/'').exists(s, s == ''.'' || s
+                            == ''..'')'
+                      maxItems: 32
+                      type: array
+                    mountPath:
+                      description: MountPath is the absolute directory the files appear
+                        in. It must not overlap the operator's own mounts (/config,
+                        /var/run/secrets/marmot) or /var/run/secrets/kubernetes.io.
+                      maxLength: 255
+                      pattern: ^(/[A-Za-z0-9._-]+)+$
+                      type: string
+                    name:
+                      description: Name identifies the volume within the Run. It is
+                        prefixed with secret- on the pod, so it cannot collide with
+                        the operator's own volumes.
+                      maxLength: 56
+                      minLength: 1
+                      pattern: ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
+                      type: string
+                    secretName:
+                      description: SecretName is the Secret to mount, in the Run's
+                        namespace.
+                      maxLength: 253
+                      minLength: 1
+                      type: string
+                  required:
+                  - mountPath
+                  - name
+                  - secretName
+                  type: object
+                  x-kubernetes-validations:
+                  - message: mountPath must be an absolute path below /
+                    rule: self.mountPath.matches('^(/[A-Za-z0-9._-]+)+$')
+                  - message: name must be a lowercase DNS label
+                    rule: self.name.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')
+                  - message: mountPath must not contain . or .. segments
+                    rule: '!self.mountPath.split(''/'').exists(s, s == ''.'' || s
+                      == ''..'')'
+                maxItems: 16
+                type: array
+                x-kubernetes-list-map-keys:
+                - name
+                x-kubernetes-list-type: map
+                x-kubernetes-validations:
+                - message: volume names must be unique
+                  rule: self.all(a, self.exists_one(b, b.name == a.name))
+                - message: volume mountPaths must be unique
+                  rule: self.all(a, self.exists_one(b, b.mountPath == a.mountPath))
+                - message: volume mountPath must not overlap /config, /var/run/secrets/marmot
+                    or /var/run/secrets/kubernetes.io
+                  rule: self.all(v, ['/config', '/var/run/secrets/marmot', '/var/run/secrets/kubernetes.io'].all(r,
+                    !(v.mountPath == r || v.mountPath.startsWith(r + '/') || r.startsWith(v.mountPath
+                    + '/'))))
             required:
             - runs
             type: object

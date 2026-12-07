@@ -58,3 +58,35 @@ func TestRunRejectsScheduleWhenServing(t *testing.T) {
 	assert.Empty(t, validateSpec(t, map[string]any{"runs": runs(), "schedule": "0 * * * *"}))
 	assert.NotEmpty(t, validateSpec(t, map[string]any{"runs": runs(), "serve": true, "schedule": "0 * * * *"}))
 }
+
+func volume(name, path string) map[string]any {
+	return map[string]any{"name": name, "secretName": "s", "mountPath": path}
+}
+
+func TestRunVolumes(t *testing.T) {
+	ok := []any{
+		volume("ch", "/etc/clickhouse"),
+		map[string]any{"name": "ca", "secretName": "s", "mountPath": "/certs/ca", "items": []any{map[string]any{"key": "ca.crt", "path": "sub/ca.crt"}}},
+	}
+	assert.Empty(t, validateSpec(t, map[string]any{"runs": runs(), "volumes": ok}))
+
+	bad := map[string][]any{
+		"config path":     {volume("a", "/config")},
+		"under config":    {volume("a", "/config/x")},
+		"token path":      {volume("a", "/var/run/secrets/marmot")},
+		"under sa dir":    {volume("a", "/var/run/secrets/kubernetes.io/serviceaccount")},
+		"parent of token": {volume("a", "/var/run/secrets")},
+		"parent var":      {volume("a", "/var")},
+		"root":            {volume("a", "/")},
+		"relative":        {volume("a", "certs")},
+		"dotdot":          {volume("a", "/certs/../config")},
+		"duplicate name":  {volume("a", "/x"), volume("a", "/y")},
+		"duplicate path":  {volume("a", "/x"), volume("b", "/x")},
+		"bad name":        {volume("A_b", "/x")},
+		"absolute item":   {map[string]any{"name": "a", "secretName": "s", "mountPath": "/x", "items": []any{map[string]any{"key": "k", "path": "/etc/passwd"}}}},
+		"dotdot item":     {map[string]any{"name": "a", "secretName": "s", "mountPath": "/x", "items": []any{map[string]any{"key": "k", "path": "a/../../b"}}}},
+	}
+	for name, vols := range bad {
+		assert.NotEmpty(t, validateSpec(t, map[string]any{"runs": runs(), "volumes": vols}), name)
+	}
+}

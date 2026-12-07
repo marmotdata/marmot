@@ -82,6 +82,10 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 		}
 	}
 
+	if err := validateVolumes(run.Spec.Volumes); err != nil {
+		return ctrl.Result{}, r.markInvalid(ctx, &run, err)
+	}
+
 	if err := r.reconcileConfigMap(ctx, &run); err != nil {
 		logger.Error(err, "failed to reconcile ConfigMap")
 		return ctrl.Result{}, err
@@ -120,6 +124,21 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 	}
 
 	return result, nil
+}
+
+// markInvalid reports a spec the CRD's validation should have refused and builds nothing, so an invalid Run is not retried until it is edited.
+func (r *RunReconciler) markInvalid(ctx context.Context, run *runsv1alpha1.Run, cause error) error {
+	log.FromContext(ctx).Error(cause, "invalid volumes, not reconciling")
+	run.Status.ObservedGeneration = run.Generation
+	run.Status.Phase = runsv1alpha1.RunPhaseFailed
+	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{
+		Type:               conditionTypeReady,
+		Status:             metav1.ConditionFalse,
+		Reason:             "InvalidVolumes",
+		Message:            cause.Error(),
+		ObservedGeneration: run.Generation,
+	})
+	return r.Status().Update(ctx, run)
 }
 
 func (r *RunReconciler) handleDeletion(ctx context.Context, run *runsv1alpha1.Run) (ctrl.Result, error) {
