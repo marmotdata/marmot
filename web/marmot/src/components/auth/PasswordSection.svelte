@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { fetchApi } from '#lib/api.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { confirmIdentity, ensureRecentSignIn } from '#lib/auth/stepUp.ts';
@@ -10,6 +11,9 @@
 	let nextError = $state('');
 	let starting = $state(false);
 	let saving = $state(false);
+	let field = $state<HTMLElement>();
+
+	const long = $derived(next.length >= 8);
 
 	const purpose = { kind: 'password' };
 
@@ -18,7 +22,11 @@
 		if (starting) return;
 		starting = true;
 		try {
-			if (await ensureRecentSignIn(purpose)) editing = true;
+			if (await ensureRecentSignIn(purpose)) {
+				editing = true;
+				await tick();
+				field?.focus();
+			}
 		} catch {
 			toasts.error(m.account_password_error());
 		} finally {
@@ -52,18 +60,16 @@
 			if (await confirmIdentity(purpose)) return save(false);
 			return;
 		}
-		if (fields.some((f) => f.field === 'new_password')) {
-			nextError = m.login_error_password_too_short();
-		} else {
-			toasts.error(m.account_password_error());
-		}
+		nextError = fields.some((f) => f.field === 'new_password')
+			? m.login_error_password_too_short()
+			: m.account_password_error();
 	}
 
 	async function submit(e: Event) {
 		e.preventDefault();
 		if (saving) return;
 		nextError = '';
-		if (next.length < 8) {
+		if (!long) {
 			nextError = m.login_error_password_too_short();
 			return;
 		}
@@ -71,17 +77,22 @@
 		try {
 			await save(true);
 		} catch {
-			toasts.error(m.account_password_error());
+			nextError = m.account_password_error();
 		} finally {
 			saving = false;
 		}
 	}
 </script>
 
-<mm-section heading={m.account_password()}>
-	{#if editing}
+<mm-section heading={m.account_password()} description={m.account_password_intro()}>
+	{#if !editing}
+		<mm-button slot="actions" variant="secondary" loading={starting} onclick={start}
+			>{m.login_change_password_button()}</mm-button
+		>
+	{:else}
 		<form class="mm-stack fields" onsubmit={submit}>
 			<mm-text-field
+				bind:this={field}
 				name="new-password"
 				type="password"
 				label={m.login_new_password_label()}
@@ -89,24 +100,18 @@
 				help={m.login_new_password_help()}
 				value={next}
 				error={nextError}
-				oninput={(e: Event) => (next = (e.target as HTMLInputElement).value)}
+				oninput={(e: Event) => {
+					next = (e.target as HTMLInputElement).value;
+					nextError = '';
+				}}
 			></mm-text-field>
 			<div class="actions">
-				<mm-button type="submit" variant="secondary" disabled={!next || saving}
+				<mm-button type="submit" variant="primary" loading={saving} disabled={!long || saving}
 					>{m.common_save()}</mm-button
 				>
 				<mm-button type="button" variant="ghost" onclick={cancel}>{m.common_cancel()}</mm-button>
 			</div>
 		</form>
-	{:else}
-		<div class="mm-stack fields">
-			<p class="mm-caption m-0">{m.account_password_intro()}</p>
-			<div>
-				<mm-button variant="secondary" loading={starting} onclick={start}
-					>{m.login_change_password_button()}</mm-button
-				>
-			</div>
-		</div>
 	{/if}
 </mm-section>
 
