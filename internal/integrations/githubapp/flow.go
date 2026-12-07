@@ -280,7 +280,7 @@ func (s *Service) installURL(rec *record) string {
 
 // setCookie scopes a flow cookie to BasePath, Secure whenever Marmot is served over https. Plain http is only for a Marmot on the machine it is used from, which browsers treat as secure anyway.
 func setCookie(w http.ResponseWriter, base, name, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure is off only for plain http on the local machine, see above
 		Name: name, Value: value, Path: BasePath, MaxAge: maxAge,
 		Secure: strings.HasPrefix(base, "https://"), HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})

@@ -434,7 +434,11 @@ func between(s, start, end string) string {
 		return ""
 	}
 	s = s[i+len(start):]
-	return s[:strings.Index(s, end)]
+	j := strings.Index(s, end)
+	if j < 0 {
+		return ""
+	}
+	return s[:j]
 }
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }

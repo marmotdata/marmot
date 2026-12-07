@@ -34,7 +34,7 @@ type consentView struct {
 	InstallURL    string
 }
 
-var funcs = template.FuncMap{"css": func() template.CSS { return template.CSS(pageCSS) }}
+var funcs = template.FuncMap{"css": func() template.CSS { return template.CSS(pageCSS) }} //nolint:gosec // G203: pageCSS is a constant
 
 var messagePage = template.Must(template.New("message").Funcs(funcs).Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

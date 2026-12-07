@@ -373,7 +373,7 @@ func (h *Handler) checkCookie(r *http.Request, state, userID string) (*stateClai
 
 // setCookie sets or, with maxAge -1, clears the state cookie. It is Secure unless Marmot is served over plain http on the machine it is used from, which only the instance's own App allows.
 func (h *Handler) setCookie(w http.ResponseWriter, root, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: Secure is off only for plain http on the local machine, see above
 		Name:     cookieName,
 		Value:    value,
 		Path:     basePath,
