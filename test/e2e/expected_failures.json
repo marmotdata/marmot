@@ -56,13 +56,6 @@
     "match": "(?s)^\\s+openapi_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 1, deleted 0, lineage created 0|recorded 1 entities that are not unchanged:\\n\\s+updated asset \\S+/petstore-e2e\\.get--pets)\\s*$"
   },
   {
-    "id": "QA-S1-PP-CLOUDRUN-B4",
-    "test": "plugins/cloudrun/TestCloudRunAllLocations",
-    "summary": "With no locations the cloudrun plugin lists services under the locations/- wildcard, which the Cloud Run v2 spec refuses",
-    "evidence": "marmot-qa state/session1/phase2-fakes.md B4; plugins/cloudrun/cloudrun/client.go:172",
-    "match": "(?s)^\\s+cloudrun_test\\.go:\\d+: job run \\S+ ended failed: Plugin discovery failed: .*listing services under projects/e2e-wild/locations/-: googleapi: Error 400: Location '-' is not a valid location for listing services"
-  },
-  {
     "id": "QA-S1-PP-DISCORD-B5",
     "test": "plugins/discord/TestDiscordEveryoneCannotView",
     "summary": "The discord plugin ignores the @everyone role's permissions, so channels hidden from everyone are catalogued as public",
