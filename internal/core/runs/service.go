@@ -544,10 +544,14 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			docAsset = resolved
 		}
 		docKey := documentationCheckpointKey(doc.Type, docAsset)
+		docHash := hashDocumentation(doc)
 
 		status := StatusCreated
 		if checkpoint, exists := lastCheckpoints[docKey]; exists && checkpoint.Operation != StatusDeleted {
 			status = StatusUpdated
+			if checkpoint.Operation != StatusFailed && len(checkpoint.SourceFields) > 0 && checkpoint.SourceFields[0] == docHash {
+				status = StatusUnchanged
+			}
 		}
 
 		result := DocumentationResult{
@@ -570,7 +574,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", docKey).Msg("Failed to add documentation run entity")
 		}
 
-		if err := s.AddCheckpoint(ctx, runID, "documentation", docKey, result.Status, []string{"asset_mrn", "type"}); err != nil {
+		if err := s.AddCheckpoint(ctx, runID, "documentation", docKey, result.Status, []string{docHash}); err != nil {
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", docKey).Msg("Failed to add documentation checkpoint")
 		}
 	}
@@ -1056,6 +1060,21 @@ func hashLineage(lin LineageInput) string {
 		Type:          lin.Type,
 		JobMRN:        lin.JobMRN,
 		ColumnLineage: lin.ColumnLineage,
+	}
+
+	data, _ := json.Marshal(normalized)
+	hash := sha256.Sum256(data)
+	return fmt.Sprintf("%x", hash)
+}
+
+// hashDocumentation hashes a document's type and content, so a repeat run can tell documentation it sent the same way from documentation that changed. Checkpoints from before this hash held field names instead, so each document reads as updated once more and unchanged after that.
+func hashDocumentation(doc DocumentationInput) string {
+	normalized := struct {
+		Type    string `json:"type"`
+		Content string `json:"content"`
+	}{
+		Type:    doc.Type,
+		Content: doc.Content,
 	}
 
 	data, _ := json.Marshal(normalized)
