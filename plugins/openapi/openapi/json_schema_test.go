@@ -88,3 +88,38 @@ func getSchemaProxy(schema []byte) *highbase.SchemaProxy {
 	}
 	return highbase.NewSchemaProxy(&lp)
 }
+
+// TestJsonSchemaExamplesAreTheSameOnEveryRun converts a schema with no examples twice, with another schema converted in between, and requires the same invented examples each time: an example that changes between runs rewrites an unchanged endpoint on every run.
+func TestJsonSchemaExamplesAreTheSameOnEveryRun(t *testing.T) {
+	given := `type: object
+properties:
+  id:
+    type: integer
+    format: int64
+  name:
+    type: string
+  tag:
+    type: string
+    pattern: "^[a-z]{3,8}$"
+  price:
+    type: number
+  born:
+    type: string
+    format: date-time
+  tags:
+    type: array
+    items:
+      type: string`
+	render := func(src string) string {
+		compiled, err := NewJsonSchemaFromOpenAPISchema(getSchemaProxy([]byte(src)))
+		assert.NoError(t, err)
+		out, err := json.Marshal(compiled)
+		assert.NoError(t, err)
+		return string(out)
+	}
+	first := render(given)
+	_ = render("type: string")
+	again := render(given)
+	assert.Equal(t, first, again)
+	assert.Contains(t, first, `"example":"{`, "the object still gets an invented example")
+}

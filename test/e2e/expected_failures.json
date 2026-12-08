@@ -7,13 +7,6 @@
     "match": "(?s)column lineage \\S+/calc\\.shop\\.orders -\\[VIEW_OF\\]-> \\S+/calc\\.shop\\.customer_totals differs\\s+got: \\[.*\\{\"from_columns\":\\[\"amount\"\\],\"to_column\":\"total\",\"transform\":\"\",\"confidence\":1\\}\\]\\s+want: \\[.*\"to_column\":\"total\",\"transform\":\"expression\""
   },
   {
-    "id": "QA-S1-PP-OPENAPI-001",
-    "test": "plugins/openapi/TestOpenAPI",
-    "summary": "The openapi plugin invents a random example for a schema with none, so every run rewrites that endpoint",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (plugins/openapi/openapi/json_schema.go:183 MockGenerator)",
-    "match": "(?s)^\\s+openapi_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 1, deleted 0, lineage created 0|recorded 1 entities that are not unchanged:\\n\\s+updated asset \\S+/petstore-e2e\\.get--pets)\\s*$"
-  },
-  {
     "id": "QA-S1-PP-DISCORD-B5",
     "test": "plugins/discord/TestDiscordEveryoneCannotView",
     "summary": "The discord plugin ignores the @everyone role's permissions, so channels hidden from everyone are catalogued as public",
