@@ -1,4 +1,5 @@
 .PHONY: swagger build run test clean dev release docker-build openlineage-it dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+	verify verify-go verify-web verify-swagger verify-plugin \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
 	sdk-py sdk-py-deps sdk-py-install sdk-py-generate sdk-py-lint sdk-py-test sdk-py-build sdk-py-clean \
@@ -46,6 +47,32 @@ release: clean swagger frontend-build
 
 test:
 	go test -v ./...
+
+# Every check a change must pass before it is handed back. GOWORK=off matches CI, which has no go.work.
+# Use make -k verify to see every failing check rather than only the first.
+verify: verify-go verify-web verify-swagger
+	@echo "verify: all checks passed"
+
+verify-go:
+	@if [ -z "$$MARMOT_TEST_POSTGRES_DSN" ]; then \
+		echo "WARNING: MARMOT_TEST_POSTGRES_DSN is not set, so database tests skip. See AGENTS.md."; \
+	fi
+	GOWORK=off go build ./...
+	GOWORK=off go vet ./...
+	GOWORK=off $(MAKE) server-lint
+	GOWORK=off go test ./...
+
+verify-web: frontend-typecheck frontend-lint frontend-i18n-check
+
+# Fails when the checked-in swagger in docs/ differs from what the annotations generate.
+verify-swagger: swagger
+	@git diff --exit-code --stat -- docs || (echo "docs/ is out of date: run make swagger and commit the result" && exit 1)
+	@if [ -n "$$(git status --porcelain -- docs)" ]; then git status --porcelain -- docs; echo "docs/ has untracked generated files"; exit 1; fi
+
+# Build, vet and test one plugin as CI does, such as make verify-plugin P=kafka.
+verify-plugin:
+	@if [ -z "$(P)" ] || [ ! -f plugins/$(P)/go.mod ]; then echo "Set P to a plugin directory under plugins/, such as make verify-plugin P=kafka"; exit 1; fi
+	cd plugins/$(P) && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
 
 e2e-test: build test sdk-go-generate
 	cd test/e2e && go test -v -timeout 1h ./...
