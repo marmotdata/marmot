@@ -1,0 +1,6 @@
+{
+  "comment": "After the JobManager restarts with no jobs, the removal step submits one WordCount again under JID_WC, so the bare-named WordCount pipeline stays and only the other jobs leave.",
+  "jobs": [
+    {"key": "JID_WC", "jar": "/opt/flink/examples/streaming/WordCount.jar", "args": [], "final": "FINISHED"}
+  ]
+}

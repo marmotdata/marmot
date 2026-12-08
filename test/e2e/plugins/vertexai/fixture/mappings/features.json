@@ -2,7 +2,12 @@
   "priority": 5,
   "request": {
     "method": "GET",
-    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/featureGroups/customer_features/features"
+    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/featureGroups/customer_features/features",
+    "queryParameters": {
+      "pageSize": {
+        "equalTo": "100"
+      }
+    }
   },
   "response": {
     "status": 200,
@@ -13,12 +18,12 @@
       "features": [
         {
           "name": "projects/e2e-project/locations/europe-west4/featureGroups/customer_features/features/lifetime_value",
-          "valueType": "DOUBLE",
-          "description": "Lifetime value"
+          "description": "Lifetime value",
+          "versionColumnName": "lifetime_value"
         },
         {
           "name": "projects/e2e-project/locations/europe-west4/featureGroups/customer_features/features/churned",
-          "valueType": "BOOL"
+          "versionColumnName": "churned"
         }
       ]
     }

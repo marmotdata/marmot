@@ -1,6 +1,7 @@
 {
   "plugin": "lambda",
   "trace": [
+    "volatile_metadata kinds from the plugin source: last_modified nonempty (lambda/source.go:180 *fn.LastModified passed through; AWS documents YYYY-MM-DDThh:mm:ss.sTZD (+0000, no colon), which the harness timestamp kind does not parse)",
     "plugins/lambda/lambda/source.go Discover: one Function asset per ListFunctions entry, provider Lambda, no asset description (the function description goes to metadata), no lineage",
     "source.go functionMRN + plugin-sdk AssetMRN: mrn://asset/function/lambda@<zone>/<function name>",
     "source.go createFunctionAsset: tag_<key> first (tags_to_metadata), then function_arn, runtime, handler, role, code_size, code_sha256, package_type, memory_size_mb, timeout_seconds, description when non-empty, last_modified (volatile), version",
@@ -44,7 +45,9 @@
         "state": "Active",
         "last_update_status": "Successful"
       },
-      "volatile_metadata": ["last_modified"]
+      "volatile_metadata": {
+        "last_modified": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/function/lambda@${ZONE}/e2e-notify",
@@ -70,7 +73,9 @@
         "state": "Active",
         "last_update_status": "Successful"
       },
-      "volatile_metadata": ["last_modified"]
+      "volatile_metadata": {
+        "last_modified": "nonempty"
+      }
     }
   ],
   "lineage": [],

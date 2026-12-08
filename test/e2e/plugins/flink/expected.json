@@ -1,6 +1,7 @@
 {
   "plugin": "flink",
   "trace": [
+    "volatile_metadata kinds from the plugin source: description nonempty (flink/source.go:320 vertex description string from the job plan); duration_ms integer (flink/source.go:220,302 Duration int64); end_time timestamp (flink/source.go:227,312 putTime (source.go:494 RFC3339)); error nonempty (flink/source.go:248 root-cause string); read_bytes integer (flink/source.go:305 Metrics.ReadBytes int64); start_time timestamp (flink/source.go:226,311 putTime RFC3339); write_bytes integer (flink/source.go:306 Metrics.WriteBytes int64)",
     "plugins/flink/flink/client.go: GET /config (flink-version 1.20.6, the image's lib/flink-dist-1.20.6.jar), /jobs/overview, /jobs/{jid}, /jobs/{jid}/config, /jobs/{jid}/exceptions for FAILED jobs",
     "source.go pipelineNames: jobs sharing a name, the most recently started keeps the bare name and the others become '<name> (<jid>)', so the first WordCount is 'WordCount (JID_WC_OLD)'; jids come from the fixture's submissions",
     "source.go pipelineAsset: Pipeline per job, no description, metadata jid, state, duration_ms, is_stoppable, vertex_count, flink_version, url (/#/job/completed/<jid>/overview for a finished or failed job), start_time and end_time as RFC3339, max_parallelism only when > 0 (job maxParallelism is -1), parallelism from job-parallelism 1 (parallelism.default 1), execution_mode PIPELINED (execution-config in Flink 1.x), restart_strategy 'Cluster level default restart strategy' (no checkpointing), task_counts copied from /jobs/overview, error from the exception history for FAILED (a stack trace, so volatile)",
@@ -8,7 +9,7 @@
     "Vertex names, ids and plan descriptions as in plugins/flink/flink/fixtures_test.go recorded from real Flink: ids cbc357ccb763df2852fee8c4fc7d55f2 (source chain) and 90bea66de1c231edf33913ecd54406c1 (sink chain) are the stream graph hashes of a two-vertex job; SocketWindowWordCount with nothing listening fails its source task and cancels the other (failed 1, canceled 1)",
     "source.go taskAssets edges: CONTAINS from the pipeline to each task, DEPENDS_ON from the vertex a plan node reads to the node's vertex",
     "sdk mrn: names lowercased, whitespace and / to '-', a path part with a dot is double-quoted (Std. Out)",
-    "Removal: client.go jobsOverview comment says the JobManager lists jobs until it restarts; restarting it drops every job, and web/docs/docs/MRNs/index.md says assets a pipeline stops seeing are withdrawn and deleted"
+    "Removal (P2-18): client.go jobsOverview comment says the JobManager lists jobs until it restarts; the test restarts it and submits one WordCount again (fixture/resubmit.json), so WordCount (JID_WC_OLD), Socket Window WordCount and their four tasks leave the JobManager and are withdrawn and deleted (web/docs/docs/MRNs/index.md), while WordCount and its two tasks stay with the new job id; the expectation after removal is this file reloaded with the new JID_WC and FLINK_URL, minus the six that left"
   ],
   "run": {
     "assets_created": 9,
@@ -48,11 +49,11 @@
           "failed": 0
         }
       },
-      "volatile_metadata": [
-        "duration_ms",
-        "start_time",
-        "end_time"
-      ]
+      "volatile_metadata": {
+        "duration_ms": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/pipeline/flink@${ZONE}/wordcount",
@@ -87,11 +88,11 @@
           "failed": 0
         }
       },
-      "volatile_metadata": [
-        "duration_ms",
-        "start_time",
-        "end_time"
-      ]
+      "volatile_metadata": {
+        "duration_ms": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/pipeline/flink@${ZONE}/socket-window-wordcount",
@@ -126,12 +127,12 @@
           "failed": 1
         }
       },
-      "volatile_metadata": [
-        "duration_ms",
-        "start_time",
-        "end_time",
-        "error"
-      ]
+      "volatile_metadata": {
+        "duration_ms": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "error": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/task/flink@${ZONE}/wordcount-(${JID_WC_OLD}).source:-in-memory-input-->-tokenizer",
@@ -154,12 +155,12 @@
         "read_bytes": 0,
         "description": "Source: in-memory-input +- tokenizer"
       },
-      "volatile_metadata": [
-        "duration_ms",
-        "start_time",
-        "end_time",
-        "write_bytes"
-      ]
+      "volatile_metadata": {
+        "duration_ms": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "write_bytes": "integer"
+      }
     },
     {
       "mrn": "mrn://asset/task/flink@${ZONE}/wordcount-(${JID_WC_OLD}).counter-->-sink:-print-sink",
@@ -182,12 +183,12 @@
         "write_bytes": 0,
         "description": "counter +- Sink: print-sink"
       },
-      "volatile_metadata": [
-        "duration_ms",
-        "start_time",
-        "end_time",
-        "read_bytes"
-      ]
+      "volatile_metadata": {
+        "duration_ms": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "read_bytes": "integer"
+      }
     },
     {
       "mrn": "mrn://asset/task/flink@${ZONE}/wordcount.source:-in-memory-input-->-tokenizer",
@@ -210,12 +211,12 @@
         "read_bytes": 0,
         "description": "Source: in-memory-input +- tokenizer"
       },
-      "volatile_metadata": [
-        "duration_ms",
-        "start_time",
-        "end_time",
-        "write_bytes"
-      ]
+      "volatile_metadata": {
+        "duration_ms": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "write_bytes": "integer"
+      }
     },
     {
       "mrn": "mrn://asset/task/flink@${ZONE}/wordcount.counter-->-sink:-print-sink",
@@ -238,12 +239,12 @@
         "write_bytes": 0,
         "description": "counter +- Sink: print-sink"
       },
-      "volatile_metadata": [
-        "duration_ms",
-        "start_time",
-        "end_time",
-        "read_bytes"
-      ]
+      "volatile_metadata": {
+        "duration_ms": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "read_bytes": "integer"
+      }
     },
     {
       "mrn": "mrn://asset/task/flink@${ZONE}/socket-window-wordcount.source:-socket-stream-->-flat-map",
@@ -267,11 +268,11 @@
         "write_bytes": 0,
         "description": "Source: Socket Stream +- Flat Map"
       },
-      "volatile_metadata": [
-        "duration_ms",
-        "start_time",
-        "end_time"
-      ]
+      "volatile_metadata": {
+        "duration_ms": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/task/flink@${ZONE}/socket-window-wordcount.\"tumblingprocessingtimewindows-->-sink:-print-to-std.-out\"",
@@ -293,13 +294,13 @@
         "max_parallelism": 128,
         "write_bytes": 0
       },
-      "volatile_metadata": [
-        "duration_ms",
-        "start_time",
-        "end_time",
-        "read_bytes",
-        "description"
-      ]
+      "volatile_metadata": {
+        "duration_ms": "integer",
+        "start_time": "timestamp",
+        "end_time": "timestamp",
+        "read_bytes": "integer",
+        "description": "nonempty"
+      }
     }
   ],
   "lineage": [

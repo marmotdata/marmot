@@ -1,6 +1,7 @@
 {
   "plugin": "sftp",
   "trace": [
+    "volatile_metadata kinds from the plugin source: modified timestamp (sftp/assets.go:77,101 putTime (assets.go:295 RFC3339))",
     "plugins/sftp/sftp/walk.go walk: lists each directory sorted by name; the configured root (/data) is walked but not catalogued; entries below it are named by their path relative to the root, joined with '/'; a folder record counts its direct files and subfolders and sums its direct files' sizes",
     "assets.go addFolder: Folder asset, metadata path, root, file_count, directory_count, size_bytes, parent (omitted at the top) and modified (RFC3339, volatile because seeding sets it); a CONTAINS edge from the parent folder when the parent is catalogued",
     "assets.go addFile: File asset, metadata path, size, file_type, host, port, directory (omitted at the top), extension, mime_type (schema.go dataMimeTypes, else Go's mime table: text/plain; charset=utf-8), mode, modified, owner_uid/owner_gid from the SFTP attributes (the test chowns to 1001:100 and chmods 644), row_count_exact for csv/tsv; CONTAINS from its folder",
@@ -28,9 +29,9 @@
         "directory_count": 1,
         "size_bytes": ${SIZE_ORDERS}
       },
-      "volatile_metadata": [
-        "modified"
-      ]
+      "volatile_metadata": {
+        "modified": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/folder/sftp@${ZONE}/sales-archive",
@@ -51,9 +52,9 @@
         "directory_count": 0,
         "size_bytes": ${SIZE_OLD}
       },
-      "volatile_metadata": [
-        "modified"
-      ]
+      "volatile_metadata": {
+        "modified": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/file/sftp@${ZONE}/readme.txt",
@@ -78,9 +79,9 @@
         "extension": "txt",
         "mime_type": "text/plain; charset=utf-8"
       },
-      "volatile_metadata": [
-        "modified"
-      ]
+      "volatile_metadata": {
+        "modified": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/file/sftp@${ZONE}/sales-orders.csv",
@@ -107,9 +108,9 @@
         "mime_type": "text/csv",
         "row_count_exact": true
       },
-      "volatile_metadata": [
-        "modified"
-      ],
+      "volatile_metadata": {
+        "modified": "timestamp"
+      },
       "columns": [
         {
           "column_name": "order_id",
@@ -162,9 +163,9 @@
         "extension": "json",
         "mime_type": "application/json"
       },
-      "volatile_metadata": [
-        "modified"
-      ],
+      "volatile_metadata": {
+        "modified": "timestamp"
+      },
       "columns": [
         {
           "column_name": "flag",

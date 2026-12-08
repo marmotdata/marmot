@@ -2,7 +2,15 @@
   "priority": 5,
   "request": {
     "method": "GET",
-    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/pipelineJobs"
+    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/pipelineJobs",
+    "queryParameters": {
+      "pageSize": {
+        "equalTo": "50"
+      },
+      "orderBy": {
+        "equalTo": "create_time desc"
+      }
+    }
   },
   "response": {
     "status": 200,

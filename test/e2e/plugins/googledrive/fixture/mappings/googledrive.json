@@ -314,24 +314,6 @@
                   ]
                 }
               ]
-            },
-            {
-              "properties": {
-                "sheetId": 1,
-                "title": "Scratch",
-                "index": 1,
-                "sheetType": "GRID",
-                "hidden": true,
-                "gridProperties": {
-                  "rowCount": 10,
-                  "columnCount": 5
-                }
-              },
-              "data": [
-                {
-                  "startRow": 0
-                }
-              ]
             }
           ],
           "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/1ForecastSheet/edit"

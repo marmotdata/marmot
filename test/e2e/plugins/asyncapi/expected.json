@@ -1,6 +1,7 @@
 {
   "plugin": "asyncapi",
   "trace": [
+    "schema (P2-12): source.go:594 attachMessageSchemas stores each channel message's payload as schema.<message>_payload (json.Marshal of the payload); orders-events.yaml channel orderCreated message OrderCreated has payload object{orderId: string} and no headers, so the orders-created topic carries OrderCreated_payload only; the other channels' messages have no payload or headers",
     "plugins/asyncapi/asyncapi/source.go Discover: walks spec_path, parses .yaml/.yml/.json, skips non-v3 documents (legacy-v2.yaml); discover_services/channels/messages are read from the raw config with no default applied (Validate does not call ApplyDefaults and its environment default is lost when Discover re-unmarshals), so the test sets all three and environment explicitly",
     "source.go createServiceAsset: Service named info.title, description info.description or 'AsyncAPI service: <title>'; metadata asyncapi_version, service_name, service_version, environment, description, contact_*, license, license_url, servers (names), protocols, channel_count, operation_count, with empty values dropped by cleanMetadata",
     "kafka.go createKafkaTopic: Topic named binding.topic, provider Kafka, description channel description, metadata adds channel_name, topic_name, channel_address, partitions, replicas, cleanup_policy, retention_ms, binding_version",
@@ -67,6 +68,16 @@
         ],
         "retention_ms": 604800000,
         "binding_version": "0.5.0"
+      },
+      "schema": {
+        "OrderCreated_payload": {
+          "type": "object",
+          "properties": {
+            "orderId": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     {

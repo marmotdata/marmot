@@ -1,26 +1,21 @@
 {
   "mrn://asset/view/postgresql@${TZONE}/warehouse.analytics.stg_orders": [
     {
-      "name": "amount",
-      "type": "numeric",
-      "description": "Order total"
+      "name": "order_id",
+      "type": "integer",
+      "description": "Order key"
     },
     {
       "name": "customer_id",
       "type": "integer"
     },
     {
-      "name": "order_id",
-      "type": "integer",
-      "description": "Order key"
+      "name": "amount",
+      "type": "numeric",
+      "description": "Order total"
     }
   ],
   "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.customer_revenue": [
-    {
-      "name": "currency",
-      "type": "text",
-      "description": "Always GBP"
-    },
     {
       "name": "customer_id",
       "type": "integer",
@@ -30,21 +25,26 @@
       "name": "revenue",
       "type": "numeric",
       "description": "Sum of order totals"
+    },
+    {
+      "name": "currency",
+      "type": "text",
+      "description": "Always GBP"
     }
   ],
   "mrn://asset/table/postgresql@${TZONE}/warehouse.raw.orders": [
     {
-      "name": "amount",
-      "type": "numeric(10,2)"
+      "name": "id",
+      "type": "integer",
+      "description": "Order key in the app"
     },
     {
       "name": "customer_id",
       "type": "integer"
     },
     {
-      "name": "id",
-      "type": "integer",
-      "description": "Order key in the app"
+      "name": "amount",
+      "type": "numeric(10,2)"
     }
   ],
   "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.country_codes": [

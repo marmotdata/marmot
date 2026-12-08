@@ -1,6 +1,7 @@
 {
   "plugin": "dynamodb",
   "trace": [
+    "volatile_metadata kinds from the plugin source: creation_date timestamp (dynamodb/source.go:161 CreationDateTime.Format(RFC3339))",
     "plugins/dynamodb/dynamodb/source.go Discover: one Table asset per ListTables name, provider DynamoDB, no description, no lineage",
     "source.go tableMRN + plugin-sdk AssetMRN: mrn://asset/table/dynamodb@<zone>/<table>",
     "source.go createTableAsset: tag_<key> first (tags_to_metadata), then table_arn, table_status, creation_date (volatile), billing_mode, read/write_capacity_units (numbers, 0 for on-demand as Moto and AWS report), key_schema name(KeyType) joined with ', ', attribute_definitions in definition order, gsi_count, lsi_count",
@@ -39,7 +40,9 @@
         "continuous_backups": "ENABLED",
         "pitr_status": "ENABLED"
       },
-      "volatile_metadata": ["creation_date"]
+      "volatile_metadata": {
+        "creation_date": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/table/dynamodb@${ZONE}/e2e-sessions",
@@ -65,7 +68,9 @@
         "continuous_backups": "ENABLED",
         "pitr_status": "DISABLED"
       },
-      "volatile_metadata": ["creation_date"]
+      "volatile_metadata": {
+        "creation_date": "timestamp"
+      }
     }
   ],
   "lineage": [],

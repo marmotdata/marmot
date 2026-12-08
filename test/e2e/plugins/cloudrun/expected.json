@@ -1,11 +1,12 @@
 {
   "plugin": "cloudrun",
   "trace": [
-    "plugins/cloudrun/cloudrun/source.go Validate: ApplyDefaults so include_jobs and include_executions are true and max_executions_per_job 10; no locations configured, so parents() lists projects/<p>/locations/- once for services and once for jobs (client.go listServices/listJobs, google.golang.org/api run/v2 paths v2/{+parent}/services and v2/{+parent}/jobs, discovery revision 20261023)",
+    "plugins/cloudrun/cloudrun/source.go Validate: ApplyDefaults so include_jobs and include_executions are true and max_executions_per_job 10; the test configures locations europe-west2 and us-central1, so parents() (client.go:172) lists projects/e2e-project/locations/<region> for services and jobs (google.golang.org/api run/v2, v2/{+parent}/services|jobs, pageSize=1000, pageToken followed until empty, client.go listServices/listJobs); europe-west2 services come over two pages (fake: nextPageToken then a request matched on that token), so billing-api is only seen if the plugin follows the token",
+    "source.go bucketLineage: FEEDS from mrn://asset/bucket/gcs/<bucket> (no zone) to each workload with a GCS volume (orders-api: e2e-orders-data, nightly-export: e2e-exports); the test creates both bucket assets first, so the edges are written rather than dropped and are asserted",
+    "run counters (P2-13): a first run into an empty zone creates the 4 expected assets and the 2 FEEDS edges (both endpoints exist)",
     "source.go serviceAsset: name <location>/<id>; metadata only for non-empty strings and non-zero ints (setString/setInt): uid, generation, location, project_id, uri, ingress, launch_stage, creator, last_modifier, create_time, update_time, latest_ready_revision and latest_created_revision as bare ids, traffic from trafficStatuses ('<revision id>=<percent>', empty revision is 'latest'), ready from terminalCondition.state, reconciling only when true, template execution_environment, service_account, timeout, max_instance_request_concurrency, scaling min/max, vpc connector/egress; description from the service",
     "source.go addContainerMetadata: container_image is the first image, container_images, container_ports and env_var_names unique in first-seen order across containers; addVolumeMetadata: gcs_volume_buckets, cloud_sql_instances, secret_volumes; addLabels: label_<key>",
     "source.go jobAsset: same rules plus execution_count, latest_created_execution (bare id), task_count, parallelism, max_retries from the task template; no description",
-    "source.go bucketLineage: FEEDS from mrn://asset/bucket/gcs/<bucket> (no zone) to the workload; those buckets are not in this plugin's catalog so the edges are outside the asserted set; run history from executions is not asserted (the harness has no run-history helper)",
     "source.go assetMRN + plugin-sdk mrn: provider 'Cloud Run' becomes cloud-run, the slash in <location>/<id> becomes a dash: mrn://asset/<service|job>/cloud-run@<zone>/<location>-<id>",
     "Removal is documented in web/docs/docs/MRNs/index.md: when the API stops listing hello its asset goes"
   ],
@@ -66,6 +67,27 @@
           "orders-db-password"
         ],
         "label_team": "sales"
+      }
+    },
+    {
+      "mrn": "mrn://asset/service/cloud-run@${ZONE}/europe-west2-billing-api",
+      "type": "Service",
+      "name": "europe-west2/billing-api",
+      "providers": [
+        "Cloud Run"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uid": "7a2e-billing",
+        "generation": 1,
+        "location": "europe-west2",
+        "project_id": "e2e-project",
+        "uri": "https://billing-api-abc123-nw.a.run.app",
+        "container_image": "europe-docker.pkg.dev/e2e-project/apps/billing:0.3.0",
+        "container_images": [
+          "europe-docker.pkg.dev/e2e-project/apps/billing:0.3.0"
+        ]
       }
     },
     {
@@ -130,5 +152,20 @@
       }
     }
   ],
-  "lineage": []
+  "lineage": [
+    {
+      "source": "mrn://asset/bucket/gcs/e2e-orders-data",
+      "target": "mrn://asset/service/cloud-run@${ZONE}/europe-west2-orders-api",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/bucket/gcs/e2e-exports",
+      "target": "mrn://asset/job/cloud-run@${ZONE}/europe-west2-nightly-export",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 4,
+    "lineage_created": 2
+  }
 }

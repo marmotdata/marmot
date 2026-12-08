@@ -1,6 +1,7 @@
 {
   "plugin": "dbt",
   "trace": [
+    "schema.dbt (P2-12, P2-26): source.go:615-648 models merge manifest columns with catalog.json (catalog type wins, catalog-only columns added, comment fills an empty description); sources (:836-853) and seeds (:930-947) use manifest columns and data_type only; sortColumns (:983) orders by catalog index, then name; DbtSchemaColumn omits an empty description. stg_orders: order_id, customer_id, amount (catalog types integer, integer, numeric); customer_revenue: customer_id, revenue, currency (catalog-only, comment 'Always GBP'); raw.orders: id, customer_id, amount numeric(10,2) from the manifest; country_codes: code text (catalog column name is not in the manifest, so seeds leave it out)",
     "plugins/dbt/dbt/source.go Discover: models (when discover_models), sources (when discover_sources) and seeds (whenever the manifest is loaded, which needs include_manifest); catalog.json only with include_catalog and run_results.json only with include_run_results",
     "source.go Validate defaults environment to production, but Discover unmarshals the raw config again so that default never reaches the assets; the include_* and discover_* booleans documented as default true are never defaulted (plugin-sdk config.go UnmarshalConfig applies no default tags). TestDBT therefore sets every option explicitly; TestDBTDocumentedDefaults checks the documented defaults",
     "source.go createModelAsset: one Model asset per non-ephemeral model, name is the model name, MRN config.AssetMRN(\"Model\", \"DBT\", database, schema, alias-or-name) -> mrn://asset/model/dbt@<zone>/warehouse.analytics.<alias>; metadata dbt_unique_id, dbt_package, dbt_path, dbt_original_path, dbt_materialized (config.materialized), database, schema, model_name, table_name, fully_qualified_name, project_name, environment, alias (dbt always writes one), adapter_type, dbt_version, meta_<key>, last_run_status, last_run_execution_time, last_run_message when non-empty, last_run_failures when > 0, owner and catalog_comment from catalog.json when non-empty, stat_<key> for included stats (postgres has_stats is not included); cleanMetadata drops empty strings, nils, empty slices and maps; tags are node tags then config tags",
@@ -67,6 +68,24 @@
         "fully_qualified_name": "warehouse.analytics.stg_orders",
         "materialized_by": "dbt",
         "owner": "transformer"
+      },
+      "schema": {
+        "dbt": [
+          {
+            "name": "order_id",
+            "type": "integer",
+            "description": "Order key"
+          },
+          {
+            "name": "customer_id",
+            "type": "integer"
+          },
+          {
+            "name": "amount",
+            "type": "numeric",
+            "description": "Order total"
+          }
+        ]
       }
     },
     {
@@ -125,6 +144,25 @@
         "materialized_by": "dbt",
         "owner": "transformer",
         "catalog_comment": "Revenue per customer, rebuilt nightly"
+      },
+      "schema": {
+        "dbt": [
+          {
+            "name": "customer_id",
+            "type": "integer",
+            "description": "Customer key"
+          },
+          {
+            "name": "revenue",
+            "type": "numeric",
+            "description": "Sum of order totals"
+          },
+          {
+            "name": "currency",
+            "type": "text",
+            "description": "Always GBP"
+          }
+        ]
       }
     },
     {
@@ -151,6 +189,23 @@
         "environment": "ci",
         "resource_type": "source",
         "meta_contains_pii": true
+      },
+      "schema": {
+        "dbt": [
+          {
+            "name": "id",
+            "type": "integer",
+            "description": "Order key in the app"
+          },
+          {
+            "name": "customer_id",
+            "type": "integer"
+          },
+          {
+            "name": "amount",
+            "type": "numeric(10,2)"
+          }
+        ]
       }
     },
     {
@@ -176,6 +231,15 @@
         "environment": "ci",
         "resource_type": "seed",
         "seed_file_path": "country_codes.csv"
+      },
+      "schema": {
+        "dbt": [
+          {
+            "name": "code",
+            "type": "text",
+            "description": "Two-letter ISO code"
+          }
+        ]
       }
     }
   ],

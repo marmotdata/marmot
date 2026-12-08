@@ -1,6 +1,8 @@
 {
   "plugin": "gcs",
   "trace": [
+    "run counters (P2-13): a first run into an empty zone creates every expected asset (3) and every expected edge (0); every edge joins two expected assets, so none is dropped for a missing endpoint",
+    "volatile_metadata kinds from the plugin source: created timestamp (gcs/source.go:183 bucket.Created.Format(RFC3339))",
     "plugins/gcs/gcs/source.go discoverBuckets + createBucketAsset: one Bucket asset per bucket the project lists; metadata bucket_name, location, location_type, storage_class, created (RFC3339, volatile), versioning enabled|disabled, encryption google-managed (no default KMS key), requester_pays/default_event_based_hold only when true, retention/kms/logging/lifecycle keys only when set, label_<k> only with include_metadata, object_count with include_object_count (the test sets it true); no description, no lineage",
     "fake-gcs-server v1.56.1 fakestorage/response.go newBucketResponse: location is the -location flag (EUROPE-WEST2 in compose.yml), locationType region, storageClass STANDARD; createBucketByPost honours only name, versioning and defaultEventBasedHold, so labels, retention, lifecycle, encryption and logging cannot be seeded and are absent",
     "source.go bucketMRN: mrn://asset/bucket/gcs@<zone>/<bucket>",
@@ -25,9 +27,9 @@
         "encryption": "google-managed",
         "object_count": 2
       },
-      "volatile_metadata": [
-        "created"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/bucket/gcs@${ZONE}/e2e-curated",
@@ -48,9 +50,9 @@
         "default_event_based_hold": true,
         "object_count": 0
       },
-      "volatile_metadata": [
-        "created"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/bucket/gcs@${ZONE}/e2e-archive",
@@ -70,10 +72,14 @@
         "encryption": "google-managed",
         "object_count": 0
       },
-      "volatile_metadata": [
-        "created"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
     }
   ],
-  "lineage": []
+  "lineage": [],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 0
+  }
 }

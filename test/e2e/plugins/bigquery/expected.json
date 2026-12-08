@@ -1,6 +1,9 @@
 {
   "plugin": "bigquery",
   "trace": [
+    "schema (P2-12): every table and view carries schema.json_schema, a draft-07 JSON schema built from the table fields (title = table name, one property per field, STRING -> string, REPEATED -> array of the type, description from the field, required = the REQUIRED fields, null when there are none). orders and big_orders are checked exactly by assertSchemas against expected_schemas.json, so they are declared as objects here; customers (email REQUIRED 'Login email', aliases REPEATED 'Other emails') and staging.tmp (id STRING) are declared exactly from fixture/seed.json",
+    "run counters (P2-13): a first run into an empty zone creates every expected asset (6) and every expected edge (5); every edge joins two expected assets, so none is dropped for a missing endpoint",
+    "volatile_metadata kinds from the plugin source: creation_time timestamp (bigquery/source.go:366,457 CreationTime.Format(RFC3339)); last_modified timestamp (bigquery/source.go:367,458 LastModifiedTime.Format(RFC3339))",
     "plugins/bigquery/bigquery/source.go newClient: BIGQUERY_EMULATOR_HOST in Marmot's environment (stack.env) sends every call to the emulator unauthenticated; Validate still needs one auth method, so the test passes credentials_json for a throwaway key whose token_uri is 127.0.0.1:1, which can never reach Google",
     "source.go ApplyDefaults: include_datasets, include_table_stats, include_views, include_external_tables, exclude_system_datasets all true, so _script_e2e and its table are skipped (isSystemDataset prefix _script)",
     "source.go discoverDatasets: metadata project_id, dataset_id, location, creation_time and last_modified (volatile), description, default_table_expiration (Duration.String), labels when set; access_entries_count omitted because the emulator returns no access list; no asset description",
@@ -30,10 +33,10 @@
           "team": "sales"
         }
       },
-      "volatile_metadata": [
-        "creation_time",
-        "last_modified"
-      ]
+      "volatile_metadata": {
+        "creation_time": "timestamp",
+        "last_modified": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/dataset/bigquery@${ZONE}/e2e-project.staging",
@@ -49,10 +52,10 @@
         "dataset_id": "staging",
         "location": "US"
       },
-      "volatile_metadata": [
-        "creation_time",
-        "last_modified"
-      ]
+      "volatile_metadata": {
+        "creation_time": "timestamp",
+        "last_modified": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.orders",
@@ -79,10 +82,13 @@
           "order_id"
         ]
       },
-      "volatile_metadata": [
-        "creation_time",
-        "last_modified"
-      ]
+      "volatile_metadata": {
+        "creation_time": "timestamp",
+        "last_modified": "timestamp"
+      },
+      "volatile_schema": {
+        "json_schema": "object"
+      }
     },
     {
       "mrn": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.customers",
@@ -99,10 +105,33 @@
         "table_id": "customers",
         "table_type": "TABLE"
       },
-      "volatile_metadata": [
-        "creation_time",
-        "last_modified"
-      ]
+      "volatile_metadata": {
+        "creation_time": "timestamp",
+        "last_modified": "timestamp"
+      },
+      "schema": {
+        "json_schema": {
+          "$$schema": "http://json-schema.org/draft-07/schema#",
+          "properties": {
+            "aliases": {
+              "description": "Other emails",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "email": {
+              "description": "Login email",
+              "type": "string"
+            }
+          },
+          "required": [
+            "email"
+          ],
+          "title": "customers",
+          "type": "object"
+        }
+      }
     },
     {
       "mrn": "mrn://asset/view/bigquery@${ZONE}/e2e-project.sales.big_orders",
@@ -120,10 +149,13 @@
         "table_type": "VIEW",
         "view_query": "SELECT order_id, amount * 2 AS double_amount FROM sales.orders"
       },
-      "volatile_metadata": [
-        "creation_time",
-        "last_modified"
-      ]
+      "volatile_metadata": {
+        "creation_time": "timestamp",
+        "last_modified": "timestamp"
+      },
+      "volatile_schema": {
+        "json_schema": "object"
+      }
     },
     {
       "mrn": "mrn://asset/table/bigquery@${ZONE}/e2e-project.staging.tmp",
@@ -140,10 +172,23 @@
         "table_id": "tmp",
         "table_type": "TABLE"
       },
-      "volatile_metadata": [
-        "creation_time",
-        "last_modified"
-      ]
+      "volatile_metadata": {
+        "creation_time": "timestamp",
+        "last_modified": "timestamp"
+      },
+      "schema": {
+        "json_schema": {
+          "$$schema": "http://json-schema.org/draft-07/schema#",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": null,
+          "title": "tmp",
+          "type": "object"
+        }
+      }
     }
   ],
   "lineage": [
@@ -190,5 +235,9 @@
         }
       ]
     }
-  ]
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 5
+  }
 }

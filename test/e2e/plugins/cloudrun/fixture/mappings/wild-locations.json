@@ -1,0 +1,22 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-wild/locations"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "locations": [
+        {
+          "name": "projects/e2e-wild/locations/europe-west1",
+          "locationId": "europe-west1",
+          "displayName": "Belgium"
+        }
+      ]
+    }
+  }
+}

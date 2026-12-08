@@ -89,7 +89,7 @@
       }
     },
     {
-      "name": "group projects",
+      "name": "group projects, page 1",
       "priority": 5,
       "request": {
         "method": "GET",
@@ -120,13 +120,23 @@
           },
           "per_page": {
             "equalTo": "100"
+          },
+          "page": {
+            "absent": true
           }
         }
       },
       "response": {
         "status": 200,
         "headers": {
-          "Content-Type": "application/json"
+          "Content-Type": "application/json",
+          "x-page": "1",
+          "x-per-page": "100",
+          "x-next-page": "2",
+          "x-prev-page": "",
+          "x-total": "2",
+          "x-total-pages": "2",
+          "Link": "<https://gitlab.com/api/v4/groups/100/projects?archived=false&include_subgroups=true&order_by=last_activity_at&per_page=100&sort=desc&with_shared=false&page=2>; rel=\"next\", <https://gitlab.com/api/v4/groups/100/projects?archived=false&include_subgroups=true&order_by=last_activity_at&per_page=100&sort=desc&with_shared=false&page=1>; rel=\"first\", <https://gitlab.com/api/v4/groups/100/projects?archived=false&include_subgroups=true&order_by=last_activity_at&per_page=100&sort=desc&with_shared=false&page=2>; rel=\"last\""
         },
         "jsonBody": [
           {
@@ -159,7 +169,61 @@
             "visibility": "public",
             "archived": false,
             "open_issues_count": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "group projects, page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/groups/100/projects",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "include_subgroups": {
+            "equalTo": "true"
           },
+          "with_shared": {
+            "equalTo": "false"
+          },
+          "order_by": {
+            "equalTo": "last_activity_at"
+          },
+          "sort": {
+            "equalTo": "desc"
+          },
+          "archived": {
+            "equalTo": "false"
+          },
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "x-page": "2",
+          "x-per-page": "100",
+          "x-next-page": "",
+          "x-prev-page": "1",
+          "x-total": "2",
+          "x-total-pages": "2",
+          "Link": "<https://gitlab.com/api/v4/groups/100/projects?archived=false&include_subgroups=true&order_by=last_activity_at&per_page=100&sort=desc&with_shared=false&page=1>; rel=\"prev\", <https://gitlab.com/api/v4/groups/100/projects?archived=false&include_subgroups=true&order_by=last_activity_at&per_page=100&sort=desc&with_shared=false&page=1>; rel=\"first\", <https://gitlab.com/api/v4/groups/100/projects?archived=false&include_subgroups=true&order_by=last_activity_at&per_page=100&sort=desc&with_shared=false&page=2>; rel=\"last\""
+        },
+        "jsonBody": [
           {
             "id": 201,
             "description": "",
@@ -602,6 +666,42 @@
           "message": "404 File Not Found"
         }
       }
+    },
+    {
+      "name": "web branches rate-limited once",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/201/repository/branches",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "Content-Type": "text/plain",
+          "Retry-After": "1",
+          "RateLimit-Limit": "2000",
+          "RateLimit-Observed": "2001",
+          "RateLimit-Remaining": "0",
+          "RateLimit-Name": "throttle_authenticated_api"
+        },
+        "body": "Retry later"
+      },
+      "scenarioName": "gitlab-web-branches-429",
+      "requiredScenarioState": "Started",
+      "newScenarioState": "served"
     }
   ]
 }

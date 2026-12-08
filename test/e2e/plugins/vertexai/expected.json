@@ -1,13 +1,14 @@
 {
   "plugin": "vertexai",
   "trace": [
+    "run counters (P2-13): a first run into an empty zone creates the 5 expected assets and 4 edges: PRODUCES and FEEDS among them, plus FEEDS from the gcs bucket e2e-models (artifactUri) and the BigQuery table e2e-project.features.customers (feature group bigQuerySource), which the test creates first so the edges are written",
+    "fake (README): models come over two pages (nextPageToken, then a request matched on that token), so model 112 is only seen if the plugin follows the token; every list matches pageSize=100 (client.go pageSize), pipelineJobs pageSize=50 (max_pipeline_jobs default) and orderBy=create_time desc; europe-west4 has no managed datasets (TestVertexAITabularDataset covers one in us-central1)",
+    "featuregroups.go: a feature group is a Dataset named by its id; display_name and feature_group_id are the id, entity_id_columns, static_data_source when true, big_query_source_uri, service_account_email, feature_count; columns from features sorted by name, data_type is strings.ToLower(valueType) (featuregroups.go:109), nullable, description. The spec gives feature-group features no valueType ('Only applicable for Vertex AI Feature Store (Legacy)', aiplatform v1 GoogleCloudAiplatformV1Feature, discovery rev 20261114), so the fake sends none and data_type is empty: finding B2, the type lives in the BigQuery source the plugin does not read",
     "plugins/vertexai/vertexai/source.go Validate: ApplyDefaults, endpoints/datasets/feature groups on; the test sets include_pipeline_jobs true (default false); one location europe-west4, so one service at the configured endpoint (client.go serviceFor) and the list calls v1/{parent}/models|endpoints|datasets|featureGroups|pipelineJobs and v1/{group}/features (google.golang.org/api aiplatform/v1, discovery revision 20261028)",
     "source.go commonMetadata: resource_id, location, project_id, create_time, update_time when set, label_<k>; newAsset sets description only when non-empty; names.resolve uses the display name, or the resource id when there is none (model 112)",
     "pipelinejobs.go pipelineJobMetadata: display_name, state, start_time, end_time, template_uri, service_account; Job asset with no description",
     "models.go modelMetadata: display_name, version_id, version_aliases, version_description, version_create_time, artifact_uri, container_image, predict_schemata_instance, supported_* lists, pipeline_job (bare id), base_model_source (Model Garden public name), deployed_model_count always; PRODUCES from the pipeline job named in pipelineJob; FEEDS from the artifact bucket (gcs plugin's asset, outside the asserted set)",
     "endpoints.go endpointMetadata: display_name, network, dedicated_endpoint_enabled when true, dedicated_endpoint_dns, traffic_split 'id=percent' sorted, deployed_model_count, deployed_models display names sorted; FEEDS from each deployed model found in this run (model@version stripped)",
-    "datasets.go datasetMetadata: display_name, metadata_schema_uri, data_item_count, dataset_kind (schema file name without .yaml), saved_query_count, source_uris sorted and comma-joined from metadata.inputConfig uri|gcs_uri|bigquery_uri (datasetSources)",
-    "featuregroups.go: a feature group is a Dataset named by its id; display_name and feature_group_id are the id, entity_id_columns, static_data_source when true, big_query_source_uri, service_account_email, feature_count; columns from features sorted by name, data_type lower-cased valueType, nullable, description",
     "plugin-sdk mrn: provider 'Vertex AI' becomes vertex-ai: mrn://asset/<type>/vertex-ai@<zone>/<name>",
     "Removal is documented in web/docs/docs/MRNs/index.md: when the API stops listing model 112 its asset goes"
   ],
@@ -117,29 +118,6 @@
       }
     },
     {
-      "mrn": "mrn://asset/dataset/vertex-ai@${ZONE}/churn-training",
-      "type": "Dataset",
-      "name": "churn-training",
-      "providers": [
-        "Vertex AI"
-      ],
-      "description": null,
-      "tags": [],
-      "metadata": {
-        "resource_id": "333",
-        "location": "europe-west4",
-        "project_id": "e2e-project",
-        "create_time": "2026-11-01T10:00:00Z",
-        "update_time": "2026-12-01T10:00:00Z",
-        "display_name": "churn-training",
-        "metadata_schema_uri": "gs://google-cloud-aiplatform/schema/dataset/metadata/tabular_1.0.0.yaml",
-        "data_item_count": 1000,
-        "dataset_kind": "tabular_1.0.0",
-        "saved_query_count": 0,
-        "source_uris": "bq://e2e-project.sales.orders, gs://e2e-ml-data/churn/train.csv"
-      }
-    },
-    {
       "mrn": "mrn://asset/dataset/vertex-ai@${ZONE}/customer_features",
       "type": "Dataset",
       "name": "customer_features",
@@ -168,12 +146,12 @@
       "columns": [
         {
           "column_name": "churned",
-          "data_type": "bool",
+          "data_type": "",
           "is_nullable": true
         },
         {
           "column_name": "lifetime_value",
-          "data_type": "double",
+          "data_type": "",
           "is_nullable": true,
           "description": "Lifetime value"
         }
@@ -190,6 +168,20 @@
       "source": "mrn://asset/model/vertex-ai@${ZONE}/churn-model",
       "target": "mrn://asset/endpoint/vertex-ai@${ZONE}/churn-endpoint",
       "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/bucket/gcs/e2e-models",
+      "target": "mrn://asset/model/vertex-ai@${ZONE}/churn-model",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/bigquery/e2e-project.features.customers",
+      "target": "mrn://asset/dataset/vertex-ai@${ZONE}/customer_features",
+      "type": "FEEDS"
     }
-  ]
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 4
+  }
 }

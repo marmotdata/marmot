@@ -5,5 +5,208 @@
     "summary": "SQL lineage for the trino dialect marks computed view columns as plain",
     "evidence": "marmot-qa state/session1/agents/analytics.md",
     "match": "(?s)column lineage \\S+/calc\\.shop\\.orders -\\[VIEW_OF\\]-> \\S+/calc\\.shop\\.customer_totals differs\\s+got: \\[.*\\{\"from_columns\":\\[\"amount\"\\],\"to_column\":\"total\",\"transform\":\"\",\"confidence\":1\\}\\]\\s+want: \\[.*\"to_column\":\"total\",\"transform\":\"expression\""
+  },
+  {
+    "id": "QA-S1-PP-DOC-ATLASSIAN",
+    "test": "plugins/atlassian/TestAtlassian",
+    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-DOC-GITHUB",
+    "test": "plugins/github/TestGitHub",
+    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-DOC-GITLAB",
+    "test": "plugins/gitlab/TestGitLab",
+    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-DOC-LINEAR",
+    "test": "plugins/linear/TestLinear",
+    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-DOC-MARKDOWN",
+    "test": "plugins/markdown/TestMarkdown",
+    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-DOC-NOTION",
+    "test": "plugins/notion/TestNotion",
+    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-OPENAPI-001",
+    "test": "plugins/openapi/TestOpenAPI",
+    "summary": "The openapi plugin invents a random example for a schema with none, so every run rewrites that endpoint",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (plugins/openapi/openapi/json_schema.go:183 MockGenerator)",
+    "match": "(?s)^\\s+openapi_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 1, deleted 0, lineage created 0|recorded 1 entities that are not unchanged:\\n\\s+updated asset \\S+/petstore-e2e\\.get--pets)\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-CLOUDRUN-B4",
+    "test": "plugins/cloudrun/TestCloudRunAllLocations",
+    "summary": "With no locations the cloudrun plugin lists services under the locations/- wildcard, which the Cloud Run v2 spec refuses",
+    "evidence": "marmot-qa state/session1/phase2-fakes.md B4; plugins/cloudrun/cloudrun/client.go:172",
+    "match": "(?s)^\\s+cloudrun_test\\.go:\\d+: job run \\S+ ended failed: Plugin discovery failed: .*listing services under projects/e2e-wild/locations/-: googleapi: Error 400: Location '-' is not a valid location for listing services"
+  },
+  {
+    "id": "QA-S1-PP-VERTEXAI-B1",
+    "test": "plugins/vertexai/TestVertexAITabularDataset",
+    "summary": "The vertexai plugin does not read a tabular dataset's source from inputConfig.bigquerySource.uri, the shape Google writes",
+    "evidence": "marmot-qa state/session1/phase2-fakes.md B1; plugins/vertexai/vertexai/datasets.go:155",
+    "match": "(?s)^\\s+vertexai_test\\.go:\\d+: (run \\S+ lineage entities differ from expected\\.json:\\n\\s+missing lineage:feeds:mrn://asset/table/bigquery/e2e-project\\.vertex_src\\.orders -> \\S+/churn-training|first run created 1 assets and 0 lineage edges, want 1 and 1|\\S+/churn-training: metadata\\.source_uris is missing, want bq://e2e-project\\.vertex_src\\.orders|missing lineage edge mrn://asset/table/bigquery/e2e-project\\.vertex_src\\.orders -\\[FEEDS\\]-> \\S+/churn-training)\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-DISCORD-B5",
+    "test": "plugins/discord/TestDiscordEveryoneCannotView",
+    "summary": "The discord plugin ignores the @everyone role's permissions, so channels hidden from everyone are catalogued as public",
+    "evidence": "marmot-qa state/session1/phase2-fakes.md B5; plugins/discord/discord/source.go:201-209",
+    "match": "(?s)^\\s+discord_test\\.go:\\d+: (run \\S+ asset entities differ from expected\\.json:(\\n\\s+extra\\s+mrn://asset/channel/discord@\\S+/900000000000000001\\.9000000000000000(12|15|16))+|run \\S+ lineage entities differ from expected\\.json:(\\n\\s+extra\\s+lineage:contains:\\S+ -> mrn://asset/channel/discord@\\S+/900000000000000001\\.9000000000000000(12|15|16))+|unexpected lineage edge \\S+ -\\[CONTAINS\\]-> mrn://asset/channel/discord@\\S+/900000000000000001\\.9000000000000000(12|15|16))\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-GOOGLEDRIVE-B3",
+    "test": "plugins/googledrive/TestGoogleDriveWorksheets",
+    "summary": "The googledrive plugin reads worksheets from one ranges=1:1 call, which Google answers with the first visible sheet only",
+    "evidence": "marmot-qa state/session1/phase2-fakes.md B3; plugins/googledrive/googledrive/client.go:233-237",
+    "match": "(?s)^\\s+googledrive_test\\.go:\\d+: (run \\S+ asset entities differ from expected\\.json:\\n\\s+missing \\S+/finance-forecast-scratch|run \\S+ lineage entities differ from expected\\.json:\\n\\s+missing lineage:contains:\\S+/finance-forecast -> \\S+/finance-forecast-scratch|asset \\S+/finance-forecast-scratch is not in Marmot|missing lineage edge \\S+/finance-forecast -\\[CONTAINS\\]-> \\S+/finance-forecast-scratch)\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-GOOGLEDRIVE-B6",
+    "test": "plugins/googledrive/TestGoogleDriveFolder",
+    "summary": "The googledrive plugin's folder_id lists only the folder's direct children, not everything under it as documented",
+    "evidence": "marmot-qa state/session1/phase2-fakes.md B6; plugins/googledrive/googledrive/client.go:165-166",
+    "match": "(?s)^\\s+googledrive_test\\.go:\\d+: budget\\.pdf, in Finance/Reports, is not among the run's assets, so folder_id did not discover everything under the folder: \\[[^\\]]*\\]\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-GITHUB-B7",
+    "test": "plugins/github/TestGitHubGraphQLRateLimit",
+    "summary": "The github plugin treats a GraphQL rate limit (HTTP 200, RATE_LIMITED) as a failed query and falls back to REST instead of waiting",
+    "evidence": "marmot-qa state/session1/phase2-fakes.md B7; plugins/github/github/client.go:186-208, graphql.go:207-209",
+    "match": "(?s)^\\s+github_test\\.go:\\d+: (the plugin called \\d+ endpoint\\(s\\) the fake does not serve \\(each got 599\\):(\\n\\s+GET api\\.github\\.com/repos/e2e-org/\\S+)+|run \\S+ (asset|lineage) entities differ from expected\\.json:(\\n\\s+missing \\S+( -> \\S+)?)+|\\S+/e2e-org\\.catalog: metadata\\.owners is missing, want \\[@e2e-org/data-team @ada\\]|asset \\S+/e2e-org\\.catalog\\.\\S+ is not in Marmot|missing lineage edge \\S+/e2e-org\\.catalog -\\[CONTAINS\\]-> \\S+)\\s*$"
+  },
+  {
+    "id": "QA-S1-DOWN-firebase",
+    "test": "plugins/firebase/TestFirebase/SourceDown",
+    "summary": "With Firestore unreachable the firebase run succeeds and withdraws every collection",
+    "evidence": "marmot-qa state/session1/agents/source-down.md; plugins/firebase/firebase/firestore.go:79-83",
+    "match": "(?s)^\\s+sourcedown\\.go:\\d+: (run \\S+ with the source unreachable ended \\\"succeeded\\\", want \\\"failed\\\" \\(created 0, updated 0, deleted 4\\)|run \\S+ with the source unreachable deleted 4 assets, want 0|asset mrn://asset/collection/firebase@\\S+ is not in Marmot|missing lineage edge mrn://asset/\\S+/firebase@\\S+ -\\[CONTAINS\\]-> mrn://asset/collection/firebase@\\S+)\\s*$"
+  },
+  {
+    "id": "QA-S1-DOWN-gcs",
+    "test": "plugins/gcs/TestGCS/SourceDown",
+    "summary": "gcs run does not end when the storage endpoint is unreachable",
+    "evidence": "marmot-qa state/session1/agents/source-down.md; no deadline, plugins/gcs/gcs/source.go:160",
+    "match": "(?s)^\\s+sourcedown\\.go:\\d+: job run \\S+ still running after 5m0s\\s*$"
+  },
+  {
+    "id": "QA-S1-DOWN-bigquery",
+    "test": "plugins/bigquery/TestBigQuery/SourceDown",
+    "summary": "bigquery run takes 15 minutes to fail when the API is unreachable",
+    "evidence": "marmot-qa state/session1/agents/source-down.md; deadline plugins/bigquery/bigquery/source.go:206",
+    "match": "(?s)^\\s+sourcedown\\.go:\\d+: job run \\S+ still running after 5m0s\\s*$"
+  },
+  {
+    "id": "QA-S1-DOWN-pubsub",
+    "test": "plugins/pubsub/TestPubSub/SourceDown",
+    "summary": "pubsub run takes 10 minutes to fail when the API is unreachable",
+    "evidence": "marmot-qa state/session1/agents/source-down.md; deadline plugins/pubsub/pubsub/source.go:143",
+    "match": "(?s)^\\s+sourcedown\\.go:\\d+: job run \\S+ still running after 5m0s\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-POSTGRESQL-P2-09",
+    "test": "plugins/postgresql/TestPostgreSQL",
+    "summary": "The postgresql plugin writes the scan time as each asset's created, so every run updates every asset",
+    "evidence": "marmot-qa state/session1/phase2-adversarial.md P2-09; plugins/postgresql/postgresql/source.go:345 (assigned :404, :513)",
+    "match": "(?s)^\\s+postgresql_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 12, deleted 0, lineage created 0|recorded 12 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/(database|table|view)/postgresql@\\S+)+)\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-REDIS-001",
+    "test": "plugins/redis/TestRedis",
+    "summary": "The redis plugin writes live server stats (uptime, connected clients) into database metadata, so every run updates them",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (plugins/redis/redis/source.go:238-247 uptime_seconds, connected_clients, used_memory_human)",
+    "match": "(?s)^\\s+redis_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 2, deleted 0, lineage created 0|recorded 2 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/database/redis@\\S+/db[03])+)\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-ATHENA-MOTO",
+    "test": "plugins/athena/TestAthena",
+    "summary": "Moto 5.2.7 answers GetWorkGroup with the request time as CreationTime, so both workgroups change on every run (emulator, not plugin)",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (probe: two GetWorkGroup calls 2 s apart returned CreationTime 1796747932.238 and 1796747934.248)",
+    "match": "(?s)^\\s+athena_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 2, deleted 0, lineage created 0|recorded 2 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/workgroup/athena@\\S+/(e2e-analytics|primary))+)\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-OPENSEARCH-001",
+    "test": "plugins/opensearch/TestOpenSearch",
+    "summary": "The opensearch plugin reads _cat/indices without asking for creation.date.string, so every index's creation_date is empty",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (plugins/opensearch/opensearch/source.go:242 Cat.Indices(ctx, nil), :301)",
+    "match": "(?s)^\\s+opensearch_test\\.go:\\d+: \\S+: metadata\\.creation_date = \\\"\\\", which is not a timestamp\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-MONGODB-P2-09",
+    "test": "plugins/mongodb/TestMongoDB",
+    "summary": "The mongodb plugin writes the scan time as each database's created, so every run updates every database",
+    "evidence": "marmot-qa state/session1/phase2-adversarial.md P2-09; plugins/mongodb/mongodb/database.go:37",
+    "match": "(?s)^\\s+mongodb_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 2, deleted 0, lineage created 0|recorded 2 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/database/mongodb@\\S+/(shop|inventory))+)\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-FAILEDEDGE-DAGSTER",
+    "test": "plugins/dagster/TestDagster",
+    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-FAILEDEDGE-GRAFANA",
+    "test": "plugins/grafana/TestGrafana",
+    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-FAILEDEDGE-METABASE",
+    "test": "plugins/metabase/TestMetabase",
+    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-FAILEDEDGE-MLFLOW",
+    "test": "plugins/mlflow/TestMLflow",
+    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-FAILEDEDGE-REDASH",
+    "test": "plugins/redash/TestRedash",
+    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-FAILEDEDGE-SUPERSET",
+    "test": "plugins/superset/TestSuperset",
+    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
+  },
+  {
+    "id": "QA-S1-PP-FAILEDEDGE-UNITYCATALOG",
+    "test": "plugins/unitycatalog/TestUnityCatalog",
+    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
+    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
+    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
   }
 ]

@@ -181,20 +181,35 @@ func TestSpline(t *testing.T) {
 		t.Fatalf("external_lineage.json: %v", err)
 	}
 	ids := createBuckets(t, c, &ext)
+	// The run records every edge the plans describe, bucket to bucket included, so AssertRunAssets compares them all; AssertCatalog reads lineage from the expected assets only, so its expectation keeps the edges that touch one (P2-11). assertExternal checks the rest, column lineage included.
+	runWant := &harness.Expected{Plugin: want.Plugin, Trace: want.Trace, Assets: want.Assets, Lineage: want.Lineage, Run: want.Run}
+	mine := map[string]bool{}
+	for _, a := range want.Assets {
+		mine[a.MRN] = true
+	}
+	for _, e := range ext.Edges {
+		l := harness.ExpectedLineage{Source: e.Source, Target: e.Target, Type: e.Type, ColumnLineage: e.ColumnLineage}
+		runWant.Lineage = append(runWant.Lineage, l)
+		if mine[e.Source] || mine[e.Target] {
+			want.Lineage = append(want.Lineage, l)
+		}
+	}
 
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-spline"), "spline", map[string]any{"host": base, "ui_host": "http://spline-ui.example.com", "zone": zone})
 	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
 
 	run := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, run)
-	harness.AssertRunAssets(t, c, run, want)
-	if want.Run != nil {
-		if want.Run.AssetsCreated != nil && run.AssetsCreated != *want.Run.AssetsCreated {
-			t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
-		}
-		if want.Run.LineageCreated != nil && run.LineageCreated != *want.Run.LineageCreated {
-			t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
-		}
+	harness.AssertRunAssets(t, c, run, runWant)
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if run.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if run.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
 	for _, a := range want.Assets {
@@ -210,7 +225,8 @@ func TestSpline(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
-	harness.AssertRunAssets(t, c, again, want)
+	harness.AssertIdempotentRun(t, c, run, again, runWant)
+	harness.AssertRunAssets(t, c, again, runWant)
 	harness.AssertCatalog(t, c, want)
 	assertExternal(t, c, &ext, ids)
 

@@ -1,7 +1,7 @@
 {
   "mappings": [
     {
-      "name": "conversations.list page 1 with general renamed",
+      "name": "conversations.list page 1 with general renamed and random gone",
       "priority": 1,
       "request": {
         "method": "GET",
@@ -69,39 +69,6 @@
               },
               "previous_names": [],
               "num_members": 42
-            },
-            {
-              "id": "C0RANDOM",
-              "name": "random",
-              "is_channel": true,
-              "is_group": false,
-              "is_im": false,
-              "is_mpim": false,
-              "is_private": false,
-              "created": 1700000000,
-              "is_archived": false,
-              "is_general": false,
-              "unlinked": 0,
-              "name_normalized": "random",
-              "is_shared": false,
-              "is_ext_shared": false,
-              "is_org_shared": false,
-              "pending_shared": [],
-              "is_pending_ext_shared": false,
-              "is_member": true,
-              "creator": "U0E2E",
-              "topic": {
-                "value": "",
-                "creator": "",
-                "last_set": 0
-              },
-              "purpose": {
-                "value": "Anything goes",
-                "creator": "U0E2E",
-                "last_set": 1700000000
-              },
-              "previous_names": [],
-              "num_members": 40
             }
           ],
           "response_metadata": {

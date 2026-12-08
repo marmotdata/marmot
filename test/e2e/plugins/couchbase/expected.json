@@ -1,6 +1,7 @@
 {
   "plugin": "couchbase",
   "trace": [
+    "volatile_metadata kinds from the plugin source: data_used_bytes integer (couchbase/source.go:341 BasicStats.DataUsed int64); disk_used_bytes integer (couchbase/source.go:340 BasicStats.DiskUsed int64); mem_used_bytes integer (couchbase/source.go:342 BasicStats.MemUsed int64)",
     "plugins/couchbase/couchbase/source.go Validate: pluginsdk.ApplyDefaults, so include_columns, include_indexes and include_statistics are true and the _system scope is skipped",
     "source.go bucketAsset: Bucket per bucket, description 'Couchbase bucket <name>', metadata bucket_type couchbase, ram_quota_mb, replicas, flush_enabled, scope_count and collection_count (without _system), storage_backend couchstore and eviction_policy valueOnly (Community defaults), durability_min_level none, cluster_version from /pools implementationVersion (8.0.2-5503-community for the pinned image's VERSION.txt 8.0.2-5503), conflict_resolution seqno, item_count (the test waits until it settles at 5), disk/data/mem used bytes (volatile)",
     "source.go collectionAsset: Collection per collection, description 'Couchbase collection <bucket>.<scope>.<collection>', metadata bucket, scope, collection, max_ttl when set (none here: Community refuses a collection max TTL), history from the collection manifest (false for the collections the fixture creates; the built-in _default collection's manifest entry has no history field, corrected after the first run, see the streaming-nosql log), index_count, primary_index, indexes sorted, document_count from SELECT RAW COUNT(*)",
@@ -37,11 +38,11 @@
         "conflict_resolution": "seqno",
         "item_count": 5
       },
-      "volatile_metadata": [
-        "disk_used_bytes",
-        "data_used_bytes",
-        "mem_used_bytes"
-      ]
+      "volatile_metadata": {
+        "disk_used_bytes": "integer",
+        "data_used_bytes": "integer",
+        "mem_used_bytes": "integer"
+      }
     },
     {
       "mrn": "mrn://asset/collection/couchbase@${ZONE}/shop._default._default",

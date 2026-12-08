@@ -200,7 +200,7 @@
                 "codeowners2": null,
                 "refs": {
                   "pageInfo": {
-                    "hasNextPage": false
+                    "hasNextPage": true
                   },
                   "nodes": [
                     {

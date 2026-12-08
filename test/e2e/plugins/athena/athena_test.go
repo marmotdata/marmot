@@ -129,8 +129,14 @@ func TestAthena(t *testing.T) {
 	}
 	want := harness.LoadExpected(t, fx.Path("expected.json"), vars)
 	cross := crossEdges(t, vars)
+	// The harness counts every edge that touches an expected asset (P2-11), so the cross-plugin edges are part of the expectation as well as checked by assertEdges.
+	want.Lineage = append(want.Lineage, cross...)
 
 	harness.AssertRunAssets(t, c, first, want)
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
 	if first.AssetsCreated != *want.Run.AssetsCreated {
 		t.Errorf("first run created %d assets, want %d", first.AssetsCreated, *want.Run.AssetsCreated)
 	}
@@ -148,6 +154,7 @@ func TestAthena(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, first, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 	assertEdges(t, c, cross)

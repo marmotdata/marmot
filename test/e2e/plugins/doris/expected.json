@@ -1,6 +1,7 @@
 {
   "plugin": "doris",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created timestamp (doris/source.go:598 row.created.String, information_schema datetime \"2006-01-02 15:04:05\"); updated timestamp (doris/source.go:599 row.updated.String, information_schema datetime)",
     "plugins/doris/doris/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (catalog internal, exclude_databases information_schema, mysql and __internal_schema, include_* true, tls false), so the test sets host, port, user root and zone; the image has no other user database",
     "source.go databaseAsset: metadata host, port, catalog, database, table_count, view_count, doris_version (SHOW VARIABLES version_comment without the 'Doris version' prefix); no description",
     "source.go listTables/classify/buildObject: one asset per information_schema.TABLES row; BASE TABLE with engine Doris -> table (Table), VIEW -> view (View); metadata catalog, database, table_name, object_type, engine, created and updated (volatile; views have no UPDATE_TIME), comment unless a placeholder (OLAP, VIEW), ddl from SHOW CREATE TABLE/VIEW; for tables addDDLMetadata (ddl.go parseTableDDL): key_model and key_columns, partition_type and partition_columns or 'none', distribution_type, distribution_columns, buckets or auto_bucket, replication (replication_allocation), storage_medium; partition_count from SHOW PARTITIONS",
@@ -64,10 +65,10 @@
         "partition_count": 2,
         "comment": "One row per order"
       },
-      "volatile_metadata": [
-        "created",
-        "updated"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -127,10 +128,10 @@
         "storage_medium": "hdd",
         "partition_count": 1
       },
-      "volatile_metadata": [
-        "created",
-        "updated"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -177,10 +178,10 @@
         "storage_medium": "hdd",
         "partition_count": 1
       },
-      "volatile_metadata": [
-        "created",
-        "updated"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp"
+      },
       "columns": [
         {
           "column_name": "day",
@@ -214,9 +215,9 @@
         "engine": "View",
         "ddl": "CREATE VIEW `big_orders` COMMENT 'VIEW' AS SELECT `id` AS `id`, `customer_id` AS `customer_id`, `amount` AS `amount` FROM `shop`.`orders` WHERE (`amount` > 10);"
       },
-      "volatile_metadata": [
-        "created"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -252,9 +253,9 @@
         "engine": "View",
         "ddl": "CREATE VIEW `customer_totals` COMMENT 'VIEW' AS SELECT `customer_id` AS `customer_id`, sum(`amount`) AS `total` FROM `shop`.`orders` GROUP BY `customer_id`;"
       },
-      "volatile_metadata": [
-        "created"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp"
+      },
       "columns": [
         {
           "column_name": "customer_id",

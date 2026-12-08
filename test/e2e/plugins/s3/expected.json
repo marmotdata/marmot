@@ -1,6 +1,7 @@
 {
   "plugin": "s3",
   "trace": [
+    "volatile_metadata kinds from the plugin source: creation_date timestamp (s3/source.go:151 CreationDate.Format(RFC3339))",
     "plugins/s3/s3/source.go Discover: one Bucket asset per ListBuckets entry, provider S3, no description, no lineage",
     "source.go bucketMRN + plugin-sdk config.go AssetMRN: mrn://asset/bucket/s3@<zone>/<bucket>",
     "source.go createBucketAsset: bucket_arn arn:aws:s3:::<name>; creation_date RFC3339 (volatile); region from GetBucketLocation, us-east-1 when the constraint is empty",
@@ -33,7 +34,9 @@
         "accelerate_config": "Enabled",
         "request_payment_config": ""
       },
-      "volatile_metadata": ["creation_date"]
+      "volatile_metadata": {
+        "creation_date": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/bucket/s3@${ZONE}/e2e-logs",
@@ -55,7 +58,9 @@
         "accelerate_config": "",
         "request_payment_config": ""
       },
-      "volatile_metadata": ["creation_date"]
+      "volatile_metadata": {
+        "creation_date": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/bucket/s3@${ZONE}/e2e-site",
@@ -77,7 +82,9 @@
         "accelerate_config": "",
         "request_payment_config": ""
       },
-      "volatile_metadata": ["creation_date"]
+      "volatile_metadata": {
+        "creation_date": "timestamp"
+      }
     }
   ],
   "lineage": [],

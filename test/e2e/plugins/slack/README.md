@@ -7,7 +7,7 @@ base-URL setting, so it reaches the fake through `HTTPS_PROXY`.
 |---|---|
 | `fixture/mappings/slack.json` | `POST /api/auth.test`, and `GET /api/conversations.list` over two pages joined by `response_metadata.next_cursor` |
 | `fixture/remove/slack.json` | page 2 with no channels, so `#data-eng` disappears (higher priority) |
-| `fixture/break/slack.json` | page 1 with `general` renamed |
+| `fixture/break/slack.json` | page 1 with `general` renamed and `random` dropped (P2-27) |
 
 Every mapping matches the `Authorization: Bearer xoxb-e2e-token` header. The list mappings also match the exact
 `types`, `limit`, `exclude_archived` and `cursor` the plugin sends. The test fails if the plugin calls any endpoint

@@ -5,6 +5,6 @@
   {"method": "PUT", "path": "/v1/projects/e2e-project/topics/audit", "body": {"labels": {"team": "security"}}},
   {"method": "PUT", "path": "/v1/projects/e2e-project/subscriptions/orders-pull", "body": {"topic": "projects/e2e-project/topics/orders", "ackDeadlineSeconds": 30, "labels": {"env": "test"}, "filter": "attributes.region = \"eu\"", "enableMessageOrdering": true, "retainAckedMessages": true, "messageRetentionDuration": "3600s", "expirationPolicy": {"ttl": "604800s"}, "deadLetterPolicy": {"deadLetterTopic": "projects/e2e-project/topics/dlq", "maxDeliveryAttempts": 7}, "enableExactlyOnceDelivery": true}},
   {"method": "PUT", "path": "/v1/projects/e2e-project/subscriptions/orders-push", "body": {"topic": "projects/e2e-project/topics/orders", "pushConfig": {"pushEndpoint": "http://127.0.0.1:9/push"}}},
-  {"method": "PUT", "path": "/v1/projects/e2e-project/subscriptions/orders-bq", "body": {"topic": "projects/e2e-project/topics/orders", "bigqueryConfig": {"table": "e2e-project.sales.orders", "useTopicSchema": true}}},
-  {"method": "PUT", "path": "/v1/projects/e2e-project/subscriptions/orders-gcs", "body": {"topic": "projects/e2e-project/topics/orders", "cloudStorageConfig": {"bucket": "e2e-archive", "filenamePrefix": "orders/", "filenameSuffix": ".json"}}}
+  {"method": "PUT", "path": "/v1/projects/e2e-project/subscriptions/orders-bq", "body": {"topic": "projects/e2e-project/topics/orders", "bigqueryConfig": {"table": "e2e-project.pubsub_sink.orders", "useTopicSchema": true}}},
+  {"method": "PUT", "path": "/v1/projects/e2e-project/subscriptions/orders-gcs", "body": {"topic": "projects/e2e-project/topics/orders", "cloudStorageConfig": {"bucket": "e2e-pubsub-archive", "filenamePrefix": "orders/", "filenameSuffix": ".json"}}}
 ]

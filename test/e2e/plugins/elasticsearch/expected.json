@@ -1,6 +1,7 @@
 {
   "plugin": "elasticsearch",
   "trace": [
+    "volatile_metadata kinds from the plugin source: creation_date timestamp (elasticsearch/source.go:311 _cat creation.date.string (ISO 8601 UTC)); store_size nonempty (elasticsearch/source.go:310 _cat store.size string such as 8.3kb); uuid nonempty (elasticsearch/source.go:306 _cat uuid string)",
     "plugins/elasticsearch/elasticsearch/source.go Validate: include_data_streams, include_aliases and include_index_stats default true when absent; include_system_indices false, so every name starting with '.' is skipped, including the data stream's .ds-* backing index",
     "source.go getClusterName: cluster_name e2e from compose.yml",
     "source.go discoverIndices: _cat/indices, one Table per index, description 'Elasticsearch index <name> in cluster e2e', metadata cluster, index_name, health (green, no replicas), status open, uuid, shards (pri), replicas (rep), docs_count (refreshed writes in fixture/seed.json), store_size, creation_date (uuid, size and date volatile)",
@@ -33,11 +34,11 @@
         "replicas": 0,
         "docs_count": 3
       },
-      "volatile_metadata": [
-        "uuid",
-        "store_size",
-        "creation_date"
-      ],
+      "volatile_metadata": {
+        "uuid": "nonempty",
+        "store_size": "nonempty",
+        "creation_date": "timestamp"
+      },
       "columns": [
         {
           "name": "details.colour",
@@ -85,11 +86,11 @@
         "replicas": 0,
         "docs_count": 0
       },
-      "volatile_metadata": [
-        "uuid",
-        "store_size",
-        "creation_date"
-      ],
+      "volatile_metadata": {
+        "uuid": "nonempty",
+        "store_size": "nonempty",
+        "creation_date": "timestamp"
+      },
       "columns": [
         {
           "name": "sku",
@@ -115,11 +116,11 @@
         "replicas": 0,
         "docs_count": 2
       },
-      "volatile_metadata": [
-        "uuid",
-        "store_size",
-        "creation_date"
-      ],
+      "volatile_metadata": {
+        "uuid": "nonempty",
+        "store_size": "nonempty",
+        "creation_date": "timestamp"
+      },
       "columns": [
         {
           "name": "order_id",

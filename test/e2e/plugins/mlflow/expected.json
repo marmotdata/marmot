@@ -1,6 +1,7 @@
 {
   "plugin": "mlflow",
   "trace": [
+    "volatile_metadata kinds from the plugin source: artifact_uri nonempty (mlflow/source.go:308,317 latest.Source / r.Info.ArtifactURI (contains the run id)); created_at timestamp (mlflow/source.go:284,342 formatMillis (source.go:447 RFC3339)); run_id nonempty (mlflow/source.go:306 latest.RunID); updated_at timestamp (mlflow/source.go:285,343 formatMillis RFC3339)",
     "plugins/mlflow/mlflow/source.go experimentAsset: one Experiment per active experiment (the server's Default, id 0, included), MRN AssetMRN(Experiment, MLflow, name); metadata experiment_id, lifecycle_stage, created_at/updated_at (volatile), url tracking/#/experiments/<id>, artifact_location, tags (all experiment tags, mlflow.note.content included); description from the mlflow.note.content tag",
     "source.go discoverModel/modelAsset: one Model per registered model; versions from model-versions/search, newest by number; metadata created_at/updated_at (volatile), version_count, url tracking/#/models/<name>, description, tags, aliases {alias: version}, latest_version, stage only when not None, run_id (uuid, volatile), status, artifact_uri (overwritten by the run's artifact uri, volatile), run_name, experiment_id, experiment, hyperparameters (params), metrics (latest values); description from the model",
     "signature.go signatureColumns/inputsFromHistory: the run's mlflow.log-model.history tag entry with the version's run_id and artifact path 'model' gives the features; featureColumns: is_nullable = !required (required defaults true)",
@@ -25,10 +26,10 @@
         "url": "${URL}/#/experiments/0",
         "artifact_location": "mlflow-artifacts:/0"
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/experiment/mlflow@${ZONE}/churn",
@@ -49,10 +50,10 @@
           "mlflow.note.content": "Customer churn experiments"
         }
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/model/mlflow@${ZONE}/churn-model",
@@ -85,12 +86,12 @@
           "auc": 0.91
         }
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at",
-        "run_id",
-        "artifact_uri"
-      ],
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp",
+        "run_id": "nonempty",
+        "artifact_uri": "nonempty"
+      },
       "columns": [
         {
           "column_name": "tenure",
@@ -118,10 +119,10 @@
         "url": "${URL}/#/models/fraud-model",
         "description": "Flags fraudulent orders"
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/dataset/mlflow@${ZONE}/churn_training",

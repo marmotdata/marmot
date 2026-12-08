@@ -136,6 +136,16 @@ func TestAzureBlob(t *testing.T) {
 	run := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, run)
 	harness.AssertRunAssets(t, c, run, want)
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if run.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if run.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
+	}
 	harness.AssertCatalog(t, c, want)
 	if t.Failed() {
 		return
@@ -147,6 +157,7 @@ func TestAzureBlob(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 

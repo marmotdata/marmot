@@ -149,6 +149,46 @@
           }
         ]
       }
+    },
+    {
+      "name": "org repos page 2 without tools",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/organizations/9000001/repos",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          }
+        },
+        "queryParameters": {
+          "type": {
+            "equalTo": "all"
+          },
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": []
+      }
     }
   ]
 }

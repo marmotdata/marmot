@@ -1,6 +1,7 @@
 {
   "plugin": "mysql",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created timestamp (mysql/source.go:369 CREATE_TIME.Format(\"2006-01-02 15:04:05\"); source.go:345 sets time.Now() first as a fallback when CREATE_TIME is NULL, a scan time; MySQL 8.4 reports CREATE_TIME for these tables and views, so the fallback is not hit here and AssertIdempotentRun passes); data_length integer (mysql/source.go:357 dataLength.Int64); index_length integer (mysql/source.go:361 indexLength.Int64); updated timestamp (mysql/source.go:373 UPDATE_TIME.Format(\"2006-01-02 15:04:05\"))",
     "plugins/mysql/mysql/source.go Discover + databaseAsset: one Database asset for the configured database with metadata exactly host, port, database; no description; a CONTAINS edge from it to every table and view",
     "source.go discoverTablesAndViews: one asset per information_schema.TABLES row in the database; metadata host, port, database, schema (= database), table_name, created (CREATE_TIME, else the time of the run), object_type (TABLE_TYPE lowercased: 'base table' or 'view'), then engine, row_count (TABLE_ROWS), data_length, index_length, collation, updated (UPDATE_TIME) and comment (TABLE_COMMENT, '' for a table without one and 'VIEW' for a view) when not NULL; a view has NULL engine, rows, lengths, collation, create and update time; description '<Provider> table|view <db>.<name> in database <db>'",
     "columns.go fetchColumns + attachColumns (include_columns defaults to true when absent): schema.columns for every table and view from one information_schema.COLUMNS read in ordinal order: column_name, data_type (COLUMN_TYPE: int carries no display width on 8.4, varchar(n), decimal(p,s); the view's SUM(int * decimal(10,2)) is decimal(42,2)), is_nullable (IS_NULLABLE = YES; a view column follows its source, the SUM is nullable), is_primary_key (COLUMN_KEY = PRI, never on a view), column_default only when COLUMN_DEFAULT is not NULL (MySQL stores the literal unquoted: new, 0), comment only when COLUMN_COMMENT is not empty (customers.email, and customer_emails.email, because MySQL gives a view column that selects a base column the base column's comment). The vendor-computed type strings were read from information_schema of the seeded fixture before the plugin's first run",
@@ -46,12 +47,12 @@
         "collation": "utf8mb4_0900_ai_ci",
         "comment": "People who place orders"
       },
-      "volatile_metadata": [
-        "created",
-        "updated",
-        "data_length",
-        "index_length"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp",
+        "data_length": "integer",
+        "index_length": "integer"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -101,12 +102,12 @@
         "collation": "utf8mb4_0900_ai_ci",
         "comment": ""
       },
-      "volatile_metadata": [
-        "created",
-        "updated",
-        "data_length",
-        "index_length"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp",
+        "data_length": "integer",
+        "index_length": "integer"
+      },
       "columns": [
         {
           "column_name": "order_id",
@@ -155,12 +156,12 @@
         "collation": "utf8mb4_0900_ai_ci",
         "comment": ""
       },
-      "volatile_metadata": [
-        "created",
-        "updated",
-        "data_length",
-        "index_length"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp",
+        "data_length": "integer",
+        "index_length": "integer"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -204,12 +205,12 @@
         "collation": "utf8mb4_0900_ai_ci",
         "comment": "Things we sell"
       },
-      "volatile_metadata": [
-        "created",
-        "updated",
-        "data_length",
-        "index_length"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp",
+        "data_length": "integer",
+        "index_length": "integer"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -252,12 +253,12 @@
         "collation": "utf8mb4_0900_ai_ci",
         "comment": ""
       },
-      "volatile_metadata": [
-        "created",
-        "updated",
-        "data_length",
-        "index_length"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp",
+        "data_length": "integer",
+        "index_length": "integer"
+      },
       "columns": [
         {
           "column_name": "product_id",
@@ -298,9 +299,9 @@
         "object_type": "view",
         "comment": "VIEW"
       },
-      "volatile_metadata": [
-        "created"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp"
+      },
       "columns": [
         {
           "column_name": "customer_id",
@@ -335,9 +336,9 @@
         "object_type": "view",
         "comment": "VIEW"
       },
-      "volatile_metadata": [
-        "created"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp"
+      },
       "columns": [
         {
           "column_name": "order_id",

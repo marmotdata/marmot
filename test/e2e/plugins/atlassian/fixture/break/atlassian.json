@@ -1,7 +1,7 @@
 {
   "mappings": [
     {
-      "name": "ENG open issues with ENG-1 renamed",
+      "name": "ENG open issues with ENG-1 renamed and ENG-2 gone",
       "priority": 1,
       "request": {
         "method": "GET",
@@ -98,53 +98,6 @@
                 ],
                 "created": "2026-01-05T10:00:00.000+0000",
                 "updated": "2026-03-05T10:00:00.000+0000"
-              }
-            },
-            {
-              "expand": "",
-              "id": "20002",
-              "self": "https://e2e-test.atlassian.net/rest/api/3/issue/20002",
-              "key": "ENG-2",
-              "fields": {
-                "summary": "Write tests",
-                "description": null,
-                "status": {
-                  "self": "",
-                  "description": "",
-                  "name": "To Do",
-                  "id": "3",
-                  "statusCategory": {
-                    "self": "",
-                    "id": 4,
-                    "key": "new",
-                    "colorName": "yellow",
-                    "name": "To Do"
-                  }
-                },
-                "issuetype": {
-                  "id": "10002",
-                  "name": "Subtask",
-                  "subtask": true
-                },
-                "priority": null,
-                "assignee": null,
-                "reporter": {
-                  "self": "https://e2e-test.atlassian.net/rest/api/3/user?accountId=acc-ada",
-                  "accountId": "acc-ada",
-                  "accountType": "atlassian",
-                  "displayName": "Ada Lovelace",
-                  "active": true
-                },
-                "labels": [],
-                "created": "2026-01-06T10:00:00.000+0000",
-                "updated": "2026-03-04T10:00:00.000+0000",
-                "parent": {
-                  "id": "20001",
-                  "key": "ENG-1",
-                  "fields": {
-                    "summary": "Build ingestion"
-                  }
-                }
               }
             }
           ],

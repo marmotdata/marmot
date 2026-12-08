@@ -1,6 +1,7 @@
 {
   "plugin": "redis",
   "trace": [
+    "volatile_metadata kinds from the plugin source: avg_ttl_ms integer (redis/source.go:265 ttl int64); connected_clients nonempty (redis/source.go:244 INFO clients value, a string); uptime_seconds nonempty (redis/source.go:238 INFO server value, a string); used_memory_human nonempty (redis/source.go:247 INFO memory value, a string)",
     "plugins/redis/redis/source.go Discover: INFO; with discover_all_databases true one Database per Keyspace entry (databases holding keys): db0 and db3 from fixture/seed.redis; provider Redis, no description",
     "source.go createDatabaseAsset: metadata host, port, database, redis_version (8.12.1, redis-server --version of the pinned image), uptime_seconds, role master, connected_clients, used_memory_human, maxmemory_policy noeviction (Redis default), key_count, expires_count and avg_ttl_ms from the Keyspace line; uptime, client count and memory vary, and avg_ttl_ms is volatile where a key has a TTL (it counts down) and 0 where none has",
     "sdk mrn: mrn://asset/database/redis@<zone>/db<n>",
@@ -31,12 +32,12 @@
         "key_count": 3,
         "expires_count": 1
       },
-      "volatile_metadata": [
-        "uptime_seconds",
-        "connected_clients",
-        "used_memory_human",
-        "avg_ttl_ms"
-      ]
+      "volatile_metadata": {
+        "uptime_seconds": "nonempty",
+        "connected_clients": "nonempty",
+        "used_memory_human": "nonempty",
+        "avg_ttl_ms": "integer"
+      }
     },
     {
       "mrn": "mrn://asset/database/redis@${ZONE}/db3",
@@ -58,11 +59,11 @@
         "expires_count": 0,
         "avg_ttl_ms": 0
       },
-      "volatile_metadata": [
-        "uptime_seconds",
-        "connected_clients",
-        "used_memory_human"
-      ]
+      "volatile_metadata": {
+        "uptime_seconds": "nonempty",
+        "connected_clients": "nonempty",
+        "used_memory_human": "nonempty"
+      }
     }
   ],
   "lineage": []

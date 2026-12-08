@@ -2,7 +2,12 @@
   "priority": 5,
   "request": {
     "method": "GET",
-    "urlPath": "/v2/projects/e2e-project/locations/-/jobs"
+    "urlPath": "/v2/projects/e2e-project/locations/europe-west2/jobs",
+    "queryParameters": {
+      "pageSize": {
+        "equalTo": "1000"
+      }
+    }
   },
   "response": {
     "status": 200,

@@ -1,6 +1,7 @@
 {
   "plugin": "openmetadata",
   "trace": [
+    "volatile_metadata kinds from the plugin source: openmetadata.updated_at timestamp (openmetadata/assets.go:193 time.UnixMilli(UpdatedAt).Format(RFC3339) under the openmetadata object)",
     "plugins/openmetadata/openmetadata/source.go Validate/collect: ApplyDefaults; services filter keeps only the fixture's service (wanted), so OpenMetadata's own default entities stay out; service_map gives that service the run's zone (assets.go assetMRN)",
     "database.go discoverDatabases/addTableGroup + projection.go: a Postgres service groups tables by database, so one Database asset 'shop' (path [db]) with metadata database and the openmetadata provenance block; schemas are not assets for Postgres",
     "database.go discoverTables: Table or View by tableType (projection.go assetTypeFor), path db.schema.table (pathFull); metadata database, schema, table_name, object_type, column_count, primary_key only from tableConstraints (none here), no profile or usage; CONTAINS database->table",
@@ -29,9 +30,9 @@
           "service_type": "Postgres"
         }
       },
-      "volatile_metadata": [
-        "openmetadata.updated_at"
-      ]
+      "volatile_metadata": {
+        "openmetadata.updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.orders",
@@ -57,9 +58,9 @@
           "service_type": "Postgres"
         }
       },
-      "volatile_metadata": [
-        "openmetadata.updated_at"
-      ],
+      "volatile_metadata": {
+        "openmetadata.updated_at": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -107,9 +108,9 @@
           "Business${SVC}.Revenue"
         ]
       },
-      "volatile_metadata": [
-        "openmetadata.updated_at"
-      ],
+      "volatile_metadata": {
+        "openmetadata.updated_at": "timestamp"
+      },
       "columns": [
         {
           "column_name": "customer_id",

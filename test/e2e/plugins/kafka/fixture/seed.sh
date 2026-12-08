@@ -1,7 +1,7 @@
 # Topics the kafka plugin test discovers. Runs inside the kafka container with sh -s.
 set -eu
 k=/opt/kafka/bin
-b="--bootstrap-server 127.0.0.1:18221"
+b="--bootstrap-server 127.0.0.1:9092"
 # orders: three partitions with two topic-level overrides the plugin maps to snake_case keys.
 $k/kafka-topics.sh $b --create --if-not-exists --topic orders --partitions 3 --replication-factor 1 --config retention.ms=86400000 --config max.message.bytes=2097152
 # customers: compacted, with min.insync.replicas set explicitly and one key the plugin does not map (compression.type).

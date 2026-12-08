@@ -1,6 +1,8 @@
 {
   "plugin": "mongodb",
   "trace": [
+    "schema (P2-12): sample_schema infers columns from the sampled documents (fixture/seed.js: customers {_id int, name string}, events {_id int, type string}, stock {_id int, sku string, qty int}), _id is the primary key, every field present in every document so none nullable, sorted by name; include_indexes records schema.indexes as name, fields 'key:dir' and unique (_id_ on every collection, sku_1 unique on stock); the same values TestMongoDBSchemaSampled checks; the view has no schema",
+    "volatile_metadata kinds from the plugin source: created timestamp (mongodb/database.go:37 time.Now().Format(\"2006-01-02 15:04:05\"): the scan time, not a creation time (P2-09, a plugin bug); kept volatile only so the catalog check runs, AssertIdempotentRun fails on it)",
     "plugins/mongodb/mongodb/database.go discoverDatabases: listDatabases minus admin, config and local (exclude_system_dbs set true by the test), dbStats per database: metadata host, port, database, created (time.Now, volatile), size (dataSize), collection_count, view_count, index_count; no description",
     "dbStats counts every collection in the database including system.views, which holds the view definition: shop has customers, events and system.views (3 collections, 3 _id indexes, 1 view) and dataSize 88 + 61 + 104 (the system.views document {_id: 'shop.customer_names', viewOn: 'customers', pipeline: [{$$project: {name: 1}}]}); inventory has stock with its _id and sku indexes and dataSize 36",
     "collection.go discoverCollections: listCollections skipping system.*, Collection or View by type, description 'MongoDB collection|view <db>.<name>', metadata host, port, database, collection, object_type; collStats gives size, document_count (count), capped (and max_size when capped), storage_engine wiredTiger, sharding_enabled false; a view fails collStats so it has none of those; validation_level and validation_action from options when the validator has $$jsonSchema; view_on and pipeline (relaxed extended JSON) for a view",
@@ -32,9 +34,9 @@
         "view_count": 1,
         "index_count": 3
       },
-      "volatile_metadata": [
-        "created"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/database/mongodb@${ZONE}/inventory",
@@ -54,9 +56,9 @@
         "view_count": 0,
         "index_count": 2
       },
-      "volatile_metadata": [
-        "created"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/collection/mongodb@${ZONE}/shop.customers",
@@ -80,6 +82,28 @@
         "sharding_enabled": false,
         "validation_level": "moderate",
         "validation_action": "warn"
+      },
+      "columns": [
+        {
+          "column_name": "_id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "string",
+          "is_nullable": false
+        }
+      ],
+      "schema": {
+        "indexes": [
+          {
+            "name": "_id_",
+            "fields": "_id:1",
+            "unique": true
+          }
+        ]
       }
     },
     {
@@ -103,6 +127,28 @@
         "storage_engine": "wiredTiger",
         "sharding_enabled": false,
         "max_size": 1048576
+      },
+      "columns": [
+        {
+          "column_name": "_id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "type",
+          "data_type": "string",
+          "is_nullable": false
+        }
+      ],
+      "schema": {
+        "indexes": [
+          {
+            "name": "_id_",
+            "fields": "_id:1",
+            "unique": true
+          }
+        ]
       }
     },
     {
@@ -144,6 +190,38 @@
         "capped": false,
         "storage_engine": "wiredTiger",
         "sharding_enabled": false
+      },
+      "columns": [
+        {
+          "column_name": "_id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "qty",
+          "data_type": "int",
+          "is_nullable": false
+        },
+        {
+          "column_name": "sku",
+          "data_type": "string",
+          "is_nullable": false
+        }
+      ],
+      "schema": {
+        "indexes": [
+          {
+            "name": "_id_",
+            "fields": "_id:1",
+            "unique": true
+          },
+          {
+            "name": "sku_1",
+            "fields": "sku:1",
+            "unique": true
+          }
+        ]
       }
     }
   ],

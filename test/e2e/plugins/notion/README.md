@@ -13,7 +13,7 @@ Every mapping matches `Authorization: Bearer secret_e2e` and `Notion-Version: 20
 | `GET /v1/blocks/{id}` | two column blocks leading back to Team Home |
 | `GET /v1/pages/{id}/markdown` | content for each kept page |
 
-`fixture/remove` returns search page 2 without the column page. `fixture/break` renames Onboarding.
+`fixture/remove` returns search page 2 without the column page. `fixture/break` renames Onboarding and drops the second page of search page 1 (P2-27).
 
 The response shapes follow the Notion API reference for the version the plugin sends. Check these pages when updating the fake:
 
@@ -23,7 +23,9 @@ The response shapes follow the Notion API reference for the version the plugin s
 - https://developers.notion.com/reference/property-object: a title property's schema is `"title": {}`, which the
   fixture returns as the real API does
 
-Notion publishes no OpenAPI description.
+- https://developers.notion.com/reference/page and https://developers.notion.com/reference/data-source (API version
+  2026-12-01, the latest): objects carry `in_trash` only; `archived` was removed from responses in 2026-03-11, so the
+  fake does not send it (audit A1, 2026-12-08)
 
-The test is currently an expected failure. The plugin decodes a data source's title property schema `{}` as a rich
-text array and fails the run.
+Notion publishes no OpenAPI description. The plugin decodes the title schema `{}` correctly (workspace.go), so the
+test is not an expected failure.

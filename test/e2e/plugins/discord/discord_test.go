@@ -36,13 +36,15 @@ func TestDiscord(t *testing.T) {
 	harness.RequireSucceeded(t, first)
 	px.RequireAllMatched(t, host)
 	harness.AssertRunAssets(t, c, first, want)
-	if want.Run != nil {
-		if want.Run.AssetsCreated != nil && first.AssetsCreated != *want.Run.AssetsCreated {
-			t.Errorf("first run created %d assets, want %d", first.AssetsCreated, *want.Run.AssetsCreated)
-		}
-		if want.Run.LineageCreated != nil && first.LineageCreated != *want.Run.LineageCreated {
-			t.Errorf("first run created %d lineage edges, want %d", first.LineageCreated, *want.Run.LineageCreated)
-		}
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if first.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", first.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if first.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", first.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
 	if t.Failed() {
@@ -54,6 +56,7 @@ func TestDiscord(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, first, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
@@ -70,4 +73,27 @@ func TestDiscord(t *testing.T) {
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
 	px.RequireAllMatched(t, host)
+}
+
+// TestDiscordEveryoneCannotView serves a server whose @everyone role lacks View Channel, where only #general lets @everyone in through an overwrite. Discord computes a channel's permissions from the @everyone role first and the overwrite second, so every other channel is hidden from @everyone, and with include_private off (the default) the plugin documents that it leaves those out.
+func TestDiscordEveryoneCannotView(t *testing.T) {
+	c := harness.NewClient(t)
+	harness.RequireLocal(t, c.T)
+	px := harness.NewProxy(t)
+
+	z := harness.UniqueName("e2e-discord-hidden")
+	px.Load(t, fx.Path("fixture/mappings"), nil)
+	px.Load(t, fx.Path("fixture/everyone-hidden"), nil)
+	want := harness.LoadExpected(t, fx.Path("expected_everyone_hidden.json"), map[string]string{"ZONE": z})
+
+	p := c.CreatePipeline(t, harness.UniqueName("e2e-discord-hidden"), "discord", map[string]any{
+		"token": "e2e-bot-token", "guild_id": "900000000000000001", "zone": z, "tags": []string{"e2e"},
+	})
+	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
+
+	run := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, run)
+	px.RequireAllMatched(t, host)
+	harness.AssertRunAssets(t, c, run, want)
+	harness.AssertCatalog(t, c, want)
 }

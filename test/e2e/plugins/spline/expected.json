@@ -1,6 +1,7 @@
 {
   "plugin": "spline",
   "trace": [
+    "volatile_metadata kinds from the plugin source: last_execution_at timestamp (spline/source.go:331 UnixMilli(...).Format(RFC3339)); last_execution_id nonempty (spline/source.go:332 latest.ExecutionEventID); url nonempty (spline/source.go:370 runURL built from the execution id)",
     "plugins/spline/spline/source.go Discover/groupByApplication: execution events from /consumer/execution-events in the last `days` (7), grouped by applicationName (the plan name), newest first; one Pipeline per application, MRN AssetMRN(Pipeline, Spline, name)",
     "source.go buildPipelineAsset: metadata execution_count, last_execution_at and last_execution_id (from the newest event; timestamps and Spline's event ids depend on when the test runs, so volatile), framework (frameworkName 'spark 3.5.1'), last_error, last_duration_ms (durationNs / 1e6), application_ids (newest first, from extra.appId), execution_plan_ids, system_name/system_version and agent_name/agent_version from the newest plan, inputs and outputs (data source URIs in plan order), url ui_host/app/events/overview/<event id> (volatile)",
     "source.go Discover: FEEDS input data source -> pipeline, PRODUCES pipeline -> output; datasource.go parseDataSourceURI maps s3a://<bucket>/... to mrn://asset/bucket/s3/<bucket> with no zone, so the fixture's bucket names are unique to the run and the test creates those Bucket assets in Marmot first; these edges are checked against external_lineage.json because the harness only compares edges among the plugin's own assets",
@@ -41,11 +42,11 @@
           "s3a://${P}-curated/order_summary"
         ]
       },
-      "volatile_metadata": [
-        "last_execution_at",
-        "last_execution_id",
-        "url"
-      ]
+      "volatile_metadata": {
+        "last_execution_at": "timestamp",
+        "last_execution_id": "nonempty",
+        "url": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/pipeline/spline@${ZONE}/archive-job",
@@ -78,11 +79,11 @@
           "s3a://${P}-archive/order_summary"
         ]
       },
-      "volatile_metadata": [
-        "last_execution_at",
-        "last_execution_id",
-        "url"
-      ]
+      "volatile_metadata": {
+        "last_execution_at": "timestamp",
+        "last_execution_id": "nonempty",
+        "url": "nonempty"
+      }
     }
   ],
   "lineage": [],

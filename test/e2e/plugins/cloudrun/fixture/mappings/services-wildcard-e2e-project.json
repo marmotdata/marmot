@@ -1,0 +1,20 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v2/projects/e2e-project/locations/-/services"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "error": {
+        "code": 400,
+        "message": "Location '-' is not a valid location for listing services. The parent cannot be the \"-\" wildcard.",
+        "status": "INVALID_ARGUMENT"
+      }
+    }
+  }
+}

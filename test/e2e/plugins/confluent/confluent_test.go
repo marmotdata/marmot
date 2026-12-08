@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +34,15 @@ var fx = harness.NewFixture("confluent")
 var setupOnce sync.Once
 
 func TestMain(m *testing.M) {
+	// P2-19: the broker advertises the host port it is published on, so the test picks a free one for compose.yml instead of a fixed port two stacks would share.
+	if os.Getenv("E2E_CONFLUENT_PORT") == "" {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			panic(err)
+		}
+		os.Setenv("E2E_CONFLUENT_PORT", strconv.Itoa(l.Addr().(*net.TCPAddr).Port))
+		l.Close()
+	}
 	code := m.Run()
 	fx.Down()
 	os.Exit(code)
@@ -128,7 +138,7 @@ func TestConfluentFormConfig(t *testing.T) {
 	z := harness.UniqueName("e2e-confluent-form")
 	want := harness.LoadExpected(t, fx.Path("expected.json"), map[string]string{"ZONE": z})
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-confluent-form"), "confluent", map[string]any{
-		"bootstrap_servers": "127.0.0.1:18224",
+		"bootstrap_servers": "127.0.0.1:" + fx.Port(t, "redpanda", 18224),
 		"authentication":    map[string]any{"username": "marmot", "password": "marmot-secret"},
 		"zone":              z,
 	})
@@ -143,7 +153,7 @@ func TestConfluent(t *testing.T) {
 	c := setup(t)
 	want := harness.LoadExpected(t, fx.Path("expected.json"), map[string]string{"ZONE": zone})
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-confluent"), "confluent", map[string]any{
-		"bootstrap_servers": "127.0.0.1:18224",
+		"bootstrap_servers": "127.0.0.1:" + fx.Port(t, "redpanda", 18224),
 		"authentication":    map[string]any{"type": "sasl_ssl", "mechanism": "PLAIN", "username": "marmot", "password": "marmot-secret"},
 		"zone":              zone,
 	})
@@ -153,13 +163,15 @@ func TestConfluent(t *testing.T) {
 	run := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, run)
 	harness.AssertRunAssets(t, c, run, want)
-	if want.Run != nil {
-		if want.Run.AssetsCreated != nil && run.AssetsCreated != *want.Run.AssetsCreated {
-			t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
-		}
-		if want.Run.LineageCreated != nil && run.LineageCreated != *want.Run.LineageCreated {
-			t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
-		}
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if run.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if run.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
 	if t.Failed() {
@@ -172,6 +184,7 @@ func TestConfluent(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 

@@ -1,6 +1,10 @@
 {
   "plugin": "pubsub",
   "trace": [
+    "lineage: a BigQuery subscription PRODUCES its table (mrn://asset/table/bigquery/<project.dataset.table>) and a Cloud Storage subscription PRODUCES its bucket (mrn://asset/bucket/gcs/<bucket>); the test creates both assets first, as the bigquery and gcs plugins would, so the edges are written and asserted (a failed edge to a missing asset is never 'unchanged')",
+    "schema (P2-12): source.go:304 stores the topic's schema definition as schema.schema; fixture/seed.json creates schema order with the Avro definition the orders topic is bound to, so orders carries exactly that definition; no other topic has a schema",
+    "run counters (P2-13): a first run into an empty zone creates every expected asset (7) and every expected edge (5); every edge joins two expected assets, so none is dropped for a missing endpoint",
+    "volatile_metadata kinds from the plugin source: schema_revision nonempty (pubsub/source.go:265 schema.RevisionID)",
     "plugins/pubsub/pubsub/source.go discover: one Topic asset per topic and one Subscription asset per subscription of each topic (include_subscriptions defaults true via ApplyDefaults in Validate)",
     "source.go topicAsset: metadata project_id, topic_name (TopicConfig.String, the full resource name), subscription_count, labels when set, retention when set (time.Duration.String of messageRetentionDuration), subscriptions (ids in list order) when any, schema (last segment), schema_encoding, schema_type and schema_revision when the schema is listed; state omitted because the emulator returns no state; url omitted because emulator_host is set (topicURL); no description",
     "source.go topicAsset + avro.go avroColumns: only top-level Avro record fields become columns; a [null, x] union is nullable x, an array is array<items>, a nested record is record:<Name>, doc becomes description",
@@ -15,34 +19,112 @@
       "mrn": "mrn://asset/topic/googlepubsub@${ZONE}/orders",
       "type": "Topic",
       "name": "orders",
-      "providers": ["GooglePubSub"],
+      "providers": [
+        "GooglePubSub"
+      ],
       "description": null,
       "tags": [],
       "metadata": {
         "project_id": "e2e-project",
         "topic_name": "projects/e2e-project/topics/orders",
         "subscription_count": 4,
-        "labels": {"team": "sales"},
+        "labels": {
+          "team": "sales"
+        },
         "retention": "24h0m0s",
-        "subscriptions": ["orders-bq", "orders-gcs", "orders-pull", "orders-push"],
+        "subscriptions": [
+          "orders-bq",
+          "orders-gcs",
+          "orders-pull",
+          "orders-push"
+        ],
         "schema": "order",
         "schema_encoding": "JSON",
         "schema_type": "AVRO"
       },
-      "volatile_metadata": ["schema_revision"],
+      "volatile_metadata": {
+        "schema_revision": "nonempty"
+      },
       "columns": [
-        {"column_name": "order_id", "data_type": "string", "is_nullable": false, "description": "Order identifier"},
-        {"column_name": "amount", "data_type": "double", "is_nullable": false},
-        {"column_name": "note", "data_type": "string", "is_nullable": true},
-        {"column_name": "items", "data_type": "array<string>", "is_nullable": false},
-        {"column_name": "customer", "data_type": "record:Customer", "is_nullable": false}
-      ]
+        {
+          "column_name": "order_id",
+          "data_type": "string",
+          "is_nullable": false,
+          "description": "Order identifier"
+        },
+        {
+          "column_name": "amount",
+          "data_type": "double",
+          "is_nullable": false
+        },
+        {
+          "column_name": "note",
+          "data_type": "string",
+          "is_nullable": true
+        },
+        {
+          "column_name": "items",
+          "data_type": "array<string>",
+          "is_nullable": false
+        },
+        {
+          "column_name": "customer",
+          "data_type": "record:Customer",
+          "is_nullable": false
+        }
+      ],
+      "schema": {
+        "schema": {
+          "type": "record",
+          "name": "Order",
+          "fields": [
+            {
+              "name": "order_id",
+              "type": "string",
+              "doc": "Order identifier"
+            },
+            {
+              "name": "amount",
+              "type": "double"
+            },
+            {
+              "name": "note",
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            {
+              "name": "items",
+              "type": {
+                "type": "array",
+                "items": "string"
+              }
+            },
+            {
+              "name": "customer",
+              "type": {
+                "type": "record",
+                "name": "Customer",
+                "fields": [
+                  {
+                    "name": "id",
+                    "type": "long"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
     },
     {
       "mrn": "mrn://asset/topic/googlepubsub@${ZONE}/dlq",
       "type": "Topic",
       "name": "dlq",
-      "providers": ["GooglePubSub"],
+      "providers": [
+        "GooglePubSub"
+      ],
       "description": null,
       "tags": [],
       "metadata": {
@@ -55,21 +137,27 @@
       "mrn": "mrn://asset/topic/googlepubsub@${ZONE}/audit",
       "type": "Topic",
       "name": "audit",
-      "providers": ["GooglePubSub"],
+      "providers": [
+        "GooglePubSub"
+      ],
       "description": null,
       "tags": [],
       "metadata": {
         "project_id": "e2e-project",
         "topic_name": "projects/e2e-project/topics/audit",
         "subscription_count": 0,
-        "labels": {"team": "security"}
+        "labels": {
+          "team": "security"
+        }
       }
     },
     {
       "mrn": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-pull",
       "type": "Subscription",
       "name": "orders-pull",
-      "providers": ["GooglePubSub"],
+      "providers": [
+        "GooglePubSub"
+      ],
       "description": null,
       "tags": [],
       "metadata": {
@@ -85,7 +173,9 @@
         "message_retention": "1h0m0s",
         "expiration_ttl": "168h0m0s",
         "filter": "attributes.region = \"eu\"",
-        "labels": {"env": "test"},
+        "labels": {
+          "env": "test"
+        },
         "dead_letter_topic": "dlq",
         "max_delivery_attempts": 7
       }
@@ -94,7 +184,9 @@
       "mrn": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-push",
       "type": "Subscription",
       "name": "orders-push",
-      "providers": ["GooglePubSub"],
+      "providers": [
+        "GooglePubSub"
+      ],
       "description": null,
       "tags": [],
       "metadata": {
@@ -115,7 +207,9 @@
       "mrn": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-bq",
       "type": "Subscription",
       "name": "orders-bq",
-      "providers": ["GooglePubSub"],
+      "providers": [
+        "GooglePubSub"
+      ],
       "description": null,
       "tags": [],
       "metadata": {
@@ -128,7 +222,7 @@
         "enable_message_ordering": false,
         "exactly_once_delivery": false,
         "detached": false,
-        "bigquery_table": "e2e-project.sales.orders",
+        "bigquery_table": "e2e-project.pubsub_sink.orders",
         "bigquery_use_topic_schema": true,
         "message_retention": "168h0m0s"
       }
@@ -137,7 +231,9 @@
       "mrn": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-gcs",
       "type": "Subscription",
       "name": "orders-gcs",
-      "providers": ["GooglePubSub"],
+      "providers": [
+        "GooglePubSub"
+      ],
       "description": null,
       "tags": [],
       "metadata": {
@@ -150,7 +246,7 @@
         "enable_message_ordering": false,
         "exactly_once_delivery": false,
         "detached": false,
-        "cloud_storage_bucket": "e2e-archive",
+        "cloud_storage_bucket": "e2e-pubsub-archive",
         "cloud_storage_filename_prefix": "orders/",
         "cloud_storage_filename_suffix": ".json",
         "message_retention": "168h0m0s"
@@ -158,10 +254,44 @@
     }
   ],
   "lineage": [
-    {"source": "mrn://asset/topic/googlepubsub@${ZONE}/orders", "target": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-pull", "type": "FEEDS"},
-    {"source": "mrn://asset/topic/googlepubsub@${ZONE}/orders", "target": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-push", "type": "FEEDS"},
-    {"source": "mrn://asset/topic/googlepubsub@${ZONE}/orders", "target": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-bq", "type": "FEEDS"},
-    {"source": "mrn://asset/topic/googlepubsub@${ZONE}/orders", "target": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-gcs", "type": "FEEDS"},
-    {"source": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-pull", "target": "mrn://asset/topic/googlepubsub@${ZONE}/dlq", "type": "FEEDS"}
-  ]
+    {
+      "source": "mrn://asset/topic/googlepubsub@${ZONE}/orders",
+      "target": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-pull",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/topic/googlepubsub@${ZONE}/orders",
+      "target": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-push",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/topic/googlepubsub@${ZONE}/orders",
+      "target": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-bq",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/topic/googlepubsub@${ZONE}/orders",
+      "target": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-gcs",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-pull",
+      "target": "mrn://asset/topic/googlepubsub@${ZONE}/dlq",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-bq",
+      "target": "mrn://asset/table/bigquery/e2e-project.pubsub_sink.orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/subscription/googlepubsub@${ZONE}/orders-gcs",
+      "target": "mrn://asset/bucket/gcs/e2e-pubsub-archive",
+      "type": "PRODUCES"
+    }
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 7
+  }
 }

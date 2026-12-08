@@ -1,6 +1,6 @@
 # nifi
 
-Apache NiFi 2.13.0 from the pinned image, with single-user login over its self-signed HTTPS. NiFi checks the Host header against `NIFI_WEB_PROXY_HOST`, so this fixture publishes a fixed port, 127.0.0.1:18239, rather than a random one; it listens on the container hostname, which the health check uses. Start-up takes about a minute.
+Apache NiFi 2.13.0 from the pinned image, with single-user login over its self-signed HTTPS. NiFi checks the Host header against `NIFI_WEB_PROXY_HOST`, so the test picks a free host port before NiFi starts and passes it to compose as `E2E_NIFI_PORT`, which publishes it and names it in `NIFI_WEB_PROXY_HOST` (P2-19: no fixed port shared between stacks); it listens on the container hostname, which the health check uses. Start-up takes about a minute.
 
 The test signs in, then builds what `fixture/flow.json` declares through the REST API: process group Orders (a GenerateFlowFile connected to a PublishKafka whose Kafka Connection Service is a Kafka3ConnectionService in the group) and process group Audit (a LogAttribute with no upstream connection). It waits until NiFi has finished validating the processors. Ids NiFi assigns and a run-unique Kafka topic name are substituted into `expected.json`; the topic name is unique because the plugin's Kafka topic MRNs carry no zone.
 

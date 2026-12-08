@@ -62,13 +62,15 @@ func checkFirstRun(t *testing.T, c *harness.Client, run *harness.JobRun, want *h
 	t.Helper()
 	harness.RequireSucceeded(t, run)
 	harness.AssertRunAssets(t, c, run, want)
-	if want.Run != nil {
-		if want.Run.AssetsCreated != nil && run.AssetsCreated != *want.Run.AssetsCreated {
-			t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
-		}
-		if want.Run.LineageCreated != nil && run.LineageCreated != *want.Run.LineageCreated {
-			t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
-		}
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if run.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if run.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
 }
@@ -80,7 +82,8 @@ func TestTrino(t *testing.T) {
 	p := pipeline(t, c, port, "lake", zone)
 
 	// First run: exactly the expected assets, fields and lineage.
-	checkFirstRun(t, c, c.RunPipeline(t, p.ID, 3*time.Minute), want)
+	run := c.RunPipeline(t, p.ID, 3*time.Minute)
+	checkFirstRun(t, c, run, want)
 	if t.Failed() {
 		return
 	}
@@ -91,6 +94,7 @@ func TestTrino(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 

@@ -1,6 +1,7 @@
 {
   "plugin": "googledrive",
   "trace": [
+    "fake (B3): the forecast spreadsheet has one sheet, Q1. The plugin asks spreadsheets.get with includeGridData=true and ranges=1:1 (client.go:233-237); a range with no sheet name addresses the first visible sheet and 'limiting the range returns only the portions of the spreadsheet that intersect the requested ranges' (Sheets v4 discovery rev 20261202 spreadsheets.get; https://developers.google.com/workspace/sheets/api/guides/concepts), which for a one-sheet spreadsheet is the whole of it. TestGoogleDriveWorksheets covers a spreadsheet with a second, hidden sheet",
     "plugins/googledrive/googledrive/client.go: google.golang.org/api drive/v3 and sheets/v4 with their default endpoints (www.googleapis.com, sheets.googleapis.com) and no endpoint setting; the service account key's token_uri (oauth2.googleapis.com/token) issues the access token; the test reaches all three hosts through the stack's HTTPS proxy",
     "client.go driveClient.list: files.list with fields driveFields, pageSize 1000 (default), supportsAllDrives, includeItemsFromAllDrives, q 'trashed = false', following nextPageToken; sheetsClient.sheets: spreadsheets.get includeGridData=true ranges=1:1, columns are the non-empty formattedValue cells",
     "source.go Discover/driveName: a Drive asset named 'My Drive' (no drive_id), metadata drive; MRN AssetMRN(type, GoogleDrive, path) with '/' turned into '-' and lowercased",
@@ -167,26 +168,6 @@
           "ordinal_position": 2
         }
       ]
-    },
-    {
-      "mrn": "mrn://asset/table/googledrive@${ZONE}/finance-forecast-scratch",
-      "type": "Table",
-      "name": "Finance/Forecast/Scratch",
-      "providers": [
-        "GoogleDrive"
-      ],
-      "description": "Revenue forecast",
-      "tags": [
-        "e2e"
-      ],
-      "metadata": {
-        "spreadsheet": "Forecast",
-        "path": "/Finance/Forecast",
-        "row_count": 10,
-        "hidden": true,
-        "drive_id": "1ForecastSheet",
-        "modified_at": "2026-02-01T09:00:00Z"
-      }
     }
   ],
   "lineage": [
@@ -219,15 +200,10 @@
       "source": "mrn://asset/spreadsheet/googledrive@${ZONE}/finance-forecast",
       "target": "mrn://asset/table/googledrive@${ZONE}/finance-forecast-q1",
       "type": "CONTAINS"
-    },
-    {
-      "source": "mrn://asset/spreadsheet/googledrive@${ZONE}/finance-forecast",
-      "target": "mrn://asset/table/googledrive@${ZONE}/finance-forecast-scratch",
-      "type": "CONTAINS"
     }
   ],
   "run": {
-    "assets_created": 8,
-    "lineage_created": 7
+    "assets_created": 7,
+    "lineage_created": 6
   }
 }

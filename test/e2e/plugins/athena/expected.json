@@ -1,6 +1,7 @@
 {
   "plugin": "athena",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created timestamp (athena/source.go:539 formatTime (parse.go:207 RFC3339) and source.go:452 t.CreateTime = formatTime (client.go:143)); named_query_id nonempty (athena/source.go:585 deref(q.NamedQueryId), AWS-assigned id)",
     "plugins/athena/athena/source.go discover: Moto 5.2.7 lists no data catalogs, so the plugin falls back to AwsDataCatalog of type GLUE; GetDataCatalog fails in Moto (500) and the summary is kept, so the catalog has only type",
     "source.go readerFor (metadata_api auto): Moto's Athena ListDatabases answers a fake 'default' but ListTableMetadata is unimplemented (500), so athenaMetadataAnswers is false and databases and tables come through the Glue reader (client.go glueReader/glueTable)",
     "parse.go: catalog mrn://asset/catalog/athena@<zone>/awsdatacatalog; AwsDataCatalog adds no path, so database glue@<zone>/e2e_lake, table glue@<zone>/e2e_lake.orders, view view/glue@<zone>/e2e_lake.big_orders (VIRTUAL_VIEW); workgroup workgroup/athena@<zone>/<name>; saved query type 'Data Model Object' -> data-model-object/athena@<zone>/<workgroup>.<name> with spaces made '-'",
@@ -157,9 +158,9 @@
         "encryption": "SSE_S3",
         "url": "https://us-east-1.console.aws.amazon.com/athena/home?region=us-east-1#/workgroups/details/e2e-analytics"
       },
-      "volatile_metadata": [
-        "created"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/workgroup/athena@${ZONE}/primary",
@@ -182,9 +183,9 @@
         "selected_engine_version": "AUTO",
         "url": "https://us-east-1.console.aws.amazon.com/athena/home?region=us-east-1#/workgroups/details/primary"
       },
-      "volatile_metadata": [
-        "created"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/data-model-object/athena@${ZONE}/e2e-analytics.big-orders-today",
@@ -202,9 +203,9 @@
         "workgroup": "e2e-analytics",
         "description": "Orders over 100 today"
       },
-      "volatile_metadata": [
-        "named_query_id"
-      ]
+      "volatile_metadata": {
+        "named_query_id": "nonempty"
+      }
     }
   ],
   "lineage": [

@@ -1,6 +1,7 @@
 {
   "plugin": "prefect",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created timestamp (prefect/source.go:267 flow.Created, ISO string from the Prefect API); flow_id nonempty (prefect/source.go:265 flow.ID UUID); last_run_at timestamp (prefect/source.go:303,382 StartTime/LastRunAt ISO string); task_key nonempty (prefect/source.go:377 task.Key (name plus source hash)); updated timestamp (prefect/source.go:268 flow.Updated ISO string); url nonempty (prefect/source.go:314 link built from server-assigned ids)",
     "plugins/prefect/prefect/source.go pipelineAsset: one Pipeline per flow (sorted by name), MRN AssetMRN(Pipeline, Prefect, flow name); metadata flow_id, created, updated (server ids and times, volatile), labels only when non-empty (fixture flows have {}), from the newest deployment deployment_count, deployments, paused, entrypoint, active schedules as cron strings, work_pools, description; from runs not SCHEDULED last_run_state, last_run_at (volatile), run_count, success_rate (percent completed, 100 for one completed run); tags = flow tags + deployment tags, also in metadata.tags when non-empty; url host-without-/api + /flows/flow/<flow id> (volatile because it holds the id)",
     "client.go ListFlowRuns excludes SCHEDULED runs, so the runs the server's scheduler pre-creates for the nightly deployment do not count",
     "source.go taskAssets/foldTaskRuns: tasks only come from the latest flow run's task runs; name = task_key without its -<8 hex> suffix (taskName); MRN AssetMRN(Task, Prefect, flow, name) = <flow>.<task>; metadata task_key (hash of the source file, volatile), flow, run_count 1, last_state, last_run_at (volatile), tags when non-empty; asset tags = task-run tags; no description",
@@ -41,13 +42,13 @@
           "etl"
         ]
       },
-      "volatile_metadata": [
-        "flow_id",
-        "created",
-        "updated",
-        "last_run_at",
-        "url"
-      ]
+      "volatile_metadata": {
+        "flow_id": "nonempty",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "last_run_at": "timestamp",
+        "url": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/pipeline/prefect@${ZONE}/cleanup",
@@ -63,13 +64,13 @@
         "run_count": 1,
         "success_rate": 100
       },
-      "volatile_metadata": [
-        "flow_id",
-        "created",
-        "updated",
-        "last_run_at",
-        "url"
-      ]
+      "volatile_metadata": {
+        "flow_id": "nonempty",
+        "created": "timestamp",
+        "updated": "timestamp",
+        "last_run_at": "timestamp",
+        "url": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/task/prefect@${ZONE}/orders-etl.extract",
@@ -90,10 +91,10 @@
           "io"
         ]
       },
-      "volatile_metadata": [
-        "task_key",
-        "last_run_at"
-      ]
+      "volatile_metadata": {
+        "task_key": "nonempty",
+        "last_run_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/task/prefect@${ZONE}/orders-etl.transform",
@@ -109,10 +110,10 @@
         "run_count": 1,
         "last_state": "COMPLETED"
       },
-      "volatile_metadata": [
-        "task_key",
-        "last_run_at"
-      ]
+      "volatile_metadata": {
+        "task_key": "nonempty",
+        "last_run_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/task/prefect@${ZONE}/orders-etl.load",
@@ -133,10 +134,10 @@
           "io"
         ]
       },
-      "volatile_metadata": [
-        "task_key",
-        "last_run_at"
-      ]
+      "volatile_metadata": {
+        "task_key": "nonempty",
+        "last_run_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/task/prefect@${ZONE}/cleanup.purge",
@@ -152,10 +153,10 @@
         "run_count": 1,
         "last_state": "COMPLETED"
       },
-      "volatile_metadata": [
-        "task_key",
-        "last_run_at"
-      ]
+      "volatile_metadata": {
+        "task_key": "nonempty",
+        "last_run_at": "timestamp"
+      }
     }
   ],
   "lineage": [

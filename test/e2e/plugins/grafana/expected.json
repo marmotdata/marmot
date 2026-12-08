@@ -1,6 +1,7 @@
 {
   "plugin": "grafana",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created timestamp (grafana/source.go:313 meta.Created, RFC 3339 string from the Grafana API); id integer (grafana/source.go:324,495 dash.ID/ds.ID int64); updated timestamp (grafana/source.go:314 meta.Updated, RFC 3339 string)",
     "plugins/grafana/grafana/source.go datasourceAsset: one DataSource per /api/datasources entry, name = data source name, MRN AssetMRN(DataSource, Grafana, name); metadata uid, id (assigned, volatile), type, type_name, url, database (top-level or jsonData.database, client.go databaseName), is_default, read_only, access; empty strings dropped (cleanMetadata), bools kept; no description",
     "plugins/grafana/README.md: a Viewer service account token reads dashboards, library panels and the data source list; the test signs in with exactly that",
     "source.go discoverDashboard: name = folder title + '/' + title when the dashboard is in a folder, else the title (dashboardName); metadata uid, url host+meta.url, folder, folder_uid, version, created/updated (volatile), created_by, updated_by, provisioned, refresh, time_from, time_to, panel_count (chart panels only), id (volatile), schema_version, tags; asset tags = dashboard tags; description from the dashboard. Expected: root dashboards report folderTitle General",
@@ -30,9 +31,9 @@
         "read_only": false,
         "access": "proxy"
       },
-      "volatile_metadata": [
-        "id"
-      ]
+      "volatile_metadata": {
+        "id": "integer"
+      }
     },
     {
       "mrn": "mrn://asset/datasource/grafana@${ZONE}/metrics",
@@ -52,9 +53,9 @@
         "read_only": false,
         "access": "proxy"
       },
-      "volatile_metadata": [
-        "id"
-      ]
+      "volatile_metadata": {
+        "id": "integer"
+      }
     },
     {
       "mrn": "mrn://asset/dashboard/grafana@${ZONE}/sales-orders-overview",
@@ -87,11 +88,11 @@
           "orders"
         ]
       },
-      "volatile_metadata": [
-        "id",
-        "created",
-        "updated"
-      ]
+      "volatile_metadata": {
+        "id": "integer",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/dashboard/grafana@${ZONE}/platform-health",
@@ -115,11 +116,11 @@
         "panel_count": 2,
         "schema_version": 41
       },
-      "volatile_metadata": [
-        "id",
-        "created",
-        "updated"
-      ]
+      "volatile_metadata": {
+        "id": "integer",
+        "created": "timestamp",
+        "updated": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/chart/grafana@${ZONE}/sales-orders-overview-orders-per-hour",

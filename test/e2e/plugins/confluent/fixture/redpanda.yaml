@@ -25,7 +25,8 @@ redpanda:
       port: 9092
     - name: external
       address: 127.0.0.1
-      port: 18224
+      # compose.yml replaces this with the host port the listener is published on (E2E_CONFLUENT_PORT, P2-19).
+      port: __EXTERNAL_PORT__
   kafka_api_tls:
     - name: external
       enabled: true

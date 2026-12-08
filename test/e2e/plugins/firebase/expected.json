@@ -1,6 +1,7 @@
 {
   "plugin": "firebase",
   "trace": [
+    "run counters (P2-13): a first run into an empty zone creates every expected asset (5) and every expected edge (4); every edge joins two expected assets, so none is dropped for a missing endpoint",
     "plugins/firebase/firebase/source.go Validate: ApplyDefaults, so include_subcollections true, max_collection_depth 2, sample_documents 20; the test turns include_realtime_database and include_project_details off because both call Firebase management APIs the Firestore emulator does not serve, and names databases [(default)] because the emulator has no database list API (Config.Databases description)",
     "firestore.go discoverFirestore: one Database asset per configured database, name firestore/<id>, description 'Firestore database <id>', metadata database_id and database_kind=firestore only (no admin details when databases are named, so no free_tier); project details absent",
     "firestore.go discoverCollections + collectionAsset: one Collection asset per root collection and per subcollection id under it (grouped across parent documents, depth 2), name firestore/<db>/<path>, description 'Firestore collection <path> in database <db>', metadata database_id, collection_id, collection_path, depth, sampled_documents, plus collection_group_id and parent_path for subcollections; a CONTAINS edge from the parent (database or collection)",
@@ -194,5 +195,9 @@
       "target": "mrn://asset/collection/firebase@${ZONE}/firestore-(default)-customers-orders",
       "type": "CONTAINS"
     }
-  ]
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 4
+  }
 }

@@ -488,7 +488,7 @@
                 "codeowners2": null,
                 "refs": {
                   "pageInfo": {
-                    "hasNextPage": false
+                    "hasNextPage": true
                   },
                   "nodes": [
                     {
@@ -518,6 +518,100 @@
             ]
           }
         }
+      }
+    },
+    {
+      "name": "tools branches page 1 (REST, after GraphQL reported hasNextPage)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/tools/branches",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "Link": "<https://api.github.com/repositories/56066331/branches?per_page=100&page=2>; rel=\"next\", <https://api.github.com/repositories/56066331/branches?per_page=100&page=2>; rel=\"last\""
+        },
+        "jsonBody": [
+          {
+            "name": "main",
+            "commit": {
+              "sha": "3333333333333333333333333333333333333333",
+              "url": "https://api.github.com/repos/e2e-org/tools/commits/3333333333333333333333333333333333333333"
+            },
+            "protected": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "tools branches page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repositories/56066331/branches",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "Link": "<https://api.github.com/repositories/56066331/branches?per_page=100&page=1>; rel=\"prev\", <https://api.github.com/repositories/56066331/branches?per_page=100&page=1>; rel=\"first\""
+        },
+        "jsonBody": [
+          {
+            "name": "next",
+            "commit": {
+              "sha": "4444444444444444444444444444444444444444",
+              "url": "https://api.github.com/repos/e2e-org/tools/commits/4444444444444444444444444444444444444444"
+            },
+            "protected": false
+          }
+        ]
       }
     }
   ]

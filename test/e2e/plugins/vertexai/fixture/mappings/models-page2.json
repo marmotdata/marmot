@@ -1,0 +1,35 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/models",
+    "queryParameters": {
+      "pageSize": {
+        "equalTo": "100"
+      },
+      "pageToken": {
+        "equalTo": "models-page-2"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "models": [
+        {
+          "name": "projects/e2e-project/locations/europe-west4/models/112",
+          "versionId": "1",
+          "createTime": "2026-11-01T10:00:00Z",
+          "baseModelSource": {
+            "modelGardenSource": {
+              "publicModelName": "publishers/google/models/gemma"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

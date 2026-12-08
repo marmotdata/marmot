@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,13 +43,15 @@ func TestGoogleDrive(t *testing.T) {
 	harness.RequireSucceeded(t, first)
 	px.RequireAllMatched(t, hosts...)
 	harness.AssertRunAssets(t, c, first, want)
-	if want.Run != nil {
-		if want.Run.AssetsCreated != nil && first.AssetsCreated != *want.Run.AssetsCreated {
-			t.Errorf("first run created %d assets, want %d", first.AssetsCreated, *want.Run.AssetsCreated)
-		}
-		if want.Run.LineageCreated != nil && first.LineageCreated != *want.Run.LineageCreated {
-			t.Errorf("first run created %d lineage edges, want %d", first.LineageCreated, *want.Run.LineageCreated)
-		}
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if first.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", first.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if first.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", first.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
 	if t.Failed() {
@@ -60,6 +63,7 @@ func TestGoogleDrive(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, first, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
@@ -100,4 +104,60 @@ func serviceAccountKey(t *testing.T) string {
 		"token_uri":      "https://oauth2.googleapis.com/token",
 	})
 	return string(raw)
+}
+
+// TestGoogleDriveWorksheets makes the forecast spreadsheet two sheets, Q1 and a hidden Scratch, served as the Sheets API documents (fixture/worksheets): a header-row range with no sheet name covers only the first visible sheet. The plugin documents one Table per sheet, so both must be catalogued.
+func TestGoogleDriveWorksheets(t *testing.T) {
+	c := harness.NewClient(t)
+	harness.RequireLocal(t, c.T)
+	px := harness.NewProxy(t)
+
+	z := harness.UniqueName("e2e-googledrive-ws")
+	px.Load(t, fx.Path("fixture/mappings"), nil)
+	px.Load(t, fx.Path("fixture/worksheets"), nil)
+	want := harness.LoadExpected(t, fx.Path("expected_worksheets.json"), map[string]string{"ZONE": z})
+
+	p := c.CreatePipeline(t, harness.UniqueName("e2e-googledrive-ws"), "googledrive", map[string]any{
+		"credentials": map[string]any{"credentials_json": serviceAccountKey(t)}, "zone": z, "tags": []string{"e2e"},
+	})
+	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
+
+	run := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, run)
+	harness.AssertRunAssets(t, c, run, want)
+	harness.AssertCatalog(t, c, want)
+}
+
+// TestGoogleDriveFolder sets folder_id to the Finance folder, which the plugin documents as "Only discover this folder and everything under it". Drive's files.list with '<id>' in parents "only returns direct child files and folders" (https://developers.google.com/workspace/drive/api/guides/search-files), and the fake answers that query for Finance and for its Reports subfolder (fixture/folder). budget.pdf sits in Reports, so it is under the folder and must be catalogued.
+func TestGoogleDriveFolder(t *testing.T) {
+	c := harness.NewClient(t)
+	harness.RequireLocal(t, c.T)
+	px := harness.NewProxy(t)
+
+	z := harness.UniqueName("e2e-googledrive-folder")
+	px.Load(t, fx.Path("fixture/mappings"), nil)
+	px.Load(t, fx.Path("fixture/folder"), nil)
+
+	p := c.CreatePipeline(t, harness.UniqueName("e2e-googledrive-folder"), "googledrive", map[string]any{
+		"credentials": map[string]any{"credentials_json": serviceAccountKey(t)}, "folder_id": "1FinanceFolder", "zone": z, "tags": []string{"e2e"},
+	})
+	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
+
+	run := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, run)
+	px.RequireAllMatched(t, "www.googleapis.com", "sheets.googleapis.com")
+	var names []string
+	found := false
+	for _, ent := range c.RunEntities(t, run.ID) {
+		if ent.EntityType != "asset" {
+			continue
+		}
+		names = append(names, ent.EntityMRN)
+		if strings.HasSuffix(ent.EntityMRN, "budget.pdf") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("budget.pdf, in Finance/Reports, is not among the run's assets, so folder_id did not discover everything under the folder: %v", names)
+	}
 }

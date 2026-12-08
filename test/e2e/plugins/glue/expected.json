@@ -1,6 +1,7 @@
 {
   "plugin": "glue",
   "trace": [
+    "volatile_metadata kinds from the plugin source: create_time timestamp (glue/source.go:332,447 CreateTime.Format(RFC3339)); created_on timestamp (glue/source.go:252 CreatedOn.Format(RFC3339)); creation_time timestamp (glue/source.go:546 CreationTime.Format(RFC3339)); last_modified_on timestamp (glue/source.go:255 LastModifiedOn.Format(RFC3339)); last_updated timestamp (glue/source.go:549 LastUpdated.Format(RFC3339))",
     "plugins/glue/glue/source.go Discover: jobs, databases, tables and crawlers all default on; no lineage",
     "source.go + plugin-sdk AssetMRN: job, database and crawler by name, table by database.table (mrn://asset/table/glue@<zone>/e2e_lake.orders)",
     "source.go createJobAsset: role, type (Command.Name), glue_version, worker_type, number_of_workers, max_capacity, timeout, max_retries (only when non-zero), script_location, connections joined, created_on and last_modified_on (volatile); the description is the asset description. Moto returns no Timeout or MaxCapacity for jobs that did not set them",
@@ -35,10 +36,10 @@
         "script_location": "s3://e2e-scripts/load_orders.py",
         "connections": "e2e-warehouse"
       },
-      "volatile_metadata": [
-        "created_on",
-        "last_modified_on"
-      ]
+      "volatile_metadata": {
+        "created_on": "timestamp",
+        "last_modified_on": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/job/glue@${ZONE}/e2e-cleanup",
@@ -57,10 +58,10 @@
         "max_capacity": 0.0625,
         "script_location": "s3://e2e-scripts/cleanup.py"
       },
-      "volatile_metadata": [
-        "created_on",
-        "last_modified_on"
-      ]
+      "volatile_metadata": {
+        "created_on": "timestamp",
+        "last_modified_on": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/database/glue@${ZONE}/e2e_lake",
@@ -79,9 +80,9 @@
         "description": "Raw landing zone",
         "parameters": "owner=data-eng"
       },
-      "volatile_metadata": [
-        "create_time"
-      ]
+      "volatile_metadata": {
+        "create_time": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/database/glue@${ZONE}/e2e_marts",
@@ -97,9 +98,9 @@
       "metadata": {
         "catalog_id": "123456789012"
       },
-      "volatile_metadata": [
-        "create_time"
-      ]
+      "volatile_metadata": {
+        "create_time": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/table/glue@${ZONE}/e2e_lake.orders",
@@ -124,9 +125,9 @@
         "partition_keys": "dt",
         "retention": 30
       },
-      "volatile_metadata": [
-        "create_time"
-      ],
+      "volatile_metadata": {
+        "create_time": "timestamp"
+      },
       "columns": [
         {
           "column_name": "order_id",
@@ -159,9 +160,9 @@
       "metadata": {
         "database_name": "e2e_marts"
       },
-      "volatile_metadata": [
-        "create_time"
-      ],
+      "volatile_metadata": {
+        "create_time": "timestamp"
+      },
       "columns": [
         {
           "column_name": "day",
@@ -194,10 +195,10 @@
         "schema_delete_behavior": "LOG",
         "recrawl_behavior": "CRAWL_EVERYTHING"
       },
-      "volatile_metadata": [
-        "creation_time",
-        "last_updated"
-      ]
+      "volatile_metadata": {
+        "creation_time": "timestamp",
+        "last_updated": "timestamp"
+      }
     }
   ],
   "lineage": [],

@@ -1,6 +1,7 @@
 {
   "plugin": "metabase",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created_at timestamp (metabase/source.go:284,348 d.CreatedAt/card.CreatedAt, ISO string from the Metabase API); updated_at timestamp (metabase/source.go:285,349 UpdatedAt ISO string)",
     "plugins/metabase/metabase/source.go collector.run: cards from GET /api/card and dashboards from GET /api/dashboard, archived ones skipped because include_archived defaults to false; a card of type model becomes a 'Data Model Object', any other card a Chart",
     "source.go cardAsset: MRN AssetMRN(type, Metabase, collection path names..., card name) (assetPath, collectionPath walks the collection's location); metadata id, display, chart_type (chartType: line Line, bar Bar, table Table, scalar Text), card_type, query_type (card.query_type, else native/query from the dataset query), archived, url host/<question|model>/<id>-<slug>, collection (path joined by /) and collection_id when in a collection, database (name), database_id, table_id, creator_id (putIf skips 0), created_at/updated_at (volatile); description from the card. Metabase reports a card built on a model with the model's table as its table_id (observed on the first run, see the log), so revenue_from_model carries table_id ORDERS",
     "source.go dashboardAsset: MRN AssetMRN(Dashboard, Metabase, collection path..., name); metadata id, archived, url host/dashboard/<id>-<slug>, collection, collection_id, creator_id, created_at/updated_at (volatile), card_count (dashcards with a card; a text card has none); CONTAINS dashboard->card",
@@ -28,10 +29,10 @@
         "creator_id": 1,
         "card_count": 3
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/dashboard/metabase@${ZONE}/exec-summary",
@@ -49,10 +50,10 @@
         "creator_id": 1,
         "card_count": 1
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/chart/metabase@${ZONE}/sales.order-count",
@@ -78,10 +79,10 @@
         "collection_id": ${COLL_sales},
         "table_id": ${TABLE_ORDERS}
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/chart/metabase@${ZONE}/sales.emea.top-products",
@@ -106,10 +107,10 @@
         "collection": "Sales/EMEA",
         "collection_id": ${COLL_emea}
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/data-model-object/metabase@${ZONE}/order-facts",
@@ -133,10 +134,10 @@
         "creator_id": 1,
         "table_id": ${TABLE_ORDERS}
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/chart/metabase@${ZONE}/sales.revenue-from-model",
@@ -162,10 +163,10 @@
         "collection": "Sales",
         "collection_id": ${COLL_sales}
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     }
   ],
   "lineage": [

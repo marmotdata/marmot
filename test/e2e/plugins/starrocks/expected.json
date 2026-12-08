@@ -1,6 +1,7 @@
 {
   "plugin": "starrocks",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created timestamp (starrocks/source.go:458 Created.Time.Format(\"2006-01-02 15:04:05\")); updated timestamp (starrocks/source.go:461 Updated.Time.Format(\"2006-01-02 15:04:05\"))",
     "plugins/starrocks/starrocks/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (catalog default_catalog, exclude_databases information_schema, _statistics_ and sys, include_* true, tls false), so the test sets host, port, user root and zone",
     "source.go databaseAsset/discoverDatabase: metadata host, port, catalog, database, catalog_type from SHOW CATALOGS, starrocks_version from current_version(), table_count and view_count; no description",
     "source.go objectAsset + classifyObject: one asset per information_schema.tables row; engine StarRocks -> table, no engine and VIEW -> view; metadata host, port, catalog, database, table_name, object_type, engine when set, comment and description when set, created and updated (volatile; views have no UPDATE_TIME), ddl from SHOW CREATE (redactDDL leaves these alone); for tables addTableLayout (ddl.go parseTableDDL): key_model and key_columns joined with ', ', partition_type, partition_columns and partition_count only when partitioned, distribution, distribution_columns, buckets, order_by, replication_num as an int",
@@ -57,10 +58,10 @@
         "replication_num": 1,
         "comment": "People who place orders"
       },
-      "volatile_metadata": [
-        "created",
-        "updated"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -114,10 +115,10 @@
         "buckets": 3,
         "replication_num": 1
       },
-      "volatile_metadata": [
-        "created",
-        "updated"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -172,10 +173,10 @@
         "buckets": 1,
         "replication_num": 1
       },
-      "volatile_metadata": [
-        "created",
-        "updated"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp"
+      },
       "columns": [
         {
           "column_name": "day",
@@ -211,9 +212,9 @@
         "object_type": "view",
         "ddl": "CREATE VIEW `big_orders` (`id`, `customer_id`, `amount`) SECURITY NONE AS SELECT id, customer_id, amount FROM shop.orders WHERE amount > 10;"
       },
-      "volatile_metadata": [
-        "created"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -253,9 +254,9 @@
         "object_type": "view",
         "ddl": "CREATE VIEW `customer_totals` (`customer_id`, `total`) SECURITY NONE AS SELECT customer_id, SUM(amount) AS total FROM shop.orders GROUP BY customer_id;"
       },
-      "volatile_metadata": [
-        "created"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp"
+      },
       "columns": [
         {
           "column_name": "customer_id",

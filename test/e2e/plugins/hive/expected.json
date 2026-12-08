@@ -1,6 +1,7 @@
 {
   "plugin": "hive",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created timestamp (hive/source.go:498 hiveTime (describe.go:352 RFC3339)); last_ddl timestamp (hive/source.go:525 time.Unix(n).Format(RFC3339))",
     "plugins/hive/hive/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (include_columns, include_views, include_statistics, include_partitions true, exclude_databases sys and information_schema, ssl true), so the test sets only host, port, ssl false (the fixture has no TLS) and zone; auth NONE and username hive by default",
     "source.go databaseAsset: one Database per SHOW DATABASES row (default, shop); metadata host, port, database, comment, location, owner, owner_type and parameters from DESCRIBE DATABASE EXTENDED (client.go describeDatabase, parseDatabaseParameters), hive_version from SELECT VERSION() with the build revision cut off by client.go hiveVersion (missed in the first trace, corrected after the first run), table_count and view_count; description is the comment",
     "source.go discoverObject/objectAsset + describe.go parseDescribeFormatted: one Table or View per SHOW TABLES row; metadata host, port, database, table_name, object_type (EXTERNAL_TABLE -> external, VIRTUAL_VIEW -> view), owner, owner_type, created (volatile), last_access only when not UNKNOWN, location, input_format, output_format, serde unless 'null', compressed, num_buckets only when > 0, bucket and sort columns only when listed, num_files, last_ddl from transient_lastDdlTime (volatile), comment, partition_columns, partition_count and partition_values (include_partitions), parameters minus the surfaced keys (source.go surfacedParameters)",
@@ -99,10 +100,10 @@
           "team": "sales"
         }
       },
-      "volatile_metadata": [
-        "created",
-        "last_ddl"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "last_ddl": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -158,10 +159,10 @@
           "external.table.purge": "TRUE"
         }
       },
-      "volatile_metadata": [
-        "created",
-        "last_ddl"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "last_ddl": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -199,10 +200,10 @@
           "bucketing_version": "2"
         }
       },
-      "volatile_metadata": [
-        "created",
-        "last_ddl"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "last_ddl": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",

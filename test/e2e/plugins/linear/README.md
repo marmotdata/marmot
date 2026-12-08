@@ -19,7 +19,7 @@ Each mapping matches:
 | `query Issues` (open issues, ENG) | ENG-1 in a project with labels, estimate, cycle and assignee shown by display name; ENG-2 with no project or people |
 | `query Cycles` (ENG) | an unnamed active cycle and a named one |
 
-`fixture/remove` drops ENG-2 from the open issues. `fixture/break` retitles ENG-1.
+`fixture/remove` drops ENG-2 from the open issues. `fixture/break` retitles ENG-1 and drops the second open issue (P2-27).
 
 Source: Linear's public GraphQL schema, https://github.com/linear/linear/blob/master/packages/sdk/src/schema.graphql,
 and the API guide at https://developers.linear.app/docs/graphql/working-with-the-graphql-api (pagination,

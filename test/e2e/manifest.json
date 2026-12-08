@@ -43,7 +43,10 @@
       "images": [
         "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
       ],
-      "notes": "Moto server; credentials.endpoint points at it; uses Athena + Glue catalog APIs"
+      "notes": "Moto server; credentials.endpoint points at it; uses Athena + Glue catalog APIs",
+      "needs_plugins": [
+        "s3"
+      ]
     },
     "atlassian": {
       "group": "saas-files",
@@ -51,8 +54,11 @@
       "family": "http-fake",
       "gate": true,
       "mem_mb": 64,
-      "images": [],
-      "notes": "Jira/Confluence Cloud REST fake; site_url setting, https with test CA"
+      "images": [
+        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+      ],
+      "notes": "Jira/Confluence Cloud REST fake; site_url setting, https with test CA",
+      "proxy": true
     },
     "azureblob": {
       "group": "gcp-azure",
@@ -265,7 +271,12 @@
       "images": [
         "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
       ],
-      "notes": "Moto server; credentials.endpoint points at it"
+      "notes": "Moto server; credentials.endpoint points at it",
+      "needs_plugins": [
+        "s3",
+        "kinesis",
+        "glue"
+      ]
     },
     "flink": {
       "group": "streaming-nosql",
@@ -295,8 +306,11 @@
       "family": "http-fake",
       "gate": true,
       "mem_mb": 64,
-      "images": [],
-      "notes": "REST fake from GitHub's OpenAPI description; base_url must be https, so the fake serves TLS with a test CA"
+      "images": [
+        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+      ],
+      "notes": "REST fake from GitHub's OpenAPI description; base_url must be https, so the fake serves TLS with a test CA",
+      "proxy": true
     },
     "gitlab": {
       "group": "saas-files",
@@ -304,8 +318,11 @@
       "family": "http-fake",
       "gate": true,
       "mem_mb": 64,
-      "images": [],
-      "notes": "REST fake from GitLab's OpenAPI; instance_url setting. Real gitlab-ce is a periodic option (heavy)"
+      "images": [
+        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+      ],
+      "notes": "REST fake from GitLab's OpenAPI; instance_url setting. Real gitlab-ce is a periodic option (heavy)",
+      "proxy": true
     },
     "gke": {
       "group": "gcp-azure",
@@ -340,7 +357,11 @@
       "images": [
         "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
       ],
-      "notes": "Moto server; credentials.endpoint points at it; jobs, crawlers, triggers, workflows"
+      "notes": "Moto server; credentials.endpoint points at it; jobs, crawlers, triggers, workflows",
+      "needs_plugins": [
+        "glue",
+        "s3"
+      ]
     },
     "googledrive": {
       "group": "saas-files",
@@ -726,7 +747,10 @@
       "images": [
         "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
       ],
-      "notes": "Moto server; credentials.endpoint points at it"
+      "notes": "Moto server; credentials.endpoint points at it",
+      "needs_plugins": [
+        "s3"
+      ]
     },
     "sftp": {
       "group": "saas-files",

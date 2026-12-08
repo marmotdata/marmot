@@ -29,7 +29,7 @@
         "connection_count": 0,
         "input_port_count": 0,
         "output_port_count": 0,
-        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${ROOT}",
+        "url": "https://127.0.0.1:${NIFI_PORT}/nifi/#/process-groups/${ROOT}",
         "nifi_version": "2.13.0"
       }
     },
@@ -53,7 +53,7 @@
         "connection_count": 1,
         "input_port_count": 0,
         "output_port_count": 0,
-        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${G_orders}",
+        "url": "https://127.0.0.1:${NIFI_PORT}/nifi/#/process-groups/${G_orders}",
         "nifi_version": "2.13.0",
         "parent_id": "${ROOT}",
         "comments": "Order ingestion"
@@ -79,7 +79,7 @@
         "connection_count": 0,
         "input_port_count": 0,
         "output_port_count": 0,
-        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${G_audit}",
+        "url": "https://127.0.0.1:${NIFI_PORT}/nifi/#/process-groups/${G_audit}",
         "nifi_version": "2.13.0",
         "parent_id": "${ROOT}"
       }
@@ -100,7 +100,7 @@
         "type": "GenerateFlowFile",
         "type_full": "org.apache.nifi.processors.standard.GenerateFlowFile",
         "state": "STOPPED",
-        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${G_orders}/processors/${P_generate}",
+        "url": "https://127.0.0.1:${NIFI_PORT}/nifi/#/process-groups/${G_orders}/processors/${P_generate}",
         "scheduling_period": "1 min",
         "scheduling_strategy": "TIMER_DRIVEN",
         "properties": {
@@ -132,7 +132,7 @@
         "type": "PublishKafka",
         "type_full": "org.apache.nifi.kafka.processors.PublishKafka",
         "state": "INVALID",
-        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${G_orders}/processors/${P_publish}",
+        "url": "https://127.0.0.1:${NIFI_PORT}/nifi/#/process-groups/${G_orders}/processors/${P_publish}",
         "scheduling_period": "0 sec",
         "scheduling_strategy": "TIMER_DRIVEN",
         "properties": {
@@ -171,7 +171,7 @@
         "type": "LogAttribute",
         "type_full": "org.apache.nifi.processors.standard.LogAttribute",
         "state": "INVALID",
-        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${G_audit}/processors/${P_log}",
+        "url": "https://127.0.0.1:${NIFI_PORT}/nifi/#/process-groups/${G_audit}/processors/${P_log}",
         "scheduling_period": "0 sec",
         "scheduling_strategy": "TIMER_DRIVEN",
         "properties": {

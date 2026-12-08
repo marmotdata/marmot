@@ -1,0 +1,30 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v2/projects/e2e-wild/locations/europe-west1/services"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "services": [
+        {
+          "name": "projects/e2e-wild/locations/europe-west1/services/checkout",
+          "uid": "5e5e-checkout",
+          "generation": "1",
+          "uri": "https://checkout-abc123-ew.a.run.app",
+          "template": {
+            "containers": [
+              {
+                "image": "europe-docker.pkg.dev/e2e-wild/apps/checkout:1.0.0"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

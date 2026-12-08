@@ -1,6 +1,7 @@
 {
   "plugin": "kubernetes",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created_at timestamp (kubernetes/assets.go:254 CreationTimestamp.UTC().Format(RFC3339))",
     "plugins/kubernetes/kubernetes/source.go Validate/buildRestConfig: host, token and ca_certificate connect directly (the test uses a view-bound service account token and the k3s server CA)",
     "source.go Discover: configured namespaces are fetched one by one; with cluster_name set a Cluster asset carries cluster, kubernetes_version and platform from /version (the test fills platform from its own GOARCH, since k3s runs on the host's architecture), and CONTAINS each namespace",
     "assets.go assetName/assetMRN: names are <cluster>/<namespace>/<name>, MRN AssetMRN(<kind>, Kubernetes, name) with '/' turned into '-'; addObjectMeta adds created_at (volatile, set by the API server), cluster and labels (labels_to_metadata defaults to true, and the API server adds kubernetes.io/metadata.name to every namespace)",
@@ -46,9 +47,9 @@
           "team": "shop"
         }
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/namespace/kubernetes@${ZONE}/e2e-e2e-ops",
@@ -69,9 +70,9 @@
           "kubernetes.io/metadata.name": "e2e-ops"
         }
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/deployment/kubernetes@${ZONE}/e2e-e2e-shop-web",
@@ -100,9 +101,9 @@
           "team": "shop"
         }
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/statefulset/kubernetes@${ZONE}/e2e-e2e-shop-db",
@@ -130,9 +131,9 @@
           "app": "db"
         }
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/service/kubernetes@${ZONE}/e2e-e2e-shop-web",
@@ -156,9 +157,9 @@
           "app": "web"
         }
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/service/kubernetes@${ZONE}/e2e-e2e-shop-db",
@@ -179,9 +180,9 @@
         "selector": "app=db",
         "cluster": "e2e"
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/cronjob/kubernetes@${ZONE}/e2e-e2e-shop-nightly",
@@ -206,9 +207,9 @@
           "app": "nightly"
         }
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/deployment/kubernetes@${ZONE}/e2e-e2e-ops-worker",
@@ -235,9 +236,9 @@
           "team": "ops"
         }
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     }
   ],
   "lineage": [

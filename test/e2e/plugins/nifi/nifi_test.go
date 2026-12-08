@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -27,8 +28,22 @@ var (
 
 var fx = harness.NewFixture("nifi")
 
-// base is fixed: NiFi rejects requests whose Host header is not listed in NIFI_WEB_PROXY_HOST (compose.yml).
-const base = "https://127.0.0.1:18239"
+// nifiPort is the host port NiFi is published on. NiFi rejects requests whose Host header is not listed in NIFI_WEB_PROXY_HOST, so the port must be known before it starts: the test picks a free one and compose.yml publishes and allows it (P2-19), instead of a fixed port two stacks would share.
+var nifiPort = func() string {
+	if p := os.Getenv("E2E_NIFI_PORT"); p != "" {
+		return p
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	defer l.Close()
+	p := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+	os.Setenv("E2E_NIFI_PORT", p)
+	return p
+}()
+
+var base = "https://127.0.0.1:" + nifiPort
 
 // insecure trusts NiFi's self-signed certificate; the plugin is told the same with verify_ssl false.
 var insecure = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
@@ -215,6 +230,7 @@ func TestNiFi(t *testing.T) {
 	settle(t, a, ids)
 	ids["ZONE"] = zone
 	ids["P"] = prefix
+	ids["NIFI_PORT"] = nifiPort
 	want := harness.LoadExpected(t, fx.Path("expected.json"), ids)
 
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-nifi"), "nifi", map[string]any{
@@ -225,13 +241,15 @@ func TestNiFi(t *testing.T) {
 	run := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, run)
 	harness.AssertRunAssets(t, c, run, want)
-	if want.Run != nil {
-		if want.Run.AssetsCreated != nil && run.AssetsCreated != *want.Run.AssetsCreated {
-			t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
-		}
-		if want.Run.LineageCreated != nil && run.LineageCreated != *want.Run.LineageCreated {
-			t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
-		}
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if run.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if run.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
 	if t.Failed() {
@@ -243,6 +261,7 @@ func TestNiFi(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 

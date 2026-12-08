@@ -1,0 +1,44 @@
+{
+  "plugin": "vertexai",
+  "trace": [
+    "TestVertexAITabularDataset: location us-central1 holds one tabular dataset, 333 churn-training, whose metadata is inputConfig.bigquerySource.uri = bq://e2e-project.vertex_src.orders, the shape Google writes for a BigQuery-backed tabular dataset (python-aiplatform google/cloud/aiplatform/datasets/_datasources.py, TabularDatasource, main lines 88-91; Dataset.metadata is untyped in aiplatform v1 discovery rev 20261114); models, endpoints and feature groups there are empty",
+    "datasets.go datasetMetadata: display_name, metadata_schema_uri, data_item_count, dataset_kind (schema file name without .yaml), saved_query_count, source_uris = the dataset's source URIs sorted and comma-joined; README: 'BigQuery table FEEDS dataset: the table a tabular or time series dataset reads' (the test creates the table asset first so the edge is written)",
+    "The plugin reads inputConfig.uri|gcs_uri|bigquery_uri (datasets.go:155 datasetSources), not inputConfig.bigquerySource.uri, so it finds no source: finding B1"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/dataset/vertex-ai@${ZONE}/churn-training",
+      "type": "Dataset",
+      "name": "churn-training",
+      "providers": [
+        "Vertex AI"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "resource_id": "333",
+        "location": "us-central1",
+        "project_id": "e2e-project",
+        "create_time": "2026-11-01T10:00:00Z",
+        "update_time": "2026-12-01T10:00:00Z",
+        "display_name": "churn-training",
+        "metadata_schema_uri": "gs://google-cloud-aiplatform/schema/dataset/metadata/tabular_1.0.0.yaml",
+        "data_item_count": 1000,
+        "dataset_kind": "tabular_1.0.0",
+        "saved_query_count": 0,
+        "source_uris": "bq://e2e-project.vertex_src.orders"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/table/bigquery/e2e-project.vertex_src.orders",
+      "target": "mrn://asset/dataset/vertex-ai@${ZONE}/churn-training",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 1,
+    "lineage_created": 1
+  }
+}

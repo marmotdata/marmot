@@ -1,6 +1,7 @@
 {
   "plugin": "oracle",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created timestamp (oracle/source.go:440,531 Created.Time.Format(RFC3339)); last_analyzed timestamp (oracle/source.go:363,479 LastAnalyzed.Time.Format(RFC3339)); last_ddl_time timestamp (oracle/source.go:534 LastDDL.Time.Format(RFC3339)); last_refresh timestamp (oracle/source.go:355 LastRefresh.Time.Format(RFC3339))",
     "plugins/oracle/oracle/source.go parseConfig: ApplyDefaults (ssl defaults true, so the test sets ssl false for the plain listener; Oracle-maintained users and the exclude list are skipped); service_name FREEPDB1",
     "client.go listSchemas: every user with oracle_maintained = N (INVENTORY, PDBADMIN, SHOP); source.go discoverSchema skips PDBADMIN, which owns nothing",
     "source.go databaseAsset: one Database asset per schema, named after it; host, port, schema, table_count (materialized view storage tables excluded), view_count, materialized_view_count when > 0, service_name, db_name, container, oracle_version (the version view's banner_full, both lines), created (volatile); no description",
@@ -35,9 +36,9 @@
         "container": "FREEPDB1",
         "oracle_version": "Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free\nVersion 23.26.4.0.0"
       },
-      "volatile_metadata": [
-        "created"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/table/oracle@${ZONE}/freepdb1.inventory.products",
@@ -62,9 +63,9 @@
         "num_rows": 2,
         "comment": "Things we sell"
       },
-      "volatile_metadata": [
-        "last_analyzed"
-      ],
+      "volatile_metadata": {
+        "last_analyzed": "timestamp"
+      },
       "columns": [
         {
           "column_name": "ID",
@@ -105,9 +106,9 @@
         "oracle_version": "Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free\nVersion 23.26.4.0.0",
         "materialized_view_count": 1
       },
-      "volatile_metadata": [
-        "created"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.customers",
@@ -132,9 +133,9 @@
         "num_rows": 2,
         "comment": "People who place orders"
       },
-      "volatile_metadata": [
-        "last_analyzed"
-      ],
+      "volatile_metadata": {
+        "last_analyzed": "timestamp"
+      },
       "columns": [
         {
           "column_name": "ID",
@@ -186,9 +187,9 @@
         "compression": "DISABLED",
         "num_rows": 3
       },
-      "volatile_metadata": [
-        "last_analyzed"
-      ],
+      "volatile_metadata": {
+        "last_analyzed": "timestamp"
+      },
       "columns": [
         {
           "column_name": "ID",
@@ -237,9 +238,9 @@
         "compression": "DISABLED",
         "num_rows": 2
       },
-      "volatile_metadata": [
-        "last_analyzed"
-      ],
+      "volatile_metadata": {
+        "last_analyzed": "timestamp"
+      },
       "columns": [
         {
           "column_name": "ORDER_ID",
@@ -319,10 +320,10 @@
         "tablespace": "USERS",
         "num_rows": 2
       },
-      "volatile_metadata": [
-        "last_refresh",
-        "last_analyzed"
-      ],
+      "volatile_metadata": {
+        "last_refresh": "timestamp",
+        "last_analyzed": "timestamp"
+      },
       "columns": [
         {
           "column_name": "CUSTOMER_ID",
@@ -353,10 +354,10 @@
         "object_type": "procedure",
         "status": "VALID"
       },
-      "volatile_metadata": [
-        "created",
-        "last_ddl_time"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp",
+        "last_ddl_time": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/function/oracle@${ZONE}/freepdb1.shop.order_count",
@@ -375,10 +376,10 @@
         "object_type": "function",
         "status": "VALID"
       },
-      "volatile_metadata": [
-        "created",
-        "last_ddl_time"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp",
+        "last_ddl_time": "timestamp"
+      }
     }
   ],
   "lineage": [

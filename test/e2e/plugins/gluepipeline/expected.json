@@ -1,6 +1,7 @@
 {
   "plugin": "gluepipeline",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created_on timestamp (gluepipeline/assets.go:100 CreatedOn.Format(RFC3339)); last_modified_on timestamp (gluepipeline/assets.go:103 LastModifiedOn.Format(RFC3339))",
     "plugins/gluepipeline/gluepipeline/source.go discover: workflows, triggers, run history and crawlers default on; jobs are read for task metadata",
     "Moto 5.2.7: BatchGetWorkflows is not in IMPLEMENTATION_COVERAGE.md but answers, without a Graph even with IncludeGraph; so assets.go workflowNodes takes the fallback path: one node per trigger whose WorkflowName is the workflow, node_type trigger, no unique_id (Moto triggers have no Id). e2e-hourly belongs to no workflow and gives no node",
     "assets.go pipelineAsset: node/job/crawler/trigger counts (3/0/0/3), description (also the asset description), default_run_properties sorted k=v, created_on and last_modified_on (volatile), max_concurrent_runs, region, url, tag_team from GetTags on arn:aws:glue:us-east-1:<account from STS>:workflow/e2e-nightly (tags_to_metadata set)",
@@ -33,10 +34,10 @@
         "url": "https://us-east-1.console.aws.amazon.com/glue/home?region=us-east-1#/v2/etl-configuration/workflows/view/e2e-nightly",
         "tag_team": "data"
       },
-      "volatile_metadata": [
-        "created_on",
-        "last_modified_on"
-      ]
+      "volatile_metadata": {
+        "created_on": "timestamp",
+        "last_modified_on": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-start",

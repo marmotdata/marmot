@@ -4,7 +4,9 @@
 package kafka
 
 import (
+	"net"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -18,9 +20,28 @@ var zone = harness.UniqueName("e2e-kafka")
 var fx = harness.NewFixture("kafka")
 
 func TestMain(m *testing.M) {
+	// P2-19: the broker advertises the host port it is published on, so the test picks a free one for compose.yml instead of a fixed port two stacks would share.
+	if os.Getenv("E2E_KAFKA_PORT") == "" {
+		os.Setenv("E2E_KAFKA_PORT", freePort())
+	}
 	code := m.Run()
 	fx.Down()
 	os.Exit(code)
+}
+
+// freePort is a port nothing listens on now, for the broker's published and advertised listener.
+func freePort() string {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		panic(err)
+	}
+	defer l.Close()
+	return strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+}
+
+// broker is the broker's address on this machine, read from the published port.
+func broker(t *testing.T) string {
+	return "127.0.0.1:" + fx.Port(t, "kafka", 9094)
 }
 
 func script(t *testing.T, file string) {
@@ -33,7 +54,7 @@ func waitTopicGone(t *testing.T, topic string) {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
 	for {
-		out := fx.Exec(t, "kafka", nil, "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "127.0.0.1:18221", "--list")
+		out := fx.Exec(t, "kafka", nil, "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "127.0.0.1:9092", "--list")
 		found := false
 		for _, line := range strings.Split(out, "\n") {
 			if strings.TrimSpace(line) == topic {
@@ -63,7 +84,7 @@ func TestKafka(t *testing.T) {
 	want := harness.LoadExpected(t, fx.Path("expected.json"), map[string]string{"ZONE": zone})
 
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-kafka"), "kafka", map[string]any{
-		"bootstrap_servers": "127.0.0.1:18221",
+		"bootstrap_servers": broker(t),
 		"tls":               map[string]any{"enabled": false},
 		"tags":              []string{"e2e", "partitions-${partition_count}"},
 		"zone":              zone,
@@ -74,13 +95,15 @@ func TestKafka(t *testing.T) {
 	run := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, run)
 	harness.AssertRunAssets(t, c, run, want)
-	if want.Run != nil {
-		if want.Run.AssetsCreated != nil && run.AssetsCreated != *want.Run.AssetsCreated {
-			t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
-		}
-		if want.Run.LineageCreated != nil && run.LineageCreated != *want.Run.LineageCreated {
-			t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
-		}
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if run.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if run.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
 	if t.Failed() {
@@ -93,6 +116,7 @@ func TestKafka(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
@@ -128,7 +152,7 @@ func TestKafkaIncludeFlagsOff(t *testing.T) {
 	}
 
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-kafka-flags"), "kafka", map[string]any{
-		"bootstrap_servers":      "127.0.0.1:18221",
+		"bootstrap_servers":      broker(t),
 		"tls":                    map[string]any{"enabled": false},
 		"include_partition_info": false,
 		"include_topic_config":   false,

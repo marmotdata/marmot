@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -66,17 +65,17 @@ func vars(dir string) map[string]string {
 	return map[string]string{"ZONE": zone, "TZONE": targetZone, "DIR": dir}
 }
 
-type schemaColumn struct {
-	Name        string `json:"name"`
-	Type        string `json:"type"`
-	Description string `json:"description,omitempty"`
-}
-
-// assertDBTSchema checks schema.dbt of each asset in expected_schema.json. The plugin builds that list from a Go map, so its order differs from run to run; columns are compared exactly after sorting by name, and the random order is recorded as a finding in the QA log.
+// assertDBTSchema checks schema.dbt of each asset in expected_schema.json exactly and in order: the plugin sorts columns by the catalog's index (source.go sortColumns), so the order is part of what it promises. Every placeholder must be one the test sets, and columns are compared as decoded JSON objects, so an extra key fails too.
 func assertDBTSchema(t *testing.T, c *harness.Client, v map[string]string) {
 	t.Helper()
-	raw := os.Expand(string(fx.File(t, "expected_schema.json")), func(k string) string { return v[k] })
-	var want map[string][]schemaColumn
+	raw := os.Expand(string(fx.File(t, "expected_schema.json")), func(k string) string {
+		val, ok := v[k]
+		if !ok {
+			t.Fatalf("expected_schema.json uses ${%s} but the test gives no value for it", k)
+		}
+		return val
+	})
+	var want map[string][]map[string]any
 	if err := json.Unmarshal([]byte(raw), &want); err != nil {
 		t.Fatalf("decoding expected_schema.json: %v", err)
 	}
@@ -86,12 +85,11 @@ func assertDBTSchema(t *testing.T, c *harness.Client, v map[string]string) {
 			t.Errorf("asset %s is not in Marmot", mrn)
 			continue
 		}
-		var got []schemaColumn
+		var got []map[string]any
 		if err := json.Unmarshal([]byte(a.Schema["dbt"]), &got); err != nil {
 			t.Errorf("%s: schema.dbt is not a JSON column list: %v (%q)", mrn, err, a.Schema["dbt"])
 			continue
 		}
-		sort.Slice(got, func(i, j int) bool { return got[i].Name < got[j].Name })
 		g, _ := json.Marshal(got)
 		w, _ := json.Marshal(cols)
 		if string(g) != string(w) {
@@ -103,13 +101,15 @@ func assertDBTSchema(t *testing.T, c *harness.Client, v map[string]string) {
 func checkFirstRun(t *testing.T, c *harness.Client, run *harness.JobRun, want *harness.Expected) {
 	t.Helper()
 	harness.AssertRunAssets(t, c, run, want)
-	if want.Run != nil {
-		if want.Run.AssetsCreated != nil && run.AssetsCreated != *want.Run.AssetsCreated {
-			t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
-		}
-		if want.Run.LineageCreated != nil && run.LineageCreated != *want.Run.LineageCreated {
-			t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
-		}
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if run.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if run.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
 }
@@ -153,6 +153,7 @@ func TestDBT(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
@@ -181,8 +182,15 @@ func TestDBTDocumentedDefaults(t *testing.T) {
 
 	z := harness.UniqueName("e2e-dbt-defaults")
 	tz := z + "-wh"
+	rezone := func(m string) string {
+		return strings.Replace(strings.Replace(m, "@"+zone+"/", "@"+z+"/", 1), "@"+targetZone+"/", "@"+tz+"/", 1)
+	}
 	for i := range want.Assets {
-		want.Assets[i].MRN = strings.Replace(strings.Replace(want.Assets[i].MRN, "@"+zone+"/", "@"+z+"/", 1), "@"+targetZone+"/", "@"+tz+"/", 1)
+		want.Assets[i].MRN = rezone(want.Assets[i].MRN)
+	}
+	// AssertRunAssets compares the run's lineage entities too, so the edges move to the new zones with their assets.
+	for i := range want.Lineage {
+		want.Lineage[i].Source, want.Lineage[i].Target = rezone(want.Lineage[i].Source), rezone(want.Lineage[i].Target)
 	}
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-dbt-defaults"), "dbt", map[string]any{
 		"target_path": dir, "project_name": "shop", "zone": z, "target_zone": tz,

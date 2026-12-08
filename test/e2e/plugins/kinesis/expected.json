@@ -1,6 +1,7 @@
 {
   "plugin": "kinesis",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created_at timestamp (kinesis/source.go:342 StreamCreationTimestamp.Format(RFC3339))",
     "plugins/kinesis/kinesis/source.go Discover: one Stream asset per ListStreams name, provider Kinesis, no lineage",
     "source.go assetMRN + plugin-sdk AssetMRN: mrn://asset/stream/kinesis@<zone>/<stream>",
     "source.go Validate: tags_to_metadata, include_shards and include_consumers default on (config leaves them unset)",
@@ -46,9 +47,9 @@
         "region": "us-east-1",
         "url": "https://us-east-1.console.aws.amazon.com/kinesis/home?region=us-east-1#/streams/details/e2e-clicks/monitoring"
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/stream/kinesis@${ZONE}/e2e-audit",
@@ -73,9 +74,9 @@
         "region": "us-east-1",
         "url": "https://us-east-1.console.aws.amazon.com/kinesis/home?region=us-east-1#/streams/details/e2e-audit/monitoring"
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     }
   ],
   "lineage": [],

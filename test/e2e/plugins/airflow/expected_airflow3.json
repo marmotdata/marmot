@@ -1,6 +1,7 @@
 {
   "plugin": "airflow",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created_at timestamp (airflow/source.go:799 dataset.CreatedAt, ISO string from the Airflow API); last_parsed_time timestamp (airflow/source.go:359 *dag.LastParsedTime, ISO string); last_run_date timestamp (airflow/source.go:392 latestRun.ExecutionDate, ISO string); next_run_date timestamp (airflow/source.go:355 *dag.NextDagRun, ISO string); updated_at timestamp (airflow/source.go:800 dataset.UpdatedAt, ISO string)",
     "plugins/airflow/airflow/client_v2.go: on Airflow 3 the plugin finds /api/v2 by GET /api/v2/version (no sign-in), signs in with POST /auth/token for a JWT and reads /api/v2/dags (exclude_stale for only_active), /api/v2/dags/<id>/tasks, /api/v2/dags/<id>/dagRuns and /api/v2/assets, mapping each onto the Airflow 2 shape: is_active = not is_stale, schedule_interval = timetable_summary, next_run_date = next_dagrun_logical_date, an asset's scheduled_dags = a dataset's consuming DAGs",
     "Service facts read from Airflow 3.1.0 before the plugin's first run (scratch container, same image): timetable_summary is '0 0 * * *' for @daily, 'Asset' for an asset-scheduled DAG and null for schedule None; DAGs are paused at creation; the S3 asset URI loses its trailing slash; tasks have the Airflow 2 shape (retries 2.0 on transform)",
     "airflow3/dags/shop.py is the Airflow 2 fixture's DAGs in Airflow 3's SDK (Asset for Dataset, the standard provider's operators), so every other field, the asset MRNs, the lineage and the run counts are those of expected.json for Airflow 2.10.5 by the same trace (createDAGAsset, createTaskAsset, createDatasetAsset unchanged)",
@@ -29,11 +30,11 @@
         "success_rate": 0,
         "run_count": 1
       },
-      "volatile_metadata": [
-        "last_parsed_time",
-        "next_run_date",
-        "last_run_date"
-      ]
+      "volatile_metadata": {
+        "last_parsed_time": "timestamp",
+        "next_run_date": "timestamp",
+        "last_run_date": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/pipeline/airflow@${ZONE}/orders_report",
@@ -52,9 +53,9 @@
         "owners": "analytics",
         "schedule_interval": "Asset"
       },
-      "volatile_metadata": [
-        "last_parsed_time"
-      ]
+      "volatile_metadata": {
+        "last_parsed_time": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/pipeline/airflow@${ZONE}/cleanup",
@@ -72,9 +73,9 @@
         "is_active": true,
         "owners": "platform"
       },
-      "volatile_metadata": [
-        "last_parsed_time"
-      ]
+      "volatile_metadata": {
+        "last_parsed_time": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/task/airflow@${ZONE}/orders_etl.extract",
@@ -183,10 +184,10 @@
         "producer_count": 1,
         "consumer_count": 1
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/bucket/s3/${P}-lake",
@@ -203,10 +204,10 @@
         "producer_count": 1,
         "consumer_count": 0
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/dataset/airflow@${ZONE}/daily_summary",
@@ -223,10 +224,10 @@
         "producer_count": 1,
         "consumer_count": 0
       },
-      "volatile_metadata": [
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     }
   ],
   "lineage": [

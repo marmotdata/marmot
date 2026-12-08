@@ -1,7 +1,7 @@
 {
   "mappings": [
     {
-      "name": "open issues of ENG with ENG-1 retitled",
+      "name": "open issues of ENG with ENG-1 retitled and the second issue gone",
       "priority": 1,
       "request": {
         "method": "POST",
@@ -99,29 +99,6 @@
                   "cycle": {
                     "number": 4
                   }
-                },
-                {
-                  "id": "5e1f0000-0000-4000-8000-0000000001a2",
-                  "identifier": "ENG-2",
-                  "title": "Write docs",
-                  "description": "",
-                  "url": "https://linear.app/e2e-org/issue/ENG-2/write-docs",
-                  "priorityLabel": "No priority",
-                  "estimate": null,
-                  "dueDate": null,
-                  "createdAt": "2026-01-11T00:00:00.000Z",
-                  "updatedAt": "2026-03-09T00:00:00.000Z",
-                  "state": {
-                    "name": "Todo",
-                    "type": "unstarted"
-                  },
-                  "assignee": null,
-                  "creator": null,
-                  "labels": {
-                    "nodes": []
-                  },
-                  "project": null,
-                  "cycle": null
                 }
               ],
               "pageInfo": {

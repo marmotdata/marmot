@@ -2,7 +2,12 @@
   "priority": 1,
   "request": {
     "method": "GET",
-    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/datasets"
+    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/datasets",
+    "queryParameters": {
+      "pageSize": {
+        "equalTo": "100"
+      }
+    }
   },
   "response": {
     "status": 200,
@@ -20,10 +25,9 @@
           "dataItemCount": "1000",
           "metadata": {
             "inputConfig": {
-              "bigquery_uri": "bq://e2e-project.sales.orders",
-              "gcs_uri": [
-                "gs://e2e-ml-data/churn/train.csv"
-              ]
+              "bigquerySource": {
+                "uri": "bq://e2e-project.vertex_src.orders"
+              }
             }
           }
         },
@@ -36,10 +40,9 @@
           "dataItemCount": "1000",
           "metadata": {
             "inputConfig": {
-              "bigquery_uri": "bq://e2e-project.sales.orders",
-              "gcs_uri": [
-                "gs://e2e-ml-data/churn/train.csv"
-              ]
+              "bigquerySource": {
+                "uri": "bq://e2e-project.vertex_src.orders"
+              }
             }
           }
         }

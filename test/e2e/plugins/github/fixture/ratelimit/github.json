@@ -1,0 +1,61 @@
+{
+  "name": "GraphQL primary rate limit, once",
+  "priority": 1,
+  "scenarioName": "github-graphql-ratelimit-${RUN}",
+  "requiredScenarioState": "Started",
+  "newScenarioState": "served",
+  "request": {
+    "method": "POST",
+    "host": {
+      "equalTo": "api.github.com"
+    },
+    "urlPath": "/graphql",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.query",
+          "contains": "nodes(ids:$ids){... on Repository{id name"
+        }
+      },
+      {
+        "matchesJsonPath": {
+          "expression": "$.variables",
+          "equalToJson": {
+            "ids": [
+              "R_kgDOE2Ecat",
+              "R_kgDOE2Etoo"
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "transformers": [
+      "response-template"
+    ],
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "x-ratelimit-limit": "5000",
+      "x-ratelimit-remaining": "0",
+      "x-ratelimit-used": "5000",
+      "x-ratelimit-resource": "graphql",
+      "x-ratelimit-reset": "{{now offset='2 seconds' format='unix'}}"
+    },
+    "jsonBody": {
+      "errors": [
+        {
+          "type": "RATE_LIMITED",
+          "code": "graphql_rate_limit",
+          "message": "API rate limit exceeded for user ID 9000002."
+        }
+      ]
+    }
+  }
+}

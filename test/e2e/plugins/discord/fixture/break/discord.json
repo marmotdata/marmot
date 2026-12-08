@@ -38,7 +38,26 @@
           "verification_level": 1,
           "default_message_notifications": 0,
           "explicit_content_filter": 0,
-          "roles": [],
+          "roles": [
+            {
+              "id": "900000000000000001",
+              "name": "@everyone",
+              "color": 0,
+              "colors": {
+                "primary_color": 0,
+                "secondary_color": null,
+                "tertiary_color": null
+              },
+              "hoist": false,
+              "icon": null,
+              "unicode_emoji": null,
+              "position": 0,
+              "permissions": "2222085186637376",
+              "managed": false,
+              "mentionable": false,
+              "flags": 0
+            }
+          ],
           "emojis": [],
           "features": [],
           "mfa_level": 0,
@@ -49,6 +68,116 @@
           "nsfw_level": 0,
           "premium_tier": 0
         }
+      }
+    },
+    {
+      "name": "guild channels without questions",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "discord.com"
+        },
+        "urlPath": "/api/v10/guilds/900000000000000001/channels",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bot e2e-bot-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "900000000000000010",
+            "type": 4,
+            "guild_id": "900000000000000001",
+            "name": "Engineering",
+            "position": 0,
+            "permission_overwrites": [],
+            "parent_id": null,
+            "flags": 0
+          },
+          {
+            "id": "900000000000000011",
+            "type": 0,
+            "guild_id": "900000000000000001",
+            "name": "general",
+            "position": 1,
+            "permission_overwrites": [],
+            "parent_id": null,
+            "flags": 0,
+            "topic": "Say hello",
+            "nsfw": false,
+            "last_message_id": null,
+            "rate_limit_per_user": 0
+          },
+          {
+            "id": "900000000000000012",
+            "type": 0,
+            "guild_id": "900000000000000001",
+            "name": "data-eng",
+            "position": 2,
+            "permission_overwrites": [],
+            "parent_id": "900000000000000010",
+            "flags": 0,
+            "topic": null,
+            "nsfw": false,
+            "last_message_id": null,
+            "rate_limit_per_user": 0
+          },
+          {
+            "id": "900000000000000013",
+            "type": 2,
+            "guild_id": "900000000000000001",
+            "name": "Lounge",
+            "position": 3,
+            "permission_overwrites": [],
+            "parent_id": null,
+            "flags": 0,
+            "bitrate": 64000,
+            "user_limit": 0,
+            "rtc_region": null
+          },
+          {
+            "id": "900000000000000014",
+            "type": 0,
+            "guild_id": "900000000000000001",
+            "name": "secret-ops",
+            "position": 4,
+            "permission_overwrites": [
+              {
+                "id": "900000000000000001",
+                "type": 0,
+                "allow": "0",
+                "deny": "1024"
+              }
+            ],
+            "parent_id": null,
+            "flags": 0,
+            "topic": "Hidden",
+            "nsfw": false,
+            "last_message_id": null,
+            "rate_limit_per_user": 0
+          },
+          {
+            "id": "900000000000000015",
+            "type": 5,
+            "guild_id": "900000000000000001",
+            "name": "announcements",
+            "position": 5,
+            "permission_overwrites": [],
+            "parent_id": null,
+            "flags": 0,
+            "topic": "News",
+            "nsfw": false,
+            "last_message_id": null,
+            "rate_limit_per_user": 0
+          }
+        ]
       }
     }
   ]

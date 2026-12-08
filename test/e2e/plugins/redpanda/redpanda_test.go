@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +25,15 @@ var zone = harness.UniqueName("e2e-redpanda")
 var fx = harness.NewFixture("redpanda")
 
 func TestMain(m *testing.M) {
+	// P2-19: the broker advertises the host port it is published on, so the test picks a free one for compose.yml instead of a fixed port two stacks would share.
+	if os.Getenv("E2E_REDPANDA_PORT") == "" {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			panic(err)
+		}
+		os.Setenv("E2E_REDPANDA_PORT", strconv.Itoa(l.Addr().(*net.TCPAddr).Port))
+		l.Close()
+	}
 	code := m.Run()
 	fx.Down()
 	os.Exit(code)
@@ -63,7 +74,7 @@ func waitTopicGone(t *testing.T, topic string) {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
 	for {
-		out := fx.Exec(t, "redpanda", nil, "rpk", "-X", "brokers=127.0.0.1:18222", "topic", "list")
+		out := fx.Exec(t, "redpanda", nil, "rpk", "-X", "brokers=127.0.0.1:9092", "topic", "list")
 		found := false
 		for _, line := range strings.Split(out, "\n") {
 			if f := strings.Fields(line); len(f) > 0 && f[0] == topic {
@@ -94,7 +105,7 @@ func TestRedpanda(t *testing.T) {
 
 	want := harness.LoadExpected(t, fx.Path("expected.json"), map[string]string{"ZONE": zone})
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-redpanda"), "redpanda", map[string]any{
-		"bootstrap_servers": "127.0.0.1:18222",
+		"bootstrap_servers": "127.0.0.1:" + fx.Port(t, "redpanda", 9094),
 		"tls":               map[string]any{"enabled": false},
 		"schema_registry":   map[string]any{"enabled": true, "url": registry},
 		"zone":              zone,
@@ -105,13 +116,15 @@ func TestRedpanda(t *testing.T) {
 	run := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, run)
 	harness.AssertRunAssets(t, c, run, want)
-	if want.Run != nil {
-		if want.Run.AssetsCreated != nil && run.AssetsCreated != *want.Run.AssetsCreated {
-			t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
-		}
-		if want.Run.LineageCreated != nil && run.LineageCreated != *want.Run.LineageCreated {
-			t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
-		}
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if run.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if run.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
 	for _, s := range schemas {
@@ -135,6 +148,7 @@ func TestRedpanda(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 

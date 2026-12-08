@@ -13,7 +13,7 @@ gateway path (`api.atlassian.com`, for connected pipelines) is not exercised.
 | `GET /wiki/api/v2/spaces/98301/pages?status=current&limit=50&body-format=atlas_doc_format`, two pages by `cursor` | homepage, a child page, and a page inside a folder |
 | `POST /wiki/api/v2/users-bulk` | names for the owner and author account ids; an unknown id gets none |
 
-`fixture/remove` drops the Guide page and its author from the lookup. `fixture/break` renames ENG-1.
+`fixture/remove` drops the Guide page and its author from the lookup. `fixture/break` renames ENG-1 and drops ENG-2 (P2-27).
 
 Sources: the Jira Cloud platform REST API v3 OpenAPI description,
 https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json, for `project/search` and the enhanced JQL

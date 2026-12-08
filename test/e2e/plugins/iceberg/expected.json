@@ -1,6 +1,7 @@
 {
   "plugin": "iceberg",
   "trace": [
+    "volatile_metadata kinds from the plugin source: last_updated_ms integer (iceberg/table.go:102 LastUpdatedMillis() int64); table_uuid nonempty (iceberg/table.go:99 TableUUID().String()); view_uuid nonempty (iceberg/table.go:172 ViewUUID().String())",
     "plugins/iceberg/iceberg/source.go Validate/Discover: catalog_type rest, include_namespaces and include_views default true via rawConfig key checks; a REST catalog with page size -1",
     "namespace.go listNamespacesRecursive + createNamespaceAsset: every namespace, recursing into children (shop, shop.archive); name is the last level; metadata namespace (dotted path), location, and property.<key> for every property except description, so location appears twice; description from the description property; MRN BaseConfig.AssetMRN(Namespace, Iceberg, levels...) -> mrn://asset/namespace/iceberg@<zone>/shop.archive",
     "table.go createTableAsset: metadata namespace, table_uuid and last_updated_ms (random/time, volatile), location, format_version, schema_field_count, sort_order (iceberg-go SortOrder.String '<id>: [\\n<source id> <dir> <nulls>\\n]') only when sorted, snapshot_count, current_snapshot_id plus total_records, total_data_files and total_file_size from the current snapshot summary, property.<key> for every property except description; schema.columns name, type (iceberg-go Type.String: decimal(10, 2), list<string>), required, doc when set",
@@ -65,10 +66,10 @@
         "total_file_size": "1024",
         "property.owner": "sales"
       },
-      "volatile_metadata": [
-        "table_uuid",
-        "last_updated_ms"
-      ],
+      "volatile_metadata": {
+        "table_uuid": "nonempty",
+        "last_updated_ms": "integer"
+      },
       "columns": [
         {
           "name": "id",
@@ -110,10 +111,10 @@
         "property.write.parquet.compression-codec": "zstd",
         "snapshot_count": 0
       },
-      "volatile_metadata": [
-        "table_uuid",
-        "last_updated_ms"
-      ],
+      "volatile_metadata": {
+        "table_uuid": "nonempty",
+        "last_updated_ms": "integer"
+      },
       "columns": [
         {
           "name": "id",
@@ -144,10 +145,10 @@
         "property.write.parquet.compression-codec": "zstd",
         "snapshot_count": 0
       },
-      "volatile_metadata": [
-        "table_uuid",
-        "last_updated_ms"
-      ],
+      "volatile_metadata": {
+        "table_uuid": "nonempty",
+        "last_updated_ms": "integer"
+      },
       "columns": [
         {
           "name": "id",
@@ -172,9 +173,9 @@
         "schema_field_count": 2,
         "sql_dialect": "trino"
       },
-      "volatile_metadata": [
-        "view_uuid"
-      ],
+      "volatile_metadata": {
+        "view_uuid": "nonempty"
+      },
       "columns": [
         {
           "name": "id",
@@ -204,9 +205,9 @@
         "schema_field_count": 1,
         "sql_dialect": "spark"
       },
-      "volatile_metadata": [
-        "view_uuid"
-      ],
+      "volatile_metadata": {
+        "view_uuid": "nonempty"
+      },
       "columns": [
         {
           "name": "id",

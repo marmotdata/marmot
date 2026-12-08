@@ -1,4 +1,4 @@
-# A single Redpanda broker with its built-in Schema Registry, which the redpanda plugin test seeds and discovers. Pinned by digest; the tag is a note. Kafka clients get the advertised address, so the Kafka listener is published on the fixed host port 18222 that it advertises.
+# A single Redpanda broker with its built-in Schema Registry, which the redpanda plugin test seeds and discovers. Pinned by digest; the tag is a note. Kafka clients get the advertised address, so the external Kafka listener advertises the host port it is published on, which the test picks free and passes as E2E_REDPANDA_PORT (P2-19); the internal listener on 9092 is for the seed scripts inside the container.
 services:
   redpanda:
     image: redpandadata/redpanda@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5 # redpandadata/redpanda:latest (v26.3.1)
@@ -11,15 +11,15 @@ services:
       - --overprovisioned
       - --node-id=0
       - --check=false
-      - --kafka-addr=PLAINTEXT://0.0.0.0:18222
-      - --advertise-kafka-addr=PLAINTEXT://127.0.0.1:18222
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:9094
+      - --advertise-kafka-addr=internal://127.0.0.1:9092,external://127.0.0.1:${E2E_REDPANDA_PORT:-18222}
       - --schema-registry-addr=0.0.0.0:8081
     ports:
-      - "127.0.0.1:18222:18222"
+      - "127.0.0.1:${E2E_REDPANDA_PORT:-18222}:9094"
       - "127.0.0.1::8081"
     mem_limit: 768m
     healthcheck:
-      test: ["CMD-SHELL", "rpk cluster health --exit-when-healthy -X brokers=127.0.0.1:18222 >/dev/null && curl -sf http://127.0.0.1:8081/subjects >/dev/null"]
+      test: ["CMD-SHELL", "rpk cluster health --exit-when-healthy -X brokers=127.0.0.1:9092 >/dev/null && curl -sf http://127.0.0.1:8081/subjects >/dev/null"]
       interval: 2s
       timeout: 15s
       retries: 60

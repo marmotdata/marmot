@@ -179,6 +179,16 @@ func TestBigQuery(t *testing.T) {
 	// First run: exactly the expected assets, fields, schemas and lineage.
 	run := runOnce(t, c, p)
 	harness.AssertRunAssets(t, c, run, want)
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if run.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", run.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if run.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
+	}
 	harness.AssertCatalog(t, c, want)
 	assertSchemas(t, c, zone, "main")
 	if t.Failed() {
@@ -190,6 +200,7 @@ func TestBigQuery(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
@@ -204,6 +215,9 @@ func TestBigQuery(t *testing.T) {
 			}
 		}
 	})
+
+	// A source-down run left going by the step's timeout (QA-S1-DOWN-bigquery) must end before the removal step, or it does the removal itself.
+	waitIdle(t, c, p.ID, 16*time.Minute)
 
 	// Removal: delete staging.tmp; its asset and edge go.
 	apply(t, "fixture/remove.json")
@@ -222,4 +236,29 @@ func TestBigQueryFieldDescriptions(t *testing.T) {
 	p := newPipeline(t, c, own)
 	runOnce(t, c, p)
 	assertSchemas(t, c, own, "field_descriptions")
+}
+
+// waitIdle waits until no run of the pipeline is still going. A source-down run that outlived the step's timeout keeps retrying until the plugin's own deadline and then finishes, so without this wait it can do the removal step's deletions itself and the removal run counts none. It waits on Marmot's job, never on an assertion.
+func waitIdle(t *testing.T, c *harness.Client, pipelineID string, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		var out struct {
+			Runs []harness.JobRun `json:"runs"`
+		}
+		c.JSON(t, http.MethodGet, "/api/v1/ingestion/runs?schedule_id="+pipelineID+"&limit=50", nil, http.StatusOK, &out)
+		busy := 0
+		for i := range out.Runs {
+			if !out.Runs[i].Done() {
+				busy++
+			}
+		}
+		if busy == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("pipeline %s still has %d run(s) going after %s", pipelineID, busy, timeout)
+		}
+		time.Sleep(2 * time.Second)
+	}
 }

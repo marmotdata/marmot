@@ -1,6 +1,7 @@
 {
   "plugin": "cassandra",
   "trace": [
+    "volatile_metadata kinds from the plugin source: id nonempty (cassandra/source.go:374,425 t.ID.String(), a server-assigned UUID)",
     "plugins/cassandra/cassandra/source.go Validate: pluginsdk.ApplyDefaults applies every documented default (ssl true, so the test sets ssl false for this plaintext node); selectKeyspaces skips system keyspaces, leaving shop and audit",
     "schema.go clusterInfo: system.local release_version 5.0.9 (CASSANDRA_VERSION of the pinned image), cluster_name e2e (CASSANDRA_CLUSTER_NAME), data_center datacenter1 (SimpleSnitch)",
     "source.go keyspaceAsset: metadata keyspace, durable_writes, table_count, view_count, replication_class (short class name), replication_factor for SimpleStrategy or replication_factors per DC for NetworkTopologyStrategy, user_types sorted, cluster_name, cassandra_version, datacenter; no description",
@@ -107,9 +108,9 @@
         ],
         "index_count": 1
       },
-      "volatile_metadata": [
-        "id"
-      ],
+      "volatile_metadata": {
+        "id": "nonempty"
+      },
       "columns": [
         {
           "column_name": "customer_id",
@@ -191,9 +192,9 @@
           "page"
         ]
       },
-      "volatile_metadata": [
-        "id"
-      ],
+      "volatile_metadata": {
+        "id": "nonempty"
+      },
       "columns": [
         {
           "column_name": "page",
@@ -242,9 +243,9 @@
           "id"
         ]
       },
-      "volatile_metadata": [
-        "id"
-      ],
+      "volatile_metadata": {
+        "id": "nonempty"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -294,9 +295,9 @@
           "order_id": "asc"
         }
       },
-      "volatile_metadata": [
-        "id"
-      ],
+      "volatile_metadata": {
+        "id": "nonempty"
+      },
       "columns": [
         {
           "column_name": "status",

@@ -1,6 +1,7 @@
 {
   "plugin": "bigtable",
   "trace": [
+    "run counters (P2-13): a first run into an empty zone creates every expected asset (4) and every expected edge (3); every edge joins two expected assets, so none is dropped for a missing endpoint",
     "plugins/bigtable/bigtable/client.go listInstances: with emulator_host the configured instances are used as they are, with no instance admin call, so the instance has no display name, state, type, labels or clusters",
     "source.go instanceAsset: metadata project_id, instance_id, table_count, emulator=true; backup_count only with include_backups (off); no description",
     "source.go tableAsset: metadata project_id, instance_id, table_name, deletion_protection (false; TableInfo reads SCHEMA_VIEW), column_families sorted, gc_policies per family with a policy (bigtable v1.58.0 gc.go String: 'versions() > N', 'age() > 7d' using the largest whole unit d/h/m, unions '(a || b)'; a family with no rule gives '' and is left out), sampled_rows with include_columns (default true); url omitted under the emulator; CONTAINS from the instance",
@@ -179,5 +180,9 @@
       "target": "mrn://asset/table/bigtable@${ZONE}/e2e-inst.orders",
       "type": "CONTAINS"
     }
-  ]
+  ],
+  "run": {
+    "assets_created": 4,
+    "lineage_created": 3
+  }
 }

@@ -58,7 +58,6 @@
                 "type": "page_id",
                 "page_id": "1e2e0000-0000-4000-8000-0000000000a1"
               },
-              "archived": false,
               "in_trash": false,
               "is_inline": false,
               "title": [
@@ -192,7 +191,6 @@
                 "type": "workspace",
                 "workspace": true
               },
-              "archived": false,
               "in_trash": false,
               "is_locked": false,
               "properties": {
@@ -242,7 +240,6 @@
                 "type": "page_id",
                 "page_id": "1e2e0000-0000-4000-8000-0000000000a1"
               },
-              "archived": false,
               "in_trash": false,
               "is_locked": false,
               "properties": {
@@ -339,7 +336,6 @@
                 "data_source_id": "1e2e0000-0000-4000-8000-0000000000e1",
                 "database_id": "1e2e0000-0000-4000-8000-0000000000d1"
               },
-              "archived": false,
               "in_trash": false,
               "is_locked": false,
               "properties": {
@@ -389,7 +385,6 @@
                 "type": "block_id",
                 "block_id": "1e2e0000-0000-4000-8000-0000000000b1"
               },
-              "archived": false,
               "in_trash": false,
               "is_locked": false,
               "properties": {
@@ -439,7 +434,6 @@
                 "type": "page_id",
                 "page_id": "1e2e0000-0000-4000-8000-0000000000a1"
               },
-              "archived": true,
               "in_trash": true,
               "is_locked": false,
               "properties": {
@@ -581,8 +575,7 @@
           "type": "column",
           "column": {},
           "has_children": true,
-          "in_trash": false,
-          "archived": false
+          "in_trash": false
         }
       }
     },
@@ -619,8 +612,7 @@
           "type": "column",
           "column": {},
           "has_children": true,
-          "in_trash": false,
-          "archived": false
+          "in_trash": false
         }
       }
     },

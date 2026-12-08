@@ -1,6 +1,7 @@
 {
   "plugin": "sagemaker",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created_at timestamp (sagemaker endpoints.go:66, models.go:103,204 putTime (source.go:352 RFC3339)); ended_at timestamp (sagemaker/trainingjobs.go:108 putTime RFC3339); last_modified_at timestamp (sagemaker/endpoints.go:67 putTime RFC3339); started_at timestamp (sagemaker/trainingjobs.go:107 putTime RFC3339)",
     "plugins/sagemaker/sagemaker/source.go discover: models, model package groups, endpoints and feature groups default on; include_training_jobs is set on; tags_to_metadata defaults on (Validate); provider SageMaker, MRN mrn://asset/<type>/sagemaker@<zone>/<name>",
     "models.go modelAsset: tags, kind model, arn, execution_role_arn, image, model_data_url, mode, environment with values of keys containing SECRET, TOKEN, PASSWORD or KEY masked as *** (source.go maskEnvironment), network_isolation, created_at (volatile), region, url; Moto returns empty Containers and VpcConfig so containers and vpc_subnet_count are absent",
     "Moto 5.2.7 limitation: EnableNetworkIsolation is stored false whatever is sent, so network_isolation is false for the model created with true",
@@ -39,9 +40,9 @@
         "region": "us-east-1",
         "url": "https://us-east-1.console.aws.amazon.com/sagemaker/home?region=us-east-1#/models/e2e-churn-xgb"
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/model/sagemaker@${ZONE}/e2e-baseline",
@@ -63,9 +64,9 @@
         "region": "us-east-1",
         "url": "https://us-east-1.console.aws.amazon.com/sagemaker/home?region=us-east-1#/models/e2e-baseline"
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/model/sagemaker@${ZONE}/e2e-churn-registry",
@@ -98,9 +99,9 @@
         ],
         "region": "us-east-1"
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/endpoint/sagemaker@${ZONE}/e2e-churn",
@@ -130,10 +131,10 @@
         "region": "us-east-1",
         "url": "https://us-east-1.console.aws.amazon.com/sagemaker/home?region=us-east-1#/endpoints/e2e-churn"
       },
-      "volatile_metadata": [
-        "created_at",
-        "last_modified_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "last_modified_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/job/sagemaker@${ZONE}/e2e-churn-train",
@@ -168,11 +169,11 @@
         "region": "us-east-1",
         "url": "https://us-east-1.console.aws.amazon.com/sagemaker/home?region=us-east-1#/jobs/e2e-churn-train"
       },
-      "volatile_metadata": [
-        "started_at",
-        "ended_at",
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "started_at": "timestamp",
+        "ended_at": "timestamp",
+        "created_at": "timestamp"
+      }
     }
   ],
   "lineage": [

@@ -2,7 +2,12 @@
   "priority": 5,
   "request": {
     "method": "GET",
-    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/endpoints"
+    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/endpoints",
+    "queryParameters": {
+      "pageSize": {
+        "equalTo": "100"
+      }
+    }
   },
   "response": {
     "status": 200,

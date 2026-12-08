@@ -1,4 +1,4 @@
-# Apache NiFi 2.13.0 with single-user login over its self-signed HTTPS, seeded by the nifi plugin test through the REST API from fixture/flow.json. NiFi only accepts requests whose Host header it knows, so the port is fixed and named in NIFI_WEB_PROXY_HOST; it listens on the container hostname, not localhost, so the health check calls that. Pinned by digest; the tag is a note.
+# Apache NiFi 2.13.0 with single-user login over its self-signed HTTPS, seeded by the nifi plugin test through the REST API from fixture/flow.json. NiFi only accepts requests whose Host header it knows, so the host port is one the test picks free and passes as E2E_NIFI_PORT, named in NIFI_WEB_PROXY_HOST and published as that port (P2-19); it listens on the container hostname, not localhost, so the health check calls that. Pinned by digest; the tag is a note.
 services:
   nifi:
     image: apache/nifi@sha256:bc4f695c6ae29c51b68062a16463fb4f6c93ccac8609e774d5097af0be034672 # apache/nifi:latest (2.13.0)
@@ -6,14 +6,14 @@ services:
       SINGLE_USER_CREDENTIALS_USERNAME: admin
       SINGLE_USER_CREDENTIALS_PASSWORD: e2e-password-123
       NIFI_WEB_HTTPS_PORT: "8443"
-      NIFI_WEB_PROXY_HOST: "127.0.0.1:18239,localhost:18239"
+      NIFI_WEB_PROXY_HOST: "127.0.0.1:${E2E_NIFI_PORT:-18239},localhost:${E2E_NIFI_PORT:-18239}"
       NIFI_JVM_HEAP_INIT: 512m
       NIFI_JVM_HEAP_MAX: 1g
     ports:
-      - "127.0.0.1:18239:8443"
+      - "127.0.0.1:${E2E_NIFI_PORT:-18239}:8443"
     mem_limit: 2g
     healthcheck:
-      test: ["CMD-SHELL", "curl -ksf -H 'Host: 127.0.0.1:18239' https://$$(hostname):8443/nifi-api/authentication/configuration >/dev/null"]
+      test: ["CMD-SHELL", "curl -ksf -H 'Host: 127.0.0.1:${E2E_NIFI_PORT:-18239}' https://$$(hostname):8443/nifi-api/authentication/configuration >/dev/null"]
       interval: 5s
       timeout: 5s
       retries: 60

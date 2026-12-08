@@ -1,6 +1,8 @@
 {
   "plugin": "superset",
   "trace": [
+    "schema (P2-12): the virtual dataset big_orders has schema.columns, which Superset derives by running its SQL, so it is declared as an array only",
+    "volatile_metadata kinds from the plugin source: changed_on nonempty (superset/source.go:288,383,431 ChangedOnUTC passed through; Superset formats it with strftime %z (+0000, no colon), which the harness timestamp kind does not parse)",
     "plugins/superset/superset/source.go discoverDatabases: one DataSource per database connection, MRN AssetMRN(DataSource, Superset, database_name); metadata id, backend, expose_in_sqllab, allow_dml, and from /api/v1/database/<id>/connection driver, host, port (string), database (parameters.database), sqlalchemy_uri with the password replaced by xxx (client.go redactURI)",
     "source.go discoverDatasets: one 'Data Model Object' per dataset, name = table_name, MRN AssetMRN(type, Superset, schema, table); metadata id, kind (physical, or virtual when it has SQL), database (connection name), database_id, table_name, backend, schema, url host + SqlaTable.url /tablemodelview/edit/<id> (superset connectors/sqla/models.py:374), owners as 'first last', description, changed_on (volatile); columns from the dataset detail, every column nullable, data_type as Superset stored the reflected type; the virtual dataset's columns are not asserted because Superset derives them by running its SQL",
     "source.go discoverCharts: one Chart per chart, MRN AssetMRN(Chart, Superset, slice_name); metadata id, viz_type, chart_type (table Table, big_number_total Line, pie Pie), url host + /explore/?slice_id=<id> (Slice.url), datasource_id, datasource_type, dataset (datasource_name_text = schema.table), owners, dashboards (titles), changed_on (volatile), tags only for user tags (tagging is off)",
@@ -54,9 +56,9 @@
         ],
         "description": "Every order"
       },
-      "volatile_metadata": [
-        "changed_on"
-      ],
+      "volatile_metadata": {
+        "changed_on": "nonempty"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -97,9 +99,12 @@
           "Superset Admin"
         ]
       },
-      "volatile_metadata": [
-        "changed_on"
-      ]
+      "volatile_metadata": {
+        "changed_on": "nonempty"
+      },
+      "volatile_schema": {
+        "columns": "array"
+      }
     },
     {
       "mrn": "mrn://asset/chart/superset@${ZONE}/orders-table",
@@ -125,9 +130,9 @@
           "Sales"
         ]
       },
-      "volatile_metadata": [
-        "changed_on"
-      ]
+      "volatile_metadata": {
+        "changed_on": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/chart/superset@${ZONE}/big-order-count",
@@ -153,9 +158,9 @@
           "Sales"
         ]
       },
-      "volatile_metadata": [
-        "changed_on"
-      ]
+      "volatile_metadata": {
+        "changed_on": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/chart/superset@${ZONE}/orphan-pie",
@@ -178,9 +183,9 @@
           "Superset Admin"
         ]
       },
-      "volatile_metadata": [
-        "changed_on"
-      ]
+      "volatile_metadata": {
+        "changed_on": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/dashboard/superset@${ZONE}/sales",
@@ -202,9 +207,9 @@
           "Superset Admin"
         ]
       },
-      "volatile_metadata": [
-        "changed_on"
-      ]
+      "volatile_metadata": {
+        "changed_on": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/dashboard/superset@${ZONE}/draft-board",
@@ -225,9 +230,9 @@
           "Superset Admin"
         ]
       },
-      "volatile_metadata": [
-        "changed_on"
-      ]
+      "volatile_metadata": {
+        "changed_on": "nonempty"
+      }
     }
   ],
   "lineage": [

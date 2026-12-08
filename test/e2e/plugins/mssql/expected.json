@@ -1,6 +1,7 @@
 {
   "plugin": "mssql",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created timestamp (mssql/source.go:397,439,493 CreateDate.Format(RFC3339)); modified timestamp (mssql/source.go:440,494 ModifyDate.Format(RFC3339))",
     "plugins/mssql/mssql/source.go Validate: ApplyDefaults, so master/model/msdb/tempdb and the sys, INFORMATION_SCHEMA, guest and db_* schemas are excluded and every include_* is on; encrypt defaults true, the test sets trust_server_certificate for the image's self-signed certificate",
     "naming.go: provider 'SQL Server' (MRN segment sql-server); mrn://asset/<type>/sql-server@<zone>/<db>.<schema>.<name>, database .../<db>",
     "source.go databaseAsset: host, port, database, database_id, created (volatile), schema_count (schemas left after exclusion: dbo, sales), table_count, view_count, collation, state, recovery_model, owner, server_version, edition, engine_edition; no description; CONTAINS to every table, view and routine",
@@ -38,9 +39,9 @@
         "edition": "Developer Edition (64-bit)",
         "engine_edition": 3
       },
-      "volatile_metadata": [
-        "created"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/view/sql-server@${ZONE}/shop.dbo.customer_emails",
@@ -59,10 +60,10 @@
         "table_name": "customer_emails",
         "object_type": "view"
       },
-      "volatile_metadata": [
-        "created",
-        "modified"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "modified": "timestamp"
+      },
       "columns": [
         {
           "column_name": "customer_id",
@@ -95,10 +96,10 @@
         "object_type": "user_table",
         "comment": "People who place orders"
       },
-      "volatile_metadata": [
-        "created",
-        "modified"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "modified": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -151,10 +152,10 @@
         "object_type": "user_table",
         "schema_comment": "Order taking"
       },
-      "volatile_metadata": [
-        "created",
-        "modified"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "modified": "timestamp"
+      },
       "columns": [
         {
           "column_name": "order_id",
@@ -195,10 +196,10 @@
         "object_type": "view",
         "schema_comment": "Order taking"
       },
-      "volatile_metadata": [
-        "created",
-        "modified"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "modified": "timestamp"
+      },
       "columns": [
         {
           "column_name": "order_id",
@@ -235,10 +236,10 @@
         "object_type": "user_table",
         "schema_comment": "Order taking"
       },
-      "volatile_metadata": [
-        "created",
-        "modified"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "modified": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -288,10 +289,10 @@
         "object_type": "scalar_function",
         "encrypted": false
       },
-      "volatile_metadata": [
-        "created",
-        "modified"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/function/sql-server@${ZONE}/shop.sales.close_order",
@@ -310,10 +311,10 @@
         "object_type": "stored_procedure",
         "encrypted": false
       },
-      "volatile_metadata": [
-        "created",
-        "modified"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
     }
   ],
   "lineage": [

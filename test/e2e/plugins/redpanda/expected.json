@@ -1,6 +1,7 @@
 {
   "plugin": "redpanda",
   "trace": [
+    "schema (P2-12): the plugin stores each registered subject's latest schema text under schema.<subject> on its topic (<topic>-key/-value); fixture/schemas.json registers orders-value (Avro Order) and customers-key (JSON string), so orders and customers carry exactly those",
     "plugins/redpanda/redpanda/redpanda.go: the kafka Source under Redpanda's metadata, so assets are exactly what plugins/kafka builds: Topic, provider Kafka, MRN mrn://asset/topic/kafka@<zone>/<topic>",
     "plugins/kafka/kafka/topic.go: every non-internal topic (Redpanda's registry topic _schemas is not flagged internal, so it is listed too, compacted by the registry; corrected after the first run, see the streaming-nosql log), partition_count, replication_factor, and every topic config whose source is not DEFAULT_CONFIG, mapped to snake_case: only the overrides from fixture/seed.sh, since the broker runs without dev-container mode and so with default cluster settings",
     "plugins/kafka/kafka/schema_registry.go enrichWithSchemaRegistry: for each subject <topic>-<suffix>, metadata <suffix>_schema_id, <suffix>_schema_version and <suffix>_schema_type (franz-go sr enums.go: AVRO, JSON), and schema[<subject>] = the schema text; the registry assigns ids 1 and 2 in the order fixture/schemas.json registers them",
@@ -30,6 +31,22 @@
         "value_schema_id": 1,
         "value_schema_version": 1,
         "value_schema_type": "AVRO"
+      },
+      "schema": {
+        "orders-value": {
+          "type": "record",
+          "name": "Order",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "total",
+              "type": "double"
+            }
+          ]
+        }
       }
     },
     {
@@ -49,6 +66,11 @@
         "key_schema_id": 2,
         "key_schema_version": 1,
         "key_schema_type": "JSON"
+      },
+      "schema": {
+        "customers-key": {
+          "type": "string"
+        }
       }
     },
     {

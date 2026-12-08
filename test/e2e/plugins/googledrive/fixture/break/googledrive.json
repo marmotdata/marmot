@@ -1,7 +1,7 @@
 {
   "mappings": [
     {
-      "name": "files page 2 with budget.pdf redescribed",
+      "name": "files page 2 with budget.pdf redescribed and notes.txt gone",
       "priority": 1,
       "request": {
         "method": "GET",
@@ -69,24 +69,6 @@
               "md5Checksum": "0cc175b9c0f1b6a831c399e269772661",
               "version": "7",
               "description": "Annual budget, revised"
-            },
-            {
-              "kind": "drive#file",
-              "id": "1NotesTxt",
-              "name": "notes.txt",
-              "mimeType": "text/plain",
-              "parents": [
-                "0AROOTe2e"
-              ],
-              "modifiedTime": "2026-02-03T09:00:00.000Z",
-              "trashed": false,
-              "shared": false,
-              "webViewLink": "https://drive.google.com/file/d/1NotesTxt/view",
-              "owners": [],
-              "size": "12",
-              "fileExtension": "txt",
-              "md5Checksum": "92eb5ffee6ae2fec3ad71c777531578f",
-              "version": "1"
             }
           ]
         }

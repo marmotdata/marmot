@@ -1,6 +1,8 @@
 {
   "plugin": "azureblob",
   "trace": [
+    "run counters (P2-13): a first run into an empty zone creates every expected asset (3) and every expected edge (0); every edge joins two expected assets, so none is dropped for a missing endpoint",
+    "volatile_metadata kinds from the plugin source: etag nonempty (azureblob/source.go:214 string(*props.ETag)); last_modified timestamp (azureblob/source.go:210 LastModified.Format(RFC3339))",
     "plugins/azureblob/azureblob/source.go discoverContainers + createContainerAsset: one Container asset per container; metadata container_name, last_modified and etag (volatile), lease_status, lease_state, has_immutability_policy, has_legal_hold, public_access (none when unset), custom_<key> per container metadata entry with include_metadata (the test sets it true because Discover never applies the default tag), blob_count with include_blob_count (set true); no description, no lineage",
     "azblob v1.8.3 internal/generated/zz_xml_helper.go additionalProperties.UnmarshalXML lowercases metadata keys, so Azurite's Owner/Tier arrive as owner/tier",
     "Azurite 3.38.0 list containers (probed with the fixture before the first plugin run): LeaseStatus/LeaseState unlocked/available, locked/leased after an infinite lease, PublicAccess only when set, HasImmutabilityPolicy and HasLegalHold false",
@@ -28,10 +30,10 @@
         "custom_owner": "data-eng",
         "custom_tier": "bronze"
       },
-      "volatile_metadata": [
-        "last_modified",
-        "etag"
-      ]
+      "volatile_metadata": {
+        "last_modified": "timestamp",
+        "etag": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/container/azureblob@${ZONE}/public",
@@ -51,10 +53,10 @@
         "public_access": "blob",
         "blob_count": 0
       },
-      "volatile_metadata": [
-        "last_modified",
-        "etag"
-      ]
+      "volatile_metadata": {
+        "last_modified": "timestamp",
+        "etag": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/container/azureblob@${ZONE}/locked",
@@ -74,11 +76,15 @@
         "public_access": "none",
         "blob_count": 0
       },
-      "volatile_metadata": [
-        "last_modified",
-        "etag"
-      ]
+      "volatile_metadata": {
+        "last_modified": "timestamp",
+        "etag": "nonempty"
+      }
     }
   ],
-  "lineage": []
+  "lineage": [],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 0
+  }
 }

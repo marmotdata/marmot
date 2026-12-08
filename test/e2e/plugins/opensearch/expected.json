@@ -1,6 +1,7 @@
 {
   "plugin": "opensearch",
   "trace": [
+    "volatile_metadata kinds from the plugin source: creation_date timestamp (opensearch/source.go:301 idx.CreationDateString (ISO 8601 UTC)); store_size nonempty (opensearch/source.go:300 storeSize string); uuid nonempty (opensearch/source.go:296 idx.UUID)",
     "plugins/opensearch/opensearch/source.go: the same discovery as the elasticsearch plugin through opensearch-go v4: Validate defaults include_data_streams, include_aliases and include_index_stats to true and Discover calls Validate; include_system_indices false skips every name starting with '.', including the data stream's .ds-* backing index and its CONTAINS edge",
     "source.go discoverIndices: one Table per index, provider OpenSearch, description 'OpenSearch index <name> in cluster e2e', metadata cluster, index_name, health green, status open, uuid, shards, replicas, docs_count, store_size, creation_date (uuid, size and date volatile); columns from flattenMappingProperties (map order, compared sorted by name)",
     "source.go discoverDataStreams: Data Stream with cluster, data_stream_name, timestamp_field, backing_indices, generation, status GREEN and template; unlike elasticsearch there is no ilm_policy key",
@@ -31,11 +32,11 @@
         "replicas": 0,
         "docs_count": 3
       },
-      "volatile_metadata": [
-        "uuid",
-        "store_size",
-        "creation_date"
-      ],
+      "volatile_metadata": {
+        "uuid": "nonempty",
+        "store_size": "nonempty",
+        "creation_date": "timestamp"
+      },
       "columns": [
         {
           "name": "details.colour",
@@ -83,11 +84,11 @@
         "replicas": 0,
         "docs_count": 0
       },
-      "volatile_metadata": [
-        "uuid",
-        "store_size",
-        "creation_date"
-      ],
+      "volatile_metadata": {
+        "uuid": "nonempty",
+        "store_size": "nonempty",
+        "creation_date": "timestamp"
+      },
       "columns": [
         {
           "name": "sku",
@@ -113,11 +114,11 @@
         "replicas": 0,
         "docs_count": 2
       },
-      "volatile_metadata": [
-        "uuid",
-        "store_size",
-        "creation_date"
-      ],
+      "volatile_metadata": {
+        "uuid": "nonempty",
+        "store_size": "nonempty",
+        "creation_date": "timestamp"
+      },
       "columns": [
         {
           "name": "order_id",

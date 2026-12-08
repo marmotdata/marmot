@@ -1,6 +1,7 @@
 {
   "plugin": "dagster",
   "trace": [
+    "volatile_metadata kinds from the plugin source: job_id nonempty (dagster/source.go:271 job.ID, Dagster-assigned string)",
     "plugins/dagster/dagster/source.go discoverJobs/pipelineAsset: one Pipeline per job not starting with __ (so __ASSET_JOB is skipped), name = job name, MRN AssetMRN(Pipeline, Dagster, name); metadata job_id (Dagster snapshot id, volatile), repository, code_location, is_asset_job, url host/locations/<loc>/jobs/<job>, description, tags without dot-prefixed keys, schedules [{name, cron_schedule, status}], sensors [{name, status}], op_count when include_ops; run_count/last_run_* only when the job has runs (the fixture launches none); description set from the job",
     "source.go taskAssets: one Task per solid handle, name = handleID, MRN AssetMRN(Task, Dagster, job, handle) = <job>.<handle>; metadata op, handle_id, job, input_count, output_count, url .../jobs/<job>/<handle>, description from the op definition (an @asset op carries the asset description); CONTAINS job->task, DEPENDS_ON upstream task->task per input dependsOn",
     "fixture defs.py: orders_clean declares deps=[raw_orders], which Dagster turns into one Nothing input on its op, so input_count 1 and an op dependency",
@@ -28,9 +29,9 @@
         "description": "Builds the order assets",
         "op_count": 2
       },
-      "volatile_metadata": [
-        "job_id"
-      ]
+      "volatile_metadata": {
+        "job_id": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/pipeline/dagster@${ZONE}/cleanup_job",
@@ -65,9 +66,9 @@
           }
         ]
       },
-      "volatile_metadata": [
-        "job_id"
-      ]
+      "volatile_metadata": {
+        "job_id": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/task/dagster@${ZONE}/orders_job.raw_orders",

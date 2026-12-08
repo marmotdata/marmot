@@ -1,6 +1,7 @@
 {
   "plugin": "timescale",
   "trace": [
+    "volatile_metadata kinds from the plugin source: size integer (timescale/client.go:239 *size int64)",
     "plugins/timescale/timescale/source.go: provider is PostgreSQL, so MRNs are mrn://asset/<type>/postgresql@<zone>/<db>.<schema>.<name>, the same identity the postgresql plugin gives; parseConfig ApplyDefaults (include_chunks off); the pipeline signs in as catalog_reader, a SELECT-only role, as the postgresql test does",
     "client.go discoverDatabases: every non-template database that allows connections (postgres, shop); metadata host, port, database, owner, encoding, collate, ctype, connection_limit, size (volatile), comment when set; no description",
     "client.go discoverObjects + object.metadata: pg_class r/p/v/m outside pg_*, information_schema and the TimescaleDB internal schemas, partitions excluded; metadata database, schema, table_name, object_type (a continuous aggregate is relkind v, so 'view'), owner, comment when set; no host/port and no row count in metadata",
@@ -34,9 +35,9 @@
         "connection_limit": -1,
         "comment": "default administrative connection database"
       },
-      "volatile_metadata": [
-        "size"
-      ]
+      "volatile_metadata": {
+        "size": "integer"
+      }
     },
     {
       "mrn": "mrn://asset/database/postgresql@${ZONE}/shop",
@@ -58,9 +59,9 @@
         "connection_limit": -1,
         "comment": "E2E fixture shop"
       },
-      "volatile_metadata": [
-        "size"
-      ]
+      "volatile_metadata": {
+        "size": "integer"
+      }
     },
     {
       "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.conditions",

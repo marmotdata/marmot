@@ -1,6 +1,7 @@
 {
   "plugin": "questdb",
   "trace": [
+    "volatile_metadata kinds from the plugin source: last_refresh timestamp (questdb/source.go:392 LastRefresh.UTC().Format(RFC3339))",
     "plugins/questdb/questdb/source.go Validate: ApplyDefaults (user admin, database qdb, every include_* on, system tables excluded)",
     "source.go Discover/listTables/listViews/listMaterializedViews: one asset per tables() row not starting with sys. or _ and not telemetry*, a name found in views() becomes a View (view), in materialized_views() a View (materialized_view); no database asset and no CONTAINS edges",
     "source.go buildAsset: metadata host, port, table_name, object_type; for stored objects (tables and materialized views) designated_timestamp when set, partition_by, wal_enabled, dedup, ttl ('<value> <unit>' when ttlValue > 0), max_uncommitted_rows when > 0, o3_max_lag when the column exists and >= 0 (the materialized view reports -1, so it has none), partition_count from table_partitions(); views get materialized; materialized views get base_table, refresh_type, refresh_period (none here: timer and period lengths are 0) and last_refresh (volatile); no description",
@@ -220,9 +221,9 @@
           "is_nullable": true
         }
       ],
-      "volatile_metadata": [
-        "last_refresh"
-      ]
+      "volatile_metadata": {
+        "last_refresh": "timestamp"
+      }
     }
   ],
   "lineage": [

@@ -1,6 +1,7 @@
 {
   "plugin": "discord",
   "trace": [
+    "fake (B5): the guild carries its @everyone role (id = guild id), as GuildWithCountsResponse.roles always does (discord-api-spec specs/openapi.json, v10, main), with Discord's default @everyone permissions 2222085186637376, which include VIEW_CHANNEL (1<<10); so every channel without a denying overwrite is public, as before",
     "plugins/discord/discord/client.go: base https://discord.com/api/v10 with no setting to change it, Authorization 'Bot <token>'; the test reaches the fake through the stack's HTTPS proxy",
     "source.go Discover: GET /guilds/{guild_id}?with_counts=true, then GET /guilds/{guild_id}/channels",
     "source.go Discover: one Server asset named the guild, description its description, metadata guild_id, url https://discord.com/channels/<id>, member_count (approximate_member_count), locale (preferred_locale); MRN AssetMRN(Server, Discord, guild id)",

@@ -1,6 +1,7 @@
 {
   "plugin": "gitlab",
   "trace": [
+    "fake (P2-14, G3): GET /groups/100/projects comes over two pages (Link rel=next with page=2, x-next-page 2, as https://docs.gitlab.com/api/rest/#pagination documents), so project web is only seen if the plugin follows the link (client.go getPaged); the first GET of web branches answers 429 Retry later with Retry-After: 1 (https://docs.gitlab.com/administration/settings/user_and_ip_rate_limits/), which client.go retryWait honours before asking again",
     "plugins/gitlab/gitlab/client.go: instance_url empty means https://gitlab.com, API at /api/v4, Bearer token, Link rel=next paging with per_page 100; the test reaches the fake through the stack's HTTPS proxy",
     "source.go list: no groups configured, so GET /groups?top_level_only=true&min_access_level=10, then per root GET /groups/{id}/descendant_groups (include_subgroups defaults to true) and GET /groups/{id}/projects with include_subgroups, with_shared=false, order_by=last_activity_at, sort=desc, archived=false",
     "source.go mrn: AssetMRN(type, GitLab, instance host, full path split on '/', extra key), so the host gitlab.com is quoted because it holds a dot; addGroup: Group named full_path with group_id, full_path, visibility, url, created_at; CONTAINS from the parent group",

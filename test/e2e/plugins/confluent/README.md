@@ -1,6 +1,6 @@
 # confluent
 
-- **Service**: no Confluent Cloud is called. A Redpanda broker (v26.3.1) stands in for a Confluent Cloud cluster: its client listener on the fixed host port 18224 takes only TLS with SASL/PLAIN, as Confluent Cloud's bootstrap endpoint does, and a plaintext listener inside the container is used for seeding (`fixture/redpanda.yaml`, `fixture/bootstrap.yaml`).
+- **Service**: no Confluent Cloud is called. A Redpanda broker (v26.3.1) stands in for a Confluent Cloud cluster: its client listener (container port 18224, published and advertised on a free host port the test picks and passes as `E2E_CONFLUENT_PORT`, P2-19) takes only TLS with SASL/PLAIN, as Confluent Cloud's bootstrap endpoint does, and a plaintext listener inside the container is used for seeding (`fixture/redpanda.yaml`, `fixture/bootstrap.yaml`).
 - **TLS**: the confluent plugin hides `tls`, and the kafka source it reuses turns TLS on with the system roots. The test writes a throwaway CA and a server certificate for 127.0.0.1 to `/tmp/marmot-e2e-confluent-tls` before starting the broker, and `stack.env` sets Marmot's `SSL_CERT_DIR` to that directory, so the plugin trusts the broker. Go reads `SSL_CERT_DIR` in addition to the system bundle file, so other plugins are unaffected.
 - **Fixture**: `fixture/seed.sh` creates the SASL user `marmot` and two topics, `orders` (3 partitions, retention override) and `customers` (compacted).
 - **Expected**: one Kafka Topic per topic with partition count, replication factor and overrides, as the kafka plugin builds them.

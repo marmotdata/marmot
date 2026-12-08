@@ -1,11 +1,30 @@
 {
-  "request": {"method": "GET", "host": {"equalTo": "container.googleapis.com"}, "urlPath": "/v1/projects/e2e-project/locations/europe-west2/clusters/e2e-cluster"},
-  "response": {"status": 200, "headers": {"Content-Type": "application/json"}, "jsonBody": {
-    "name": "e2e-cluster",
-    "location": "europe-west2",
-    "status": "RUNNING",
-    "endpoint": "127.0.0.1:${K3S_PORT}",
-    "masterAuth": {"clusterCaCertificate": "${K3S_CA}"},
-    "currentMasterVersion": "1.34.1-gke.1000"
-  }}
+  "request": {
+    "method": "GET",
+    "host": {
+      "equalTo": "container.googleapis.com"
+    },
+    "urlPath": "/v1/projects/e2e-project/locations/europe-west2/clusters/e2e-cluster",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-gke-token"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "name": "e2e-cluster",
+      "location": "europe-west2",
+      "status": "RUNNING",
+      "endpoint": "127.0.0.1:${K3S_PORT}",
+      "masterAuth": {
+        "clusterCaCertificate": "${K3S_CA}"
+      },
+      "currentMasterVersion": "1.34.1-gke.1000"
+    }
+  }
 }

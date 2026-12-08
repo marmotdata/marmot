@@ -99,6 +99,19 @@ func TestGluePipeline(t *testing.T) {
 	vars := map[string]string{"ZONE": zone, "P": prefix}
 	want := harness.LoadExpected(t, fx.Path("expected.json"), vars)
 	cross := crossEdges(t, vars)
+	// The harness counts every edge that touches an expected asset (P2-11), so the cross-plugin edges are part of the expectation as well as checked by assertEdges.
+	want.Lineage = append(want.Lineage, cross...)
+	// AssertCatalog reads lineage from the expected assets only, so it gets the edges that touch one; the two that join other plugins' assets (bucket FEEDS crawler, crawler PRODUCES database) are checked by AssertRunAssets and assertEdges.
+	catalog := &harness.Expected{Plugin: want.Plugin, Trace: want.Trace, Assets: want.Assets, Run: want.Run}
+	mine := map[string]bool{}
+	for _, a := range want.Assets {
+		mine[a.MRN] = true
+	}
+	for _, l := range want.Lineage {
+		if mine[l.Source] || mine[l.Target] {
+			catalog.Lineage = append(catalog.Lineage, l)
+		}
+	}
 
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-gluepipeline"), "gluepipeline", map[string]any{
 		"credentials":      creds,
@@ -111,13 +124,17 @@ func TestGluePipeline(t *testing.T) {
 	first := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, first)
 	harness.AssertRunAssets(t, c, first, want)
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
 	if first.AssetsCreated != *want.Run.AssetsCreated {
 		t.Errorf("first run created %d assets, want %d", first.AssetsCreated, *want.Run.AssetsCreated)
 	}
 	if first.LineageCreated != *want.Run.LineageCreated {
 		t.Errorf("first run created %d lineage edges, want %d", first.LineageCreated, *want.Run.LineageCreated)
 	}
-	harness.AssertCatalog(t, c, want)
+	harness.AssertCatalog(t, c, catalog)
 	assertEdges(t, c, cross)
 	if t.Failed() {
 		return
@@ -128,12 +145,13 @@ func TestGluePipeline(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, first, again, want)
 	harness.AssertRunAssets(t, c, again, want)
-	harness.AssertCatalog(t, c, want)
+	harness.AssertCatalog(t, c, catalog)
 	assertEdges(t, c, cross)
 
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
-	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+	harness.SourceDown(t, c, p, catalog, harness.CloseSource(c, p))
 
 	// Removal: delete the trigger that runs the crawler; its task and every edge touching it go, and the workflow now counts two triggers.
 	py(t, "fixture/remove.py", prefix)
@@ -143,7 +161,7 @@ func TestGluePipeline(t *testing.T) {
 	if third.AssetsDeleted != 1 {
 		t.Errorf("run after deleting a trigger deleted %d assets, want 1", third.AssetsDeleted)
 	}
-	after := want.Without(gone)
+	after := catalog.Without(gone)
 	for i, a := range after.Assets {
 		if a.Type == "Pipeline" {
 			md := map[string]any{}

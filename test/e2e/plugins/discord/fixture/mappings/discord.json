@@ -38,7 +38,26 @@
           "verification_level": 1,
           "default_message_notifications": 0,
           "explicit_content_filter": 0,
-          "roles": [],
+          "roles": [
+            {
+              "id": "900000000000000001",
+              "name": "@everyone",
+              "color": 0,
+              "colors": {
+                "primary_color": 0,
+                "secondary_color": null,
+                "tertiary_color": null
+              },
+              "hoist": false,
+              "icon": null,
+              "unicode_emoji": null,
+              "position": 0,
+              "permissions": "2222085186637376",
+              "managed": false,
+              "mentionable": false,
+              "flags": 0
+            }
+          ],
           "emojis": [],
           "features": [],
           "mfa_level": 0,

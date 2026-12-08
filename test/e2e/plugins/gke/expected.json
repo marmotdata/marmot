@@ -1,6 +1,8 @@
 {
   "plugin": "gke",
   "trace": [
+    "run counters (P2-13): a first run into an empty zone creates every expected asset (5) and every expected edge (5); every edge joins two expected assets, so none is dropped for a missing endpoint",
+    "volatile_metadata kinds from the plugin source: cluster_ip nonempty (kubernetes/assets.go:108 svc.Spec.ClusterIP string); created_at timestamp (kubernetes/assets.go:254 CreationTimestamp.UTC().Format(RFC3339) (gke reuses the kubernetes package))",
     "plugins/gke/gke/source.go newClient + lookupCluster: a token from the service account key's token_uri (oauth2.googleapis.com, served by the proxy fake), then GET v1/projects/<p>/locations/<l>/clusters/<c> on container.googleapis.com (google.golang.org/api@v0.314.0 container/v1, discovery revision 20261027), whose endpoint and masterAuth.clusterCaCertificate point the Kubernetes client at the local k3s with that token as the bearer",
     "gke/source.go Discover: cluster_name defaults to the cluster, extra metadata cloud=GKE, gcp_project, gcp_location on every asset (kubernetes/assets.go newAsset fills keys an asset does not set)",
     "plugins/kubernetes/kubernetes/source.go Discover: the test names namespaces [e2e-shop], so only that namespace is read; a Cluster asset (cluster, kubernetes_version and platform from /version: v1.34.1+k3s1, linux/amd64), the Namespace and its Deployments, StatefulSets (none), Services and CronJobs; pods off by default",
@@ -49,9 +51,9 @@
         "gcp_project": "e2e-project",
         "gcp_location": "europe-west2"
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/deployment/kubernetes@${ZONE}/e2e-cluster-e2e-shop-web",
@@ -79,9 +81,9 @@
         "gcp_project": "e2e-project",
         "gcp_location": "europe-west2"
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/service/kubernetes@${ZONE}/e2e-cluster-e2e-shop-web",
@@ -105,10 +107,10 @@
         "gcp_project": "e2e-project",
         "gcp_location": "europe-west2"
       },
-      "volatile_metadata": [
-        "created_at",
-        "cluster_ip"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "cluster_ip": "nonempty"
+      }
     },
     {
       "mrn": "mrn://asset/cronjob/kubernetes@${ZONE}/e2e-cluster-e2e-shop-nightly",
@@ -134,9 +136,9 @@
         "gcp_project": "e2e-project",
         "gcp_location": "europe-west2"
       },
-      "volatile_metadata": [
-        "created_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
     }
   ],
   "lineage": [
@@ -165,5 +167,9 @@
       "target": "mrn://asset/deployment/kubernetes@${ZONE}/e2e-cluster-e2e-shop-web",
       "type": "EXPOSES"
     }
-  ]
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 5
+  }
 }

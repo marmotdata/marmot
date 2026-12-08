@@ -1,6 +1,7 @@
 {
   "plugin": "unitycatalog",
   "trace": [
+    "volatile_metadata kinds from the plugin source: catalog_id nonempty (unitycatalog/assets.go:28 catalog.ID); created_at timestamp (unitycatalog/assets.go setTime (:314 UnixMilli RFC3339)); function_id nonempty (unitycatalog/assets.go:127 function.FunctionID); model_id nonempty (unitycatalog/assets.go:153 model.ID); storage_location nonempty (unitycatalog/client.go:51,116,159 server-chosen storage path); table_id nonempty (unitycatalog/assets.go:55 table.TableID); updated_at timestamp (unitycatalog/assets.go setTime RFC3339); volume_id nonempty (unitycatalog/assets.go:100 volume.VolumeID)",
     "plugins/unitycatalog/unitycatalog/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (include_columns, include_volumes, include_functions, include_models true, exclude_catalogs system and __databricks_internal, page_size 100), so the test sets host, catalogs [shop] (to leave out the server's sample unity catalog) and zone",
     "source.go discoverCatalog + assets.go catalogAsset: Catalog asset after its schemas, metadata catalog_name, schema_count, table_count (tables and views), comment, owner, catalog_id, properties when non-empty, created_at and updated_at as RFC 3339 from epoch millis; description is the comment; ids and times are volatile",
     "assets.go tableAsset: EXTERNAL -> Table, VIEW -> View; metadata catalog, schema, table_name, table_type, data_source_format, storage_location, owner, comment, table_id, properties, created_at, updated_at when set; partition_columns from columns with partition_index; schema.columns sorted by position with column_name, data_type (type_text), is_nullable, description, type_name, partition_index when set",
@@ -28,11 +29,11 @@
           "team": "data"
         }
       },
-      "volatile_metadata": [
-        "catalog_id",
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "catalog_id": "nonempty",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
@@ -58,11 +59,11 @@
           "order_date"
         ]
       },
-      "volatile_metadata": [
-        "table_id",
-        "created_at",
-        "updated_at"
-      ],
+      "volatile_metadata": {
+        "table_id": "nonempty",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -109,11 +110,11 @@
         "data_source_format": "PARQUET",
         "storage_location": "gs://shop-lake-gcs/customers"
       },
-      "volatile_metadata": [
-        "table_id",
-        "created_at",
-        "updated_at"
-      ],
+      "volatile_metadata": {
+        "table_id": "nonempty",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -145,11 +146,11 @@
         "table_type": "VIEW",
         "comment": "Orders with customer names"
       },
-      "volatile_metadata": [
-        "table_id",
-        "created_at",
-        "updated_at"
-      ],
+      "volatile_metadata": {
+        "table_id": "nonempty",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -182,11 +183,11 @@
         "storage_location": "s3://shop-lake/sales/raw",
         "comment": "Raw drops"
       },
-      "volatile_metadata": [
-        "volume_id",
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "volume_id": "nonempty",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/function/unity-catalog@${ZONE}/shop.sales.to_pence",
@@ -211,11 +212,11 @@
         "sql_data_access": "NO_SQL",
         "comment": "Pounds to pence"
       },
-      "volatile_metadata": [
-        "function_id",
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "function_id": "nonempty",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/model/unity-catalog@${ZONE}/shop.sales.churn",
@@ -238,12 +239,12 @@
           "2": "READY"
         }
       },
-      "volatile_metadata": [
-        "storage_location",
-        "model_id",
-        "created_at",
-        "updated_at"
-      ]
+      "volatile_metadata": {
+        "storage_location": "nonempty",
+        "model_id": "nonempty",
+        "created_at": "timestamp",
+        "updated_at": "timestamp"
+      }
     }
   ],
   "lineage": [

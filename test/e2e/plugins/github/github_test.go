@@ -36,13 +36,15 @@ func TestGitHub(t *testing.T) {
 	harness.RequireSucceeded(t, first)
 	px.RequireAllMatched(t, host)
 	harness.AssertRunAssets(t, c, first, want)
-	if want.Run != nil {
-		if want.Run.AssetsCreated != nil && first.AssetsCreated != *want.Run.AssetsCreated {
-			t.Errorf("first run created %d assets, want %d", first.AssetsCreated, *want.Run.AssetsCreated)
-		}
-		if want.Run.LineageCreated != nil && first.LineageCreated != *want.Run.LineageCreated {
-			t.Errorf("first run created %d lineage edges, want %d", first.LineageCreated, *want.Run.LineageCreated)
-		}
+	// expected.json gives the first run's counters (P2-13): both are required and checked.
+	if want.Run == nil || want.Run.AssetsCreated == nil || want.Run.LineageCreated == nil {
+		t.Fatalf("expected.json must give run.assets_created and run.lineage_created")
+	}
+	if first.AssetsCreated != *want.Run.AssetsCreated {
+		t.Errorf("first run created %d assets, want %d", first.AssetsCreated, *want.Run.AssetsCreated)
+	}
+	if first.LineageCreated != *want.Run.LineageCreated {
+		t.Errorf("first run created %d lineage edges, want %d", first.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
 	if t.Failed() {
@@ -54,6 +56,7 @@ func TestGitHub(t *testing.T) {
 	if again.AssetsCreated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
 		t.Errorf("second run was not idempotent: created %d, deleted %d, lineage created %d", again.AssetsCreated, again.AssetsDeleted, again.LineageCreated)
 	}
+	harness.AssertIdempotentRun(t, c, first, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
@@ -70,4 +73,27 @@ func TestGitHub(t *testing.T) {
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
 	px.RequireAllMatched(t, host)
+}
+
+// TestGitHubGraphQLRateLimit answers the first GraphQL query the way GitHub reports a primary rate limit on its GraphQL API: HTTP 200 with a RATE_LIMITED error, x-ratelimit-remaining 0 and x-ratelimit-reset a moment ahead (https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api: "the response status will still be 200 ... You should not retry your request until after the time specified by the x-ratelimit-reset header"). The same query succeeds after that, so a plugin that waits for the reset and asks again catalogues exactly what TestGitHub does, calling only the endpoints the fake serves.
+func TestGitHubGraphQLRateLimit(t *testing.T) {
+	c := harness.NewClient(t)
+	harness.RequireLocal(t, c.T)
+	px := harness.NewProxy(t)
+
+	z := harness.UniqueName("e2e-github-rl")
+	px.Load(t, fx.Path("fixture/mappings"), nil)
+	px.Load(t, fx.Path("fixture/ratelimit"), map[string]string{"RUN": z})
+	want := harness.LoadExpected(t, fx.Path("expected.json"), map[string]string{"ZONE": z})
+
+	p := c.CreatePipeline(t, harness.UniqueName("e2e-github-rl"), "github", map[string]any{
+		"owner": "e2e-org", "token": "ghp_e2eToken0000000000000000000000000000", "include_codeowners": true, "branches": "all", "zone": z, "tags": []string{"e2e"},
+	})
+	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
+
+	run := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, run)
+	px.RequireAllMatched(t, host)
+	harness.AssertRunAssets(t, c, run, want)
+	harness.AssertCatalog(t, c, want)
 }

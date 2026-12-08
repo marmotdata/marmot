@@ -14,8 +14,8 @@ services:
     <<: *flink
     command: jobmanager
     ports:
-      # A fixed host port: the removal step restarts the JobManager, and a restarted container gets a new random port.
-      - "127.0.0.1:18225:8081"
+      # An ephemeral host port (P2-19): the removal step restarts the JobManager, reads the new port with Fixture.Port and repoints the pipeline.
+      - "127.0.0.1::8081"
     mem_limit: 1024m
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8081/taskmanagers | grep -q '\"slotsNumber\":2'"]

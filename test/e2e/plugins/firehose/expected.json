@@ -1,6 +1,7 @@
 {
   "plugin": "firehose",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created_at timestamp (firehose/source.go:193 CreateTimestamp.UTC().Format(RFC3339)); last_updated_at timestamp (firehose/source.go:196 LastUpdateTimestamp.Format(RFC3339))",
     "plugins/firehose/firehose/source.go discover: one DeliveryStream asset per ListDeliveryStreams name, provider Firehose, no description",
     "source.go assetMRN + plugin-sdk AssetMRN: mrn://asset/deliverystream/firehose@<zone>/<name>",
     "source.go buildAsset: tag_<key> (tags_to_metadata), arn, status, stream_type, version_id, region from the ARN, created_at and last_updated_at (volatile); Moto returns no DeliveryStreamEncryptionConfiguration so encryption_* are absent",
@@ -50,10 +51,10 @@
           "glue_region": "us-east-1"
         }
       },
-      "volatile_metadata": [
-        "created_at",
-        "last_updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "last_updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/deliverystream/firehose@${ZONE}/${P}-events-raw",
@@ -83,10 +84,10 @@
           "buffering_interval_seconds": 60
         }
       },
-      "volatile_metadata": [
-        "created_at",
-        "last_updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "last_updated_at": "timestamp"
+      }
     },
     {
       "mrn": "mrn://asset/deliverystream/firehose@${ZONE}/${P}-to-webhook",
@@ -113,10 +114,10 @@
           "name": "hooks"
         }
       },
-      "volatile_metadata": [
-        "created_at",
-        "last_updated_at"
-      ]
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "last_updated_at": "timestamp"
+      }
     }
   ],
   "lineage": [],

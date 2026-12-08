@@ -1,7 +1,7 @@
 {
   "mappings": [
     {
-      "name": "search pages 1 with Onboarding renamed",
+      "name": "search pages 1 with Onboarding renamed and its second page gone",
       "priority": 1,
       "request": {
         "method": "POST",
@@ -56,7 +56,6 @@
                 "type": "workspace",
                 "workspace": true
               },
-              "archived": false,
               "in_trash": false,
               "is_locked": false,
               "properties": {
@@ -86,56 +85,6 @@
               },
               "url": "https://www.notion.so/Team-Home-1e2e00000000400080000000000000a1",
               "public_url": "https://e2e.notion.site/Team-Home"
-            },
-            {
-              "object": "page",
-              "id": "1e2e0000-0000-4000-8000-0000000000a2",
-              "created_time": "2026-01-03T09:00:00.000Z",
-              "last_edited_time": "2026-03-02T12:00:00.000Z",
-              "created_by": {
-                "object": "user",
-                "id": "a1b2c3d4-0000-4000-8000-000000000002"
-              },
-              "last_edited_by": {
-                "object": "user",
-                "id": "a1b2c3d4-0000-4000-8000-000000000003"
-              },
-              "cover": null,
-              "icon": null,
-              "parent": {
-                "type": "page_id",
-                "page_id": "1e2e0000-0000-4000-8000-0000000000a1"
-              },
-              "archived": false,
-              "in_trash": false,
-              "is_locked": false,
-              "properties": {
-                "title": {
-                  "id": "title",
-                  "type": "title",
-                  "title": [
-                    {
-                      "type": "text",
-                      "text": {
-                        "content": "Onboarding v2",
-                        "link": null
-                      },
-                      "annotations": {
-                        "bold": false,
-                        "italic": false,
-                        "strikethrough": false,
-                        "underline": false,
-                        "code": false,
-                        "color": "default"
-                      },
-                      "plain_text": "Onboarding v2",
-                      "href": null
-                    }
-                  ]
-                }
-              },
-              "url": "https://www.notion.so/Onboarding-v2-1e2e00000000400080000000000000a2",
-              "public_url": null
             }
           ],
           "next_cursor": "cursor-page-2",

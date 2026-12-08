@@ -1,6 +1,7 @@
 {
   "plugin": "mariadb",
   "trace": [
+    "volatile_metadata kinds from the plugin source: created timestamp (mariadb/source.go:532 created.Time.Format(\"2006-01-02 15:04:05\")); data_length integer (mariadb/source.go:523 dataLength.Int64); index_length integer (mariadb/source.go:526 indexLength.Int64); updated timestamp (mariadb/source.go:535 updated.Time.Format(\"2006-01-02 15:04:05\"))",
     "plugins/mariadb/mariadb/source.go parseConfig: pluginsdk.ApplyDefaults, so every documented default-true option is on",
     "source.go databaseAsset + describeServer: Database asset with host, port, database, server_version (VERSION()), character_set and collation (SCHEMATA); no description; CONTAINS edge to every table, view and sequence",
     "source.go objectKind + discoverObjects: BASE TABLE -> Table/table, VIEW -> View/view, SEQUENCE -> Sequence/sequence; metadata host, port, database, schema, table_name, object_type, then engine, collation, row_count, data_length, index_length, auto_increment, created, updated, temporary (TEMPORARY = 'Y') when not NULL; comment and description only for a non-view with a non-empty TABLE_COMMENT; system_versioned on tables",
@@ -55,12 +56,12 @@
         "system_versioned": false,
         "comment": "People who place orders"
       },
-      "volatile_metadata": [
-        "created",
-        "updated",
-        "data_length",
-        "index_length"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp",
+        "data_length": "integer",
+        "index_length": "integer"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -113,12 +114,12 @@
         "temporary": false,
         "system_versioned": false
       },
-      "volatile_metadata": [
-        "created",
-        "updated",
-        "data_length",
-        "index_length"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp",
+        "data_length": "integer",
+        "index_length": "integer"
+      },
       "columns": [
         {
           "column_name": "order_id",
@@ -164,12 +165,12 @@
         "temporary": false,
         "system_versioned": false
       },
-      "volatile_metadata": [
-        "created",
-        "updated",
-        "data_length",
-        "index_length"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp",
+        "data_length": "integer",
+        "index_length": "integer"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -215,12 +216,12 @@
         "system_versioned": false,
         "comment": "Things we sell"
       },
-      "volatile_metadata": [
-        "created",
-        "updated",
-        "data_length",
-        "index_length"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp",
+        "data_length": "integer",
+        "index_length": "integer"
+      },
       "columns": [
         {
           "column_name": "id",
@@ -264,12 +265,12 @@
         "temporary": false,
         "system_versioned": false
       },
-      "volatile_metadata": [
-        "created",
-        "updated",
-        "data_length",
-        "index_length"
-      ],
+      "volatile_metadata": {
+        "created": "timestamp",
+        "updated": "timestamp",
+        "data_length": "integer",
+        "index_length": "integer"
+      },
       "columns": [
         {
           "column_name": "product_id",
@@ -318,11 +319,11 @@
         "cache_size": 1000,
         "cycle_option": false
       },
-      "volatile_metadata": [
-        "created",
-        "data_length",
-        "index_length"
-      ]
+      "volatile_metadata": {
+        "created": "timestamp",
+        "data_length": "integer",
+        "index_length": "integer"
+      }
     },
     {
       "mrn": "mrn://asset/view/mariadb@${ZONE}/shop.customer_emails",
