@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 
 func psql(t *testing.T, file string) {
 	t.Helper()
-	fx.Exec(t, "postgres", fx.File(t, file), "psql", "-q", "-v", "ON_ERROR_STOP=1", "-U", "shop", "-d", "shop")
+	fx.Exec(t, "postgres", fx.File(t, file), "psql", "-q", "-v", "ON_ERROR_STOP=1", "-U", "shop", "-d", "pgshop")
 }
 
 func TestPostgreSQL(t *testing.T) {
@@ -84,7 +84,7 @@ func TestPostgreSQL(t *testing.T) {
 
 	// Removal: drop one table; its asset and every edge touching it go.
 	psql(t, "fixture/remove.sql")
-	gone := "mrn://asset/table/postgresql@" + zone + "/shop.inventory.stock_levels"
+	gone := "mrn://asset/table/postgresql@" + zone + "/pgshop.inventory.stock_levels"
 	afterRemoval := want.Without(gone)
 	third := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, third)

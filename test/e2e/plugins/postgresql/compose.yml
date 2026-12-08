@@ -5,12 +5,12 @@ services:
     environment:
       POSTGRES_USER: shop
       POSTGRES_PASSWORD: shop
-      POSTGRES_DB: shop
+      POSTGRES_DB: pgshop
     ports:
       - "127.0.0.1::5432"
     mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -q -U shop -d shop -h 127.0.0.1"]
+      test: ["CMD-SHELL", "pg_isready -q -U shop -d pgshop -h 127.0.0.1"]
       interval: 1s
       timeout: 3s
       retries: 60

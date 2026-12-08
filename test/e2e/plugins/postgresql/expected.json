@@ -1,9 +1,11 @@
 {
   "plugin": "postgresql",
   "trace": [
-    "volatile_metadata kinds from the plugin source: created timestamp (postgresql/source.go:345 to_char(CURRENT_TIMESTAMP) assigned at :404,:513: the scan time, not a creation time (P2-09, a plugin bug); kept volatile only so the catalog check runs, AssertIdempotentRun fails on it); size integer (postgresql/source.go:397 size int64, :525 size.Int64)",
-    "plugins/postgresql/postgresql/source.go discoverDatabases: one Database asset per non-template database (postgres and shop), metadata keys host, port, database, owner, size, encoding, collate, ctype, is_template, allow_connections, connection_limit, created and comment when the database has one; no description",
-    "source.go discoverTablesAndViews: tables (relkind r) and views (v) outside pg_* and information_schema; description 'PostgreSQL table|view schema.name in database db'; row_count from reltuples (exact after ANALYZE, -1 for a view); size from pg_table_size (0 for a view)",
+    "2026-12-08 (b5-misc): the fixture database was renamed from shop to pgshop only to isolate it from the openlineage suite's zoneless shop database in a shared stack; roles (shop owner) and every assertion are otherwise unchanged",
+    "2026-12-08 (b5-misc, QA-S1-PP-POSTGRESQL-P2-09): created dropped from every asset: it was the scan time (to_char(CURRENT_TIMESTAMP)), PostgreSQL records no creation time for databases, tables or views, so the plugin no longer writes the key",
+    "2026-12-08 (b5-misc, reviewer): size dropped from every asset: pg_database_size and pg_table_size drift between identical runs (free space map, visibility map and WAL-driven growth), which made the idempotency check flaky; the plugin no longer writes it and reports size as the asset.size_bytes statistic instead (tables already, databases now)",
+    "plugins/postgresql/postgresql/source.go discoverDatabases: one Database asset per non-template database (postgres and pgshop), metadata keys host, port, database, owner, encoding, collate, ctype, is_template, allow_connections, connection_limit and comment when the database has one; no description",
+    "source.go discoverTablesAndViews: tables (relkind r) and views (v) outside pg_* and information_schema; description 'PostgreSQL table|view schema.name in database db'; row_count from reltuples (exact after ANALYZE, -1 for a view)",
     "source.go getBulkColumnInfo: schema.columns is a JSON array in attnum order with column_name, data_type (format_type), is_nullable, is_primary_key, column_default and comment when set",
     "source.go Discover: a CONTAINS edge from the database to every table and view in it",
     "source.go discoverForeignKeys: one FOREIGN_KEY edge from the referencing table to the referenced table per pair of tables, whatever the schemas, the constraint names or the number of columns, and visible to a role that can only SELECT (the pipeline signs in as catalog_reader)",
@@ -33,16 +35,12 @@
         "allow_connections": true,
         "connection_limit": -1,
         "comment": "default administrative connection database"
-      },
-      "volatile_metadata": {
-        "created": "timestamp",
-        "size": "integer"
       }
     },
     {
-      "mrn": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "mrn": "mrn://asset/database/postgresql@${ZONE}/pgshop",
       "type": "Database",
-      "name": "shop",
+      "name": "pgshop",
       "providers": [
         "PostgreSQL"
       ],
@@ -51,7 +49,7 @@
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "shop",
+        "database": "pgshop",
         "owner": "shop",
         "encoding": "UTF8",
         "collate": "en_US.utf8",
@@ -60,35 +58,27 @@
         "allow_connections": true,
         "connection_limit": -1,
         "comment": "E2E fixture shop"
-      },
-      "volatile_metadata": {
-        "created": "timestamp",
-        "size": "integer"
       }
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.products",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.products",
       "type": "Table",
       "name": "products",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table inventory.products in database shop",
+      "description": "PostgreSQL table inventory.products in database pgshop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "shop",
+        "database": "pgshop",
         "schema": "inventory",
         "table_name": "products",
         "owner": "shop",
         "object_type": "table",
         "row_count": 3,
         "comment": "Things we sell"
-      },
-      "volatile_metadata": {
-        "created": "timestamp",
-        "size": "integer"
       },
       "columns": [
         {
@@ -112,27 +102,23 @@
       ]
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.stock_levels",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.stock_levels",
       "type": "Table",
       "name": "stock_levels",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table inventory.stock_levels in database shop",
+      "description": "PostgreSQL table inventory.stock_levels in database pgshop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "shop",
+        "database": "pgshop",
         "schema": "inventory",
         "table_name": "stock_levels",
         "owner": "shop",
         "object_type": "table",
         "row_count": 2
-      },
-      "volatile_metadata": {
-        "created": "timestamp",
-        "size": "integer"
       },
       "columns": [
         {
@@ -157,28 +143,24 @@
       ]
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.sales.customers",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.customers",
       "type": "Table",
       "name": "customers",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table sales.customers in database shop",
+      "description": "PostgreSQL table sales.customers in database pgshop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "shop",
+        "database": "pgshop",
         "schema": "sales",
         "table_name": "customers",
         "owner": "shop",
         "object_type": "table",
         "row_count": 2,
         "comment": "People who place orders"
-      },
-      "volatile_metadata": {
-        "created": "timestamp",
-        "size": "integer"
       },
       "columns": [
         {
@@ -203,27 +185,23 @@
       ]
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.sales.order_items",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.order_items",
       "type": "Table",
       "name": "order_items",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table sales.order_items in database shop",
+      "description": "PostgreSQL table sales.order_items in database pgshop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "shop",
+        "database": "pgshop",
         "schema": "sales",
         "table_name": "order_items",
         "owner": "shop",
         "object_type": "table",
         "row_count": 4
-      },
-      "volatile_metadata": {
-        "created": "timestamp",
-        "size": "integer"
       },
       "columns": [
         {
@@ -253,27 +231,23 @@
       ]
     },
     {
-      "mrn": "mrn://asset/view/postgresql@${ZONE}/shop.sales.order_totals",
+      "mrn": "mrn://asset/view/postgresql@${ZONE}/pgshop.sales.order_totals",
       "type": "View",
       "name": "order_totals",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL view sales.order_totals in database shop",
+      "description": "PostgreSQL view sales.order_totals in database pgshop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "shop",
+        "database": "pgshop",
         "schema": "sales",
         "table_name": "order_totals",
         "owner": "shop",
         "object_type": "view",
-        "row_count": -1,
-        "size": 0
-      },
-      "volatile_metadata": {
-        "created": "timestamp"
+        "row_count": -1
       },
       "columns": [
         {
@@ -297,27 +271,23 @@
       ]
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.sales.orders",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.orders",
       "type": "Table",
       "name": "orders",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table sales.orders in database shop",
+      "description": "PostgreSQL table sales.orders in database pgshop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "shop",
+        "database": "pgshop",
         "schema": "sales",
         "table_name": "orders",
         "owner": "shop",
         "object_type": "table",
         "row_count": 3
-      },
-      "volatile_metadata": {
-        "created": "timestamp",
-        "size": "integer"
       },
       "columns": [
         {
@@ -349,27 +319,23 @@
       ]
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.sales.returns",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.returns",
       "type": "Table",
       "name": "returns",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table sales.returns in database shop",
+      "description": "PostgreSQL table sales.returns in database pgshop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "shop",
+        "database": "pgshop",
         "schema": "sales",
         "table_name": "returns",
         "owner": "shop",
         "object_type": "table",
         "row_count": 1
-      },
-      "volatile_metadata": {
-        "created": "timestamp",
-        "size": "integer"
       },
       "columns": [
         {
@@ -393,27 +359,23 @@
       ]
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.sales.refunds",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.refunds",
       "type": "Table",
       "name": "refunds",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table sales.refunds in database shop",
+      "description": "PostgreSQL table sales.refunds in database pgshop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "shop",
+        "database": "pgshop",
         "schema": "sales",
         "table_name": "refunds",
         "owner": "shop",
         "object_type": "table",
         "row_count": 1
-      },
-      "volatile_metadata": {
-        "created": "timestamp",
-        "size": "integer"
       },
       "columns": [
         {
@@ -431,27 +393,23 @@
       ]
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.bins",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.bins",
       "type": "Table",
       "name": "bins",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table inventory.bins in database shop",
+      "description": "PostgreSQL table inventory.bins in database pgshop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "shop",
+        "database": "pgshop",
         "schema": "inventory",
         "table_name": "bins",
         "owner": "shop",
         "object_type": "table",
         "row_count": 2
-      },
-      "volatile_metadata": {
-        "created": "timestamp",
-        "size": "integer"
       },
       "columns": [
         {
@@ -469,27 +427,23 @@
       ]
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.bin_moves",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.bin_moves",
       "type": "Table",
       "name": "bin_moves",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table inventory.bin_moves in database shop",
+      "description": "PostgreSQL table inventory.bin_moves in database pgshop",
       "tags": [],
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "shop",
+        "database": "pgshop",
         "schema": "inventory",
         "table_name": "bin_moves",
         "owner": "shop",
         "object_type": "table",
         "row_count": 1
-      },
-      "volatile_metadata": {
-        "created": "timestamp",
-        "size": "integer"
       },
       "columns": [
         {
@@ -515,58 +469,58 @@
   ],
   "lineage": [
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.products",
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.products",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.stock_levels",
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.stock_levels",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.customers",
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.customers",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.order_items",
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.order_items",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/view/postgresql@${ZONE}/shop.sales.order_totals",
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/view/postgresql@${ZONE}/pgshop.sales.order_totals",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.orders",
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.orders",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.stock_levels",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.products",
+      "source": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.stock_levels",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.products",
       "type": "FOREIGN_KEY"
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.orders",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.customers",
+      "source": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.orders",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.customers",
       "type": "FOREIGN_KEY"
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.order_items",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.orders",
+      "source": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.order_items",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.orders",
       "type": "FOREIGN_KEY"
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.order_items",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.products",
+      "source": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.order_items",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.products",
       "type": "FOREIGN_KEY"
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.orders",
-      "target": "mrn://asset/view/postgresql@${ZONE}/shop.sales.order_totals",
+      "source": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.orders",
+      "target": "mrn://asset/view/postgresql@${ZONE}/pgshop.sales.order_totals",
       "type": "DEPENDS_ON",
       "column_lineage": [
         {
@@ -588,8 +542,8 @@
       ]
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.order_items",
-      "target": "mrn://asset/view/postgresql@${ZONE}/shop.sales.order_totals",
+      "source": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.order_items",
+      "target": "mrn://asset/view/postgresql@${ZONE}/pgshop.sales.order_totals",
       "type": "DEPENDS_ON",
       "column_lineage": [
         {
@@ -604,38 +558,38 @@
       ]
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.returns",
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.returns",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.refunds",
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.refunds",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.bins",
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.bins",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.bin_moves",
+      "source": "mrn://asset/database/postgresql@${ZONE}/pgshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.bin_moves",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.returns",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.orders",
+      "source": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.returns",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.orders",
       "type": "FOREIGN_KEY"
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.refunds",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.products",
+      "source": "mrn://asset/table/postgresql@${ZONE}/pgshop.sales.refunds",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.products",
       "type": "FOREIGN_KEY"
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.bin_moves",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.bins",
+      "source": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.bin_moves",
+      "target": "mrn://asset/table/postgresql@${ZONE}/pgshop.inventory.bins",
       "type": "FOREIGN_KEY"
     }
   ],

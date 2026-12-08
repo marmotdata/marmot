@@ -28,13 +28,6 @@
     "match": "(?s)^\\s+github_test\\.go:\\d+: (the plugin called \\d+ endpoint\\(s\\) the fake does not serve \\(each got 599\\):(\\n\\s+GET api\\.github\\.com/repos/e2e-org/\\S+)+|run \\S+ (asset|lineage) entities differ from expected\\.json:(\\n\\s+missing \\S+( -> \\S+)?)+|\\S+/e2e-org\\.catalog: metadata\\.owners is missing, want \\[@e2e-org/data-team @ada\\]|asset \\S+/e2e-org\\.catalog\\.\\S+ is not in Marmot|missing lineage edge \\S+/e2e-org\\.catalog -\\[CONTAINS\\]-> \\S+)\\s*$"
   },
   {
-    "id": "QA-S1-PP-POSTGRESQL-P2-09",
-    "test": "plugins/postgresql/TestPostgreSQL",
-    "summary": "The postgresql plugin writes the scan time as each asset's created, so every run updates every asset",
-    "evidence": "marmot-qa state/session1/phase2-adversarial.md P2-09; plugins/postgresql/postgresql/source.go:345 (assigned :404, :513)",
-    "match": "(?s)^\\s+postgresql_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 12, deleted 0, lineage created 0|recorded 12 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/(database|table|view)/postgresql@\\S+)+)\\s*$"
-  },
-  {
     "id": "QA-S1-PP-REDIS-001",
     "test": "plugins/redis/TestRedis",
     "summary": "The redis plugin writes live server stats (uptime, connected clients) into database metadata, so every run updates them",

@@ -10,9 +10,7 @@ type PostgresFields struct {
 	TableName        string `json:"table_name" metadata:"table_name" description:"Object name"`
 	ObjectType       string `json:"object_type" metadata:"object_type" description:"Object type (table, view, materialized_view)"`
 	Owner            string `json:"owner" metadata:"owner" description:"Object owner"`
-	Size             int64  `json:"size" metadata:"size" description:"Object size in bytes"`
 	RowCount         int64  `json:"row_count" metadata:"row_count" description:"Approximate row count"`
-	Created          string `json:"created" metadata:"created" description:"Creation timestamp"`
 	Comment          string `json:"comment" metadata:"comment" description:"Object comment/description"`
 	Encoding         string `json:"encoding" metadata:"encoding" description:"Database encoding"`
 	Collate          string `json:"collate" metadata:"collate" description:"Database collation"`

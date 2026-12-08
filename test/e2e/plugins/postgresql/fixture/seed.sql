@@ -1,5 +1,5 @@
 -- Fixture for the postgresql plugin test. Every object here appears in expected.json; change both together.
-COMMENT ON DATABASE shop IS 'E2E fixture shop';
+COMMENT ON DATABASE pgshop IS 'E2E fixture shop';
 
 CREATE SCHEMA inventory;
 CREATE SCHEMA sales;
