@@ -1,0 +1,16 @@
+{
+  "id": "e2e00000-0000-4000-8000-000000000599",
+  "name": "fail closed: anything no test mapped",
+  "priority": 1000,
+  "request": {
+    "method": "ANY",
+    "urlPattern": ".*"
+  },
+  "response": {
+    "status": 599,
+    "headers": {
+      "Content-Type": "text/plain"
+    },
+    "body": "e2e proxy: no mapping matched this request, so it was not forwarded"
+  }
+}
