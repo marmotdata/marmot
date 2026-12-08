@@ -271,7 +271,7 @@
       "tier": "A",
       "family": "flink",
       "gate": true,
-      "mem_mb": 1536,
+      "mem_mb": 2200,
       "images": [
         "flink@sha256:ebdeccb7a5d9984d40f6d718787988141e4986527d90b4619c53750de2241977 # flink:1.20"
       ],
@@ -379,12 +379,11 @@
       "tier": "A",
       "family": "iceberg-rest",
       "gate": true,
-      "mem_mb": 768,
+      "mem_mb": 512,
       "images": [
-        "apache/iceberg-rest-fixture@sha256:f7d679d30ac9c640bdeb2c015dff533cd3c8f1c7d491ebcb5d436f9a42db1d6f # apache/iceberg-rest-fixture:1.10.1",
-        "chrislusf/seaweedfs@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f # chrislusf/seaweedfs:latest"
+        "apache/iceberg-rest-fixture@sha256:f7d679d30ac9c640bdeb2c015dff533cd3c8f1c7d491ebcb5d436f9a42db1d6f # apache/iceberg-rest-fixture:1.10.1"
       ],
-      "notes": "ASF REST fixture with SeaweedFS (MinIO images are gone)"
+      "notes": "ASF REST fixture; the plugin reads only REST catalogue metadata, so no object store is needed"
     },
     "kafka": {
       "group": "streaming-nosql",
@@ -610,9 +609,10 @@
       "tier": "A",
       "family": "pinot",
       "gate": false,
-      "mem_mb": 3072,
+      "mem_mb": 3584,
       "images": [
-        "apachepinot/pinot@sha256:e73b2fea856f16e7bc38b25201db9c33ce84449daedee7012da74444f9a70214 # apachepinot/pinot:latest"
+        "apachepinot/pinot@sha256:e73b2fea856f16e7bc38b25201db9c33ce84449daedee7012da74444f9a70214 # apachepinot/pinot:latest",
+        "apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40 # apache/kafka:4.1.1"
       ],
       "notes": "QuickStart-style single container; heavy JVM"
     },
