@@ -17,6 +17,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/dynamic"
@@ -124,6 +125,10 @@ func (d *Discoverer) WithCustomResources(cr *CustomResources) *Discoverer {
 // them.
 func (d *Discoverer) Discover(ctx context.Context) (*pluginsdk.DiscoveryResult, error) {
 	d.catalogue = newCatalogue(d.assetMRN)
+	// The API server must answer before anything is read, since an endpoint that answers 404 to everything would make every configured namespace look missing and the run would withdraw every asset.
+	if _, err := d.client.Discovery().ServerVersion(); err != nil {
+		return nil, fmt.Errorf("reaching the Kubernetes API server: %w", err)
+	}
 	namespaces, err := d.listNamespaces(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("listing namespaces: %w", err)
@@ -336,9 +341,13 @@ func (d *Discoverer) listNamespaces(ctx context.Context) ([]corev1.Namespace, er
 		var namespaces []corev1.Namespace
 		for _, name := range d.config.Namespaces {
 			ns, err := d.client.CoreV1().Namespaces().Get(ctx, name, metav1.GetOptions{})
-			if err != nil {
-				log.Warn().Err(err).Str("namespace", name).Msg("Failed to get configured namespace")
+			if apierrors.IsNotFound(err) {
+				log.Warn().Str("namespace", name).Msg("Configured namespace does not exist; skipping it")
 				continue
+			}
+			// Any other error fails the run, since succeeding without the namespace would withdraw every asset an earlier run found in it.
+			if err != nil {
+				return nil, fmt.Errorf("getting configured namespace %q: %w", name, err)
 			}
 			namespaces = append(namespaces, *ns)
 		}
