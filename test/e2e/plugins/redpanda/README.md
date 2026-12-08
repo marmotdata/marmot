@@ -1,0 +1,8 @@
+# redpanda
+
+- **Service**: one Redpanda broker (v26.3.1, `compose.yml`) with its built-in Schema Registry. Kafka clients get the advertised address, so the Kafka listener is published on the fixed host port 18222; the registry port is random.
+- **Fixture**: `fixture/seed.sh` creates `orders` (3 partitions, retention override) and `customers` (compacted) with `rpk`; `fixture/schemas.json` registers an Avro value schema for `orders` and a JSON key schema for `customers`.
+- **Expected**: the redpanda plugin is the kafka plugin under Redpanda's name, so each topic is a Kafka Topic with partition count, replication factor, overrides and, from the registry, `<suffix>_schema_id`, `_version` and `_type`; the test also checks each topic's schema holds its subject's schema text. Redpanda does not flag the registry's `_schemas` topic as internal, so it is catalogued too, with the overrides the registry creates it with.
+- **Removal**: `fixture/remove.sh` deletes `customers`; its asset is withdrawn and deleted (web/docs/docs/MRNs/index.md).
+- **Break**: `fixture/break.sh` changes the retention of `orders`.
+- **Limits**: no SASL or TLS here; the confluent test covers those.

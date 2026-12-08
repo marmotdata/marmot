@@ -1,0 +1,17 @@
+{
+  "streams": [
+    {"name": "ORDERS", "subjects": ["orders.>"], "retention": "limits", "storage": "file", "max_msgs": 1000, "max_age": 86400000000000, "duplicate_window": 120000000000, "discard": "old", "num_replicas": 1},
+    {"name": "EVENTS", "subjects": ["events.created", "events.deleted"], "retention": "workqueue", "storage": "memory", "max_bytes": 1048576, "max_msg_size": 1024, "discard": "new", "num_replicas": 1},
+    {"name": "AUDIT", "subjects": ["audit.>"], "retention": "interest", "storage": "file", "max_age": 3600000000000, "num_replicas": 1}
+  ],
+  "consumers": [
+    {"stream": "AUDIT", "config": {"durable_name": "auditor", "ack_policy": "explicit"}}
+  ],
+  "messages": [
+    {"subject": "orders.created", "data": "order-1"},
+    {"subject": "orders.created", "data": "order-2"},
+    {"subject": "orders.created", "data": "order-3"},
+    {"subject": "audit.login", "data": "a1"},
+    {"subject": "audit.login", "data": "a2"}
+  ]
+}

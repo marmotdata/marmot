@@ -1,0 +1,366 @@
+{
+  "plugin": "cassandra",
+  "trace": [
+    "plugins/cassandra/cassandra/source.go Validate: pluginsdk.ApplyDefaults applies every documented default (ssl true, so the test sets ssl false for this plaintext node); selectKeyspaces skips system keyspaces, leaving shop and audit",
+    "schema.go clusterInfo: system.local release_version 5.0.9 (CASSANDRA_VERSION of the pinned image), cluster_name e2e (CASSANDRA_CLUSTER_NAME), data_center datacenter1 (SimpleSnitch)",
+    "source.go keyspaceAsset: metadata keyspace, durable_writes, table_count, view_count, replication_class (short class name), replication_factor for SimpleStrategy or replication_factors per DC for NetworkTopologyStrategy, user_types sorted, cluster_name, cassandra_version, datacenter; no description",
+    "source.go tableAsset: metadata keyspace, table_name, object_type table, id (table UUID, volatile), default_ttl, gc_grace_seconds, bloom_filter_fp_chance (0.01 default), is_counter, comment and description when set, compaction_class SizeTieredCompactionStrategy (Cassandra 5 default, default_compaction commented out in the image's cassandra.yaml), compression_class LZ4Compressor, caching {keys ALL, rows_per_partition NONE}, flags sorted (compound, plus counter for a counter table), partition_key, clustering_columns and clustering_order (asc|desc), indexes and index_count",
+    "schema.go sortColumns + schemaColumns: partition keys then clustering columns by position, then the rest by name; column_name, data_type (system_schema type text), is_nullable false only for key columns, is_primary_key for key columns, kind, position (-1 for regular), clustering_order for clustering columns",
+    "source.go viewAsset: metadata keyspace, table_name, object_type view, id (volatile), base_table, include_all_columns, where_clause, comment, key metadata; description from comment; query SELECT <columns> FROM shop.orders WHERE <where_clause> with language CQL (asserted by the test from the raw asset)",
+    "source.go discoverKeyspace: CONTAINS from each keyspace to its tables and views, VIEW_OF from the base table to the view",
+    "sdk mrn: mrn://asset/<keyspace|table|view>/cassandra@<zone>/<keyspace>[.<name>]",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it",
+    "A materialized view that names no clustering order takes the base table's order for a shared clustering column, so orders_by_status has order_date desc (corrected after the first run, see the streaming-nosql log)"
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 5
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/keyspace/cassandra@${ZONE}/shop",
+      "type": "Keyspace",
+      "name": "shop",
+      "providers": [
+        "Cassandra"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "keyspace": "shop",
+        "durable_writes": true,
+        "table_count": 2,
+        "view_count": 1,
+        "replication_class": "SimpleStrategy",
+        "replication_factor": 1,
+        "user_types": [
+          "address"
+        ],
+        "cluster_name": "e2e",
+        "cassandra_version": "5.0.9",
+        "datacenter": "datacenter1"
+      }
+    },
+    {
+      "mrn": "mrn://asset/keyspace/cassandra@${ZONE}/audit",
+      "type": "Keyspace",
+      "name": "audit",
+      "providers": [
+        "Cassandra"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "keyspace": "audit",
+        "durable_writes": false,
+        "table_count": 1,
+        "view_count": 0,
+        "replication_class": "NetworkTopologyStrategy",
+        "replication_factors": {
+          "datacenter1": 1
+        },
+        "cluster_name": "e2e",
+        "cassandra_version": "5.0.9",
+        "datacenter": "datacenter1"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/cassandra@${ZONE}/shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Cassandra"
+      ],
+      "description": "Orders by customer",
+      "tags": [],
+      "metadata": {
+        "keyspace": "shop",
+        "table_name": "orders",
+        "object_type": "table",
+        "bloom_filter_fp_chance": 0.01,
+        "compaction_class": "SizeTieredCompactionStrategy",
+        "compression_class": "LZ4Compressor",
+        "caching": {
+          "keys": "ALL",
+          "rows_per_partition": "NONE"
+        },
+        "default_ttl": 86400,
+        "gc_grace_seconds": 3600,
+        "is_counter": false,
+        "comment": "Orders by customer",
+        "flags": [
+          "compound"
+        ],
+        "partition_key": [
+          "customer_id"
+        ],
+        "clustering_columns": [
+          "order_date",
+          "order_id"
+        ],
+        "clustering_order": {
+          "order_date": "desc",
+          "order_id": "asc"
+        },
+        "indexes": [
+          "orders_status_idx"
+        ],
+        "index_count": 1
+      },
+      "volatile_metadata": [
+        "id"
+      ],
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "uuid",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "kind": "partition_key",
+          "position": 0
+        },
+        {
+          "column_name": "order_date",
+          "data_type": "date",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "kind": "clustering",
+          "position": 0,
+          "clustering_order": "desc"
+        },
+        {
+          "column_name": "order_id",
+          "data_type": "timeuuid",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "kind": "clustering",
+          "position": 1,
+          "clustering_order": "asc"
+        },
+        {
+          "column_name": "ship_to",
+          "data_type": "frozen<address>",
+          "is_nullable": true,
+          "kind": "regular",
+          "position": -1
+        },
+        {
+          "column_name": "status",
+          "data_type": "text",
+          "is_nullable": true,
+          "kind": "regular",
+          "position": -1
+        },
+        {
+          "column_name": "total",
+          "data_type": "decimal",
+          "is_nullable": true,
+          "kind": "regular",
+          "position": -1
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/cassandra@${ZONE}/shop.page_views",
+      "type": "Table",
+      "name": "page_views",
+      "providers": [
+        "Cassandra"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "keyspace": "shop",
+        "table_name": "page_views",
+        "object_type": "table",
+        "bloom_filter_fp_chance": 0.01,
+        "compaction_class": "SizeTieredCompactionStrategy",
+        "compression_class": "LZ4Compressor",
+        "caching": {
+          "keys": "ALL",
+          "rows_per_partition": "NONE"
+        },
+        "default_ttl": 0,
+        "gc_grace_seconds": 864000,
+        "is_counter": true,
+        "flags": [
+          "compound",
+          "counter"
+        ],
+        "partition_key": [
+          "page"
+        ]
+      },
+      "volatile_metadata": [
+        "id"
+      ],
+      "columns": [
+        {
+          "column_name": "page",
+          "data_type": "text",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "kind": "partition_key",
+          "position": 0
+        },
+        {
+          "column_name": "views",
+          "data_type": "counter",
+          "is_nullable": true,
+          "kind": "regular",
+          "position": -1
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/cassandra@${ZONE}/audit.events",
+      "type": "Table",
+      "name": "events",
+      "providers": [
+        "Cassandra"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "keyspace": "audit",
+        "table_name": "events",
+        "object_type": "table",
+        "bloom_filter_fp_chance": 0.01,
+        "compaction_class": "SizeTieredCompactionStrategy",
+        "compression_class": "LZ4Compressor",
+        "caching": {
+          "keys": "ALL",
+          "rows_per_partition": "NONE"
+        },
+        "default_ttl": 0,
+        "gc_grace_seconds": 864000,
+        "is_counter": false,
+        "flags": [
+          "compound"
+        ],
+        "partition_key": [
+          "id"
+        ]
+      },
+      "volatile_metadata": [
+        "id"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "uuid",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "kind": "partition_key",
+          "position": 0
+        },
+        {
+          "column_name": "kind",
+          "data_type": "text",
+          "is_nullable": true,
+          "kind": "regular",
+          "position": -1
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/cassandra@${ZONE}/shop.orders_by_status",
+      "type": "View",
+      "name": "orders_by_status",
+      "providers": [
+        "Cassandra"
+      ],
+      "description": "Orders by status",
+      "tags": [],
+      "metadata": {
+        "keyspace": "shop",
+        "table_name": "orders_by_status",
+        "object_type": "view",
+        "base_table": "orders",
+        "include_all_columns": false,
+        "where_clause": "status IS NOT NULL AND customer_id IS NOT NULL AND order_date IS NOT NULL AND order_id IS NOT NULL",
+        "comment": "Orders by status",
+        "partition_key": [
+          "status"
+        ],
+        "clustering_columns": [
+          "customer_id",
+          "order_date",
+          "order_id"
+        ],
+        "clustering_order": {
+          "customer_id": "asc",
+          "order_date": "desc",
+          "order_id": "asc"
+        }
+      },
+      "volatile_metadata": [
+        "id"
+      ],
+      "columns": [
+        {
+          "column_name": "status",
+          "data_type": "text",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "kind": "partition_key",
+          "position": 0
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "uuid",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "kind": "clustering",
+          "position": 0,
+          "clustering_order": "asc"
+        },
+        {
+          "column_name": "order_date",
+          "data_type": "date",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "kind": "clustering",
+          "position": 1,
+          "clustering_order": "desc"
+        },
+        {
+          "column_name": "order_id",
+          "data_type": "timeuuid",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "kind": "clustering",
+          "position": 2,
+          "clustering_order": "asc"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/keyspace/cassandra@${ZONE}/shop",
+      "target": "mrn://asset/table/cassandra@${ZONE}/shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/keyspace/cassandra@${ZONE}/shop",
+      "target": "mrn://asset/table/cassandra@${ZONE}/shop.page_views",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/keyspace/cassandra@${ZONE}/shop",
+      "target": "mrn://asset/view/cassandra@${ZONE}/shop.orders_by_status",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/keyspace/cassandra@${ZONE}/audit",
+      "target": "mrn://asset/table/cassandra@${ZONE}/audit.events",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/cassandra@${ZONE}/shop.orders",
+      "target": "mrn://asset/view/cassandra@${ZONE}/shop.orders_by_status",
+      "type": "VIEW_OF"
+    }
+  ]
+}

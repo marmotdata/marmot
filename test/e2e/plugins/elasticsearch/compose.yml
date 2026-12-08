@@ -1,0 +1,18 @@
+# A single-node Elasticsearch (basic licence, security off) the elasticsearch plugin test seeds and discovers. Pinned by digest; the tag is a note.
+services:
+  elasticsearch:
+    image: elasticsearch@sha256:8eb0ee819c020d1275e7f7b82aefdea5d50014c8986bb5be64d80232b58119a5 # elasticsearch:8.19.0
+    environment:
+      discovery.type: single-node
+      cluster.name: e2e
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1::9200"
+    mem_limit: 1280m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf 'http://127.0.0.1:9200/_cluster/health?wait_for_status=green&timeout=5s' >/dev/null"]
+      interval: 3s
+      timeout: 10s
+      retries: 60

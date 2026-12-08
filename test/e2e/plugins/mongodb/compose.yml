@@ -1,0 +1,13 @@
+# A standalone MongoDB the mongodb plugin test seeds and discovers. Pinned by digest; the tag is a note.
+services:
+  mongo:
+    image: mongo@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa # mongo:8
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    ports:
+      - "127.0.0.1::27017"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping: 1}).ok"]
+      interval: 2s
+      timeout: 10s
+      retries: 60

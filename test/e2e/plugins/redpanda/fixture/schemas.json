@@ -1,0 +1,4 @@
+[
+  {"subject": "orders-value", "body": {"schema": "{\"type\":\"record\",\"name\":\"Order\",\"fields\":[{\"name\":\"id\",\"type\":\"string\"},{\"name\":\"total\",\"type\":\"double\"}]}"}},
+  {"subject": "customers-key", "body": {"schemaType": "JSON", "schema": "{\"type\":\"string\"}"}}
+]

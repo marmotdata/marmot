@@ -1,0 +1,14 @@
+# A single-node Couchbase Server Community the couchbase plugin test initialises, seeds and discovers. Pinned by digest; the tag is a note. The SDK follows the addresses in the cluster map and the plugin reads the management API on port 8091, so the node's ports are published one to one.
+services:
+  couchbase:
+    image: couchbase/server@sha256:0c8b652028a3b5d1809fc2c620042f4c0db953774c258718106c62765c8a291e # couchbase/server:community (8.0.2)
+    ports:
+      - "127.0.0.1:8091-8097:8091-8097"
+      - "127.0.0.1:11210:11210"
+    mem_limit: 2048m
+    healthcheck:
+      # The node answers before it is initialised; fixture/init.sh then sets it up.
+      test: ["CMD-SHELL", "curl -sf -o /dev/null http://127.0.0.1:8091/ui/index.html"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

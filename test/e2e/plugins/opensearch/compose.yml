@@ -1,0 +1,18 @@
+# A single-node OpenSearch 3 with the security plugin off, which the opensearch plugin test seeds and discovers. Pinned by digest; the tag is a note.
+services:
+  opensearch:
+    image: opensearchproject/opensearch@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464 # opensearchproject/opensearch:3
+    environment:
+      discovery.type: single-node
+      cluster.name: e2e
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - "127.0.0.1::9200"
+    mem_limit: 1280m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf 'http://127.0.0.1:9200/_cluster/health?wait_for_status=green&timeout=5s' >/dev/null"]
+      interval: 3s
+      timeout: 10s
+      retries: 60

@@ -1,0 +1,177 @@
+{
+  "plugin": "mongodb",
+  "trace": [
+    "plugins/mongodb/mongodb/database.go discoverDatabases: listDatabases minus admin, config and local (exclude_system_dbs set true by the test), dbStats per database: metadata host, port, database, created (time.Now, volatile), size (dataSize), collection_count, view_count, index_count; no description",
+    "dbStats counts every collection in the database including system.views, which holds the view definition: shop has customers, events and system.views (3 collections, 3 _id indexes, 1 view) and dataSize 88 + 61 + 104 (the system.views document {_id: 'shop.customer_names', viewOn: 'customers', pipeline: [{$$project: {name: 1}}]}); inventory has stock with its _id and sku indexes and dataSize 36",
+    "collection.go discoverCollections: listCollections skipping system.*, Collection or View by type, description 'MongoDB collection|view <db>.<name>', metadata host, port, database, collection, object_type; collStats gives size, document_count (count), capped (and max_size when capped), storage_engine wiredTiger, sharding_enabled false; a view fails collStats so it has none of those; validation_level and validation_action from options when the validator has $$jsonSchema; view_on and pipeline (relaxed extended JSON) for a view",
+    "BSON sizes of fixture/seed.js documents (mongosh stores integral numbers as int32): customers 28 + 30 + 30 = 88, events 30 + 31 = 61, stock 36",
+    "source.go buildCollectionLineage: CONTAINS from each database to each of its collections and views, VIEW_OF from the view's source collection to the view",
+    "sdk mrn: mrn://asset/<database|collection|view>/mongodb@<zone>/<db>[.<collection>]",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 5
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/mongodb@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "MongoDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "127.0.0.1",
+        "port": ${PORT},
+        "database": "shop",
+        "size": 253,
+        "collection_count": 3,
+        "view_count": 1,
+        "index_count": 3
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/database/mongodb@${ZONE}/inventory",
+      "type": "Database",
+      "name": "inventory",
+      "providers": [
+        "MongoDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "127.0.0.1",
+        "port": ${PORT},
+        "database": "inventory",
+        "size": 36,
+        "collection_count": 1,
+        "view_count": 0,
+        "index_count": 2
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/collection/mongodb@${ZONE}/shop.customers",
+      "type": "Collection",
+      "name": "customers",
+      "providers": [
+        "MongoDB"
+      ],
+      "description": "MongoDB collection shop.customers",
+      "tags": [],
+      "metadata": {
+        "host": "127.0.0.1",
+        "port": ${PORT},
+        "database": "shop",
+        "collection": "customers",
+        "object_type": "collection",
+        "size": 88,
+        "document_count": 3,
+        "capped": false,
+        "storage_engine": "wiredTiger",
+        "sharding_enabled": false,
+        "validation_level": "moderate",
+        "validation_action": "warn"
+      }
+    },
+    {
+      "mrn": "mrn://asset/collection/mongodb@${ZONE}/shop.events",
+      "type": "Collection",
+      "name": "events",
+      "providers": [
+        "MongoDB"
+      ],
+      "description": "MongoDB collection shop.events",
+      "tags": [],
+      "metadata": {
+        "host": "127.0.0.1",
+        "port": ${PORT},
+        "database": "shop",
+        "collection": "events",
+        "object_type": "collection",
+        "size": 61,
+        "document_count": 2,
+        "capped": true,
+        "storage_engine": "wiredTiger",
+        "sharding_enabled": false,
+        "max_size": 1048576
+      }
+    },
+    {
+      "mrn": "mrn://asset/view/mongodb@${ZONE}/shop.customer_names",
+      "type": "View",
+      "name": "customer_names",
+      "providers": [
+        "MongoDB"
+      ],
+      "description": "MongoDB view shop.customer_names",
+      "tags": [],
+      "metadata": {
+        "host": "127.0.0.1",
+        "port": ${PORT},
+        "database": "shop",
+        "collection": "customer_names",
+        "object_type": "view",
+        "view_on": "customers",
+        "pipeline": "[{\"$$project\":{\"name\":1}}]"
+      }
+    },
+    {
+      "mrn": "mrn://asset/collection/mongodb@${ZONE}/inventory.stock",
+      "type": "Collection",
+      "name": "stock",
+      "providers": [
+        "MongoDB"
+      ],
+      "description": "MongoDB collection inventory.stock",
+      "tags": [],
+      "metadata": {
+        "host": "127.0.0.1",
+        "port": ${PORT},
+        "database": "inventory",
+        "collection": "stock",
+        "object_type": "collection",
+        "size": 36,
+        "document_count": 1,
+        "capped": false,
+        "storage_engine": "wiredTiger",
+        "sharding_enabled": false
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/mongodb@${ZONE}/shop",
+      "target": "mrn://asset/collection/mongodb@${ZONE}/shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mongodb@${ZONE}/shop",
+      "target": "mrn://asset/collection/mongodb@${ZONE}/shop.events",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mongodb@${ZONE}/shop",
+      "target": "mrn://asset/view/mongodb@${ZONE}/shop.customer_names",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mongodb@${ZONE}/inventory",
+      "target": "mrn://asset/collection/mongodb@${ZONE}/inventory.stock",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/collection/mongodb@${ZONE}/shop.customers",
+      "target": "mrn://asset/view/mongodb@${ZONE}/shop.customer_names",
+      "type": "VIEW_OF"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+# Cluster config applied on first start: PLAIN is the mechanism Confluent Cloud uses; Redpanda checks PLAIN against its SCRAM users.
+sasl_mechanisms: [SCRAM, PLAIN]
+superusers: [marmot]

@@ -1,0 +1,201 @@
+{
+  "plugin": "elasticsearch",
+  "trace": [
+    "plugins/elasticsearch/elasticsearch/source.go Validate: include_data_streams, include_aliases and include_index_stats default true when absent; include_system_indices false, so every name starting with '.' is skipped, including the data stream's .ds-* backing index",
+    "source.go getClusterName: cluster_name e2e from compose.yml",
+    "source.go discoverIndices: _cat/indices, one Table per index, description 'Elasticsearch index <name> in cluster e2e', metadata cluster, index_name, health (green, no replicas), status open, uuid, shards (pri), replicas (rep), docs_count (refreshed writes in fixture/seed.json), store_size, creation_date (uuid, size and date volatile)",
+    "source.go flattenMappingProperties: one column per leaf field, nested properties joined with '.', name and type plus analyzer and index (as text) when set; the order follows Go map iteration, so the test compares columns sorted by name (listed here sorted)",
+    "source.go discoverDataStreams: Data Stream asset with cluster, data_stream_name, timestamp_field @timestamp, backing_indices 1, generation 1, status GREEN, ilm_policy empty (no policy), template e2e-events; its CONTAINS edge to the .ds backing index is skipped as a system index",
+    "source.go discoverAliases: _cat/aliases grouped by alias, metadata cluster, alias_name, indices joined with ',', is_write_index ('true' only when cat says true), filter_defined (cat filter '*'); a REFERENCES edge from the alias to each index",
+    "sdk mrn: mrn://asset/<table|data-stream|alias>/elasticsearch@<zone>/<name>",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 2
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/table/elasticsearch@${ZONE}/products",
+      "type": "Table",
+      "name": "products",
+      "providers": [
+        "Elasticsearch"
+      ],
+      "description": "Elasticsearch index products in cluster e2e",
+      "tags": [],
+      "metadata": {
+        "cluster": "e2e",
+        "index_name": "products",
+        "health": "green",
+        "status": "open",
+        "shards": 1,
+        "replicas": 0,
+        "docs_count": 3
+      },
+      "volatile_metadata": [
+        "uuid",
+        "store_size",
+        "creation_date"
+      ],
+      "columns": [
+        {
+          "name": "details.colour",
+          "type": "keyword"
+        },
+        {
+          "name": "details.weight",
+          "type": "integer"
+        },
+        {
+          "name": "internal_note",
+          "type": "keyword",
+          "index": "false"
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "analyzer": "english"
+        },
+        {
+          "name": "price",
+          "type": "float"
+        },
+        {
+          "name": "sku",
+          "type": "keyword"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/elasticsearch@${ZONE}/products-archive",
+      "type": "Table",
+      "name": "products-archive",
+      "providers": [
+        "Elasticsearch"
+      ],
+      "description": "Elasticsearch index products-archive in cluster e2e",
+      "tags": [],
+      "metadata": {
+        "cluster": "e2e",
+        "index_name": "products-archive",
+        "health": "green",
+        "status": "open",
+        "shards": 2,
+        "replicas": 0,
+        "docs_count": 0
+      },
+      "volatile_metadata": [
+        "uuid",
+        "store_size",
+        "creation_date"
+      ],
+      "columns": [
+        {
+          "name": "sku",
+          "type": "keyword"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/elasticsearch@${ZONE}/orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Elasticsearch"
+      ],
+      "description": "Elasticsearch index orders in cluster e2e",
+      "tags": [],
+      "metadata": {
+        "cluster": "e2e",
+        "index_name": "orders",
+        "health": "green",
+        "status": "open",
+        "shards": 1,
+        "replicas": 0,
+        "docs_count": 2
+      },
+      "volatile_metadata": [
+        "uuid",
+        "store_size",
+        "creation_date"
+      ],
+      "columns": [
+        {
+          "name": "order_id",
+          "type": "keyword"
+        },
+        {
+          "name": "total",
+          "type": "double"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/data-stream/elasticsearch@${ZONE}/events-stream",
+      "type": "Data Stream",
+      "name": "events-stream",
+      "providers": [
+        "Elasticsearch"
+      ],
+      "description": "Elasticsearch data stream events-stream in cluster e2e",
+      "tags": [],
+      "metadata": {
+        "cluster": "e2e",
+        "data_stream_name": "events-stream",
+        "timestamp_field": "@timestamp",
+        "backing_indices": 1,
+        "generation": 1,
+        "status": "GREEN",
+        "ilm_policy": "",
+        "template": "e2e-events"
+      }
+    },
+    {
+      "mrn": "mrn://asset/alias/elasticsearch@${ZONE}/catalog",
+      "type": "Alias",
+      "name": "catalog",
+      "providers": [
+        "Elasticsearch"
+      ],
+      "description": "Elasticsearch alias catalog in cluster e2e",
+      "tags": [],
+      "metadata": {
+        "cluster": "e2e",
+        "alias_name": "catalog",
+        "indices": "products",
+        "is_write_index": "true",
+        "filter_defined": "false"
+      }
+    },
+    {
+      "mrn": "mrn://asset/alias/elasticsearch@${ZONE}/cheap",
+      "type": "Alias",
+      "name": "cheap",
+      "providers": [
+        "Elasticsearch"
+      ],
+      "description": "Elasticsearch alias cheap in cluster e2e",
+      "tags": [],
+      "metadata": {
+        "cluster": "e2e",
+        "alias_name": "cheap",
+        "indices": "products",
+        "is_write_index": "false",
+        "filter_defined": "true"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/alias/elasticsearch@${ZONE}/catalog",
+      "target": "mrn://asset/table/elasticsearch@${ZONE}/products",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/alias/elasticsearch@${ZONE}/cheap",
+      "target": "mrn://asset/table/elasticsearch@${ZONE}/products",
+      "type": "REFERENCES"
+    }
+  ]
+}

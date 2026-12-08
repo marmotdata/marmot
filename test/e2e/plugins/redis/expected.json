@@ -1,0 +1,69 @@
+{
+  "plugin": "redis",
+  "trace": [
+    "plugins/redis/redis/source.go Discover: INFO; with discover_all_databases true one Database per Keyspace entry (databases holding keys): db0 and db3 from fixture/seed.redis; provider Redis, no description",
+    "source.go createDatabaseAsset: metadata host, port, database, redis_version (8.12.1, redis-server --version of the pinned image), uptime_seconds, role master, connected_clients, used_memory_human, maxmemory_policy noeviction (Redis default), key_count, expires_count and avg_ttl_ms from the Keyspace line; uptime, client count and memory vary, and avg_ttl_ms is volatile where a key has a TTL (it counts down) and 0 where none has",
+    "sdk mrn: mrn://asset/database/redis@<zone>/db<n>",
+    "No lineage",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; the plugin README says only databases holding keys are catalogued, so FLUSHDB on db3 removes it"
+  ],
+  "run": {
+    "assets_created": 2,
+    "lineage_created": 0
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/redis@${ZONE}/db0",
+      "type": "Database",
+      "name": "db0",
+      "providers": [
+        "Redis"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "127.0.0.1",
+        "port": ${PORT},
+        "database": "db0",
+        "redis_version": "8.12.1",
+        "role": "master",
+        "maxmemory_policy": "noeviction",
+        "key_count": 3,
+        "expires_count": 1
+      },
+      "volatile_metadata": [
+        "uptime_seconds",
+        "connected_clients",
+        "used_memory_human",
+        "avg_ttl_ms"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/database/redis@${ZONE}/db3",
+      "type": "Database",
+      "name": "db3",
+      "providers": [
+        "Redis"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "127.0.0.1",
+        "port": ${PORT},
+        "database": "db3",
+        "redis_version": "8.12.1",
+        "role": "master",
+        "maxmemory_policy": "noeviction",
+        "key_count": 2,
+        "expires_count": 0,
+        "avg_ttl_ms": 0
+      },
+      "volatile_metadata": [
+        "uptime_seconds",
+        "connected_clients",
+        "used_memory_human"
+      ]
+    }
+  ],
+  "lineage": []
+}

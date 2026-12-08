@@ -1,0 +1,43 @@
+# A single-node KRaft Kafka and one Kafka Connect worker from the same image, which the kafkaconnect plugin test seeds with connectors and discovers over the Connect REST API. Pinned by digest; the tag is a note.
+services:
+  kafka:
+    image: apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40 # apache/kafka:4.1.1
+    environment:
+      # A fixed cluster id, so the worker's kafka_cluster_id is known before the run.
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_HEAP_OPTS: -Xmx384m -Xms384m
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server kafka:9092 >/dev/null 2>&1"]
+      interval: 2s
+      timeout: 15s
+      retries: 60
+  connect:
+    image: apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40 # apache/kafka:4.1.1
+    command: ["/opt/kafka/bin/connect-distributed.sh", "/fixture/connect-distributed.properties"]
+    environment:
+      KAFKA_HEAP_OPTS: -Xmx384m -Xms384m
+    volumes:
+      - ./fixture:/fixture:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::8083"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8083/connector-plugins"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

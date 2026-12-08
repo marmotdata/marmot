@@ -1,0 +1,30 @@
+# A Flink session cluster (one JobManager, one TaskManager) the flink plugin test submits example jobs to and discovers over the JobManager REST API. Pinned by digest; the tag is a note.
+x-flink: &flink
+  image: flink@sha256:ebdeccb7a5d9984d40f6d718787988141e4986527d90b4619c53750de2241977 # flink:1.20
+  environment:
+    FLINK_PROPERTIES: |
+      jobmanager.rpc.address: jobmanager
+      jobmanager.memory.process.size: 900m
+      taskmanager.memory.process.size: 1024m
+      taskmanager.memory.managed.size: 64m
+      taskmanager.numberOfTaskSlots: 2
+      parallelism.default: 1
+services:
+  jobmanager:
+    <<: *flink
+    command: jobmanager
+    ports:
+      # A fixed host port: the removal step restarts the JobManager, and a restarted container gets a new random port.
+      - "127.0.0.1:18225:8081"
+    mem_limit: 1024m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8081/taskmanagers | grep -q '\"slotsNumber\":2'"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
+  taskmanager:
+    <<: *flink
+    command: taskmanager
+    depends_on:
+      - jobmanager
+    mem_limit: 1152m

@@ -1,0 +1,79 @@
+{
+  "plugin": "redpanda",
+  "trace": [
+    "plugins/redpanda/redpanda/redpanda.go: the kafka Source under Redpanda's metadata, so assets are exactly what plugins/kafka builds: Topic, provider Kafka, MRN mrn://asset/topic/kafka@<zone>/<topic>",
+    "plugins/kafka/kafka/topic.go: every non-internal topic (Redpanda's registry topic _schemas is not flagged internal, so it is listed too, compacted by the registry; corrected after the first run, see the streaming-nosql log), partition_count, replication_factor, and every topic config whose source is not DEFAULT_CONFIG, mapped to snake_case: only the overrides from fixture/seed.sh, since the broker runs without dev-container mode and so with default cluster settings",
+    "plugins/kafka/kafka/schema_registry.go enrichWithSchemaRegistry: for each subject <topic>-<suffix>, metadata <suffix>_schema_id, <suffix>_schema_version and <suffix>_schema_type (franz-go sr enums.go: AVRO, JSON), and schema[<subject>] = the schema text; the registry assigns ids 1 and 2 in the order fixture/schemas.json registers them",
+    "plugins/kafka/kafka/source.go ApplyDefaults enables TLS when tls is absent, so the pipeline sets tls.enabled false",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it",
+    "Redpanda's Schema Registry creates _schemas with topic-level overrides: cleanup.policy compact, retention.ms and retention.bytes -1, compression.type none and the local and initial local retention targets -1 (observed on the second run and added with the reason in the streaming-nosql log; the plugin reports them because their source is not DEFAULT_CONFIG)"
+  ],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 0
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/topic/kafka@${ZONE}/orders",
+      "type": "Topic",
+      "name": "orders",
+      "providers": [
+        "Kafka"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "topic_name": "orders",
+        "partition_count": 3,
+        "replication_factor": 1,
+        "retention_ms": "86400000",
+        "value_schema_id": 1,
+        "value_schema_version": 1,
+        "value_schema_type": "AVRO"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka@${ZONE}/customers",
+      "type": "Topic",
+      "name": "customers",
+      "providers": [
+        "Kafka"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "topic_name": "customers",
+        "partition_count": 1,
+        "replication_factor": 1,
+        "cleanup_policy": "compact",
+        "key_schema_id": 2,
+        "key_schema_version": 1,
+        "key_schema_type": "JSON"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka@${ZONE}/_schemas",
+      "type": "Topic",
+      "name": "_schemas",
+      "providers": [
+        "Kafka"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "topic_name": "_schemas",
+        "partition_count": 1,
+        "replication_factor": 1,
+        "cleanup_policy": "compact",
+        "retention_ms": "-1",
+        "retention_bytes": "-1",
+        "compression.type": "none",
+        "retention.local.target.ms": "-1",
+        "retention.local.target.bytes": "-1",
+        "initial.retention.local.target.ms": "-1",
+        "initial.retention.local.target.bytes": "-1"
+      }
+    }
+  ],
+  "lineage": []
+}

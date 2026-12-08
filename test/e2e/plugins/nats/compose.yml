@@ -1,0 +1,13 @@
+# A NATS server with JetStream on, which the nats plugin test seeds with streams and discovers. Pinned by digest; the tag is a note.
+services:
+  nats:
+    image: nats@sha256:afae2fdbe2e326c65e1246cb83b9d05d319188734f3bd577ac8072daae78a10f # nats:2.15.2-alpine
+    command: ["-js", "-m", "8222", "--store_dir", "/data"]
+    ports:
+      - "127.0.0.1::4222"
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null 'http://127.0.0.1:8222/healthz?js-enabled-only=true'"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

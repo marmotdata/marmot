@@ -1,0 +1,6 @@
+{
+  "comment": "Break step: one more WordCount run, which takes the bare name WordCount from JID_WC.",
+  "jobs": [
+    {"key": "JID_BREAK", "jar": "/opt/flink/examples/streaming/WordCount.jar", "args": [], "final": "FINISHED"}
+  ]
+}

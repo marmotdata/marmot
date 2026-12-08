@@ -1,0 +1,8 @@
+{
+  "connector.class": "org.apache.kafka.connect.file.FileStreamSourceConnector",
+  "tasks.max": "1",
+  "file": "/fixture/orders.txt",
+  "topic": "e2e.orders",
+  "description": "Reads order lines into e2e.orders",
+  "e2e.api.password": "hunter2"
+}

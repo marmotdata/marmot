@@ -1,0 +1,244 @@
+{
+  "plugin": "kafkaconnect",
+  "trace": [
+    "plugins/kafkaconnect/kafkaconnect/client.go connectors: GET /connectors?expand=status&expand=info, so each connector's config (with the name Connect adds) and status come in one call; GET / gives version 4.1.1 and the fixed CLUSTER_ID from compose.yml; GET /connector-plugins gives plugin_version 4.1.1 for the FileStream classes",
+    "source.go pipelineAsset: one Pipeline per connector, provider Kafka Connect, description from the connector's description key, metadata connector_class, connector_type, state, worker_id (rest.advertised host:port connect:8083), task_count, url (<host>/connectors/<name>), connect_version, kafka_cluster_id, plugin_version, description, task_states keyed by task id, topics, config (include_config defaults true via pluginsdk.ApplyDefaults)",
+    "config.go sanitiseConfig: keys containing password, secret, token, credential, sasl.jaas, key.id, access.key or private are masked as ****, so e2e.api.password is masked",
+    "source.go taskAsset: one Task per task, name task-<id>, MRN path (connector, task-<id>), metadata task_id, state, worker_id, connector; a CONTAINS edge from the pipeline",
+    "source.go topicsFor + configTopics + transforms.go route: active topics (KIP-558) or else topic/topics from config, a source's topic run through RegexRouter, so raw-events becomes clean-events either way",
+    "source.go topicAssets: one Topic per topic with provider Kafka, metadata topic_name, producers (source connectors) and consumers (sink connectors), sorted",
+    "source.go discoverConnector: FileStream classes have no resolver, so only topic edges: source PRODUCES topic, topic FEEDS sink",
+    "source.go topicMRN + reference: bootstrap_servers kafka:9092 becomes the host hint mrn://asset/topic/kafka@host=kafka:9092/<topic>, which Marmot resolves to the zone bound to that host (web/docs/docs/MRNs/zones.md 'Pin a binding'); the test pins kafka/kafka:9092 to KAFKA_ZONE",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 6
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/pipeline/kafka-connect@${ZONE}/file-source-orders",
+      "type": "Pipeline",
+      "name": "file-source-orders",
+      "providers": [
+        "Kafka Connect"
+      ],
+      "description": "Reads order lines into e2e.orders",
+      "tags": [],
+      "metadata": {
+        "state": "RUNNING",
+        "worker_id": "connect:8083",
+        "task_count": 1,
+        "connect_version": "4.1.1",
+        "kafka_cluster_id": "MkU3OEVBNTcwNTJENDM2Qk",
+        "plugin_version": "4.1.1",
+        "task_states": {
+          "0": "RUNNING"
+        },
+        "connector_class": "org.apache.kafka.connect.file.FileStreamSourceConnector",
+        "connector_type": "source",
+        "url": "${CONNECT_URL}/connectors/file-source-orders",
+        "topics": [
+          "e2e.orders"
+        ],
+        "config": {
+          "name": "file-source-orders",
+          "connector.class": "org.apache.kafka.connect.file.FileStreamSourceConnector",
+          "tasks.max": "1",
+          "file": "/fixture/orders.txt",
+          "topic": "e2e.orders",
+          "description": "Reads order lines into e2e.orders",
+          "e2e.api.password": "****"
+        },
+        "description": "Reads order lines into e2e.orders"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/kafka-connect@${ZONE}/file-source-events",
+      "type": "Pipeline",
+      "name": "file-source-events",
+      "providers": [
+        "Kafka Connect"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "state": "RUNNING",
+        "worker_id": "connect:8083",
+        "task_count": 1,
+        "connect_version": "4.1.1",
+        "kafka_cluster_id": "MkU3OEVBNTcwNTJENDM2Qk",
+        "plugin_version": "4.1.1",
+        "task_states": {
+          "0": "RUNNING"
+        },
+        "connector_class": "org.apache.kafka.connect.file.FileStreamSourceConnector",
+        "connector_type": "source",
+        "url": "${CONNECT_URL}/connectors/file-source-events",
+        "topics": [
+          "clean-events"
+        ],
+        "config": {
+          "name": "file-source-events",
+          "connector.class": "org.apache.kafka.connect.file.FileStreamSourceConnector",
+          "tasks.max": "1",
+          "file": "/fixture/events.txt",
+          "topic": "raw-events",
+          "transforms": "route",
+          "transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
+          "transforms.route.regex": "raw-(.*)",
+          "transforms.route.replacement": "clean-$$1"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/kafka-connect@${ZONE}/file-sink-orders",
+      "type": "Pipeline",
+      "name": "file-sink-orders",
+      "providers": [
+        "Kafka Connect"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "state": "RUNNING",
+        "worker_id": "connect:8083",
+        "task_count": 1,
+        "connect_version": "4.1.1",
+        "kafka_cluster_id": "MkU3OEVBNTcwNTJENDM2Qk",
+        "plugin_version": "4.1.1",
+        "task_states": {
+          "0": "RUNNING"
+        },
+        "connector_class": "org.apache.kafka.connect.file.FileStreamSinkConnector",
+        "connector_type": "sink",
+        "url": "${CONNECT_URL}/connectors/file-sink-orders",
+        "topics": [
+          "e2e.orders"
+        ],
+        "config": {
+          "name": "file-sink-orders",
+          "connector.class": "org.apache.kafka.connect.file.FileStreamSinkConnector",
+          "tasks.max": "1",
+          "topics": "e2e.orders",
+          "file": "/tmp/orders-out.txt"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/kafka-connect@${ZONE}/file-source-orders.task-0",
+      "type": "Task",
+      "name": "task-0",
+      "providers": [
+        "Kafka Connect"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "task_id": 0,
+        "state": "RUNNING",
+        "worker_id": "connect:8083",
+        "connector": "file-source-orders"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/kafka-connect@${ZONE}/file-source-events.task-0",
+      "type": "Task",
+      "name": "task-0",
+      "providers": [
+        "Kafka Connect"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "task_id": 0,
+        "state": "RUNNING",
+        "worker_id": "connect:8083",
+        "connector": "file-source-events"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/kafka-connect@${ZONE}/file-sink-orders.task-0",
+      "type": "Task",
+      "name": "task-0",
+      "providers": [
+        "Kafka Connect"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "task_id": 0,
+        "state": "RUNNING",
+        "worker_id": "connect:8083",
+        "connector": "file-sink-orders"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka@${KAFKA_ZONE}/e2e.orders",
+      "type": "Topic",
+      "name": "e2e.orders",
+      "providers": [
+        "Kafka"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "topic_name": "e2e.orders",
+        "producers": [
+          "file-source-orders"
+        ],
+        "consumers": [
+          "file-sink-orders"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka@${KAFKA_ZONE}/clean-events",
+      "type": "Topic",
+      "name": "clean-events",
+      "providers": [
+        "Kafka"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "topic_name": "clean-events",
+        "producers": [
+          "file-source-events"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/pipeline/kafka-connect@${ZONE}/file-source-orders",
+      "target": "mrn://asset/task/kafka-connect@${ZONE}/file-source-orders.task-0",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/kafka-connect@${ZONE}/file-source-events",
+      "target": "mrn://asset/task/kafka-connect@${ZONE}/file-source-events.task-0",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/kafka-connect@${ZONE}/file-sink-orders",
+      "target": "mrn://asset/task/kafka-connect@${ZONE}/file-sink-orders.task-0",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/kafka-connect@${ZONE}/file-source-orders",
+      "target": "mrn://asset/topic/kafka@${KAFKA_ZONE}/e2e.orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/topic/kafka@${KAFKA_ZONE}/e2e.orders",
+      "target": "mrn://asset/pipeline/kafka-connect@${ZONE}/file-sink-orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/kafka-connect@${ZONE}/file-source-events",
+      "target": "mrn://asset/topic/kafka@${KAFKA_ZONE}/clean-events",
+      "type": "PRODUCES"
+    }
+  ]
+}

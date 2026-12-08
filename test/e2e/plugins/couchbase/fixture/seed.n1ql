@@ -1,0 +1,4 @@
+INSERT INTO shop.sales.orders (KEY, VALUE) VALUES ("o1", {"customer": "c1", "total": 25.5, "status": "paid"}), VALUES ("o2", {"customer": "c2", "total": 6, "status": "new", "tags": ["gift"]}), VALUES ("o3", {"customer": "c1", "total": 40, "status": "paid"});
+INSERT INTO shop.sales.customers (KEY, VALUE) VALUES ("c1", {"name": "Ada", "address": {"city": "London", "zip": null}}), VALUES ("c2", {"name": "Grace", "vip": true});
+CREATE PRIMARY INDEX ON shop.sales.orders;
+CREATE INDEX idx_orders_status ON shop.sales.orders(status);

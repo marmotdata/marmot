@@ -1,0 +1,182 @@
+{
+  "plugin": "couchbase",
+  "trace": [
+    "plugins/couchbase/couchbase/source.go Validate: pluginsdk.ApplyDefaults, so include_columns, include_indexes and include_statistics are true and the _system scope is skipped",
+    "source.go bucketAsset: Bucket per bucket, description 'Couchbase bucket <name>', metadata bucket_type couchbase, ram_quota_mb, replicas, flush_enabled, scope_count and collection_count (without _system), storage_backend couchstore and eviction_policy valueOnly (Community defaults), durability_min_level none, cluster_version from /pools implementationVersion (8.0.2-5503-community for the pinned image's VERSION.txt 8.0.2-5503), conflict_resolution seqno, item_count (the test waits until it settles at 5), disk/data/mem used bytes (volatile)",
+    "source.go collectionAsset: Collection per collection, description 'Couchbase collection <bucket>.<scope>.<collection>', metadata bucket, scope, collection, max_ttl when set (none here: Community refuses a collection max TTL), history from the collection manifest (false for the collections the fixture creates; the built-in _default collection's manifest entry has no history field, corrected after the first run, see the streaming-nosql log), index_count, primary_index, indexes sorted, document_count from SELECT RAW COUNT(*)",
+    "source.go inferColumns + schema.go columnsFromDocuments/buildColumns: sampled with SELECT ... LIMIT 100 (a sequential scan where there is no index), one column per top-level field and per first-level nested field, sorted by name, data_type the JSON types joined with '|', is_nullable when a field is missing from some documents, occurrence rounded to two places; an empty collection gets no columns",
+    "source.go Discover: CONTAINS from the bucket to every collection",
+    "sdk mrn: mrn://asset/bucket/couchbase@<zone>/<bucket> and mrn://asset/collection/couchbase@<zone>/<bucket>.<scope>.<collection>",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "run": {
+    "assets_created": 4,
+    "lineage_created": 3
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/bucket/couchbase@${ZONE}/shop",
+      "type": "Bucket",
+      "name": "shop",
+      "providers": [
+        "Couchbase"
+      ],
+      "description": "Couchbase bucket shop",
+      "tags": [],
+      "metadata": {
+        "bucket_type": "couchbase",
+        "ram_quota_mb": 128,
+        "replicas": 0,
+        "flush_enabled": true,
+        "scope_count": 2,
+        "collection_count": 3,
+        "storage_backend": "couchstore",
+        "eviction_policy": "valueOnly",
+        "durability_min_level": "none",
+        "cluster_version": "8.0.2-5503-community",
+        "conflict_resolution": "seqno",
+        "item_count": 5
+      },
+      "volatile_metadata": [
+        "disk_used_bytes",
+        "data_used_bytes",
+        "mem_used_bytes"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/collection/couchbase@${ZONE}/shop._default._default",
+      "type": "Collection",
+      "name": "_default",
+      "providers": [
+        "Couchbase"
+      ],
+      "description": "Couchbase collection shop._default._default",
+      "tags": [],
+      "metadata": {
+        "bucket": "shop",
+        "scope": "_default",
+        "collection": "_default",
+        "index_count": 0,
+        "primary_index": false,
+        "document_count": 0
+      }
+    },
+    {
+      "mrn": "mrn://asset/collection/couchbase@${ZONE}/shop.sales.customers",
+      "type": "Collection",
+      "name": "customers",
+      "providers": [
+        "Couchbase"
+      ],
+      "description": "Couchbase collection shop.sales.customers",
+      "tags": [],
+      "metadata": {
+        "bucket": "shop",
+        "scope": "sales",
+        "collection": "customers",
+        "history": false,
+        "index_count": 0,
+        "primary_index": false,
+        "document_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "address",
+          "data_type": "object",
+          "is_nullable": true,
+          "occurrence": 0.5
+        },
+        {
+          "column_name": "address.city",
+          "data_type": "string",
+          "is_nullable": true,
+          "occurrence": 0.5
+        },
+        {
+          "column_name": "address.zip",
+          "data_type": "null",
+          "is_nullable": true,
+          "occurrence": 0.5
+        },
+        {
+          "column_name": "name",
+          "data_type": "string",
+          "is_nullable": false,
+          "occurrence": 1
+        },
+        {
+          "column_name": "vip",
+          "data_type": "boolean",
+          "is_nullable": true,
+          "occurrence": 0.5
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/collection/couchbase@${ZONE}/shop.sales.orders",
+      "type": "Collection",
+      "name": "orders",
+      "providers": [
+        "Couchbase"
+      ],
+      "description": "Couchbase collection shop.sales.orders",
+      "tags": [],
+      "metadata": {
+        "bucket": "shop",
+        "scope": "sales",
+        "collection": "orders",
+        "history": false,
+        "index_count": 2,
+        "primary_index": true,
+        "indexes": [
+          "#primary",
+          "idx_orders_status"
+        ],
+        "document_count": 3
+      },
+      "columns": [
+        {
+          "column_name": "customer",
+          "data_type": "string",
+          "is_nullable": false,
+          "occurrence": 1
+        },
+        {
+          "column_name": "status",
+          "data_type": "string",
+          "is_nullable": false,
+          "occurrence": 1
+        },
+        {
+          "column_name": "tags",
+          "data_type": "array",
+          "is_nullable": true,
+          "occurrence": 0.33
+        },
+        {
+          "column_name": "total",
+          "data_type": "number",
+          "is_nullable": false,
+          "occurrence": 1
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/bucket/couchbase@${ZONE}/shop",
+      "target": "mrn://asset/collection/couchbase@${ZONE}/shop._default._default",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/bucket/couchbase@${ZONE}/shop",
+      "target": "mrn://asset/collection/couchbase@${ZONE}/shop.sales.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/bucket/couchbase@${ZONE}/shop",
+      "target": "mrn://asset/collection/couchbase@${ZONE}/shop.sales.orders",
+      "type": "CONTAINS"
+    }
+  ]
+}
