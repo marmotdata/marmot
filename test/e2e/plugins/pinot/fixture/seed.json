@@ -1,0 +1,118 @@
+[
+  {
+    "method": "POST",
+    "path": "/schemas",
+    "body": {
+      "schemaName": "orders",
+      "dimensionFieldSpecs": [
+        {
+          "name": "id",
+          "dataType": "LONG",
+          "notNull": true
+        },
+        {
+          "name": "customer",
+          "dataType": "STRING"
+        },
+        {
+          "name": "labels",
+          "dataType": "STRING",
+          "singleValueField": false
+        }
+      ],
+      "metricFieldSpecs": [
+        {
+          "name": "amount",
+          "dataType": "DOUBLE"
+        }
+      ],
+      "dateTimeFieldSpecs": [
+        {
+          "name": "ts",
+          "dataType": "LONG",
+          "format": "1:MILLISECONDS:EPOCH",
+          "granularity": "1:MILLISECONDS"
+        }
+      ],
+      "primaryKeyColumns": [
+        "id"
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/tables",
+    "body": {
+      "tableName": "orders",
+      "tableType": "OFFLINE",
+      "segmentsConfig": {
+        "timeColumnName": "ts",
+        "timeType": "MILLISECONDS",
+        "replication": "1",
+        "retentionTimeUnit": "DAYS",
+        "retentionTimeValue": "365"
+      },
+      "tenants": {
+        "broker": "DefaultTenant",
+        "server": "DefaultTenant"
+      },
+      "tableIndexConfig": {
+        "loadMode": "MMAP",
+        "sortedColumn": [
+          "id"
+        ],
+        "invertedIndexColumns": [
+          "customer"
+        ]
+      },
+      "metadata": {}
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/schemas",
+    "body": {
+      "schemaName": "events",
+      "dimensionFieldSpecs": [
+        {
+          "name": "kind",
+          "dataType": "STRING"
+        }
+      ],
+      "dateTimeFieldSpecs": [
+        {
+          "name": "ts",
+          "dataType": "LONG",
+          "format": "1:MILLISECONDS:EPOCH",
+          "granularity": "1:MILLISECONDS"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/tables",
+    "body": {
+      "tableName": "events",
+      "tableType": "REALTIME",
+      "segmentsConfig": {
+        "timeColumnName": "ts",
+        "timeType": "MILLISECONDS",
+        "replicasPerPartition": "1"
+      },
+      "tenants": {},
+      "tableIndexConfig": {
+        "loadMode": "MMAP",
+        "streamConfigs": {
+          "streamType": "kafka",
+          "stream.kafka.topic.name": "${TOPIC}",
+          "stream.kafka.broker.list": "kafka:9092",
+          "stream.kafka.consumer.type": "lowlevel",
+          "stream.kafka.consumer.factory.class.name": "org.apache.pinot.plugin.stream.kafka40.KafkaConsumerFactory",
+          "stream.kafka.decoder.class.name": "org.apache.pinot.plugin.inputformat.json.JSONMessageDecoder"
+        }
+      },
+      "metadata": {}
+    }
+  }
+]

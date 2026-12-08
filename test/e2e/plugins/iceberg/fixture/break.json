@@ -1,0 +1,17 @@
+[
+  {
+    "method": "POST",
+    "path": "/v1/namespaces/shop/tables/orders",
+    "body": {
+      "requirements": [],
+      "updates": [
+        {
+          "action": "set-properties",
+          "updates": {
+            "description": "Changed by the break step"
+          }
+        }
+      ]
+    }
+  }
+]

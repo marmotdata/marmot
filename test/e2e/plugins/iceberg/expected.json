@@ -1,0 +1,273 @@
+{
+  "plugin": "iceberg",
+  "trace": [
+    "plugins/iceberg/iceberg/source.go Validate/Discover: catalog_type rest, include_namespaces and include_views default true via rawConfig key checks; a REST catalog with page size -1",
+    "namespace.go listNamespacesRecursive + createNamespaceAsset: every namespace, recursing into children (shop, shop.archive); name is the last level; metadata namespace (dotted path), location, and property.<key> for every property except description, so location appears twice; description from the description property; MRN BaseConfig.AssetMRN(Namespace, Iceberg, levels...) -> mrn://asset/namespace/iceberg@<zone>/shop.archive",
+    "table.go createTableAsset: metadata namespace, table_uuid and last_updated_ms (random/time, volatile), location, format_version, schema_field_count, sort_order (iceberg-go SortOrder.String '<id>: [\\n<source id> <dir> <nulls>\\n]') only when sorted, snapshot_count, current_snapshot_id plus total_records, total_data_files and total_file_size from the current snapshot summary, property.<key> for every property except description; schema.columns name, type (iceberg-go Type.String: decimal(10, 2), list<string>), required, doc when set",
+    "Server-side values read from the seeded REST fixture before the first run: namespace and table locations under file:///tmp/warehouse, the write.parquet.compression-codec=zstd property the server adds to new tables, format-version 2 for tables and 1 for views, sort order id 1",
+    "table.go createViewAsset: metadata namespace, view_uuid (volatile), location, format_version, schema_field_count, sql_dialect from the first representation; description from properties",
+    "source.go buildContainsLineage: a CONTAINS edge from the namespace cut off each table's and view's MRN path (shop.archive for old_orders)",
+    "view_lineage.go: VIEW_OF edges only for views with a trino, presto or athena representation (order_amounts, not the spark view); plugin-sdk trino dialect, pass-through columns have an empty transform, confidence 1",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/namespace/iceberg@${ZONE}/shop",
+      "type": "Namespace",
+      "name": "shop",
+      "providers": [
+        "Iceberg"
+      ],
+      "description": "Online shop",
+      "tags": [],
+      "metadata": {
+        "namespace": "shop",
+        "location": "file:///tmp/warehouse/shop",
+        "property.location": "file:///tmp/warehouse/shop",
+        "property.owner": "data"
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/iceberg@${ZONE}/shop.archive",
+      "type": "Namespace",
+      "name": "archive",
+      "providers": [
+        "Iceberg"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "shop.archive",
+        "location": "file:///tmp/warehouse/shop/archive",
+        "property.location": "file:///tmp/warehouse/shop/archive"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/iceberg@${ZONE}/shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Iceberg"
+      ],
+      "description": "One row per order",
+      "tags": [],
+      "metadata": {
+        "namespace": "shop",
+        "location": "file:///tmp/warehouse/shop/orders",
+        "format_version": 2,
+        "schema_field_count": 4,
+        "property.write.parquet.compression-codec": "zstd",
+        "sort_order": "1: [\n1 asc nulls-first\n]",
+        "snapshot_count": 1,
+        "current_snapshot_id": "1001",
+        "total_records": "3",
+        "total_data_files": "1",
+        "total_file_size": "1024",
+        "property.owner": "sales"
+      },
+      "volatile_metadata": [
+        "table_uuid",
+        "last_updated_ms"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "long",
+          "required": true,
+          "doc": "Order key"
+        },
+        {
+          "name": "customer_id",
+          "type": "long",
+          "required": false
+        },
+        {
+          "name": "amount",
+          "type": "decimal(10, 2)",
+          "required": false
+        },
+        {
+          "name": "labels",
+          "type": "list<string>",
+          "required": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/iceberg@${ZONE}/shop.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "Iceberg"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "shop",
+        "location": "file:///tmp/warehouse/shop/customers",
+        "format_version": 2,
+        "schema_field_count": 2,
+        "property.write.parquet.compression-codec": "zstd",
+        "snapshot_count": 0
+      },
+      "volatile_metadata": [
+        "table_uuid",
+        "last_updated_ms"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "long",
+          "required": true
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "required": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/iceberg@${ZONE}/shop.archive.old_orders",
+      "type": "Table",
+      "name": "old_orders",
+      "providers": [
+        "Iceberg"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "shop.archive",
+        "location": "file:///tmp/warehouse/shop/archive/old_orders",
+        "format_version": 2,
+        "schema_field_count": 1,
+        "property.write.parquet.compression-codec": "zstd",
+        "snapshot_count": 0
+      },
+      "volatile_metadata": [
+        "table_uuid",
+        "last_updated_ms"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "long",
+          "required": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/iceberg@${ZONE}/shop.order_amounts",
+      "type": "View",
+      "name": "order_amounts",
+      "providers": [
+        "Iceberg"
+      ],
+      "description": "Order amounts",
+      "tags": [],
+      "metadata": {
+        "namespace": "shop",
+        "location": "file:///tmp/warehouse/shop/order_amounts",
+        "format_version": 1,
+        "schema_field_count": 2,
+        "sql_dialect": "trino"
+      },
+      "volatile_metadata": [
+        "view_uuid"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "long",
+          "required": false
+        },
+        {
+          "name": "amount",
+          "type": "decimal(10, 2)",
+          "required": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/iceberg@${ZONE}/shop.spark_ids",
+      "type": "View",
+      "name": "spark_ids",
+      "providers": [
+        "Iceberg"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "shop",
+        "location": "file:///tmp/warehouse/shop/spark_ids",
+        "format_version": 1,
+        "schema_field_count": 1,
+        "sql_dialect": "spark"
+      },
+      "volatile_metadata": [
+        "view_uuid"
+      ],
+      "columns": [
+        {
+          "name": "id",
+          "type": "long",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/namespace/iceberg@${ZONE}/shop",
+      "target": "mrn://asset/table/iceberg@${ZONE}/shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/iceberg@${ZONE}/shop",
+      "target": "mrn://asset/table/iceberg@${ZONE}/shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/iceberg@${ZONE}/shop",
+      "target": "mrn://asset/view/iceberg@${ZONE}/shop.order_amounts",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/iceberg@${ZONE}/shop",
+      "target": "mrn://asset/view/iceberg@${ZONE}/shop.spark_ids",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/iceberg@${ZONE}/shop.archive",
+      "target": "mrn://asset/table/iceberg@${ZONE}/shop.archive.old_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/iceberg@${ZONE}/shop.orders",
+      "target": "mrn://asset/view/iceberg@${ZONE}/shop.order_amounts",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "amount",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 6
+  }
+}

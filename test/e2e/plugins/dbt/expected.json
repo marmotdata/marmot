@@ -1,0 +1,252 @@
+{
+  "plugin": "dbt",
+  "trace": [
+    "plugins/dbt/dbt/source.go Discover: models (when discover_models), sources (when discover_sources) and seeds (whenever the manifest is loaded, which needs include_manifest); catalog.json only with include_catalog and run_results.json only with include_run_results",
+    "source.go Validate defaults environment to production, but Discover unmarshals the raw config again so that default never reaches the assets; the include_* and discover_* booleans documented as default true are never defaulted (plugin-sdk config.go UnmarshalConfig applies no default tags). TestDBT therefore sets every option explicitly; TestDBTDocumentedDefaults checks the documented defaults",
+    "source.go createModelAsset: one Model asset per non-ephemeral model, name is the model name, MRN config.AssetMRN(\"Model\", \"DBT\", database, schema, alias-or-name) -> mrn://asset/model/dbt@<zone>/warehouse.analytics.<alias>; metadata dbt_unique_id, dbt_package, dbt_path, dbt_original_path, dbt_materialized (config.materialized), database, schema, model_name, table_name, fully_qualified_name, project_name, environment, alias (dbt always writes one), adapter_type, dbt_version, meta_<key>, last_run_status, last_run_execution_time, last_run_message when non-empty, last_run_failures when > 0, owner and catalog_comment from catalog.json when non-empty, stat_<key> for included stats (postgres has_stats is not included); cleanMetadata drops empty strings, nils, empty slices and maps; tags are node tags then config tags",
+    "source.go createMaterializedTableAsset: one warehouse asset per non-ephemeral model, type from the PostgresAdapter (adapters.go BaseAdapter: view -> View, table -> Table), provider PostgreSQL (adapters_warehouse.go), MRN mrn.Asset(type, PostgreSQL, database, schema, alias).WithZone(target_zone); metadata dbt_model, database, schema, table_name, fully_qualified_name, materialized_by dbt, owner, catalog_comment; description is the model's",
+    "source.go createMaterializedTableAsset: schema is stored under the key dbt (not columns): manifest columns, with the type taken from catalog.json when set and the description from the catalog comment when the manifest has none, plus catalog-only columns (currency); the list is built from a Go map so its order is random, which is why the test compares expected_schema.json sorted by name",
+    "source.go createSourceAsset / createSeedAsset: one Table per source and seed, provider PostgreSQL, MRN from database, schema and alias-or-name with target_zone; metadata dbt_unique_id, dbt_package, database, schema, table_name, fully_qualified_name, project_name, environment, resource_type, meta_<key>, seed_file_path for seeds; tags node tags, config tags, then dbt-source or dbt-seed; schema dbt from manifest columns only",
+    "source.go createModelLineage: per non-ephemeral model a DEPENDS_ON edge from each dependency's warehouse MRN to the Model asset, and a CREATES edge from the Model asset to its warehouse asset; the ephemeral int_orders_dedup gives no asset and no edges; the test node is ignored",
+    "column_lineage.go attachColumnLineage + plugin-sdk lineage/sql demuxSpan (postgres dialect): stg_orders id->order_id is a rename, which the postgres dialect marks non-plain, so expression (corrected after the first run, see QA log and QA-S1-SDK-001), customer_id and amount pass through; fct customer_id is a GROUP BY key with the same name (empty), revenue = sum(amount) is expression; confidence 1",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; the test drops the seed from manifest.json"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.stg_orders",
+      "type": "Model",
+      "name": "stg_orders",
+      "providers": [
+        "DBT"
+      ],
+      "description": "Orders cleaned from the app database",
+      "tags": [
+        "staging",
+        "e2e"
+      ],
+      "metadata": {
+        "dbt_package": "shop",
+        "database": "warehouse",
+        "schema": "analytics",
+        "project_name": "shop",
+        "environment": "ci",
+        "adapter_type": "postgres",
+        "dbt_version": "1.9.4",
+        "owner": "transformer",
+        "last_run_status": "success",
+        "dbt_unique_id": "model.shop.stg_orders",
+        "dbt_path": "staging/stg_orders.sql",
+        "dbt_original_path": "models/staging/stg_orders.sql",
+        "dbt_materialized": "view",
+        "model_name": "stg_orders",
+        "table_name": "stg_orders",
+        "fully_qualified_name": "warehouse.analytics.stg_orders",
+        "alias": "stg_orders",
+        "meta_owner_team": "data",
+        "last_run_execution_time": 0.42,
+        "last_run_message": "CREATE VIEW"
+      }
+    },
+    {
+      "mrn": "mrn://asset/view/postgresql@${TZONE}/warehouse.analytics.stg_orders",
+      "type": "View",
+      "name": "stg_orders",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "Orders cleaned from the app database",
+      "tags": [
+        "staging",
+        "e2e"
+      ],
+      "metadata": {
+        "dbt_model": "stg_orders",
+        "database": "warehouse",
+        "schema": "analytics",
+        "table_name": "stg_orders",
+        "fully_qualified_name": "warehouse.analytics.stg_orders",
+        "materialized_by": "dbt",
+        "owner": "transformer"
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.customer_revenue",
+      "type": "Model",
+      "name": "fct_customer_revenue",
+      "providers": [
+        "DBT"
+      ],
+      "description": "Revenue per customer",
+      "tags": [
+        "finance",
+        "e2e"
+      ],
+      "metadata": {
+        "dbt_package": "shop",
+        "database": "warehouse",
+        "schema": "analytics",
+        "project_name": "shop",
+        "environment": "ci",
+        "adapter_type": "postgres",
+        "dbt_version": "1.9.4",
+        "owner": "transformer",
+        "last_run_status": "success",
+        "dbt_unique_id": "model.shop.fct_customer_revenue",
+        "dbt_path": "marts/fct_customer_revenue.sql",
+        "dbt_original_path": "models/marts/fct_customer_revenue.sql",
+        "dbt_materialized": "table",
+        "model_name": "fct_customer_revenue",
+        "table_name": "customer_revenue",
+        "fully_qualified_name": "warehouse.analytics.customer_revenue",
+        "alias": "customer_revenue",
+        "last_run_execution_time": 0.88,
+        "last_run_message": "SELECT 3",
+        "catalog_comment": "Revenue per customer, rebuilt nightly"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.customer_revenue",
+      "type": "Table",
+      "name": "customer_revenue",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "Revenue per customer",
+      "tags": [
+        "finance",
+        "e2e"
+      ],
+      "metadata": {
+        "dbt_model": "fct_customer_revenue",
+        "database": "warehouse",
+        "schema": "analytics",
+        "table_name": "customer_revenue",
+        "fully_qualified_name": "warehouse.analytics.customer_revenue",
+        "materialized_by": "dbt",
+        "owner": "transformer",
+        "catalog_comment": "Revenue per customer, rebuilt nightly"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${TZONE}/warehouse.raw.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "Orders as the app writes them",
+      "tags": [
+        "raw",
+        "e2e",
+        "dbt-source"
+      ],
+      "metadata": {
+        "dbt_unique_id": "source.shop.app.orders",
+        "dbt_package": "shop",
+        "database": "warehouse",
+        "schema": "raw",
+        "table_name": "orders",
+        "fully_qualified_name": "warehouse.raw.orders",
+        "project_name": "shop",
+        "environment": "ci",
+        "resource_type": "source",
+        "meta_contains_pii": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.country_codes",
+      "type": "Table",
+      "name": "country_codes",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "ISO 3166 country codes",
+      "tags": [
+        "e2e",
+        "dbt-seed"
+      ],
+      "metadata": {
+        "dbt_unique_id": "seed.shop.country_codes",
+        "dbt_package": "shop",
+        "database": "warehouse",
+        "schema": "analytics",
+        "table_name": "country_codes",
+        "fully_qualified_name": "warehouse.analytics.country_codes",
+        "project_name": "shop",
+        "environment": "ci",
+        "resource_type": "seed",
+        "seed_file_path": "country_codes.csv"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/table/postgresql@${TZONE}/warehouse.raw.orders",
+      "target": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.stg_orders",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "amount",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "order_id",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.stg_orders",
+      "target": "mrn://asset/view/postgresql@${TZONE}/warehouse.analytics.stg_orders",
+      "type": "CREATES"
+    },
+    {
+      "source": "mrn://asset/view/postgresql@${TZONE}/warehouse.analytics.stg_orders",
+      "target": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.customer_revenue",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "revenue",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.customer_revenue",
+      "target": "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.customer_revenue",
+      "type": "CREATES"
+    }
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 4
+  }
+}

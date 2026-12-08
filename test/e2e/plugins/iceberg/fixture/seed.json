@@ -1,0 +1,244 @@
+[
+  {
+    "method": "POST",
+    "path": "/v1/namespaces",
+    "body": {
+      "namespace": [
+        "shop"
+      ],
+      "properties": {
+        "description": "Online shop",
+        "owner": "data"
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/v1/namespaces",
+    "body": {
+      "namespace": [
+        "shop",
+        "archive"
+      ],
+      "properties": {}
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/v1/namespaces/shop/tables",
+    "body": {
+      "name": "orders",
+      "schema": {
+        "type": "struct",
+        "schema-id": 0,
+        "fields": [
+          {
+            "id": 1,
+            "name": "id",
+            "type": "long",
+            "required": true,
+            "doc": "Order key"
+          },
+          {
+            "id": 2,
+            "name": "customer_id",
+            "type": "long",
+            "required": false
+          },
+          {
+            "id": 3,
+            "name": "amount",
+            "type": "decimal(10,2)",
+            "required": false
+          },
+          {
+            "id": 4,
+            "name": "labels",
+            "type": {
+              "type": "list",
+              "element-id": 5,
+              "element": "string",
+              "element-required": false
+            },
+            "required": false
+          }
+        ]
+      },
+      "write-order": {
+        "order-id": 1,
+        "fields": [
+          {
+            "transform": "identity",
+            "source-id": 1,
+            "direction": "asc",
+            "null-order": "nulls-first"
+          }
+        ]
+      },
+      "properties": {
+        "description": "One row per order",
+        "owner": "sales"
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/v1/namespaces/shop/tables/orders",
+    "body": {
+      "requirements": [],
+      "updates": [
+        {
+          "action": "add-snapshot",
+          "snapshot": {
+            "snapshot-id": 1001,
+            "sequence-number": 1,
+            "timestamp-ms": ${NOW_MS},
+            "manifest-list": "file:///tmp/warehouse/shop/orders/metadata/snap-1001-manifest-list.avro",
+            "summary": {
+              "operation": "append",
+              "added-records": "3",
+              "total-records": "3",
+              "total-data-files": "1",
+              "total-files-size": "1024"
+            },
+            "schema-id": 0
+          }
+        },
+        {
+          "action": "set-snapshot-ref",
+          "ref-name": "main",
+          "type": "branch",
+          "snapshot-id": 1001
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/v1/namespaces/shop/tables",
+    "body": {
+      "name": "customers",
+      "schema": {
+        "type": "struct",
+        "schema-id": 0,
+        "fields": [
+          {
+            "id": 1,
+            "name": "id",
+            "type": "long",
+            "required": true
+          },
+          {
+            "id": 2,
+            "name": "name",
+            "type": "string",
+            "required": false
+          }
+        ]
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/v1/namespaces/shop%1Farchive/tables",
+    "body": {
+      "name": "old_orders",
+      "schema": {
+        "type": "struct",
+        "schema-id": 0,
+        "fields": [
+          {
+            "id": 1,
+            "name": "id",
+            "type": "long",
+            "required": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/v1/namespaces/shop/views",
+    "body": {
+      "name": "order_amounts",
+      "schema": {
+        "type": "struct",
+        "schema-id": 0,
+        "fields": [
+          {
+            "id": 1,
+            "name": "id",
+            "type": "long",
+            "required": false
+          },
+          {
+            "id": 2,
+            "name": "amount",
+            "type": "decimal(10,2)",
+            "required": false
+          }
+        ]
+      },
+      "view-version": {
+        "version-id": 1,
+        "timestamp-ms": 1765000000000,
+        "schema-id": 0,
+        "summary": {
+          "engine-name": "trino"
+        },
+        "representations": [
+          {
+            "type": "sql",
+            "sql": "SELECT id, amount FROM orders",
+            "dialect": "trino"
+          }
+        ],
+        "default-namespace": [
+          "shop"
+        ]
+      },
+      "properties": {
+        "description": "Order amounts"
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/v1/namespaces/shop/views",
+    "body": {
+      "name": "spark_ids",
+      "schema": {
+        "type": "struct",
+        "schema-id": 0,
+        "fields": [
+          {
+            "id": 1,
+            "name": "id",
+            "type": "long",
+            "required": false
+          }
+        ]
+      },
+      "view-version": {
+        "version-id": 1,
+        "timestamp-ms": 1765000000000,
+        "schema-id": 0,
+        "summary": {
+          "engine-name": "spark"
+        },
+        "representations": [
+          {
+            "type": "sql",
+            "sql": "SELECT id FROM orders",
+            "dialect": "spark"
+          }
+        ],
+        "default-namespace": [
+          "shop"
+        ]
+      },
+      "properties": {}
+    }
+  }
+]

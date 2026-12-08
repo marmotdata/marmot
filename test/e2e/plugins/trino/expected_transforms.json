@@ -1,0 +1,136 @@
+{
+  "plugin": "trino",
+  "trace": [
+    "plugins/trino/trino/source.go discoverCatalogs: rows of system.metadata.catalogs minus exclude_catalogs (default system, jmx), internal connectors (mapping.go internalConnectors: memory, tpch, tpcds, blackhole, localfile, so the memory catalog cannot be used) and, with the catalog option set, every other catalog",
+    "source.go createCatalogAsset (include_catalogs defaults true via the rawConfig key check in parseConfig): Catalog asset, provider Trino, metadata host, port, catalog_name; MRN mrn://asset/catalog/trino@<zone>/<catalog>",
+    "source.go discoverSchemas skips information_schema; discoverTables + createTableAsset: one asset per information_schema.tables row, VIEW -> View else Table; metadata catalog, schema, table_name, table_type; mapping.go targetFor: the catalog is not in catalog_map, so provider Trino and MRN mrn://asset/<type>/trino@<zone>/<catalog>.shop.<table>",
+    "source.go attachColumns (include_columns defaults true): schema.columns from information_schema.columns in ordinal order with column_name, data_type, is_nullable, ordinal_position (an int); data types and nullability read from the seeded fixture before the first run: Hive columns are all nullable, sum of decimal(10,2) is decimal(38,2)",
+    "source.go attachTableComments: system.metadata.table_comments sets metadata.comment and the description when non-empty",
+    "source.go Discover: a CONTAINS edge from the catalog to every table and view; include_stats is off by default so no row_count; no AI catalog",
+    "view_lineage.go viewLineage + plugin-sdk lineage/sql (trino dialect) demuxSpan: a VIEW_OF edge from each discovered table or view a view reads, confidence 1",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it",
+    "calc.shop.customer_totals: customer_id is a same-name GROUP BY key (transform empty); total = sum(amount) is computed, and demuxSpan labels a column expression unless the parser marks it a plain field (lineage.go isPlain), so expression"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/catalog/trino@${ZONE}/calc",
+      "type": "Catalog",
+      "name": "calc",
+      "providers": [
+        "Trino"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "catalog_name": "calc"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/trino@${ZONE}/calc.shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Trino"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "calc",
+        "schema": "shop",
+        "table_name": "orders",
+        "table_type": "BASE TABLE"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": "YES",
+          "ordinal_position": 1
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": "YES",
+          "ordinal_position": 2
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal(10,2)",
+          "is_nullable": "YES",
+          "ordinal_position": 3
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/trino@${ZONE}/calc.shop.customer_totals",
+      "type": "View",
+      "name": "customer_totals",
+      "providers": [
+        "Trino"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "calc",
+        "schema": "shop",
+        "table_name": "customer_totals",
+        "table_type": "VIEW"
+      },
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": "YES",
+          "ordinal_position": 1
+        },
+        {
+          "column_name": "total",
+          "data_type": "decimal(38,2)",
+          "is_nullable": "YES",
+          "ordinal_position": 2
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/catalog/trino@${ZONE}/calc",
+      "target": "mrn://asset/table/trino@${ZONE}/calc.shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/trino@${ZONE}/calc",
+      "target": "mrn://asset/view/trino@${ZONE}/calc.shop.customer_totals",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/trino@${ZONE}/calc.shop.orders",
+      "target": "mrn://asset/view/trino@${ZONE}/calc.shop.customer_totals",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "total",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 3
+  }
+}

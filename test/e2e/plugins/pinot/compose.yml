@@ -1,0 +1,39 @@
+# A single-container Apache Pinot cluster (ZooKeeper, controller, broker, server and minion in one JVM, the EMPTY quickstart) that the pinot plugin test seeds through the controller REST API and discovers, plus a single-node Kafka (KRaft) that its realtime table consumes from. Pinned by digest; the tags are notes.
+services:
+  kafka:
+    image: apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40 # apache/kafka:4.1.1
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_HEAP_OPTS: "-Xms128m -Xmx256m"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null"]
+      interval: 3s
+      timeout: 15s
+      retries: 60
+  pinot:
+    image: apachepinot/pinot@sha256:e73b2fea856f16e7bc38b25201db9c33ce84449daedee7012da74444f9a70214 # apachepinot/pinot:latest (1.7.0-SNAPSHOT-8e04f6e)
+    command: ["QuickStart", "-type", "EMPTY"]
+    environment:
+      JAVA_OPTS: "-Xms1G -Xmx2G -Dpinot.admin.system.exit=true"
+    ports:
+      - "127.0.0.1::9000"
+    mem_limit: 3g
+    depends_on:
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/health && curl -sf http://127.0.0.1:8000/health && curl -sf http://127.0.0.1:7500/health/readiness"]
+      interval: 3s
+      timeout: 5s
+      retries: 100
+      start_period: 20s

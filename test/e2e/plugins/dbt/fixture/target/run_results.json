@@ -1,0 +1,127 @@
+{
+  "args": {
+    "which": "build"
+  },
+  "elapsed_time": 2.5,
+  "metadata": {
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/run-results/v6.json",
+    "dbt_version": "1.9.4",
+    "env": {},
+    "generated_at": "2026-12-01T10:00:00.000000Z",
+    "invocation_id": "7c0b5a4e-2f1d-4c3b-9a8e-6d5f4e3c2b1a"
+  },
+  "results": [
+    {
+      "adapter_response": {
+        "_message": "INSERT 2",
+        "code": "INSERT",
+        "rows_affected": -1
+      },
+      "batch_results": null,
+      "compiled": true,
+      "compiled_code": "",
+      "execution_time": 0.31,
+      "failures": null,
+      "message": "INSERT 2",
+      "relation_name": null,
+      "status": "success",
+      "thread_id": "Thread-1",
+      "timing": [
+        {
+          "completed_at": "2026-12-01T09:59:58.100000Z",
+          "name": "compile",
+          "started_at": "2026-12-01T09:59:58.000000Z"
+        },
+        {
+          "completed_at": "2026-12-01T09:59:59.000000Z",
+          "name": "execute",
+          "started_at": "2026-12-01T09:59:58.100000Z"
+        }
+      ],
+      "unique_id": "seed.shop.country_codes"
+    },
+    {
+      "adapter_response": {
+        "_message": "CREATE VIEW",
+        "code": "CREATE",
+        "rows_affected": -1
+      },
+      "batch_results": null,
+      "compiled": true,
+      "compiled_code": "",
+      "execution_time": 0.42,
+      "failures": null,
+      "message": "CREATE VIEW",
+      "relation_name": null,
+      "status": "success",
+      "thread_id": "Thread-1",
+      "timing": [
+        {
+          "completed_at": "2026-12-01T09:59:58.100000Z",
+          "name": "compile",
+          "started_at": "2026-12-01T09:59:58.000000Z"
+        },
+        {
+          "completed_at": "2026-12-01T09:59:59.000000Z",
+          "name": "execute",
+          "started_at": "2026-12-01T09:59:58.100000Z"
+        }
+      ],
+      "unique_id": "model.shop.stg_orders"
+    },
+    {
+      "adapter_response": {
+        "_message": "SELECT 3",
+        "code": "SELECT",
+        "rows_affected": -1
+      },
+      "batch_results": null,
+      "compiled": true,
+      "compiled_code": "",
+      "execution_time": 0.88,
+      "failures": null,
+      "message": "SELECT 3",
+      "relation_name": null,
+      "status": "success",
+      "thread_id": "Thread-1",
+      "timing": [
+        {
+          "completed_at": "2026-12-01T09:59:58.100000Z",
+          "name": "compile",
+          "started_at": "2026-12-01T09:59:58.000000Z"
+        },
+        {
+          "completed_at": "2026-12-01T09:59:59.000000Z",
+          "name": "execute",
+          "started_at": "2026-12-01T09:59:58.100000Z"
+        }
+      ],
+      "unique_id": "model.shop.fct_customer_revenue"
+    },
+    {
+      "adapter_response": {},
+      "batch_results": null,
+      "compiled": true,
+      "compiled_code": "",
+      "execution_time": 0.05,
+      "failures": 0,
+      "message": null,
+      "relation_name": null,
+      "status": "pass",
+      "thread_id": "Thread-1",
+      "timing": [
+        {
+          "completed_at": "2026-12-01T09:59:58.100000Z",
+          "name": "compile",
+          "started_at": "2026-12-01T09:59:58.000000Z"
+        },
+        {
+          "completed_at": "2026-12-01T09:59:59.000000Z",
+          "name": "execute",
+          "started_at": "2026-12-01T09:59:58.100000Z"
+        }
+      ],
+      "unique_id": "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+[
+  {
+    "method": "POST",
+    "path": "/schemas",
+    "body": {
+      "schemaName": "added_by_break",
+      "dimensionFieldSpecs": [
+        {
+          "name": "id",
+          "dataType": "LONG"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/tables",
+    "body": {
+      "tableName": "added_by_break",
+      "tableType": "OFFLINE",
+      "segmentsConfig": {
+        "replication": "1"
+      },
+      "tenants": {},
+      "tableIndexConfig": {
+        "loadMode": "MMAP"
+      },
+      "metadata": {}
+    }
+  }
+]

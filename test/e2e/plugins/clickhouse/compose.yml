@@ -1,0 +1,18 @@
+# The ClickHouse server the clickhouse plugin test seeds and discovers over the native protocol. Pinned by digest; the tag is a note.
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77 # clickhouse/clickhouse-server:25.8.33.6
+    environment:
+      CLICKHOUSE_USER: marmot
+      CLICKHOUSE_PASSWORD: marmot
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - "127.0.0.1::9000"
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client -u marmot --password marmot --query 'SELECT 1' >/dev/null"]
+      interval: 1s
+      timeout: 5s
+      retries: 120

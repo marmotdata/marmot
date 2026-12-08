@@ -1,0 +1,12 @@
+# The PrestoDB coordinator the presto plugin test seeds and discovers through its memory catalog. Pinned by digest; the tag is a note.
+services:
+  presto:
+    image: prestodb/presto@sha256:b2a7baab815d4616d4fa34942c8d107b09a2e44960a9e6990e3c1c439c384d06 # prestodb/presto:latest
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/v1/info | grep -q '\"starting\":false'"]
+      interval: 2s
+      timeout: 5s
+      retries: 150

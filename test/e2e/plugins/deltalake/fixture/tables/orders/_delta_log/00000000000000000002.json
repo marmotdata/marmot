@@ -1,0 +1,4 @@
+{"commitInfo":{"timestamp":1765000200000,"operation":"OPTIMIZE","operationParameters":{"predicate":"[]"},"isBlindAppend":false}}
+{"remove":{"path":"order_date=2026-12-01/part-00001.snappy.parquet","deletionTimestamp":1765000200000,"dataChange":false}}
+{"remove":{"path":"order_date=2026-12-02/part-00002.snappy.parquet","deletionTimestamp":1765000200000,"dataChange":false}}
+{"add":{"path":"order_date=2026-12-01/part-00004.snappy.parquet","partitionValues":{"order_date":"2026-12-01"},"size":2600,"modificationTime":1765000200000,"dataChange":false}}

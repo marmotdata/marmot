@@ -1,0 +1,284 @@
+{
+  "plugin": "hive",
+  "trace": [
+    "plugins/hive/hive/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (include_columns, include_views, include_statistics, include_partitions true, exclude_databases sys and information_schema, ssl true), so the test sets only host, port, ssl false (the fixture has no TLS) and zone; auth NONE and username hive by default",
+    "source.go databaseAsset: one Database per SHOW DATABASES row (default, shop); metadata host, port, database, comment, location, owner, owner_type and parameters from DESCRIBE DATABASE EXTENDED (client.go describeDatabase, parseDatabaseParameters), hive_version from SELECT VERSION() with the build revision cut off by client.go hiveVersion (missed in the first trace, corrected after the first run), table_count and view_count; description is the comment",
+    "source.go discoverObject/objectAsset + describe.go parseDescribeFormatted: one Table or View per SHOW TABLES row; metadata host, port, database, table_name, object_type (EXTERNAL_TABLE -> external, VIRTUAL_VIEW -> view), owner, owner_type, created (volatile), last_access only when not UNKNOWN, location, input_format, output_format, serde unless 'null', compressed, num_buckets only when > 0, bucket and sort columns only when listed, num_files, last_ddl from transient_lastDdlTime (volatile), comment, partition_columns, partition_count and partition_values (include_partitions), parameters minus the surfaced keys (source.go surfacedParameters)",
+    "Values Hive computes were read from DESCRIBE FORMATTED / DESCRIBE DATABASE EXTENDED / SELECT VERSION() of the seeded fixture before the first run: Hive 4 turns a plain CREATE TABLE into an external table (EXTERNAL, TRANSLATED_TO_EXTERNAL, external.table.purge, bucketing_version parameters), locations under file:/opt/hive/data/warehouse, formats and serdes",
+    "source.go columns (include_columns): schema.columns with column_name, data_type, is_nullable (true without NOT NULL), description from the column comment, partition columns last with is_partition_column",
+    "source.go discoverDatabase: a CONTAINS edge from the database to every table and view; resolvePendingEdges: VIEW_OF from each table the expanded view query reads (views.go viewReferences)",
+    "view_lineage.go attachColumnLineage: plugin-sdk trino dialect over the original query with default catalog hive and the view's database; plain columns, empty transform, confidence 1",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; the database's table_count drops with it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/hive@${ZONE}/default",
+      "type": "Database",
+      "name": "default",
+      "providers": [
+        "Hive"
+      ],
+      "description": "Default Hive database",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "default",
+        "comment": "Default Hive database",
+        "location": "file:/opt/hive/data/warehouse",
+        "owner": "public",
+        "owner_type": "ROLE",
+        "hive_version": "4.0.1",
+        "table_count": 0,
+        "view_count": 0
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/hive@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "Hive"
+      ],
+      "description": "Online shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "comment": "Online shop",
+        "location": "file:/opt/hive/data/warehouse/shop.db",
+        "owner": "hive",
+        "owner_type": "USER",
+        "hive_version": "4.0.1",
+        "parameters": {
+          "owner_team": "data"
+        },
+        "table_count": 2,
+        "view_count": 1
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/hive@${ZONE}/shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Hive"
+      ],
+      "description": "One row per order",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "table_name": "orders",
+        "object_type": "external",
+        "owner": "hive",
+        "owner_type": "USER",
+        "location": "file:/opt/hive/data/warehouse/shop.db/orders",
+        "input_format": "org.apache.hadoop.hive.ql.io.orc.OrcInputFormat",
+        "output_format": "org.apache.hadoop.hive.ql.io.orc.OrcOutputFormat",
+        "serde": "org.apache.hadoop.hive.ql.io.orc.OrcSerde",
+        "compressed": false,
+        "num_files": 0,
+        "comment": "One row per order",
+        "partition_columns": [
+          "order_date"
+        ],
+        "partition_count": 2,
+        "partition_values": [
+          "order_date=2026-12-01",
+          "order_date=2026-12-02"
+        ],
+        "parameters": {
+          "EXTERNAL": "TRUE",
+          "TRANSLATED_TO_EXTERNAL": "TRUE",
+          "bucketing_version": "2",
+          "external.table.purge": "TRUE",
+          "numPartitions": "2",
+          "team": "sales"
+        }
+      },
+      "volatile_metadata": [
+        "created",
+        "last_ddl"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "description": "Order key"
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": true
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal(10,2)",
+          "is_nullable": true
+        },
+        {
+          "column_name": "order_date",
+          "data_type": "string",
+          "is_nullable": true,
+          "is_partition_column": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/hive@${ZONE}/shop.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "Hive"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "table_name": "customers",
+        "object_type": "external",
+        "owner": "hive",
+        "owner_type": "USER",
+        "location": "file:/opt/hive/data/warehouse/shop.db/customers",
+        "input_format": "org.apache.hadoop.mapred.TextInputFormat",
+        "output_format": "org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat",
+        "serde": "org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe",
+        "compressed": false,
+        "num_files": 0,
+        "parameters": {
+          "EXTERNAL": "TRUE",
+          "TRANSLATED_TO_EXTERNAL": "TRUE",
+          "bucketing_version": "2",
+          "external.table.purge": "TRUE"
+        }
+      },
+      "volatile_metadata": [
+        "created",
+        "last_ddl"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "string",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/hive@${ZONE}/shop.customer_orders",
+      "type": "View",
+      "name": "customer_orders",
+      "providers": [
+        "Hive"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "table_name": "customer_orders",
+        "object_type": "view",
+        "owner": "hive",
+        "owner_type": "USER",
+        "input_format": "org.apache.hadoop.mapred.TextInputFormat",
+        "output_format": "org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat",
+        "compressed": false,
+        "parameters": {
+          "bucketing_version": "2"
+        }
+      },
+      "volatile_metadata": [
+        "created",
+        "last_ddl"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": true
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal(10,2)",
+          "is_nullable": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "string",
+          "is_nullable": true
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/hive@${ZONE}/shop",
+      "target": "mrn://asset/table/hive@${ZONE}/shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/hive@${ZONE}/shop",
+      "target": "mrn://asset/table/hive@${ZONE}/shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/hive@${ZONE}/shop",
+      "target": "mrn://asset/view/hive@${ZONE}/shop.customer_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/hive@${ZONE}/shop.orders",
+      "target": "mrn://asset/view/hive@${ZONE}/shop.customer_orders",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "amount",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/hive@${ZONE}/shop.customers",
+      "target": "mrn://asset/view/hive@${ZONE}/shop.customer_orders",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "name"
+          ],
+          "to_column": "name",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 5
+  }
+}

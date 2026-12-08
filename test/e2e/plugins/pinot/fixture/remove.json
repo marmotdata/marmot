@@ -1,0 +1,6 @@
+[
+  {
+    "method": "DELETE",
+    "path": "/tables/orders?type=offline"
+  }
+]

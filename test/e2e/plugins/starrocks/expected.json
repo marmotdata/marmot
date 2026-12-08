@@ -1,0 +1,365 @@
+{
+  "plugin": "starrocks",
+  "trace": [
+    "plugins/starrocks/starrocks/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (catalog default_catalog, exclude_databases information_schema, _statistics_ and sys, include_* true, tls false), so the test sets host, port, user root and zone",
+    "source.go databaseAsset/discoverDatabase: metadata host, port, catalog, database, catalog_type from SHOW CATALOGS, starrocks_version from current_version(), table_count and view_count; no description",
+    "source.go objectAsset + classifyObject: one asset per information_schema.tables row; engine StarRocks -> table, no engine and VIEW -> view; metadata host, port, catalog, database, table_name, object_type, engine when set, comment and description when set, created and updated (volatile; views have no UPDATE_TIME), ddl from SHOW CREATE (redactDDL leaves these alone); for tables addTableLayout (ddl.go parseTableDDL): key_model and key_columns joined with ', ', partition_type, partition_columns and partition_count only when partitioned, distribution, distribution_columns, buckets, order_by, replication_num as an int",
+    "Values StarRocks computes were read from the seeded fixture before the first run: SHOW CREATE text (lower-case types, bigint(20), qualified foreign key reference, added properties), information_schema engines and partition counts, column nullability and defaults, version 4.2.0-b7e1090",
+    "source.go buildColumns: SHOW FULL COLUMNS in order with column_name, data_type, is_nullable, is_primary_key for key columns of PRIMARY/UNIQUE tables, is_sorting_key for key columns of other models and ORDER BY columns, description, default_expression when not NULL, is_key always, aggregation_type for SUM and friends",
+    "source.go: a CONTAINS edge from the database to every object; resolveLineage: VIEW_OF from each table the view query names (sqlrefs.go) and FOREIGN_KEY from the foreign_key_constraints property (orders -> customers, default_catalog prefix resolved); view_lineage.go attachViewColumnLineage (plugin-sdk mysql dialect): pass-through columns empty transform, SUM(amount) total expression, confidence 1",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; the database's table_count drops with it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/starrocks@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "StarRocks"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "catalog": "default_catalog",
+        "database": "shop",
+        "catalog_type": "Internal",
+        "starrocks_version": "4.2.0-b7e1090",
+        "table_count": 3,
+        "view_count": 2
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/starrocks@${ZONE}/shop.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "StarRocks"
+      ],
+      "description": "People who place orders",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "catalog": "default_catalog",
+        "database": "shop",
+        "table_name": "customers",
+        "object_type": "table",
+        "ddl": "CREATE TABLE `customers` (\n  `id` bigint(20) NOT NULL COMMENT \"Customer key\",\n  `name` varchar(100) NULL COMMENT \"\",\n  `country` varchar(2) NULL DEFAULT \"GB\" COMMENT \"\"\n) ENGINE=OLAP \nPRIMARY KEY(`id`)\nCOMMENT \"People who place orders\"\nDISTRIBUTED BY HASH(`id`) BUCKETS 2 \nORDER BY(`name`)\nPROPERTIES (\n\"compression\" = \"LZ4\",\n\"enable_persistent_index\" = \"true\",\n\"fast_schema_evolution\" = \"true\",\n\"replicated_storage\" = \"true\",\n\"replication_num\" = \"1\"\n);",
+        "engine": "StarRocks",
+        "key_model": "PRIMARY",
+        "key_columns": "id",
+        "distribution": "HASH",
+        "distribution_columns": "id",
+        "buckets": 2,
+        "order_by": "name",
+        "replication_num": 1,
+        "comment": "People who place orders"
+      },
+      "volatile_metadata": [
+        "created",
+        "updated"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "is_key": true,
+          "is_primary_key": true,
+          "description": "Customer key"
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar(100)",
+          "is_nullable": true,
+          "is_key": false,
+          "is_sorting_key": true
+        },
+        {
+          "column_name": "country",
+          "data_type": "varchar(2)",
+          "is_nullable": true,
+          "is_key": false,
+          "default_expression": "GB"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/starrocks@${ZONE}/shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "StarRocks"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "catalog": "default_catalog",
+        "database": "shop",
+        "table_name": "orders",
+        "object_type": "table",
+        "ddl": "CREATE TABLE `orders` (\n  `id` bigint(20) NOT NULL COMMENT \"\",\n  `order_date` date NOT NULL COMMENT \"\",\n  `customer_id` bigint(20) NULL COMMENT \"\",\n  `amount` decimal(10, 2) NULL COMMENT \"\"\n) ENGINE=OLAP \nDUPLICATE KEY(`id`, `order_date`)\nPARTITION BY RANGE(`order_date`)\n(PARTITION p2026 VALUES [(\"0000-01-01\"), (\"2027-01-01\")),\nPARTITION p2027 VALUES [(\"2027-01-01\"), (\"2028-01-01\")))\nDISTRIBUTED BY HASH(`id`) BUCKETS 3 \nPROPERTIES (\n\"compression\" = \"LZ4\",\n\"fast_schema_evolution\" = \"true\",\n\"foreign_key_constraints\" = \"(customer_id) REFERENCES default_catalog.shop.customers(id)\",\n\"replicated_storage\" = \"true\",\n\"replication_num\" = \"1\"\n);",
+        "engine": "StarRocks",
+        "key_model": "DUPLICATE",
+        "key_columns": "id, order_date",
+        "partition_type": "RANGE",
+        "partition_columns": "order_date",
+        "partition_count": 2,
+        "distribution": "HASH",
+        "distribution_columns": "id",
+        "buckets": 3,
+        "replication_num": 1
+      },
+      "volatile_metadata": [
+        "created",
+        "updated"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "is_key": true,
+          "is_sorting_key": true
+        },
+        {
+          "column_name": "order_date",
+          "data_type": "date",
+          "is_nullable": false,
+          "is_key": true,
+          "is_sorting_key": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "is_key": false
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal(10,2)",
+          "is_nullable": true,
+          "is_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/starrocks@${ZONE}/shop.daily_revenue",
+      "type": "Table",
+      "name": "daily_revenue",
+      "providers": [
+        "StarRocks"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "catalog": "default_catalog",
+        "database": "shop",
+        "table_name": "daily_revenue",
+        "object_type": "table",
+        "ddl": "CREATE TABLE `daily_revenue` (\n  `day` date NOT NULL COMMENT \"\",\n  `revenue` decimal(38, 2) SUM NULL COMMENT \"\"\n) ENGINE=OLAP \nAGGREGATE KEY(`day`)\nDISTRIBUTED BY HASH(`day`) BUCKETS 1 \nPROPERTIES (\n\"compression\" = \"LZ4\",\n\"fast_schema_evolution\" = \"true\",\n\"replicated_storage\" = \"true\",\n\"replication_num\" = \"1\"\n);",
+        "engine": "StarRocks",
+        "key_model": "AGGREGATE",
+        "key_columns": "day",
+        "distribution": "HASH",
+        "distribution_columns": "day",
+        "buckets": 1,
+        "replication_num": 1
+      },
+      "volatile_metadata": [
+        "created",
+        "updated"
+      ],
+      "columns": [
+        {
+          "column_name": "day",
+          "data_type": "date",
+          "is_nullable": false,
+          "is_key": true,
+          "is_sorting_key": true
+        },
+        {
+          "column_name": "revenue",
+          "data_type": "decimal(38,2)",
+          "is_nullable": true,
+          "is_key": false,
+          "aggregation_type": "SUM"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/starrocks@${ZONE}/shop.big_orders",
+      "type": "View",
+      "name": "big_orders",
+      "providers": [
+        "StarRocks"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "catalog": "default_catalog",
+        "database": "shop",
+        "table_name": "big_orders",
+        "object_type": "view",
+        "ddl": "CREATE VIEW `big_orders` (`id`, `customer_id`, `amount`) SECURITY NONE AS SELECT id, customer_id, amount FROM shop.orders WHERE amount > 10;"
+      },
+      "volatile_metadata": [
+        "created"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "is_key": false
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "is_key": false
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal(10,2)",
+          "is_nullable": true,
+          "is_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/starrocks@${ZONE}/shop.customer_totals",
+      "type": "View",
+      "name": "customer_totals",
+      "providers": [
+        "StarRocks"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "catalog": "default_catalog",
+        "database": "shop",
+        "table_name": "customer_totals",
+        "object_type": "view",
+        "ddl": "CREATE VIEW `customer_totals` (`customer_id`, `total`) SECURITY NONE AS SELECT customer_id, SUM(amount) AS total FROM shop.orders GROUP BY customer_id;"
+      },
+      "volatile_metadata": [
+        "created"
+      ],
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "is_key": false
+        },
+        {
+          "column_name": "total",
+          "data_type": "decimal(38,2)",
+          "is_nullable": true,
+          "is_key": false
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/starrocks@${ZONE}/shop",
+      "target": "mrn://asset/table/starrocks@${ZONE}/shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/starrocks@${ZONE}/shop",
+      "target": "mrn://asset/table/starrocks@${ZONE}/shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/starrocks@${ZONE}/shop",
+      "target": "mrn://asset/table/starrocks@${ZONE}/shop.daily_revenue",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/starrocks@${ZONE}/shop",
+      "target": "mrn://asset/view/starrocks@${ZONE}/shop.big_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/starrocks@${ZONE}/shop",
+      "target": "mrn://asset/view/starrocks@${ZONE}/shop.customer_totals",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/starrocks@${ZONE}/shop.orders",
+      "target": "mrn://asset/view/starrocks@${ZONE}/shop.big_orders",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "amount",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/starrocks@${ZONE}/shop.orders",
+      "target": "mrn://asset/view/starrocks@${ZONE}/shop.customer_totals",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "total",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/starrocks@${ZONE}/shop.orders",
+      "target": "mrn://asset/table/starrocks@${ZONE}/shop.customers",
+      "type": "FOREIGN_KEY"
+    }
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 8
+  }
+}

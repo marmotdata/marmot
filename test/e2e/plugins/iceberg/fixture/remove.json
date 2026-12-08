@@ -1,0 +1,6 @@
+[
+  {
+    "method": "DELETE",
+    "path": "/v1/namespaces/shop/tables/customers"
+  }
+]

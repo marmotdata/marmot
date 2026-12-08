@@ -1,0 +1,14 @@
+# The Apache Iceberg REST catalog fixture the iceberg plugin test seeds through the REST API and discovers. Pinned by digest; the tag is a note.
+services:
+  rest:
+    image: apache/iceberg-rest-fixture@sha256:f7d679d30ac9c640bdeb2c015dff533cd3c8f1c7d491ebcb5d436f9a42db1d6f # apache/iceberg-rest-fixture:1.10.1
+    environment:
+      CATALOG_WAREHOUSE: file:///tmp/warehouse
+    ports:
+      - "127.0.0.1::8181"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8181"]
+      interval: 1s
+      timeout: 3s
+      retries: 120

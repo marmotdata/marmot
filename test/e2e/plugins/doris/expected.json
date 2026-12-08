@@ -1,0 +1,357 @@
+{
+  "plugin": "doris",
+  "trace": [
+    "plugins/doris/doris/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (catalog internal, exclude_databases information_schema, mysql and __internal_schema, include_* true, tls false), so the test sets host, port, user root and zone; the image has no other user database",
+    "source.go databaseAsset: metadata host, port, catalog, database, table_count, view_count, doris_version (SHOW VARIABLES version_comment without the 'Doris version' prefix); no description",
+    "source.go listTables/classify/buildObject: one asset per information_schema.TABLES row; BASE TABLE with engine Doris -> table (Table), VIEW -> view (View); metadata catalog, database, table_name, object_type, engine, created and updated (volatile; views have no UPDATE_TIME), comment unless a placeholder (OLAP, VIEW), ddl from SHOW CREATE TABLE/VIEW; for tables addDDLMetadata (ddl.go parseTableDDL): key_model and key_columns, partition_type and partition_columns or 'none', distribution_type, distribution_columns, buckets or auto_bucket, replication (replication_allocation), storage_medium; partition_count from SHOW PARTITIONS",
+    "Values Doris computes were read from the seeded fixture before the first run: SHOW CREATE text (the table COMMENT given at CREATE was stored as the placeholder OLAP, so the seed sets it with ALTER TABLE MODIFY COMMENT), datev2/decimalv3 types, view columns reported NOT NULL, Extra NONE on value columns, partition counts, version doris-2.1.0-rc11-91efb6a43d",
+    "source.go columns: SHOW FULL COLUMNS in order with column_name, data_type, is_nullable, is_primary_key for key columns unless the key model is DUPLICATE (then is_sorting_key), description, default_expression when a default exists, aggregation_type from Extra unless NONE, is_key",
+    "source.go: a CONTAINS edge from the database to every object; resolvePendingEdges: VIEW_OF from each table the view query (ddl.go extractViewQuery, referencedTables) reads; view_lineage.go attachViewColumnLineage (plugin-sdk mysql dialect): pass-through columns empty transform, sum(amount) total is expression, confidence 1",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; the database's table_count drops with it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/doris@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "Doris"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "catalog": "internal",
+        "database": "shop",
+        "table_count": 3,
+        "view_count": 2,
+        "doris_version": "doris-2.1.0-rc11-91efb6a43d"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/doris@${ZONE}/shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Doris"
+      ],
+      "description": "One row per order",
+      "tags": [],
+      "metadata": {
+        "catalog": "internal",
+        "database": "shop",
+        "table_name": "orders",
+        "object_type": "table",
+        "engine": "Doris",
+        "ddl": "CREATE TABLE `orders` (\n  `id` BIGINT NOT NULL COMMENT 'Order key',\n  `order_date` DATE NOT NULL,\n  `customer_id` BIGINT NULL,\n  `amount` DECIMAL(10, 2) NULL DEFAULT \"0\"\n) ENGINE=OLAP\nDUPLICATE KEY(`id`, `order_date`)\nCOMMENT 'One row per order'\nPARTITION BY RANGE(`order_date`)\n(PARTITION p2026 VALUES [('0000-01-01'), ('2027-01-01')),\nPARTITION p2027 VALUES [('2027-01-01'), ('2028-01-01')))\nDISTRIBUTED BY HASH(`id`) BUCKETS 2\nPROPERTIES (\n\"replication_allocation\" = \"tag.location.default: 1\",\n\"min_load_replica_num\" = \"-1\",\n\"is_being_synced\" = \"false\",\n\"storage_medium\" = \"hdd\",\n\"storage_format\" = \"V2\",\n\"light_schema_change\" = \"true\",\n\"disable_auto_compaction\" = \"false\",\n\"enable_single_replica_compaction\" = \"false\",\n\"group_commit_interval_ms\" = \"10000\",\n\"group_commit_data_bytes\" = \"134217728\"\n);",
+        "key_model": "DUPLICATE",
+        "key_columns": [
+          "id",
+          "order_date"
+        ],
+        "partition_type": "RANGE",
+        "partition_columns": [
+          "order_date"
+        ],
+        "distribution_type": "HASH",
+        "distribution_columns": [
+          "id"
+        ],
+        "buckets": 2,
+        "replication": "tag.location.default: 1",
+        "storage_medium": "hdd",
+        "partition_count": 2,
+        "comment": "One row per order"
+      },
+      "volatile_metadata": [
+        "created",
+        "updated"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "is_sorting_key": true,
+          "description": "Order key",
+          "is_key": true
+        },
+        {
+          "column_name": "order_date",
+          "data_type": "datev2",
+          "is_nullable": false,
+          "is_sorting_key": true,
+          "is_key": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": true
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimalv3(10, 2)",
+          "is_nullable": true,
+          "default_expression": "0"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/doris@${ZONE}/shop.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "Doris"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "internal",
+        "database": "shop",
+        "table_name": "customers",
+        "object_type": "table",
+        "engine": "Doris",
+        "ddl": "CREATE TABLE `customers` (\n  `id` BIGINT NOT NULL,\n  `name` VARCHAR(100) NULL COMMENT 'Display name'\n) ENGINE=OLAP\nUNIQUE KEY(`id`)\nCOMMENT 'OLAP'\nDISTRIBUTED BY HASH(`id`) BUCKETS AUTO\nPROPERTIES (\n\"replication_allocation\" = \"tag.location.default: 1\",\n\"min_load_replica_num\" = \"-1\",\n\"is_being_synced\" = \"false\",\n\"storage_medium\" = \"hdd\",\n\"storage_format\" = \"V2\",\n\"enable_unique_key_merge_on_write\" = \"true\",\n\"light_schema_change\" = \"true\",\n\"disable_auto_compaction\" = \"false\",\n\"enable_single_replica_compaction\" = \"false\",\n\"group_commit_interval_ms\" = \"10000\",\n\"group_commit_data_bytes\" = \"134217728\"\n);",
+        "key_model": "UNIQUE",
+        "key_columns": [
+          "id"
+        ],
+        "partition_type": "none",
+        "distribution_type": "HASH",
+        "distribution_columns": [
+          "id"
+        ],
+        "auto_bucket": true,
+        "replication": "tag.location.default: 1",
+        "storage_medium": "hdd",
+        "partition_count": 1
+      },
+      "volatile_metadata": [
+        "created",
+        "updated"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "is_key": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar(100)",
+          "is_nullable": true,
+          "description": "Display name"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/doris@${ZONE}/shop.daily_revenue",
+      "type": "Table",
+      "name": "daily_revenue",
+      "providers": [
+        "Doris"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "internal",
+        "database": "shop",
+        "table_name": "daily_revenue",
+        "object_type": "table",
+        "engine": "Doris",
+        "ddl": "CREATE TABLE `daily_revenue` (\n  `day` DATE NOT NULL,\n  `revenue` DECIMAL(38, 2) SUM NULL\n) ENGINE=OLAP\nAGGREGATE KEY(`day`)\nCOMMENT 'OLAP'\nDISTRIBUTED BY HASH(`day`) BUCKETS 1\nPROPERTIES (\n\"replication_allocation\" = \"tag.location.default: 1\",\n\"min_load_replica_num\" = \"-1\",\n\"is_being_synced\" = \"false\",\n\"storage_medium\" = \"hdd\",\n\"storage_format\" = \"V2\",\n\"light_schema_change\" = \"true\",\n\"disable_auto_compaction\" = \"false\",\n\"enable_single_replica_compaction\" = \"false\",\n\"group_commit_interval_ms\" = \"10000\",\n\"group_commit_data_bytes\" = \"134217728\"\n);",
+        "key_model": "AGGREGATE",
+        "key_columns": [
+          "day"
+        ],
+        "partition_type": "none",
+        "distribution_type": "HASH",
+        "distribution_columns": [
+          "day"
+        ],
+        "buckets": 1,
+        "replication": "tag.location.default: 1",
+        "storage_medium": "hdd",
+        "partition_count": 1
+      },
+      "volatile_metadata": [
+        "created",
+        "updated"
+      ],
+      "columns": [
+        {
+          "column_name": "day",
+          "data_type": "datev2",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "is_key": true
+        },
+        {
+          "column_name": "revenue",
+          "data_type": "decimalv3(38, 2)",
+          "is_nullable": true,
+          "aggregation_type": "SUM"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/doris@${ZONE}/shop.big_orders",
+      "type": "View",
+      "name": "big_orders",
+      "providers": [
+        "Doris"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "internal",
+        "database": "shop",
+        "table_name": "big_orders",
+        "object_type": "view",
+        "engine": "View",
+        "ddl": "CREATE VIEW `big_orders` COMMENT 'VIEW' AS SELECT `id` AS `id`, `customer_id` AS `customer_id`, `amount` AS `amount` FROM `shop`.`orders` WHERE (`amount` > 10);"
+      },
+      "volatile_metadata": [
+        "created"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": false
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": false
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimalv3(10, 2)",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/doris@${ZONE}/shop.customer_totals",
+      "type": "View",
+      "name": "customer_totals",
+      "providers": [
+        "Doris"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "internal",
+        "database": "shop",
+        "table_name": "customer_totals",
+        "object_type": "view",
+        "engine": "View",
+        "ddl": "CREATE VIEW `customer_totals` COMMENT 'VIEW' AS SELECT `customer_id` AS `customer_id`, sum(`amount`) AS `total` FROM `shop`.`orders` GROUP BY `customer_id`;"
+      },
+      "volatile_metadata": [
+        "created"
+      ],
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": false
+        },
+        {
+          "column_name": "total",
+          "data_type": "decimalv3(38, 2)",
+          "is_nullable": false
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/doris@${ZONE}/shop",
+      "target": "mrn://asset/table/doris@${ZONE}/shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/doris@${ZONE}/shop",
+      "target": "mrn://asset/table/doris@${ZONE}/shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/doris@${ZONE}/shop",
+      "target": "mrn://asset/table/doris@${ZONE}/shop.daily_revenue",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/doris@${ZONE}/shop",
+      "target": "mrn://asset/view/doris@${ZONE}/shop.big_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/doris@${ZONE}/shop",
+      "target": "mrn://asset/view/doris@${ZONE}/shop.customer_totals",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/doris@${ZONE}/shop.orders",
+      "target": "mrn://asset/view/doris@${ZONE}/shop.big_orders",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "amount",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/doris@${ZONE}/shop.orders",
+      "target": "mrn://asset/view/doris@${ZONE}/shop.customer_totals",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "total",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 7
+  }
+}

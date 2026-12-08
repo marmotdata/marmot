@@ -1,0 +1,267 @@
+{
+  "plugin": "clickhouse",
+  "trace": [
+    "plugins/clickhouse/clickhouse/source.go discoverDatabases: one Database per system.databases row except system and information_schema (so default and shop), metadata host, port, database, engine and comment when non-empty; no description",
+    "source.go discoverTables: every system.tables row of each database, minus names starting with '.' when exclude_system_tables is on; engine View or MaterializedView gives a View, anything else a Table; metadata host, port, database, table_name, engine, row_count and size_bytes when system.tables has them (MergeTree family: exact rows, bytes depend on part layout so volatile; views: NULL so absent), comment when non-empty",
+    "source.go getColumnsForTables (include_columns): schema.columns in system.columns position order with column_name, data_type, is_primary_key, is_sorting_key, default_kind and default_expression when a default exists, comment when set; ClickHouse spells Decimal(10,2) as 'Decimal(10, 2)' and sum of Decimal(10, 2) is Decimal(38, 2)",
+    "source.go Discover: a CONTAINS edge from each database to each of its tables and views; nothing else",
+    "source.go assetMRN -> BaseConfig.AssetMRN(type, ClickHouse, db, table): mrn://asset/<table|view|database>/clickhouse@<zone>/shop.<name>",
+    "parseConfig defaults protocol, port and database only; include_databases, include_columns, enable_metrics, exclude_system_tables and secure are documented true but never defaulted, so TestClickHouse sets them and TestClickHouseDocumentedDefaults checks the defaults",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/clickhouse@${ZONE}/default",
+      "type": "Database",
+      "name": "default",
+      "providers": [
+        "ClickHouse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "default",
+        "engine": "Atomic"
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/clickhouse@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "ClickHouse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "engine": "Atomic",
+        "comment": "Online shop"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/clickhouse@${ZONE}/shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "ClickHouse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "table_name": "orders",
+        "engine": "MergeTree",
+        "row_count": 3,
+        "comment": "One row per order"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "UInt64",
+          "is_primary_key": true,
+          "is_sorting_key": true,
+          "comment": "Order key"
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "UInt64",
+          "is_primary_key": false,
+          "is_sorting_key": false
+        },
+        {
+          "column_name": "amount",
+          "data_type": "Decimal(10, 2)",
+          "is_primary_key": false,
+          "is_sorting_key": false,
+          "default_kind": "DEFAULT",
+          "default_expression": "0"
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "DateTime",
+          "is_primary_key": false,
+          "is_sorting_key": false
+        }
+      ],
+      "volatile_metadata": [
+        "size_bytes"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/clickhouse@${ZONE}/shop.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "ClickHouse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "table_name": "customers",
+        "engine": "MergeTree",
+        "row_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "UInt64",
+          "is_primary_key": true,
+          "is_sorting_key": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "String",
+          "is_primary_key": false,
+          "is_sorting_key": true
+        },
+        {
+          "column_name": "email",
+          "data_type": "Nullable(String)",
+          "is_primary_key": false,
+          "is_sorting_key": false
+        }
+      ],
+      "volatile_metadata": [
+        "size_bytes"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/clickhouse@${ZONE}/shop.daily_revenue",
+      "type": "Table",
+      "name": "daily_revenue",
+      "providers": [
+        "ClickHouse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "table_name": "daily_revenue",
+        "engine": "SummingMergeTree",
+        "row_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "day",
+          "data_type": "Date",
+          "is_primary_key": true,
+          "is_sorting_key": true
+        },
+        {
+          "column_name": "revenue",
+          "data_type": "Decimal(38, 2)",
+          "is_primary_key": false,
+          "is_sorting_key": false
+        }
+      ],
+      "volatile_metadata": [
+        "size_bytes"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/clickhouse@${ZONE}/shop.daily_revenue_mv",
+      "type": "View",
+      "name": "daily_revenue_mv",
+      "providers": [
+        "ClickHouse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "table_name": "daily_revenue_mv",
+        "engine": "MaterializedView"
+      },
+      "columns": [
+        {
+          "column_name": "day",
+          "data_type": "Date",
+          "is_primary_key": false,
+          "is_sorting_key": false
+        },
+        {
+          "column_name": "revenue",
+          "data_type": "Decimal(38, 2)",
+          "is_primary_key": false,
+          "is_sorting_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/clickhouse@${ZONE}/shop.order_totals",
+      "type": "View",
+      "name": "order_totals",
+      "providers": [
+        "ClickHouse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "table_name": "order_totals",
+        "engine": "View"
+      },
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "UInt64",
+          "is_primary_key": false,
+          "is_sorting_key": false
+        },
+        {
+          "column_name": "total",
+          "data_type": "Decimal(38, 2)",
+          "is_primary_key": false,
+          "is_sorting_key": false
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/clickhouse@${ZONE}/shop",
+      "target": "mrn://asset/table/clickhouse@${ZONE}/shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/clickhouse@${ZONE}/shop",
+      "target": "mrn://asset/table/clickhouse@${ZONE}/shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/clickhouse@${ZONE}/shop",
+      "target": "mrn://asset/table/clickhouse@${ZONE}/shop.daily_revenue",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/clickhouse@${ZONE}/shop",
+      "target": "mrn://asset/view/clickhouse@${ZONE}/shop.daily_revenue_mv",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/clickhouse@${ZONE}/shop",
+      "target": "mrn://asset/view/clickhouse@${ZONE}/shop.order_totals",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 5
+  }
+}

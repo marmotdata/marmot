@@ -1,0 +1,9 @@
+[
+  {
+    "method": "PATCH",
+    "path": "/volumes/shop.sales.raw_files",
+    "body": {
+      "comment": "Changed by the break step"
+    }
+  }
+]

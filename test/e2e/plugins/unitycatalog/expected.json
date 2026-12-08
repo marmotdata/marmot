@@ -1,0 +1,295 @@
+{
+  "plugin": "unitycatalog",
+  "trace": [
+    "plugins/unitycatalog/unitycatalog/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (include_columns, include_volumes, include_functions, include_models true, exclude_catalogs system and __databricks_internal, page_size 100), so the test sets host, catalogs [shop] (to leave out the server's sample unity catalog) and zone",
+    "source.go discoverCatalog + assets.go catalogAsset: Catalog asset after its schemas, metadata catalog_name, schema_count, table_count (tables and views), comment, owner, catalog_id, properties when non-empty, created_at and updated_at as RFC 3339 from epoch millis; description is the comment; ids and times are volatile",
+    "assets.go tableAsset: EXTERNAL -> Table, VIEW -> View; metadata catalog, schema, table_name, table_type, data_source_format, storage_location, owner, comment, table_id, properties, created_at, updated_at when set; partition_columns from columns with partition_index; schema.columns sorted by position with column_name, data_type (type_text), is_nullable, description, type_name, partition_index when set",
+    "assets.go volumeAsset, functionAsset (parameters as '<name> <type_text>', return_type full_data_type, language external_language for EXTERNAL routines, is_deterministic always) and modelAsset (version_count, latest_version, versions as version -> status) with the same id/time rules; MRN BaseConfig.AssetMRN(type, Unity Catalog, catalog, schema, name) -> mrn://asset/<type>/unity-catalog@<zone>/shop.sales.<name>",
+    "Server values read from the seeded fixture before the first run: comments, properties and nullability round-trip, null owners, the model's storage location under the catalog storage root (volatile), version 1 PENDING_REGISTRATION and version 2 READY after finalize",
+    "source.go: a CONTAINS edge from the catalog to every table, view, volume, function and model; lineage.go buildReferenceLineage: VIEW_OF from each table named after FROM or JOIN in the view definition (orders fully qualified, customers resolved in the view's schema); addStorageEdge emits FEEDS from s3/gs buckets, whose assets do not exist in Marmot, so the server rejects them and they are neither counted nor asserted (internal/core/runs/service.go lineage loop)",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; the catalog's table_count drops with it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "type": "Catalog",
+      "name": "shop",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "Shop catalog",
+      "tags": [],
+      "metadata": {
+        "catalog_name": "shop",
+        "schema_count": 1,
+        "table_count": 3,
+        "comment": "Shop catalog",
+        "properties": {
+          "team": "data"
+        }
+      },
+      "volatile_metadata": [
+        "catalog_id",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "One row per order",
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "table_name": "orders",
+        "table_type": "EXTERNAL",
+        "data_source_format": "DELTA",
+        "storage_location": "s3://shop-lake/sales/orders",
+        "comment": "One row per order",
+        "properties": {
+          "owner_team": "sales"
+        },
+        "partition_columns": [
+          "order_date"
+        ]
+      },
+      "volatile_metadata": [
+        "table_id",
+        "created_at",
+        "updated_at"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "type_name": "LONG",
+          "description": "Order key"
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "type_name": "LONG"
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal(10,2)",
+          "is_nullable": true,
+          "type_name": "DECIMAL"
+        },
+        {
+          "column_name": "order_date",
+          "data_type": "date",
+          "is_nullable": true,
+          "type_name": "DATE",
+          "partition_index": 0
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "table_name": "customers",
+        "table_type": "EXTERNAL",
+        "data_source_format": "PARQUET",
+        "storage_location": "gs://shop-lake-gcs/customers"
+      },
+      "volatile_metadata": [
+        "table_id",
+        "created_at",
+        "updated_at"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "type_name": "LONG"
+        },
+        {
+          "column_name": "name",
+          "data_type": "string",
+          "is_nullable": true,
+          "type_name": "STRING"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.customer_orders",
+      "type": "View",
+      "name": "customer_orders",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "Orders with customer names",
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "table_name": "customer_orders",
+        "table_type": "VIEW",
+        "comment": "Orders with customer names"
+      },
+      "volatile_metadata": [
+        "table_id",
+        "created_at",
+        "updated_at"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "type_name": "LONG"
+        },
+        {
+          "column_name": "name",
+          "data_type": "string",
+          "is_nullable": true,
+          "type_name": "STRING"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/volume/unity-catalog@${ZONE}/shop.sales.raw_files",
+      "type": "Volume",
+      "name": "raw_files",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "Raw drops",
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "volume_name": "raw_files",
+        "volume_type": "EXTERNAL",
+        "storage_location": "s3://shop-lake/sales/raw",
+        "comment": "Raw drops"
+      },
+      "volatile_metadata": [
+        "volume_id",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/function/unity-catalog@${ZONE}/shop.sales.to_pence",
+      "type": "Function",
+      "name": "to_pence",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "Pounds to pence",
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "function_name": "to_pence",
+        "parameters": [
+          "amount double"
+        ],
+        "return_type": "bigint",
+        "routine_body": "EXTERNAL",
+        "language": "python",
+        "is_deterministic": true,
+        "sql_data_access": "NO_SQL",
+        "comment": "Pounds to pence"
+      },
+      "volatile_metadata": [
+        "function_id",
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/model/unity-catalog@${ZONE}/shop.sales.churn",
+      "type": "Model",
+      "name": "churn",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "Churn model",
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "model_name": "churn",
+        "version_count": 2,
+        "comment": "Churn model",
+        "latest_version": 2,
+        "versions": {
+          "1": "PENDING_REGISTRATION",
+          "2": "READY"
+        }
+      },
+      "volatile_metadata": [
+        "storage_location",
+        "model_id",
+        "created_at",
+        "updated_at"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.customer_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/volume/unity-catalog@${ZONE}/shop.sales.raw_files",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/function/unity-catalog@${ZONE}/shop.sales.to_pence",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/model/unity-catalog@${ZONE}/shop.sales.churn",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.customer_orders",
+      "type": "VIEW_OF"
+    },
+    {
+      "source": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.customers",
+      "target": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.customer_orders",
+      "type": "VIEW_OF"
+    }
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 8
+  }
+}

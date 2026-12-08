@@ -1,0 +1,16 @@
+# HiveServer2 with an embedded Derby metastore, which the hive plugin test seeds with beeline and discovers over binary Thrift without SASL. Pinned by digest; the tag is a note.
+services:
+  hive:
+    image: apache/hive@sha256:5194161ef50b80875f937dff04936df047cbe894e9727ab8f0606349345b1bd3 # apache/hive:4.0.1
+    environment:
+      SERVICE_NAME: hiveserver2
+      SERVICE_OPTS: "-Xmx1g"
+    ports:
+      - "127.0.0.1::10000"
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "beeline -u jdbc:hive2://localhost:10000/ -n hive -e 'SHOW DATABASES' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 30s
+      retries: 60
+      start_period: 20s

@@ -1,0 +1,168 @@
+{
+  "errors": null,
+  "metadata": {
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/catalog/v1.json",
+    "dbt_version": "1.9.4",
+    "env": {},
+    "generated_at": "2026-12-01T10:00:05.000000Z",
+    "invocation_id": "7c0b5a4e-2f1d-4c3b-9a8e-6d5f4e3c2b1a"
+  },
+  "nodes": {
+    "model.shop.fct_customer_revenue": {
+      "columns": {
+        "currency": {
+          "comment": "Always GBP",
+          "index": 3,
+          "name": "currency",
+          "type": "text"
+        },
+        "customer_id": {
+          "comment": null,
+          "index": 1,
+          "name": "customer_id",
+          "type": "integer"
+        },
+        "revenue": {
+          "comment": null,
+          "index": 2,
+          "name": "revenue",
+          "type": "numeric"
+        }
+      },
+      "metadata": {
+        "comment": "Revenue per customer, rebuilt nightly",
+        "database": "warehouse",
+        "name": "customer_revenue",
+        "owner": "transformer",
+        "schema": "analytics",
+        "type": "BASE TABLE"
+      },
+      "stats": {
+        "has_stats": {
+          "description": "Indicates whether there are statistics for this table",
+          "id": "has_stats",
+          "include": false,
+          "label": "Has Stats?",
+          "value": false
+        }
+      },
+      "unique_id": "model.shop.fct_customer_revenue"
+    },
+    "model.shop.stg_orders": {
+      "columns": {
+        "amount": {
+          "comment": null,
+          "index": 3,
+          "name": "amount",
+          "type": "numeric"
+        },
+        "customer_id": {
+          "comment": null,
+          "index": 2,
+          "name": "customer_id",
+          "type": "integer"
+        },
+        "order_id": {
+          "comment": null,
+          "index": 1,
+          "name": "order_id",
+          "type": "integer"
+        }
+      },
+      "metadata": {
+        "comment": null,
+        "database": "warehouse",
+        "name": "stg_orders",
+        "owner": "transformer",
+        "schema": "analytics",
+        "type": "VIEW"
+      },
+      "stats": {
+        "has_stats": {
+          "description": "Indicates whether there are statistics for this table",
+          "id": "has_stats",
+          "include": false,
+          "label": "Has Stats?",
+          "value": false
+        }
+      },
+      "unique_id": "model.shop.stg_orders"
+    },
+    "seed.shop.country_codes": {
+      "columns": {
+        "code": {
+          "comment": null,
+          "index": 1,
+          "name": "code",
+          "type": "text"
+        },
+        "name": {
+          "comment": null,
+          "index": 2,
+          "name": "name",
+          "type": "text"
+        }
+      },
+      "metadata": {
+        "comment": null,
+        "database": "warehouse",
+        "name": "country_codes",
+        "owner": "transformer",
+        "schema": "analytics",
+        "type": "BASE TABLE"
+      },
+      "stats": {
+        "has_stats": {
+          "description": "Indicates whether there are statistics for this table",
+          "id": "has_stats",
+          "include": false,
+          "label": "Has Stats?",
+          "value": false
+        }
+      },
+      "unique_id": "seed.shop.country_codes"
+    }
+  },
+  "sources": {
+    "source.shop.app.orders": {
+      "columns": {
+        "amount": {
+          "comment": null,
+          "index": 3,
+          "name": "amount",
+          "type": "numeric"
+        },
+        "customer_id": {
+          "comment": null,
+          "index": 2,
+          "name": "customer_id",
+          "type": "integer"
+        },
+        "id": {
+          "comment": null,
+          "index": 1,
+          "name": "id",
+          "type": "integer"
+        }
+      },
+      "metadata": {
+        "comment": null,
+        "database": "warehouse",
+        "name": "orders",
+        "owner": "app",
+        "schema": "raw",
+        "type": "BASE TABLE"
+      },
+      "stats": {
+        "has_stats": {
+          "description": "Indicates whether there are statistics for this table",
+          "id": "has_stats",
+          "include": false,
+          "label": "Has Stats?",
+          "value": false
+        }
+      },
+      "unique_id": "source.shop.app.orders"
+    }
+  }
+}

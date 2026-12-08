@@ -1,0 +1,597 @@
+{
+  "child_map": {
+    "model.shop.fct_customer_revenue": [],
+    "model.shop.int_orders_dedup": [],
+    "model.shop.stg_orders": [
+      "model.shop.fct_customer_revenue",
+      "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f"
+    ],
+    "seed.shop.country_codes": [],
+    "source.shop.app.orders": [
+      "model.shop.int_orders_dedup",
+      "model.shop.stg_orders"
+    ],
+    "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f": []
+  },
+  "disabled": {},
+  "docs": {},
+  "exposures": {},
+  "group_map": {},
+  "groups": {},
+  "macros": {},
+  "metadata": {
+    "adapter_type": "postgres",
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+    "dbt_version": "1.9.4",
+    "env": {},
+    "generated_at": "2026-12-01T10:00:00.000000Z",
+    "invocation_id": "7c0b5a4e-2f1d-4c3b-9a8e-6d5f4e3c2b1a",
+    "project_id": "3b8a1c2d4e5f60718293a4b5c6d7e8f9",
+    "project_name": "shop",
+    "send_anonymous_usage_stats": false,
+    "user_id": null
+  },
+  "metrics": {},
+  "nodes": {
+    "model.shop.fct_customer_revenue": {
+      "access": "protected",
+      "alias": "customer_revenue",
+      "build_path": null,
+      "checksum": {
+        "checksum": "0000000000000000000000000000000000000000000000000000000000000000",
+        "name": "sha256"
+      },
+      "columns": {
+        "customer_id": {
+          "constraints": [],
+          "data_type": "integer",
+          "description": "Customer key",
+          "granularity": null,
+          "meta": {},
+          "name": "customer_id",
+          "quote": null,
+          "tags": []
+        },
+        "revenue": {
+          "constraints": [],
+          "data_type": "numeric",
+          "description": "Sum of order totals",
+          "granularity": null,
+          "meta": {},
+          "name": "revenue",
+          "quote": null,
+          "tags": []
+        }
+      },
+      "compiled": true,
+      "compiled_code": "select customer_id, sum(amount) as revenue from \"warehouse\".\"analytics\".\"stg_orders\" group by customer_id",
+      "compiled_path": "target/compiled/shop/models/marts/fct_customer_revenue.sql",
+      "config": {
+        "access": "protected",
+        "alias": "customer_revenue",
+        "column_types": {},
+        "contract": {
+          "alias_types": true,
+          "enforced": false
+        },
+        "database": null,
+        "docs": {
+          "node_color": null,
+          "show": true
+        },
+        "enabled": true,
+        "full_refresh": null,
+        "grants": {},
+        "group": null,
+        "incremental_strategy": null,
+        "materialized": "table",
+        "meta": {},
+        "on_configuration_change": "apply",
+        "on_schema_change": "ignore",
+        "packages": [],
+        "persist_docs": {},
+        "post-hook": [],
+        "pre-hook": [],
+        "quoting": {},
+        "schema": null,
+        "tags": [
+          "finance"
+        ],
+        "unique_key": null
+      },
+      "constraints": [],
+      "contract": {
+        "alias_types": true,
+        "checksum": null,
+        "enforced": false
+      },
+      "created_at": 1764583200.0,
+      "database": "warehouse",
+      "depends_on": {
+        "macros": [],
+        "nodes": [
+          "model.shop.stg_orders"
+        ]
+      },
+      "deprecation_date": null,
+      "description": "Revenue per customer",
+      "docs": {
+        "node_color": null,
+        "show": true
+      },
+      "extra_ctes": [],
+      "extra_ctes_injected": true,
+      "fqn": [
+        "shop",
+        "marts",
+        "fct_customer_revenue"
+      ],
+      "group": null,
+      "language": "sql",
+      "latest_version": null,
+      "meta": {},
+      "metrics": [],
+      "name": "fct_customer_revenue",
+      "original_file_path": "models/marts/fct_customer_revenue.sql",
+      "package_name": "shop",
+      "patch_path": "shop://models/schema.yml",
+      "path": "marts/fct_customer_revenue.sql",
+      "raw_code": "select customer_id, sum(amount) as revenue from {{ ref('stg_orders') }} group by customer_id",
+      "refs": [
+        {
+          "name": "stg_orders",
+          "package": null,
+          "version": null
+        }
+      ],
+      "relation_name": "\"warehouse\".\"analytics\".\"customer_revenue\"",
+      "resource_type": "model",
+      "schema": "analytics",
+      "sources": [],
+      "tags": [
+        "finance"
+      ],
+      "unique_id": "model.shop.fct_customer_revenue",
+      "unrendered_config": {
+        "materialized": "table"
+      },
+      "version": null
+    },
+    "model.shop.int_orders_dedup": {
+      "access": "protected",
+      "alias": "int_orders_dedup",
+      "build_path": null,
+      "checksum": {
+        "checksum": "0000000000000000000000000000000000000000000000000000000000000000",
+        "name": "sha256"
+      },
+      "columns": {},
+      "compiled": true,
+      "compiled_code": "select distinct * from \"warehouse\".\"raw\".\"orders\"",
+      "compiled_path": "target/compiled/shop/models/intermediate/int_orders_dedup.sql",
+      "config": {
+        "access": "protected",
+        "alias": null,
+        "column_types": {},
+        "contract": {
+          "alias_types": true,
+          "enforced": false
+        },
+        "database": null,
+        "docs": {
+          "node_color": null,
+          "show": true
+        },
+        "enabled": true,
+        "full_refresh": null,
+        "grants": {},
+        "group": null,
+        "incremental_strategy": null,
+        "materialized": "ephemeral",
+        "meta": {},
+        "on_configuration_change": "apply",
+        "on_schema_change": "ignore",
+        "packages": [],
+        "persist_docs": {},
+        "post-hook": [],
+        "pre-hook": [],
+        "quoting": {},
+        "schema": null,
+        "tags": [],
+        "unique_key": null
+      },
+      "constraints": [],
+      "contract": {
+        "alias_types": true,
+        "checksum": null,
+        "enforced": false
+      },
+      "created_at": 1764583200.0,
+      "database": "warehouse",
+      "depends_on": {
+        "macros": [],
+        "nodes": [
+          "source.shop.app.orders"
+        ]
+      },
+      "deprecation_date": null,
+      "description": "Deduplicated orders, inlined into its callers",
+      "docs": {
+        "node_color": null,
+        "show": true
+      },
+      "extra_ctes": [],
+      "extra_ctes_injected": true,
+      "fqn": [
+        "shop",
+        "intermediate",
+        "int_orders_dedup"
+      ],
+      "group": null,
+      "language": "sql",
+      "latest_version": null,
+      "meta": {},
+      "metrics": [],
+      "name": "int_orders_dedup",
+      "original_file_path": "models/intermediate/int_orders_dedup.sql",
+      "package_name": "shop",
+      "patch_path": "shop://models/schema.yml",
+      "path": "intermediate/int_orders_dedup.sql",
+      "raw_code": "select distinct * from {{ source('app', 'orders') }}",
+      "refs": [],
+      "relation_name": null,
+      "resource_type": "model",
+      "schema": "analytics",
+      "sources": [],
+      "tags": [],
+      "unique_id": "model.shop.int_orders_dedup",
+      "unrendered_config": {
+        "materialized": "ephemeral"
+      },
+      "version": null
+    },
+    "model.shop.stg_orders": {
+      "access": "protected",
+      "alias": "stg_orders",
+      "build_path": null,
+      "checksum": {
+        "checksum": "0000000000000000000000000000000000000000000000000000000000000000",
+        "name": "sha256"
+      },
+      "columns": {
+        "amount": {
+          "constraints": [],
+          "data_type": null,
+          "description": "Order total",
+          "granularity": null,
+          "meta": {},
+          "name": "amount",
+          "quote": null,
+          "tags": []
+        },
+        "customer_id": {
+          "constraints": [],
+          "data_type": null,
+          "description": "",
+          "granularity": null,
+          "meta": {},
+          "name": "customer_id",
+          "quote": null,
+          "tags": []
+        },
+        "order_id": {
+          "constraints": [],
+          "data_type": null,
+          "description": "Order key",
+          "granularity": null,
+          "meta": {},
+          "name": "order_id",
+          "quote": null,
+          "tags": []
+        }
+      },
+      "compiled": true,
+      "compiled_code": "select id as order_id, customer_id, amount from \"warehouse\".\"raw\".\"orders\"",
+      "compiled_path": "target/compiled/shop/models/staging/stg_orders.sql",
+      "config": {
+        "access": "protected",
+        "alias": null,
+        "column_types": {},
+        "contract": {
+          "alias_types": true,
+          "enforced": false
+        },
+        "database": null,
+        "docs": {
+          "node_color": null,
+          "show": true
+        },
+        "enabled": true,
+        "full_refresh": null,
+        "grants": {},
+        "group": null,
+        "incremental_strategy": null,
+        "materialized": "view",
+        "meta": {
+          "owner_team": "data"
+        },
+        "on_configuration_change": "apply",
+        "on_schema_change": "ignore",
+        "packages": [],
+        "persist_docs": {},
+        "post-hook": [],
+        "pre-hook": [],
+        "quoting": {},
+        "schema": null,
+        "tags": [
+          "staging"
+        ],
+        "unique_key": null
+      },
+      "constraints": [],
+      "contract": {
+        "alias_types": true,
+        "checksum": null,
+        "enforced": false
+      },
+      "created_at": 1764583200.0,
+      "database": "warehouse",
+      "depends_on": {
+        "macros": [],
+        "nodes": [
+          "source.shop.app.orders"
+        ]
+      },
+      "deprecation_date": null,
+      "description": "Orders cleaned from the app database",
+      "docs": {
+        "node_color": null,
+        "show": true
+      },
+      "extra_ctes": [],
+      "extra_ctes_injected": true,
+      "fqn": [
+        "shop",
+        "staging",
+        "stg_orders"
+      ],
+      "group": null,
+      "language": "sql",
+      "latest_version": null,
+      "meta": {
+        "owner_team": "data"
+      },
+      "metrics": [],
+      "name": "stg_orders",
+      "original_file_path": "models/staging/stg_orders.sql",
+      "package_name": "shop",
+      "patch_path": "shop://models/schema.yml",
+      "path": "staging/stg_orders.sql",
+      "raw_code": "select id as order_id, customer_id, amount from {{ source('app', 'orders') }}",
+      "refs": [],
+      "relation_name": "\"warehouse\".\"analytics\".\"stg_orders\"",
+      "resource_type": "model",
+      "schema": "analytics",
+      "sources": [
+        [
+          "app",
+          "orders"
+        ]
+      ],
+      "tags": [
+        "staging"
+      ],
+      "unique_id": "model.shop.stg_orders",
+      "unrendered_config": {
+        "materialized": "view"
+      },
+      "version": null
+    },
+    "seed.shop.country_codes": {
+      "alias": "country_codes",
+      "build_path": null,
+      "checksum": {
+        "checksum": "1111111111111111111111111111111111111111111111111111111111111111",
+        "name": "sha256"
+      },
+      "columns": {
+        "code": {
+          "constraints": [],
+          "data_type": "text",
+          "description": "Two-letter ISO code",
+          "granularity": null,
+          "meta": {},
+          "name": "code",
+          "quote": null,
+          "tags": []
+        }
+      },
+      "config": {
+        "column_types": {},
+        "delimiter": ",",
+        "enabled": true,
+        "materialized": "seed",
+        "meta": {},
+        "persist_docs": {},
+        "quote_columns": null,
+        "tags": []
+      },
+      "created_at": 1764583200.0,
+      "database": "warehouse",
+      "depends_on": {
+        "macros": []
+      },
+      "description": "ISO 3166 country codes",
+      "docs": {
+        "node_color": null,
+        "show": true
+      },
+      "fqn": [
+        "shop",
+        "country_codes"
+      ],
+      "group": null,
+      "meta": {},
+      "name": "country_codes",
+      "original_file_path": "seeds/country_codes.csv",
+      "package_name": "shop",
+      "patch_path": "shop://seeds/schema.yml",
+      "path": "country_codes.csv",
+      "raw_code": "",
+      "relation_name": "\"warehouse\".\"analytics\".\"country_codes\"",
+      "resource_type": "seed",
+      "root_path": "/usr/app/shop",
+      "schema": "analytics",
+      "tags": [],
+      "unique_id": "seed.shop.country_codes",
+      "unrendered_config": {}
+    },
+    "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f": {
+      "alias": "not_null_stg_orders_order_id",
+      "attached_node": "model.shop.stg_orders",
+      "checksum": {
+        "checksum": "",
+        "name": "none"
+      },
+      "column_name": "order_id",
+      "columns": {},
+      "config": {
+        "enabled": true,
+        "materialized": "test",
+        "severity": "ERROR"
+      },
+      "database": "warehouse",
+      "depends_on": {
+        "macros": [
+          "macro.dbt.test_not_null"
+        ],
+        "nodes": [
+          "model.shop.stg_orders"
+        ]
+      },
+      "description": "",
+      "file_key_name": "models.stg_orders",
+      "fqn": [
+        "shop",
+        "staging",
+        "not_null_stg_orders_order_id"
+      ],
+      "language": "sql",
+      "meta": {},
+      "name": "not_null_stg_orders_order_id",
+      "original_file_path": "models/schema.yml",
+      "package_name": "shop",
+      "path": "not_null_stg_orders_order_id.sql",
+      "raw_code": "{{ test_not_null(**_dbt_generic_test_kwargs) }}",
+      "resource_type": "test",
+      "schema": "analytics_dbt_test__audit",
+      "tags": [],
+      "test_metadata": {
+        "kwargs": {
+          "column_name": "order_id",
+          "model": "{{ get_where_subquery(ref('stg_orders')) }}"
+        },
+        "name": "not_null",
+        "namespace": null
+      },
+      "unique_id": "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f"
+    }
+  },
+  "parent_map": {
+    "model.shop.fct_customer_revenue": [
+      "model.shop.stg_orders"
+    ],
+    "model.shop.int_orders_dedup": [
+      "source.shop.app.orders"
+    ],
+    "model.shop.stg_orders": [
+      "source.shop.app.orders"
+    ],
+    "seed.shop.country_codes": [],
+    "source.shop.app.orders": [],
+    "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f": [
+      "model.shop.stg_orders"
+    ]
+  },
+  "saved_queries": {},
+  "selectors": {},
+  "semantic_models": {},
+  "sources": {
+    "source.shop.app.orders": {
+      "columns": {
+        "amount": {
+          "constraints": [],
+          "data_type": "numeric(10,2)",
+          "description": "",
+          "granularity": null,
+          "meta": {},
+          "name": "amount",
+          "quote": null,
+          "tags": []
+        },
+        "customer_id": {
+          "constraints": [],
+          "data_type": "integer",
+          "description": "",
+          "granularity": null,
+          "meta": {},
+          "name": "customer_id",
+          "quote": null,
+          "tags": []
+        },
+        "id": {
+          "constraints": [],
+          "data_type": "integer",
+          "description": "Order key in the app",
+          "granularity": null,
+          "meta": {},
+          "name": "id",
+          "quote": null,
+          "tags": []
+        }
+      },
+      "config": {
+        "enabled": true,
+        "event_time": null
+      },
+      "created_at": 1764583200.0,
+      "database": "warehouse",
+      "description": "Orders as the app writes them",
+      "external": null,
+      "fqn": [
+        "shop",
+        "app",
+        "orders"
+      ],
+      "freshness": {
+        "error_after": {},
+        "filter": null,
+        "warn_after": {}
+      },
+      "identifier": "orders",
+      "loaded_at_field": null,
+      "loader": "fivetran",
+      "meta": {
+        "contains_pii": true
+      },
+      "name": "orders",
+      "original_file_path": "models/sources.yml",
+      "package_name": "shop",
+      "patch_path": null,
+      "path": "models/sources.yml",
+      "quoting": {},
+      "relation_name": "\"warehouse\".\"raw\".\"orders\"",
+      "resource_type": "source",
+      "schema": "raw",
+      "source_description": "The application database",
+      "source_meta": {},
+      "source_name": "app",
+      "tags": [
+        "raw"
+      ],
+      "unique_id": "source.shop.app.orders",
+      "unrendered_config": {}
+    }
+  },
+  "unit_tests": {}
+}
