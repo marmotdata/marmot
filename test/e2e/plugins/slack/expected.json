@@ -1,0 +1,94 @@
+{
+  "plugin": "slack",
+  "trace": [
+    "plugins/slack/slack/client.go: base https://slack.com/api with no setting to change it, Bearer token; the test reaches the fake through the stack's HTTPS proxy",
+    "source.go Discover: POST auth.test for the workspace, then GET conversations.list types=public_channel limit=200 exclude_archived=true (skip_archived defaults to true) following response_metadata.next_cursor",
+    "source.go Discover: one Workspace asset named team, MRN AssetMRN(Workspace, Slack, team_id), metadata team_id and url (trailing slash trimmed)",
+    "source.go Discover: channels sorted by name; dropped when direct, filtered by include/exclude_channels (random is excluded), private without include_private or archived with skip_archived; name '#'+name; description is purpose flattened to one line; metadata channel_id, workspace, private, archived, general, shared (is_ext_shared), member_count, topic and purpose when set, created_at RFC3339 UTC, url <base>/archives/<id>; MRN AssetMRN(Channel, Slack, team_id, channel id) lowercased",
+    "source.go Discover: a CONTAINS edge from the workspace to each channel kept",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/workspace/slack@${ZONE}/t0e2e",
+      "type": "Workspace",
+      "name": "E2E Workspace",
+      "providers": [
+        "Slack"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "T0E2E",
+        "url": "https://e2e-workspace.slack.com"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/slack@${ZONE}/t0e2e.c0general",
+      "type": "Channel",
+      "name": "#general",
+      "providers": [
+        "Slack"
+      ],
+      "description": "Announcements",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": "C0GENERAL",
+        "workspace": "E2E Workspace",
+        "private": false,
+        "archived": false,
+        "general": true,
+        "shared": false,
+        "member_count": 42,
+        "topic": "Company-wide",
+        "purpose": "Announcements",
+        "created_at": "2023-11-14T22:13:20Z",
+        "url": "https://e2e-workspace.slack.com/archives/C0GENERAL"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/slack@${ZONE}/t0e2e.c0data",
+      "type": "Channel",
+      "name": "#data-eng",
+      "providers": [
+        "Slack"
+      ],
+      "description": "Data engineering team",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": "C0DATA",
+        "workspace": "E2E Workspace",
+        "private": false,
+        "archived": false,
+        "general": false,
+        "shared": true,
+        "member_count": 7,
+        "purpose": "Data engineering team",
+        "created_at": "2024-03-09T16:00:00Z",
+        "url": "https://e2e-workspace.slack.com/archives/C0DATA"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workspace/slack@${ZONE}/t0e2e",
+      "target": "mrn://asset/channel/slack@${ZONE}/t0e2e.c0general",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/slack@${ZONE}/t0e2e",
+      "target": "mrn://asset/channel/slack@${ZONE}/t0e2e.c0data",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 2
+  }
+}

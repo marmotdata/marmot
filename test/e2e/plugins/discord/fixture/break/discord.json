@@ -1,0 +1,55 @@
+{
+  "mappings": [
+    {
+      "name": "guild renamed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "discord.com"
+        },
+        "urlPath": "/api/v10/guilds/900000000000000001",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bot e2e-bot-token"
+          }
+        },
+        "queryParameters": {
+          "with_counts": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "900000000000000001",
+          "name": "E2E Guild Renamed",
+          "icon": null,
+          "description": "Guild for e2e",
+          "splash": null,
+          "discovery_splash": null,
+          "owner_id": "900000000000000099",
+          "afk_channel_id": null,
+          "afk_timeout": 300,
+          "verification_level": 1,
+          "default_message_notifications": 0,
+          "explicit_content_filter": 0,
+          "roles": [],
+          "emojis": [],
+          "features": [],
+          "mfa_level": 0,
+          "system_channel_id": null,
+          "preferred_locale": "en-GB",
+          "approximate_member_count": 120,
+          "approximate_presence_count": 30,
+          "nsfw_level": 0,
+          "premium_tier": 0
+        }
+      }
+    }
+  ]
+}

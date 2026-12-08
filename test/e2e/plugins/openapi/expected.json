@@ -1,0 +1,188 @@
+{
+  "plugin": "openapi",
+  "trace": [
+    "plugins/openapi/openapi/source.go Discover: walks spec_path, reads only .json/.yaml/.yml, skips documents whose spec version is below 3 (legacy-swagger.json) and files with other extensions (notes.txt)",
+    "source.go createServiceAsset: one Service per spec named info.title; description is info.description or 'OpenAPI service: <title>'; metadata from OpenAPIFields via pluginsdk.MapToMetadata, which drops empty strings, zero ints, false bools and empty slices; tags are the config tags only",
+    "source.go createEndpointAssets: one Endpoint per operation named 'METHOD path'; description is summary else operation description; metadata summary/description fall back to the path item's; status_codes in spec order; tags = config tags + service title + operation tags + 'deprecated' when deprecated",
+    "source.go serviceMRN/endpointMRN + plugin-sdk mrn.Asset: mrn://asset/<type lowercased>/openapi@<zone>/<title> and /<title>.<METHOD path>, each part lowercased with '/' and spaces turned into '-'",
+    "internal/core/runs/scheduler.go: ParentMRN is not carried into Marmot, so the plugin emits no lineage",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/service/openapi@${ZONE}/petstore-e2e",
+      "type": "Service",
+      "name": "Petstore E2E",
+      "providers": [
+        "OpenAPI"
+      ],
+      "description": "Pets for the end-to-end suite",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "contact_email": "pets@example.test",
+        "contact_name": "Pet Team",
+        "description": "Pets for the end-to-end suite",
+        "external_docs": "https://petstore.example.test/docs",
+        "license_name": "MIT",
+        "license_url": "https://opensource.org/licenses/MIT",
+        "num_deprecated_endpoints": 1,
+        "num_endpoints": 4,
+        "openapi_version": "3.0.3",
+        "servers": [
+          "https://petstore.example.test/v1"
+        ],
+        "service_name": "Petstore E2E",
+        "service_version": "1.2.0",
+        "terms_of_service": "https://petstore.example.test/terms"
+      }
+    },
+    {
+      "mrn": "mrn://asset/endpoint/openapi@${ZONE}/petstore-e2e.get--pets",
+      "type": "Endpoint",
+      "name": "GET /pets",
+      "providers": [
+        "OpenAPI"
+      ],
+      "description": "List pets",
+      "tags": [
+        "e2e",
+        "Petstore E2E",
+        "pets"
+      ],
+      "metadata": {
+        "http_method": "GET",
+        "operation_id": "listPets",
+        "path": "/pets",
+        "status_codes": [
+          "200",
+          "500"
+        ],
+        "summary": "List pets"
+      }
+    },
+    {
+      "mrn": "mrn://asset/endpoint/openapi@${ZONE}/petstore-e2e.post--pets",
+      "type": "Endpoint",
+      "name": "POST /pets",
+      "providers": [
+        "OpenAPI"
+      ],
+      "description": "Create a pet",
+      "tags": [
+        "e2e",
+        "Petstore E2E",
+        "pets",
+        "admin"
+      ],
+      "metadata": {
+        "description": "Adds a pet to the store",
+        "http_method": "POST",
+        "operation_id": "createPet",
+        "path": "/pets",
+        "status_codes": [
+          "201"
+        ],
+        "summary": "Create a pet"
+      }
+    },
+    {
+      "mrn": "mrn://asset/endpoint/openapi@${ZONE}/petstore-e2e.get--pets-{petid}",
+      "type": "Endpoint",
+      "name": "GET /pets/{petId}",
+      "providers": [
+        "OpenAPI"
+      ],
+      "description": "Info for a specific pet",
+      "tags": [
+        "e2e",
+        "Petstore E2E"
+      ],
+      "metadata": {
+        "description": "Info for a specific pet",
+        "http_method": "GET",
+        "operation_id": "showPetById",
+        "path": "/pets/{petId}",
+        "status_codes": [
+          "200",
+          "404"
+        ],
+        "summary": "A single pet"
+      }
+    },
+    {
+      "mrn": "mrn://asset/endpoint/openapi@${ZONE}/petstore-e2e.delete--pets-{petid}",
+      "type": "Endpoint",
+      "name": "DELETE /pets/{petId}",
+      "providers": [
+        "OpenAPI"
+      ],
+      "description": "Delete a pet",
+      "tags": [
+        "e2e",
+        "Petstore E2E",
+        "deprecated"
+      ],
+      "metadata": {
+        "deprecated": true,
+        "description": "Operations on one pet",
+        "http_method": "DELETE",
+        "operation_id": "deletePet",
+        "path": "/pets/{petId}",
+        "status_codes": [
+          "204"
+        ],
+        "summary": "Delete a pet"
+      }
+    },
+    {
+      "mrn": "mrn://asset/service/openapi@${ZONE}/orders-e2e",
+      "type": "Service",
+      "name": "Orders E2E",
+      "providers": [
+        "OpenAPI"
+      ],
+      "description": "OpenAPI service: Orders E2E",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "description": "OpenAPI service: Orders E2E",
+        "license_identifier": "Apache-2.0",
+        "license_name": "Apache 2.0",
+        "num_endpoints": 1,
+        "openapi_version": "3.1.0",
+        "service_name": "Orders E2E",
+        "service_version": "0.1.0"
+      }
+    },
+    {
+      "mrn": "mrn://asset/endpoint/openapi@${ZONE}/orders-e2e.get--orders",
+      "type": "Endpoint",
+      "name": "GET /orders",
+      "providers": [
+        "OpenAPI"
+      ],
+      "description": "List orders",
+      "tags": [
+        "e2e",
+        "Orders E2E"
+      ],
+      "metadata": {
+        "http_method": "GET",
+        "operation_id": "listOrders",
+        "path": "/orders",
+        "status_codes": [
+          "200"
+        ],
+        "summary": "List orders"
+      }
+    }
+  ],
+  "lineage": [],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 0
+  }
+}

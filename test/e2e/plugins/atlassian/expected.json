@@ -1,0 +1,256 @@
+{
+  "plugin": "atlassian",
+  "trace": [
+    "plugins/atlassian/atlassian/source.go newSiteClient: an email and API token call the site_url directly with Basic auth (no gateway); client.go parseSiteURL requires https; the test's site is https://e2e-test.atlassian.net, reached through the stack's HTTPS proxy with its test CA",
+    "jira.go listProjects: GET /rest/api/3/project/search startAt/maxResults=100/expand=description,lead,url until isLast; listIssues: GET /rest/api/3/search/jql with jql 'project = \"KEY\" AND statusCategory != Done ORDER BY updated DESC', maxResults 100, the issueFields list, nextPageToken until isLast",
+    "jira.go addProject: Project (provider Jira) named name, description description, metadata site, project_id, key, project_type, style, private, url <site>/browse/<key>, category, lead/owner/owners; MRN AssetMRN(Project, Jira, host, key), the host quoted because it has dots",
+    "jira.go addIssue: Issue named key, description summary, metadata site, key, project, summary, url, created_at, updated_at (as Jira writes them), status, status_category, issue_type, priority, assignee/owner/owners, reporter, parent, labels de-duplicated; tags add labels; CONTAINS from the project (a subtask too)",
+    "confluence.go confluence: GET /wiki/api/v2/spaces limit=250 status=current description-format=plain; personal spaces skipped without include_personal_spaces; pages per space with status=current, body-format=atlas_doc_format and limit=50 (include_content defaults to true), following the cursor in _links.next; POST /wiki/api/v2/users-bulk with the sorted owner or author account ids; displayName, else publicName",
+    "confluence.go addSpace/addPage: Space named name with site, space_id, key, space_type, url <site>/wiki<webui>, created_at, owner/owners, description the plain description; Page named title with site, page_id, space, created_at, url, parent_id/parent_type, version, updated_at, owner/owners, homepage; CONTAINS from the parent page when it is a page, otherwise from the space (a page in a folder hangs under the space)",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/project/jira@${ZONE}/\"e2e-test.atlassian.net\".eng",
+      "type": "Project",
+      "name": "Engineering",
+      "providers": [
+        "Jira"
+      ],
+      "description": "Engineering work",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "site": "https://e2e-test.atlassian.net",
+        "project_id": "10000",
+        "key": "ENG",
+        "project_type": "software",
+        "style": "classic",
+        "private": false,
+        "url": "https://e2e-test.atlassian.net/browse/ENG",
+        "category": "Product",
+        "lead": "Ada Lovelace",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/jira@${ZONE}/\"e2e-test.atlassian.net\".ops",
+      "type": "Project",
+      "name": "Operations",
+      "providers": [
+        "Jira"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "site": "https://e2e-test.atlassian.net",
+        "project_id": "10001",
+        "key": "OPS",
+        "project_type": "service_desk",
+        "style": "next-gen",
+        "private": true,
+        "url": "https://e2e-test.atlassian.net/browse/OPS"
+      }
+    },
+    {
+      "mrn": "mrn://asset/issue/jira@${ZONE}/\"e2e-test.atlassian.net\".eng.eng-1",
+      "type": "Issue",
+      "name": "ENG-1",
+      "providers": [
+        "Jira"
+      ],
+      "description": "Build ingestion",
+      "tags": [
+        "e2e",
+        "data",
+        "backend"
+      ],
+      "metadata": {
+        "site": "https://e2e-test.atlassian.net",
+        "key": "ENG-1",
+        "project": "ENG",
+        "summary": "Build ingestion",
+        "url": "https://e2e-test.atlassian.net/browse/ENG-1",
+        "created_at": "2026-01-05T10:00:00.000+0000",
+        "updated_at": "2026-03-05T10:00:00.000+0000",
+        "status": "In Progress",
+        "status_category": "indeterminate",
+        "issue_type": "Story",
+        "priority": "High",
+        "assignee": "Grace Hopper",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ],
+        "reporter": "Ada Lovelace",
+        "labels": [
+          "data",
+          "backend"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/issue/jira@${ZONE}/\"e2e-test.atlassian.net\".eng.eng-2",
+      "type": "Issue",
+      "name": "ENG-2",
+      "providers": [
+        "Jira"
+      ],
+      "description": "Write tests",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "site": "https://e2e-test.atlassian.net",
+        "key": "ENG-2",
+        "project": "ENG",
+        "summary": "Write tests",
+        "url": "https://e2e-test.atlassian.net/browse/ENG-2",
+        "created_at": "2026-01-06T10:00:00.000+0000",
+        "updated_at": "2026-03-04T10:00:00.000+0000",
+        "status": "To Do",
+        "status_category": "new",
+        "issue_type": "Subtask",
+        "reporter": "Ada Lovelace",
+        "parent": "ENG-1"
+      }
+    },
+    {
+      "mrn": "mrn://asset/space/confluence@${ZONE}/\"e2e-test.atlassian.net\".docs",
+      "type": "Space",
+      "name": "Documentation",
+      "providers": [
+        "Confluence"
+      ],
+      "description": "All the docs",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "site": "https://e2e-test.atlassian.net",
+        "space_id": "98301",
+        "key": "DOCS",
+        "space_type": "global",
+        "url": "https://e2e-test.atlassian.net/wiki/spaces/DOCS",
+        "created_at": "2025-06-01T10:00:00.000Z",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/confluence@${ZONE}/\"e2e-test.atlassian.net\".docs.100",
+      "type": "Page",
+      "name": "Docs Home",
+      "providers": [
+        "Confluence"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "site": "https://e2e-test.atlassian.net",
+        "page_id": "100",
+        "space": "DOCS",
+        "created_at": "2025-06-01T10:00:00.000Z",
+        "url": "https://e2e-test.atlassian.net/wiki/spaces/DOCS/pages/100/Docs+Home",
+        "version": 3,
+        "updated_at": "2026-02-01T10:00:00.000Z",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ],
+        "homepage": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/confluence@${ZONE}/\"e2e-test.atlassian.net\".docs.101",
+      "type": "Page",
+      "name": "Guide",
+      "providers": [
+        "Confluence"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "site": "https://e2e-test.atlassian.net",
+        "page_id": "101",
+        "space": "DOCS",
+        "created_at": "2025-07-01T10:00:00.000Z",
+        "url": "https://e2e-test.atlassian.net/wiki/spaces/DOCS/pages/101/Guide",
+        "parent_id": "100",
+        "parent_type": "page",
+        "version": 1,
+        "updated_at": "2025-07-01T10:00:00.000Z",
+        "owner": "Grace H",
+        "owners": [
+          "Grace H"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/confluence@${ZONE}/\"e2e-test.atlassian.net\".docs.102",
+      "type": "Page",
+      "name": "In a folder",
+      "providers": [
+        "Confluence"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "site": "https://e2e-test.atlassian.net",
+        "page_id": "102",
+        "space": "DOCS",
+        "created_at": "2025-08-01T10:00:00.000Z",
+        "url": "https://e2e-test.atlassian.net/wiki/spaces/DOCS/pages/102/In+a+folder",
+        "parent_id": "300",
+        "parent_type": "folder",
+        "version": 2,
+        "updated_at": "2025-09-01T10:00:00.000Z"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/project/jira@${ZONE}/\"e2e-test.atlassian.net\".eng",
+      "target": "mrn://asset/issue/jira@${ZONE}/\"e2e-test.atlassian.net\".eng.eng-1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/jira@${ZONE}/\"e2e-test.atlassian.net\".eng",
+      "target": "mrn://asset/issue/jira@${ZONE}/\"e2e-test.atlassian.net\".eng.eng-2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/confluence@${ZONE}/\"e2e-test.atlassian.net\".docs",
+      "target": "mrn://asset/page/confluence@${ZONE}/\"e2e-test.atlassian.net\".docs.100",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/page/confluence@${ZONE}/\"e2e-test.atlassian.net\".docs.100",
+      "target": "mrn://asset/page/confluence@${ZONE}/\"e2e-test.atlassian.net\".docs.101",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/confluence@${ZONE}/\"e2e-test.atlassian.net\".docs",
+      "target": "mrn://asset/page/confluence@${ZONE}/\"e2e-test.atlassian.net\".docs.102",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 5
+  }
+}

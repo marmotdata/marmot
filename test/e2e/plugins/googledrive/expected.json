@@ -1,0 +1,233 @@
+{
+  "plugin": "googledrive",
+  "trace": [
+    "plugins/googledrive/googledrive/client.go: google.golang.org/api drive/v3 and sheets/v4 with their default endpoints (www.googleapis.com, sheets.googleapis.com) and no endpoint setting; the service account key's token_uri (oauth2.googleapis.com/token) issues the access token; the test reaches all three hosts through the stack's HTTPS proxy",
+    "client.go driveClient.list: files.list with fields driveFields, pageSize 1000 (default), supportsAllDrives, includeItemsFromAllDrives, q 'trashed = false', following nextPageToken; sheetsClient.sheets: spreadsheets.get includeGridData=true ranges=1:1, columns are the non-empty formattedValue cells",
+    "source.go Discover/driveName: a Drive asset named 'My Drive' (no drive_id), metadata drive; MRN AssetMRN(type, GoogleDrive, path) with '/' turned into '-' and lowercased",
+    "source.go build: folders first, then spreadsheets and files; assets.go drivePath names each item by its folder path; addFolder/addFile/addSpreadsheet metadata via putIf (drops empty, zero and false), plus drive_id (the file id) and modified_at RFC3339; description from the file's description",
+    "assets.go add: CONTAINS from each parent folder already catalogued, else from the drive; addWorksheets: one Table per sheet named <spreadsheet path>/<title>, carrying the spreadsheet's id, modified time and description, metadata spreadsheet, path, column_count, row_count, hidden; schema.columns STRING with ordinal_position; CONTAINS from the spreadsheet",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/drive/googledrive@${ZONE}/my-drive",
+      "type": "Drive",
+      "name": "My Drive",
+      "providers": [
+        "GoogleDrive"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "drive": "My Drive"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/googledrive@${ZONE}/finance",
+      "type": "Folder",
+      "name": "Finance",
+      "providers": [
+        "GoogleDrive"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "path": "/Finance",
+        "shared": true,
+        "owners": [
+          "Ada Lovelace"
+        ],
+        "drive_id": "1FinanceFolder",
+        "modified_at": "2026-01-10T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/googledrive@${ZONE}/finance-reports",
+      "type": "Folder",
+      "name": "Finance/Reports",
+      "providers": [
+        "GoogleDrive"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "path": "/Finance/Reports",
+        "owners": [
+          "Ada Lovelace"
+        ],
+        "drive_id": "1ReportsFolder",
+        "modified_at": "2026-01-11T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/spreadsheet/googledrive@${ZONE}/finance-forecast",
+      "type": "Spreadsheet",
+      "name": "Finance/Forecast",
+      "providers": [
+        "GoogleDrive"
+      ],
+      "description": "Revenue forecast",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "path": "/Finance/Forecast",
+        "mime_type": "application/vnd.google-apps.spreadsheet",
+        "file_type": "Spreadsheet",
+        "owners": [
+          "Ada Lovelace"
+        ],
+        "drive_id": "1ForecastSheet",
+        "modified_at": "2026-02-01T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/googledrive@${ZONE}/finance-reports-budget.pdf",
+      "type": "File",
+      "name": "Finance/Reports/budget.pdf",
+      "providers": [
+        "GoogleDrive"
+      ],
+      "description": "Annual budget",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "path": "/Finance/Reports/budget.pdf",
+        "mime_type": "application/pdf",
+        "file_extension": "pdf",
+        "file_type": "Document",
+        "size": 2048,
+        "file_version": "7",
+        "checksum": "0cc175b9c0f1b6a831c399e269772661",
+        "owners": [
+          "grace@example.test"
+        ],
+        "drive_id": "1BudgetPdf",
+        "modified_at": "2026-02-02T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/googledrive@${ZONE}/notes.txt",
+      "type": "File",
+      "name": "notes.txt",
+      "providers": [
+        "GoogleDrive"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "path": "/notes.txt",
+        "mime_type": "text/plain",
+        "file_extension": "txt",
+        "file_type": "Document",
+        "size": 12,
+        "file_version": "1",
+        "checksum": "92eb5ffee6ae2fec3ad71c777531578f",
+        "drive_id": "1NotesTxt",
+        "modified_at": "2026-02-03T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/googledrive@${ZONE}/finance-forecast-q1",
+      "type": "Table",
+      "name": "Finance/Forecast/Q1",
+      "providers": [
+        "GoogleDrive"
+      ],
+      "description": "Revenue forecast",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "spreadsheet": "Forecast",
+        "path": "/Finance/Forecast",
+        "column_count": 2,
+        "row_count": 100,
+        "drive_id": "1ForecastSheet",
+        "modified_at": "2026-02-01T09:00:00Z"
+      },
+      "columns": [
+        {
+          "column_name": "Region",
+          "data_type": "STRING",
+          "ordinal_position": 1
+        },
+        {
+          "column_name": "Revenue",
+          "data_type": "STRING",
+          "ordinal_position": 2
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/googledrive@${ZONE}/finance-forecast-scratch",
+      "type": "Table",
+      "name": "Finance/Forecast/Scratch",
+      "providers": [
+        "GoogleDrive"
+      ],
+      "description": "Revenue forecast",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "spreadsheet": "Forecast",
+        "path": "/Finance/Forecast",
+        "row_count": 10,
+        "hidden": true,
+        "drive_id": "1ForecastSheet",
+        "modified_at": "2026-02-01T09:00:00Z"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/drive/googledrive@${ZONE}/my-drive",
+      "target": "mrn://asset/folder/googledrive@${ZONE}/finance",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/googledrive@${ZONE}/finance",
+      "target": "mrn://asset/folder/googledrive@${ZONE}/finance-reports",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/googledrive@${ZONE}/finance",
+      "target": "mrn://asset/spreadsheet/googledrive@${ZONE}/finance-forecast",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/googledrive@${ZONE}/finance-reports",
+      "target": "mrn://asset/file/googledrive@${ZONE}/finance-reports-budget.pdf",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/drive/googledrive@${ZONE}/my-drive",
+      "target": "mrn://asset/file/googledrive@${ZONE}/notes.txt",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/spreadsheet/googledrive@${ZONE}/finance-forecast",
+      "target": "mrn://asset/table/googledrive@${ZONE}/finance-forecast-q1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/spreadsheet/googledrive@${ZONE}/finance-forecast",
+      "target": "mrn://asset/table/googledrive@${ZONE}/finance-forecast-scratch",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 7
+  }
+}

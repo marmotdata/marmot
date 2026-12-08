@@ -1,0 +1,607 @@
+{
+  "mappings": [
+    {
+      "name": "top-level groups",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "top_level_only": {
+            "equalTo": "true"
+          },
+          "min_access_level": {
+            "equalTo": "10"
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 100,
+            "web_url": "https://gitlab.com/groups/e2e-group",
+            "name": "E2E Group",
+            "path": "e2e-group",
+            "description": "Top group",
+            "visibility": "public",
+            "full_name": "E2E Group",
+            "full_path": "e2e-group",
+            "parent_id": null,
+            "created_at": "2024-01-01T10:00:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "descendant groups",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/groups/100/descendant_groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 101,
+            "web_url": "https://gitlab.com/groups/e2e-group/platform",
+            "name": "Platform",
+            "path": "platform",
+            "description": "",
+            "visibility": "internal",
+            "full_name": "E2E Group / Platform",
+            "full_path": "e2e-group/platform",
+            "parent_id": 100,
+            "created_at": "2024-02-01T10:00:00.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "name": "group projects",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/groups/100/projects",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "include_subgroups": {
+            "equalTo": "true"
+          },
+          "with_shared": {
+            "equalTo": "false"
+          },
+          "order_by": {
+            "equalTo": "last_activity_at"
+          },
+          "sort": {
+            "equalTo": "desc"
+          },
+          "archived": {
+            "equalTo": "false"
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 200,
+            "description": "The API",
+            "name": "api",
+            "name_with_namespace": "api",
+            "path": "api",
+            "path_with_namespace": "e2e-group/platform/api",
+            "created_at": "2024-03-01T10:00:00.000Z",
+            "default_branch": "main",
+            "topics": [
+              "go",
+              "api",
+              "go"
+            ],
+            "web_url": "https://gitlab.com/e2e-group/platform/api",
+            "readme_url": "https://gitlab.com/e2e-group/platform/api/-/blob/main/README.md",
+            "forks_count": 1,
+            "star_count": 5,
+            "last_activity_at": "2026-03-01T10:00:00.000Z",
+            "namespace": {
+              "id": 101,
+              "name": "Platform",
+              "path": "platform",
+              "kind": "group",
+              "full_path": "e2e-group/platform",
+              "parent_id": 100
+            },
+            "visibility": "public",
+            "archived": false,
+            "open_issues_count": 1
+          },
+          {
+            "id": 201,
+            "description": "",
+            "name": "web",
+            "name_with_namespace": "web",
+            "path": "web",
+            "path_with_namespace": "e2e-group/web",
+            "created_at": "2024-03-01T10:00:00.000Z",
+            "default_branch": "main",
+            "topics": [],
+            "web_url": "https://gitlab.com/e2e-group/web",
+            "readme_url": null,
+            "forks_count": 0,
+            "star_count": 0,
+            "last_activity_at": "2026-03-01T10:00:00.000Z",
+            "namespace": {
+              "id": 100,
+              "name": "E2E Group",
+              "path": "e2e-group",
+              "kind": "group",
+              "full_path": "e2e-group",
+              "parent_id": null
+            },
+            "visibility": "public",
+            "archived": false,
+            "open_issues_count": 0,
+            "forked_from_project": {
+              "id": 300,
+              "path_with_namespace": "upstream/web"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "api merge requests",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/merge_requests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "state": {
+            "equalTo": "opened"
+          },
+          "order_by": {
+            "equalTo": "updated_at"
+          },
+          "sort": {
+            "equalTo": "desc"
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 9003,
+            "iid": 3,
+            "project_id": 200,
+            "title": "Add metrics",
+            "description": "Adds metrics.",
+            "state": "opened",
+            "created_at": "2026-02-01T10:00:00.000Z",
+            "updated_at": "2026-02-02T10:00:00.000Z",
+            "target_branch": "main",
+            "source_branch": "feature/x",
+            "author": {
+              "id": 1,
+              "username": "ada",
+              "name": "Ada"
+            },
+            "assignees": [
+              {
+                "id": 2,
+                "username": "grace",
+                "name": "Grace"
+              }
+            ],
+            "reviewers": [
+              {
+                "id": 3,
+                "username": "bob",
+                "name": "Bob"
+              }
+            ],
+            "source_project_id": 200,
+            "target_project_id": 200,
+            "labels": [
+              "feature",
+              "feature"
+            ],
+            "draft": true,
+            "work_in_progress": true,
+            "web_url": "https://gitlab.com/e2e-group/platform/api/-/merge_requests/3"
+          }
+        ]
+      }
+    },
+    {
+      "name": "api branches",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/branches",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "name": "feature/x",
+            "merged": false,
+            "protected": false,
+            "default": false,
+            "developers_can_push": false,
+            "developers_can_merge": false,
+            "can_push": true,
+            "web_url": "https://gitlab.com/e2e-group/platform/api/-/tree/feature/x",
+            "commit": {
+              "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "short_id": "aaaaaaaa",
+              "title": "x",
+              "committed_date": "2026-02-01T09:00:00.000+00:00"
+            }
+          },
+          {
+            "name": "main",
+            "merged": false,
+            "protected": true,
+            "default": true,
+            "developers_can_push": false,
+            "developers_can_merge": false,
+            "can_push": true,
+            "web_url": "https://gitlab.com/e2e-group/platform/api/-/tree/main",
+            "commit": {
+              "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "short_id": "bbbbbbbb",
+              "title": "x",
+              "committed_date": "2026-03-01T09:00:00.000+00:00"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "api issues",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/issues",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "state": {
+            "equalTo": "opened"
+          },
+          "order_by": {
+            "equalTo": "updated_at"
+          },
+          "sort": {
+            "equalTo": "desc"
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 9005,
+            "iid": 5,
+            "project_id": 200,
+            "title": "Crash on start",
+            "description": "It crashes.",
+            "state": "opened",
+            "created_at": "2026-02-05T10:00:00.000Z",
+            "updated_at": "2026-02-06T10:00:00.000Z",
+            "labels": [
+              "bug"
+            ],
+            "milestone": {
+              "id": 1,
+              "iid": 1,
+              "title": "v1.0"
+            },
+            "assignees": [],
+            "author": {
+              "id": 3,
+              "username": "bob",
+              "name": "Bob"
+            },
+            "user_notes_count": 2,
+            "due_date": "2026-04-01",
+            "web_url": "https://gitlab.com/e2e-group/platform/api/-/issues/5"
+          }
+        ]
+      }
+    },
+    {
+      "name": "api CODEOWNERS",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/files/CODEOWNERS/raw",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "main"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/plain"
+        },
+        "body": "# owners\n* @ada @grace\n[Docs]\n* @docs-team\n"
+      }
+    },
+    {
+      "name": "api README",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/repository/files/README.md/raw",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "main"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/plain"
+        },
+        "body": "# API\n\nThe API.\n"
+      }
+    },
+    {
+      "name": "web merge requests",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/201/merge_requests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "state": {
+            "equalTo": "opened"
+          },
+          "order_by": {
+            "equalTo": "updated_at"
+          },
+          "sort": {
+            "equalTo": "desc"
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": []
+      }
+    },
+    {
+      "name": "web branches",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/201/repository/branches",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "name": "main",
+            "merged": false,
+            "protected": false,
+            "default": true,
+            "developers_can_push": false,
+            "developers_can_merge": false,
+            "can_push": true,
+            "web_url": "https://gitlab.com/e2e-group/web/-/tree/main",
+            "commit": {
+              "id": "cccccccccccccccccccccccccccccccccccccccc",
+              "short_id": "cccccccc",
+              "title": "x",
+              "committed_date": "2026-01-01T09:00:00.000+00:00"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "web issues",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/201/issues",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "state": {
+            "equalTo": "opened"
+          },
+          "order_by": {
+            "equalTo": "updated_at"
+          },
+          "sort": {
+            "equalTo": "desc"
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": []
+      }
+    },
+    {
+      "name": "web has no CODEOWNERS",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPathPattern": "/api/v4/projects/201/repository/files/.*/raw",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "main"
+          }
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "message": "404 File Not Found"
+        }
+      }
+    }
+  ]
+}

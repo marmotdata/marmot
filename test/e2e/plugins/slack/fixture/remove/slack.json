@@ -1,0 +1,47 @@
+{
+  "mappings": [
+    {
+      "name": "conversations.list page 2 without data-eng",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "slack.com"
+        },
+        "urlPath": "/api/conversations.list",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer xoxb-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "types": {
+            "equalTo": "public_channel"
+          },
+          "limit": {
+            "equalTo": "200"
+          },
+          "exclude_archived": {
+            "equalTo": "true"
+          },
+          "cursor": {
+            "equalTo": "dGVhbTpDMEU2RTJF"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "ok": true,
+          "channels": [],
+          "response_metadata": {
+            "next_cursor": ""
+          }
+        }
+      }
+    }
+  ]
+}

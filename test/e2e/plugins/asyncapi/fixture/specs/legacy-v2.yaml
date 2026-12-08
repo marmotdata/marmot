@@ -1,0 +1,10 @@
+asyncapi: 2.6.0
+info:
+  title: Legacy V2 E2E
+  version: 1.0.0
+channels:
+  legacy:
+    subscribe:
+      message:
+        payload:
+          type: string

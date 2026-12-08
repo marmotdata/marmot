@@ -1,0 +1,12 @@
+asyncapi: 3.0.0
+info:
+  title: Inventory E2E
+  version: 0.2.0
+channels:
+  stockChanged:
+    address: stock/changed
+operations:
+  sendStock:
+    action: send
+    channel:
+      $ref: '#/channels/stockChanged'

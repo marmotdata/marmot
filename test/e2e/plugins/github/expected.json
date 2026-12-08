@@ -1,0 +1,265 @@
+{
+  "plugin": "github",
+  "trace": [
+    "plugins/github/github/client.go: default base https://api.github.com (base_url must be https), Bearer token, X-GitHub-Api-Version 2022-11-28; GraphQL at <base>/graphql; the test leaves base_url empty and reaches the fake through the stack's HTTPS proxy",
+    "source.go listRepositories: a ghp_ token is not an installation's, no repositories configured, so GET /users/{owner}; an Organization lists GET /orgs/{owner}/repos?type=all&per_page=100, following the rel=next Link on the same host (client.go getPages)",
+    "source.go inScope: archived (legacy) and private (secret) repositories are left out without include_archived/include_private",
+    "graphql.go fetchDetails/detailsQuery: one query for the batch of node ids with readme0..9 and codeowners0..2 blob aliases (include_codeowners set by the test), refs first:100 without dates because branches is all, open pullRequests, decided (closed and merged) and open issues; lists are taken from GraphQL when hasNextPage is false",
+    "assets.go describeRepository: Repository named owner/name, MRN AssetMRN(Repository, GitHub, owner, name); metadata owner, repository, full_name, default_branch, visibility, archived, fork, url, stars, forks, open_issues, language/topics/license (spdx_id)/created_at/pushed_at when set, owners from the last catch-all CODEOWNERS rule; tags = config tags + topics; description when set",
+    "children.go: Branch named owner/repo:branch with metadata repository, branch, default, commit_sha, url <html_url>/tree/<branch>; Pull Request named owner/repo#n with repository, number, title, author, draft, head_branch, base_branch, url, state (open/closed/merged), opened_by_marmot (head is a marmot/ branch in this repository), created_at, updated_at, head_repository, closed_at/merged_at, assignees, reviewers, labels; closed pull requests only when opened by Marmot (#4 is dropped); Issue named owner/repo#n with repository, number, title, author, comments, url, created_at, updated_at, assignees, labels de-duplicated; tags add labels; MRN AssetMRN(type, GitHub, owner, repo, key) with the branch name's '/' turned into '-'; CONTAINS from the repository",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/repository/github@${ZONE}/e2e-org.catalog",
+      "type": "Repository",
+      "name": "e2e-org/catalog",
+      "providers": [
+        "GitHub"
+      ],
+      "description": "The catalogue",
+      "tags": [
+        "e2e",
+        "data",
+        "catalog"
+      ],
+      "metadata": {
+        "owner": "e2e-org",
+        "repository": "catalog",
+        "full_name": "e2e-org/catalog",
+        "default_branch": "main",
+        "visibility": "public",
+        "archived": false,
+        "fork": false,
+        "url": "https://github.com/e2e-org/catalog",
+        "stars": 42,
+        "forks": 3,
+        "open_issues": 2,
+        "language": "Go",
+        "topics": [
+          "data",
+          "catalog"
+        ],
+        "license": "MIT",
+        "created_at": "2024-05-01T10:00:00Z",
+        "pushed_at": "2026-03-01T09:00:00Z",
+        "owners": [
+          "@e2e-org/data-team",
+          "@ada"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/repository/github@${ZONE}/e2e-org.tools",
+      "type": "Repository",
+      "name": "e2e-org/tools",
+      "providers": [
+        "GitHub"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "owner": "e2e-org",
+        "repository": "tools",
+        "full_name": "e2e-org/tools",
+        "default_branch": "main",
+        "visibility": "public",
+        "archived": false,
+        "fork": true,
+        "url": "https://github.com/e2e-org/tools",
+        "stars": 0,
+        "forks": 0,
+        "open_issues": 0,
+        "created_at": "2024-05-01T10:00:00Z",
+        "pushed_at": "2026-03-01T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/branch/github@${ZONE}/e2e-org.catalog.feature-x",
+      "type": "Branch",
+      "name": "e2e-org/catalog:feature/x",
+      "providers": [
+        "GitHub"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "repository": "e2e-org/catalog",
+        "branch": "feature/x",
+        "default": false,
+        "commit_sha": "1111111111111111111111111111111111111111",
+        "url": "https://github.com/e2e-org/catalog/tree/feature/x"
+      }
+    },
+    {
+      "mrn": "mrn://asset/branch/github@${ZONE}/e2e-org.catalog.main",
+      "type": "Branch",
+      "name": "e2e-org/catalog:main",
+      "providers": [
+        "GitHub"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "repository": "e2e-org/catalog",
+        "branch": "main",
+        "default": true,
+        "commit_sha": "2222222222222222222222222222222222222222",
+        "url": "https://github.com/e2e-org/catalog/tree/main"
+      }
+    },
+    {
+      "mrn": "mrn://asset/branch/github@${ZONE}/e2e-org.tools.main",
+      "type": "Branch",
+      "name": "e2e-org/tools:main",
+      "providers": [
+        "GitHub"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "repository": "e2e-org/tools",
+        "branch": "main",
+        "default": true,
+        "commit_sha": "3333333333333333333333333333333333333333",
+        "url": "https://github.com/e2e-org/tools/tree/main"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pull-request/github@${ZONE}/e2e-org.catalog.7",
+      "type": "Pull Request",
+      "name": "e2e-org/catalog#7",
+      "providers": [
+        "GitHub"
+      ],
+      "description": "Add lineage",
+      "tags": [
+        "e2e",
+        "enhancement"
+      ],
+      "metadata": {
+        "repository": "e2e-org/catalog",
+        "number": 7,
+        "title": "Add lineage",
+        "author": "ada",
+        "draft": false,
+        "head_branch": "feature/x",
+        "base_branch": "main",
+        "url": "https://github.com/e2e-org/catalog/pull/7",
+        "state": "open",
+        "opened_by_marmot": false,
+        "created_at": "2026-02-01T10:00:00Z",
+        "updated_at": "2026-02-03T10:00:00Z",
+        "head_repository": "e2e-org/catalog",
+        "assignees": [
+          "grace"
+        ],
+        "reviewers": [
+          "bob"
+        ],
+        "labels": [
+          "enhancement"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/pull-request/github@${ZONE}/e2e-org.catalog.5",
+      "type": "Pull Request",
+      "name": "e2e-org/catalog#5",
+      "providers": [
+        "GitHub"
+      ],
+      "description": "Fix docs links",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "repository": "e2e-org/catalog",
+        "number": 5,
+        "title": "Fix docs links",
+        "author": "marmot-app",
+        "draft": false,
+        "head_branch": "marmot/fix-docs",
+        "base_branch": "main",
+        "url": "https://github.com/e2e-org/catalog/pull/5",
+        "state": "merged",
+        "opened_by_marmot": true,
+        "created_at": "2026-01-10T10:00:00Z",
+        "updated_at": "2026-01-12T10:00:00Z",
+        "head_repository": "e2e-org/catalog",
+        "closed_at": "2026-01-12T10:00:00Z",
+        "merged_at": "2026-01-12T10:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/issue/github@${ZONE}/e2e-org.catalog.9",
+      "type": "Issue",
+      "name": "e2e-org/catalog#9",
+      "providers": [
+        "GitHub"
+      ],
+      "description": "Bug in parser",
+      "tags": [
+        "e2e",
+        "bug"
+      ],
+      "metadata": {
+        "repository": "e2e-org/catalog",
+        "number": 9,
+        "title": "Bug in parser",
+        "author": "grace",
+        "comments": 3,
+        "url": "https://github.com/e2e-org/catalog/issues/9",
+        "created_at": "2026-02-10T10:00:00Z",
+        "updated_at": "2026-02-11T10:00:00Z",
+        "labels": [
+          "bug"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/repository/github@${ZONE}/e2e-org.catalog",
+      "target": "mrn://asset/branch/github@${ZONE}/e2e-org.catalog.feature-x",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/github@${ZONE}/e2e-org.catalog",
+      "target": "mrn://asset/branch/github@${ZONE}/e2e-org.catalog.main",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/github@${ZONE}/e2e-org.tools",
+      "target": "mrn://asset/branch/github@${ZONE}/e2e-org.tools.main",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/github@${ZONE}/e2e-org.catalog",
+      "target": "mrn://asset/pull-request/github@${ZONE}/e2e-org.catalog.7",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/github@${ZONE}/e2e-org.catalog",
+      "target": "mrn://asset/pull-request/github@${ZONE}/e2e-org.catalog.5",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/github@${ZONE}/e2e-org.catalog",
+      "target": "mrn://asset/issue/github@${ZONE}/e2e-org.catalog.9",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 6
+  }
+}

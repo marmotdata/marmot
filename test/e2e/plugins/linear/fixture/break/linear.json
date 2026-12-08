@@ -1,0 +1,137 @@
+{
+  "mappings": [
+    {
+      "name": "open issues of ENG with ENG-1 retitled",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.linear.app"
+        },
+        "urlPath": "/graphql",
+        "headers": {
+          "Authorization": {
+            "equalTo": "lin_api_e2e"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.query",
+              "contains": "query Issues("
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.variables.first",
+              "equalTo": "50"
+            }
+          },
+          {
+            "matchesJsonPath": "$.variables[?(!(@.after))]"
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.variables.team",
+              "equalTo": "5e1f0000-0000-4000-8000-0000000000e1"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.query",
+              "contains": "nin: [\"completed\", \"canceled\"]"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "issues": {
+              "nodes": [
+                {
+                  "id": "5e1f0000-0000-4000-8000-0000000001a1",
+                  "identifier": "ENG-1",
+                  "title": "Fix ingestion properly",
+                  "description": "Ingestion drops rows.",
+                  "url": "https://linear.app/e2e-org/issue/ENG-1/fix-ingestion",
+                  "priorityLabel": "High",
+                  "estimate": 3,
+                  "dueDate": "2026-02-01",
+                  "createdAt": "2026-01-10T00:00:00.000Z",
+                  "updatedAt": "2026-03-10T00:00:00.000Z",
+                  "state": {
+                    "name": "In Progress",
+                    "type": "started"
+                  },
+                  "assignee": {
+                    "name": "",
+                    "displayName": "bob"
+                  },
+                  "creator": {
+                    "name": "Ada Lovelace",
+                    "displayName": "ada"
+                  },
+                  "labels": {
+                    "nodes": [
+                      {
+                        "name": "Bug"
+                      },
+                      {
+                        "name": "backend"
+                      },
+                      {
+                        "name": "Bug"
+                      }
+                    ]
+                  },
+                  "project": {
+                    "id": "5e1f0000-0000-4000-8000-0000000000f1",
+                    "name": "Data Platform"
+                  },
+                  "cycle": {
+                    "number": 4
+                  }
+                },
+                {
+                  "id": "5e1f0000-0000-4000-8000-0000000001a2",
+                  "identifier": "ENG-2",
+                  "title": "Write docs",
+                  "description": "",
+                  "url": "https://linear.app/e2e-org/issue/ENG-2/write-docs",
+                  "priorityLabel": "No priority",
+                  "estimate": null,
+                  "dueDate": null,
+                  "createdAt": "2026-01-11T00:00:00.000Z",
+                  "updatedAt": "2026-03-09T00:00:00.000Z",
+                  "state": {
+                    "name": "Todo",
+                    "type": "unstarted"
+                  },
+                  "assignee": null,
+                  "creator": null,
+                  "labels": {
+                    "nodes": []
+                  },
+                  "project": null,
+                  "cycle": null
+                }
+              ],
+              "pageInfo": {
+                "hasNextPage": false,
+                "endCursor": null
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

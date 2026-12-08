@@ -1,0 +1,114 @@
+{
+  "mappings": [
+    {
+      "name": "conversations.list page 1 with general renamed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "slack.com"
+        },
+        "urlPath": "/api/conversations.list",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer xoxb-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "types": {
+            "equalTo": "public_channel"
+          },
+          "limit": {
+            "equalTo": "200"
+          },
+          "exclude_archived": {
+            "equalTo": "true"
+          },
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "ok": true,
+          "channels": [
+            {
+              "id": "C0GENERAL",
+              "name": "general-renamed",
+              "is_channel": true,
+              "is_group": false,
+              "is_im": false,
+              "is_mpim": false,
+              "is_private": false,
+              "created": 1700000000,
+              "is_archived": false,
+              "is_general": true,
+              "unlinked": 0,
+              "name_normalized": "general-renamed",
+              "is_shared": false,
+              "is_ext_shared": false,
+              "is_org_shared": false,
+              "pending_shared": [],
+              "is_pending_ext_shared": false,
+              "is_member": true,
+              "creator": "U0E2E",
+              "topic": {
+                "value": "Company-wide",
+                "creator": "U0E2E",
+                "last_set": 1700000000
+              },
+              "purpose": {
+                "value": "Announcements",
+                "creator": "U0E2E",
+                "last_set": 1700000000
+              },
+              "previous_names": [],
+              "num_members": 42
+            },
+            {
+              "id": "C0RANDOM",
+              "name": "random",
+              "is_channel": true,
+              "is_group": false,
+              "is_im": false,
+              "is_mpim": false,
+              "is_private": false,
+              "created": 1700000000,
+              "is_archived": false,
+              "is_general": false,
+              "unlinked": 0,
+              "name_normalized": "random",
+              "is_shared": false,
+              "is_ext_shared": false,
+              "is_org_shared": false,
+              "pending_shared": [],
+              "is_pending_ext_shared": false,
+              "is_member": true,
+              "creator": "U0E2E",
+              "topic": {
+                "value": "",
+                "creator": "",
+                "last_set": 0
+              },
+              "purpose": {
+                "value": "Anything goes",
+                "creator": "U0E2E",
+                "last_set": 1700000000
+              },
+              "previous_names": [],
+              "num_members": 40
+            }
+          ],
+          "response_metadata": {
+            "next_cursor": "dGVhbTpDMEU2RTJF"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+{
+  "plugin": "markdown",
+  "trace": [
+    "plugins/markdown/markdown/entry.go discoverEntries: lists files sorted by path, skips hidden folders (.obsidian), names that look like credentials and anything outside include (default **/*.md); buildEntry returns nil for a file without frontmatter when include_without_frontmatter is false (notes/scratch.md)",
+    "entry.go resolveKind: frontmatter kind, else the first kind_mapping rule (adr/** -> decision), else default_kind; kinds.go maps runbook/decision/guide to asset types Runbook/Decision/Guide with default statuses active/accepted/active",
+    "entry.go buildEntry: status matched by value or label (Accepted -> accepted), an unknown status keeps the default and adds a problem; kind fields from frontmatter keys cleaned by kinds.go cleanFields (dates as YYYY-MM-DD, lists as lists); unknown non-field keys such as foo are ignored; applies_to becomes a knowledge link",
+    "entry.go buildEntry: title is frontmatter title, else the first H1, else the file name without extension; description is frontmatter summary, else description, else the first prose paragraph with inline markup removed",
+    "entry.go buildEntry metadata: knowledge, source_path, source_backend (local), source_revision (sha256: of the raw file, computed by the test from the fixture), source_url (link_base_url + path-escaped path, backend.go joinURL), owners; tags are frontmatter tags without '#' then the config tags, de-duplicated",
+    "entry.go buildEntry MRN: AssetMRN(<asset type>, Markdown, <collection>, <path segments without extension>), each segment lowercased with spaces turned into '-' (plugin-sdk mrn)",
+    "source.go Discover: the body goes in as documentation, which the harness does not compare; no lineage",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/runbook/markdown@${ZONE}/handbook.runbooks.restart-kafka",
+      "type": "Runbook",
+      "name": "Restart Kafka",
+      "providers": [
+        "Markdown"
+      ],
+      "description": "How to restart the Kafka cluster safely",
+      "tags": [
+        "oncall",
+        "kafka",
+        "e2e"
+      ],
+      "metadata": {
+        "knowledge": {
+          "kind": "runbook",
+          "status": "active",
+          "fields": {
+            "escalation_contact": "platform@example.test",
+            "triggers": [
+              "consumer lag"
+            ]
+          },
+          "review_by": "2027-01-31",
+          "links": [
+            {
+              "relation": "applies_to",
+              "target": "mrn://asset/topic/kafka/orders"
+            }
+          ]
+        },
+        "source_path": "runbooks/restart-kafka.md",
+        "source_backend": "local",
+        "source_revision": "${REV_RUNBOOK}",
+        "source_url": "https://docs.example.test/handbook/runbooks/restart-kafka.md",
+        "owners": [
+          "team:Platform"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/decision/markdown@${ZONE}/handbook.adr.0001-use-postgres",
+      "type": "Decision",
+      "name": "Use Postgres",
+      "providers": [
+        "Markdown"
+      ],
+      "description": "We store the catalog in Postgres, because it is the database every team already runs.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "knowledge": {
+          "kind": "decision",
+          "status": "accepted",
+          "fields": {
+            "decided_at": "2026-01-15",
+            "deciders": [
+              "alice",
+              "bob"
+            ]
+          }
+        },
+        "source_path": "adr/0001-use-postgres.md",
+        "source_backend": "local",
+        "source_revision": "${REV_ADR}",
+        "source_url": "https://docs.example.test/handbook/adr/0001-use-postgres.md"
+      }
+    },
+    {
+      "mrn": "mrn://asset/guide/markdown@${ZONE}/handbook.guides.on-call",
+      "type": "Guide",
+      "name": "On call",
+      "providers": [
+        "Markdown"
+      ],
+      "description": "Who to call",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "knowledge": {
+          "kind": "guide",
+          "status": "active",
+          "fields": {
+            "audience": "engineers"
+          },
+          "problems": [
+            "status \"bogus\" is not a guide status; use one of draft, in_review, active, superseded, retired"
+          ]
+        },
+        "source_path": "guides/On call.md",
+        "source_backend": "local",
+        "source_revision": "${REV_GUIDE}",
+        "source_url": "https://docs.example.test/handbook/guides/On%20call.md"
+      }
+    }
+  ],
+  "lineage": [],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 0
+  }
+}

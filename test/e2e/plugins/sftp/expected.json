@@ -1,0 +1,223 @@
+{
+  "plugin": "sftp",
+  "trace": [
+    "plugins/sftp/sftp/walk.go walk: lists each directory sorted by name; the configured root (/data) is walked but not catalogued; entries below it are named by their path relative to the root, joined with '/'; a folder record counts its direct files and subfolders and sums its direct files' sizes",
+    "assets.go addFolder: Folder asset, metadata path, root, file_count, directory_count, size_bytes, parent (omitted at the top) and modified (RFC3339, volatile because seeding sets it); a CONTAINS edge from the parent folder when the parent is catalogued",
+    "assets.go addFile: File asset, metadata path, size, file_type, host, port, directory (omitted at the top), extension, mime_type (schema.go dataMimeTypes, else Go's mime table: text/plain; charset=utf-8), mode, modified, owner_uid/owner_gid from the SFTP attributes (the test chowns to 1001:100 and chmods 644), row_count_exact for csv/tsv; CONTAINS from its folder",
+    "schema.go inferDelimitedColumns: columns in header order, INT/FLOAT/BOOLEAN/DATETIME/STRING by every non-empty sampled value, nullable when any value is empty; inferJSONColumns: top-level and one-level nested keys sorted by name, types joined in jsonTypeOrder, nullable when null or missing from a record, plus occurrence; plugin-sdk SetColumns writes schema.columns",
+    "source.go assetMRN + plugin-sdk mrn: mrn://asset/<folder|file>/sftp@<zone>/<relative path with '/' turned into '-'>",
+    "assets.go newAsset: tags are the config tags; no description",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them; readme.txt is removed because it sits at the root, so no folder's counts change"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/folder/sftp@${ZONE}/sales",
+      "type": "Folder",
+      "name": "sales",
+      "providers": [
+        "SFTP"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "path": "/data/sales",
+        "root": "/data",
+        "file_count": 1,
+        "directory_count": 1,
+        "size_bytes": ${SIZE_ORDERS}
+      },
+      "volatile_metadata": [
+        "modified"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/folder/sftp@${ZONE}/sales-archive",
+      "type": "Folder",
+      "name": "sales/archive",
+      "providers": [
+        "SFTP"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "path": "/data/sales/archive",
+        "root": "/data",
+        "parent": "sales",
+        "file_count": 1,
+        "directory_count": 0,
+        "size_bytes": ${SIZE_OLD}
+      },
+      "volatile_metadata": [
+        "modified"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/file/sftp@${ZONE}/readme.txt",
+      "type": "File",
+      "name": "readme.txt",
+      "providers": [
+        "SFTP"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "127.0.0.1",
+        "port": ${PORT},
+        "mode": "-rw-r--r--",
+        "owner_uid": 1001,
+        "owner_gid": 100,
+        "path": "/data/readme.txt",
+        "size": ${SIZE_README},
+        "file_type": "other",
+        "extension": "txt",
+        "mime_type": "text/plain; charset=utf-8"
+      },
+      "volatile_metadata": [
+        "modified"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/file/sftp@${ZONE}/sales-orders.csv",
+      "type": "File",
+      "name": "sales/orders.csv",
+      "providers": [
+        "SFTP"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "127.0.0.1",
+        "port": ${PORT},
+        "mode": "-rw-r--r--",
+        "owner_uid": 1001,
+        "owner_gid": 100,
+        "path": "/data/sales/orders.csv",
+        "size": ${SIZE_ORDERS},
+        "file_type": "csv",
+        "directory": "sales",
+        "extension": "csv",
+        "mime_type": "text/csv",
+        "row_count_exact": true
+      },
+      "volatile_metadata": [
+        "modified"
+      ],
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "INT",
+          "is_nullable": false
+        },
+        {
+          "column_name": "customer",
+          "data_type": "STRING",
+          "is_nullable": false
+        },
+        {
+          "column_name": "amount",
+          "data_type": "FLOAT",
+          "is_nullable": false
+        },
+        {
+          "column_name": "placed_at",
+          "data_type": "DATETIME",
+          "is_nullable": false
+        },
+        {
+          "column_name": "note",
+          "data_type": "STRING",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/file/sftp@${ZONE}/sales-archive-old.json",
+      "type": "File",
+      "name": "sales/archive/old.json",
+      "providers": [
+        "SFTP"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "host": "127.0.0.1",
+        "port": ${PORT},
+        "mode": "-rw-r--r--",
+        "owner_uid": 1001,
+        "owner_gid": 100,
+        "path": "/data/sales/archive/old.json",
+        "size": ${SIZE_OLD},
+        "file_type": "json",
+        "directory": "sales/archive",
+        "extension": "json",
+        "mime_type": "application/json"
+      },
+      "volatile_metadata": [
+        "modified"
+      ],
+      "columns": [
+        {
+          "column_name": "flag",
+          "data_type": "boolean",
+          "is_nullable": true,
+          "occurrence": 1
+        },
+        {
+          "column_name": "id",
+          "data_type": "number",
+          "is_nullable": false,
+          "occurrence": 2
+        },
+        {
+          "column_name": "meta",
+          "data_type": "object",
+          "is_nullable": false,
+          "occurrence": 2
+        },
+        {
+          "column_name": "meta.src",
+          "data_type": "string",
+          "is_nullable": false,
+          "occurrence": 2
+        },
+        {
+          "column_name": "tags",
+          "data_type": "array",
+          "is_nullable": true,
+          "occurrence": 1
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/folder/sftp@${ZONE}/sales",
+      "target": "mrn://asset/folder/sftp@${ZONE}/sales-archive",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/sftp@${ZONE}/sales",
+      "target": "mrn://asset/file/sftp@${ZONE}/sales-orders.csv",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/sftp@${ZONE}/sales-archive",
+      "target": "mrn://asset/file/sftp@${ZONE}/sales-archive-old.json",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 3
+  }
+}

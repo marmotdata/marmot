@@ -1,0 +1,524 @@
+{
+  "mappings": [
+    {
+      "name": "owner",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/users/e2e-org",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "login": "e2e-org",
+          "id": 9000001,
+          "node_id": "O_kgE2EOrg",
+          "type": "Organization",
+          "site_admin": false,
+          "html_url": "https://github.com/e2e-org"
+        }
+      }
+    },
+    {
+      "name": "org repos page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/orgs/e2e-org/repos",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          }
+        },
+        "queryParameters": {
+          "type": {
+            "equalTo": "all"
+          },
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "Link": "<https://api.github.com/organizations/9000001/repos?type=all&per_page=100&page=2>; rel=\"next\", <https://api.github.com/organizations/9000001/repos?type=all&per_page=100&page=2>; rel=\"last\""
+        },
+        "jsonBody": [
+          {
+            "id": 70975156,
+            "node_id": "R_kgDOE2Ecat",
+            "name": "catalog",
+            "full_name": "e2e-org/catalog",
+            "private": false,
+            "owner": {
+              "login": "e2e-org",
+              "id": 9000001,
+              "node_id": "O_kgE2EOrg",
+              "type": "Organization",
+              "site_admin": false,
+              "html_url": "https://github.com/e2e-org"
+            },
+            "html_url": "https://github.com/e2e-org/catalog",
+            "description": "The catalogue",
+            "fork": false,
+            "url": "https://api.github.com/repos/e2e-org/catalog",
+            "created_at": "2024-05-01T10:00:00Z",
+            "updated_at": "2026-03-01T10:00:00Z",
+            "pushed_at": "2026-03-01T09:00:00Z",
+            "stargazers_count": 42,
+            "watchers_count": 42,
+            "language": "Go",
+            "forks_count": 3,
+            "archived": false,
+            "disabled": false,
+            "open_issues_count": 2,
+            "license": {
+              "key": "mit",
+              "name": "MIT License",
+              "spdx_id": "MIT",
+              "url": "https://api.github.com/licenses/mit",
+              "node_id": "MDc6TGljZW5zZTEz"
+            },
+            "topics": [
+              "data",
+              "catalog"
+            ],
+            "visibility": "public",
+            "default_branch": "main"
+          },
+          {
+            "id": 18908414,
+            "node_id": "R_kgDOE2Eleg",
+            "name": "legacy",
+            "full_name": "e2e-org/legacy",
+            "private": false,
+            "owner": {
+              "login": "e2e-org",
+              "id": 9000001,
+              "node_id": "O_kgE2EOrg",
+              "type": "Organization",
+              "site_admin": false,
+              "html_url": "https://github.com/e2e-org"
+            },
+            "html_url": "https://github.com/e2e-org/legacy",
+            "description": null,
+            "fork": false,
+            "url": "https://api.github.com/repos/e2e-org/legacy",
+            "created_at": "2024-05-01T10:00:00Z",
+            "updated_at": "2026-03-01T10:00:00Z",
+            "pushed_at": "2026-03-01T09:00:00Z",
+            "stargazers_count": 0,
+            "watchers_count": 0,
+            "language": null,
+            "forks_count": 0,
+            "archived": true,
+            "disabled": false,
+            "open_issues_count": 0,
+            "license": null,
+            "topics": [],
+            "visibility": "public",
+            "default_branch": "main"
+          },
+          {
+            "id": 51145554,
+            "node_id": "R_kgDOE2Esec",
+            "name": "secret",
+            "full_name": "e2e-org/secret",
+            "private": true,
+            "owner": {
+              "login": "e2e-org",
+              "id": 9000001,
+              "node_id": "O_kgE2EOrg",
+              "type": "Organization",
+              "site_admin": false,
+              "html_url": "https://github.com/e2e-org"
+            },
+            "html_url": "https://github.com/e2e-org/secret",
+            "description": null,
+            "fork": false,
+            "url": "https://api.github.com/repos/e2e-org/secret",
+            "created_at": "2024-05-01T10:00:00Z",
+            "updated_at": "2026-03-01T10:00:00Z",
+            "pushed_at": "2026-03-01T09:00:00Z",
+            "stargazers_count": 0,
+            "watchers_count": 0,
+            "language": null,
+            "forks_count": 0,
+            "archived": false,
+            "disabled": false,
+            "open_issues_count": 0,
+            "license": null,
+            "topics": [],
+            "visibility": "private",
+            "default_branch": "main"
+          }
+        ]
+      }
+    },
+    {
+      "name": "org repos page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/organizations/9000001/repos",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          }
+        },
+        "queryParameters": {
+          "type": {
+            "equalTo": "all"
+          },
+          "per_page": {
+            "equalTo": "100"
+          },
+          "page": {
+            "equalTo": "2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": 56066331,
+            "node_id": "R_kgDOE2Etoo",
+            "name": "tools",
+            "full_name": "e2e-org/tools",
+            "private": false,
+            "owner": {
+              "login": "e2e-org",
+              "id": 9000001,
+              "node_id": "O_kgE2EOrg",
+              "type": "Organization",
+              "site_admin": false,
+              "html_url": "https://github.com/e2e-org"
+            },
+            "html_url": "https://github.com/e2e-org/tools",
+            "description": null,
+            "fork": true,
+            "url": "https://api.github.com/repos/e2e-org/tools",
+            "created_at": "2024-05-01T10:00:00Z",
+            "updated_at": "2026-03-01T10:00:00Z",
+            "pushed_at": "2026-03-01T09:00:00Z",
+            "stargazers_count": 0,
+            "watchers_count": 0,
+            "language": null,
+            "forks_count": 0,
+            "archived": false,
+            "disabled": false,
+            "open_issues_count": 0,
+            "license": null,
+            "topics": [],
+            "visibility": "public",
+            "default_branch": "main"
+          }
+        ]
+      }
+    },
+    {
+      "name": "repository details",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/graphql",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.query",
+              "contains": "nodes(ids:$ids){... on Repository{id name"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.variables",
+              "equalToJson": {
+                "ids": [
+                  "R_kgDOE2Ecat",
+                  "R_kgDOE2Etoo"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "data": {
+            "nodes": [
+              {
+                "id": "R_kgDOE2Ecat",
+                "name": "catalog",
+                "readme0": null,
+                "readme1": {
+                  "text": "# Catalog\n\nThe catalogue.",
+                  "isBinary": false
+                },
+                "readme2": null,
+                "readme3": null,
+                "readme4": null,
+                "readme5": null,
+                "readme6": null,
+                "readme7": null,
+                "readme8": null,
+                "readme9": null,
+                "codeowners0": {
+                  "text": "# owners\n* @e2e-org/data-team @ada\n/docs/ @grace\n",
+                  "isBinary": false
+                },
+                "codeowners1": null,
+                "codeowners2": null,
+                "refs": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "feature/x",
+                      "target": {
+                        "oid": "1111111111111111111111111111111111111111"
+                      }
+                    },
+                    {
+                      "name": "main",
+                      "target": {
+                        "oid": "2222222222222222222222222222222222222222"
+                      }
+                    }
+                  ]
+                },
+                "pullRequests": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "number": 7,
+                      "title": "Add lineage",
+                      "body": "Adds lineage.",
+                      "url": "https://github.com/e2e-org/catalog/pull/7",
+                      "isDraft": false,
+                      "createdAt": "2026-02-01T10:00:00Z",
+                      "updatedAt": "2026-02-03T10:00:00Z",
+                      "author": {
+                        "login": "ada"
+                      },
+                      "headRefName": "feature/x",
+                      "baseRefName": "main",
+                      "headRepository": {
+                        "nameWithOwner": "e2e-org/catalog"
+                      },
+                      "labels": {
+                        "nodes": [
+                          {
+                            "name": "enhancement"
+                          }
+                        ]
+                      },
+                      "assignees": {
+                        "nodes": [
+                          {
+                            "login": "grace"
+                          }
+                        ]
+                      },
+                      "reviewRequests": {
+                        "nodes": [
+                          {
+                            "requestedReviewer": {
+                              "login": "bob"
+                            }
+                          },
+                          {
+                            "requestedReviewer": {}
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                "decided": {
+                  "nodes": [
+                    {
+                      "number": 5,
+                      "title": "Fix docs links",
+                      "url": "https://github.com/e2e-org/catalog/pull/5",
+                      "state": "MERGED",
+                      "isDraft": false,
+                      "createdAt": "2026-01-10T10:00:00Z",
+                      "updatedAt": "2026-01-12T10:00:00Z",
+                      "closedAt": "2026-01-12T10:00:00Z",
+                      "mergedAt": "2026-01-12T10:00:00Z",
+                      "author": {
+                        "login": "marmot-app"
+                      },
+                      "headRefName": "marmot/fix-docs",
+                      "baseRefName": "main",
+                      "headRepository": {
+                        "nameWithOwner": "e2e-org/catalog"
+                      }
+                    },
+                    {
+                      "number": 4,
+                      "title": "Old idea",
+                      "url": "https://github.com/e2e-org/catalog/pull/4",
+                      "state": "CLOSED",
+                      "isDraft": false,
+                      "createdAt": "2025-12-01T10:00:00Z",
+                      "updatedAt": "2026-01-05T10:00:00Z",
+                      "closedAt": "2026-01-05T10:00:00Z",
+                      "mergedAt": null,
+                      "author": {
+                        "login": "bob"
+                      },
+                      "headRefName": "feature/old",
+                      "baseRefName": "main",
+                      "headRepository": {
+                        "nameWithOwner": "e2e-org/catalog"
+                      }
+                    }
+                  ]
+                },
+                "issues": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "number": 9,
+                      "title": "Bug in parser",
+                      "body": "It breaks.",
+                      "url": "https://github.com/e2e-org/catalog/issues/9",
+                      "createdAt": "2026-02-10T10:00:00Z",
+                      "updatedAt": "2026-02-11T10:00:00Z",
+                      "author": {
+                        "login": "grace"
+                      },
+                      "labels": {
+                        "nodes": [
+                          {
+                            "name": "bug"
+                          },
+                          {
+                            "name": "bug"
+                          }
+                        ]
+                      },
+                      "assignees": {
+                        "nodes": []
+                      },
+                      "comments": {
+                        "totalCount": 3
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "R_kgDOE2Etoo",
+                "name": "tools",
+                "readme0": null,
+                "readme1": null,
+                "readme2": null,
+                "readme3": null,
+                "readme4": null,
+                "readme5": null,
+                "readme6": null,
+                "readme7": null,
+                "readme8": null,
+                "readme9": null,
+                "codeowners0": null,
+                "codeowners1": null,
+                "codeowners2": null,
+                "refs": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": [
+                    {
+                      "name": "main",
+                      "target": {
+                        "oid": "3333333333333333333333333333333333333333"
+                      }
+                    }
+                  ]
+                },
+                "pullRequests": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": []
+                },
+                "decided": {
+                  "nodes": []
+                },
+                "issues": {
+                  "pageInfo": {
+                    "hasNextPage": false
+                  },
+                  "nodes": []
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+{
+  "plugin": "asyncapi",
+  "trace": [
+    "plugins/asyncapi/asyncapi/source.go Discover: walks spec_path, parses .yaml/.yml/.json, skips non-v3 documents (legacy-v2.yaml); discover_services/channels/messages are read from the raw config with no default applied (Validate does not call ApplyDefaults and its environment default is lost when Discover re-unmarshals), so the test sets all three and environment explicitly",
+    "source.go createServiceAsset: Service named info.title, description info.description or 'AsyncAPI service: <title>'; metadata asyncapi_version, service_name, service_version, environment, description, contact_*, license, license_url, servers (names), protocols, channel_count, operation_count, with empty values dropped by cleanMetadata",
+    "kafka.go createKafkaTopic: Topic named binding.topic, provider Kafka, description channel description, metadata adds channel_name, topic_name, channel_address, partitions, replicas, cleanup_policy, retention_ms, binding_version",
+    "source.go createGenericChannelAsset: a channel without bindings is a Channel named its address, description or 'Channel: <name>', metadata adds channel_name, address, title",
+    "mrn.go channelMRN: mrn://asset/channel/asyncapi@<zone>/<title>.<address>, a part containing '.' is quoted (plugin-sdk mrn.JoinPath); brokerMRN: Kafka gets a host hint kafka@host=kafka.e2e.test:9092 from the single kafka server, which marmot_resolve_asset_mrn (migrations/000083_first_class_mrns.sql) turns into the default zone because no zone is bound to that host, so the topic name carries a per-run prefix instead of a zone",
+    "source.go Discover operations: send -> PRODUCES service->channel asset, receive -> CONSUMES channel asset->service, channel found from the raw channel reference",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/service/asyncapi@${ZONE}/orders-events-e2e",
+      "type": "Service",
+      "name": "Orders Events E2E",
+      "providers": [
+        "AsyncAPI"
+      ],
+      "description": "Order events for the end-to-end suite",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "asyncapi_version": "3.0.0",
+        "service_name": "Orders Events E2E",
+        "service_version": "1.0.0",
+        "environment": "staging",
+        "description": "Order events for the end-to-end suite",
+        "contact_name": "Orders Team",
+        "contact_email": "orders@example.test",
+        "license": "Apache 2.0",
+        "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "servers": [
+          "production"
+        ],
+        "protocols": [
+          "kafka"
+        ],
+        "channel_count": 2,
+        "operation_count": 2
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka/e2e-${RUN}-orders-created",
+      "type": "Topic",
+      "name": "e2e-${RUN}-orders-created",
+      "providers": [
+        "Kafka"
+      ],
+      "description": "Every order placed",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "asyncapi_version": "3.0.0",
+        "service_name": "Orders Events E2E",
+        "service_version": "1.0.0",
+        "environment": "staging",
+        "channel_name": "orderCreated",
+        "topic_name": "e2e-${RUN}-orders-created",
+        "channel_address": "orders.created",
+        "partitions": 3,
+        "replicas": 2,
+        "cleanup_policy": [
+          "delete"
+        ],
+        "retention_ms": 604800000,
+        "binding_version": "0.5.0"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/asyncapi@${ZONE}/orders-events-e2e.\"audit.v1\"",
+      "type": "Channel",
+      "name": "audit.v1",
+      "providers": [
+        "AsyncAPI"
+      ],
+      "description": "Audit trail of order changes",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "asyncapi_version": "3.0.0",
+        "service_name": "Orders Events E2E",
+        "service_version": "1.0.0",
+        "environment": "staging",
+        "channel_name": "orderAudit",
+        "address": "audit.v1",
+        "title": "Audit"
+      }
+    },
+    {
+      "mrn": "mrn://asset/service/asyncapi@${ZONE}/inventory-e2e",
+      "type": "Service",
+      "name": "Inventory E2E",
+      "providers": [
+        "AsyncAPI"
+      ],
+      "description": "AsyncAPI service: Inventory E2E",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "asyncapi_version": "3.0.0",
+        "service_name": "Inventory E2E",
+        "service_version": "0.2.0",
+        "environment": "staging",
+        "channel_count": 1,
+        "operation_count": 1
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/asyncapi@${ZONE}/inventory-e2e.stock-changed",
+      "type": "Channel",
+      "name": "stock/changed",
+      "providers": [
+        "AsyncAPI"
+      ],
+      "description": "Channel: stockChanged",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "asyncapi_version": "3.0.0",
+        "service_name": "Inventory E2E",
+        "service_version": "0.2.0",
+        "environment": "staging",
+        "channel_name": "stockChanged",
+        "address": "stock/changed"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/service/asyncapi@${ZONE}/orders-events-e2e",
+      "target": "mrn://asset/topic/kafka/e2e-${RUN}-orders-created",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/channel/asyncapi@${ZONE}/orders-events-e2e.\"audit.v1\"",
+      "target": "mrn://asset/service/asyncapi@${ZONE}/orders-events-e2e",
+      "type": "CONSUMES"
+    },
+    {
+      "source": "mrn://asset/service/asyncapi@${ZONE}/inventory-e2e",
+      "target": "mrn://asset/channel/asyncapi@${ZONE}/inventory-e2e.stock-changed",
+      "type": "PRODUCES"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 3
+  }
+}

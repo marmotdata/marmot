@@ -1,0 +1,124 @@
+# What the kubernetes plugin test catalogues. Every workload has zero replicas and the cron job is suspended, so no pod is ever scheduled and nothing is pulled.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: e2e-shop
+  labels:
+    team: shop
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: e2e-ops
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: e2e-shop
+  labels: {app: web, team: shop}
+spec:
+  replicas: 0
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      serviceAccountName: web-sa
+      containers:
+        - {name: web, image: "nginx:1.27"}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+  namespace: e2e-shop
+  labels: {app: db}
+spec:
+  replicas: 0
+  serviceName: db
+  selector: {matchLabels: {app: db}}
+  template:
+    metadata: {labels: {app: db}}
+    spec:
+      containers:
+        - {name: db, image: "postgres:17"}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: local-path
+        resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: e2e-shop
+  labels: {app: web}
+spec:
+  clusterIP: None
+  selector: {app: web}
+  ports:
+    - {name: http, port: 80, protocol: TCP}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: e2e-shop
+spec:
+  clusterIP: None
+  selector: {app: db}
+  ports:
+    - {name: pg, port: 5432, protocol: TCP}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nightly
+  namespace: e2e-shop
+  labels: {app: nightly}
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Etc/UTC
+  suspend: true
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - {name: nightly, image: "busybox:1.36"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: e2e-ops
+  labels: {team: ops}
+spec:
+  replicas: 0
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: worker}}
+  template:
+    metadata: {labels: {app: worker}}
+    spec:
+      containers:
+        - {name: worker, image: "nginx:1.27"}
+        - {name: sidecar, image: "busybox:1.36"}
+---
+# The plugin reads the cluster as this service account with the built-in view role.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: marmot-e2e
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: marmot-e2e-view
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+subjects:
+  - {kind: ServiceAccount, name: marmot-e2e, namespace: default}

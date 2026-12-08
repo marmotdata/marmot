@@ -1,0 +1,151 @@
+{
+  "mappings": [
+    {
+      "name": "search pages 2 without the column page",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.notion.com"
+        },
+        "urlPath": "/v1/search",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer secret_e2e"
+          },
+          "Notion-Version": {
+            "equalTo": "2026-12-01"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "filter": {
+                "property": "object",
+                "value": "page"
+              },
+              "page_size": 100,
+              "start_cursor": "cursor-page-2"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "list",
+          "results": [
+            {
+              "object": "page",
+              "id": "1e2e0000-0000-4000-8000-0000000000a3",
+              "created_time": "2026-01-04T09:00:00.000Z",
+              "last_edited_time": "2026-01-04T09:00:00.000Z",
+              "created_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000001"
+              },
+              "last_edited_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000002"
+              },
+              "cover": null,
+              "icon": null,
+              "parent": {
+                "type": "data_source_id",
+                "data_source_id": "1e2e0000-0000-4000-8000-0000000000e1",
+                "database_id": "1e2e0000-0000-4000-8000-0000000000d1"
+              },
+              "archived": false,
+              "in_trash": false,
+              "is_locked": false,
+              "properties": {
+                "title": {
+                  "id": "title",
+                  "type": "title",
+                  "title": [
+                    {
+                      "type": "text",
+                      "text": {
+                        "content": "Acme Ltd",
+                        "link": null
+                      },
+                      "annotations": {
+                        "bold": false,
+                        "italic": false,
+                        "strikethrough": false,
+                        "underline": false,
+                        "code": false,
+                        "color": "default"
+                      },
+                      "plain_text": "Acme Ltd",
+                      "href": null
+                    }
+                  ]
+                }
+              },
+              "url": "https://www.notion.so/Acme-Ltd-1e2e00000000400080000000000000a3",
+              "public_url": null
+            },
+            {
+              "object": "page",
+              "id": "1e2e0000-0000-4000-8000-0000000000a5",
+              "created_time": "2026-01-06T09:00:00.000Z",
+              "last_edited_time": "2026-01-06T09:00:00.000Z",
+              "created_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000001"
+              },
+              "last_edited_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000002"
+              },
+              "cover": null,
+              "icon": null,
+              "parent": {
+                "type": "page_id",
+                "page_id": "1e2e0000-0000-4000-8000-0000000000a1"
+              },
+              "archived": true,
+              "in_trash": true,
+              "is_locked": false,
+              "properties": {
+                "title": {
+                  "id": "title",
+                  "type": "title",
+                  "title": [
+                    {
+                      "type": "text",
+                      "text": {
+                        "content": "Old page",
+                        "link": null
+                      },
+                      "annotations": {
+                        "bold": false,
+                        "italic": false,
+                        "strikethrough": false,
+                        "underline": false,
+                        "code": false,
+                        "color": "default"
+                      },
+                      "plain_text": "Old page",
+                      "href": null
+                    }
+                  ]
+                }
+              },
+              "url": "https://www.notion.so/Old-page-1e2e00000000400080000000000000a5",
+              "public_url": null
+            }
+          ],
+          "next_cursor": null,
+          "has_more": false,
+          "type": "page_or_data_source",
+          "page_or_data_source": {}
+        }
+      }
+    }
+  ]
+}

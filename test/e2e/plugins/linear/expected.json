@@ -1,0 +1,200 @@
+{
+  "plugin": "linear",
+  "trace": [
+    "plugins/linear/linear/client.go: POST https://api.linear.app/graphql with no setting to change it; a lin_api_ key is sent as the raw Authorization header; the test reaches the fake through the stack's HTTPS proxy",
+    "source.go Discover: query organization { name urlKey }, then queries.go teamsQuery/projectsQuery/openIssuesQuery/cyclesQuery, 50 per page following pageInfo.endCursor; teams filtered by config teams (OPS is dropped, so its issues and cycles are never queried); include_cycles is set by the test, include_closed_issues defaults to false so the open-issues query (state type nin completed, canceled) is sent",
+    "source.go addTeam: Team named name, description description, metadata team_id, key, cycles_enabled, created_at, url https://linear.app/<urlKey>/team/<key>; MRN AssetMRN(Team, Linear, key)",
+    "source.go addProject: only projects with a catalogued team (Ops Tooling is dropped); metadata project_id, teams (keys), url, status, status_type, progress, created_at, updated_at, start_date/target_date when set, lead/owner/owners from lead name else displayName; MRN AssetMRN(Project, Linear, slugId); CONTAINS from each team",
+    "source.go addIssue: Issue named its identifier, description its title, metadata identifier, team, title, url, state, state_type, priority, created_at, updated_at, estimate/due_date when set, assignee/owner/owners, creator, cycle number, labels de-duplicated, project when catalogued; tags = config tags + labels; CONTAINS from its project, else its team; MRN AssetMRN(Issue, Linear, team key, identifier)",
+    "source.go addCycle: Cycle named '<key> cycle <n>' or '<key> <name>', metadata team, number, starts_at, ends_at, active, progress, name when set, url; CONTAINS from the team; MRN AssetMRN(Cycle, Linear, key, number)",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/team/linear@${ZONE}/eng",
+      "type": "Team",
+      "name": "Engineering",
+      "providers": [
+        "Linear"
+      ],
+      "description": "Builds things",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "5e1f0000-0000-4000-8000-0000000000e1",
+        "key": "ENG",
+        "cycles_enabled": true,
+        "created_at": "2025-01-01T00:00:00.000Z",
+        "url": "https://linear.app/e2e-org/team/ENG"
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/linear@${ZONE}/data-platform-1a2b",
+      "type": "Project",
+      "name": "Data Platform",
+      "providers": [
+        "Linear"
+      ],
+      "description": "Build the platform",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "5e1f0000-0000-4000-8000-0000000000f1",
+        "teams": [
+          "ENG"
+        ],
+        "url": "https://linear.app/e2e-org/project/data-platform-1a2b",
+        "status": "In Progress",
+        "status_type": "started",
+        "progress": 0.5,
+        "created_at": "2025-12-01T00:00:00.000Z",
+        "updated_at": "2026-03-01T00:00:00.000Z",
+        "start_date": "2026-01-01",
+        "target_date": "2026-06-30",
+        "lead": "Ada Lovelace",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/issue/linear@${ZONE}/eng.eng-1",
+      "type": "Issue",
+      "name": "ENG-1",
+      "providers": [
+        "Linear"
+      ],
+      "description": "Fix ingestion",
+      "tags": [
+        "e2e",
+        "Bug",
+        "backend"
+      ],
+      "metadata": {
+        "identifier": "ENG-1",
+        "team": "ENG",
+        "title": "Fix ingestion",
+        "url": "https://linear.app/e2e-org/issue/ENG-1/fix-ingestion",
+        "state": "In Progress",
+        "state_type": "started",
+        "priority": "High",
+        "created_at": "2026-01-10T00:00:00.000Z",
+        "updated_at": "2026-03-10T00:00:00.000Z",
+        "estimate": 3,
+        "due_date": "2026-02-01",
+        "assignee": "bob",
+        "owner": "bob",
+        "owners": [
+          "bob"
+        ],
+        "creator": "Ada Lovelace",
+        "cycle": 4,
+        "labels": [
+          "Bug",
+          "backend"
+        ],
+        "project": "Data Platform"
+      }
+    },
+    {
+      "mrn": "mrn://asset/issue/linear@${ZONE}/eng.eng-2",
+      "type": "Issue",
+      "name": "ENG-2",
+      "providers": [
+        "Linear"
+      ],
+      "description": "Write docs",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "identifier": "ENG-2",
+        "team": "ENG",
+        "title": "Write docs",
+        "url": "https://linear.app/e2e-org/issue/ENG-2/write-docs",
+        "state": "Todo",
+        "state_type": "unstarted",
+        "priority": "No priority",
+        "created_at": "2026-01-11T00:00:00.000Z",
+        "updated_at": "2026-03-09T00:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/cycle/linear@${ZONE}/eng.4",
+      "type": "Cycle",
+      "name": "ENG cycle 4",
+      "providers": [
+        "Linear"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team": "ENG",
+        "number": 4,
+        "starts_at": "2026-03-02T00:00:00.000Z",
+        "ends_at": "2026-03-16T00:00:00.000Z",
+        "active": true,
+        "progress": 0.25,
+        "url": "https://linear.app/e2e-org/team/ENG/cycle/4"
+      }
+    },
+    {
+      "mrn": "mrn://asset/cycle/linear@${ZONE}/eng.5",
+      "type": "Cycle",
+      "name": "ENG Hardening",
+      "providers": [
+        "Linear"
+      ],
+      "description": "Stabilise",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team": "ENG",
+        "number": 5,
+        "starts_at": "2026-03-16T00:00:00.000Z",
+        "ends_at": "2026-03-30T00:00:00.000Z",
+        "active": false,
+        "progress": 0,
+        "name": "Hardening",
+        "url": "https://linear.app/e2e-org/team/ENG/cycle/5"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/team/linear@${ZONE}/eng",
+      "target": "mrn://asset/project/linear@${ZONE}/data-platform-1a2b",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/linear@${ZONE}/data-platform-1a2b",
+      "target": "mrn://asset/issue/linear@${ZONE}/eng.eng-1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/linear@${ZONE}/eng",
+      "target": "mrn://asset/issue/linear@${ZONE}/eng.eng-2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/linear@${ZONE}/eng",
+      "target": "mrn://asset/cycle/linear@${ZONE}/eng.4",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/linear@${ZONE}/eng",
+      "target": "mrn://asset/cycle/linear@${ZONE}/eng.5",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 5
+  }
+}

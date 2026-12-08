@@ -1,0 +1,141 @@
+{
+  "plugin": "discord",
+  "trace": [
+    "plugins/discord/discord/client.go: base https://discord.com/api/v10 with no setting to change it, Authorization 'Bot <token>'; the test reaches the fake through the stack's HTTPS proxy",
+    "source.go Discover: GET /guilds/{guild_id}?with_counts=true, then GET /guilds/{guild_id}/channels",
+    "source.go Discover: one Server asset named the guild, description its description, metadata guild_id, url https://discord.com/channels/<id>, member_count (approximate_member_count), locale (preferred_locale); MRN AssetMRN(Server, Discord, guild id)",
+    "source.go Discover: channels sorted by position; only types 0 text, 5 announcement, 15 forum, 16 media are kept (category 4 and voice 2 are not); a channel whose @everyone overwrite (role id = guild id, type 0) denies VIEW_CHANNEL (1<<10) is private and skipped without include_private; name '#'+name, description its topic, metadata channel_id, server, channel_type, private, nsfw, url, category (parent category name) and topic when set; MRN AssetMRN(Channel, Discord, guild id, channel id)",
+    "source.go Discover: a CONTAINS edge from the server to each channel kept",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/server/discord@${ZONE}/900000000000000001",
+      "type": "Server",
+      "name": "E2E Guild",
+      "providers": [
+        "Discord"
+      ],
+      "description": "Guild for e2e",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "guild_id": "900000000000000001",
+        "url": "https://discord.com/channels/900000000000000001",
+        "member_count": 120,
+        "locale": "en-GB"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/discord@${ZONE}/900000000000000001.900000000000000011",
+      "type": "Channel",
+      "name": "#general",
+      "providers": [
+        "Discord"
+      ],
+      "description": "Say hello",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": "900000000000000011",
+        "server": "E2E Guild",
+        "channel_type": "text",
+        "private": false,
+        "nsfw": false,
+        "url": "https://discord.com/channels/900000000000000001/900000000000000011",
+        "topic": "Say hello"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/discord@${ZONE}/900000000000000001.900000000000000012",
+      "type": "Channel",
+      "name": "#data-eng",
+      "providers": [
+        "Discord"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": "900000000000000012",
+        "server": "E2E Guild",
+        "channel_type": "text",
+        "private": false,
+        "nsfw": false,
+        "url": "https://discord.com/channels/900000000000000001/900000000000000012",
+        "category": "Engineering"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/discord@${ZONE}/900000000000000001.900000000000000015",
+      "type": "Channel",
+      "name": "#announcements",
+      "providers": [
+        "Discord"
+      ],
+      "description": "News",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": "900000000000000015",
+        "server": "E2E Guild",
+        "channel_type": "announcement",
+        "private": false,
+        "nsfw": false,
+        "url": "https://discord.com/channels/900000000000000001/900000000000000015",
+        "topic": "News"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/discord@${ZONE}/900000000000000001.900000000000000016",
+      "type": "Channel",
+      "name": "#questions",
+      "providers": [
+        "Discord"
+      ],
+      "description": "Ask here",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": "900000000000000016",
+        "server": "E2E Guild",
+        "channel_type": "forum",
+        "private": false,
+        "nsfw": false,
+        "url": "https://discord.com/channels/900000000000000001/900000000000000016",
+        "topic": "Ask here"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/server/discord@${ZONE}/900000000000000001",
+      "target": "mrn://asset/channel/discord@${ZONE}/900000000000000001.900000000000000011",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/server/discord@${ZONE}/900000000000000001",
+      "target": "mrn://asset/channel/discord@${ZONE}/900000000000000001.900000000000000012",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/server/discord@${ZONE}/900000000000000001",
+      "target": "mrn://asset/channel/discord@${ZONE}/900000000000000001.900000000000000015",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/server/discord@${ZONE}/900000000000000001",
+      "target": "mrn://asset/channel/discord@${ZONE}/900000000000000001.900000000000000016",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 4
+  }
+}

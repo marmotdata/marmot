@@ -1,0 +1,149 @@
+{
+  "mappings": [
+    {
+      "name": "search pages 1 with Onboarding renamed",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.notion.com"
+        },
+        "urlPath": "/v1/search",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer secret_e2e"
+          },
+          "Notion-Version": {
+            "equalTo": "2026-12-01"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "filter": {
+                "property": "object",
+                "value": "page"
+              },
+              "page_size": 100
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "list",
+          "results": [
+            {
+              "object": "page",
+              "id": "1e2e0000-0000-4000-8000-0000000000a1",
+              "created_time": "2026-01-01T09:00:00.000Z",
+              "last_edited_time": "2026-03-01T12:00:00.000Z",
+              "created_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000001"
+              },
+              "last_edited_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000002"
+              },
+              "cover": null,
+              "icon": null,
+              "parent": {
+                "type": "workspace",
+                "workspace": true
+              },
+              "archived": false,
+              "in_trash": false,
+              "is_locked": false,
+              "properties": {
+                "title": {
+                  "id": "title",
+                  "type": "title",
+                  "title": [
+                    {
+                      "type": "text",
+                      "text": {
+                        "content": "Team Home",
+                        "link": null
+                      },
+                      "annotations": {
+                        "bold": false,
+                        "italic": false,
+                        "strikethrough": false,
+                        "underline": false,
+                        "code": false,
+                        "color": "default"
+                      },
+                      "plain_text": "Team Home",
+                      "href": null
+                    }
+                  ]
+                }
+              },
+              "url": "https://www.notion.so/Team-Home-1e2e00000000400080000000000000a1",
+              "public_url": "https://e2e.notion.site/Team-Home"
+            },
+            {
+              "object": "page",
+              "id": "1e2e0000-0000-4000-8000-0000000000a2",
+              "created_time": "2026-01-03T09:00:00.000Z",
+              "last_edited_time": "2026-03-02T12:00:00.000Z",
+              "created_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000002"
+              },
+              "last_edited_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000003"
+              },
+              "cover": null,
+              "icon": null,
+              "parent": {
+                "type": "page_id",
+                "page_id": "1e2e0000-0000-4000-8000-0000000000a1"
+              },
+              "archived": false,
+              "in_trash": false,
+              "is_locked": false,
+              "properties": {
+                "title": {
+                  "id": "title",
+                  "type": "title",
+                  "title": [
+                    {
+                      "type": "text",
+                      "text": {
+                        "content": "Onboarding v2",
+                        "link": null
+                      },
+                      "annotations": {
+                        "bold": false,
+                        "italic": false,
+                        "strikethrough": false,
+                        "underline": false,
+                        "code": false,
+                        "color": "default"
+                      },
+                      "plain_text": "Onboarding v2",
+                      "href": null
+                    }
+                  ]
+                }
+              },
+              "url": "https://www.notion.so/Onboarding-v2-1e2e00000000400080000000000000a2",
+              "public_url": null
+            }
+          ],
+          "next_cursor": "cursor-page-2",
+          "has_more": true,
+          "type": "page_or_data_source",
+          "page_or_data_source": {}
+        }
+      }
+    }
+  ]
+}

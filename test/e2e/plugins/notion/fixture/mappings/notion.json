@@ -1,0 +1,721 @@
+{
+  "mappings": [
+    {
+      "name": "search data sources",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.notion.com"
+        },
+        "urlPath": "/v1/search",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer secret_e2e"
+          },
+          "Notion-Version": {
+            "equalTo": "2026-12-01"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "filter": {
+                "property": "object",
+                "value": "data_source"
+              },
+              "page_size": 100
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "list",
+          "results": [
+            {
+              "object": "data_source",
+              "id": "1e2e0000-0000-4000-8000-0000000000e1",
+              "created_time": "2026-01-02T09:00:00.000Z",
+              "last_edited_time": "2026-02-01T10:00:00.000Z",
+              "created_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000002"
+              },
+              "last_edited_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000001"
+              },
+              "parent": {
+                "type": "database_id",
+                "database_id": "1e2e0000-0000-4000-8000-0000000000d1"
+              },
+              "database_parent": {
+                "type": "page_id",
+                "page_id": "1e2e0000-0000-4000-8000-0000000000a1"
+              },
+              "archived": false,
+              "in_trash": false,
+              "is_inline": false,
+              "title": [
+                {
+                  "type": "text",
+                  "text": {
+                    "content": "Customers",
+                    "link": null
+                  },
+                  "annotations": {
+                    "bold": false,
+                    "italic": false,
+                    "strikethrough": false,
+                    "underline": false,
+                    "code": false,
+                    "color": "default"
+                  },
+                  "plain_text": "Customers",
+                  "href": null
+                }
+              ],
+              "description": [
+                {
+                  "type": "text",
+                  "text": {
+                    "content": "All customers",
+                    "link": null
+                  },
+                  "annotations": {
+                    "bold": false,
+                    "italic": false,
+                    "strikethrough": false,
+                    "underline": false,
+                    "code": false,
+                    "color": "default"
+                  },
+                  "plain_text": "All customers",
+                  "href": null
+                }
+              ],
+              "properties": {
+                "Name": {
+                  "id": "title",
+                  "name": "Name",
+                  "type": "title",
+                  "title": {}
+                },
+                "Email": {
+                  "id": "%3DeM",
+                  "name": "Email",
+                  "type": "email",
+                  "email": {}
+                },
+                "Tier": {
+                  "id": "Tr%3A",
+                  "name": "Tier",
+                  "type": "select",
+                  "select": {
+                    "options": [
+                      {
+                        "id": "1",
+                        "name": "Gold",
+                        "color": "yellow"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ],
+          "next_cursor": null,
+          "has_more": false,
+          "type": "page_or_data_source",
+          "page_or_data_source": {}
+        }
+      }
+    },
+    {
+      "name": "search pages 1",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.notion.com"
+        },
+        "urlPath": "/v1/search",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer secret_e2e"
+          },
+          "Notion-Version": {
+            "equalTo": "2026-12-01"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "filter": {
+                "property": "object",
+                "value": "page"
+              },
+              "page_size": 100
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "list",
+          "results": [
+            {
+              "object": "page",
+              "id": "1e2e0000-0000-4000-8000-0000000000a1",
+              "created_time": "2026-01-01T09:00:00.000Z",
+              "last_edited_time": "2026-03-01T12:00:00.000Z",
+              "created_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000001"
+              },
+              "last_edited_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000002"
+              },
+              "cover": null,
+              "icon": null,
+              "parent": {
+                "type": "workspace",
+                "workspace": true
+              },
+              "archived": false,
+              "in_trash": false,
+              "is_locked": false,
+              "properties": {
+                "title": {
+                  "id": "title",
+                  "type": "title",
+                  "title": [
+                    {
+                      "type": "text",
+                      "text": {
+                        "content": "Team Home",
+                        "link": null
+                      },
+                      "annotations": {
+                        "bold": false,
+                        "italic": false,
+                        "strikethrough": false,
+                        "underline": false,
+                        "code": false,
+                        "color": "default"
+                      },
+                      "plain_text": "Team Home",
+                      "href": null
+                    }
+                  ]
+                }
+              },
+              "url": "https://www.notion.so/Team-Home-1e2e00000000400080000000000000a1",
+              "public_url": "https://e2e.notion.site/Team-Home"
+            },
+            {
+              "object": "page",
+              "id": "1e2e0000-0000-4000-8000-0000000000a2",
+              "created_time": "2026-01-03T09:00:00.000Z",
+              "last_edited_time": "2026-03-02T12:00:00.000Z",
+              "created_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000002"
+              },
+              "last_edited_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000003"
+              },
+              "cover": null,
+              "icon": null,
+              "parent": {
+                "type": "page_id",
+                "page_id": "1e2e0000-0000-4000-8000-0000000000a1"
+              },
+              "archived": false,
+              "in_trash": false,
+              "is_locked": false,
+              "properties": {
+                "title": {
+                  "id": "title",
+                  "type": "title",
+                  "title": [
+                    {
+                      "type": "text",
+                      "text": {
+                        "content": "Onboarding",
+                        "link": null
+                      },
+                      "annotations": {
+                        "bold": false,
+                        "italic": false,
+                        "strikethrough": false,
+                        "underline": false,
+                        "code": false,
+                        "color": "default"
+                      },
+                      "plain_text": "Onboarding",
+                      "href": null
+                    }
+                  ]
+                }
+              },
+              "url": "https://www.notion.so/Onboarding-1e2e00000000400080000000000000a2",
+              "public_url": null
+            }
+          ],
+          "next_cursor": "cursor-page-2",
+          "has_more": true,
+          "type": "page_or_data_source",
+          "page_or_data_source": {}
+        }
+      }
+    },
+    {
+      "name": "search pages 2",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.notion.com"
+        },
+        "urlPath": "/v1/search",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer secret_e2e"
+          },
+          "Notion-Version": {
+            "equalTo": "2026-12-01"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "filter": {
+                "property": "object",
+                "value": "page"
+              },
+              "page_size": 100,
+              "start_cursor": "cursor-page-2"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "list",
+          "results": [
+            {
+              "object": "page",
+              "id": "1e2e0000-0000-4000-8000-0000000000a3",
+              "created_time": "2026-01-04T09:00:00.000Z",
+              "last_edited_time": "2026-01-04T09:00:00.000Z",
+              "created_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000001"
+              },
+              "last_edited_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000002"
+              },
+              "cover": null,
+              "icon": null,
+              "parent": {
+                "type": "data_source_id",
+                "data_source_id": "1e2e0000-0000-4000-8000-0000000000e1",
+                "database_id": "1e2e0000-0000-4000-8000-0000000000d1"
+              },
+              "archived": false,
+              "in_trash": false,
+              "is_locked": false,
+              "properties": {
+                "title": {
+                  "id": "title",
+                  "type": "title",
+                  "title": [
+                    {
+                      "type": "text",
+                      "text": {
+                        "content": "Acme Ltd",
+                        "link": null
+                      },
+                      "annotations": {
+                        "bold": false,
+                        "italic": false,
+                        "strikethrough": false,
+                        "underline": false,
+                        "code": false,
+                        "color": "default"
+                      },
+                      "plain_text": "Acme Ltd",
+                      "href": null
+                    }
+                  ]
+                }
+              },
+              "url": "https://www.notion.so/Acme-Ltd-1e2e00000000400080000000000000a3",
+              "public_url": null
+            },
+            {
+              "object": "page",
+              "id": "1e2e0000-0000-4000-8000-0000000000a4",
+              "created_time": "2026-01-05T09:00:00.000Z",
+              "last_edited_time": "2026-01-05T10:00:00.000Z",
+              "created_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000001"
+              },
+              "last_edited_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000002"
+              },
+              "cover": null,
+              "icon": null,
+              "parent": {
+                "type": "block_id",
+                "block_id": "1e2e0000-0000-4000-8000-0000000000b1"
+              },
+              "archived": false,
+              "in_trash": false,
+              "is_locked": false,
+              "properties": {
+                "title": {
+                  "id": "title",
+                  "type": "title",
+                  "title": [
+                    {
+                      "type": "text",
+                      "text": {
+                        "content": "In a column",
+                        "link": null
+                      },
+                      "annotations": {
+                        "bold": false,
+                        "italic": false,
+                        "strikethrough": false,
+                        "underline": false,
+                        "code": false,
+                        "color": "default"
+                      },
+                      "plain_text": "In a column",
+                      "href": null
+                    }
+                  ]
+                }
+              },
+              "url": "https://www.notion.so/In-a-column-1e2e00000000400080000000000000a4",
+              "public_url": null
+            },
+            {
+              "object": "page",
+              "id": "1e2e0000-0000-4000-8000-0000000000a5",
+              "created_time": "2026-01-06T09:00:00.000Z",
+              "last_edited_time": "2026-01-06T09:00:00.000Z",
+              "created_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000001"
+              },
+              "last_edited_by": {
+                "object": "user",
+                "id": "a1b2c3d4-0000-4000-8000-000000000002"
+              },
+              "cover": null,
+              "icon": null,
+              "parent": {
+                "type": "page_id",
+                "page_id": "1e2e0000-0000-4000-8000-0000000000a1"
+              },
+              "archived": true,
+              "in_trash": true,
+              "is_locked": false,
+              "properties": {
+                "title": {
+                  "id": "title",
+                  "type": "title",
+                  "title": [
+                    {
+                      "type": "text",
+                      "text": {
+                        "content": "Old page",
+                        "link": null
+                      },
+                      "annotations": {
+                        "bold": false,
+                        "italic": false,
+                        "strikethrough": false,
+                        "underline": false,
+                        "code": false,
+                        "color": "default"
+                      },
+                      "plain_text": "Old page",
+                      "href": null
+                    }
+                  ]
+                }
+              },
+              "url": "https://www.notion.so/Old-page-1e2e00000000400080000000000000a5",
+              "public_url": null
+            }
+          ],
+          "next_cursor": null,
+          "has_more": false,
+          "type": "page_or_data_source",
+          "page_or_data_source": {}
+        }
+      }
+    },
+    {
+      "name": "users",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.notion.com"
+        },
+        "urlPath": "/v1/users",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer secret_e2e"
+          },
+          "Notion-Version": {
+            "equalTo": "2026-12-01"
+          }
+        },
+        "queryParameters": {
+          "page_size": {
+            "equalTo": "100"
+          },
+          "start_cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "list",
+          "results": [
+            {
+              "object": "user",
+              "id": "a1b2c3d4-0000-4000-8000-000000000001",
+              "type": "person",
+              "name": "Ada Lovelace",
+              "avatar_url": null,
+              "person": {
+                "email": "ada@example.test"
+              }
+            },
+            {
+              "object": "user",
+              "id": "a1b2c3d4-0000-4000-8000-000000000002",
+              "type": "person",
+              "name": null,
+              "avatar_url": null,
+              "person": {
+                "email": "grace@example.test"
+              }
+            },
+            {
+              "object": "user",
+              "id": "a1b2c3d4-0000-4000-8000-000000000003",
+              "type": "bot",
+              "name": "Marmot",
+              "avatar_url": null,
+              "bot": {}
+            }
+          ],
+          "next_cursor": null,
+          "has_more": false,
+          "type": "user",
+          "user": {}
+        }
+      }
+    },
+    {
+      "name": "block 1e2e0000-0000-4000-8000-0000000000b1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.notion.com"
+        },
+        "urlPath": "/v1/blocks/1e2e0000-0000-4000-8000-0000000000b1",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer secret_e2e"
+          },
+          "Notion-Version": {
+            "equalTo": "2026-12-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "block",
+          "id": "1e2e0000-0000-4000-8000-0000000000b1",
+          "parent": {
+            "type": "block_id",
+            "block_id": "1e2e0000-0000-4000-8000-0000000000b2"
+          },
+          "type": "column",
+          "column": {},
+          "has_children": true,
+          "in_trash": false,
+          "archived": false
+        }
+      }
+    },
+    {
+      "name": "block 1e2e0000-0000-4000-8000-0000000000b2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.notion.com"
+        },
+        "urlPath": "/v1/blocks/1e2e0000-0000-4000-8000-0000000000b2",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer secret_e2e"
+          },
+          "Notion-Version": {
+            "equalTo": "2026-12-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "block",
+          "id": "1e2e0000-0000-4000-8000-0000000000b2",
+          "parent": {
+            "type": "page_id",
+            "page_id": "1e2e0000-0000-4000-8000-0000000000a1"
+          },
+          "type": "column",
+          "column": {},
+          "has_children": true,
+          "in_trash": false,
+          "archived": false
+        }
+      }
+    },
+    {
+      "name": "markdown 1e2e0000-0000-4000-8000-0000000000a1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.notion.com"
+        },
+        "urlPath": "/v1/pages/1e2e0000-0000-4000-8000-0000000000a1/markdown",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer secret_e2e"
+          },
+          "Notion-Version": {
+            "equalTo": "2026-12-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "page_markdown",
+          "id": "1e2e0000-0000-4000-8000-0000000000a1",
+          "markdown": "# Team Home\n\nWelcome.",
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "markdown 1e2e0000-0000-4000-8000-0000000000a2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.notion.com"
+        },
+        "urlPath": "/v1/pages/1e2e0000-0000-4000-8000-0000000000a2/markdown",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer secret_e2e"
+          },
+          "Notion-Version": {
+            "equalTo": "2026-12-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "page_markdown",
+          "id": "1e2e0000-0000-4000-8000-0000000000a2",
+          "markdown": "Start here.",
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "markdown 1e2e0000-0000-4000-8000-0000000000a4",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.notion.com"
+        },
+        "urlPath": "/v1/pages/1e2e0000-0000-4000-8000-0000000000a4/markdown",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer secret_e2e"
+          },
+          "Notion-Version": {
+            "equalTo": "2026-12-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "object": "page_markdown",
+          "id": "1e2e0000-0000-4000-8000-0000000000a4",
+          "markdown": "",
+          "truncated": false
+        }
+      }
+    }
+  ]
+}

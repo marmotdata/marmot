@@ -1,0 +1,296 @@
+{
+  "plugin": "gitlab",
+  "trace": [
+    "plugins/gitlab/gitlab/client.go: instance_url empty means https://gitlab.com, API at /api/v4, Bearer token, Link rel=next paging with per_page 100; the test reaches the fake through the stack's HTTPS proxy",
+    "source.go list: no groups configured, so GET /groups?top_level_only=true&min_access_level=10, then per root GET /groups/{id}/descendant_groups (include_subgroups defaults to true) and GET /groups/{id}/projects with include_subgroups, with_shared=false, order_by=last_activity_at, sort=desc, archived=false",
+    "source.go mrn: AssetMRN(type, GitLab, instance host, full path split on '/', extra key), so the host gitlab.com is quoted because it holds a dot; addGroup: Group named full_path with group_id, full_path, visibility, url, created_at; CONTAINS from the parent group",
+    "assets.go addProject: Repository named path_with_namespace, metadata project_id, full_path, namespace, default_branch, visibility, archived, url, stars, forks, open_issues, created_at, last_activity_at, forked_from, topics de-duplicated, owner/owners from the last catch-all CODEOWNERS rule outside a section (include_codeowners set by the test; the [Docs] section's rule is ignored; web's three candidates answer 404); tags add topics; README read from readme_url's path as documentation",
+    "assets.go children: GET merge_requests and issues with state=opened&order_by=updated_at&sort=desc, GET repository/branches; branches is all, so every branch is kept; Branch named <path>:<branch> with project, branch, default, protected, merged, commit_sha, committed_at RFC3339 UTC, url; Merge Request named <path>!<iid> with project, iid, title, state, draft, source/target_branch, from_fork, url, created/updated_at, author, assignees/owner/owners, reviewers, labels; Issue named <path>#<iid> with project, iid, title, state, comments, url, created/updated_at, author, due_date, milestone, labels; tags add labels; CONTAINS from the project",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/group/gitlab@${ZONE}/\"gitlab.com\".e2e-group",
+      "type": "Group",
+      "name": "e2e-group",
+      "providers": [
+        "GitLab"
+      ],
+      "description": "Top group",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": 100,
+        "full_path": "e2e-group",
+        "visibility": "public",
+        "url": "https://gitlab.com/groups/e2e-group",
+        "created_at": "2024-01-01T10:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform",
+      "type": "Group",
+      "name": "e2e-group/platform",
+      "providers": [
+        "GitLab"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": 101,
+        "full_path": "e2e-group/platform",
+        "visibility": "internal",
+        "url": "https://gitlab.com/groups/e2e-group/platform",
+        "created_at": "2024-02-01T10:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/repository/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api",
+      "type": "Repository",
+      "name": "e2e-group/platform/api",
+      "providers": [
+        "GitLab"
+      ],
+      "description": "The API",
+      "tags": [
+        "e2e",
+        "go",
+        "api"
+      ],
+      "metadata": {
+        "project_id": 200,
+        "full_path": "e2e-group/platform/api",
+        "namespace": "e2e-group/platform",
+        "default_branch": "main",
+        "visibility": "public",
+        "archived": false,
+        "url": "https://gitlab.com/e2e-group/platform/api",
+        "stars": 5,
+        "forks": 1,
+        "open_issues": 1,
+        "created_at": "2024-03-01T10:00:00.000Z",
+        "last_activity_at": "2026-03-01T10:00:00.000Z",
+        "topics": [
+          "go",
+          "api"
+        ],
+        "owner": "@ada",
+        "owners": [
+          "@ada",
+          "@grace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/repository/gitlab@${ZONE}/\"gitlab.com\".e2e-group.web",
+      "type": "Repository",
+      "name": "e2e-group/web",
+      "providers": [
+        "GitLab"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": 201,
+        "full_path": "e2e-group/web",
+        "namespace": "e2e-group",
+        "default_branch": "main",
+        "visibility": "public",
+        "archived": false,
+        "url": "https://gitlab.com/e2e-group/web",
+        "stars": 0,
+        "forks": 0,
+        "open_issues": 0,
+        "created_at": "2024-03-01T10:00:00.000Z",
+        "last_activity_at": "2026-03-01T10:00:00.000Z",
+        "forked_from": "upstream/web"
+      }
+    },
+    {
+      "mrn": "mrn://asset/branch/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api.feature-x",
+      "type": "Branch",
+      "name": "e2e-group/platform/api:feature/x",
+      "providers": [
+        "GitLab"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project": "e2e-group/platform/api",
+        "branch": "feature/x",
+        "default": false,
+        "protected": false,
+        "merged": false,
+        "commit_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "committed_at": "2026-02-01T09:00:00Z",
+        "url": "https://gitlab.com/e2e-group/platform/api/-/tree/feature/x"
+      }
+    },
+    {
+      "mrn": "mrn://asset/branch/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api.main",
+      "type": "Branch",
+      "name": "e2e-group/platform/api:main",
+      "providers": [
+        "GitLab"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project": "e2e-group/platform/api",
+        "branch": "main",
+        "default": true,
+        "protected": true,
+        "merged": false,
+        "commit_sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "committed_at": "2026-03-01T09:00:00Z",
+        "url": "https://gitlab.com/e2e-group/platform/api/-/tree/main"
+      }
+    },
+    {
+      "mrn": "mrn://asset/merge-request/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api.!3",
+      "type": "Merge Request",
+      "name": "e2e-group/platform/api!3",
+      "providers": [
+        "GitLab"
+      ],
+      "description": "Add metrics",
+      "tags": [
+        "e2e",
+        "feature"
+      ],
+      "metadata": {
+        "project": "e2e-group/platform/api",
+        "iid": 3,
+        "title": "Add metrics",
+        "state": "opened",
+        "draft": true,
+        "source_branch": "feature/x",
+        "target_branch": "main",
+        "from_fork": false,
+        "url": "https://gitlab.com/e2e-group/platform/api/-/merge_requests/3",
+        "created_at": "2026-02-01T10:00:00.000Z",
+        "updated_at": "2026-02-02T10:00:00.000Z",
+        "author": "ada",
+        "assignees": [
+          "grace"
+        ],
+        "owner": "grace",
+        "owners": [
+          "grace"
+        ],
+        "reviewers": [
+          "bob"
+        ],
+        "labels": [
+          "feature"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/issue/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api.#5",
+      "type": "Issue",
+      "name": "e2e-group/platform/api#5",
+      "providers": [
+        "GitLab"
+      ],
+      "description": "Crash on start",
+      "tags": [
+        "e2e",
+        "bug"
+      ],
+      "metadata": {
+        "project": "e2e-group/platform/api",
+        "iid": 5,
+        "title": "Crash on start",
+        "state": "opened",
+        "comments": 2,
+        "url": "https://gitlab.com/e2e-group/platform/api/-/issues/5",
+        "created_at": "2026-02-05T10:00:00.000Z",
+        "updated_at": "2026-02-06T10:00:00.000Z",
+        "author": "bob",
+        "due_date": "2026-04-01",
+        "milestone": "v1.0",
+        "labels": [
+          "bug"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/branch/gitlab@${ZONE}/\"gitlab.com\".e2e-group.web.main",
+      "type": "Branch",
+      "name": "e2e-group/web:main",
+      "providers": [
+        "GitLab"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project": "e2e-group/web",
+        "branch": "main",
+        "default": true,
+        "protected": false,
+        "merged": false,
+        "commit_sha": "cccccccccccccccccccccccccccccccccccccccc",
+        "committed_at": "2026-01-01T09:00:00Z",
+        "url": "https://gitlab.com/e2e-group/web/-/tree/main"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/group/gitlab@${ZONE}/\"gitlab.com\".e2e-group",
+      "target": "mrn://asset/group/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/group/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform",
+      "target": "mrn://asset/repository/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/group/gitlab@${ZONE}/\"gitlab.com\".e2e-group",
+      "target": "mrn://asset/repository/gitlab@${ZONE}/\"gitlab.com\".e2e-group.web",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api",
+      "target": "mrn://asset/branch/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api.feature-x",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api",
+      "target": "mrn://asset/branch/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api.main",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api",
+      "target": "mrn://asset/merge-request/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api.!3",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api",
+      "target": "mrn://asset/issue/gitlab@${ZONE}/\"gitlab.com\".e2e-group.platform.api.#5",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitlab@${ZONE}/\"gitlab.com\".e2e-group.web",
+      "target": "mrn://asset/branch/gitlab@${ZONE}/\"gitlab.com\".e2e-group.web.main",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 8
+  }
+}
