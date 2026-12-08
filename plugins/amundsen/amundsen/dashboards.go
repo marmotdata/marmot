@@ -38,7 +38,7 @@ OPTIONAL MATCH (dashboard)-[:TAGGED_BY]->(tag:Tag) WHERE tag.tag_type = 'default
 OPTIONAL MATCH (dashboard)-[:HAS_BADGE]->(badge:Badge)
 RETURN dbg.name AS group_name, dashboard.name AS name, cluster.name AS cluster,
        db_descr.description AS description, dbg_descr.description AS group_description,
-       dbg.url AS group_url, dashboard.dashboard_url AS url, dashboard.key AS key,
+       dbg.dashboard_group_url AS group_url, dashboard.dashboard_url AS url, dashboard.key AS key,
        split(dashboard.key, '_')[0] AS product,
        toInteger(last_exec.timestamp) AS last_successful_run_timestamp,
        COLLECT(DISTINCT query.name) AS query_names,
