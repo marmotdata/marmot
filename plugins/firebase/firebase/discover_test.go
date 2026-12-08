@@ -9,10 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The fake serves the admin plane over HTTP. The Firestore data client, which
-// speaks gRPC, cannot reach it, so these tests see the database and instance
-// assets but no collections. Collections are covered end to end against the
-// real Firestore emulator in e2e_test.go.
+// The fake serves the admin plane over HTTP and answers the Firestore data client's collection listing over gRPC with no collections, so these tests see the database and instance assets but no collections. Collections are covered end to end against the real Firestore emulator in e2e_test.go.
 
 func discoverAgainst(t *testing.T, fake *fakeAdmin, extra pluginsdk.RawConfig) *pluginsdk.DiscoveryResult {
 	t.Helper()
@@ -155,13 +152,20 @@ func TestDiscover_SkipsRealtimeDatabasesWhenTurnedOff(t *testing.T) {
 	assert.Contains(t, assets, "firestore/(default)")
 }
 
-func TestDiscover_DatabaseListFailureKeepsTheRealtimeInstances(t *testing.T) {
+// A Firestore database listing failure fails the run even though Realtime Database answered: returning only the Realtime instances would withdraw every Firestore asset (lead ruling, QA session 1).
+func TestDiscover_DatabaseListFailureFailsTheRunDespiteRealtimeInstances(t *testing.T) {
 	fake := &fakeAdmin{databases: nil, instances: fakeInstances(), project: fakeProject()}
 
-	assets := assetsByName(discoverAgainst(t, fake, nil))
+	source := &Source{timeout: 500 * time.Millisecond}
+	result, err := source.Discover(t.Context(), pluginsdk.RawConfig{
+		"project_id":   "marmot-demo",
+		"endpoint":     fake.start(t),
+		"disable_auth": true,
+	})
 
-	assert.NotContains(t, assets, "firestore/(default)")
-	assert.Contains(t, assets, "rtdb/marmot-demo-default-rtdb")
+	require.Error(t, err)
+	assert.Nil(t, result)
+	assert.Contains(t, err.Error(), "listing Firestore databases")
 }
 
 func TestDiscover_EverythingFailingReturnsAnError(t *testing.T) {

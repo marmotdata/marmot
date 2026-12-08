@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"cloud.google.com/go/firestore"
@@ -76,10 +77,10 @@ func (s *Source) discoverFirestore(ctx context.Context, projectDetails map[strin
 			}},
 		})
 
+		// A database whose collections cannot be read fails the run, because returning it without them would withdraw every collection under it.
 		collections, err := s.discoverCollections(ctx, database, databaseMRN, projectDetails)
 		if err != nil {
-			log.Warn().Err(err).Str("database", database.id).Msg("Failed to discover collections")
-			continue
+			return discovered{}, fmt.Errorf("discovering collections in Firestore database %s: %w", database.id, err)
 		}
 		result.merge(collections)
 
@@ -116,8 +117,9 @@ func (s *Source) firestoreDatabases(ctx context.Context) ([]firestoreDatabase, e
 		return nil, fmt.Errorf("listing Firestore databases: %w", err)
 	}
 
-	for _, location := range response.Unreachable {
-		log.Warn().Str("location", location).Msg("Firestore location unreachable, its databases are missing from this run")
+	// A location Firestore could not reach would leave its databases out of the run, and Marmot would withdraw them, so it fails the run.
+	if len(response.Unreachable) > 0 {
+		return nil, fmt.Errorf("listing Firestore databases: locations unreachable: %s", strings.Join(response.Unreachable, ", "))
 	}
 
 	databases := make([]firestoreDatabase, 0, len(response.Databases))
@@ -179,7 +181,10 @@ func (s *Source) discoverCollections(ctx context.Context, database firestoreData
 		group := queue[0]
 		queue = queue[1:]
 
-		snapshots := s.sampleDocuments(ctx, group)
+		snapshots, err := s.sampleDocuments(ctx, group)
+		if err != nil {
+			return discovered{}, err
+		}
 
 		documents := make([]map[string]any, 0, len(snapshots))
 		for _, snapshot := range snapshots {
@@ -208,7 +213,11 @@ func (s *Source) discoverCollections(ctx context.Context, database firestoreData
 		if !s.config.IncludeSubcollections || group.depth >= s.config.MaxCollectionDepth {
 			continue
 		}
-		queue = append(queue, s.subcollectionGroups(ctx, group, *asset.MRN, snapshots)...)
+		children, err := s.subcollectionGroups(ctx, group, *asset.MRN, snapshots)
+		if err != nil {
+			return discovered{}, err
+		}
+		queue = append(queue, children...)
 	}
 
 	return result, nil
@@ -261,7 +270,7 @@ func (s *Source) collectionAsset(databaseID string, group collectionGroup, sampl
 // sampleDocuments reads up to sample_documents documents, spreading the
 // budget over the concrete collections the group stands for so a
 // subcollection's shape is drawn from more than one parent document.
-func (s *Source) sampleDocuments(ctx context.Context, group collectionGroup) []*firestore.DocumentSnapshot {
+func (s *Source) sampleDocuments(ctx context.Context, group collectionGroup) ([]*firestore.DocumentSnapshot, error) {
 	var snapshots []*firestore.DocumentSnapshot
 
 	for _, ref := range group.refs {
@@ -274,20 +283,20 @@ func (s *Source) sampleDocuments(ctx context.Context, group collectionGroup) []*
 		documents, err := ref.Limit(remaining).Documents(queryCtx).GetAll()
 		cancel()
 		if err != nil {
-			log.Warn().Err(err).Str("collection", ref.Path).Msg("Failed to sample documents")
-			continue
+			// Subcollections are found through the sampled documents, so a failed sample would withdraw them.
+			return nil, fmt.Errorf("sampling documents in %s: %w", ref.Path, err)
 		}
 
 		snapshots = append(snapshots, documents...)
 	}
 
-	return snapshots
+	return snapshots, nil
 }
 
 // subcollectionGroups groups the subcollections of the sampled documents by
 // their id, so the many "lines" collections under many orders become one
 // group to catalogue.
-func (s *Source) subcollectionGroups(ctx context.Context, parent collectionGroup, parentMRN string, snapshots []*firestore.DocumentSnapshot) []collectionGroup {
+func (s *Source) subcollectionGroups(ctx context.Context, parent collectionGroup, parentMRN string, snapshots []*firestore.DocumentSnapshot) ([]collectionGroup, error) {
 	byID := make(map[string][]*firestore.CollectionRef)
 
 	for _, snapshot := range snapshots {
@@ -295,8 +304,7 @@ func (s *Source) subcollectionGroups(ctx context.Context, parent collectionGroup
 		children, err := snapshot.Ref.Collections(listCtx).GetAll()
 		cancel()
 		if err != nil {
-			log.Warn().Err(err).Str("document", snapshot.Ref.Path).Msg("Failed to list subcollections")
-			continue
+			return nil, fmt.Errorf("listing subcollections of %s: %w", snapshot.Ref.Path, err)
 		}
 
 		for _, child := range children {
@@ -317,7 +325,7 @@ func (s *Source) subcollectionGroups(ctx context.Context, parent collectionGroup
 	}
 	sortGroups(groups)
 
-	return groups
+	return groups, nil
 }
 
 // sortGroups keeps the asset order the same between runs, which map iteration

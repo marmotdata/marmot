@@ -98,13 +98,6 @@
     "match": "(?s)^\\s+github_test\\.go:\\d+: (the plugin called \\d+ endpoint\\(s\\) the fake does not serve \\(each got 599\\):(\\n\\s+GET api\\.github\\.com/repos/e2e-org/\\S+)+|run \\S+ (asset|lineage) entities differ from expected\\.json:(\\n\\s+missing \\S+( -> \\S+)?)+|\\S+/e2e-org\\.catalog: metadata\\.owners is missing, want \\[@e2e-org/data-team @ada\\]|asset \\S+/e2e-org\\.catalog\\.\\S+ is not in Marmot|missing lineage edge \\S+/e2e-org\\.catalog -\\[CONTAINS\\]-> \\S+)\\s*$"
   },
   {
-    "id": "QA-S1-DOWN-firebase",
-    "test": "plugins/firebase/TestFirebase/SourceDown",
-    "summary": "With Firestore unreachable the firebase run succeeds and withdraws every collection",
-    "evidence": "marmot-qa state/session1/agents/source-down.md; plugins/firebase/firebase/firestore.go:79-83",
-    "match": "(?s)^\\s+sourcedown\\.go:\\d+: (run \\S+ with the source unreachable ended \\\"succeeded\\\", want \\\"failed\\\" \\(created 0, updated 0, deleted 4\\)|run \\S+ with the source unreachable deleted 4 assets, want 0|asset mrn://asset/collection/firebase@\\S+ is not in Marmot|missing lineage edge mrn://asset/\\S+/firebase@\\S+ -\\[CONTAINS\\]-> mrn://asset/collection/firebase@\\S+)\\s*$"
-  },
-  {
     "id": "QA-S1-DOWN-gcs",
     "test": "plugins/gcs/TestGCS/SourceDown",
     "summary": "gcs run does not end when the storage endpoint is unreachable",

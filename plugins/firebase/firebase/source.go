@@ -160,32 +160,18 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	projectDetails := s.projectDetails(ctx)
 
-	var result discovered
-	var firstErr error
-
-	firestoreResult, err := s.discoverFirestore(ctx, projectDetails)
+	// Any discovery error fails the run: a failed run withdraws nothing, while a run that returns part of the project tells Marmot the rest is gone and Marmot withdraws it.
+	result, err := s.discoverFirestore(ctx, projectDetails)
 	if err != nil {
-		log.Warn().Err(err).Msg("Failed to discover Firestore databases")
-		firstErr = err
+		return nil, err
 	}
-	result.merge(firestoreResult)
 
 	if s.config.IncludeRealtimeDatabase {
 		realtimeResult, err := s.discoverRealtimeDatabases(ctx, projectDetails)
 		if err != nil {
-			log.Warn().Err(err).Msg("Failed to discover Realtime Database instances")
-			if firstErr == nil {
-				firstErr = err
-			}
+			return nil, err
 		}
 		result.merge(realtimeResult)
-	}
-
-	// One broken part of a project must not cost the rest, but a run that
-	// discovered nothing at all and hit an error means the project is
-	// unreachable, and that is worth failing on.
-	if len(result.assets) == 0 && firstErr != nil {
-		return nil, firstErr
 	}
 
 	log.Info().

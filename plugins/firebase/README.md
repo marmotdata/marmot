@@ -8,6 +8,8 @@ Cloud Storage for Firebase buckets are not discovered here: they are GCS buckets
 
 The identity needs read access to the project's Firestore databases and documents and its Realtime Database instances, for example `roles/datastore.viewer` and `roles/firebasedatabase.viewer`.
 
+Any discovery failure fails the run, so Marmot withdraws nothing on a run that could not read the whole project: a database list, a collection, subcollection or document sample that cannot be read, a Firestore location the admin API reports unreachable, or a Realtime Database listing that fails. A project that uses only Firestore and whose identity lacks `firebasedatabase.instances.list` therefore fails every run until you set `include_realtime_database` to `false`. There is no switch to turn Firestore off.
+
 Leaving `databases` empty lists every Firestore database through the admin API. The Firestore emulator does not implement that call, so name the databases when running against one.
 
 ## Sign in with Marmot's identity
