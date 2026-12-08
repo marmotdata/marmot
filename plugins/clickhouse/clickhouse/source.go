@@ -131,6 +131,17 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	if config.Database == "" {
 		config.Database = "default"
 	}
+	// Discovery switches documented as true default to true only when their key is absent, since Go's zero value cannot tell unset from false.
+	for key, field := range map[string]*bool{
+		"include_databases":     &config.IncludeDatabases,
+		"include_columns":       &config.IncludeColumns,
+		"enable_metrics":        &config.EnableMetrics,
+		"exclude_system_tables": &config.ExcludeSystemTables,
+	} {
+		if _, ok := rawConfig[key]; !ok {
+			*field = true
+		}
+	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err

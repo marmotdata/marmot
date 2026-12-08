@@ -1,11 +1,5 @@
 [
   {
-    "id": "QA-S1-CLICKHOUSE-001",
-    "test": "plugins/clickhouse/TestClickHouseDocumentedDefaults",
-    "summary": "clickhouse plugin emits no columns unless include_columns is set explicitly",
-    "evidence": "marmot-qa state/session1/agents/analytics.md"
-  },
-  {
     "id": "QA-S1-SDK-002",
     "test": "plugins/trino/TestTrinoViewTransforms",
     "summary": "SQL lineage for the trino dialect marks computed view columns as plain",
