@@ -226,7 +226,7 @@ func TestOpenMetadata(t *testing.T) {
 
 	// Removal: soft-deleting order_summary hides it (include_deleted defaults to false), so its asset and edges go.
 	a.json(http.MethodDelete, "/v1/tables/"+ids["T_order_summary"], nil, nil)
-	gone := "mrn://asset/view/postgresql@" + zone + "/shop.public.order_summary"
+	gone := "mrn://asset/view/postgresql@" + zone + "/omshop.public.order_summary"
 	third := c.RunPipeline(t, p.ID, 5*time.Minute)
 	harness.RequireSucceeded(t, third)
 	if third.AssetsDeleted != 1 {

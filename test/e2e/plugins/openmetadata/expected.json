@@ -1,9 +1,10 @@
 {
   "plugin": "openmetadata",
   "trace": [
+    "2026-12-08 (isolate): the fixture database was renamed from shop to omshop only to isolate it from the openlineage suite's zoneless shop database in a shared stack; the database description text and every assertion are otherwise unchanged",
     "volatile_metadata kinds from the plugin source: openmetadata.updated_at timestamp (openmetadata/assets.go:193 time.UnixMilli(UpdatedAt).Format(RFC3339) under the openmetadata object)",
     "plugins/openmetadata/openmetadata/source.go Validate/collect: ApplyDefaults; services filter keeps only the fixture's service (wanted), so OpenMetadata's own default entities stay out; service_map gives that service the run's zone (assets.go assetMRN)",
-    "database.go discoverDatabases/addTableGroup + projection.go: a Postgres service groups tables by database, so one Database asset 'shop' (path [db]) with metadata database and the openmetadata provenance block; schemas are not assets for Postgres",
+    "database.go discoverDatabases/addTableGroup + projection.go: a Postgres service groups tables by database, so one Database asset 'omshop' (path [db]) with metadata database and the openmetadata provenance block; schemas are not assets for Postgres",
     "database.go discoverTables: Table or View by tableType (projection.go assetTypeFor), path db.schema.table (pathFull); metadata database, schema, table_name, object_type, column_count, primary_key only from tableConstraints (none here), no profile or usage; CONTAINS database->table",
     "assets.go stampProvenance/newAsset: metadata.openmetadata {id, fqn, service, service_type, updated_at (volatile)}, no url (entityURL with an empty kind), glossary_terms from Glossary-sourced tags; asset tags = classification tags only (glossary_terms_as_tags false); description from the entity",
     "assets.go columnFields: column_name, data_type, data_type_display (OpenMetadata fills it in lower case), comment, constraint with is_nullable/is_primary_key when a constraint is set, ordinal_position only when OpenMetadata reports one (it does not for API-created columns)",
@@ -13,19 +14,19 @@
   ],
   "assets": [
     {
-      "mrn": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "mrn": "mrn://asset/database/postgresql@${ZONE}/omshop",
       "type": "Database",
-      "name": "shop",
+      "name": "omshop",
       "providers": [
         "PostgreSQL"
       ],
       "description": "Shop database",
       "tags": [],
       "metadata": {
-        "database": "shop",
+        "database": "omshop",
         "openmetadata": {
           "id": "${DB}",
-          "fqn": "${SVC}.shop",
+          "fqn": "${SVC}.omshop",
           "service": "${SVC}",
           "service_type": "Postgres"
         }
@@ -35,7 +36,7 @@
       }
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.orders",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/omshop.public.orders",
       "type": "Table",
       "name": "orders",
       "providers": [
@@ -46,14 +47,14 @@
         "PII.Sensitive"
       ],
       "metadata": {
-        "database": "shop",
+        "database": "omshop",
         "schema": "public",
         "table_name": "orders",
         "object_type": "Regular",
         "column_count": 3,
         "openmetadata": {
           "id": "${T_orders}",
-          "fqn": "${SVC}.shop.public.orders",
+          "fqn": "${SVC}.omshop.public.orders",
           "service": "${SVC}",
           "service_type": "Postgres"
         }
@@ -84,7 +85,7 @@
       ]
     },
     {
-      "mrn": "mrn://asset/view/postgresql@${ZONE}/shop.public.order_summary",
+      "mrn": "mrn://asset/view/postgresql@${ZONE}/omshop.public.order_summary",
       "type": "View",
       "name": "order_summary",
       "providers": [
@@ -93,14 +94,14 @@
       "description": null,
       "tags": [],
       "metadata": {
-        "database": "shop",
+        "database": "omshop",
         "schema": "public",
         "table_name": "order_summary",
         "object_type": "View",
         "column_count": 2,
         "openmetadata": {
           "id": "${T_order_summary}",
-          "fqn": "${SVC}.shop.public.order_summary",
+          "fqn": "${SVC}.omshop.public.order_summary",
           "service": "${SVC}",
           "service_type": "Postgres"
         },
@@ -130,18 +131,18 @@
   ],
   "lineage": [
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.public.orders",
+      "source": "mrn://asset/database/postgresql@${ZONE}/omshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/omshop.public.orders",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.order_summary",
+      "source": "mrn://asset/database/postgresql@${ZONE}/omshop",
+      "target": "mrn://asset/view/postgresql@${ZONE}/omshop.public.order_summary",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.orders",
-      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.order_summary",
+      "source": "mrn://asset/table/postgresql@${ZONE}/omshop.public.orders",
+      "target": "mrn://asset/view/postgresql@${ZONE}/omshop.public.order_summary",
       "type": "DEPENDS_ON",
       "column_lineage": [
         {

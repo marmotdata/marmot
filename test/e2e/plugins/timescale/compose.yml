@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_USER: shop
       POSTGRES_PASSWORD: shop
-      POSTGRES_DB: shop
+      POSTGRES_DB: tsshop
       # The image tunes memory to the host otherwise; keep it inside mem_limit.
       TS_TUNE_MEMORY: 256MB
       TIMESCALEDB_TELEMETRY: "off"
@@ -13,7 +13,7 @@ services:
       - "127.0.0.1::5432"
     mem_limit: 512m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -q -U shop -d shop -h 127.0.0.1"]
+      test: ["CMD-SHELL", "pg_isready -q -U shop -d tsshop -h 127.0.0.1"]
       interval: 1s
       timeout: 3s
       retries: 90

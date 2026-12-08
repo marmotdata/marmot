@@ -1,5 +1,5 @@
 -- Fixture for the timescale plugin test. Every object here appears in expected.json; change both together. Timestamps are fixed so the chunk count never depends on when the test runs.
-COMMENT ON DATABASE shop IS 'E2E fixture shop';
+COMMENT ON DATABASE tsshop IS 'E2E fixture shop';
 
 CREATE TABLE devices (
     id integer PRIMARY KEY,

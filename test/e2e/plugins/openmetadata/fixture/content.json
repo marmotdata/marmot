@@ -1,6 +1,6 @@
 {
-  "service": {"name": "${SVC}", "serviceType": "Postgres", "connection": {"config": {"type": "Postgres", "username": "reader", "authType": {"password": "reader"}, "hostPort": "pg.internal:5432", "database": "shop"}}},
-  "database": {"name": "shop", "description": "Shop database"},
+  "service": {"name": "${SVC}", "serviceType": "Postgres", "connection": {"config": {"type": "Postgres", "username": "reader", "authType": {"password": "reader"}, "hostPort": "pg.internal:5432", "database": "omshop"}}},
+  "database": {"name": "omshop", "description": "Shop database"},
   "schema": {"name": "public"},
   "tables": [
     {"key": "orders", "name": "orders", "tableType": "Regular", "description": "All orders",

@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 
 func psql(t *testing.T, file string) {
 	t.Helper()
-	fx.Exec(t, "timescale", fx.File(t, file), "psql", "-q", "-v", "ON_ERROR_STOP=1", "-U", "shop", "-d", "shop")
+	fx.Exec(t, "timescale", fx.File(t, file), "psql", "-q", "-v", "ON_ERROR_STOP=1", "-U", "shop", "-d", "tsshop")
 }
 
 func TestTimescale(t *testing.T) {
@@ -47,6 +47,8 @@ func TestTimescale(t *testing.T) {
 	}
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-timescale"), "timescale", map[string]any{
 		"host": "127.0.0.1", "port": portNum, "user": "catalog_reader", "password": "reader", "ssl_mode": "disable", "zone": zone,
+		// The server's default postgres database is left out because the OpenLineage suite in the same stack catalogues it without a zone and a known Marmot zone-resolution issue lets a zoned run adopt that asset; see the trace in expected.json.
+		"filter": map[string]any{"exclude": []string{"^postgres$"}},
 	})
 	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
 
@@ -84,7 +86,7 @@ func TestTimescale(t *testing.T) {
 
 	// Removal: drop one table; its asset and every edge touching it go.
 	psql(t, "fixture/remove.sql")
-	gone := "mrn://asset/table/postgresql@" + zone + "/shop.public.customers"
+	gone := "mrn://asset/table/postgresql@" + zone + "/tsshop.public.customers"
 	afterRemoval := want.Without(gone)
 	third := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, third)

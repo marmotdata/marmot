@@ -1,9 +1,10 @@
 {
   "plugin": "timescale",
   "trace": [
+    "2026-12-08 (isolate): the fixture database was renamed from shop to tsshop only to isolate it from the openlineage suite's zoneless shop database in a shared stack; roles (shop owner), the database comment text and every assertion are otherwise unchanged",
     "volatile_metadata kinds from the plugin source: size integer (timescale/client.go:239 *size int64)",
     "plugins/timescale/timescale/source.go: provider is PostgreSQL, so MRNs are mrn://asset/<type>/postgresql@<zone>/<db>.<schema>.<name>, the same identity the postgresql plugin gives; parseConfig ApplyDefaults (include_chunks off); the pipeline signs in as catalog_reader, a SELECT-only role, as the postgresql test does",
-    "client.go discoverDatabases: every non-template database that allows connections (postgres, shop); metadata host, port, database, owner, encoding, collate, ctype, connection_limit, size (volatile), comment when set; no description",
+    "client.go discoverDatabases: every non-template database that allows connections (postgres, tsshop); metadata host, port, database, owner, encoding, collate, ctype, connection_limit, size (volatile), comment when set; no description",
     "client.go discoverObjects + object.metadata: pg_class r/p/v/m outside pg_*, information_schema and the TimescaleDB internal schemas, partitions excluded; metadata database, schema, table_name, object_type (a continuous aggregate is relkind v, so 'view'), owner, comment when set; no host/port and no row count in metadata",
     "source.go buildAssets/describeKind: description '<TimescaleDB hypertable|TimescaleDB continuous aggregate|PostgreSQL view|PostgreSQL table> schema.name in database db'",
     "timescale.go applyHypertableMetadata: hypertable, timescaledb_version, num_dimensions, num_chunks, compression_enabled, time_column, time_column_type, time_interval (formatInterval), time_interval_seconds, compression_segment_by, compression_order_by (formatOrderBy: DESC with its default NULLS FIRST has no suffix); is_distributed, tablespaces, space_partitions, policies only when present",
@@ -12,13 +13,14 @@
     "client.go discoverForeignKeys: FOREIGN_KEY from pg_constraint with both schemas outside the internal ones, so the chunk copies of the key are not edges",
     "timescale.go viewLineage: VIEW_OF from the aggregate's source hypertable and from each discovered relation named after FROM/JOIN, with plugin-sdk@v0.0.0-20261113105736-7bb09ec63903 postgres-parser column lineage over the catalog's original aggregate query; a renamed column is 'expression' with the postgres parser (seen in the cockroachdb run)",
     "Vendor facts (extension version 2.32.2, no is_distributed or finalized columns in this version, chunk count 2 from fixed timestamps, view definitions, materialization hypertable name, database comments and collations) read from the seeded fixture before the plugin's first run",
-    "Removal is documented in web/docs/docs/MRNs/index.md"
+    "Removal is documented in web/docs/docs/MRNs/index.md",
+    "Isolation (lead, 2026-12-08): the default `postgres` database is excluded with the plugin's filter for the same reason as the postgresql test: the OpenLineage suite catalogues it without a zone and a known Marmot zone-resolution issue lets a zoned run adopt it."
   ],
   "assets": [
     {
-      "mrn": "mrn://asset/database/postgresql@${ZONE}/postgres",
+      "mrn": "mrn://asset/database/postgresql@${ZONE}/tsshop",
       "type": "Database",
-      "name": "postgres",
+      "name": "tsshop",
       "providers": [
         "PostgreSQL"
       ],
@@ -27,31 +29,7 @@
       "metadata": {
         "host": "${HOST}",
         "port": ${PORT},
-        "database": "postgres",
-        "owner": "shop",
-        "encoding": "UTF8",
-        "collate": "en_US.utf8",
-        "ctype": "en_US.utf8",
-        "connection_limit": -1,
-        "comment": "default administrative connection database"
-      },
-      "volatile_metadata": {
-        "size": "integer"
-      }
-    },
-    {
-      "mrn": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "type": "Database",
-      "name": "shop",
-      "providers": [
-        "PostgreSQL"
-      ],
-      "description": null,
-      "tags": [],
-      "metadata": {
-        "host": "${HOST}",
-        "port": ${PORT},
-        "database": "shop",
+        "database": "tsshop",
         "owner": "shop",
         "encoding": "UTF8",
         "collate": "en_US.utf8",
@@ -64,16 +42,16 @@
       }
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.conditions",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.conditions",
       "type": "Table",
       "name": "conditions",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "TimescaleDB hypertable public.conditions in database shop",
+      "description": "TimescaleDB hypertable public.conditions in database tsshop",
       "tags": [],
       "metadata": {
-        "database": "shop",
+        "database": "tsshop",
         "schema": "public",
         "table_name": "conditions",
         "object_type": "table",
@@ -114,16 +92,16 @@
       ]
     },
     {
-      "mrn": "mrn://asset/view/postgresql@${ZONE}/shop.public.conditions_daily",
+      "mrn": "mrn://asset/view/postgresql@${ZONE}/tsshop.public.conditions_daily",
       "type": "View",
       "name": "conditions_daily",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "TimescaleDB continuous aggregate public.conditions_daily in database shop",
+      "description": "TimescaleDB continuous aggregate public.conditions_daily in database tsshop",
       "tags": [],
       "metadata": {
-        "database": "shop",
+        "database": "tsshop",
         "schema": "public",
         "table_name": "conditions_daily",
         "object_type": "view",
@@ -154,16 +132,16 @@
       ]
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.customers",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.customers",
       "type": "Table",
       "name": "customers",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table public.customers in database shop",
+      "description": "PostgreSQL table public.customers in database tsshop",
       "tags": [],
       "metadata": {
-        "database": "shop",
+        "database": "tsshop",
         "schema": "public",
         "table_name": "customers",
         "object_type": "table",
@@ -190,16 +168,16 @@
       ]
     },
     {
-      "mrn": "mrn://asset/view/postgresql@${ZONE}/shop.public.device_labels",
+      "mrn": "mrn://asset/view/postgresql@${ZONE}/tsshop.public.device_labels",
       "type": "View",
       "name": "device_labels",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL view public.device_labels in database shop",
+      "description": "PostgreSQL view public.device_labels in database tsshop",
       "tags": [],
       "metadata": {
-        "database": "shop",
+        "database": "tsshop",
         "schema": "public",
         "table_name": "device_labels",
         "object_type": "view",
@@ -219,16 +197,16 @@
       ]
     },
     {
-      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.devices",
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.devices",
       "type": "Table",
       "name": "devices",
       "providers": [
         "PostgreSQL"
       ],
-      "description": "PostgreSQL table public.devices in database shop",
+      "description": "PostgreSQL table public.devices in database tsshop",
       "tags": [],
       "metadata": {
-        "database": "shop",
+        "database": "tsshop",
         "schema": "public",
         "table_name": "devices",
         "object_type": "table",
@@ -253,38 +231,38 @@
   ],
   "lineage": [
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.public.conditions",
+      "source": "mrn://asset/database/postgresql@${ZONE}/tsshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.conditions",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.conditions_daily",
+      "source": "mrn://asset/database/postgresql@${ZONE}/tsshop",
+      "target": "mrn://asset/view/postgresql@${ZONE}/tsshop.public.conditions_daily",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.public.customers",
+      "source": "mrn://asset/database/postgresql@${ZONE}/tsshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.customers",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.device_labels",
+      "source": "mrn://asset/database/postgresql@${ZONE}/tsshop",
+      "target": "mrn://asset/view/postgresql@${ZONE}/tsshop.public.device_labels",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.public.devices",
+      "source": "mrn://asset/database/postgresql@${ZONE}/tsshop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.devices",
       "type": "CONTAINS"
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.conditions",
-      "target": "mrn://asset/table/postgresql@${ZONE}/shop.public.devices",
+      "source": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.conditions",
+      "target": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.devices",
       "type": "FOREIGN_KEY"
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.conditions",
-      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.conditions_daily",
+      "source": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.conditions",
+      "target": "mrn://asset/view/postgresql@${ZONE}/tsshop.public.conditions_daily",
       "type": "VIEW_OF",
       "column_lineage": [
         {
@@ -314,8 +292,8 @@
       ]
     },
     {
-      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.devices",
-      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.device_labels",
+      "source": "mrn://asset/table/postgresql@${ZONE}/tsshop.public.devices",
+      "target": "mrn://asset/view/postgresql@${ZONE}/tsshop.public.device_labels",
       "type": "VIEW_OF",
       "column_lineage": [
         {
@@ -338,7 +316,7 @@
     }
   ],
   "run": {
-    "assets_created": 7,
+    "assets_created": 6,
     "lineage_created": 8
   }
 }
