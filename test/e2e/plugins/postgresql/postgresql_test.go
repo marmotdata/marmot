@@ -46,7 +46,7 @@ func TestPostgreSQL(t *testing.T) {
 		t.Fatalf("published port %q: %v", port, err)
 	}
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-postgresql"), "postgresql", map[string]any{
-		"host": "127.0.0.1", "port": portNum, "user": "shop", "password": "shop", "ssl_mode": "disable", "zone": zone,
+		"host": "127.0.0.1", "port": portNum, "user": "catalog_reader", "password": "reader", "ssl_mode": "disable", "zone": zone,
 	})
 	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
 

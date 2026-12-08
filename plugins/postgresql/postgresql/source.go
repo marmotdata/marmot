@@ -713,28 +713,24 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	// pg_constraint rather than information_schema: the information_schema views only show constraints on tables the role owns or holds a privilege other than SELECT on, so a read-only catalog role saw none, and joining them by constraint name and schema mixed up two tables whose foreign keys share a name. One row per pair of tables, however many columns or constraints link them.
 	query := `
-    SELECT
-        kcu.table_schema AS source_schema,
-        kcu.table_name AS source_table,
-        kcu.column_name AS source_column,
-        ccu.table_schema AS target_schema,
-        ccu.table_name AS target_table,
-        ccu.column_name AS target_column,
-        tc.constraint_name
+    SELECT DISTINCT
+        sn.nspname AS source_schema,
+        sc.relname AS source_table,
+        tn.nspname AS target_schema,
+        tc.relname AS target_table
     FROM
-        information_schema.table_constraints AS tc
-        JOIN information_schema.key_column_usage AS kcu
-            ON tc.constraint_name = kcu.constraint_name
-            AND tc.table_schema = kcu.table_schema
-        JOIN information_schema.constraint_column_usage AS ccu
-            ON ccu.constraint_name = tc.constraint_name
-            AND ccu.constraint_schema = tc.constraint_schema
+        pg_catalog.pg_constraint con
+        JOIN pg_catalog.pg_class sc ON sc.oid = con.conrelid
+        JOIN pg_catalog.pg_namespace sn ON sn.oid = sc.relnamespace
+        JOIN pg_catalog.pg_class tc ON tc.oid = con.confrelid
+        JOIN pg_catalog.pg_namespace tn ON tn.oid = tc.relnamespace
     WHERE
-        tc.constraint_type = 'FOREIGN KEY'
-        AND (kcu.table_schema NOT LIKE 'pg\\_%' OR NOT $1)
-        AND kcu.table_schema NOT IN ('information_schema')
-    LIMIT 1000
+        con.contype = 'f'
+        AND (sn.nspname !~ '^pg_' OR NOT $1)
+        AND sn.nspname != 'information_schema'
+    ORDER BY 1, 2, 3, 4
 `
 
 	rows, err := s.pool.Query(queryCtx, query, s.config.ExcludeSystemSchemas)
@@ -744,48 +740,23 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
-	uniqueRelations := make(map[string]struct{})
-
 	for rows.Next() {
-		var (
-			sourceSchema   string
-			sourceTable    string
-			sourceColumn   string
-			targetSchema   string
-			targetTable    string
-			targetColumn   string
-			constraintName string
-		)
-
-		if err := rows.Scan(
-			&sourceSchema, &sourceTable, &sourceColumn,
-			&targetSchema, &targetTable, &targetColumn,
-			&constraintName,
-		); err != nil {
+		var sourceSchema, sourceTable, targetSchema, targetTable string
+		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan foreign key row")
 			continue
 		}
 
 		log.Debug().
-			Str("source", fmt.Sprintf("%s.%s.%s", sourceSchema, sourceTable, sourceColumn)).
-			Str("target", fmt.Sprintf("%s.%s.%s", targetSchema, targetTable, targetColumn)).
-			Str("constraint", constraintName).
+			Str("source", sourceSchema+"."+sourceTable).
+			Str("target", targetSchema+"."+targetTable).
 			Msg("Found foreign key relationship")
 
 		// Must match the identity the table assets were given above, or the
 		// edge points at an MRN that is never created.
-		sourceMRN := assetMRN(s.config, "Table", dbName, sourceSchema, sourceTable)
-		targetMRN := assetMRN(s.config, "Table", dbName, targetSchema, targetTable)
-
-		relationKey := fmt.Sprintf("%s:%s", sourceMRN, targetMRN)
-		if _, exists := uniqueRelations[relationKey]; exists {
-			continue
-		}
-		uniqueRelations[relationKey] = struct{}{}
-
 		lineages = append(lineages, pluginsdk.LineageEdge{
-			Source: sourceMRN,
-			Target: targetMRN,
+			Source: assetMRN(s.config, "Table", dbName, sourceSchema, sourceTable),
+			Target: assetMRN(s.config, "Table", dbName, targetSchema, targetTable),
 			Type:   "FOREIGN_KEY",
 		})
 	}

@@ -52,5 +52,40 @@ INSERT INTO sales.customers VALUES (1, 'ada@example.com', 'Ada'), (2, 'bo@exampl
 INSERT INTO sales.orders (id, customer_id) VALUES (1, 1), (2, 1), (3, 2);
 INSERT INTO sales.order_items VALUES (1, 1, 2, 9.99), (1, 2, 1, 19.50), (2, 3, 4, 4.25), (3, 1, 1, 9.99);
 
+-- Two tables in one schema whose foreign keys share a constraint name, which PostgreSQL allows.
+CREATE TABLE sales.returns (
+    id integer PRIMARY KEY,
+    order_id integer CONSTRAINT fk_dup REFERENCES sales.orders (id),
+    -- A second foreign key between the same two tables still makes one edge.
+    replacement_order_id integer REFERENCES sales.orders (id)
+);
+CREATE TABLE sales.refunds (
+    id integer PRIMARY KEY,
+    product_id integer CONSTRAINT fk_dup REFERENCES inventory.products (id)
+);
+
+-- A composite foreign key.
+CREATE TABLE inventory.bins (
+    warehouse text,
+    code text,
+    PRIMARY KEY (warehouse, code)
+);
+CREATE TABLE inventory.bin_moves (
+    id integer PRIMARY KEY,
+    warehouse text,
+    code text,
+    FOREIGN KEY (warehouse, code) REFERENCES inventory.bins (warehouse, code)
+);
+
+INSERT INTO sales.returns VALUES (1, 3, NULL);
+INSERT INTO sales.refunds VALUES (1, 2);
+INSERT INTO inventory.bins VALUES ('north', 'A1'), ('north', 'A2');
+INSERT INTO inventory.bin_moves VALUES (1, 'north', 'A1');
+
+-- The pipeline signs in as a read-only role, as a catalog normally would.
+CREATE ROLE catalog_reader LOGIN PASSWORD 'reader';
+GRANT USAGE ON SCHEMA inventory, sales TO catalog_reader;
+GRANT SELECT ON ALL TABLES IN SCHEMA inventory, sales TO catalog_reader;
+
 -- Row counts in the catalog come from pg_class.reltuples, which ANALYZE makes exact for tables this small.
 ANALYZE;
