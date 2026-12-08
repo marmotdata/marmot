@@ -10,6 +10,10 @@ plugin against a real service, an emulator or an HTTP fake. Run it by hand befor
 | `make e2e-plugins PLUGIN=postgresql` | one plugin (comma-separate several) |
 | `make e2e-stack-up` / `make e2e-stack-down` | leave a stack running to iterate with `go test -tags e2e ./plugins/<name>/` |
 
+The stack builds the UI (`make frontend-build`) when `web/marmot` changed since the last build and compiles
+Marmot with `-tags production` so it serves the pages. The browser journeys need a one-time
+`cd test/e2e/ui && pnpm install && pnpm exec playwright install chromium`; without it they report SKIP-INFRA.
+
 The suite is its own Go module behind the `e2e` build tag, so `make verify` never runs it. Run Go commands here
 with `GOWORK=off`.
 

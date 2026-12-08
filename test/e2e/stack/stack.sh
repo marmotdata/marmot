@@ -67,6 +67,17 @@ build_plugins() {
   log "built ${#list[@]} plugin(s)"
 }
 
+# build_ui rebuilds the frontend into internal/staticfiles/build when its sources changed since the last build, or always with E2E_BUILD_UI=1.
+build_ui() {
+  local stamp="$repo/internal/staticfiles/build/.e2e-stamp"
+  if [[ "${E2E_BUILD_UI:-}" != "1" && -f "$stamp" ]] && [[ -z "$(find "$repo/web/marmot/src" "$repo/web/marmot/messages" "$repo/web/marmot/static" "$repo/web/marmot/package.json" -newer "$stamp" -print -quit 2>/dev/null)" ]]; then
+    return 0
+  fi
+  log "building the UI"
+  (cd "$repo" && make frontend-build > "$here/.ui-build.log" 2>&1) || { log "UI build failed; see $here/.ui-build.log"; return 1; }
+  touch "$stamp"
+}
+
 up() {
   down
   mkdir -p "$stack"
@@ -79,8 +90,10 @@ up() {
     -c shared_preload_libraries=pg_stat_statements -c compute_query_id=on -c pg_stat_statements.track=all >/dev/null
   wait_for_pg "$db_container" marmot
 
+  build_ui
   log "building marmot"
-  (cd "$repo" && GOWORK=off go build -o "$stack/marmot" ./cmd/main.go)
+  # The production tag embeds the built UI; without it Marmot serves no pages and the browser journeys cannot run.
+  (cd "$repo" && GOWORK=off go build -tags production -o "$stack/marmot" ./cmd/main.go)
   build_plugins
 
   local key

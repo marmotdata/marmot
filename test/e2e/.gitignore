@@ -1,3 +1,4 @@
 stack/.stack/
 stack/.stack-*/
 .results/
+stack/.ui-build.log
