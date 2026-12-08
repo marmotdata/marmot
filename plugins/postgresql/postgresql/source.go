@@ -729,7 +729,7 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
             AND tc.table_schema = kcu.table_schema
         JOIN information_schema.constraint_column_usage AS ccu
             ON ccu.constraint_name = tc.constraint_name
-            AND ccu.table_schema = tc.table_schema
+            AND ccu.constraint_schema = tc.constraint_schema
     WHERE
         tc.constraint_type = 'FOREIGN KEY'
         AND (kcu.table_schema NOT LIKE 'pg\\_%' OR NOT $1)
