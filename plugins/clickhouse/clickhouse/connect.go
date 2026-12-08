@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -262,24 +263,37 @@ func probeSettings(ctx context.Context, conn clickhouse.Conn) (settingsAllowance
 }
 
 // apply returns ctx carrying the per-query settings the user may send. readOnly asks for readonly=1, which makes ClickHouse refuse writes, DDL and setting changes server-side; max_result_rows with result_overflow_mode=break stops the server once maxRows is reached rather than raising an error, backing up the limit the caller applies as it streams rows.
+//
+// The returned context never shows its deadline to clickhouse-go, which would otherwise overwrite max_execution_time with the time left plus five seconds: a ten minute discovery would ask for 605, past what a profile that caps the setting allows. The query still stops at the deadline, since Done closes then.
 func (a settingsAllowance) apply(ctx context.Context, readOnly bool, maxRows int64) context.Context {
+	settings := a.settings(ctx, readOnly, maxRows, time.Now())
+	ctx = withoutDeadline{ctx}
+	if len(settings) == 0 {
+		return ctx
+	}
+	return clickhouse.Context(ctx, clickhouse.WithSettings(settings))
+}
+
+// settings is what apply sends for ctx at now. max_execution_time is queryExecutionTimeoutSeconds, or less when ctx's deadline comes sooner, so a short deadline still holds on the server.
+func (a settingsAllowance) settings(ctx context.Context, readOnly bool, maxRows int64, now time.Time) clickhouse.Settings {
 	settings := clickhouse.Settings{}
 	if readOnly && a.readonly {
 		settings["readonly"] = 1
 	}
 	if a.limits {
-		settings["max_execution_time"] = queryExecutionTimeoutSeconds
+		limit := queryExecutionTimeoutSeconds
+		if deadline, ok := ctx.Deadline(); ok {
+			if left := int(math.Ceil(deadline.Sub(now).Seconds())); left < limit {
+				limit = max(left, 1)
+			}
+		}
+		settings["max_execution_time"] = limit
 		if maxRows > 0 {
 			settings["max_result_rows"] = maxRows
 			settings["result_overflow_mode"] = "break"
 		}
-	} else {
-		ctx = withoutDeadline{ctx}
 	}
-	if len(settings) == 0 {
-		return ctx
-	}
-	return clickhouse.Context(ctx, clickhouse.WithSettings(settings))
+	return settings
 }
 
 // httpSettingsFilter drops max_execution_time from HTTP requests once the user's profile is known to refuse it. clickhouse-go adds that setting to the handshake query it runs on every new HTTP connection, worked out from the dial timeout, and a readonly=1 profile refuses the whole request because of it.
@@ -299,7 +313,7 @@ func (f *httpSettingsFilter) RoundTrip(req *http.Request) (*http.Response, error
 	return f.next.RoundTrip(req)
 }
 
-// withoutDeadline keeps a context's cancellation but hides its deadline, because clickhouse-go turns any deadline into a max_execution_time setting and a readonly=1 profile refuses that. The query still stops when the deadline passes, since Done closes then.
+// withoutDeadline keeps a context's cancellation but hides its deadline, because clickhouse-go turns any deadline into a max_execution_time setting, which a readonly=1 profile refuses and a profile capping the setting refuses when it is over the cap. The query still stops when the deadline passes, since Done closes then.
 type withoutDeadline struct{ context.Context }
 
 func (withoutDeadline) Deadline() (time.Time, bool) { return time.Time{}, false }

@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -193,4 +195,53 @@ func TestRefusedSetting(t *testing.T) {
 
 	_, ok = refusedSetting(nil)
 	assert.False(t, ok)
+}
+
+// clickhouse-go overwrites max_execution_time with a context's remaining time plus five seconds, so apply hides the deadline and sends the limit itself: a ten minute discovery asked a profile capped at 60 for 605 and was refused.
+func TestSettingsAllowance_SendsTheTimeLimitItself(t *testing.T) {
+	now := time.Date(2026, 12, 8, 22, 0, 0, 0, time.UTC)
+	withDeadline := func(d time.Duration) context.Context {
+		ctx, cancel := context.WithDeadline(context.Background(), now.Add(d))
+		t.Cleanup(cancel)
+		return ctx
+	}
+	allowed := settingsAllowance{readonly: true, limits: true}
+
+	tests := []struct {
+		name  string
+		ctx   context.Context
+		allow settingsAllowance
+		want  clickhouse.Settings
+	}{
+		{name: "a discovery's ten minutes is capped at the query limit", ctx: withDeadline(10 * time.Minute), allow: allowed,
+			want: clickhouse.Settings{"readonly": 1, "max_execution_time": queryExecutionTimeoutSeconds}},
+		{name: "a sooner deadline still holds on the server", ctx: withDeadline(20*time.Second + 300*time.Millisecond), allow: allowed,
+			want: clickhouse.Settings{"readonly": 1, "max_execution_time": 21}},
+		{name: "a deadline almost passed asks for one second", ctx: withDeadline(100 * time.Millisecond), allow: allowed,
+			want: clickhouse.Settings{"readonly": 1, "max_execution_time": 1}},
+		{name: "no deadline sends the query limit", ctx: context.Background(), allow: allowed,
+			want: clickhouse.Settings{"readonly": 1, "max_execution_time": queryExecutionTimeoutSeconds}},
+		{name: "a profile that refuses limits gets none", ctx: withDeadline(10 * time.Minute), allow: settingsAllowance{readonly: true},
+			want: clickhouse.Settings{"readonly": 1}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.allow.settings(tt.ctx, true, 0, now))
+		})
+	}
+}
+
+func TestSettingsAllowance_ApplyHidesTheDeadlineButKeepsCancellation(t *testing.T) {
+	for _, allow := range []settingsAllowance{{readonly: true, limits: true}, {}} {
+		parent, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		ctx := allow.apply(parent, true, 100)
+		_, hasDeadline := ctx.Deadline()
+		assert.False(t, hasDeadline, "clickhouse-go must not see a deadline to turn into max_execution_time")
+		cancel()
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Second):
+			t.Fatal("cancelling the parent must still stop the query")
+		}
+	}
 }
