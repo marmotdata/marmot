@@ -28,13 +28,6 @@
     "match": "(?s)^\\s+github_test\\.go:\\d+: (the plugin called \\d+ endpoint\\(s\\) the fake does not serve \\(each got 599\\):(\\n\\s+GET api\\.github\\.com/repos/e2e-org/\\S+)+|run \\S+ (asset|lineage) entities differ from expected\\.json:(\\n\\s+missing \\S+( -> \\S+)?)+|\\S+/e2e-org\\.catalog: metadata\\.owners is missing, want \\[@e2e-org/data-team @ada\\]|asset \\S+/e2e-org\\.catalog\\.\\S+ is not in Marmot|missing lineage edge \\S+/e2e-org\\.catalog -\\[CONTAINS\\]-> \\S+)\\s*$"
   },
   {
-    "id": "QA-S1-PP-REDIS-001",
-    "test": "plugins/redis/TestRedis",
-    "summary": "The redis plugin writes live server stats (uptime, connected clients) into database metadata, so every run updates them",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (plugins/redis/redis/source.go:238-247 uptime_seconds, connected_clients, used_memory_human)",
-    "match": "(?s)^\\s+redis_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 2, deleted 0, lineage created 0|recorded 2 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/database/redis@\\S+/db[03])+)\\s*$"
-  },
-  {
     "id": "QA-S1-PP-ATHENA-MOTO",
     "test": "plugins/athena/TestAthena",
     "summary": "Moto 5.2.7 answers GetWorkGroup with the request time as CreationTime, so both workgroups change on every run (emulator, not plugin)",
