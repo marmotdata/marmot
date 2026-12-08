@@ -1,7 +1,7 @@
 {
   "plugin": "redis",
   "trace": [
-    "2026-12-08 (b5-misc, QA-S1-PP-REDIS-001): uptime_seconds, connected_clients, used_memory_human and avg_ttl_ms dropped: live server figures that changed on every run without any change to the data (avg_ttl_ms counts down), so the plugin no longer writes them; it emits no statistics to move them to",
+    "2026-12-08: uptime_seconds, connected_clients, used_memory_human and avg_ttl_ms dropped: live server figures that changed on every run without any change to the data (avg_ttl_ms counts down), so the plugin no longer writes them; it emits no statistics to move them to",
     "plugins/redis/redis/source.go Discover: INFO; with discover_all_databases true one Database per Keyspace entry (databases holding keys): db0 and db3 from fixture/seed.redis; provider Redis, no description",
     "source.go createDatabaseAsset: metadata host, port, database, redis_version (8.12.1, redis-server --version of the pinned image), role master, maxmemory_policy noeviction (Redis default), key_count and expires_count from the Keyspace line",
     "sdk mrn: mrn://asset/database/redis@<zone>/db<n>",

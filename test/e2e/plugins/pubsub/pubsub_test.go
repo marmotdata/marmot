@@ -119,7 +119,7 @@ func TestPubSub(t *testing.T) {
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
-	// A source-down run left going by the step's timeout (QA-S1-DOWN-pubsub) must end before the removal step, or it does the removal itself.
+	// A source-down run left going by the step's timeout (the known issuepubsub) must end before the removal step, or it does the removal itself.
 	waitIdle(t, c, p.ID, 11*time.Minute)
 
 	// Removal: delete a topic with no subscriptions; its asset goes.

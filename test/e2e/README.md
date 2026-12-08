@@ -59,7 +59,7 @@ serve the UI, refuses the login or fails the seed, and a stack whose Marmot does
 ### expected_failures.json
 
 ```json
-{"id": "QA-S1-SDK-002", "test": "plugins/trino/TestTrinoViewTransforms", "summary": "one-line neutral summary",
+{"id": "EXAMPLE-001", "test": "plugins/trino/TestTrinoViewTransforms", "summary": "one-line neutral summary",
  "evidence": "where the evidence lives", "match": "(?s)column lineage .* differs"}
 ```
 

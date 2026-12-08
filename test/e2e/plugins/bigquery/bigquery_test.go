@@ -216,7 +216,7 @@ func TestBigQuery(t *testing.T) {
 		}
 	})
 
-	// A source-down run left going by the step's timeout (QA-S1-DOWN-bigquery) must end before the removal step, or it does the removal itself.
+	// A source-down run left going by the step's timeout (the known issuebigquery) must end before the removal step, or it does the removal itself.
 	waitIdle(t, c, p.ID, 16*time.Minute)
 
 	// Removal: delete staging.tmp; its asset and edge go.

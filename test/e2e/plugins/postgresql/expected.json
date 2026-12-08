@@ -1,9 +1,9 @@
 {
   "plugin": "postgresql",
   "trace": [
-    "2026-12-08 (b5-misc): the fixture database was renamed from shop to pgshop only to isolate it from the openlineage suite's zoneless shop database in a shared stack; roles (shop owner) and every assertion are otherwise unchanged",
-    "2026-12-08 (b5-misc, QA-S1-PP-POSTGRESQL-P2-09): created dropped from every asset: it was the scan time (to_char(CURRENT_TIMESTAMP)), PostgreSQL records no creation time for databases, tables or views, so the plugin no longer writes the key",
-    "2026-12-08 (b5-misc, reviewer): size dropped from every asset: pg_database_size and pg_table_size drift between identical runs (free space map, visibility map and WAL-driven growth), which made the idempotency check flaky; the plugin no longer writes it and reports size as the asset.size_bytes statistic instead (tables already, databases now)",
+    "2026-12-08: the fixture database was renamed from shop to pgshop only to isolate it from the openlineage suite's zoneless shop database in a shared stack; roles (shop owner) and every assertion are otherwise unchanged",
+    "2026-12-08: created dropped from every asset: it was the scan time (to_char(CURRENT_TIMESTAMP)), PostgreSQL records no creation time for databases, tables or views, so the plugin no longer writes the key",
+    "2026-12-08: size dropped from every asset: pg_database_size and pg_table_size drift between identical runs (free space map, visibility map and WAL-driven growth), which made the idempotency check flaky; the plugin no longer writes it and reports size as the asset.size_bytes statistic instead (tables already, databases now)",
     "plugins/postgresql/postgresql/source.go discoverDatabases: one Database asset per non-template database (postgres and pgshop), metadata keys host, port, database, owner, encoding, collate, ctype, is_template, allow_connections, connection_limit and comment when the database has one; no description",
     "source.go discoverTablesAndViews: tables (relkind r) and views (v) outside pg_* and information_schema; description 'PostgreSQL table|view schema.name in database db'; row_count from reltuples (exact after ANALYZE, -1 for a view)",
     "source.go getBulkColumnInfo: schema.columns is a JSON array in attnum order with column_name, data_type (format_type), is_nullable, is_primary_key, column_default and comment when set",
@@ -12,7 +12,7 @@
     "view_lineage.go + plugin-sdk lineage/sql demuxSpan: one DEPENDS_ON edge per source table of a view, column edges sorted by source column, transform empty only when the parser marks the result plain or a single source column has the same name, otherwise 'expression' (a renamed GROUP BY key counts as expression), confidence 1",
     "plugin-sdk mrn: mrn://asset/<type lowercased>/postgresql@<zone>/<db>.<schema>.<name>",
     "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it",
-    "Isolation (lead, 2026-12-08): the pipeline excludes the server's default `postgres` database with the plugin's filter, because the OpenLineage suite in the same stack catalogues `postgres` without a zone and a known Marmot zone-resolution issue (zoned runs adopt a same-named zoneless asset another writer created) made this test fail whenever the two ran at once. The issue itself is tracked as a design question with a reproducer in the QA records."
+    "Isolation (2026-12-08): the pipeline excludes the server's default `postgres` database with the plugin's filter, because the OpenLineage suite in the same stack catalogues `postgres` without a zone and a known Marmot zone-resolution issue (zoned runs adopt a same-named zoneless asset another writer created) made this test fail whenever the two ran at once. The issue itself is tracked as a design question with a reproducer in the QA records."
   ],
   "assets": [
     {

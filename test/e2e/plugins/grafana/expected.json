@@ -1,7 +1,7 @@
 {
   "plugin": "grafana",
   "trace": [
-    "unresolved_lineage (2026-12-08, b5-misc): grafana/source.go:377-379 with sql.go:411: the SQL panels of fixture/dashboards/orders-overview.json read shop.sales.orders and shop.sales.customers on the PostgreSQL data source, so each table FEEDS the panel's chart and the dashboard; the zoneless postgresql tables are not catalogued in this test, so every run records those edges as failed",
+    "unresolved_lineage (2026-12-08): grafana/source.go:377-379 with sql.go:411: the SQL panels of fixture/dashboards/orders-overview.json read shop.sales.orders and shop.sales.customers on the PostgreSQL data source, so each table FEEDS the panel's chart and the dashboard; the zoneless postgresql tables are not catalogued in this test, so every run records those edges as failed",
     "volatile_metadata kinds from the plugin source: created timestamp (grafana/source.go:313 meta.Created, RFC 3339 string from the Grafana API); id integer (grafana/source.go:324,495 dash.ID/ds.ID int64); updated timestamp (grafana/source.go:314 meta.Updated, RFC 3339 string)",
     "plugins/grafana/grafana/source.go datasourceAsset: one DataSource per /api/datasources entry, name = data source name, MRN AssetMRN(DataSource, Grafana, name); metadata uid, id (assigned, volatile), type, type_name, url, database (top-level or jsonData.database, client.go databaseName), is_default, read_only, access; empty strings dropped (cleanMetadata), bools kept; no description",
     "plugins/grafana/README.md: a Viewer service account token reads dashboards, library panels and the data source list; the test signs in with exactly that",

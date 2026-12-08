@@ -1,7 +1,7 @@
 {
   "plugin": "superset",
   "trace": [
-    "unresolved_lineage (2026-12-08, b5-misc): superset/source.go:508 with native.go:84: the physical dataset orders and the virtual dataset big_orders (fixture/content.json:5, SELECT ... FROM orders o JOIN customers c) name postgresql shop.public tables, which FEED those datasets; the tables are not catalogued here, so every run records the edges as failed",
+    "unresolved_lineage (2026-12-08): superset/source.go:508 with native.go:84: the physical dataset orders and the virtual dataset big_orders (fixture/content.json:5, SELECT ... FROM orders o JOIN customers c) name postgresql shop.public tables, which FEED those datasets; the tables are not catalogued here, so every run records the edges as failed",
     "schema (P2-12): the virtual dataset big_orders has schema.columns, which Superset derives by running its SQL, so it is declared as an array only",
     "volatile_metadata kinds from the plugin source: changed_on nonempty (superset/source.go:288,383,431 ChangedOnUTC passed through; Superset formats it with strftime %z (+0000, no colon), which the harness timestamp kind does not parse)",
     "plugins/superset/superset/source.go discoverDatabases: one DataSource per database connection, MRN AssetMRN(DataSource, Superset, database_name); metadata id, backend, expose_in_sqllab, allow_dml, and from /api/v1/database/<id>/connection driver, host, port (string), database (parameters.database), sqlalchemy_uri with the password replaced by xxx (client.go redactURI)",

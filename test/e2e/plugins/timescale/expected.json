@@ -14,7 +14,7 @@
     "timescale.go viewLineage: VIEW_OF from the aggregate's source hypertable and from each discovered relation named after FROM/JOIN, with plugin-sdk@v0.0.0-20261113105736-7bb09ec63903 postgres-parser column lineage over the catalog's original aggregate query; a renamed column is 'expression' with the postgres parser (seen in the cockroachdb run)",
     "Vendor facts (extension version 2.32.2, no is_distributed or finalized columns in this version, chunk count 2 from fixed timestamps, view definitions, materialization hypertable name, database comments and collations) read from the seeded fixture before the plugin's first run",
     "Removal is documented in web/docs/docs/MRNs/index.md",
-    "Isolation (lead, 2026-12-08): the default `postgres` database is excluded with the plugin's filter for the same reason as the postgresql test: the OpenLineage suite catalogues it without a zone and a known Marmot zone-resolution issue lets a zoned run adopt it."
+    "Isolation (2026-12-08): the default `postgres` database is excluded with the plugin's filter for the same reason as the postgresql test: the OpenLineage suite catalogues it without a zone and a known Marmot zone-resolution issue lets a zoned run adopt it."
   ],
   "assets": [
     {

@@ -152,7 +152,7 @@ func TestDiscover_SkipsRealtimeDatabasesWhenTurnedOff(t *testing.T) {
 	assert.Contains(t, assets, "firestore/(default)")
 }
 
-// A Firestore database listing failure fails the run even though Realtime Database answered: returning only the Realtime instances would withdraw every Firestore asset (lead ruling, QA session 1).
+// A Firestore database listing failure fails the run even though Realtime Database answered: returning only the Realtime instances would withdraw every Firestore asset.
 func TestDiscover_DatabaseListFailureFailsTheRunDespiteRealtimeInstances(t *testing.T) {
 	fake := &fakeAdmin{databases: nil, instances: fakeInstances(), project: fakeProject()}
 

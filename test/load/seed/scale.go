@@ -17,7 +17,7 @@ func (l Ladder) Paths() int {
 	return p
 }
 
-// Scale holds the sizes of one agreed data scale (marmot-qa state/session1/perf/data-sizes.md).
+// Scale holds the sizes of one agreed data scale.
 type Scale struct {
 	Name          string   `json:"name"`
 	Assets        int      `json:"assets"`
