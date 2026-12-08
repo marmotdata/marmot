@@ -117,6 +117,9 @@ func TestRedis(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: flush db3; a database without keys is not catalogued, so its asset goes.
 	cli(t, "fixture/remove.redis")
 	gone := "mrn://asset/database/redis@" + zone + "/db3"

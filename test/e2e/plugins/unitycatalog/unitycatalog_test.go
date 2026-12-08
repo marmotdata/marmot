@@ -104,6 +104,9 @@ func TestUnityCatalog(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete one table; its asset and every edge touching it go, and the catalog counts one table fewer (assets.go catalogAsset writes table_count from what the run found).
 	apply(t, uri, "fixture/remove.json")
 	gone := "mrn://asset/table/unity-catalog@" + zone + "/shop.sales.customers"

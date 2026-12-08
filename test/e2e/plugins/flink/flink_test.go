@@ -177,6 +177,9 @@ func TestFlink(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: a JobManager lists its jobs until it restarts, so restarting it removes every job, and every asset is withdrawn.
 	restart := exec.Command("docker", "compose", "-p", fx.Project, "-f", fx.Path("compose.yml"), "restart", "jobmanager")
 	if out, err := restart.CombinedOutput(); err != nil {

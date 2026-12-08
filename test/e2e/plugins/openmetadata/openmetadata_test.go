@@ -218,6 +218,9 @@ func TestOpenMetadata(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: soft-deleting order_summary hides it (include_deleted defaults to false), so its asset and edges go.
 	a.json(http.MethodDelete, "/v1/tables/"+ids["T_order_summary"], nil, nil)
 	gone := "mrn://asset/view/postgresql@" + zone + "/shop.public.order_summary"

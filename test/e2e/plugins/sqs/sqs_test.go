@@ -81,6 +81,9 @@ func TestSQS(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete the FIFO queue; its asset goes.
 	py(t, "fixture/remove.py")
 	gone := "mrn://asset/queue/sqs@" + zone + "/e2e-ledger.fifo"

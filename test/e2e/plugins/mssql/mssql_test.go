@@ -80,6 +80,9 @@ func TestMSSQL(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: drop one function; its asset and its CONTAINS edge go.
 	sql(t, "fixture/remove.sql")
 	gone := "mrn://asset/function/sql-server@" + zone + "/shop.dbo.domain_of"

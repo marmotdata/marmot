@@ -70,6 +70,9 @@ func TestAmundsen(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: the customers table leaves the graph, so its asset and its edge to order_summary go.
 	cypher(t, "fixture/remove.cypher")
 	gone := "mrn://asset/table/postgresql/" + prefix + ".public.customers"

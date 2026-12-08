@@ -221,6 +221,9 @@ func TestNATS(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete one stream; its asset goes.
 	apply(t, n, "fixture/remove.json")
 	gone := "mrn://asset/stream/nats@" + zone + "/events"

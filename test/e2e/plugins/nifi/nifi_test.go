@@ -246,6 +246,9 @@ func TestNiFi(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: deleting process group Audit removes it and its processor; the root group's invalid count, which NiFi aggregates over descendants, falls from 2 to 1.
 	var audit entity
 	a.call(http.MethodGet, "/process-groups/"+ids["G_audit"], nil, &audit)

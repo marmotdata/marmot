@@ -127,6 +127,9 @@ func TestGrafana(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: deleting the Platform health dashboard removes it and both of its charts with their edges.
 	api(t, base, http.MethodDelete, "/api/dashboards/uid/platform-health", nil, nil)
 	gone := []string{

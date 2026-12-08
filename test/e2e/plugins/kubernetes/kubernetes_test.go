@@ -99,6 +99,9 @@ func TestKubernetes(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete the worker deployment; its asset and its CONTAINS edge go.
 	fx.Exec(t, "k3s", fx.File(t, "fixture/remove.sh"), "sh")
 	gone := "mrn://asset/deployment/kubernetes@" + zone + "/e2e-e2e-ops-worker"

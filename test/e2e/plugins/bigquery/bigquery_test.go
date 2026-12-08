@@ -193,6 +193,18 @@ func TestBigQuery(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was. The plugin reaches the emulator only through BIGQUERY_EMULATOR_HOST, so the emulator is stopped; it keeps its data in memory, so it is seeded again when it comes back.
+	harness.SourceDown(t, c, p, want, func(st testing.TB) func() {
+		fx.Stop(st, "bigquery")
+		return func() {
+			fx.Start(st, "bigquery")
+			apply(st.(*testing.T), "fixture/seed.json")
+			if harness.Breaking() {
+				apply(st.(*testing.T), "fixture/break.json")
+			}
+		}
+	})
+
 	// Removal: delete staging.tmp; its asset and edge go.
 	apply(t, "fixture/remove.json")
 	gone := "mrn://asset/table/bigquery@" + zone + "/e2e-project.staging.tmp"

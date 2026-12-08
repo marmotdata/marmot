@@ -156,6 +156,9 @@ func TestDBT(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.HideFile(dir))
+
 	// Removal: the seed leaves the project, so its asset is withdrawn and deleted.
 	editManifest(t, dir, func(m map[string]any) {
 		delete(m["nodes"].(map[string]any), "seed.shop.country_codes")

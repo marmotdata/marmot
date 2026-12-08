@@ -166,6 +166,9 @@ func TestCouchbase(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.Repoint(c, p, func(config map[string]any) { config["connection_string"] = "couchbase://127.0.0.2" }))
+
 	// Removal: drop sales.customers; its asset and edge go, and the bucket counts one collection and two items fewer.
 	apply(t, "fixture/remove.n1ql")
 	settle(t, items-2)

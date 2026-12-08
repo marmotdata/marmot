@@ -99,6 +99,9 @@ func TestDuckDB(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.HideFile(db))
+
 	// Removal: drop one table; its asset and its foreign key edge go.
 	apply(t, db, "fixture/remove.sql")
 	gone := "mrn://asset/table/duckdb@" + zone + "/shop.inventory.stock"

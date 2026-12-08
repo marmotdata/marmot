@@ -96,6 +96,9 @@ func TestFirebase(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete the only document in audit, which removes the collection; its asset and edge go.
 	apply(t, base, "fixture/remove.json")
 	gone := "mrn://asset/collection/firebase@" + zone + "/firestore-(default)-audit"

@@ -84,6 +84,9 @@ func TestCassandra(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: drop audit.events; its asset and edge go and the audit keyspace counts no tables.
 	cqlsh(t, "fixture/remove.cql")
 	gone := "mrn://asset/table/cassandra@" + zone + "/audit.events"

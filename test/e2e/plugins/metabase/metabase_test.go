@@ -290,6 +290,9 @@ func TestMetabase(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: archiving Exec summary hides it from discovery, so its asset and its edge go.
 	m.call(http.MethodPut, "/dashboard/"+vars["ID_exec_summary"], map[string]any{"archived": true}, nil)
 	gone := "mrn://asset/dashboard/metabase@" + zone + "/exec-summary"

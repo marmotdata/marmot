@@ -135,6 +135,9 @@ func TestSageMaker(t *testing.T) {
 	harness.AssertCatalog(t, c, want)
 	assertEdges(t, c, cross)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete the baseline model; its asset goes.
 	py(t, "fixture/remove.py", prefix)
 	gone := "mrn://asset/model/sagemaker@" + zone + "/e2e-baseline"

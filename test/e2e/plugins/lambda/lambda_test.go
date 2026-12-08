@@ -80,6 +80,9 @@ func TestLambda(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete the notify function; its asset goes.
 	py(t, "fixture/remove.py")
 	gone := "mrn://asset/function/lambda@" + zone + "/e2e-notify"

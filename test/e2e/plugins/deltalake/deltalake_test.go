@@ -94,6 +94,9 @@ func TestDeltaLake(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.HideFile(dir))
+
 	// Removal: the plugin only reads the paths it is given, so a table leaves the lake for this pipeline when its path leaves table_paths; its asset is withdrawn and deleted.
 	config["table_paths"] = []string{filepath.Join(dir, "orders")}
 	c.JSON(t, http.MethodPut, "/api/v1/ingestion/schedules/"+p.ID, map[string]any{

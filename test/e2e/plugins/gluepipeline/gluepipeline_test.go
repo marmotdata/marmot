@@ -132,6 +132,9 @@ func TestGluePipeline(t *testing.T) {
 	harness.AssertCatalog(t, c, want)
 	assertEdges(t, c, cross)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete the trigger that runs the crawler; its task and every edge touching it go, and the workflow now counts two triggers.
 	py(t, "fixture/remove.py", prefix)
 	gone := "mrn://asset/task/glue@" + zone + "/e2e-nightly.e2e-after-transform"

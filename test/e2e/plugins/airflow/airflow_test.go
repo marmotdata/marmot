@@ -102,6 +102,9 @@ func TestAirflow(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: deleting DAG cleanup removes its Pipeline and Task with their edges.
 	if s := api(t, http.MethodDelete, base+"/api/v1/dags/cleanup", ""); s != http.StatusNoContent {
 		t.Fatalf("deleting DAG cleanup: status %d", s)

@@ -99,6 +99,9 @@ func TestSQLite(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.HideFile(db))
+
 	// Removal: drop the view and the table it reads; their assets and every edge touching them go.
 	apply(t, db, "fixture/remove.sql")
 	gone := []string{

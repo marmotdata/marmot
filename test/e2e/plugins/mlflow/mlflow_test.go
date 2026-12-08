@@ -67,6 +67,9 @@ func TestMLflow(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: deleting the fraud-model registered model removes its asset.
 	seed(t, "remove")
 	gone := []string{"mrn://asset/model/mlflow@" + zone + "/fraud-model"}

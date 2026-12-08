@@ -86,6 +86,9 @@ func TestOpenAPI(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.HideFile(dir))
+
 	// Removal: delete the orders spec; its service and its one endpoint go.
 	if err := os.Remove(filepath.Join(dir, "orders.yaml")); err != nil {
 		t.Fatal(err)

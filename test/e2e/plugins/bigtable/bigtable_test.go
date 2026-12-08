@@ -70,6 +70,9 @@ func TestBigtable(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete table audit; its asset and edge go, and the instance now counts two tables.
 	apply(t, host, "fixture/remove.json")
 	gone := "mrn://asset/table/bigtable@" + zone + "/e2e-inst.audit"

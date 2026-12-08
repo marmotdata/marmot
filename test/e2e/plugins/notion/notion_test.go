@@ -57,6 +57,9 @@ func TestNotion(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, host))
+
 	// Removal: search stops returning the page in a column; its asset and its CONTAINS edge go.
 	px.Load(t, fx.Path("fixture/remove"), nil)
 	gone := "mrn://asset/page/notion@" + zone + "/1e2e0000-0000-4000-8000-0000000000a4"

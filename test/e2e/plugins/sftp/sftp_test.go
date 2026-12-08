@@ -124,6 +124,9 @@ func TestSFTP(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete the file at the root; only its asset goes, because no catalogued folder holds it.
 	fx.Exec(t, "sftp", nil, "rm", "/home/e2e/data/readme.txt")
 	gone := fmt.Sprintf("mrn://asset/file/sftp@%s/readme.txt", zone)

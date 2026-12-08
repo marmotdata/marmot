@@ -145,6 +145,9 @@ func TestElasticsearch(t *testing.T) {
 	harness.AssertCatalog(t, c, want)
 	assertColumns(t, c, cols)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete the orders index; its asset goes.
 	apply(t, base, "fixture/remove.json")
 	gone := "mrn://asset/table/elasticsearch@" + zone + "/orders"

@@ -188,6 +188,9 @@ func TestMongoDB(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: drop events; its asset and edge go, and the shop database's stats lose its collection, index and 61 bytes.
 	mongosh(t, "fixture/remove.js")
 	gone := "mrn://asset/collection/mongodb@" + zone + "/shop.events"

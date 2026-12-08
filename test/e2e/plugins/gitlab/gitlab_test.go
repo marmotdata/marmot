@@ -57,6 +57,9 @@ func TestGitLab(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, host))
+
 	// Removal: issue #5 is closed, so it leaves the open issues; its asset and its CONTAINS edge go.
 	px.Load(t, fx.Path("fixture/remove"), nil)
 	gone := "mrn://asset/issue/gitlab@" + zone + `/"gitlab.com".e2e-group.platform.api.#5`

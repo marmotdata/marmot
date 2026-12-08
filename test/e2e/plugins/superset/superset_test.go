@@ -205,6 +205,9 @@ func TestSuperset(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: deleting the Orphan pie chart removes its asset and its edge.
 	a.call(http.MethodDelete, "/api/v1/chart/"+vars["ID_orphan_pie"], nil, nil)
 	gone := "mrn://asset/chart/superset@" + zone + "/orphan-pie"

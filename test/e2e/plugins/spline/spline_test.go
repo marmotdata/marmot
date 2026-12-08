@@ -214,6 +214,9 @@ func TestSpline(t *testing.T) {
 	harness.AssertCatalog(t, c, want)
 	assertExternal(t, c, &ext, ids)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: Spline's retention tool prunes archive-job's only run, so its Pipeline asset and the edges touching it go.
 	fx.Exec(t, "admin", nil, "java", "-jar", "/admin.jar", "db-prune", "--non-interactive", "--retain-for", "2h", "arangodb://arangodb/spline")
 	waitEvents(t, base, 2)

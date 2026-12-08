@@ -78,6 +78,9 @@ func TestDagster(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: cleanup_job leaves the code location, so its pipeline and both of its ops go with their edges.
 	reload(t, base, "/tmp/e2e-remove")
 	gone := []string{

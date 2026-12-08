@@ -152,6 +152,9 @@ func TestAthena(t *testing.T) {
 	harness.AssertCatalog(t, c, want)
 	assertEdges(t, c, cross)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete the view; it and every edge touching it go.
 	py(t, "fixture/remove.py", prefix)
 	gone := "mrn://asset/view/glue@" + zone + "/e2e_lake.big_orders"

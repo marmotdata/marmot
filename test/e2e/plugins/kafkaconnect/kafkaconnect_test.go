@@ -162,6 +162,9 @@ func TestKafkaConnect(t *testing.T) {
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
 
+	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
+	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
+
 	// Removal: delete the sink; its pipeline and task go with their edges, and the topic no longer lists it as a consumer.
 	if status, body := connect(t, base, http.MethodDelete, "/connectors/file-sink-orders", nil); status != http.StatusNoContent {
 		t.Fatalf("deleting connector: status %d: %s", status, body)
