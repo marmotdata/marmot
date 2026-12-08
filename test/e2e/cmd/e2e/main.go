@@ -32,9 +32,11 @@ type pluginEntry struct {
 	Images []string `json:"images,omitempty"`
 	Fake   string   `json:"fake,omitempty"`
 	// Proxy marks a plugin whose fake is reached through the shared HTTPS proxy in fakes/proxy.
-	Proxy  bool   `json:"proxy,omitempty"`
-	Notes  string `json:"notes,omitempty"`
-	Reason string `json:"reason,omitempty"`
+	Proxy bool `json:"proxy,omitempty"`
+	// NeedsPlugins are other plugins built into the stack with this one, for tests whose expected lineage reaches assets those plugins name.
+	NeedsPlugins []string `json:"needs_plugins,omitempty"`
+	Notes        string   `json:"notes,omitempty"`
+	Reason       string   `json:"reason,omitempty"`
 }
 
 // suiteEntry is a test package under suites/<name>/ that is not about one plugin, such as the OpenLineage producers; NeedsPlugins are built into the stack when it is selected.
@@ -442,6 +444,11 @@ func stackPlugins(m *manifest, plugins, suites []string) []string {
 	}
 	for _, p := range plugins {
 		add(p)
+		if e := m.Plugins[p]; e != nil {
+			for _, dep := range e.NeedsPlugins {
+				add(dep)
+			}
+		}
 	}
 	for _, s := range suites {
 		for _, p := range m.Suites[s].NeedsPlugins {
