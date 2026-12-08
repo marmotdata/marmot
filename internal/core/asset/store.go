@@ -963,6 +963,9 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 		return nil, 0, AvailableFilters{}, fmt.Errorf("building query: %w", err)
 	}
 
+	// BuildSQL reserves $1 for the ranking expressions in baseQuery and leaves it empty, so the free text is bound here.
+	params[0] = searchQuery.FreeText
+
 	query = strings.TrimPrefix(query, "WITH search_results AS (")
 	query = strings.TrimSuffix(query, ") SELECT * FROM search_results ORDER BY search_rank DESC")
 

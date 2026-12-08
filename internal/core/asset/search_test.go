@@ -59,3 +59,21 @@ func TestSearchMatchesTheUserDescription(t *testing.T) {
 	require.NoError(t, db.QueryRow(ctx, `SELECT count(*) FROM search_index WHERE type = 'asset' AND search_text @@ websearch_to_tsquery('english', 'chargeback')`).Scan(&n))
 	assert.Equal(t, 1, n)
 }
+
+func TestSearchRanksNameMatchesAboveDescriptionMatches(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	repo := NewPostgresRepository(db, quietRecorder{})
+
+	// The name match is inserted last so that insertion order cannot make an unranked result pass.
+	_, err := db.Exec(ctx, `INSERT INTO assets (id, name, mrn, type, providers, description, created_by)
+		VALUES ('a1', 'daily_extract', 'mrn://asset/table/pg/daily_extract', 'table', '{postgresql}', 'Holds settlement rows', 'test'),
+		       ('a2', 'weekly_extract', 'mrn://asset/table/pg/weekly_extract', 'table', '{postgresql}', 'Copy of the settlement ledger', 'test'),
+		       ('a3', 'settlement', 'mrn://asset/table/pg/settlement', 'table', '{postgresql}', 'Raw rows', 'test')`)
+	require.NoError(t, err)
+
+	got, total, _, err := repo.Search(ctx, SearchFilter{Query: "settlement", Limit: 10}, false)
+	require.NoError(t, err)
+	require.Equal(t, 3, total)
+	assert.Equal(t, "a3", got[0].ID)
+}
