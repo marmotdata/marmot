@@ -99,7 +99,8 @@ type Source struct {
 	config *Config
 }
 
-func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+// parseConfig unmarshals the config and applies the defaults its tags document, since nothing reads those tags at runtime; Validate and Discover both go through it.
+func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("parsing config: %w", err)
@@ -107,6 +108,24 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 
 	if config.Environment == "" {
 		config.Environment = "production"
+	}
+	// Bools documented as true default to true only when their key is absent, since Go's zero value cannot tell unset from false.
+	if _, ok := rawConfig["discover_services"]; !ok {
+		config.DiscoverServices = true
+	}
+	if _, ok := rawConfig["discover_channels"]; !ok {
+		config.DiscoverChannels = true
+	}
+	if _, ok := rawConfig["discover_messages"]; !ok {
+		config.DiscoverMessages = true
+	}
+	return config, nil
+}
+
+func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	config, err := parseConfig(rawConfig)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
@@ -124,9 +143,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 }
 
 func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
-	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
+	config, err := parseConfig(rawConfig)
 	if err != nil {
-		return nil, fmt.Errorf("parsing config: %w", err)
+		return nil, err
 	}
 	s.config = config
 
