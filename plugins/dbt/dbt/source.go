@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -209,7 +210,8 @@ type Source struct {
 	runResults *DBTRunResults
 }
 
-func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+// parseConfig unmarshals the config and applies the defaults its tags document, since nothing reads those tags at runtime; Validate and Discover both go through it.
+func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
@@ -217,6 +219,25 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 
 	if config.Environment == "" {
 		config.Environment = "production"
+	}
+	// Bools documented as true default to true only when their key is absent, since Go's zero value cannot tell unset from false.
+	for key, field := range map[string]*bool{
+		"include_manifest": &config.IncludeManifest,
+		"include_catalog":  &config.IncludeCatalog,
+		"discover_models":  &config.DiscoverModels,
+		"discover_sources": &config.DiscoverSources,
+	} {
+		if _, ok := rawConfig[key]; !ok {
+			*field = true
+		}
+	}
+	return config, nil
+}
+
+func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	config, err := parseConfig(rawConfig)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
@@ -228,9 +249,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 }
 
 func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
-	config, err := pluginsdk.UnmarshalConfig[Config](pluginConfig)
+	config, err := parseConfig(pluginConfig)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshaling config: %w", err)
+		return nil, err
 	}
 	s.config = config
 
@@ -618,6 +639,11 @@ func (s *Source) createMaterializedTableAsset(node ManifestNode, nodeID string) 
 		for _, col := range columnMap {
 			columns = append(columns, *col)
 		}
+		var catalogCols map[string]CatalogColumn
+		if s.catalog != nil {
+			catalogCols = s.catalog.Nodes[nodeID].Columns
+		}
+		sortColumns(columns, catalogCols)
 		if columnsJSON, err := json.Marshal(columns); err == nil {
 			schema["dbt"] = string(columnsJSON)
 		}
@@ -818,6 +844,11 @@ func (s *Source) createSourceAsset(node ManifestNode) pluginsdk.Asset {
 				Description: col.Description,
 			})
 		}
+		var catalogCols map[string]CatalogColumn
+		if s.catalog != nil {
+			catalogCols = s.catalog.Sources[node.UniqueID].Columns
+		}
+		sortColumns(columns, catalogCols)
 		if columnsJSON, err := json.Marshal(columns); err == nil {
 			schema["dbt"] = string(columnsJSON)
 		}
@@ -907,6 +938,11 @@ func (s *Source) createSeedAsset(node ManifestNode, nodeID string) pluginsdk.Ass
 				Description: col.Description,
 			})
 		}
+		var catalogCols map[string]CatalogColumn
+		if s.catalog != nil {
+			catalogCols = s.catalog.Nodes[nodeID].Columns
+		}
+		sortColumns(columns, catalogCols)
 		if columnsJSON, err := json.Marshal(columns); err == nil {
 			schema["dbt"] = string(columnsJSON)
 		}
@@ -941,6 +977,21 @@ func (s *Source) createSeedAsset(node ManifestNode, nodeID string) pluginsdk.Ass
 			Priority:   1,
 		}},
 	}
+}
+
+// sortColumns puts columns in the warehouse's ordinal order from the catalog where it knows them, then the rest by name, so the list is the same on every run rather than following Go's random map order.
+func sortColumns(columns []DbtSchemaColumn, catalogCols map[string]CatalogColumn) {
+	sort.SliceStable(columns, func(i, j int) bool {
+		ci, iok := catalogCols[columns[i].Name]
+		cj, jok := catalogCols[columns[j].Name]
+		switch {
+		case iok && jok && ci.Index != cj.Index:
+			return ci.Index < cj.Index
+		case iok != jok:
+			return iok
+		}
+		return columns[i].Name < columns[j].Name
+	})
 }
 
 // modelMRN is the MRN of a dbt model, named by the database and schema it is built into and its own name.

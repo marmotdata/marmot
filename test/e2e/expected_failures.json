@@ -1,11 +1,5 @@
 [
   {
-    "id": "QA-S1-DBT-001",
-    "test": "plugins/dbt/TestDBTDocumentedDefaults",
-    "summary": "dbt plugin catalogues nothing with the documented minimal config because true defaults are never applied",
-    "evidence": "marmot-qa state/session1/agents/analytics.md"
-  },
-  {
     "id": "QA-S1-CLICKHOUSE-001",
     "test": "plugins/clickhouse/TestClickHouseDocumentedDefaults",
     "summary": "clickhouse plugin emits no columns unless include_columns is set explicitly",
