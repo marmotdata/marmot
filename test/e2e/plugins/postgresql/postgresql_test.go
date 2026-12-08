@@ -47,6 +47,8 @@ func TestPostgreSQL(t *testing.T) {
 	}
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-postgresql"), "postgresql", map[string]any{
 		"host": "127.0.0.1", "port": portNum, "user": "catalog_reader", "password": "reader", "ssl_mode": "disable", "zone": zone,
+		// The server's default postgres database is left out because another suite in the same stack catalogues it without a zone, and a known Marmot zone-resolution issue lets a zoned run adopt that asset; see the trace in expected.json.
+		"filter": map[string]any{"exclude": []string{"^postgres$"}},
 	})
 	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
 

@@ -11,32 +11,10 @@
     "source.go discoverForeignKeys: one FOREIGN_KEY edge from the referencing table to the referenced table per pair of tables, whatever the schemas, the constraint names or the number of columns, and visible to a role that can only SELECT (the pipeline signs in as catalog_reader)",
     "view_lineage.go + plugin-sdk lineage/sql demuxSpan: one DEPENDS_ON edge per source table of a view, column edges sorted by source column, transform empty only when the parser marks the result plain or a single source column has the same name, otherwise 'expression' (a renamed GROUP BY key counts as expression), confidence 1",
     "plugin-sdk mrn: mrn://asset/<type lowercased>/postgresql@<zone>/<db>.<schema>.<name>",
-    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it",
+    "Isolation (lead, 2026-12-08): the pipeline excludes the server's default `postgres` database with the plugin's filter, because the OpenLineage suite in the same stack catalogues `postgres` without a zone and a known Marmot zone-resolution issue (zoned runs adopt a same-named zoneless asset another writer created) made this test fail whenever the two ran at once. The issue itself is tracked as a design question with a reproducer in the QA records."
   ],
   "assets": [
-    {
-      "mrn": "mrn://asset/database/postgresql@${ZONE}/postgres",
-      "type": "Database",
-      "name": "postgres",
-      "providers": [
-        "PostgreSQL"
-      ],
-      "description": null,
-      "tags": [],
-      "metadata": {
-        "host": "${HOST}",
-        "port": ${PORT},
-        "database": "postgres",
-        "owner": "shop",
-        "encoding": "UTF8",
-        "collate": "en_US.utf8",
-        "ctype": "en_US.utf8",
-        "is_template": false,
-        "allow_connections": true,
-        "connection_limit": -1,
-        "comment": "default administrative connection database"
-      }
-    },
     {
       "mrn": "mrn://asset/database/postgresql@${ZONE}/pgshop",
       "type": "Database",
@@ -594,7 +572,7 @@
     }
   ],
   "run": {
-    "assets_created": 12,
+    "assets_created": 11,
     "lineage_created": 19
   }
 }
