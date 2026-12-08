@@ -1,4 +1,4 @@
-# Airflow 2.10.5, the newest line the airflow plugin supports: it reads the /api/v1 REST API, which Airflow 3 removed (manifest's apache/airflow:3.1.0 serves only /api/v2). SQLite metadata database; the container migrates it, creates the admin, parses fixture/dags once with `airflow dags reserialize` and serves the webserver. No scheduler runs, so there are no DAG runs. Pinned by digest; the tag is a note.
+# Airflow 2.10.5, the Airflow 2 line the airflow plugin reads through /api/v1; airflow3/compose.yml covers Airflow 3. SQLite metadata database; the container migrates it, creates the admin, parses fixture/dags once with `airflow dags reserialize` and serves the webserver. No scheduler runs, so there are no DAG runs. Pinned by digest; the tag is a note.
 services:
   airflow:
     image: apache/airflow@sha256:6499a680a93463846d3a6be980e85d601dc97b0d81e82eed9ef5e5cb9da31b79 # apache/airflow:2.10.5

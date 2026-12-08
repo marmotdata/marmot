@@ -1,0 +1,21 @@
+# Airflow 3.1.0 for TestAirflow3: it serves only the /api/v2 REST API and signs in through /auth/token with its simple auth manager (user admin, password admin from a passwords file written at start). SQLite metadata database; the container migrates it, parses dags/shop.py once with `airflow dags reserialize` and serves the API server. No scheduler or DAG processor runs, so there are no DAG runs. Pinned by digest; the tag is a note.
+services:
+  airflow:
+    image: apache/airflow@sha256:e81cb98fe4e5f60fadde8cc6a1c926a363720339062cd53db04b6442950ab9ee # apache/airflow:3.1.0
+    entrypoint: ["/bin/bash", "-c", "echo '{\"admin\": \"admin\"}' > /tmp/passwords.json && airflow db migrate >/dev/null && airflow dags reserialize && exec airflow api-server --port 8080"]
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: admin:admin
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /tmp/passwords.json
+      E2E_PREFIX: ${E2E_AIRFLOW3_PREFIX:-e2e}
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/v2/version >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 100

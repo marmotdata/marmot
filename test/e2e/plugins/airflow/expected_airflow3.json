@@ -1,0 +1,293 @@
+{
+  "plugin": "airflow",
+  "trace": [
+    "plugins/airflow/airflow/client_v2.go: on Airflow 3 the plugin finds /api/v2 by GET /api/v2/version (no sign-in), signs in with POST /auth/token for a JWT and reads /api/v2/dags (exclude_stale for only_active), /api/v2/dags/<id>/tasks, /api/v2/dags/<id>/dagRuns and /api/v2/assets, mapping each onto the Airflow 2 shape: is_active = not is_stale, schedule_interval = timetable_summary, next_run_date = next_dagrun_logical_date, an asset's scheduled_dags = a dataset's consuming DAGs",
+    "Service facts read from Airflow 3.1.0 before the plugin's first run (scratch container, same image): timetable_summary is '0 0 * * *' for @daily, 'Asset' for an asset-scheduled DAG and null for schedule None; DAGs are paused at creation; the S3 asset URI loses its trailing slash; tasks have the Airflow 2 shape (retries 2.0 on transform)",
+    "airflow3/dags/shop.py is the Airflow 2 fixture's DAGs in Airflow 3's SDK (Asset for Dataset, the standard provider's operators), so every other field, the asset MRNs, the lineage and the run counts are those of expected.json for Airflow 2.10.5 by the same trace (createDAGAsset, createTaskAsset, createDatasetAsset unchanged)",
+    "Runs: the test triggers two orders_etl runs through POST /api/v2/dags/orders_etl/dagRuns and sets their state with PATCH (no scheduler runs them): e2e-old with logical_date 2026-01-02 (Airflow sets run_after to it, so run_after_gte for run_history_days 7 leaves it out) and e2e-run with logical_date null (run_after now), set to failed. source.go enrichDAGAssetWithRunHistory: last_run_id e2e-run, last_run_state failed, success_rate 0, run_count 1, last_run_date the run_after time (volatile); convertDAGRunsToRunHistory: no START (no start_date), one FAIL event, so /api/v1/assets/run-history for orders_etl holds one run e2e-run with status FAIL, job_namespace airflow, job_name orders_etl",
+    "Removal: the test deletes DAG cleanup through DELETE /api/v2/dags/cleanup; web/docs/docs/MRNs/index.md: its Pipeline and Task assets are deleted with their edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/pipeline/airflow@${ZONE}/orders_etl",
+      "type": "Pipeline",
+      "name": "orders_etl",
+      "providers": [
+        "Airflow"
+      ],
+      "description": "Loads orders into the warehouse",
+      "tags": [],
+      "metadata": {
+        "dag_id": "orders_etl",
+        "file_path": "/opt/airflow/dags/shop.py",
+        "is_paused": true,
+        "is_active": true,
+        "owners": "data-eng",
+        "schedule_interval": "0 0 * * *",
+        "last_run_id": "e2e-run",
+        "last_run_state": "failed",
+        "success_rate": 0,
+        "run_count": 1
+      },
+      "volatile_metadata": [
+        "last_parsed_time",
+        "next_run_date",
+        "last_run_date"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/pipeline/airflow@${ZONE}/orders_report",
+      "type": "Pipeline",
+      "name": "orders_report",
+      "providers": [
+        "Airflow"
+      ],
+      "description": "Builds the daily report when orders land",
+      "tags": [],
+      "metadata": {
+        "dag_id": "orders_report",
+        "file_path": "/opt/airflow/dags/shop.py",
+        "is_paused": true,
+        "is_active": true,
+        "owners": "analytics",
+        "schedule_interval": "Asset"
+      },
+      "volatile_metadata": [
+        "last_parsed_time"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/pipeline/airflow@${ZONE}/cleanup",
+      "type": "Pipeline",
+      "name": "cleanup",
+      "providers": [
+        "Airflow"
+      ],
+      "description": "Removes temporary files",
+      "tags": [],
+      "metadata": {
+        "dag_id": "cleanup",
+        "file_path": "/opt/airflow/dags/shop.py",
+        "is_paused": true,
+        "is_active": true,
+        "owners": "platform"
+      },
+      "volatile_metadata": [
+        "last_parsed_time"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/task/airflow@${ZONE}/orders_etl.extract",
+      "type": "Task",
+      "name": "extract",
+      "providers": [
+        "Airflow"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "task_id": "extract",
+        "dag_id": "orders_etl",
+        "operator_name": "EmptyOperator",
+        "trigger_rule": "all_success",
+        "pool": "default_pool",
+        "downstream_tasks": [
+          "transform"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/airflow@${ZONE}/orders_etl.transform",
+      "type": "Task",
+      "name": "transform",
+      "providers": [
+        "Airflow"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "task_id": "transform",
+        "dag_id": "orders_etl",
+        "operator_name": "BashOperator",
+        "trigger_rule": "all_success",
+        "pool": "default_pool",
+        "retries": 2,
+        "downstream_tasks": [
+          "load"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/airflow@${ZONE}/orders_etl.load",
+      "type": "Task",
+      "name": "load",
+      "providers": [
+        "Airflow"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "task_id": "load",
+        "dag_id": "orders_etl",
+        "operator_name": "BashOperator",
+        "trigger_rule": "all_success",
+        "pool": "default_pool"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/airflow@${ZONE}/orders_report.report",
+      "type": "Task",
+      "name": "report",
+      "providers": [
+        "Airflow"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "task_id": "report",
+        "dag_id": "orders_report",
+        "operator_name": "BashOperator",
+        "trigger_rule": "all_success",
+        "pool": "default_pool"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/airflow@${ZONE}/cleanup.purge",
+      "type": "Task",
+      "name": "purge",
+      "providers": [
+        "Airflow"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "task_id": "purge",
+        "dag_id": "cleanup",
+        "operator_name": "EmptyOperator",
+        "trigger_rule": "all_success",
+        "pool": "default_pool"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql/${P}.public.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uri": "postgres://warehouse:5432/${P}/public/orders",
+        "airflow_dataset": true,
+        "producer_count": 1,
+        "consumer_count": 1
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/bucket/s3/${P}-lake",
+      "type": "Bucket",
+      "name": "${P}-lake",
+      "providers": [
+        "S3"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uri": "s3://${P}-lake/orders",
+        "airflow_dataset": true,
+        "producer_count": 1,
+        "consumer_count": 0
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dataset/airflow@${ZONE}/daily_summary",
+      "type": "Dataset",
+      "name": "daily_summary",
+      "providers": [
+        "Airflow"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uri": "daily_summary",
+        "airflow_dataset": true,
+        "producer_count": 1,
+        "consumer_count": 0
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/pipeline/airflow@${ZONE}/orders_etl",
+      "target": "mrn://asset/task/airflow@${ZONE}/orders_etl.extract",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/airflow@${ZONE}/orders_etl",
+      "target": "mrn://asset/task/airflow@${ZONE}/orders_etl.transform",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/airflow@${ZONE}/orders_etl",
+      "target": "mrn://asset/task/airflow@${ZONE}/orders_etl.load",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/airflow@${ZONE}/orders_report",
+      "target": "mrn://asset/task/airflow@${ZONE}/orders_report.report",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/airflow@${ZONE}/cleanup",
+      "target": "mrn://asset/task/airflow@${ZONE}/cleanup.purge",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/task/airflow@${ZONE}/orders_etl.extract",
+      "target": "mrn://asset/task/airflow@${ZONE}/orders_etl.transform",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/task/airflow@${ZONE}/orders_etl.transform",
+      "target": "mrn://asset/task/airflow@${ZONE}/orders_etl.load",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/${P}.public.orders",
+      "target": "mrn://asset/pipeline/airflow@${ZONE}/orders_report",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/task/airflow@${ZONE}/orders_etl.load",
+      "target": "mrn://asset/table/postgresql/${P}.public.orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/task/airflow@${ZONE}/orders_etl.load",
+      "target": "mrn://asset/bucket/s3/${P}-lake",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/task/airflow@${ZONE}/orders_report.report",
+      "target": "mrn://asset/dataset/airflow@${ZONE}/daily_summary",
+      "type": "PRODUCES"
+    }
+  ],
+  "run": {
+    "assets_created": 11,
+    "lineage_created": 11
+  }
+}
