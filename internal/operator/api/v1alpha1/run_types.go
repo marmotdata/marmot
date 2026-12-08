@@ -74,6 +74,14 @@ type RunSpec struct {
 	// +optional
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 
+	// PodSecurityContext is merged over the operator's pod security defaults (runAsNonRoot, runAsUser and runAsGroup 10001, a RuntimeDefault seccomp profile and, when Secrets are mounted, fsGroup 10001). Each field set here replaces that field's default and unset fields keep theirs.
+	// +optional
+	PodSecurityContext *corev1.PodSecurityContext `json:"podSecurityContext,omitempty"`
+
+	// SecurityContext is merged over the operator's defaults for every container in the pod (allowPrivilegeEscalation false and capabilities dropping ALL). Each field set here replaces that field's default, so setting capabilities replaces the whole default capabilities.
+	// +optional
+	SecurityContext *corev1.SecurityContext `json:"securityContext,omitempty"`
+
 	// NodeSelector constrains the nodes the ingestion pod can run on, for example to match the architectures the image is built for.
 	// +optional
 	NodeSelector map[string]string `json:"nodeSelector,omitempty"`

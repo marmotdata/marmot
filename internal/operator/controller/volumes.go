@@ -20,8 +20,6 @@ const (
 	secretVolumePrefix = "secret-"
 	// secretVolumeMode is group-readable only; the pod's fsGroup lets the non-root ingestion user read it.
 	secretVolumeMode int32 = 0o440
-	// ingestUID matches the user the Marmot image runs as, and is used as the pod's fsGroup when Secrets are mounted.
-	ingestUID int64 = 10001
 )
 
 // reservedMountPaths are the paths a Run's volumes may not equal, sit under or contain.

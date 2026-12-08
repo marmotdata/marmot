@@ -178,20 +178,10 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 	}
 
 	secretVols, secretMounts := secretVolumes(run)
-	uid := ingestUID
-	// Meets the restricted Pod Security Standard; the fsGroup is only needed so the non-root user can read mounted Secrets.
-	securityContext := &corev1.PodSecurityContext{
-		RunAsNonRoot:   ptr(true),
-		RunAsUser:      &uid,
-		SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
-	}
-	if len(secretVols) > 0 {
-		securityContext.FSGroup = &uid
-	}
 
 	automount := false
 	tokenLifetime := int64(marmotTokenLifetime.Seconds())
-	return corev1.PodTemplateSpec{
+	tmpl := corev1.PodTemplateSpec{
 		ObjectMeta: metav1.ObjectMeta{
 			Labels:      podLabels,
 			Annotations: run.Spec.PodAnnotations,
@@ -199,7 +189,7 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 		Spec: corev1.PodSpec{
 			ServiceAccountName:           cfg.IngestServiceAccount,
 			AutomountServiceAccountToken: &automount,
-			SecurityContext:              securityContext,
+			SecurityContext:              podSecurityContext(run, len(secretVols) > 0),
 			NodeSelector:                 run.Spec.NodeSelector,
 			Tolerations:                  run.Spec.Tolerations,
 			RestartPolicy:                restart,
@@ -210,10 +200,6 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 					Command:   command,
 					Env:       jobEnv(run, cfg),
 					Resources: resources,
-					SecurityContext: &corev1.SecurityContext{
-						AllowPrivilegeEscalation: ptr(false),
-						Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
-					},
 					VolumeMounts: append([]corev1.VolumeMount{
 						{Name: "config", MountPath: configMountPath, ReadOnly: true},
 						{Name: "marmot-token", MountPath: marmotTokenDir, ReadOnly: true},
@@ -246,6 +232,8 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 			}, secretVols...),
 		},
 	}
+	applyContainerSecurity(&tmpl.Spec, run)
+	return tmpl
 }
 
 // jobEnv returns the Run's env followed by the operator's own variables, so a later duplicate can never redirect the Job (and its ServiceAccount token) away from Marmot even if admission validation was bypassed
