@@ -21,7 +21,39 @@ env:
   REGISTRY: ghcr.io/${{ github.repository_owner }}/plugins
 
 jobs:
+  # Which plugin the tag names, and whether it has an end-to-end test (a plugin marked untestable has none).
+  e2e-plan:
+    runs-on: ubuntu-latest
+    outputs:
+      plugin: ${{ steps.p.outputs.plugin }}
+      tested: ${{ steps.p.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - id: p
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          rest="${TAG#plugins/}"
+          plugin="${rest%%/*}"
+          echo "plugin=${plugin}" >> "$GITHUB_OUTPUT"
+          if ls "test/e2e/plugins/${plugin}"/*_test.go >/dev/null 2>&1; then echo "tested=true"; else echo "tested=false"; fi >> "$GITHUB_OUTPUT"
+
+  # The plugin's end-to-end test runs first and publishing waits for it; E2E_GATE_OVERRIDE="true" publishes despite a failure, for emergencies only.
+  e2e:
+    needs: e2e-plan
+    if: ${{ needs.e2e-plan.outputs.tested == 'true' }}
+    uses: ./.github/workflows/e2e.yaml
+    with:
+      mode: periodic
+      plugin: ${{ needs.e2e-plan.outputs.plugin }}
+      load: false
+    secrets: inherit
+
   release:
+    needs: e2e
+    if: ${{ always() && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped' || vars.E2E_GATE_OVERRIDE == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

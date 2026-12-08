@@ -1,118 +1,212 @@
-name: E2E Tests
+# End-to-end suite (test/e2e) and load smoke (test/load) against a throwaway Marmot built from this commit.
+# Never a PR check. Runs by hand, weekly, and as the gate the release workflows call before they publish.
+name: E2E
 
 on:
   workflow_dispatch:
-  issue_comment:
-    types: [created]
-  pull_request:
-    types: [opened, synchronize, reopened]
+    inputs:
+      mode:
+        description: gate (gate plugins and suites) or periodic (everything, heavy plugins included)
+        type: choice
+        options: [gate, periodic]
+        default: gate
+      groups:
+        description: Plugin groups to run, comma-separated (empty runs every group)
+        type: string
+        default: ""
+      plugin:
+        description: Run only these plugins, comma-separated (skips the core journeys and suites)
+        type: string
+        default: ""
+      load:
+        description: Run the k6 load smoke
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        default: gate
+      plugin:
+        type: string
+        default: ""
+      load:
+        type: boolean
+        default: true
+  schedule:
+    # Weekly periodic matrix, Monday 04:00 UTC.
+    - cron: "0 4 * * 1"
 
 permissions:
   contents: read
-  pull-requests: write
-  issues: write
-  checks: write
+
+concurrency:
+  group: e2e-${{ github.ref }}-${{ inputs.mode || 'periodic' }}-${{ inputs.plugin || 'all' }}
+  cancel-in-progress: false
+
+env:
+  GOWORK: "off"
 
 jobs:
-  check-comment:
-    if: ${{ false && github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '/test e2e') }}
+  plan:
+    name: Plan shards
     runs-on: ubuntu-latest
     outputs:
-      should-run: ${{ steps.check-permissions.outputs.result }}
+      shards: ${{ steps.plan.outputs.shards }}
+      mode: ${{ steps.plan.outputs.mode }}
+      load: ${{ steps.plan.outputs.load }}
     steps:
-      - name: Check if commenter has permissions
-        id: check-permissions
-        uses: actions/github-script@v9
+      - uses: actions/checkout@v7
+      - id: plan
+        env:
+          MODE: ${{ inputs.mode || 'periodic' }}
+          SHARD_GROUPS: ${{ inputs.groups || '' }}
+          PLUGIN: ${{ inputs.plugin || '' }}
+          LOAD: ${{ github.event_name == 'schedule' || inputs.load }}
+        run: |
+          set -euo pipefail
+          m=test/e2e/manifest.json
+          if [[ -n "$PLUGIN" ]]; then
+            shards=$(jq -cn --arg p "$PLUGIN" '[{name: "plugins", args: ("-plugin " + $p)}]')
+          else
+            if [[ "$MODE" == gate ]]; then
+              suites=$(jq -r '[.suites | to_entries[] | select(.value.gate) | .key] | join(",")' "$m")
+            else
+              suites=$(jq -r '[.suites | keys[]] | join(",")' "$m")
+            fi
+            groups="$SHARD_GROUPS"
+            [[ -z "$groups" ]] && groups=$(jq -r '[.plugins[].group] | unique | join(",")' "$m")
+            shards=$(jq -cn --arg mode "$MODE" --arg suites "$suites" --arg groups "$groups" '
+              [{name: "core", args: ("-mode none -core -suite " + $suites)}]
+              + ($groups | split(",") | map(select(. != "")) | map({name: ., args: ("-mode " + $mode + " -group " + . + " -core=false")}))')
+          fi
+          {
+            echo "shards=$shards"
+            echo "mode=$MODE"
+            echo "load=$LOAD"
+          } >> "$GITHUB_OUTPUT"
+          echo "$shards" | jq .
+
+  e2e:
+    name: ${{ matrix.shard.name }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          result-encoding: string
-          script: |
-            const { owner, repo } = context.repo;
-            const issue_number = context.issue.number;
-            const commenter = context.payload.comment.user.login;
+          go-version-file: go.mod
+          cache: true
 
-            // Check if commenter is the PR author
-            const { data: pr } = await github.rest.pulls.get({
-              owner,
-              repo,
-              pull_number: issue_number
-            });
-            const isPRAuthor = commenter === pr.user.login;
-
-            // Check if commenter is a repository maintainer
-            const { data: permission } = await github.rest.repos.getCollaboratorPermissionLevel({
-              owner,
-              repo,
-              username: commenter
-            });
-            const isMaintainer = ['admin', 'maintain', 'write'].includes(permission.permission);
-
-            return (isPRAuthor || isMaintainer) ? 'true' : 'false';
-
-      - name: Add reaction to comment
-        if: steps.check-permissions.outputs.result == 'true'
-        uses: actions/github-script@v9
+      - uses: actions/setup-node@v7
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { owner, repo } = context.repo;
-            try {
-              await github.rest.reactions.createForIssueComment({
-                owner,
-                repo,
-                comment_id: context.payload.comment.id,
-                content: 'rocket'
-              });
-            } catch (error) {
-              console.log('Unable to add reaction, continuing workflow:', error);
-            }
+          node-version: "22"
 
-      - name: Notify if permission denied
-        if: steps.check-permissions.outputs.result != 'true'
-        uses: actions/github-script@v9
+      - uses: pnpm/action-setup@v6
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { owner, repo } = context.repo;
-            await github.rest.issues.createComment({
-              owner,
-              repo,
-              issue_number: context.issue.number,
-              body: '⚠️ Only PR authors and repository maintainers can trigger E2E tests.'
-            });
-            try {
-              await github.rest.reactions.createForIssueComment({
-                owner,
-                repo,
-                comment_id: context.payload.comment.id,
-                content: '-1'
-              });
-            } catch (error) {
-              console.log('Unable to add reaction, continuing workflow:', error);
-            }
+          version: 11.3.0
+          run_install: false
 
-  pr-check:
-    if: ${{ false && github.event_name == 'pull_request' }}
+      - uses: astral-sh/setup-uv@v7
+
+      # Pulls are authenticated when the repository has Docker Hub credentials, to stay clear of anonymous rate limits.
+      - name: Log in to Docker Hub
+        if: ${{ env.DOCKERHUB_USERNAME != '' }}
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Install browser for the UI journeys
+        if: ${{ matrix.shard.name == 'core' }}
+        working-directory: test/e2e/ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+
+      - name: Run
+        working-directory: test/e2e
+        run: |
+          set -o pipefail
+          # A hosted runner has 16 GB; leave room for Marmot, Go builds and the runner itself.
+          go run ./cmd/e2e ${{ matrix.shard.args }} -mem-budget 10240 -results "$RUNNER_TEMP/e2e-results" 2>&1 | tee "$RUNNER_TEMP/console.log"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.shard.name }}"
+            echo '```'
+            sed -n '/==== e2e summary/,$p' "$RUNNER_TEMP/console.log" | head -80
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-${{ matrix.shard.name }}
+          path: ${{ runner.temp }}/e2e-results
+          retention-days: 14
+          if-no-files-found: ignore
+
+  load:
+    name: Load smoke
+    needs: plan
+    if: ${{ needs.plan.outputs.load == 'true' && needs.plan.outputs.mode != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.3.0
+          run_install: false
+
+      - uses: grafana/setup-k6-action@v1
+
+      - name: Run the smoke profile
+        run: test/load/run.sh smoke
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: load-smoke
+          path: test/load/.results
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # One status for callers: release workflows depend on this job.
+  gate:
+    name: E2E gate
+    needs: [e2e, load]
+    if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Create pending check
-        uses: actions/github-script@v9
-        id: create-check
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          script: |
-            const { owner, repo } = context.repo;
-            const { data: check } = await github.rest.checks.create({
-              owner,
-              repo,
-              name: 'E2E Tests',
-              head_sha: context.payload.pull_request.head.sha,
-              status: 'completed',
-              conclusion: 'neutral',
-              output: {
-                title: 'E2E Tests',
-                summary: 'To run E2E tests, comment `/test e2e` on this PR'
-              }
-            });
-            return check.id;
-
+      - name: Check every shard and the load smoke
+        env:
+          E2E: ${{ needs.e2e.result }}
+          LOAD: ${{ needs.load.result }}
+        run: |
+          echo "e2e: $E2E, load: $LOAD"
+          [[ "$E2E" == success ]] || exit 1
+          [[ "$LOAD" == success || "$LOAD" == skipped ]] || exit 1

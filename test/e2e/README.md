@@ -127,3 +127,16 @@ Use a unique zone per run (`harness.UniqueName`) so runs against a reused stack 
 A failing test is fixed in Marmot or recorded in `expected_failures.json` with an id, a one-line summary, where the
 evidence lives and a `match` for its failure. Never loosen an assertion or edit an expectation to match output
 without recording why.
+
+## CI
+
+`.github/workflows/e2e.yaml` runs the same suite on GitHub's hosted runners, never on pull requests:
+
+| Trigger | What runs |
+|---|---|
+| Actions → E2E → Run workflow | `mode` gate or periodic, optional `groups` or `plugin`, load smoke on or off |
+| Weekly (Monday 04:00 UTC) | periodic: every plugin, every suite, core journeys, load smoke |
+| Release tag `v*` (`release.yaml`) | gate plus load smoke; publishing waits for it |
+| Plugin tag `plugins/<name>/v*` (`release-plugin.yaml`) | that plugin's tests; publishing waits for them |
+
+Each run shards into one job for the core journeys and suites and one per plugin group, uploads `.results` per shard and writes each summary to the run page. The `E2E gate` job is the single status the release workflows depend on. Setting the repository variable `E2E_GATE_OVERRIDE` to `true` lets a release publish despite a failed gate; use it only in an emergency and set it back. Pulls are authenticated when the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets exist.

@@ -11,7 +11,16 @@ permissions:
   id-token: write
 
 jobs:
+  # The end-to-end gate runs first and publishing waits for it. Setting the repository variable E2E_GATE_OVERRIDE to "true" publishes despite a failed gate, for emergencies only.
+  e2e:
+    uses: ./.github/workflows/e2e.yaml
+    with:
+      mode: gate
+    secrets: inherit
+
   release:
+    needs: e2e
+    if: ${{ always() && (needs.e2e.result == 'success' || vars.E2E_GATE_OVERRIDE == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Free disk space
