@@ -471,7 +471,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 
 		if status != StatusFailed {
-			if err := s.AddCheckpoint(ctx, runID, "asset", assetMRN, result.Status, []string{assetHash}); err != nil {
+			if err := s.addCheckpoint(ctx, run, "asset", assetMRN, result.Status, []string{assetHash}); err != nil {
 				log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", assetMRN).Msg("Failed to add checkpoint")
 			}
 		}
@@ -533,7 +533,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", lineageKey).Msg("Failed to add lineage run entity")
 		}
 
-		if err := s.AddCheckpoint(ctx, runID, "lineage", lineageKey, result.Status, []string{edgeHash}); err != nil {
+		if err := s.addCheckpoint(ctx, run, "lineage", lineageKey, result.Status, []string{edgeHash}); err != nil {
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", lineageKey).Msg("Failed to add lineage checkpoint")
 		}
 	}
@@ -574,7 +574,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", docKey).Msg("Failed to add documentation run entity")
 		}
 
-		if err := s.AddCheckpoint(ctx, runID, "documentation", docKey, result.Status, []string{docHash}); err != nil {
+		if err := s.addCheckpoint(ctx, run, "documentation", docKey, result.Status, []string{docHash}); err != nil {
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", docKey).Msg("Failed to add documentation checkpoint")
 		}
 	}
@@ -733,9 +733,18 @@ func (s *service) AddCheckpoint(ctx context.Context, runID, entityType, entityMR
 		return fmt.Errorf("getting run: %w", err)
 	}
 
+	return s.addCheckpoint(ctx, run, entityType, entityMRN, operation, sourceFields)
+}
+
+// addCheckpoint records a checkpoint against a run the caller has already loaded, which spares a lookup by run id for every entity of a batch.
+func (s *service) addCheckpoint(ctx context.Context, run *plugin.Run, entityType, entityMRN, operation string, sourceFields []string) error {
+	if entityType == "" || entityMRN == "" || operation == "" {
+		return fmt.Errorf("%w: entityType, entityMRN, and operation are required", ErrInvalidInput)
+	}
+
 	checkpoint := &plugin.RunCheckpoint{
 		ID:           uuid.New().String(),
-		RunID:        runID,
+		RunID:        run.RunID,
 		EntityType:   entityType,
 		EntityMRN:    entityMRN,
 		Operation:    operation,
