@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/http/pprof"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -113,12 +115,10 @@ func runMarmot(_ *cobra.Command) error {
 	}
 
 	if cfg.Metrics.Enabled {
+		metricsMux := newMetricsMux(cfg)
 		go func() {
-			metricsMux := http.NewServeMux()
-			metricsMux.Handle("/metrics", promhttp.Handler())
-
 			metricsAddr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Metrics.Port)
-			log.Info().Str("address", metricsAddr).Msg("Metrics server started")
+			log.Info().Str("address", metricsAddr).Bool("pprof", cfg.Metrics.Pprof.Enabled).Msg("Metrics server started")
 
 			metricsSrv := &http.Server{
 				Addr:              metricsAddr,
@@ -129,16 +129,16 @@ func runMarmot(_ *cobra.Command) error {
 				log.Error().Err(err).Msg("Metrics server failed")
 			}
 		}()
+	} else if cfg.Metrics.Pprof.Enabled {
+		log.Warn().Msg("metrics.pprof.enabled has no effect while metrics.enabled is false, because pprof is only served on the metrics port")
 	}
 
-	staticHandler := staticfiles.New()
-	if err := staticHandler.SetupRoutes(mux); err != nil {
-		return fmt.Errorf("failed to setup static file handler: %w", err)
+	handler, err := newMainHandler(mux, cfg)
+	if err != nil {
+		return err
 	}
 
 	addr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
-
-	handler := securityHeaders(apiPaths(mux), cfg.Server.CustomResponseHeaders)
 
 	if cfg.Server.TLS != nil {
 		tlsCfg, err := cfg.Server.TLS.ToServerTLSConfig()
@@ -171,6 +171,35 @@ func runMarmot(_ *cobra.Command) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	return srv.ListenAndServe()
+}
+
+// newMainHandler adds the console to a mux that already holds the API routes and wraps it in the server's middleware; it never mounts pprof, which is only served on the metrics port.
+func newMainHandler(mux *http.ServeMux, cfg *config.Config) (http.Handler, error) {
+	staticHandler := staticfiles.New()
+	if err := staticHandler.SetupRoutes(mux); err != nil {
+		return nil, fmt.Errorf("failed to setup static file handler: %w", err)
+	}
+	return securityHeaders(apiPaths(mux), cfg.Server.CustomResponseHeaders), nil
+}
+
+// newMetricsMux builds the metrics port's mux: Prometheus metrics always and the pprof handlers only when metrics.pprof.enabled is set, in which case it also turns on mutex and block profiling at the configured rates.
+func newMetricsMux(cfg *config.Config) *http.ServeMux {
+	metricsMux := http.NewServeMux()
+	metricsMux.Handle("/metrics", promhttp.Handler())
+	if !cfg.Metrics.Pprof.Enabled {
+		return metricsMux
+	}
+
+	runtime.SetMutexProfileFraction(cfg.Metrics.Pprof.MutexProfileFraction)
+	runtime.SetBlockProfileRate(cfg.Metrics.Pprof.BlockProfileRate)
+	// pprof.Index also serves the named profiles (heap, allocs, goroutine, mutex, block, threadcreate) under /debug/pprof/<name>.
+	metricsMux.HandleFunc("/debug/pprof/", pprof.Index)
+	metricsMux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+	metricsMux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+	metricsMux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+	metricsMux.HandleFunc("/debug/pprof/trace", pprof.Trace)
+	log.Warn().Msg("pprof is enabled on the metrics port; it exposes profiles and the command line, so keep that port private")
+	return metricsMux
 }
 
 // securityHeaders wraps an http.Handler to set default security headers on every response.

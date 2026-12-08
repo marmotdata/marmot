@@ -120,6 +120,9 @@ The optional Elasticsearch backend is configured under `search.elasticsearch`. S
 | --------------------------------------- | ------------------------------------------------------------------ | -------------------------------- |
 | `metrics.enabled`                       | Serve Prometheus metrics on a separate port at `/metrics`          | `false`                          |
 | `metrics.port`                          | Port for the metrics server                                        | `9090`                           |
+| `metrics.pprof.enabled`                 | Serve Go pprof profiles at `/debug/pprof/` on the metrics port      | `false`                          |
+| `metrics.pprof.mutex_profile_fraction`  | Sample one in this many mutex contention events while pprof is on   | `10`                             |
+| `metrics.pprof.block_profile_rate`      | Sample one blocking event per this many nanoseconds while pprof is on | `10000`                        |
 | `metrics.owner_metadata_fields`         | Metadata fields used to attribute asset ownership in catalog metrics | `owner, ownedBy, owningTeam`     |
 | `metrics.schemas.excluded_asset_types`  | Asset types excluded from schema coverage metrics                   | `Service`                        |
 | `metrics.schemas.excluded_providers`    | Providers excluded from schema coverage metrics                     | -                                |

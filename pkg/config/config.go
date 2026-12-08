@@ -77,6 +77,14 @@ type Config struct {
 			ExcludedAssetTypes []string `mapstructure:"excluded_asset_types"`
 			ExcludedProviders  []string `mapstructure:"excluded_providers"`
 		} `mapstructure:"schemas"`
+		// Pprof serves Go's net/http/pprof profiles on the metrics port for profiling a running server; it is off by default and never served on the main port.
+		Pprof struct {
+			Enabled bool `mapstructure:"enabled"`
+			// MutexProfileFraction samples one in this many mutex contention events while pprof is on; 0 leaves mutex profiling off.
+			MutexProfileFraction int `mapstructure:"mutex_profile_fraction"`
+			// BlockProfileRate samples blocking events at one per this many nanoseconds blocked while pprof is on; 0 leaves block profiling off.
+			BlockProfileRate int `mapstructure:"block_profile_rate"`
+		} `mapstructure:"pprof"`
 	} `mapstructure:"metrics"`
 
 	Database struct {
@@ -499,6 +507,9 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("metrics.owner_metadata_fields", []string{"owner", "ownedBy", "owningTeam"})
 	v.SetDefault("metrics.schemas.excluded_asset_types", []string{"Service"})
 	v.SetDefault("metrics.schemas.excluded_providers", []string{})
+	v.SetDefault("metrics.pprof.enabled", false)
+	v.SetDefault("metrics.pprof.mutex_profile_fraction", 10)
+	v.SetDefault("metrics.pprof.block_profile_rate", 10000)
 
 	// Database defaults
 	v.SetDefault("database.host", "localhost")
