@@ -78,8 +78,9 @@ verify-plugin:
 # End-to-end suite (test/e2e): a throwaway Marmot built from this checkout, core journeys and plugin tests against real services, emulators and fakes. Run by hand before a release; never a PR check.
 E2E_RUN = cd test/e2e && GOWORK=off go run ./cmd/e2e
 
-e2e: ## Release gate: core journeys plus every gate plugin
+e2e: ## Release gate: core journeys, gate suites and every gate plugin, then the k6 load smoke (error-rate ceiling; latency is reported, not gated)
 	$(E2E_RUN) -mode gate
+	test/load/run.sh smoke
 
 e2e-plugins: ## Plugin tests only, such as make e2e-plugins GROUP=rdbms or PLUGIN=postgresql
 	$(E2E_RUN) -mode periodic $(if $(GROUP),-group $(GROUP)) $(if $(PLUGIN),-plugin $(PLUGIN)) -core=false
