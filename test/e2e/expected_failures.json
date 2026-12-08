@@ -1,11 +1,5 @@
 [
   {
-    "id": "QA-S1-DUCKDB-001",
-    "test": "plugins/duckdb/TestDuckDB",
-    "summary": "duckdb plugin emits no foreign key lineage",
-    "evidence": "marmot-qa state/session1/agents/rdbms.md"
-  },
-  {
     "id": "QA-S1-NOTION-001",
     "test": "plugins/notion/TestNotion",
     "summary": "notion plugin decodes the documented data source title object as an array, so discovery fails",
