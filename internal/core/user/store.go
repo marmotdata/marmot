@@ -178,7 +178,7 @@ func (r *PostgresRepository) UsernameExistsAnyCase(ctx context.Context, username
 func (r *PostgresRepository) UsernameExists(ctx context.Context, username string) (bool, error) {
 	var exists bool
 	err := r.db.QueryRow(ctx,
-		"SELECT EXISTS(SELECT 1 FROM users WHERE username = $1)",
+		"SELECT EXISTS(SELECT 1 FROM users WHERE lower(username) = lower($1))",
 		username,
 	).Scan(&exists)
 	if err != nil {
@@ -570,7 +570,9 @@ func (r *PostgresRepository) GetUserByUsername(ctx context.Context, username str
 			   COALESCE(ur.roles, '[]'::json)
 		FROM users u
 		LEFT JOIN user_roles ur ON ur.user_id = u.id
-		WHERE u.username = $1`
+		WHERE lower(u.username) = lower($1)
+		ORDER BY u.username = $1 DESC
+		LIMIT 1`
 
 	user, err := scanUser(r.db.QueryRow(ctx, query, username))
 	if err == nil {

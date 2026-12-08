@@ -60,7 +60,6 @@ export interface CreateUserInput {
 
 export interface UpdateUserInput {
 	name?: string;
-	email?: string;
 	password?: string;
 	active?: boolean;
 	role_names?: string[];
