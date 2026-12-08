@@ -133,7 +133,7 @@ func (s *Source) discoverCollections(ctx context.Context, dbName string) ([]plug
 		mrnValue := assetMRN(s.config, assetType, dbName, collName)
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
-		assets = append(assets, pluginsdk.Asset{
+		asset := pluginsdk.Asset{
 			Name:        &collName,
 			MRN:         &mrnValue,
 			Type:        assetType,
@@ -147,7 +147,11 @@ func (s *Source) discoverCollections(ctx context.Context, dbName string) ([]plug
 				Properties: metadata,
 				Priority:   1,
 			}},
-		})
+		}
+		if !isView {
+			s.describeCollection(ctx, db.Collection(collName), &asset)
+		}
+		assets = append(assets, asset)
 	}
 
 	if err := cursor.Err(); err != nil {

@@ -4,7 +4,9 @@
 package mongodb
 
 import (
+	"encoding/json"
 	"os"
+	"reflect"
 	"strconv"
 	"sync"
 	"testing"
@@ -69,7 +71,7 @@ func TestMongoDBDefaults(t *testing.T) {
 	harness.AssertRunAssets(t, c, run, want)
 }
 
-// TestMongoDBSchemaSampled checks the documented schema inference: the plugin README says each collection's schema is inferred from a sample of its documents, so a collection with documents has a schema.
+// TestMongoDBSchemaSampled checks the documented schema inference and index recording (plugins/mongodb/README.md): shop.customers gets the columns of its three documents and inventory.stock records its _id and unique sku indexes. Written from the fixture before the first run.
 func TestMongoDBSchemaSampled(t *testing.T) {
 	c, port := setup(t)
 	z := harness.UniqueName("e2e-mongo-schema")
@@ -80,14 +82,38 @@ func TestMongoDBSchemaSampled(t *testing.T) {
 	t.Cleanup(func() { c.DeletePipeline(t, p.ID) })
 	run := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, run)
-	m := "mrn://asset/collection/mongodb@" + z + "/shop.customers"
-	a := c.AssetByMRN(t, m)
-	if a == nil {
-		t.Fatalf("asset %s is not in Marmot", m)
+
+	want := map[string]map[string]string{
+		"mrn://asset/collection/mongodb@" + z + "/shop.customers": {
+			"columns": `[{"column_name":"_id","data_type":"int","is_nullable":false,"is_primary_key":true},{"column_name":"name","data_type":"string","is_nullable":false}]`,
+			"indexes": `[{"name":"_id_","fields":"_id:1","unique":true}]`,
+		},
+		"mrn://asset/collection/mongodb@" + z + "/inventory.stock": {
+			"columns": `[{"column_name":"_id","data_type":"int","is_nullable":false,"is_primary_key":true},{"column_name":"qty","data_type":"int","is_nullable":false},{"column_name":"sku","data_type":"string","is_nullable":false}]`,
+			"indexes": `[{"name":"_id_","fields":"_id:1","unique":true},{"name":"sku_1","fields":"sku:1","unique":true}]`,
+		},
 	}
-	if len(a.Schema) == 0 {
-		t.Errorf("%s has no schema; the plugin README says collection schemas are inferred from sampled documents", m)
+	for m, keys := range want {
+		a := c.AssetByMRN(t, m)
+		if a == nil {
+			t.Errorf("asset %s is not in Marmot", m)
+			continue
+		}
+		for key, w := range keys {
+			if !jsonEqual(a.Schema[key], w) {
+				t.Errorf("%s: schema.%s = %s, want %s", m, key, a.Schema[key], w)
+			}
+		}
 	}
+}
+
+// jsonEqual reports whether two JSON texts hold the same value.
+func jsonEqual(a, b string) bool {
+	var x, y any
+	if json.Unmarshal([]byte(a), &x) != nil || json.Unmarshal([]byte(b), &y) != nil {
+		return false
+	}
+	return reflect.DeepEqual(x, y)
 }
 
 // TestMongoDBViewPipeline checks the view's pipeline metadata against expected.json: the aggregation pipeline from listCollections as relaxed extended JSON.

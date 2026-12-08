@@ -4,11 +4,5 @@
     "test": "plugins/trino/TestTrinoViewTransforms",
     "summary": "SQL lineage for the trino dialect marks computed view columns as plain",
     "evidence": "marmot-qa state/session1/agents/analytics.md"
-  },
-  {
-    "id": "QA-S1-MONGO-002",
-    "test": "plugins/mongodb/TestMongoDBSchemaSampled",
-    "summary": "mongodb plugin does not infer collection schemas as its README describes",
-    "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
   }
 ]

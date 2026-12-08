@@ -59,6 +59,7 @@ type Config struct {
 	SampleSchema       bool `json:"sample_schema" group:"Discovery" description:"Sample documents to infer schema" default:"true"`
 	SampleSize         int  `json:"sample_size" group:"Advanced" description:"Number of documents to sample (-1 for entire collection)" default:"1000" validate:"omitempty,min=-1"`
 	UseRandomSampling  bool `json:"use_random_sampling" group:"Advanced" description:"Use random sampling for schema inference" default:"true"`
+	MaxColumns         int  `json:"max_columns" group:"Advanced" description:"Most columns to keep per collection from schema sampling; a sample with more fields keeps the first ones in name order and notes the total in metadata" default:"500" validate:"omitempty,min=1"`
 	ExcludeSystemDbs   bool `json:"exclude_system_dbs" group:"Discovery" description:"Whether to exclude system databases (admin, config, local)" default:"true"`
 }
 
@@ -96,6 +97,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	}
 	if _, ok := rawConfig["sample_size"]; !ok {
 		config.SampleSize = 1000
+	}
+	if _, ok := rawConfig["max_columns"]; !ok {
+		config.MaxColumns = 500
 	}
 	// Bools documented as true default to true only when their key is absent, since Go's zero value cannot tell unset from false.
 	for key, field := range map[string]*bool{
