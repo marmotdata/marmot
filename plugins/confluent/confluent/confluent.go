@@ -4,13 +4,66 @@
 package confluent
 
 import (
+	"context"
+	"fmt"
+
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 
 	"github.com/marmotdata/marmot/plugins/kafka/kafka"
 )
 
-// Source discovers topics from a Confluent Cloud cluster.
-type Source = kafka.Source
+// Source discovers topics from a Confluent Cloud cluster: the kafka source with the authentication Confluent Cloud requires filled in.
+type Source struct {
+	kafka.Source
+}
+
+// Validate checks the config with Confluent Cloud's authentication set, and returns that config.
+func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	pinned := withConfluentAuth(rawConfig)
+	auth, _ := pinned["authentication"].(map[string]any)
+	if key, _ := auth["username"].(string); key == "" {
+		return nil, fmt.Errorf("an API key is required: set authentication.username to the cluster's API key")
+	}
+	if secret, _ := auth["password"].(string); secret == "" {
+		return nil, fmt.Errorf("an API secret is required: set authentication.password to the API key's secret")
+	}
+	return s.Source.Validate(pinned)
+}
+
+// Discover discovers topics with Confluent Cloud's authentication set.
+func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
+	if _, err := s.Validate(rawConfig); err != nil {
+		return nil, err
+	}
+	return s.Source.Discover(ctx, withConfluentAuth(rawConfig))
+}
+
+// withConfluentAuth returns a copy of the config with the settings the form hides set to the only ones Confluent Cloud accepts: SASL with PLAIN and an API key as username and secret, keeping the key and secret given, over TLS, which stays on even if the config turns it off so the key is never sent unencrypted.
+func withConfluentAuth(rawConfig pluginsdk.RawConfig) pluginsdk.RawConfig {
+	out := make(pluginsdk.RawConfig, len(rawConfig)+1)
+	for k, v := range rawConfig {
+		out[k] = v
+	}
+	auth := map[string]any{}
+	if given, ok := rawConfig["authentication"].(map[string]any); ok {
+		for k, v := range given {
+			auth[k] = v
+		}
+	}
+	auth["type"] = "sasl_ssl"
+	auth["mechanism"] = "PLAIN"
+	out["authentication"] = auth
+
+	tls := map[string]any{}
+	if given, ok := rawConfig["tls"].(map[string]any); ok {
+		for k, v := range given {
+			tls[k] = v
+		}
+	}
+	tls["enabled"] = true
+	out["tls"] = tls
+	return out
+}
 
 // Meta describes the plugin to the Marmot host.
 func Meta() pluginsdk.Meta {

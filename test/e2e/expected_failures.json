@@ -42,12 +42,6 @@
     "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
   },
   {
-    "id": "QA-S1-CONFLUENT-001",
-    "test": "plugins/confluent/TestConfluentFormConfig",
-    "summary": "confluent plugin hides the SASL settings Confluent Cloud needs without setting them, so the config its form offers cannot connect",
-    "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
-  },
-  {
     "id": "QA-S1-AMUNDSEN-001",
     "test": "plugins/amundsen/TestAmundsen",
     "summary": "amundsen plugin reads the dashboard group URL from a property Amundsen does not set",
