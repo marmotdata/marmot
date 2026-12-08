@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -57,4 +58,50 @@ func TestCreateDirectLineageStoresColumnLineage(t *testing.T) {
 			assert.Equal(t, columns, svc.columnLineage[0])
 		})
 	}
+}
+
+// failingEdgeService fails to write, or to check, the edges whose source it names.
+type failingEdgeService struct {
+	recordingService
+	failCreate, failCheck string
+}
+
+func (s *failingEdgeService) EdgeExists(_ context.Context, source, _ string) (bool, error) {
+	if source == s.failCheck {
+		return false, errors.New("connection reset")
+	}
+	return false, nil
+}
+
+func (s *failingEdgeService) CreateDeclaredLineage(ctx context.Context, source, target, lineageType, jobMRN, declaredBy string, columnLineage []lineage.ColumnEdge) (string, error) {
+	if source == s.failCreate {
+		return "", errors.New("insert or update on table \"lineage_edges\" violates foreign key constraint")
+	}
+	return s.recordingService.CreateDeclaredLineage(ctx, source, target, lineageType, jobMRN, declaredBy, columnLineage)
+}
+
+func TestBatchLineageReportsEveryEdge(t *testing.T) {
+	svc := &failingEdgeService{failCreate: "mrn://asset/table/postgresql/unknown", failCheck: "mrn://asset/table/postgresql/flaky"}
+	h := &Handler{lineageService: svc}
+	edges := []lineage.LineageEdge{
+		{Source: "mrn://asset/table/postgresql/a", Target: "mrn://asset/table/postgresql/b"},
+		{Source: "mrn://asset/table/postgresql/unknown", Target: "mrn://asset/table/postgresql/b"},
+		{Source: "mrn://asset/table/postgresql/flaky", Target: "mrn://asset/table/postgresql/b"},
+	}
+
+	rec := post(t, h.batchCreateLineage, marshal(t, edges), nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var results []BatchLineageResult
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &results))
+	require.Len(t, results, len(edges), "every edge sent has a result")
+
+	assert.Equal(t, "created", results[0].Status)
+	assert.Empty(t, results[0].Error)
+	for _, r := range results[1:] {
+		assert.Equal(t, "failed", r.Status, r.Edge.Source)
+		assert.NotEmpty(t, r.Error, r.Edge.Source)
+		assert.NotContains(t, r.Error, "lineage_edges", "database detail stays in the server log")
+	}
+	assert.Equal(t, edges[1].Source, results[1].Edge.Source)
+	assert.Equal(t, edges[2].Source, results[2].Edge.Source)
 }

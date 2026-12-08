@@ -6129,7 +6129,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.",
+                "description": "Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges, answered with one result per edge in the order sent, where an edge that could not be written has the status \"failed\" and an error while the request still answers 200. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15063,8 +15063,12 @@ const docTemplate = `{
                 "edge": {
                     "$ref": "#/definitions/LineageEdge"
                 },
+                "error": {
+                    "description": "Error says why a failed edge was not written.",
+                    "type": "string"
+                },
                 "status": {
-                    "description": "\"created\", \"duplicate\", or \"existing\"",
+                    "description": "Status is \"created\", \"existing\", \"duplicate\" (sent earlier in the same batch) or \"failed\".",
                     "type": "string"
                 }
             }
