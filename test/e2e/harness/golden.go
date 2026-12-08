@@ -58,6 +58,10 @@ func LoadExpected(t testing.TB, path string, vars map[string]string) *Expected {
 		t.Fatalf("reading %s: %v", path, err)
 	}
 	text := os.Expand(string(raw), func(k string) string {
+		// $$ writes a literal dollar sign.
+		if k == "$" {
+			return "$"
+		}
 		v, ok := vars[k]
 		if !ok {
 			t.Fatalf("%s uses ${%s} but the test gives no value for it", filepath.Base(path), k)
@@ -161,15 +165,21 @@ func compareAsset(t testing.TB, want ExpectedAsset, got *Asset) {
 	if !equalSorted(got.Tags, want.Tags) {
 		t.Errorf("%s: tags %v, want %v", p, got.Tags, want.Tags)
 	}
+	// A volatile key may be nested with dots (athena.created): it must be present, and it is removed from both sides before the rest is compared exactly.
+	gotMeta := deepCopy(got.Metadata)
+	wantMeta := deepCopy(want.Metadata)
 	volatile := map[string]bool{}
 	for _, k := range want.VolatileMetadata {
-		volatile[k] = true
-		if _, ok := got.Metadata[k]; !ok {
+		if !strings.Contains(k, ".") {
+			volatile[k] = true
+		}
+		if !removePath(gotMeta, k) {
 			t.Errorf("%s: metadata.%s is missing", p, k)
 		}
+		removePath(wantMeta, k)
 	}
-	for k, wv := range want.Metadata {
-		gv, ok := got.Metadata[k]
+	for k, wv := range wantMeta {
+		gv, ok := gotMeta[k]
 		if !ok {
 			t.Errorf("%s: metadata.%s is missing, want %v", p, k, wv)
 			continue
@@ -178,8 +188,8 @@ func compareAsset(t testing.TB, want ExpectedAsset, got *Asset) {
 			t.Errorf("%s: metadata.%s = %v, want %v", p, k, gv, wv)
 		}
 	}
-	for k, gv := range got.Metadata {
-		if _, ok := want.Metadata[k]; !ok && !volatile[k] {
+	for k, gv := range gotMeta {
+		if _, ok := wantMeta[k]; !ok && !volatile[k] {
 			t.Errorf("%s: unexpected metadata.%s = %v", p, k, gv)
 		}
 	}
@@ -250,6 +260,35 @@ func normaliseColumns(in []ColumnEdge) []ColumnEdge {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ToColumn < out[j].ToColumn })
 	return out
+}
+
+// deepCopy copies a decoded JSON object so paths can be removed without touching the original.
+func deepCopy(m map[string]any) map[string]any {
+	var out map[string]any
+	raw, _ := json.Marshal(m)
+	_ = json.Unmarshal(raw, &out)
+	if out == nil {
+		out = map[string]any{}
+	}
+	return out
+}
+
+// removePath deletes a dotted key path from a decoded JSON object and reports whether it was there.
+func removePath(m map[string]any, path string) bool {
+	parts := strings.Split(path, ".")
+	for _, part := range parts[:len(parts)-1] {
+		next, ok := m[part].(map[string]any)
+		if !ok {
+			return false
+		}
+		m = next
+	}
+	last := parts[len(parts)-1]
+	if _, ok := m[last]; !ok {
+		return false
+	}
+	delete(m, last)
+	return true
 }
 
 func jsonEqual(a, b any) bool {
