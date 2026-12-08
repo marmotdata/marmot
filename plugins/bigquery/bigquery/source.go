@@ -5,7 +5,9 @@ package bigquery
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"cloud.google.com/go/bigquery"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
+	"google.golang.org/api/googleapi"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
 )
@@ -93,6 +96,9 @@ type Source struct {
 
 	// query is the client data queries share across calls.
 	query queryClients
+
+	// connectTimeout bounds the connection check before discovery. Zero means defaultConnectTimeout; tests shorten it.
+	connectTimeout time.Duration
 }
 
 // bigqueryReadOnlyScope is all discovery needs; the IAM role bound to
@@ -216,10 +222,12 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	// Discover datasets
 	log.Debug().Msg("Starting dataset discovery")
+	// A failed dataset listing fails the run, because a run without datasets would withdraw the whole project.
 	datasetAssets, err := s.discoverDatasets(ctx)
 	if err != nil {
-		log.Warn().Err(err).Msg("Failed to discover datasets")
-	} else if s.config.IncludeDatasets {
+		return nil, fmt.Errorf("discovering datasets: %w", err)
+	}
+	if s.config.IncludeDatasets {
 		assets = append(assets, datasetAssets...)
 		log.Debug().Int("count", len(datasetAssets)).Msg("Discovered datasets")
 	}
@@ -233,10 +241,10 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		datasetID := *datasetAsset.Name
 
 		log.Debug().Str("dataset", datasetID).Msg("Starting table discovery")
+		// A dataset whose tables cannot be read fails the run, because its tables would otherwise be withdrawn.
 		tableAssets, err := s.discoverTables(ctx, datasetID)
 		if err != nil {
-			log.Warn().Err(err).Str("dataset", datasetID).Msg("Failed to discover tables")
-			continue
+			return nil, fmt.Errorf("discovering tables: %w", err)
 		}
 
 		assets = append(assets, tableAssets...)
@@ -299,6 +307,9 @@ func newClient(ctx context.Context, config *Config, scope string) (*bigquery.Cli
 	return client, nil
 }
 
+// defaultConnectTimeout bounds the connection check before discovery.
+const defaultConnectTimeout = 30 * time.Second
+
 func (s *Source) initClient(ctx context.Context) error {
 	client, err := newClient(ctx, s.config, bigqueryReadOnlyScope)
 	if err != nil {
@@ -306,7 +317,15 @@ func (s *Source) initClient(ctx context.Context) error {
 	}
 	s.client = client
 
-	it := client.Datasets(ctx)
+	// The client retries a refused connection for as long as the context allows, so the check gets a short deadline of its own and an unreachable API fails the run in seconds.
+	timeout := s.connectTimeout
+	if timeout <= 0 {
+		timeout = defaultConnectTimeout
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	it := client.Datasets(checkCtx)
 	it.PageInfo().MaxSize = 1
 	_, err = it.Next()
 	if err != nil && err != iterator.Done {
@@ -348,9 +367,12 @@ func (s *Source) discoverDatasets(ctx context.Context) ([]pluginsdk.Asset, error
 
 		datasetRef := s.client.Dataset(datasetID)
 		metadata, err := datasetRef.Metadata(ctx)
-		if err != nil {
-			log.Warn().Err(err).Str("dataset", datasetID).Msg("Failed to get dataset metadata")
+		if isNotFound(err) {
+			log.Debug().Str("dataset", datasetID).Msg("Dataset deleted since it was listed")
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("reading metadata of dataset %s: %w", datasetID, err)
 		}
 
 		log.Debug().
@@ -410,6 +432,12 @@ func (s *Source) discoverDatasets(ctx context.Context) ([]pluginsdk.Asset, error
 	return assets, nil
 }
 
+// isNotFound reports whether BigQuery answered 404, which for an object just listed means it was deleted since.
+func isNotFound(err error) bool {
+	var apiErr *googleapi.Error
+	return errors.As(err, &apiErr) && apiErr.Code == http.StatusNotFound
+}
+
 func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]pluginsdk.Asset, error) {
 	dataset := s.client.Dataset(datasetID)
 	it := dataset.Tables(ctx)
@@ -428,9 +456,12 @@ func (s *Source) discoverTables(ctx context.Context, datasetID string) ([]plugin
 		tableID := table.TableID
 
 		metadata, err := table.Metadata(ctx)
-		if err != nil {
-			log.Warn().Err(err).Str("table", tableID).Str("dataset", datasetID).Msg("Failed to get table metadata")
+		if isNotFound(err) {
+			log.Debug().Str("table", tableID).Str("dataset", datasetID).Msg("Table deleted since it was listed")
 			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("reading metadata of table %s.%s: %w", datasetID, tableID, err)
 		}
 
 		tableType := s.getTableType(metadata)

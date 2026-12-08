@@ -8,6 +8,8 @@ Grant `roles/bigquery.metadataViewer` on the project, or these permissions:
 - `bigquery.tables.get`
 - `bigquery.tables.list`
 
+An unreachable API fails the run within 30 seconds. A dataset list, table list or dataset or table metadata read that fails also fails the run, so Marmot withdraws nothing it could not read; a dataset or table deleted while the run reads it is left out.
+
 ## Sign in with Marmot's identity
 
 Instead of a service account key, the pipeline can sign in through a Workload Identity Federation provider that trusts your Marmot instance as an OIDC issuer. Grant the pipeline's subject, `pipeline:<name>`, the role above directly, or `roles/iam.workloadIdentityUser` on a service account for the pipeline to impersonate. The Connect step shows these steps with your pipeline's values filled in.
