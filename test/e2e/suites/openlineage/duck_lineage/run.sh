@@ -6,6 +6,8 @@
 #   OPENLINEAGE_API_KEY   optional, sent as a bearer token
 #   SOURCE_PG             required, libpq attach string for the source database
 #   DUCKDB_VERSION        optional, CLI version to download (default 1.5.6)
+#   DUCK_LINEAGE_NAMESPACE optional, OpenLineage job namespace (default duckdb); the e2e test gives each run its own so it only sees its own events
+#   WORK_DIR              optional, where the database and files are written (default work beside this script)
 #
 # Exits 75 when the DuckDB CLI or its extensions cannot be downloaded, so the e2e runner reports SKIP-INFRA rather than a failure.
 set -euo pipefail
@@ -27,10 +29,12 @@ duckdb="$PWD/.cache/duckdb-$version"
 # Fetch the extensions up front in a session of its own, which sends no events, so a download failure reads as infrastructure.
 "$duckdb" :memory: -c "INSTALL duck_lineage FROM community; INSTALL postgres;" >/dev/null || exit 75
 
-rm -rf work
-mkdir work
-cp regions.csv work/
-cd work
+work="${WORK_DIR:-$PWD/work}"
+namespace="${DUCK_LINEAGE_NAMESPACE:-duckdb}"
+rm -rf "$work"
+mkdir -p "$work"
+cp regions.csv "$work/"
+cd "$work"
 
 # Statements stay byte-identical across runs: duck_lineage names each job after a hash of its SQL.
 "$duckdb" shopdb.duckdb <<SQL
@@ -40,6 +44,7 @@ INSTALL postgres;
 LOAD postgres;
 SET duck_lineage_url='${OPENLINEAGE_URL%/}/api/v1/lineage';
 SET duck_lineage_api_key='${OPENLINEAGE_API_KEY:-}';
+SET duck_lineage_namespace='${namespace}';
 ATTACH '$SOURCE_PG' AS pg (TYPE postgres, READ_ONLY);
 COPY (SELECT * FROM pg.public.orders) TO 'out.parquet';
 CREATE TABLE main.orders AS SELECT * FROM pg.public.orders;
@@ -60,6 +65,7 @@ if "$duckdb" shopdb.duckdb <<SQL 2>err.txt
 LOAD duck_lineage;
 SET duck_lineage_url='${OPENLINEAGE_URL%/}/api/v1/lineage';
 SET duck_lineage_api_key='${OPENLINEAGE_API_KEY:-}';
+SET duck_lineage_namespace='${namespace}';
 INSERT INTO main.uniq SELECT id FROM main.orders UNION ALL SELECT id FROM main.orders;
 SQL
 then

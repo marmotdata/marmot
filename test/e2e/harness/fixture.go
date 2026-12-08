@@ -12,23 +12,35 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/marmotdata/marmot/test/e2e/harness/infra"
 )
 
-// Fixture is the services a plugin test seeds and points its plugin at, declared in the compose.yml beside the test. Each plugin gets its own compose project so plugins never share state.
+// Fixture is the services a plugin test seeds and points its plugin at, declared in the compose.yml beside the test. Each plugin gets its own compose project per stack (ProjectName) so plugins and stacks never share state.
 type Fixture struct {
 	Dir     string
 	Project string
 
-	once sync.Once
-	err  error
+	once  sync.Once
+	err   error
+	infra bool
 }
 
 // NewFixture returns the fixture for the plugin directory the calling test lives in.
 func NewFixture(plugin string) *Fixture {
 	return &Fixture{
 		Dir:     filepath.Join(Root(), "plugins", plugin),
-		Project: "e2e-" + plugin,
+		Project: ProjectName(plugin),
 	}
+}
+
+// ProjectName is the compose project for a fixture: e2e-<name>, with the stack name (E2E_STACK_NAME) added when one is set, so two stacks running the same plugin never tear down each other's containers.
+func ProjectName(name string) string {
+	stack := strings.ToLower(os.Getenv("E2E_STACK_NAME"))
+	if stack == "" {
+		return "e2e-" + name
+	}
+	return "e2e-" + stack + "-" + name
 }
 
 func (f *Fixture) compose(args ...string) *exec.Cmd {
@@ -38,7 +50,7 @@ func (f *Fixture) compose(args ...string) *exec.Cmd {
 	return cmd
 }
 
-// Up starts the services and waits for their health checks, once per test binary. When they cannot start the test is skipped as SKIP-INFRA with the compose output, never failed.
+// Up starts the services and waits for their health checks, once per test binary. When Docker, an image pull or a container start failed the test is skipped as SKIP-INFRA with the compose output; when a container started and then exited or never became healthy, which is what a broken fixture file (a mapping, an init script, a seed mount) does, the test fails.
 func (f *Fixture) Up(t testing.TB) {
 	t.Helper()
 	f.once.Do(func() {
@@ -48,12 +60,17 @@ func (f *Fixture) Up(t testing.TB) {
 		start := time.Now()
 		if err := cmd.Run(); err != nil {
 			logs, _ := f.compose("logs", "--tail", "40").CombinedOutput()
+			f.infra = infra.Is(out.String())
 			f.err = fmt.Errorf("compose up for %s failed after %s: %v\n%s\n%s", f.Project, time.Since(start).Round(time.Second), err, out.String(), logs)
 		}
 	})
-	if f.err != nil {
+	if f.err == nil {
+		return
+	}
+	if f.infra {
 		t.Skipf("%s %v", InfraPrefix, f.err)
 	}
+	t.Fatalf("the fixture started but did not become healthy, so a fixture file or the service config is wrong: %v", f.err)
 }
 
 // Down removes the services and their volumes. Set E2E_KEEP_FIXTURES=1 to leave them up for debugging.

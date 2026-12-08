@@ -227,9 +227,20 @@ func TestMCPReadTools(t *testing.T) {
 	if txt := r.text(); !strings.Contains(txt, word+"_orders") || !strings.Contains(txt, "Orders placed "+word) {
 		t.Errorf("fetch of %s does not show its name and description:\n%s", *up.MRN, txt)
 	}
-	r = m.tool(t, "fetch", map[string]any{"id": "mrn://asset/table/e2e/" + word + "_missing"})
+	missing := "mrn://asset/table/e2e/" + word + "_missing"
+	r = m.tool(t, "fetch", map[string]any{"id": missing})
 	if txt := r.text(); strings.Contains(txt, word+"_orders") {
 		t.Errorf("fetch of an unknown MRN returned another asset:\n%s", txt)
+	}
+	var notFound struct {
+		Items    []json.RawMessage `json:"items"`
+		NotFound []string          `json:"not_found"`
+	}
+	if err := json.Unmarshal(r.StructuredContent, &notFound); err != nil {
+		t.Errorf("fetch of an unknown MRN: structured content: %v: %s", err, r.StructuredContent)
+	}
+	if !r.IsError || len(notFound.Items) != 0 || !slices.Equal(notFound.NotFound, []string{missing}) {
+		t.Errorf("fetch of an unknown MRN = isError %v items %d not_found %v, want an error with no items and not_found [%s]", r.IsError, len(notFound.Items), notFound.NotFound, missing)
 	}
 
 	var lin struct {
@@ -295,7 +306,7 @@ func TestMCPUpdateEntity(t *testing.T) {
 		t.Errorf("a preview changed the asset:\nbefore %s\nafter  %s", before, after)
 	}
 
-	// A forged id, an id for different arguments and an id for another caller's change are all refused and change nothing.
+	// A forged id and an id for different arguments are refused and change nothing.
 	forged := copyArgs(args, "preview_id", preview.PreviewID[:len(preview.PreviewID)-2]+"xx")
 	other := copyArgs(args, "preview_id", preview.PreviewID)
 	other["add_tags"] = []string{"platinum"}
@@ -306,6 +317,14 @@ func TestMCPUpdateEntity(t *testing.T) {
 		if after := assetState(t, c, a.ID); after != before {
 			t.Errorf("update_entity with a %s preview_id changed the asset:\nbefore %s\nafter  %s", name, before, after)
 		}
+	}
+
+	// The same preview_id and arguments sent by another caller, even another admin, are refused: a preview belongs to whoever asked for it.
+	if r := newMCP(otherAdmin(t, c, word)).tool(t, "update_entity", copyArgs(args, "preview_id", preview.PreviewID)); !r.IsError {
+		t.Errorf("update_entity with another caller's preview_id was not refused: %s", r.text())
+	}
+	if after := assetState(t, c, a.ID); after != before {
+		t.Errorf("update_entity with another caller's preview_id changed the asset:\nbefore %s\nafter  %s", before, after)
 	}
 
 	var done struct {

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/test/e2e/harness"
+	netfail "github.com/marmotdata/marmot/test/e2e/harness/infra"
 )
 
 type testcase struct {
@@ -35,6 +36,8 @@ var (
 	cases map[string]testcase
 	log   string
 	infra string
+	// setup is a failure to prepare the SDK that is not infrastructure, which fails every step.
+	setup string
 )
 
 func command(dir string, env []string, timeout time.Duration, name string, args ...string) (string, error) {
@@ -66,7 +69,13 @@ func run(t *testing.T) {
 		}
 		dir := filepath.Join(harness.Root(), "..", "..", "sdk", "python")
 		if out, err := command(dir, nil, 10*time.Minute, uv, "sync", "--all-extras", "--frozen"); err != nil {
-			infra = fmt.Sprintf("uv sync in sdk/python: %v\n%s", err, out)
+			// A download that could not reach the network is infrastructure; a lockfile that no longer installs is the repository's fault.
+			msg := fmt.Sprintf("uv sync in sdk/python: %v\n%s", err, out)
+			if netfail.Is(out) {
+				infra = msg
+			} else {
+				setup = msg
+			}
 			return
 		}
 		defer os.Remove(report)
@@ -95,6 +104,9 @@ func check(t *testing.T, name string) {
 	run(t)
 	if infra != "" {
 		t.Skipf("%s %s", harness.InfraPrefix, infra)
+	}
+	if setup != "" {
+		t.Fatal(setup)
 	}
 	c, ok := cases[name]
 	switch {

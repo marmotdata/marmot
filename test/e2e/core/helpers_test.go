@@ -70,3 +70,28 @@ func me(t *testing.T, c *harness.Client) (string, string) {
 	}
 	return u.ID, u.Username
 }
+
+// otherAdmin creates a second user holding the admin role and returns a client that acts as them, so a test can show that something one caller holds is refused to another who has every permission. The user is deleted when the test ends.
+func otherAdmin(t *testing.T, c *harness.Client, word string) *harness.Client {
+	t.Helper()
+	username, password := word+"-other", "E2e-"+word+"-Pw1!"
+	r := c.Do(t, http.MethodPost, "/api/v1/users", map[string]any{"name": "Other " + word, "username": username, "password": password, "role_names": []string{"admin"}})
+	if r.Status != http.StatusOK && r.Status != http.StatusCreated {
+		t.Fatalf("creating a second admin: status %d: %s", r.Status, r.Body)
+	}
+	var u struct {
+		ID string `json:"id"`
+	}
+	r.Decode(t, &u)
+	if u.ID == "" {
+		t.Fatalf("creating a second admin returned no id: %s", r.Body)
+	}
+	t.Cleanup(func() { c.Do(t, http.MethodDelete, "/api/v1/users/"+u.ID, nil) })
+	tok, err := harness.Login(c.T.URL, username, password)
+	if err != nil {
+		t.Fatalf("logging in as the second admin: %v", err)
+	}
+	other := *c
+	other.Token = tok
+	return &other
+}

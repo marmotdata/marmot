@@ -32,9 +32,10 @@ func NewClient(t testing.TB) *Client {
 			t.Fatalf("target auth is apikey but MARMOT_API_KEY is empty")
 		}
 	case "password":
+		// The stack is up when tests run, so a login Marmot refuses or cannot answer is Marmot's failure, not infrastructure.
 		tok, err := Login(tg.URL, tg.AdminUser, tg.AdminPassword)
 		if err != nil {
-			t.Skipf("%s logging in to %s: %v", InfraPrefix, tg.URL, err)
+			t.Fatalf("logging in to %s as %s: %v", tg.URL, tg.AdminUser, err)
 		}
 		c.Token = tok
 	case "bearer":

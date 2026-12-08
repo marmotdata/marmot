@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/test/e2e/harness"
+	netfail "github.com/marmotdata/marmot/test/e2e/harness/infra"
 )
 
 type assertion struct {
@@ -30,6 +31,8 @@ var (
 	cases map[string]assertion
 	log   string
 	infra string
+	// setup is a failure to prepare the SDK that is not infrastructure, which fails every step.
+	setup string
 )
 
 func command(dir string, env []string, timeout time.Duration, name string, args ...string) (string, error) {
@@ -62,7 +65,13 @@ func run(t *testing.T) {
 		dir := filepath.Join(harness.Root(), "..", "..", "sdk", "ts")
 		if _, err := os.Stat(filepath.Join(dir, "node_modules", "vitest")); err != nil {
 			if out, err := command(dir, nil, 10*time.Minute, "pnpm", "install", "--frozen-lockfile"); err != nil {
-				infra = fmt.Sprintf("pnpm install in sdk/ts: %v\n%s", err, out)
+				// A download that could not reach the network is infrastructure; a lockfile that no longer installs is the repository's fault.
+				msg := fmt.Sprintf("pnpm install in sdk/ts: %v\n%s", err, out)
+				if netfail.Is(out) {
+					infra = msg
+				} else {
+					setup = msg
+				}
 				return
 			}
 		}
@@ -97,6 +106,9 @@ func check(t *testing.T, name string) {
 	run(t)
 	if infra != "" {
 		t.Skipf("%s %s", harness.InfraPrefix, infra)
+	}
+	if setup != "" {
+		t.Fatal(setup)
 	}
 	a, ok := cases[name]
 	switch {

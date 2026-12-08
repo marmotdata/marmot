@@ -16,9 +16,10 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/test/e2e/harness"
+	"github.com/marmotdata/marmot/test/e2e/harness/infra"
 )
 
-// TestUIJourneys runs the Playwright journeys in test/e2e/ui/tests/journeys.spec.ts against the target as an admin: sign in, search, the asset page, lineage, run history, the glossary and settings, each page checked for new serious or critical accessibility violations against ui/a11y-baseline.json. A missing pnpm, package install or browser, or a target that serves no UI, is SKIP-INFRA; a failing journey fails this test with its name and error.
+// TestUIJourneys runs the Playwright journeys in test/e2e/ui/tests/journeys.spec.ts against the target as an admin: sign in, search, the asset page, lineage, run history, the glossary and settings, each page checked for new serious or critical accessibility violations against ui/a11y-baseline.json. A missing pnpm, package install or browser is SKIP-INFRA; a target that serves no UI or a failing journey fails this test.
 func TestUIJourneys(t *testing.T) { playwright(t, "tests/journeys.spec.ts") }
 
 // TestUIViewer signs in as a user holding only the lowest built-in role and checks RULES.md R-UI-3: the same navigation as an admin, a plain no-access state on the pages the role does not grant and no raw permission id anywhere on them.
@@ -40,6 +41,10 @@ func playwright(t *testing.T, spec string) {
 	}
 	if !installed(dir, "@playwright/test", "@axe-core/playwright") {
 		if out, err := command(t, dir, nil, 5*time.Minute, pnpm, "install", "--frozen-lockfile"); err != nil {
+			// A registry that cannot be reached is infrastructure; a lockfile that no longer installs is the repository's fault.
+			if !infra.Is(out) {
+				t.Fatalf("installing the UI test packages: %v\n%s", err, out)
+			}
 			t.Skipf("%s installing the UI test packages: %v\n%s", harness.InfraPrefix, err, out)
 		}
 	}
@@ -51,8 +56,9 @@ func playwright(t *testing.T, spec string) {
 	if _, err := os.Stat(browser); err != nil {
 		t.Skipf("%s Playwright's Chromium is not installed (run pnpm run install-browser in test/e2e/ui): %v", harness.InfraPrefix, err)
 	}
+	// The stack builds the UI into Marmot, so a target that does not serve the console is a Marmot or build regression, not infrastructure.
 	if !servesUI(t, c.T.URL) {
-		t.Skipf("%s %s serves no UI; build the frontend into internal/staticfiles/build and Marmot with -tags production", harness.InfraPrefix, c.T.URL)
+		t.Fatalf("%s serves no UI at /: it must answer 200 with the console's HTML (the stack builds the frontend into internal/staticfiles/build and Marmot with -tags production)", c.T.URL)
 	}
 
 	report := filepath.Join(t.TempDir(), "report.json")

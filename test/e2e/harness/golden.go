@@ -3,14 +3,17 @@
 package harness
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Expected is a plugin's expected.json: what one run over the checked-in fixture must leave in Marmot. It is written from the fixture and a trace of the plugin's source before the plugin is first run, never copied from output.
@@ -23,7 +26,7 @@ type Expected struct {
 	Run     *ExpectedRunCounts `json:"run,omitempty"`
 }
 
-// ExpectedAsset is one asset. Metadata must match key for key; keys listed in VolatileMetadata must be present but their values are not compared, because they hold timestamps or sizes the fixture cannot fix.
+// ExpectedAsset is one asset. Metadata must match key for key; keys in VolatileMetadata must be present with a value of the declared kind but are not compared, because they hold timestamps or sizes the fixture cannot fix. The schema must match too: Columns is schema.columns, Schema holds every other schema key exactly, VolatileSchema names keys that must be present with a value of the declared kind, and any other non-empty schema key, columns included when Columns is absent, fails.
 type ExpectedAsset struct {
 	MRN              string           `json:"mrn"`
 	Type             string           `json:"type"`
@@ -32,11 +35,76 @@ type ExpectedAsset struct {
 	Description      *string          `json:"description"`
 	Tags             []string         `json:"tags"`
 	Metadata         map[string]any   `json:"metadata"`
-	VolatileMetadata []string         `json:"volatile_metadata,omitempty"`
+	VolatileMetadata VolatileKeys     `json:"volatile_metadata,omitempty"`
 	Columns          []map[string]any `json:"columns,omitempty"`
+	Schema           map[string]any   `json:"schema,omitempty"`
+	VolatileSchema   VolatileKeys     `json:"volatile_schema,omitempty"`
 }
 
-// ExpectedLineage is one edge between two expected assets.
+// VolatileKeys maps each key whose value the fixture cannot fix to the kind of value it must hold: string, nonempty (a non-empty string), number, integer, boolean, object, array or timestamp (a string in RFC 3339 or "2006-01-02 15:04:05" form). A dotted key (athena.created) reaches into nested objects.
+type VolatileKeys map[string]string
+
+var volatileKinds = map[string]bool{"string": true, "nonempty": true, "number": true, "integer": true, "boolean": true, "object": true, "array": true, "timestamp": true}
+
+// UnmarshalJSON accepts only the object form, so every volatile key declares what it holds; the old list form named keys with no check on their values at all.
+func (v *VolatileKeys) UnmarshalJSON(b []byte) error {
+	if bytes.HasPrefix(bytes.TrimSpace(b), []byte("[")) {
+		return fmt.Errorf("volatile keys must be an object mapping each key to the kind of value it holds (string, nonempty, number, integer, boolean, object, array, timestamp), not a list: %s", b)
+	}
+	var m map[string]string
+	if err := json.Unmarshal(b, &m); err != nil {
+		return err
+	}
+	for k, kind := range m {
+		if !volatileKinds[kind] {
+			return fmt.Errorf("volatile key %s has unknown kind %q", k, kind)
+		}
+	}
+	*v = m
+	return nil
+}
+
+var timestampLayouts = []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02 15:04:05.999999999", "2006-01-02T15:04:05.999999999", "2006-01-02 15:04:05 -0700 MST", "2006-01-02 15:04:05.999999999 -0700 MST", "2006-01-02"}
+
+// kindOK reports whether a decoded JSON value is of a volatile key's declared kind.
+func kindOK(kind string, v any) bool {
+	switch kind {
+	case "string":
+		_, ok := v.(string)
+		return ok
+	case "nonempty":
+		s, ok := v.(string)
+		return ok && strings.TrimSpace(s) != ""
+	case "number":
+		_, ok := v.(float64)
+		return ok
+	case "integer":
+		f, ok := v.(float64)
+		return ok && f == math.Trunc(f)
+	case "boolean":
+		_, ok := v.(bool)
+		return ok
+	case "object":
+		_, ok := v.(map[string]any)
+		return ok
+	case "array":
+		_, ok := v.([]any)
+		return ok
+	case "timestamp":
+		s, ok := v.(string)
+		if !ok {
+			return false
+		}
+		for _, l := range timestampLayouts {
+			if _, err := time.Parse(l, s); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ExpectedLineage is one edge between two expected assets, or between an expected asset and an asset outside the expectation such as a stub.
 type ExpectedLineage struct {
 	Source        string       `json:"source"`
 	Target        string       `json:"target"`
@@ -111,19 +179,75 @@ func (e *Expected) MRNs() []string {
 	return out
 }
 
-// AssertRunAssets checks that the asset entities a run recorded are exactly the expected MRNs, no more and no fewer.
+// AssertRunAssets checks that the asset entities a run recorded are exactly the expected MRNs, no more and no fewer, that none of them failed, and that the lineage entities it wrote are exactly the expected edges. Lineage a run could not write (an edge to an asset nothing has catalogued yet) is recorded as failed and is not compared.
 func AssertRunAssets(t testing.TB, c *Client, run *JobRun, e *Expected) {
 	t.Helper()
-	var got []string
+	var got, gotEdges []string
 	for _, ent := range c.RunEntities(t, run.ID) {
-		if ent.EntityType == "asset" {
+		switch ent.EntityType {
+		case "asset":
 			got = append(got, ent.EntityMRN)
+			if ent.Status == "failed" {
+				t.Errorf("run %s failed to write asset %s", run.ID, ent.EntityMRN)
+			}
+		case "lineage":
+			if ent.Status != "failed" {
+				gotEdges = append(gotEdges, ent.EntityMRN)
+			}
 		}
 	}
 	got = dedupe(got)
 	if d := setDiff(e.MRNs(), got); d != "" {
 		t.Errorf("run %s asset entities differ from expected.json:\n%s", run.ID, d)
 	}
+	var wantEdges []string
+	for _, l := range e.Lineage {
+		wantEdges = append(wantEdges, lineageEntityKey(l.Type, l.Source, l.Target))
+	}
+	if d := setDiff(dedupe(wantEdges), dedupe(gotEdges)); d != "" {
+		t.Errorf("run %s lineage entities differ from expected.json:\n%s", run.ID, d)
+	}
+}
+
+// lineageEntityKey is how a run names a lineage entity (internal/core/runs lineageCheckpointKey).
+func lineageEntityKey(typ, source, target string) string {
+	return "lineage:" + strings.ToLower(typ) + ":" + source + " -> " + target
+}
+
+// AssertIdempotentRun checks that a run over an unchanged fixture changed nothing: it created, updated and deleted no asset and created no lineage, every entity it recorded is unchanged, it recorded the same entities as the run before it, and AssertRunAssets holds.
+func AssertIdempotentRun(t testing.TB, c *Client, previous, again *JobRun, e *Expected) {
+	t.Helper()
+	if again.AssetsCreated != 0 || again.AssetsUpdated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
+		t.Errorf("run %s over an unchanged fixture was not idempotent: assets created %d, updated %d, deleted %d, lineage created %d", again.ID, again.AssetsCreated, again.AssetsUpdated, again.AssetsDeleted, again.LineageCreated)
+	}
+	entities := func(run *JobRun) []string {
+		var out []string
+		for _, ent := range c.RunEntities(t, run.ID) {
+			out = append(out, ent.EntityType+" "+ent.EntityMRN)
+		}
+		return dedupe(out)
+	}
+	var changed []string
+	for _, ent := range c.RunEntities(t, again.ID) {
+		if ent.Status != "unchanged" {
+			changed = append(changed, fmt.Sprintf("%s %s %s", ent.Status, ent.EntityType, ent.EntityMRN))
+		}
+	}
+	if len(changed) > 0 {
+		sort.Strings(changed)
+		t.Errorf("run %s over an unchanged fixture recorded %d entities that are not unchanged:\n  %s", again.ID, len(changed), strings.Join(firstN(changed, 25), "\n  "))
+	}
+	if d := setDiff(entities(previous), entities(again)); d != "" {
+		t.Errorf("run %s recorded different entities from run %s over the same fixture:\n%s", again.ID, previous.ID, d)
+	}
+	AssertRunAssets(t, c, again, e)
+}
+
+func firstN(s []string, n int) []string {
+	if len(s) > n {
+		return append(s[:n:n], fmt.Sprintf("... and %d more", len(s)-n))
+	}
+	return s
 }
 
 // AssertCatalog checks that every expected asset exists in Marmot with exactly the expected fields, that the lineage among them is exactly the expected edges, and that each MRN in absent resolves to nothing.
@@ -169,12 +293,15 @@ func compareAsset(t testing.TB, want ExpectedAsset, got *Asset) {
 	gotMeta := deepCopy(got.Metadata)
 	wantMeta := deepCopy(want.Metadata)
 	volatile := map[string]bool{}
-	for _, k := range want.VolatileMetadata {
+	for k, kind := range want.VolatileMetadata {
 		if !strings.Contains(k, ".") {
 			volatile[k] = true
 		}
-		if !removePath(gotMeta, k) {
+		v, ok := removePath(gotMeta, k)
+		if !ok {
 			t.Errorf("%s: metadata.%s is missing", p, k)
+		} else if !kindOK(kind, v) {
+			t.Errorf("%s: metadata.%s = %s, which is not a %s", p, k, mustJSON(v), kind)
 		}
 		removePath(wantMeta, k)
 	}
@@ -204,6 +331,62 @@ func compareAsset(t testing.TB, want ExpectedAsset, got *Asset) {
 			t.Errorf("%s: columns differ\n got: %s\nwant: %s", p, mustJSON(cols), mustJSON(want.Columns))
 		}
 	}
+	compareSchema(t, p, want, got)
+}
+
+// emptySchemaValue reports whether a schema value says nothing, which an expectation without that key accepts.
+func emptySchemaValue(raw string) bool {
+	switch strings.TrimSpace(raw) {
+	case "", "null", "[]", "{}":
+		return true
+	}
+	return false
+}
+
+// compareSchema checks every schema key other than columns (which compareAsset checks when Columns is set): a key in Schema must hold that value, one in VolatileSchema a value of its kind, and any other non-empty key, columns included when Columns is absent, is unexpected.
+func compareSchema(t testing.TB, p string, want ExpectedAsset, got *Asset) {
+	t.Helper()
+	decode := func(raw string) any {
+		var v any
+		if err := json.Unmarshal([]byte(raw), &v); err != nil {
+			return raw
+		}
+		return v
+	}
+	for k, wv := range want.Schema {
+		raw, ok := got.Schema[k]
+		if !ok {
+			t.Errorf("%s: schema.%s is missing", p, k)
+		} else if !jsonEqual(decode(raw), wv) {
+			t.Errorf("%s: schema.%s differs\n got: %s\nwant: %s", p, k, truncate([]byte(raw)), mustJSON(wv))
+		}
+	}
+	for k, kind := range want.VolatileSchema {
+		raw, ok := got.Schema[k]
+		if !ok {
+			t.Errorf("%s: schema.%s is missing", p, k)
+		} else if !kindOK(kind, decode(raw)) {
+			t.Errorf("%s: schema.%s = %s, which is not a %s", p, k, truncate([]byte(raw)), kind)
+		}
+	}
+	keys := make([]string, 0, len(got.Schema))
+	for k := range got.Schema {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		raw := got.Schema[k]
+		if k == "columns" && want.Columns != nil {
+			continue
+		}
+		if _, ok := want.Schema[k]; ok {
+			continue
+		}
+		if _, ok := want.VolatileSchema[k]; ok || emptySchemaValue(raw) {
+			continue
+		}
+		t.Errorf("%s: unexpected schema.%s (%d bytes) that expected.json does not declare in columns, schema or volatile_schema: %s", p, k, len(raw), truncate([]byte(raw)))
+	}
 }
 
 type edgeKey struct{ source, target, typ string }
@@ -214,10 +397,11 @@ func compareLineage(t testing.TB, c *Client, e *Expected, ids map[string]string)
 	for _, a := range e.Assets {
 		inSet[a.MRN] = true
 	}
+	// Every edge that touches an expected asset counts, whatever is at its other end, so an edge to a stub, another zone or an unrelated asset is reported unless expected.json lists it.
 	got := map[edgeKey]LineageEdge{}
 	for _, id := range ids {
 		for _, edge := range c.Lineage(t, id, 1).Edges {
-			if inSet[edge.Source] && inSet[edge.Target] {
+			if inSet[edge.Source] || inSet[edge.Target] {
 				got[edgeKey{edge.Source, edge.Target, edge.Type}] = edge
 			}
 		}
@@ -273,22 +457,23 @@ func deepCopy(m map[string]any) map[string]any {
 	return out
 }
 
-// removePath deletes a dotted key path from a decoded JSON object and reports whether it was there.
-func removePath(m map[string]any, path string) bool {
+// removePath deletes a dotted key path from a decoded JSON object and returns the value that was there.
+func removePath(m map[string]any, path string) (any, bool) {
 	parts := strings.Split(path, ".")
 	for _, part := range parts[:len(parts)-1] {
 		next, ok := m[part].(map[string]any)
 		if !ok {
-			return false
+			return nil, false
 		}
 		m = next
 	}
 	last := parts[len(parts)-1]
-	if _, ok := m[last]; !ok {
-		return false
+	v, ok := m[last]
+	if !ok {
+		return nil, false
 	}
 	delete(m, last)
-	return true
+	return v, true
 }
 
 func jsonEqual(a, b any) bool {

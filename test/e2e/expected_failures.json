@@ -3,6 +3,7 @@
     "id": "QA-S1-SDK-002",
     "test": "plugins/trino/TestTrinoViewTransforms",
     "summary": "SQL lineage for the trino dialect marks computed view columns as plain",
-    "evidence": "marmot-qa state/session1/agents/analytics.md"
+    "evidence": "marmot-qa state/session1/agents/analytics.md",
+    "match": "(?s)column lineage \\S+/calc\\.shop\\.orders -\\[VIEW_OF\\]-> \\S+/calc\\.shop\\.customer_totals differs\\s+got: \\[.*\\{\"from_columns\":\\[\"amount\"\\],\"to_column\":\"total\",\"transform\":\"\",\"confidence\":1\\}\\]\\s+want: \\[.*\"to_column\":\"total\",\"transform\":\"expression\""
   }
 ]

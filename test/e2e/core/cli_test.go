@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/test/e2e/harness"
+	"github.com/marmotdata/marmot/test/e2e/harness/infra"
 )
 
 // cli runs the target's marmot binary with the target's API key, an empty home and config directory and a working directory of its own, so nothing on this machine's own Marmot config leaks in.
@@ -229,7 +230,11 @@ func TestCLIIngest(t *testing.T) {
 	build.Dir = filepath.Join(harness.Root(), "..", "..", "plugins", "openapi")
 	build.Env = append(os.Environ(), "GOWORK=off")
 	if out, err := build.CombinedOutput(); err != nil {
-		t.Skipf("%s building the openapi plugin: %v\n%s", harness.InfraPrefix, err, out)
+		// Only a module download that could not reach the network is infrastructure; a compile error is a regression in the plugin.
+		if infra.Is(string(out)) {
+			t.Skipf("%s building the openapi plugin: %v\n%s", harness.InfraPrefix, err, out)
+		}
+		t.Fatalf("building the openapi plugin: %v\n%s", err, out)
 	}
 
 	specs := filepath.Join(x.dir, "specs")

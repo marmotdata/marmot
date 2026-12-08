@@ -6,6 +6,7 @@
 #   OPENLINEAGE_API_KEY    optional, sent as a bearer token
 #   OPENLINEAGE_NAMESPACE  optional, job namespace (default dbt-shop)
 #   DBT_OL_FAIL=1          optional, also builds a broken model so a FAIL event is emitted
+#   DBT_WORK_DIR           optional, where the warehouse, target, target-fail and logs go (default this directory)
 #
 # Exits 75 when the Python environment cannot be installed, so the e2e runner reports SKIP-INFRA rather than a failure.
 set -euo pipefail
@@ -29,8 +30,10 @@ fi
 export PATH="$PWD/.venv/bin:$PATH"
 
 # Start from an empty warehouse so every run emits the same events.
-rm -rf warehouse target target-fail logs
-mkdir -p warehouse
+work="${DBT_WORK_DIR:-$PWD}"
+rm -rf "$work/warehouse" "$work/target" "$work/target-fail" "$work/logs"
+mkdir -p "$work/warehouse"
+export DBT_DUCKDB_PATH="$work/warehouse/shop.duckdb" DBT_TARGET_PATH="$work/target" DBT_LOG_PATH="$work/logs"
 
 dbt-ol seed
 dbt-ol run
@@ -38,11 +41,11 @@ dbt-ol test
 
 if [[ "${DBT_OL_FAIL:-0}" == "1" ]]; then
   # Keep the manifest from the successful run; the failing invocation writes its own into a separate target dir.
-  if dbt-ol run --vars '{include_broken: true}' --select broken_orders --target-path target-fail; then
+  if dbt-ol run --vars '{include_broken: true}' --select broken_orders --target-path "$work/target-fail"; then
     echo "expected broken_orders to fail" >&2
     exit 1
   fi
   echo "broken_orders failed as expected"
 fi
 
-echo "manifest: $PWD/target/manifest.json"
+echo "manifest: $work/target/manifest.json"
