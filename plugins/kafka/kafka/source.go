@@ -87,9 +87,14 @@ type Source struct {
 // ApplyDefaults sets default values on the config. The default:"" struct
 // tags are documentation only; runtime defaults must be set explicitly
 // because Go zero-values collide with real-world false/0.
-func (c *Config) ApplyDefaults() {
-	c.IncludePartitionInfo = true
-	c.IncludeTopicConfig = true
+func (c *Config) ApplyDefaults(rawConfig pluginsdk.RawConfig) {
+	// The include switches default to true only when their key is absent, so an explicit false is kept.
+	if _, ok := rawConfig["include_partition_info"]; !ok {
+		c.IncludePartitionInfo = true
+	}
+	if _, ok := rawConfig["include_topic_config"]; !ok {
+		c.IncludeTopicConfig = true
+	}
 
 	if c.TLS == nil {
 		c.TLS = &TLSConfig{
@@ -104,7 +109,7 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
 	}
 
-	config.ApplyDefaults()
+	config.ApplyDefaults(rawConfig)
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err

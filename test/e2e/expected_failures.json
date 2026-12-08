@@ -6,12 +6,6 @@
     "evidence": "marmot-qa state/session1/agents/analytics.md"
   },
   {
-    "id": "QA-S1-KAFKA-001",
-    "test": "plugins/kafka/TestKafkaIncludeFlagsOff",
-    "summary": "kafka plugin ignores include_partition_info and include_topic_config set to false",
-    "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
-  },
-  {
     "id": "QA-S1-NATS-001",
     "test": "plugins/nats/TestNATSTLSDefault",
     "summary": "nats plugin never applies the documented true default for tls",
