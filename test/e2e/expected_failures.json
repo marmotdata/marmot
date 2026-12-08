@@ -98,13 +98,6 @@
     "match": "(?s)^\\s+github_test\\.go:\\d+: (the plugin called \\d+ endpoint\\(s\\) the fake does not serve \\(each got 599\\):(\\n\\s+GET api\\.github\\.com/repos/e2e-org/\\S+)+|run \\S+ (asset|lineage) entities differ from expected\\.json:(\\n\\s+missing \\S+( -> \\S+)?)+|\\S+/e2e-org\\.catalog: metadata\\.owners is missing, want \\[@e2e-org/data-team @ada\\]|asset \\S+/e2e-org\\.catalog\\.\\S+ is not in Marmot|missing lineage edge \\S+/e2e-org\\.catalog -\\[CONTAINS\\]-> \\S+)\\s*$"
   },
   {
-    "id": "QA-S1-DOWN-pubsub",
-    "test": "plugins/pubsub/TestPubSub/SourceDown",
-    "summary": "pubsub run takes 10 minutes to fail when the API is unreachable",
-    "evidence": "marmot-qa state/session1/agents/source-down.md; deadline plugins/pubsub/pubsub/source.go:143",
-    "match": "(?s)^\\s+sourcedown\\.go:\\d+: job run \\S+ still running after 5m0s\\s*$"
-  },
-  {
     "id": "QA-S1-PP-POSTGRESQL-P2-09",
     "test": "plugins/postgresql/TestPostgreSQL",
     "summary": "The postgresql plugin writes the scan time as each asset's created, so every run updates every asset",

@@ -165,6 +165,17 @@ func (c *googleClient) Close() error {
 	return nil
 }
 
+// ping reads the first topic under its own short deadline. gRPC retries Unavailable for as long as the context allows, so without it an unreachable server holds the run until the discovery deadline.
+func (c *googleClient) ping(ctx context.Context, timeout time.Duration) error {
+	checkCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	if _, err := c.pub.Topics(checkCtx).NextConfig(); err != nil && err != iterator.Done {
+		return fmt.Errorf("listing topics: %w", err)
+	}
+	return nil
+}
+
 func (c *googleClient) Topics(ctx context.Context) ([]topicInfo, error) {
 	it := c.pub.Topics(ctx)
 
