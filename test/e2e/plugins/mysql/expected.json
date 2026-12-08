@@ -3,7 +3,7 @@
   "trace": [
     "plugins/mysql/mysql/source.go Discover + databaseAsset: one Database asset for the configured database with metadata exactly host, port, database; no description; a CONTAINS edge from it to every table and view",
     "source.go discoverTablesAndViews: one asset per information_schema.TABLES row in the database; metadata host, port, database, schema (= database), table_name, created (CREATE_TIME, else the time of the run), object_type (TABLE_TYPE lowercased: 'base table' or 'view'), then engine, row_count (TABLE_ROWS), data_length, index_length, collation, updated (UPDATE_TIME) and comment (TABLE_COMMENT, '' for a table without one and 'VIEW' for a view) when not NULL; a view has NULL engine, rows, lengths, collation, create and update time; description '<Provider> table|view <db>.<name> in database <db>'",
-    "source.go: include_columns is read into Config but nothing builds asset.Schema, so no columns are emitted and expected.json lists none (finding: README promises columns)",
+    "columns.go fetchColumns + attachColumns (include_columns defaults to true when absent): schema.columns for every table and view from one information_schema.COLUMNS read in ordinal order: column_name, data_type (COLUMN_TYPE: int carries no display width on 8.4, varchar(n), decimal(p,s); the view's SUM(int * decimal(10,2)) is decimal(42,2)), is_nullable (IS_NULLABLE = YES; a view column follows its source, the SUM is nullable), is_primary_key (COLUMN_KEY = PRI, never on a view), column_default only when COLUMN_DEFAULT is not NULL (MySQL stores the literal unquoted: new, 0), comment only when COLUMN_COMMENT is not empty (customers.email, and customer_emails.email, because MySQL gives a view column that selects a base column the base column's comment). The vendor-computed type strings were read from information_schema of the seeded fixture before the plugin's first run",
     "source.go discoverForeignKeys: one FOREIGN_KEY edge per (referencing, referenced) table pair from KEY_COLUMN_USAGE + REFERENTIAL_CONSTRAINTS; a key into another database (customers.legacy_id -> archive.legacy_customers) is skipped",
     "view_lineage.go + plugin-sdk@v0.0.0-20261204222210-213cdf53de50 lineage/sql/lineage.go demuxSpan: one DEPENDS_ON edge per source table of each view, column edges sorted by source column; transform '' when the parser marks the result plain or one same-named source column, else 'expression' (the MySQL-dialect parser marks the renamed GROUP BY key o.id AS order_id plain, so ''; see the agent log); confidence 1",
     "plugin-sdk mrn: mrn://asset/<type>/mysql@<zone>/<db>.<name> for tables and views, .../<db> for the database",
@@ -51,6 +51,33 @@
         "updated",
         "data_length",
         "index_length"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "email",
+          "data_type": "varchar(255)",
+          "is_nullable": false,
+          "is_primary_key": false,
+          "comment": "Where receipts go"
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar(100)",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "legacy_id",
+          "data_type": "int",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
       ]
     },
     {
@@ -79,6 +106,32 @@
         "updated",
         "data_length",
         "index_length"
+      ],
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "product_id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "unit_price",
+          "data_type": "decimal(10,2)",
+          "is_nullable": false,
+          "is_primary_key": false
+        }
       ]
     },
     {
@@ -107,6 +160,27 @@
         "updated",
         "data_length",
         "index_length"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar(20)",
+          "is_nullable": false,
+          "is_primary_key": false,
+          "column_default": "new"
+        }
       ]
     },
     {
@@ -135,6 +209,26 @@
         "updated",
         "data_length",
         "index_length"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "sku",
+          "data_type": "varchar(32)",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "unit_price",
+          "data_type": "decimal(10,2)",
+          "is_nullable": false,
+          "is_primary_key": false
+        }
       ]
     },
     {
@@ -163,6 +257,27 @@
         "updated",
         "data_length",
         "index_length"
+      ],
+      "columns": [
+        {
+          "column_name": "product_id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "warehouse",
+          "data_type": "varchar(20)",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": false,
+          "column_default": "0"
+        }
       ]
     },
     {
@@ -185,6 +300,21 @@
       },
       "volatile_metadata": [
         "created"
+      ],
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "varchar(255)",
+          "is_nullable": false,
+          "is_primary_key": false,
+          "comment": "Where receipts go"
+        }
       ]
     },
     {
@@ -207,6 +337,26 @@
       },
       "volatile_metadata": [
         "created"
+      ],
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "total",
+          "data_type": "decimal(42,2)",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
       ]
     }
   ],

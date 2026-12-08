@@ -176,6 +176,14 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	if err != nil {
 		log.Warn().Err(err).Str("database", s.config.Database).Msg("Failed to discover tables and views")
 	} else {
+		// One read of the columns serves both the asset schemas and the view lineage parser, which needs them to expand SELECT * and to attribute unqualified names in joins.
+		columns, colErr := s.fetchColumns(ctx, s.config.Database)
+		if colErr != nil {
+			log.Warn().Err(colErr).Str("database", s.config.Database).Msg("Failed to read columns")
+		} else if s.config.IncludeColumns {
+			attachColumns(objectAssets, columns)
+		}
+
 		assets = append(assets, objectAssets...)
 		for _, objAsset := range objectAssets {
 			lineages = append(lineages, pluginsdk.LineageEdge{
@@ -186,13 +194,15 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		}
 		log.Debug().Int("count", len(objectAssets)).Msg("Discovered tables and views")
 
-		log.Debug().Str("database", s.config.Database).Msg("Starting view column-lineage discovery")
-		viewLineages, err := s.discoverViewLineage(ctx, s.config.Database, objectAssets)
-		if err != nil {
-			log.Warn().Err(err).Str("database", s.config.Database).Msg("Failed to discover view column lineage")
-		} else {
-			lineages = append(lineages, viewLineages...)
-			log.Debug().Int("count", len(viewLineages)).Msg("Discovered view column-lineage edges")
+		if colErr == nil {
+			log.Debug().Str("database", s.config.Database).Msg("Starting view column-lineage discovery")
+			viewLineages, err := s.discoverViewLineage(ctx, s.config.Database, objectAssets, lineageColumns(columns))
+			if err != nil {
+				log.Warn().Err(err).Str("database", s.config.Database).Msg("Failed to discover view column lineage")
+			} else {
+				lineages = append(lineages, viewLineages...)
+				log.Debug().Int("count", len(viewLineages)).Msg("Discovered view column-lineage edges")
+			}
 		}
 	}
 

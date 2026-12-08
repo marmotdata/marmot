@@ -6,7 +6,7 @@ USE shop;
 
 CREATE TABLE customers (
     id INT PRIMARY KEY,
-    email VARCHAR(255) NOT NULL,
+    email VARCHAR(255) NOT NULL COMMENT 'Where receipts go',
     name VARCHAR(100),
     -- A foreign key into another database: the plugin discovers only shop, so it must not emit this edge.
     legacy_id INT NULL,

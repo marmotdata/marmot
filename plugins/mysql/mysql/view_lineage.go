@@ -17,7 +17,7 @@ import (
 // DEPENDS_ON edge, carrying column lineage, from every discovered table or
 // view it reads into the view. A view whose SQL cannot be parsed is logged
 // and skipped.
-func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAssets []pluginsdk.Asset) ([]pluginsdk.LineageEdge, error) {
+func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAssets []pluginsdk.Asset, columns map[string][]tableColumn) ([]pluginsdk.LineageEdge, error) {
 	if len(dbAssets) == 0 {
 		return nil, nil
 	}
@@ -28,13 +28,6 @@ func (s *Source) discoverViewLineage(ctx context.Context, dbName string, dbAsset
 	}
 	if len(viewDefs) == 0 {
 		return nil, nil
-	}
-
-	// The parser needs each table's columns to expand SELECT * and to
-	// attribute unqualified column names in joins.
-	columns, err := s.fetchColumns(ctx, dbName)
-	if err != nil {
-		return nil, fmt.Errorf("fetching columns: %w", err)
 	}
 
 	return viewColumnLineage(ctx, dbName, dbAssets, viewDefs, columns), nil
@@ -191,40 +184,6 @@ func (s *Source) fetchViewDefinitions(ctx context.Context, dbName string) (map[s
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterating view definitions: %w", err)
-	}
-	return out, nil
-}
-
-// fetchColumns reads the columns of every table and view in the database
-// in one query, each table's in ordinal order.
-func (s *Source) fetchColumns(ctx context.Context, dbName string) (map[string][]tableColumn, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	query := `
-		SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE
-		FROM information_schema.COLUMNS
-		WHERE TABLE_SCHEMA = ?
-		ORDER BY TABLE_NAME, ORDINAL_POSITION`
-
-	rows, err := s.db.QueryContext(ctx, query, dbName)
-	if err != nil {
-		return nil, fmt.Errorf("querying columns: %w", err)
-	}
-	defer rows.Close()
-
-	out := map[string][]tableColumn{}
-	for rows.Next() {
-		var table string
-		var c tableColumn
-		if err := rows.Scan(&table, &c.name, &c.dataType); err != nil {
-			log.Warn().Err(err).Msg("scanning column")
-			continue
-		}
-		out[table] = append(out[table], c)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating columns: %w", err)
 	}
 	return out, nil
 }
