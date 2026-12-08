@@ -4,11 +4,5 @@
     "test": "plugins/trino/TestTrinoViewTransforms",
     "summary": "SQL lineage for the trino dialect marks computed view columns as plain",
     "evidence": "marmot-qa state/session1/agents/analytics.md"
-  },
-  {
-    "id": "QA-S1-SDKUI-002",
-    "test": "core/TestUIViewerInsights",
-    "summary": "Insights page fails to render for the lowest built-in role",
-    "evidence": "marmot-qa state/session1/agents/sdk-ui.md"
   }
 ]

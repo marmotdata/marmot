@@ -19,6 +19,8 @@
 		asset_name: string;
 		asset_provider: string;
 		count: number;
+		// Set when the rows named the asset more than once and the asset itself gave its current address
+		href?: string;
 	}
 
 	interface QueryCount {
@@ -33,6 +35,8 @@
 	}
 
 	const TOP_LIMIT = 8;
+	// The server ranks one row per label set before the panels merge rows that share an id or query text, so it is asked for more than the panels show
+	const FETCH_LIMIT = TOP_LIMIT * 4;
 
 	let loading = $state(true);
 	let error = $state('');
@@ -67,6 +71,38 @@
 			.slice(0, TOP_LIMIT)
 			.map(([key, value]) => ({ key, label: key, value, avatar: 'person' }))
 	);
+	// The server counts views and searches per label set, so a renamed asset or one query run both with and without filters comes back as several rows, and each panel needs one row per asset id or query text
+	function merge<T extends { count: number }>(rows: T[], keyOf: (row: T) => string): T[] {
+		const merged: T[] = [];
+		for (const row of rows) {
+			const i = merged.findIndex((m) => keyOf(m) === keyOf(row));
+			if (i < 0) merged.push(row);
+			else merged[i] = { ...merged[i], count: merged[i].count + row.count };
+		}
+		return merged.sort((a, b) => b.count - a.count).slice(0, TOP_LIMIT);
+	}
+
+	// The view rows carry every name an asset was viewed under and nothing says which is current, so a renamed asset takes its name and address from the asset itself, or goes without a link
+	async function mergeAssets(rows: AssetCount[]): Promise<AssetCount[]> {
+		const ids = rows.map((a) => a.asset_id);
+		const renamed = ids.filter((id, i) => ids.indexOf(id) !== i);
+		return Promise.all(
+			merge(rows, (a) => a.asset_id).map(async (a) => {
+				if (!renamed.includes(a.asset_id)) return a;
+				const asset = await json<{ name?: string; mrn?: string; providers?: string[] }>(
+					`/assets/${encodeURIComponent(a.asset_id)}`
+				).catch(() => null);
+				const route = asset?.mrn ? assetRouteParams(asset.mrn) : null;
+				return {
+					...a,
+					asset_name: asset?.name || a.asset_name,
+					asset_provider: asset?.providers?.[0] || a.asset_provider,
+					href: route ? resolve('/discover/[type]/[service]/[name]', route) : ''
+				};
+			})
+		);
+	}
+
 	let viewed = $derived<RankedItem[]>(
 		topAssets.map((a) => ({
 			key: a.asset_id,
@@ -74,13 +110,15 @@
 			value: a.count,
 			provider: a.asset_provider?.toLowerCase() || undefined,
 			href:
-				a.asset_type && a.asset_provider && a.asset_name
-					? resolve('/discover/[type]/[service]/[name]', {
-							type: a.asset_type,
-							service: a.asset_provider,
-							name: a.asset_name
-						})
-					: undefined
+				a.href !== undefined
+					? a.href || undefined
+					: a.asset_type && a.asset_provider && a.asset_name
+						? resolve('/discover/[type]/[service]/[name]', {
+								type: a.asset_type,
+								service: a.asset_provider,
+								name: a.asset_name
+							})
+						: undefined
 		}))
 	);
 	let searched = $derived<RankedItem[]>(
@@ -178,17 +216,23 @@
 		}
 		try {
 			const [assets, queries, empty, series] = await Promise.all([
-				json<AssetCount[]>(`/metrics/top-assets?${window}&limit=${TOP_LIMIT}`),
-				json<QueryCount[]>(`/metrics/top-queries?${window}&limit=${TOP_LIMIT}`),
-				json<QueryCount[]>(`/metrics/top-queries?${window}&limit=${TOP_LIMIT}&zero_results=true`),
+				json<AssetCount[]>(`/metrics/top-assets?${window}&limit=${FETCH_LIMIT}`),
+				json<QueryCount[]>(`/metrics/top-queries?${window}&limit=${FETCH_LIMIT}`),
+				json<QueryCount[]>(`/metrics/top-queries?${window}&limit=${FETCH_LIMIT}&zero_results=true`),
 				// Searches that found nothing are a metric of their own, so the searches total adds both
 				json<{ metrics: SeriesPoint[] | null }>(
 					`/metrics?${window}&bucket_size=1d&aggregation=sum&metric_names=asset_views_total&metric_names=search_queries_detailed&metric_names=search_queries_empty`
 				)
 			]);
-			topAssets = assets ?? [];
-			topSearches = (queries ?? []).filter((q) => q.query);
-			emptySearches = (empty ?? []).filter((q) => q.query);
+			topAssets = await mergeAssets((assets ?? []).filter((a) => a.asset_id));
+			topSearches = merge(
+				(queries ?? []).filter((q) => q.query),
+				(q) => q.query
+			);
+			emptySearches = merge(
+				(empty ?? []).filter((q) => q.query),
+				(q) => q.query
+			);
 			for (const point of series.metrics ?? []) {
 				const day = days[dayKey(new Date(point.bucket_start))];
 				if (!day) continue;
