@@ -1,6 +1,7 @@
 {
   "plugin": "redash",
   "trace": [
+    "unresolved_lineage (2026-12-08, b5-misc): redash/source.go:410: each fixture query names its PostgreSQL tables, so redash.public.orders FEEDS daily-orders and redash.public.customers FEEDS customer-lookup; those zoneless tables are not catalogued here, so every run records the edges as failed",
     "volatile_metadata kinds from the plugin source: created_at timestamp (redash/source.go:325,498 CreatedAt ISO string from the Redash API); updated_at timestamp (redash/source.go:326,499 UpdatedAt ISO string)",
     "plugins/redash/redash/source.go collectDataSources/dataSourceAsset: one DataSource per data source, detail from /api/data_sources/<id>; metadata id, type, view_only, paused, syntax, pause_reason when set, and only allowlisted options (datasourcemap.go connectionOptionKeys: host, port, user, dbname; the password never)",
     "source.go collectQueries/addQuery: saved queries as 'Data Model Object', archived skipped (include_archived false), drafts kept (include_drafts true); name = query name, MRN AssetMRN(type, Redash, name); metadata id, is_draft, is_archived, url host/queries/<id>, description, data_source_id, created_at/updated_at (volatile), tags, owner (user name), data_source, runtime only with a result (none: no worker runs queries), schedule {interval, time} (day_of_week/until empty), parameters [{name,title,type}]; asset tags = query tags; FEEDS data source->query",
@@ -194,6 +195,18 @@
         "url": "${URL}/queries/${ID_customer_lookup}#${ID_customer_lookup:Table}",
         "data_source": "Shop DB"
       }
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/postgresql/redash.public.customers",
+      "target": "mrn://asset/data-model-object/redash@${ZONE}/customer-lookup",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/redash.public.orders",
+      "target": "mrn://asset/data-model-object/redash@${ZONE}/daily-orders",
+      "type": "FEEDS"
     }
   ],
   "lineage": [

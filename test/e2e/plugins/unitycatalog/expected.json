@@ -1,6 +1,7 @@
 {
   "plugin": "unitycatalog",
   "trace": [
+    "unresolved_lineage (2026-12-08, b5-misc): unitycatalog/lineage.go:98-115: storage_location s3://shop-lake/... (orders, raw_files volume) and gs://shop-lake-gcs/customers (fixture/seed.json:32,84,143) give bucket FEEDS edges to those tables and the volume; no bucket is catalogued here, so every run records the edges as failed",
     "volatile_metadata kinds from the plugin source: catalog_id nonempty (unitycatalog/assets.go:28 catalog.ID); created_at timestamp (unitycatalog/assets.go setTime (:314 UnixMilli RFC3339)); function_id nonempty (unitycatalog/assets.go:127 function.FunctionID); model_id nonempty (unitycatalog/assets.go:153 model.ID); storage_location nonempty (unitycatalog/client.go:51,116,159 server-chosen storage path); table_id nonempty (unitycatalog/assets.go:55 table.TableID); updated_at timestamp (unitycatalog/assets.go setTime RFC3339); volume_id nonempty (unitycatalog/assets.go:100 volume.VolumeID)",
     "plugins/unitycatalog/unitycatalog/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (include_columns, include_volumes, include_functions, include_models true, exclude_catalogs system and __databricks_internal, page_size 100), so the test sets host, catalogs [shop] (to leave out the server's sample unity catalog) and zone",
     "source.go discoverCatalog + assets.go catalogAsset: Catalog asset after its schemas, metadata catalog_name, schema_count, table_count (tables and views), comment, owner, catalog_id, properties when non-empty, created_at and updated_at as RFC 3339 from epoch millis; description is the comment; ids and times are volatile",
@@ -245,6 +246,23 @@
         "created_at": "timestamp",
         "updated_at": "timestamp"
       }
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/bucket/gcs/shop-lake-gcs",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.customers",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/bucket/s3/shop-lake",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/bucket/s3/shop-lake",
+      "target": "mrn://asset/volume/unity-catalog@${ZONE}/shop.sales.raw_files",
+      "type": "FEEDS"
     }
   ],
   "lineage": [

@@ -25,9 +25,13 @@ func sourceDownTimeout() time.Duration {
 	return 5 * time.Minute
 }
 
-// SourceDown is the step every plugin test takes after its idempotency check: down makes the pipeline's source unreachable and returns how to restore it, the pipeline runs once, and the run must end "failed" with nothing deleted and the catalog still exactly want. A run whose plugin returns an error ends "failed" with zero counters and never reaches stale removal (internal/core/runs/scheduler.go Discover error path), which is what keeps a network blip from withdrawing a source's whole catalog. The step runs as the subtest <Test>/SourceDown so its failure is reported on its own. When the step fails it restores the source and runs the pipeline once more, so the steps after it start from the catalog they expect.
+// SourceDownCancelWait bounds the wait for a source-down run the step's timeout cancelled to stop.
+const SourceDownCancelWait = 60 * time.Second
+
+// SourceDown is the step every plugin test takes after its idempotency check: down makes the pipeline's source unreachable and returns how to restore it, the pipeline runs once, and the run must end "failed" with nothing deleted and the catalog still exactly want. A run whose plugin returns an error ends "failed" with zero counters and never reaches stale removal (internal/core/runs/scheduler.go Discover error path), which is what keeps a network blip from withdrawing a source's whole catalog. The step runs as the subtest <Test>/SourceDown so its failure is reported on its own. When the step fails it restores the source, cancels a run the timeout left going and waits up to SourceDownCancelWait for it to stop, so a late finish cannot do a later step's work, and runs the pipeline once more, so the steps after it start from the catalog they expect.
 func SourceDown(t *testing.T, c *Client, p *Pipeline, want *Expected, down func(t testing.TB) (restore func())) {
 	t.Helper()
+	var pending string
 	ok := t.Run("SourceDown", func(t *testing.T) {
 		restore := down(t)
 		restored := false
@@ -36,7 +40,13 @@ func SourceDown(t *testing.T, c *Client, p *Pipeline, want *Expected, down func(
 				restore()
 			}
 		}()
-		run := c.RunPipeline(t, p.ID, SourceDownTimeout)
+		var started JobRun
+		c.JSON(t, http.MethodPost, "/api/v1/ingestion/schedules/"+p.ID+"/trigger", nil, http.StatusCreated, &started)
+		run, done := c.pollRun(t, started.ID, SourceDownTimeout)
+		if !done {
+			pending = run.ID
+			t.Fatalf("job run %s still %s after %s", run.ID, run.Status, SourceDownTimeout)
+		}
 		restore()
 		restored = true
 		if run.Status != "failed" {
@@ -51,6 +61,13 @@ func SourceDown(t *testing.T, c *Client, p *Pipeline, want *Expected, down func(
 	})
 	if ok {
 		return
+	}
+	if pending != "" {
+		// A run that finished meanwhile answers the cancel with an error; only whether it stops matters.
+		c.Do(t, http.MethodPost, "/api/v1/ingestion/runs/"+pending+"/cancel", nil)
+		if run, done := c.pollRun(t, pending, SourceDownCancelWait); !done {
+			t.Fatalf("job run %s with the source unreachable still %s %s after it was cancelled, so later steps cannot run", run.ID, run.Status, SourceDownCancelWait)
+		}
 	}
 	// The source is back; bring the catalog back too so the removal step tests removal, not this failure.
 	again := c.RunPipeline(t, p.ID, SourceDownTimeout)

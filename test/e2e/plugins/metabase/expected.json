@@ -1,6 +1,7 @@
 {
   "plugin": "metabase",
   "trace": [
+    "unresolved_lineage (2026-12-08, b5-misc): metabase/source.go:405-408 with engine.go:131: the cards in fixture/content.json read the Sample Database's ORDERS (and PRODUCTS in the native top-products query) through the H2/sqlite engine naming, so mrn://asset/table/sqlite/sample-database.{orders,products} FEED those cards, the order-facts model and the dashboards holding them; nothing catalogues those tables here, so every run records the edges as failed",
     "volatile_metadata kinds from the plugin source: created_at timestamp (metabase/source.go:284,348 d.CreatedAt/card.CreatedAt, ISO string from the Metabase API); updated_at timestamp (metabase/source.go:285,349 UpdatedAt ISO string)",
     "plugins/metabase/metabase/source.go collector.run: cards from GET /api/card and dashboards from GET /api/dashboard, archived ones skipped because include_archived defaults to false; a card of type model becomes a 'Data Model Object', any other card a Chart",
     "source.go cardAsset: MRN AssetMRN(type, Metabase, collection path names..., card name) (assetPath, collectionPath walks the collection's location); metadata id, display, chart_type (chartType: line Line, bar Bar, table Table, scalar Text), card_type, query_type (card.query_type, else native/query from the dataset query), archived, url host/<question|model>/<id>-<slug>, collection (path joined by /) and collection_id when in a collection, database (name), database_id, table_id, creator_id (putIf skips 0), created_at/updated_at (volatile); description from the card. Metabase reports a card built on a model with the model's table as its table_id (observed on the first run, see the log), so revenue_from_model carries table_id ORDERS",
@@ -167,6 +168,43 @@
         "created_at": "timestamp",
         "updated_at": "timestamp"
       }
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/sqlite/sample-database.orders",
+      "target": "mrn://asset/chart/metabase@${ZONE}/sales.emea.top-products",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/sqlite/sample-database.orders",
+      "target": "mrn://asset/chart/metabase@${ZONE}/sales.order-count",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/sqlite/sample-database.orders",
+      "target": "mrn://asset/dashboard/metabase@${ZONE}/exec-summary",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/sqlite/sample-database.orders",
+      "target": "mrn://asset/dashboard/metabase@${ZONE}/sales.sales-overview",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/sqlite/sample-database.orders",
+      "target": "mrn://asset/data-model-object/metabase@${ZONE}/order-facts",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/sqlite/sample-database.products",
+      "target": "mrn://asset/chart/metabase@${ZONE}/sales.emea.top-products",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/sqlite/sample-database.products",
+      "target": "mrn://asset/dashboard/metabase@${ZONE}/sales.sales-overview",
+      "type": "FEEDS"
     }
   ],
   "lineage": [

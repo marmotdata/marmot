@@ -114,9 +114,12 @@ What `expected.json` holds for each asset, and how it is compared:
 Any non-empty schema key that `columns`, `schema` and `volatile_schema` do not declare fails, `columns` included
 when it is absent. `lineage` lists every edge that touches an expected asset, including edges to stubs or assets
 outside the expectation; any other edge touching an expected asset fails, and the run's lineage entities must be
-exactly these edges. `AssertIdempotentRun(t, c, first, again, want)` requires the second run to report no asset
-created, updated or deleted and no lineage created, every run entity `unchanged`, and the same entities as the
-first run.
+exactly these edges. An edge the plugin sends to an asset nothing catalogues is recorded by every run as a failed
+lineage entity: list each one under `unresolved_lineage` (`source`, `target`, `type`), traced from the fixture and the
+plugin source like `lineage`. The run checks require the failed lineage entities to be exactly that list, so a
+misspelt MRN cannot fail unnoticed on every run. `AssertIdempotentRun(t, c, first, again, want)` requires the second run to report no asset
+created, updated or deleted and no lineage created, every run entity `unchanged` apart from the declared
+`unresolved_lineage` edges, which fail the same way on every run, and the same entities as the first run.
 
 Use a unique zone per run (`harness.UniqueName`) so runs against a reused stack never collide.
 `plugins/postgresql` is the worked example.

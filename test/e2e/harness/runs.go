@@ -76,15 +76,25 @@ func (c *Client) RunPipeline(t testing.TB, pipelineID string, timeout time.Durat
 // WaitRun polls a job run until it stops or the deadline passes. Polling here waits for an asynchronous job; it never retries an assertion.
 func (c *Client) WaitRun(t testing.TB, runID string, timeout time.Duration) *JobRun {
 	t.Helper()
+	run, done := c.pollRun(t, runID, timeout)
+	if !done {
+		t.Fatalf("job run %s still %s after %s", runID, run.Status, timeout)
+	}
+	return run
+}
+
+// pollRun polls a job run until it stops, reporting false with the run as last seen when the deadline passes first.
+func (c *Client) pollRun(t testing.TB, runID string, timeout time.Duration) (*JobRun, bool) {
+	t.Helper()
 	deadline := time.Now().Add(timeout)
 	for {
 		var run JobRun
 		c.JSON(t, http.MethodGet, "/api/v1/ingestion/runs/"+runID, nil, http.StatusOK, &run)
 		if run.Done() {
-			return &run
+			return &run, true
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("job run %s still %s after %s", runID, run.Status, timeout)
+			return &run, false
 		}
 		time.Sleep(500 * time.Millisecond)
 	}

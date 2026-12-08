@@ -20,10 +20,12 @@ import (
 type Expected struct {
 	Plugin string `json:"plugin"`
 	// Trace says which source lines each part of the expectation comes from.
-	Trace   []string           `json:"trace,omitempty"`
-	Assets  []ExpectedAsset    `json:"assets"`
-	Lineage []ExpectedLineage  `json:"lineage"`
-	Run     *ExpectedRunCounts `json:"run,omitempty"`
+	Trace   []string          `json:"trace,omitempty"`
+	Assets  []ExpectedAsset   `json:"assets"`
+	Lineage []ExpectedLineage `json:"lineage"`
+	// UnresolvedLineage lists the edges the plugin sends to an asset nothing catalogues, which every run records as failed; the run checks accept exactly these failed edges, so a misspelt MRN cannot fail unnoticed on every run.
+	UnresolvedLineage []ExpectedLineage  `json:"unresolved_lineage,omitempty"`
+	Run               *ExpectedRunCounts `json:"run,omitempty"`
 }
 
 // ExpectedAsset is one asset. Metadata must match key for key; keys in VolatileMetadata must be present with a value of the declared kind but are not compared, because they hold timestamps or sizes the fixture cannot fix. The schema must match too: Columns is schema.columns, Schema holds every other schema key exactly, VolatileSchema names keys that must be present with a value of the declared kind, and any other non-empty schema key, columns included when Columns is absent, fails.
@@ -41,7 +43,7 @@ type ExpectedAsset struct {
 	VolatileSchema   VolatileKeys     `json:"volatile_schema,omitempty"`
 }
 
-// VolatileKeys maps each key whose value the fixture cannot fix to the kind of value it must hold: string, nonempty (a non-empty string), number, integer, boolean, object, array or timestamp (a string in RFC 3339 or "2006-01-02 15:04:05" form). A dotted key (athena.created) reaches into nested objects.
+// VolatileKeys maps each key whose value the fixture cannot fix to the kind of value it must hold: string, nonempty (a non-empty string), number, integer, boolean, object, array or timestamp (a string in RFC 3339 form, also with an offset written without a colon such as +0000, or in "2006-01-02 15:04:05" form). A dotted key (athena.created) reaches into nested objects.
 type VolatileKeys map[string]string
 
 var volatileKinds = map[string]bool{"string": true, "nonempty": true, "number": true, "integer": true, "boolean": true, "object": true, "array": true, "timestamp": true}
@@ -64,7 +66,7 @@ func (v *VolatileKeys) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-var timestampLayouts = []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02 15:04:05.999999999", "2006-01-02T15:04:05.999999999", "2006-01-02 15:04:05 -0700 MST", "2006-01-02 15:04:05.999999999 -0700 MST", "2006-01-02"}
+var timestampLayouts = []string{time.RFC3339Nano, "2006-01-02T15:04:05.999999999-0700", "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02 15:04:05.999999999", "2006-01-02T15:04:05.999999999", "2006-01-02 15:04:05 -0700 MST", "2006-01-02 15:04:05.999999999 -0700 MST", "2006-01-02"}
 
 // kindOK reports whether a decoded JSON value is of a volatile key's declared kind.
 func kindOK(kind string, v any) bool {
@@ -166,6 +168,11 @@ func (e *Expected) Without(mrns ...string) *Expected {
 			out.Lineage = append(out.Lineage, l)
 		}
 	}
+	for _, l := range e.UnresolvedLineage {
+		if !drop[l.Source] && !drop[l.Target] {
+			out.UnresolvedLineage = append(out.UnresolvedLineage, l)
+		}
+	}
 	return out
 }
 
@@ -179,10 +186,10 @@ func (e *Expected) MRNs() []string {
 	return out
 }
 
-// AssertRunAssets checks that the asset entities a run recorded are exactly the expected MRNs, no more and no fewer, that none of them failed, and that the lineage entities it wrote are exactly the expected edges. Lineage a run could not write (an edge to an asset nothing has catalogued yet) is recorded as failed and is not compared.
+// AssertRunAssets checks that the asset entities a run recorded are exactly the expected MRNs, no more and no fewer, that none of them failed, that the lineage entities it wrote are exactly the expected edges, and that the lineage it could not write (recorded as failed, such as an edge to an asset nothing catalogues) is exactly expected.json's unresolved_lineage.
 func AssertRunAssets(t testing.TB, c *Client, run *JobRun, e *Expected) {
 	t.Helper()
-	var got, gotEdges []string
+	var got, gotEdges, gotFailed []string
 	for _, ent := range c.RunEntities(t, run.ID) {
 		switch ent.EntityType {
 		case "asset":
@@ -191,10 +198,18 @@ func AssertRunAssets(t testing.TB, c *Client, run *JobRun, e *Expected) {
 				t.Errorf("run %s failed to write asset %s", run.ID, ent.EntityMRN)
 			}
 		case "lineage":
-			if ent.Status != "failed" {
+			if ent.Status == "failed" {
+				gotFailed = append(gotFailed, ent.EntityMRN)
+			} else {
 				gotEdges = append(gotEdges, ent.EntityMRN)
 			}
 		}
+	}
+	for _, f := range dedupe(gotFailed) {
+		t.Logf("run %s could not write %s", run.ID, f)
+	}
+	if d := setDiff(e.unresolvedKeys(), dedupe(gotFailed)); d != "" {
+		t.Errorf("run %s failed lineage entities differ from expected.json unresolved_lineage:\n%s", run.ID, d)
 	}
 	got = dedupe(got)
 	if d := setDiff(e.MRNs(), got); d != "" {
@@ -209,12 +224,21 @@ func AssertRunAssets(t testing.TB, c *Client, run *JobRun, e *Expected) {
 	}
 }
 
+// unresolvedKeys names the declared unresolved edges as a run names their lineage entities.
+func (e *Expected) unresolvedKeys() []string {
+	var out []string
+	for _, l := range e.UnresolvedLineage {
+		out = append(out, lineageEntityKey(l.Type, l.Source, l.Target))
+	}
+	return dedupe(out)
+}
+
 // lineageEntityKey is how a run names a lineage entity (internal/core/runs lineageCheckpointKey).
 func lineageEntityKey(typ, source, target string) string {
 	return "lineage:" + strings.ToLower(typ) + ":" + source + " -> " + target
 }
 
-// AssertIdempotentRun checks that a run over an unchanged fixture changed nothing: it created, updated and deleted no asset and created no lineage, every entity it recorded is unchanged, it recorded the same entities as the run before it, and AssertRunAssets holds.
+// AssertIdempotentRun checks that a run over an unchanged fixture changed nothing: it created, updated and deleted no asset and created no lineage, every entity it recorded is unchanged, it recorded the same entities as the run before it, and AssertRunAssets holds. A failed lineage entity declared in unresolved_lineage fails the same way on every run, so it is not counted as a change; any other failed entity is.
 func AssertIdempotentRun(t testing.TB, c *Client, previous, again *JobRun, e *Expected) {
 	t.Helper()
 	if again.AssetsCreated != 0 || again.AssetsUpdated != 0 || again.AssetsDeleted != 0 || again.LineageCreated != 0 {
@@ -227,11 +251,19 @@ func AssertIdempotentRun(t testing.TB, c *Client, previous, again *JobRun, e *Ex
 		}
 		return dedupe(out)
 	}
+	declared := map[string]bool{}
+	for _, k := range e.unresolvedKeys() {
+		declared[k] = true
+	}
 	var changed []string
 	for _, ent := range c.RunEntities(t, again.ID) {
-		if ent.Status != "unchanged" {
-			changed = append(changed, fmt.Sprintf("%s %s %s", ent.Status, ent.EntityType, ent.EntityMRN))
+		if ent.Status == "unchanged" {
+			continue
 		}
+		if ent.EntityType == "lineage" && ent.Status == "failed" && declared[ent.EntityMRN] {
+			continue
+		}
+		changed = append(changed, fmt.Sprintf("%s %s %s", ent.Status, ent.EntityType, ent.EntityMRN))
 	}
 	if len(changed) > 0 {
 		sort.Strings(changed)

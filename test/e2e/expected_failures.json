@@ -61,54 +61,5 @@
     "summary": "The mongodb plugin writes the scan time as each database's created, so every run updates every database",
     "evidence": "marmot-qa state/session1/phase2-adversarial.md P2-09; plugins/mongodb/mongodb/database.go:37",
     "match": "(?s)^\\s+mongodb_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 2, deleted 0, lineage created 0|recorded 2 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/database/mongodb@\\S+/(shop|inventory))+)\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-FAILEDEDGE-DAGSTER",
-    "test": "plugins/dagster/TestDagster",
-    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-FAILEDEDGE-GRAFANA",
-    "test": "plugins/grafana/TestGrafana",
-    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-FAILEDEDGE-METABASE",
-    "test": "plugins/metabase/TestMetabase",
-    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-FAILEDEDGE-MLFLOW",
-    "test": "plugins/mlflow/TestMLflow",
-    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-FAILEDEDGE-REDASH",
-    "test": "plugins/redash/TestRedash",
-    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-FAILEDEDGE-SUPERSET",
-    "test": "plugins/superset/TestSuperset",
-    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-FAILEDEDGE-UNITYCATALOG",
-    "test": "plugins/unitycatalog/TestUnityCatalog",
-    "summary": "AssertIdempotentRun counts an edge to an uncatalogued asset, which every run records as failed, as a change; AssertRunAssets ignores those edges (harness inconsistency, change requested)",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (test/e2e/harness/golden.go AssertIdempotentRun vs AssertRunAssets)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+failed lineage lineage:\\S+ -> \\S+)+\\s*$"
   }
 ]
