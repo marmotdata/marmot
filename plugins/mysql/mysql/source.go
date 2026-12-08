@@ -121,6 +121,16 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	if config.TLS == "" {
 		config.TLS = "false"
 	}
+	// Bools documented as true default to true only when their key is absent, since Go's zero value cannot tell unset from false.
+	if _, ok := rawConfig["include_columns"]; !ok {
+		config.IncludeColumns = true
+	}
+	if _, ok := rawConfig["include_row_counts"]; !ok {
+		config.IncludeRowCounts = true
+	}
+	if _, ok := rawConfig["discover_foreign_keys"]; !ok {
+		config.DiscoverForeignKeys = true
+	}
 	// A password made from a cloud's credentials goes as cleartext inside
 	// TLS, so it is never sent without TLS. Cloud database certificates
 	// are often from the cloud's own authority, which true would refuse
