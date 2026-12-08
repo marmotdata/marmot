@@ -113,7 +113,9 @@
       "family": "http-fake",
       "gate": true,
       "mem_mb": 64,
-      "images": [],
+      "images": [
+        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+      ],
       "notes": "Cloud Run Admin API v2 fake from the published discovery doc; plugin has endpoint"
     },
     "cockroachdb": {
@@ -184,8 +186,11 @@
       "family": "http-fake",
       "gate": true,
       "mem_mb": 64,
-      "images": [],
-      "notes": "Discord REST fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)"
+      "images": [
+        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+      ],
+      "notes": "Discord REST fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
+      "proxy": true
     },
     "doris": {
       "group": "analytics",
@@ -308,9 +313,11 @@
       "gate": true,
       "mem_mb": 1024,
       "images": [
-        "rancher/k3s@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c # rancher/k3s:v1.34.1-k3s1"
+        "rancher/k3s@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c # rancher/k3s:v1.34.1-k3s1",
+        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
       ],
-      "notes": "GKE API fake via the HTTPS proxy (no endpoint setting) returning a k3s cluster endpoint"
+      "notes": "GKE API fake via the HTTPS proxy (no endpoint setting) returning a k3s cluster endpoint",
+      "proxy": true
     },
     "glue": {
       "group": "aws",
@@ -340,8 +347,11 @@
       "family": "http-fake",
       "gate": true,
       "mem_mb": 64,
-      "images": [],
-      "notes": "Drive/Sheets API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)"
+      "images": [
+        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+      ],
+      "notes": "Drive/Sheets API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
+      "proxy": true
     },
     "grafana": {
       "group": "orchestration-bi",
@@ -437,8 +447,11 @@
       "family": "http-fake",
       "gate": true,
       "mem_mb": 64,
-      "images": [],
-      "notes": "Linear GraphQL fake from its published schema; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)"
+      "images": [
+        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+      ],
+      "notes": "Linear GraphQL fake from its published schema; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
+      "proxy": true
     },
     "mariadb": {
       "group": "rdbms",
@@ -542,8 +555,11 @@
       "family": "http-fake",
       "gate": true,
       "mem_mb": 64,
-      "images": [],
-      "notes": "Notion API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)"
+      "images": [
+        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+      ],
+      "notes": "Notion API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
+      "proxy": true
     },
     "openapi": {
       "group": "saas-files",
@@ -727,8 +743,11 @@
       "family": "http-fake",
       "gate": true,
       "mem_mb": 64,
-      "images": [],
-      "notes": "Slack Web API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)"
+      "images": [
+        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+      ],
+      "notes": "Slack Web API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
+      "proxy": true
     },
     "sns": {
       "group": "aws",
@@ -834,7 +853,9 @@
       "family": "http-fake",
       "gate": true,
       "mem_mb": 64,
-      "images": [],
+      "images": [
+        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+      ],
       "notes": "Vertex AI REST fake from the discovery doc; plugin has endpoint"
     }
   }

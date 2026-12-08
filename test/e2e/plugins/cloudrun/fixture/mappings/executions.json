@@ -1,0 +1,33 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v2/projects/e2e-project/locations/europe-west2/jobs/nightly-export/executions"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "executions": [
+        {
+          "name": "projects/e2e-project/locations/europe-west2/jobs/nightly-export/executions/nightly-export-abc12",
+          "startTime": "2026-12-07T02:00:05Z",
+          "completionTime": "2026-12-07T02:10:00Z",
+          "taskCount": 4,
+          "succeededCount": 4,
+          "logUri": "https://console.cloud.google.com/logs/viewer?e2e"
+        },
+        {
+          "name": "projects/e2e-project/locations/europe-west2/jobs/nightly-export/executions/nightly-export-abc11",
+          "startTime": "2026-12-06T02:00:05Z",
+          "completionTime": "2026-12-06T02:05:00Z",
+          "taskCount": 4,
+          "succeededCount": 3,
+          "failedCount": 1
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,17 @@
+# A WireMock fake of the Cloud Run Admin API v2 for the cloudrun plugin test, serving the declarative mappings in fixture/mappings (see README.md). Pinned by digest; the tag is a note.
+services:
+  cloudrun:
+    image: wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2
+    environment:
+      JAVA_OPTS: "-Xmx128m"
+    command: ["--port", "8080", "--disable-banner", "--no-request-journal"]
+    volumes:
+      - ./fixture/mappings:/home/wiremock/mappings:ro
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/__admin/health"]
+      interval: 1s
+      timeout: 3s
+      retries: 120

@@ -1,0 +1,6 @@
+[
+ {
+  "method": "DELETE",
+  "path": "/bigquery/v2/projects/e2e-project/datasets/staging/tables/tmp"
+ }
+]

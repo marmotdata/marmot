@@ -1,0 +1,11 @@
+{
+  "priority": 100,
+  "request": {
+    "method": "ANY",
+    "urlPattern": ".*"
+  },
+  "response": {
+    "status": 599,
+    "body": "unmatched request: this fake serves only the documented Vertex AI v1 calls in fixture/mappings"
+  }
+}

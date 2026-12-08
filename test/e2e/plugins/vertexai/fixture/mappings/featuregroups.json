@@ -1,0 +1,36 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/featureGroups"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "featureGroups": [
+        {
+          "name": "projects/e2e-project/locations/europe-west4/featureGroups/customer_features",
+          "description": "Customer features",
+          "createTime": "2026-11-01T10:00:00Z",
+          "updateTime": "2026-12-01T10:00:00Z",
+          "labels": {
+            "team": "ml"
+          },
+          "bigQuery": {
+            "bigQuerySource": {
+              "inputUri": "bq://e2e-project.features.customers"
+            },
+            "entityIdColumns": [
+              "customer_id"
+            ],
+            "staticDataSource": true
+          },
+          "serviceAccountEmail": "fs@e2e-project.iam.gserviceaccount.com"
+        }
+      ]
+    }
+  }
+}

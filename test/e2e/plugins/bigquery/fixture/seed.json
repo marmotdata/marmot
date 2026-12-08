@@ -1,0 +1,215 @@
+[
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets",
+  "body": {
+   "datasetReference": {
+    "projectId": "e2e-project",
+    "datasetId": "sales"
+   },
+   "location": "EU",
+   "description": "Sales data",
+   "labels": {
+    "team": "sales"
+   },
+   "defaultTableExpirationMs": "86400000"
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets",
+  "body": {
+   "datasetReference": {
+    "projectId": "e2e-project",
+    "datasetId": "staging"
+   },
+   "location": "US"
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets",
+  "body": {
+   "datasetReference": {
+    "projectId": "e2e-project",
+    "datasetId": "_script_e2e"
+   },
+   "location": "US"
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets/sales/tables",
+  "body": {
+   "tableReference": {
+    "projectId": "e2e-project",
+    "datasetId": "sales",
+    "tableId": "orders"
+   },
+   "description": "Orders",
+   "labels": {
+    "pii": "no"
+   },
+   "schema": {
+    "fields": [
+     {
+      "name": "order_id",
+      "type": "INTEGER",
+      "mode": "REQUIRED"
+     },
+     {
+      "name": "amount",
+      "type": "NUMERIC"
+     },
+     {
+      "name": "created",
+      "type": "TIMESTAMP"
+     },
+     {
+      "name": "tags",
+      "type": "STRING",
+      "mode": "REPEATED"
+     },
+     {
+      "name": "customer",
+      "type": "RECORD",
+      "fields": [
+       {
+        "name": "email",
+        "type": "STRING",
+        "mode": "REQUIRED"
+       },
+       {
+        "name": "vip",
+        "type": "BOOLEAN"
+       }
+      ]
+     }
+    ]
+   },
+   "timePartitioning": {
+    "type": "DAY",
+    "field": "created"
+   },
+   "clustering": {
+    "fields": [
+     "order_id"
+    ]
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets/sales/tables/orders/insertAll",
+  "body": {
+   "rows": [
+    {
+     "json": {
+      "order_id": 1,
+      "amount": "9.99",
+      "created": "2026-12-01T10:00:00Z",
+      "tags": [
+       "web"
+      ],
+      "customer": {
+       "email": "ada@example.com",
+       "vip": true
+      }
+     }
+    },
+    {
+     "json": {
+      "order_id": 2,
+      "amount": "5",
+      "created": "2026-12-02T11:00:00Z",
+      "tags": [],
+      "customer": {
+       "email": "grace@example.com",
+       "vip": false
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets/sales/tables",
+  "body": {
+   "tableReference": {
+    "projectId": "e2e-project",
+    "datasetId": "sales",
+    "tableId": "customers"
+   },
+   "schema": {
+    "fields": [
+     {
+      "name": "email",
+      "type": "STRING",
+      "mode": "REQUIRED",
+      "description": "Login email"
+     },
+     {
+      "name": "aliases",
+      "type": "STRING",
+      "mode": "REPEATED",
+      "description": "Other emails"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets/sales/tables",
+  "body": {
+   "tableReference": {
+    "projectId": "e2e-project",
+    "datasetId": "sales",
+    "tableId": "big_orders"
+   },
+   "view": {
+    "query": "SELECT order_id, amount * 2 AS double_amount FROM sales.orders",
+    "useLegacySql": false
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets/staging/tables",
+  "body": {
+   "tableReference": {
+    "projectId": "e2e-project",
+    "datasetId": "staging",
+    "tableId": "tmp"
+   },
+   "schema": {
+    "fields": [
+     {
+      "name": "id",
+      "type": "STRING"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets/_script_e2e/tables",
+  "body": {
+   "tableReference": {
+    "projectId": "e2e-project",
+    "datasetId": "_script_e2e",
+    "tableId": "hidden"
+   },
+   "schema": {
+    "fields": [
+     {
+      "name": "id",
+      "type": "STRING"
+     }
+    ]
+   }
+  }
+ }
+]

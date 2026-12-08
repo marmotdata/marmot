@@ -1,0 +1,198 @@
+{
+  "plugin": "firebase",
+  "trace": [
+    "plugins/firebase/firebase/source.go Validate: ApplyDefaults, so include_subcollections true, max_collection_depth 2, sample_documents 20; the test turns include_realtime_database and include_project_details off because both call Firebase management APIs the Firestore emulator does not serve, and names databases [(default)] because the emulator has no database list API (Config.Databases description)",
+    "firestore.go discoverFirestore: one Database asset per configured database, name firestore/<id>, description 'Firestore database <id>', metadata database_id and database_kind=firestore only (no admin details when databases are named, so no free_tier); project details absent",
+    "firestore.go discoverCollections + collectionAsset: one Collection asset per root collection and per subcollection id under it (grouped across parent documents, depth 2), name firestore/<db>/<path>, description 'Firestore collection <path> in database <db>', metadata database_id, collection_id, collection_path, depth, sampled_documents, plus collection_group_id and parent_path for subcollections; a CONTAINS edge from the parent (database or collection)",
+    "schema.go inferColumns: columns sorted by name, type from firestoreValueType (int64 integer, float64 double, map, array, reference, geopoint, timestamp), 'mixed' for more than one non-null type, nullable when a null was seen or the field is missing from a sampled document",
+    "client.go firestoreClient: endpoint + disable_auth means the emulator over insecure gRPC",
+    "source.go assetMRN + plugin-sdk mrn sanitize: slashes in the single-part name become dashes, so mrn://asset/collection/firebase@<zone>/firestore-(default)-customers-orders",
+    "Removal is documented in web/docs/docs/MRNs/index.md: deleting the only document of audit removes the collection, so its asset and CONTAINS edge go"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/firebase@${ZONE}/firestore-(default)",
+      "type": "Database",
+      "name": "firestore/(default)",
+      "providers": [
+        "Firebase"
+      ],
+      "description": "Firestore database (default)",
+      "tags": [],
+      "metadata": {
+        "database_id": "(default)",
+        "database_kind": "firestore"
+      }
+    },
+    {
+      "mrn": "mrn://asset/collection/firebase@${ZONE}/firestore-(default)-audit",
+      "type": "Collection",
+      "name": "firestore/(default)/audit",
+      "providers": [
+        "Firebase"
+      ],
+      "description": "Firestore collection audit in database (default)",
+      "tags": [],
+      "metadata": {
+        "database_id": "(default)",
+        "collection_id": "audit",
+        "collection_path": "audit",
+        "depth": 1,
+        "sampled_documents": 1
+      },
+      "columns": [
+        {
+          "column_name": "event",
+          "data_type": "string",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/collection/firebase@${ZONE}/firestore-(default)-customers",
+      "type": "Collection",
+      "name": "firestore/(default)/customers",
+      "providers": [
+        "Firebase"
+      ],
+      "description": "Firestore collection customers in database (default)",
+      "tags": [],
+      "metadata": {
+        "database_id": "(default)",
+        "collection_id": "customers",
+        "collection_path": "customers",
+        "depth": 1,
+        "sampled_documents": 2
+      },
+      "columns": [
+        {
+          "column_name": "address",
+          "data_type": "map",
+          "is_nullable": true
+        },
+        {
+          "column_name": "age",
+          "data_type": "integer",
+          "is_nullable": false
+        },
+        {
+          "column_name": "favourite",
+          "data_type": "reference",
+          "is_nullable": true
+        },
+        {
+          "column_name": "joined",
+          "data_type": "timestamp",
+          "is_nullable": true
+        },
+        {
+          "column_name": "location",
+          "data_type": "geopoint",
+          "is_nullable": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "string",
+          "is_nullable": false
+        },
+        {
+          "column_name": "tags",
+          "data_type": "array",
+          "is_nullable": true
+        },
+        {
+          "column_name": "vip",
+          "data_type": "boolean",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/collection/firebase@${ZONE}/firestore-(default)-customers-orders",
+      "type": "Collection",
+      "name": "firestore/(default)/customers/orders",
+      "providers": [
+        "Firebase"
+      ],
+      "description": "Firestore collection customers/orders in database (default)",
+      "tags": [],
+      "metadata": {
+        "database_id": "(default)",
+        "collection_id": "orders",
+        "collection_path": "customers/orders",
+        "depth": 2,
+        "sampled_documents": 2,
+        "collection_group_id": "orders",
+        "parent_path": "customers"
+      },
+      "columns": [
+        {
+          "column_name": "status",
+          "data_type": "string",
+          "is_nullable": false
+        },
+        {
+          "column_name": "total",
+          "data_type": "mixed",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/collection/firebase@${ZONE}/firestore-(default)-products",
+      "type": "Collection",
+      "name": "firestore/(default)/products",
+      "providers": [
+        "Firebase"
+      ],
+      "description": "Firestore collection products in database (default)",
+      "tags": [],
+      "metadata": {
+        "database_id": "(default)",
+        "collection_id": "products",
+        "collection_path": "products",
+        "depth": 1,
+        "sampled_documents": 2
+      },
+      "columns": [
+        {
+          "column_name": "discontinued",
+          "data_type": "boolean",
+          "is_nullable": true
+        },
+        {
+          "column_name": "price",
+          "data_type": "double",
+          "is_nullable": false
+        },
+        {
+          "column_name": "sku",
+          "data_type": "string",
+          "is_nullable": false
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/firebase@${ZONE}/firestore-(default)",
+      "target": "mrn://asset/collection/firebase@${ZONE}/firestore-(default)-audit",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/firebase@${ZONE}/firestore-(default)",
+      "target": "mrn://asset/collection/firebase@${ZONE}/firestore-(default)-customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/firebase@${ZONE}/firestore-(default)",
+      "target": "mrn://asset/collection/firebase@${ZONE}/firestore-(default)-products",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/collection/firebase@${ZONE}/firestore-(default)-customers",
+      "target": "mrn://asset/collection/firebase@${ZONE}/firestore-(default)-customers-orders",
+      "type": "CONTAINS"
+    }
+  ]
+}

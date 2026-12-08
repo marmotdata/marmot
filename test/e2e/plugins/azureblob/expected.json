@@ -1,0 +1,84 @@
+{
+  "plugin": "azureblob",
+  "trace": [
+    "plugins/azureblob/azureblob/source.go discoverContainers + createContainerAsset: one Container asset per container; metadata container_name, last_modified and etag (volatile), lease_status, lease_state, has_immutability_policy, has_legal_hold, public_access (none when unset), custom_<key> per container metadata entry with include_metadata (the test sets it true because Discover never applies the default tag), blob_count with include_blob_count (set true); no description, no lineage",
+    "azblob v1.8.3 internal/generated/zz_xml_helper.go additionalProperties.UnmarshalXML lowercases metadata keys, so Azurite's Owner/Tier arrive as owner/tier",
+    "Azurite 3.38.0 list containers (probed with the fixture before the first plugin run): LeaseStatus/LeaseState unlocked/available, locked/leased after an infinite lease, PublicAccess only when set, HasImmutabilityPolicy and HasLegalHold false",
+    "source.go containerMRN: mrn://asset/container/azureblob@<zone>/<container>",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/container/azureblob@${ZONE}/landing",
+      "type": "Container",
+      "name": "landing",
+      "providers": [
+        "AzureBlob"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "container_name": "landing",
+        "lease_status": "unlocked",
+        "lease_state": "available",
+        "has_immutability_policy": false,
+        "has_legal_hold": false,
+        "public_access": "none",
+        "blob_count": 2,
+        "custom_owner": "data-eng",
+        "custom_tier": "bronze"
+      },
+      "volatile_metadata": [
+        "last_modified",
+        "etag"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/container/azureblob@${ZONE}/public",
+      "type": "Container",
+      "name": "public",
+      "providers": [
+        "AzureBlob"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "container_name": "public",
+        "lease_status": "unlocked",
+        "lease_state": "available",
+        "has_immutability_policy": false,
+        "has_legal_hold": false,
+        "public_access": "blob",
+        "blob_count": 0
+      },
+      "volatile_metadata": [
+        "last_modified",
+        "etag"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/container/azureblob@${ZONE}/locked",
+      "type": "Container",
+      "name": "locked",
+      "providers": [
+        "AzureBlob"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "container_name": "locked",
+        "lease_status": "locked",
+        "lease_state": "leased",
+        "has_immutability_policy": false,
+        "has_legal_hold": false,
+        "public_access": "none",
+        "blob_count": 0
+      },
+      "volatile_metadata": [
+        "last_modified",
+        "etag"
+      ]
+    }
+  ],
+  "lineage": []
+}

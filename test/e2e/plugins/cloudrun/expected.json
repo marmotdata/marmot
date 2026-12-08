@@ -1,0 +1,134 @@
+{
+  "plugin": "cloudrun",
+  "trace": [
+    "plugins/cloudrun/cloudrun/source.go Validate: ApplyDefaults so include_jobs and include_executions are true and max_executions_per_job 10; no locations configured, so parents() lists projects/<p>/locations/- once for services and once for jobs (client.go listServices/listJobs, google.golang.org/api run/v2 paths v2/{+parent}/services and v2/{+parent}/jobs, discovery revision 20261023)",
+    "source.go serviceAsset: name <location>/<id>; metadata only for non-empty strings and non-zero ints (setString/setInt): uid, generation, location, project_id, uri, ingress, launch_stage, creator, last_modifier, create_time, update_time, latest_ready_revision and latest_created_revision as bare ids, traffic from trafficStatuses ('<revision id>=<percent>', empty revision is 'latest'), ready from terminalCondition.state, reconciling only when true, template execution_environment, service_account, timeout, max_instance_request_concurrency, scaling min/max, vpc connector/egress; description from the service",
+    "source.go addContainerMetadata: container_image is the first image, container_images, container_ports and env_var_names unique in first-seen order across containers; addVolumeMetadata: gcs_volume_buckets, cloud_sql_instances, secret_volumes; addLabels: label_<key>",
+    "source.go jobAsset: same rules plus execution_count, latest_created_execution (bare id), task_count, parallelism, max_retries from the task template; no description",
+    "source.go bucketLineage: FEEDS from mrn://asset/bucket/gcs/<bucket> (no zone) to the workload; those buckets are not in this plugin's catalog so the edges are outside the asserted set; run history from executions is not asserted (the harness has no run-history helper)",
+    "source.go assetMRN + plugin-sdk mrn: provider 'Cloud Run' becomes cloud-run, the slash in <location>/<id> becomes a dash: mrn://asset/<service|job>/cloud-run@<zone>/<location>-<id>",
+    "Removal is documented in web/docs/docs/MRNs/index.md: when the API stops listing hello its asset goes"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/service/cloud-run@${ZONE}/europe-west2-orders-api",
+      "type": "Service",
+      "name": "europe-west2/orders-api",
+      "providers": [
+        "Cloud Run"
+      ],
+      "description": "Orders HTTP API",
+      "tags": [],
+      "metadata": {
+        "uid": "6f0c2a1e-orders",
+        "generation": 3,
+        "location": "europe-west2",
+        "project_id": "e2e-project",
+        "uri": "https://orders-api-abc123-nw.a.run.app",
+        "ingress": "INGRESS_TRAFFIC_ALL",
+        "launch_stage": "GA",
+        "creator": "dev@example.com",
+        "last_modifier": "ops@example.com",
+        "create_time": "2026-11-01T10:00:00Z",
+        "update_time": "2026-12-01T10:00:00Z",
+        "latest_ready_revision": "orders-api-00003-abc",
+        "latest_created_revision": "orders-api-00003-abc",
+        "traffic": "orders-api-00003-abc=90,latest=10",
+        "ready": "CONDITION_SUCCEEDED",
+        "execution_environment": "EXECUTION_ENVIRONMENT_GEN2",
+        "service_account": "orders@e2e-project.iam.gserviceaccount.com",
+        "timeout": "300s",
+        "max_instance_request_concurrency": 80,
+        "min_instance_count": 1,
+        "max_instance_count": 10,
+        "vpc_connector": "projects/e2e-project/locations/europe-west2/connectors/main",
+        "vpc_egress": "PRIVATE_RANGES_ONLY",
+        "container_image": "europe-docker.pkg.dev/e2e-project/apps/orders:1.4.0",
+        "container_images": [
+          "europe-docker.pkg.dev/e2e-project/apps/orders:1.4.0",
+          "europe-docker.pkg.dev/e2e-project/apps/otel-collector:0.9.0"
+        ],
+        "container_ports": [
+          8080,
+          4317
+        ],
+        "env_var_names": [
+          "DB_HOST",
+          "LOG_LEVEL"
+        ],
+        "gcs_volume_buckets": [
+          "e2e-orders-data"
+        ],
+        "cloud_sql_instances": [
+          "e2e-project:europe-west2:orders"
+        ],
+        "secret_volumes": [
+          "orders-db-password"
+        ],
+        "label_team": "sales"
+      }
+    },
+    {
+      "mrn": "mrn://asset/service/cloud-run@${ZONE}/us-central1-hello",
+      "type": "Service",
+      "name": "us-central1/hello",
+      "providers": [
+        "Cloud Run"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uid": "9b1d-hello",
+        "generation": 1,
+        "location": "us-central1",
+        "project_id": "e2e-project",
+        "uri": "https://hello-abc123-uc.a.run.app",
+        "reconciling": true,
+        "container_image": "us-docker.pkg.dev/cloudrun/container/hello",
+        "container_images": [
+          "us-docker.pkg.dev/cloudrun/container/hello"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/cloud-run@${ZONE}/europe-west2-nightly-export",
+      "type": "Job",
+      "name": "europe-west2/nightly-export",
+      "providers": [
+        "Cloud Run"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uid": "3c4d-nightly",
+        "generation": 2,
+        "location": "europe-west2",
+        "project_id": "e2e-project",
+        "creator": "dev@example.com",
+        "create_time": "2026-10-01T09:00:00Z",
+        "update_time": "2026-11-15T09:00:00Z",
+        "launch_stage": "GA",
+        "execution_count": 2,
+        "latest_created_execution": "nightly-export-abc12",
+        "task_count": 4,
+        "parallelism": 2,
+        "service_account": "export@e2e-project.iam.gserviceaccount.com",
+        "timeout": "600s",
+        "execution_environment": "EXECUTION_ENVIRONMENT_GEN2",
+        "max_retries": 3,
+        "container_image": "europe-docker.pkg.dev/e2e-project/apps/export:2.0.0",
+        "container_images": [
+          "europe-docker.pkg.dev/e2e-project/apps/export:2.0.0"
+        ],
+        "env_var_names": [
+          "EXPORT_BUCKET"
+        ],
+        "gcs_volume_buckets": [
+          "e2e-exports"
+        ],
+        "label_schedule": "nightly"
+      }
+    }
+  ],
+  "lineage": []
+}

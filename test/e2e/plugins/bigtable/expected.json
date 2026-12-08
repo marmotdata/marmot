@@ -1,0 +1,183 @@
+{
+  "plugin": "bigtable",
+  "trace": [
+    "plugins/bigtable/bigtable/client.go listInstances: with emulator_host the configured instances are used as they are, with no instance admin call, so the instance has no display name, state, type, labels or clusters",
+    "source.go instanceAsset: metadata project_id, instance_id, table_count, emulator=true; backup_count only with include_backups (off); no description",
+    "source.go tableAsset: metadata project_id, instance_id, table_name, deletion_protection (false; TableInfo reads SCHEMA_VIEW), column_families sorted, gc_policies per family with a policy (bigtable v1.58.0 gc.go String: 'versions() > N', 'age() > 7d' using the largest whole unit d/h/m, unions '(a || b)'; a family with no rule gives '' and is left out), sampled_rows with include_columns (default true); url omitted under the emulator; CONTAINS from the instance",
+    "client.go sampleColumns: row_key first (bytes, primary key, not nullable), then every family:qualifier seen in up to 100 rows sorted by name, data_type bytes, nullable, occurrence = rows holding it, inferred_type text (valid UTF-8 without control characters), int64 (8 bytes otherwise), binary, or binary when types disagree",
+    "source.go assetMRN: Instance mrn://asset/instance/bigtable@<zone>/<instance>; Table mrn://asset/table/bigtable@<zone>/<instance>.<table>; asset name is the bare table id",
+    "Removal is documented in web/docs/docs/MRNs/index.md: deleting table audit removes its asset and CONTAINS edge; the instance's table_count follows the source and drops to 2"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/instance/bigtable@${ZONE}/e2e-inst",
+      "type": "Instance",
+      "name": "e2e-inst",
+      "providers": [
+        "Bigtable"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "table_count": 3,
+        "emulator": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/bigtable@${ZONE}/e2e-inst.audit",
+      "type": "Table",
+      "name": "audit",
+      "providers": [
+        "Bigtable"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "table_name": "audit",
+        "deletion_protection": false,
+        "column_families": [
+          "a"
+        ],
+        "sampled_rows": 0
+      },
+      "columns": [
+        {
+          "column_name": "row_key",
+          "data_type": "bytes",
+          "is_nullable": false,
+          "is_primary_key": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/bigtable@${ZONE}/e2e-inst.events",
+      "type": "Table",
+      "name": "events",
+      "providers": [
+        "Bigtable"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "table_name": "events",
+        "deletion_protection": false,
+        "column_families": [
+          "e"
+        ],
+        "sampled_rows": 1,
+        "gc_policies": {
+          "e": "(versions() > 2 || age() > 30d)"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "row_key",
+          "data_type": "bytes",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "e:payload",
+          "data_type": "bytes",
+          "is_nullable": true,
+          "column_family": "e",
+          "qualifier": "payload",
+          "occurrence": 1,
+          "inferred_type": "text"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/bigtable@${ZONE}/e2e-inst.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Bigtable"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "table_name": "orders",
+        "deletion_protection": false,
+        "column_families": [
+          "d",
+          "meta"
+        ],
+        "sampled_rows": 2,
+        "gc_policies": {
+          "d": "versions() > 1",
+          "meta": "age() > 7d"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "row_key",
+          "data_type": "bytes",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "d:amount",
+          "data_type": "bytes",
+          "is_nullable": true,
+          "column_family": "d",
+          "qualifier": "amount",
+          "occurrence": 2,
+          "inferred_type": "int64"
+        },
+        {
+          "column_name": "d:note",
+          "data_type": "bytes",
+          "is_nullable": true,
+          "column_family": "d",
+          "qualifier": "note",
+          "occurrence": 1,
+          "inferred_type": "binary"
+        },
+        {
+          "column_name": "d:status",
+          "data_type": "bytes",
+          "is_nullable": true,
+          "column_family": "d",
+          "qualifier": "status",
+          "occurrence": 2,
+          "inferred_type": "text"
+        },
+        {
+          "column_name": "meta:source",
+          "data_type": "bytes",
+          "is_nullable": true,
+          "column_family": "meta",
+          "qualifier": "source",
+          "occurrence": 1,
+          "inferred_type": "text"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/instance/bigtable@${ZONE}/e2e-inst",
+      "target": "mrn://asset/table/bigtable@${ZONE}/e2e-inst.audit",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/instance/bigtable@${ZONE}/e2e-inst",
+      "target": "mrn://asset/table/bigtable@${ZONE}/e2e-inst.events",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/instance/bigtable@${ZONE}/e2e-inst",
+      "target": "mrn://asset/table/bigtable@${ZONE}/e2e-inst.orders",
+      "type": "CONTAINS"
+    }
+  ]
+}

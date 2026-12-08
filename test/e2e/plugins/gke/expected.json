@@ -1,0 +1,169 @@
+{
+  "plugin": "gke",
+  "trace": [
+    "plugins/gke/gke/source.go newClient + lookupCluster: a token from the service account key's token_uri (oauth2.googleapis.com, served by the proxy fake), then GET v1/projects/<p>/locations/<l>/clusters/<c> on container.googleapis.com (google.golang.org/api@v0.314.0 container/v1, discovery revision 20261027), whose endpoint and masterAuth.clusterCaCertificate point the Kubernetes client at the local k3s with that token as the bearer",
+    "gke/source.go Discover: cluster_name defaults to the cluster, extra metadata cloud=GKE, gcp_project, gcp_location on every asset (kubernetes/assets.go newAsset fills keys an asset does not set)",
+    "plugins/kubernetes/kubernetes/source.go Discover: the test names namespaces [e2e-shop], so only that namespace is read; a Cluster asset (cluster, kubernetes_version and platform from /version: v1.34.1+k3s1, linux/amd64), the Namespace and its Deployments, StatefulSets (none), Services and CronJobs; pods off by default",
+    "kubernetes/assets.go: names are <cluster>/<namespace>[/<name>]; addObjectMeta adds created_at (volatile), cluster, labels (labels_to_metadata defaults true, including the kubernetes.io/metadata.name label the API server sets on every namespace); deployment replica counts are 0 because replicas is 0; service cluster_ip is assigned by the cluster (volatile), ports 'name:port/PROTO', selector 'k=v'; cron job suspended, concurrency_policy, timezone, images; no descriptions",
+    "kubernetes/source.go: CONTAINS cluster -> namespace and namespace -> each object (namespaceEdge), EXPOSES service -> deployment whose pod labels its selector matches; no owner references among the fixture's objects",
+    "kubernetes/assets.go assetMRN + plugin-sdk mrn: mrn://asset/<type>/kubernetes@<zone>/<cluster>-<namespace>-<name> (slashes become dashes)",
+    "Removal is documented in web/docs/docs/MRNs/index.md: deleting the cron job removes its asset and CONTAINS edge"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/cluster/kubernetes@${ZONE}/e2e-cluster",
+      "type": "Cluster",
+      "name": "e2e-cluster",
+      "providers": [
+        "Kubernetes"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "cluster": "e2e-cluster",
+        "kubernetes_version": "v1.34.1+k3s1",
+        "platform": "linux/amd64",
+        "cloud": "GKE",
+        "gcp_project": "e2e-project",
+        "gcp_location": "europe-west2"
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/kubernetes@${ZONE}/e2e-cluster-e2e-shop",
+      "type": "Namespace",
+      "name": "e2e-cluster/e2e-shop",
+      "providers": [
+        "Kubernetes"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "e2e-shop",
+        "phase": "Active",
+        "cluster": "e2e-cluster",
+        "labels": {
+          "team": "shop",
+          "kubernetes.io/metadata.name": "e2e-shop"
+        },
+        "cloud": "GKE",
+        "gcp_project": "e2e-project",
+        "gcp_location": "europe-west2"
+      },
+      "volatile_metadata": [
+        "created_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/deployment/kubernetes@${ZONE}/e2e-cluster-e2e-shop-web",
+      "type": "Deployment",
+      "name": "e2e-cluster/e2e-shop/web",
+      "providers": [
+        "Kubernetes"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "e2e-shop",
+        "ready_replicas": 0,
+        "available_replicas": 0,
+        "updated_replicas": 0,
+        "replicas": 0,
+        "strategy": "RollingUpdate",
+        "images": "nginx:1.27",
+        "container_count": 1,
+        "cluster": "e2e-cluster",
+        "labels": {
+          "app": "web"
+        },
+        "cloud": "GKE",
+        "gcp_project": "e2e-project",
+        "gcp_location": "europe-west2"
+      },
+      "volatile_metadata": [
+        "created_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/service/kubernetes@${ZONE}/e2e-cluster-e2e-shop-web",
+      "type": "Service",
+      "name": "e2e-cluster/e2e-shop/web",
+      "providers": [
+        "Kubernetes"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "e2e-shop",
+        "service_type": "ClusterIP",
+        "ports": "http:80/TCP",
+        "selector": "app=web",
+        "cluster": "e2e-cluster",
+        "labels": {
+          "app": "web"
+        },
+        "cloud": "GKE",
+        "gcp_project": "e2e-project",
+        "gcp_location": "europe-west2"
+      },
+      "volatile_metadata": [
+        "created_at",
+        "cluster_ip"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/cronjob/kubernetes@${ZONE}/e2e-cluster-e2e-shop-nightly",
+      "type": "CronJob",
+      "name": "e2e-cluster/e2e-shop/nightly",
+      "providers": [
+        "Kubernetes"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "e2e-shop",
+        "schedule": "0 2 * * *",
+        "suspended": true,
+        "concurrency_policy": "Forbid",
+        "timezone": "Europe/London",
+        "images": "busybox:1.36",
+        "cluster": "e2e-cluster",
+        "labels": {
+          "app": "nightly"
+        },
+        "cloud": "GKE",
+        "gcp_project": "e2e-project",
+        "gcp_location": "europe-west2"
+      },
+      "volatile_metadata": [
+        "created_at"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/cluster/kubernetes@${ZONE}/e2e-cluster",
+      "target": "mrn://asset/namespace/kubernetes@${ZONE}/e2e-cluster-e2e-shop",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/kubernetes@${ZONE}/e2e-cluster-e2e-shop",
+      "target": "mrn://asset/deployment/kubernetes@${ZONE}/e2e-cluster-e2e-shop-web",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/kubernetes@${ZONE}/e2e-cluster-e2e-shop",
+      "target": "mrn://asset/service/kubernetes@${ZONE}/e2e-cluster-e2e-shop-web",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/kubernetes@${ZONE}/e2e-cluster-e2e-shop",
+      "target": "mrn://asset/cronjob/kubernetes@${ZONE}/e2e-cluster-e2e-shop-nightly",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/service/kubernetes@${ZONE}/e2e-cluster-e2e-shop-web",
+      "target": "mrn://asset/deployment/kubernetes@${ZONE}/e2e-cluster-e2e-shop-web",
+      "type": "EXPOSES"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+[
+  {"method": "POST", "path": "/v1/projects/e2e-project/schemas?schemaId=order", "body": {"type": "AVRO", "definition": "{\"type\":\"record\",\"name\":\"Order\",\"fields\":[{\"name\":\"order_id\",\"type\":\"string\",\"doc\":\"Order identifier\"},{\"name\":\"amount\",\"type\":\"double\"},{\"name\":\"note\",\"type\":[\"null\",\"string\"]},{\"name\":\"items\",\"type\":{\"type\":\"array\",\"items\":\"string\"}},{\"name\":\"customer\",\"type\":{\"type\":\"record\",\"name\":\"Customer\",\"fields\":[{\"name\":\"id\",\"type\":\"long\"}]}}]}"}},
+  {"method": "PUT", "path": "/v1/projects/e2e-project/topics/orders", "body": {"labels": {"team": "sales"}, "messageRetentionDuration": "86400s", "schemaSettings": {"schema": "projects/e2e-project/schemas/order", "encoding": "JSON"}}},
+  {"method": "PUT", "path": "/v1/projects/e2e-project/topics/dlq", "body": {}},
+  {"method": "PUT", "path": "/v1/projects/e2e-project/topics/audit", "body": {"labels": {"team": "security"}}},
+  {"method": "PUT", "path": "/v1/projects/e2e-project/subscriptions/orders-pull", "body": {"topic": "projects/e2e-project/topics/orders", "ackDeadlineSeconds": 30, "labels": {"env": "test"}, "filter": "attributes.region = \"eu\"", "enableMessageOrdering": true, "retainAckedMessages": true, "messageRetentionDuration": "3600s", "expirationPolicy": {"ttl": "604800s"}, "deadLetterPolicy": {"deadLetterTopic": "projects/e2e-project/topics/dlq", "maxDeliveryAttempts": 7}, "enableExactlyOnceDelivery": true}},
+  {"method": "PUT", "path": "/v1/projects/e2e-project/subscriptions/orders-push", "body": {"topic": "projects/e2e-project/topics/orders", "pushConfig": {"pushEndpoint": "http://127.0.0.1:9/push"}}},
+  {"method": "PUT", "path": "/v1/projects/e2e-project/subscriptions/orders-bq", "body": {"topic": "projects/e2e-project/topics/orders", "bigqueryConfig": {"table": "e2e-project.sales.orders", "useTopicSchema": true}}},
+  {"method": "PUT", "path": "/v1/projects/e2e-project/subscriptions/orders-gcs", "body": {"topic": "projects/e2e-project/topics/orders", "cloudStorageConfig": {"bucket": "e2e-archive", "filenamePrefix": "orders/", "filenameSuffix": ".json"}}}
+]

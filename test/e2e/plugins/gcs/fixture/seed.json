@@ -1,0 +1,7 @@
+[
+  {"method": "POST", "path": "/storage/v1/b?project=e2e-project", "body": {"name": "e2e-raw", "versioning": {"enabled": true}}},
+  {"method": "POST", "path": "/storage/v1/b?project=e2e-project", "body": {"name": "e2e-curated", "defaultEventBasedHold": true}},
+  {"method": "POST", "path": "/storage/v1/b?project=e2e-project", "body": {"name": "e2e-archive"}},
+  {"method": "POST", "path": "/upload/storage/v1/b/e2e-raw/o?uploadType=media&name=orders/2026-12-01.csv", "text": "id,amount\n1,9.99\n"},
+  {"method": "POST", "path": "/upload/storage/v1/b/e2e-raw/o?uploadType=media&name=orders/2026-12-02.csv", "text": "id,amount\n2,19.99\n"}
+]

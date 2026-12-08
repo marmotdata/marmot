@@ -1,0 +1,64 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v2/projects/e2e-project/locations/-/jobs"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "jobs": [
+        {
+          "name": "projects/e2e-project/locations/europe-west2/jobs/nightly-export",
+          "uid": "3c4d-nightly",
+          "generation": "2",
+          "labels": {
+            "schedule": "nightly"
+          },
+          "creator": "dev@example.com",
+          "createTime": "2026-10-01T09:00:00Z",
+          "updateTime": "2026-11-15T09:00:00Z",
+          "launchStage": "GA",
+          "executionCount": 2,
+          "latestCreatedExecution": {
+            "name": "projects/e2e-project/locations/europe-west2/jobs/nightly-export/executions/nightly-export-abc12",
+            "createTime": "2026-12-07T02:00:00Z",
+            "completionStatus": "EXECUTION_SUCCEEDED"
+          },
+          "template": {
+            "taskCount": 4,
+            "parallelism": 2,
+            "template": {
+              "serviceAccount": "export@e2e-project.iam.gserviceaccount.com",
+              "timeout": "600s",
+              "executionEnvironment": "EXECUTION_ENVIRONMENT_GEN2",
+              "maxRetries": 3,
+              "containers": [
+                {
+                  "image": "europe-docker.pkg.dev/e2e-project/apps/export:2.0.0",
+                  "env": [
+                    {
+                      "name": "EXPORT_BUCKET",
+                      "value": "e2e-exports"
+                    }
+                  ]
+                }
+              ],
+              "volumes": [
+                {
+                  "name": "out",
+                  "gcs": {
+                    "bucket": "e2e-exports"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

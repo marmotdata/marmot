@@ -1,0 +1,13 @@
+# Azurite, the Azure Storage emulator the azureblob plugin test seeds and discovers (Blob service only). Pinned by digest; the tag is a note.
+services:
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec # mcr.microsoft.com/azure-storage/azurite:3.38.0
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--blobPort", "10000", "--inMemoryPersistence", "--skipApiVersionCheck", "--disableTelemetry"]
+    ports:
+      - "127.0.0.1::10000"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(10000, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

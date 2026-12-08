@@ -1,0 +1,135 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v2/projects/e2e-project/locations/-/services"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "services": [
+        {
+          "name": "projects/e2e-project/locations/europe-west2/services/orders-api",
+          "uid": "6f0c2a1e-orders",
+          "generation": "3",
+          "description": "Orders HTTP API",
+          "labels": {
+            "team": "sales"
+          },
+          "creator": "dev@example.com",
+          "lastModifier": "ops@example.com",
+          "createTime": "2026-11-01T10:00:00Z",
+          "updateTime": "2026-12-01T10:00:00Z",
+          "launchStage": "GA",
+          "ingress": "INGRESS_TRAFFIC_ALL",
+          "uri": "https://orders-api-abc123-nw.a.run.app",
+          "latestReadyRevision": "projects/e2e-project/locations/europe-west2/services/orders-api/revisions/orders-api-00003-abc",
+          "latestCreatedRevision": "projects/e2e-project/locations/europe-west2/services/orders-api/revisions/orders-api-00003-abc",
+          "traffic": [
+            {
+              "type": "TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION",
+              "revision": "orders-api-00003-abc",
+              "percent": 90
+            },
+            {
+              "type": "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST",
+              "percent": 10
+            }
+          ],
+          "trafficStatuses": [
+            {
+              "type": "TRAFFIC_TARGET_ALLOCATION_TYPE_REVISION",
+              "revision": "orders-api-00003-abc",
+              "percent": 90
+            },
+            {
+              "type": "TRAFFIC_TARGET_ALLOCATION_TYPE_LATEST",
+              "percent": 10
+            }
+          ],
+          "terminalCondition": {
+            "type": "Ready",
+            "state": "CONDITION_SUCCEEDED"
+          },
+          "template": {
+            "executionEnvironment": "EXECUTION_ENVIRONMENT_GEN2",
+            "serviceAccount": "orders@e2e-project.iam.gserviceaccount.com",
+            "timeout": "300s",
+            "maxInstanceRequestConcurrency": 80,
+            "scaling": {
+              "minInstanceCount": 1,
+              "maxInstanceCount": 10
+            },
+            "vpcAccess": {
+              "connector": "projects/e2e-project/locations/europe-west2/connectors/main",
+              "egress": "PRIVATE_RANGES_ONLY"
+            },
+            "containers": [
+              {
+                "name": "app",
+                "image": "europe-docker.pkg.dev/e2e-project/apps/orders:1.4.0",
+                "ports": [
+                  {
+                    "name": "http1",
+                    "containerPort": 8080
+                  }
+                ],
+                "env": [
+                  {
+                    "name": "DB_HOST",
+                    "value": "10.0.0.5"
+                  },
+                  {
+                    "name": "LOG_LEVEL",
+                    "value": "info"
+                  }
+                ]
+              },
+              {
+                "name": "otel",
+                "image": "europe-docker.pkg.dev/e2e-project/apps/otel-collector:0.9.0",
+                "ports": [
+                  {
+                    "containerPort": 4317
+                  }
+                ],
+                "env": [
+                  {
+                    "name": "LOG_LEVEL",
+                    "value": "warn"
+                  }
+                ]
+              }
+            ],
+            "volumes": [
+              {
+                "name": "data",
+                "gcs": {
+                  "bucket": "e2e-orders-data",
+                  "readOnly": true
+                }
+              },
+              {
+                "name": "cloudsql",
+                "cloudSqlInstance": {
+                  "instances": [
+                    "e2e-project:europe-west2:orders"
+                  ]
+                }
+              },
+              {
+                "name": "creds",
+                "secret": {
+                  "secret": "orders-db-password"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

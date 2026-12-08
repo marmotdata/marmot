@@ -1,0 +1,54 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/models"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "models": [
+        {
+          "name": "projects/e2e-project/locations/europe-west4/models/111",
+          "displayName": "churn-model",
+          "description": "Churn classifier",
+          "versionId": "2",
+          "versionAliases": [
+            "default",
+            "prod"
+          ],
+          "versionDescription": "retrained weekly",
+          "versionCreateTime": "2026-12-01T10:00:00Z",
+          "createTime": "2026-11-01T10:00:00Z",
+          "updateTime": "2026-12-01T10:00:00Z",
+          "artifactUri": "gs://e2e-models/churn/2/",
+          "labels": {
+            "team": "ml"
+          },
+          "containerSpec": {
+            "imageUri": "europe-docker.pkg.dev/vertex-ai/prediction/sklearn-cpu.1-3:latest"
+          },
+          "predictSchemata": {
+            "instanceSchemaUri": "gs://e2e-models/churn/2/instance.yaml"
+          },
+          "supportedDeploymentResourcesTypes": [
+            "DEDICATED_RESOURCES"
+          ],
+          "supportedInputStorageFormats": [
+            "jsonl"
+          ],
+          "pipelineJob": "projects/e2e-project/locations/europe-west4/pipelineJobs/train-churn-123",
+          "deployedModels": [
+            {
+              "endpoint": "projects/e2e-project/locations/europe-west4/endpoints/222",
+              "deployedModelId": "999"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

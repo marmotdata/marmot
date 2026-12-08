@@ -1,0 +1,1 @@
+{"instance": "e2e-inst", "tables": [{"name": "events", "rows": [{"key": "e2", "cells": [{"family": "e", "qualifier": "stray", "text": "not in expected.json"}]}]}]}

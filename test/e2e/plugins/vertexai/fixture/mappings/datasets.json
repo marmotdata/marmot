@@ -1,0 +1,33 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/datasets"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "datasets": [
+        {
+          "name": "projects/e2e-project/locations/europe-west4/datasets/333",
+          "displayName": "churn-training",
+          "createTime": "2026-11-01T10:00:00Z",
+          "updateTime": "2026-12-01T10:00:00Z",
+          "metadataSchemaUri": "gs://google-cloud-aiplatform/schema/dataset/metadata/tabular_1.0.0.yaml",
+          "dataItemCount": "1000",
+          "metadata": {
+            "inputConfig": {
+              "bigquery_uri": "bq://e2e-project.sales.orders",
+              "gcs_uri": [
+                "gs://e2e-ml-data/churn/train.csv"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

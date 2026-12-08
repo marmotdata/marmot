@@ -1,0 +1,3 @@
+[
+  {"method": "DELETE", "path": "/v1/projects/e2e-project/databases/(default)/documents/audit/a1"}
+]

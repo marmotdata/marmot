@@ -1,0 +1,37 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/endpoints"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "endpoints": [
+        {
+          "name": "projects/e2e-project/locations/europe-west4/endpoints/222",
+          "displayName": "churn-endpoint",
+          "description": "Online churn scoring",
+          "createTime": "2026-11-01T10:00:00Z",
+          "updateTime": "2026-12-01T10:00:00Z",
+          "network": "projects/123456/global/networks/default",
+          "dedicatedEndpointEnabled": true,
+          "dedicatedEndpointDns": "222.europe-west4-123456.prediction.vertexai.goog",
+          "trafficSplit": {
+            "999": 100
+          },
+          "deployedModels": [
+            {
+              "id": "999",
+              "model": "projects/e2e-project/locations/europe-west4/models/111@2",
+              "displayName": "churn-v2"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

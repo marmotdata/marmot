@@ -1,0 +1,31 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/europe-west4/pipelineJobs"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "pipelineJobs": [
+        {
+          "name": "projects/e2e-project/locations/europe-west4/pipelineJobs/train-churn-123",
+          "displayName": "train-churn",
+          "state": "PIPELINE_STATE_SUCCEEDED",
+          "createTime": "2026-11-01T10:00:00Z",
+          "updateTime": "2026-12-01T10:00:00Z",
+          "startTime": "2026-11-01T10:01:00Z",
+          "endTime": "2026-11-01T10:31:00Z",
+          "templateUri": "gs://e2e-pipelines/churn.yaml",
+          "serviceAccount": "ml@e2e-project.iam.gserviceaccount.com",
+          "labels": {
+            "team": "ml"
+          }
+        }
+      ]
+    }
+  }
+}

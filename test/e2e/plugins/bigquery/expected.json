@@ -1,0 +1,194 @@
+{
+  "plugin": "bigquery",
+  "trace": [
+    "plugins/bigquery/bigquery/source.go newClient: BIGQUERY_EMULATOR_HOST in Marmot's environment (stack.env) sends every call to the emulator unauthenticated; Validate still needs one auth method, so the test passes credentials_json for a throwaway key whose token_uri is 127.0.0.1:1, which can never reach Google",
+    "source.go ApplyDefaults: include_datasets, include_table_stats, include_views, include_external_tables, exclude_system_datasets all true, so _script_e2e and its table are skipped (isSystemDataset prefix _script)",
+    "source.go discoverDatasets: metadata project_id, dataset_id, location, creation_time and last_modified (volatile), description, default_table_expiration (Duration.String), labels when set; access_entries_count omitted because the emulator returns no access list; no asset description",
+    "source.go discoverTables: metadata project_id, dataset_id, table_id, table_type, creation_time, last_modified (volatile), description, labels, num_rows when > 0 for TABLE (goccy emulator 0.8.1 reports numRows after insertAll and no numBytes, probed), time_partitioning_type/field, clustering_fields, view_query for a view (use_legacy_sql only when true); asset description 'BigQuery table|view <ds>.<id> in project <p>'; schema json_schema (asserted separately from expected_schemas.json)",
+    "source.go Discover: CONTAINS from each dataset to each of its tables and views",
+    "view_lineage.go discoverViewLineage + plugin-sdk lineage/sql demuxSpan: one DEPENDS_ON edge from sales.orders to the view, column edges in result order, transform '' for the pass-through order_id and 'expression' for amount * 2, confidence 1",
+    "source.go datasetMRN/tableMRN: mrn://asset/<dataset|table|view>/bigquery@<zone>/<project>.<dataset>[.<table>]",
+    "Removal is documented in web/docs/docs/MRNs/index.md: deleting staging.tmp removes its asset and CONTAINS edge"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/dataset/bigquery@${ZONE}/e2e-project.sales",
+      "type": "Dataset",
+      "name": "sales",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "dataset_id": "sales",
+        "location": "EU",
+        "description": "Sales data",
+        "default_table_expiration": "24h0m0s",
+        "labels": {
+          "team": "sales"
+        }
+      },
+      "volatile_metadata": [
+        "creation_time",
+        "last_modified"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dataset/bigquery@${ZONE}/e2e-project.staging",
+      "type": "Dataset",
+      "name": "staging",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "dataset_id": "staging",
+        "location": "US"
+      },
+      "volatile_metadata": [
+        "creation_time",
+        "last_modified"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": "BigQuery table sales.orders in project e2e-project",
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "dataset_id": "sales",
+        "table_id": "orders",
+        "table_type": "TABLE",
+        "description": "Orders",
+        "labels": {
+          "pii": "no"
+        },
+        "num_rows": 2,
+        "time_partitioning_type": "DAY",
+        "time_partitioning_field": "created",
+        "clustering_fields": [
+          "order_id"
+        ]
+      },
+      "volatile_metadata": [
+        "creation_time",
+        "last_modified"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": "BigQuery table sales.customers in project e2e-project",
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "dataset_id": "sales",
+        "table_id": "customers",
+        "table_type": "TABLE"
+      },
+      "volatile_metadata": [
+        "creation_time",
+        "last_modified"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/bigquery@${ZONE}/e2e-project.sales.big_orders",
+      "type": "View",
+      "name": "big_orders",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": "BigQuery view sales.big_orders in project e2e-project",
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "dataset_id": "sales",
+        "table_id": "big_orders",
+        "table_type": "VIEW",
+        "view_query": "SELECT order_id, amount * 2 AS double_amount FROM sales.orders"
+      },
+      "volatile_metadata": [
+        "creation_time",
+        "last_modified"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/bigquery@${ZONE}/e2e-project.staging.tmp",
+      "type": "Table",
+      "name": "tmp",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": "BigQuery table staging.tmp in project e2e-project",
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "dataset_id": "staging",
+        "table_id": "tmp",
+        "table_type": "TABLE"
+      },
+      "volatile_metadata": [
+        "creation_time",
+        "last_modified"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/dataset/bigquery@${ZONE}/e2e-project.sales",
+      "target": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dataset/bigquery@${ZONE}/e2e-project.sales",
+      "target": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dataset/bigquery@${ZONE}/e2e-project.sales",
+      "target": "mrn://asset/view/bigquery@${ZONE}/e2e-project.sales.big_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dataset/bigquery@${ZONE}/e2e-project.staging",
+      "target": "mrn://asset/table/bigquery@${ZONE}/e2e-project.staging.tmp",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.orders",
+      "target": "mrn://asset/view/bigquery@${ZONE}/e2e-project.sales.big_orders",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "order_id"
+          ],
+          "to_column": "order_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "double_amount",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    }
+  ]
+}

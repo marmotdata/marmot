@@ -1,0 +1,79 @@
+{
+  "plugin": "gcs",
+  "trace": [
+    "plugins/gcs/gcs/source.go discoverBuckets + createBucketAsset: one Bucket asset per bucket the project lists; metadata bucket_name, location, location_type, storage_class, created (RFC3339, volatile), versioning enabled|disabled, encryption google-managed (no default KMS key), requester_pays/default_event_based_hold only when true, retention/kms/logging/lifecycle keys only when set, label_<k> only with include_metadata, object_count with include_object_count (the test sets it true); no description, no lineage",
+    "fake-gcs-server v1.56.1 fakestorage/response.go newBucketResponse: location is the -location flag (EUROPE-WEST2 in compose.yml), locationType region, storageClass STANDARD; createBucketByPost honours only name, versioning and defaultEventBasedHold, so labels, retention, lifecycle, encryption and logging cannot be seeded and are absent",
+    "source.go bucketMRN: mrn://asset/bucket/gcs@<zone>/<bucket>",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/bucket/gcs@${ZONE}/e2e-raw",
+      "type": "Bucket",
+      "name": "e2e-raw",
+      "providers": [
+        "GCS"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "bucket_name": "e2e-raw",
+        "location": "EUROPE-WEST2",
+        "location_type": "region",
+        "storage_class": "STANDARD",
+        "versioning": "enabled",
+        "encryption": "google-managed",
+        "object_count": 2
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/bucket/gcs@${ZONE}/e2e-curated",
+      "type": "Bucket",
+      "name": "e2e-curated",
+      "providers": [
+        "GCS"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "bucket_name": "e2e-curated",
+        "location": "EUROPE-WEST2",
+        "location_type": "region",
+        "storage_class": "STANDARD",
+        "versioning": "disabled",
+        "encryption": "google-managed",
+        "default_event_based_hold": true,
+        "object_count": 0
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/bucket/gcs@${ZONE}/e2e-archive",
+      "type": "Bucket",
+      "name": "e2e-archive",
+      "providers": [
+        "GCS"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "bucket_name": "e2e-archive",
+        "location": "EUROPE-WEST2",
+        "location_type": "region",
+        "storage_class": "STANDARD",
+        "versioning": "disabled",
+        "encryption": "google-managed",
+        "object_count": 0
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    }
+  ],
+  "lineage": []
+}

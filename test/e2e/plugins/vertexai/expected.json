@@ -1,0 +1,195 @@
+{
+  "plugin": "vertexai",
+  "trace": [
+    "plugins/vertexai/vertexai/source.go Validate: ApplyDefaults, endpoints/datasets/feature groups on; the test sets include_pipeline_jobs true (default false); one location europe-west4, so one service at the configured endpoint (client.go serviceFor) and the list calls v1/{parent}/models|endpoints|datasets|featureGroups|pipelineJobs and v1/{group}/features (google.golang.org/api aiplatform/v1, discovery revision 20261028)",
+    "source.go commonMetadata: resource_id, location, project_id, create_time, update_time when set, label_<k>; newAsset sets description only when non-empty; names.resolve uses the display name, or the resource id when there is none (model 112)",
+    "pipelinejobs.go pipelineJobMetadata: display_name, state, start_time, end_time, template_uri, service_account; Job asset with no description",
+    "models.go modelMetadata: display_name, version_id, version_aliases, version_description, version_create_time, artifact_uri, container_image, predict_schemata_instance, supported_* lists, pipeline_job (bare id), base_model_source (Model Garden public name), deployed_model_count always; PRODUCES from the pipeline job named in pipelineJob; FEEDS from the artifact bucket (gcs plugin's asset, outside the asserted set)",
+    "endpoints.go endpointMetadata: display_name, network, dedicated_endpoint_enabled when true, dedicated_endpoint_dns, traffic_split 'id=percent' sorted, deployed_model_count, deployed_models display names sorted; FEEDS from each deployed model found in this run (model@version stripped)",
+    "datasets.go datasetMetadata: display_name, metadata_schema_uri, data_item_count, dataset_kind (schema file name without .yaml), saved_query_count, source_uris sorted and comma-joined from metadata.inputConfig uri|gcs_uri|bigquery_uri (datasetSources)",
+    "featuregroups.go: a feature group is a Dataset named by its id; display_name and feature_group_id are the id, entity_id_columns, static_data_source when true, big_query_source_uri, service_account_email, feature_count; columns from features sorted by name, data_type lower-cased valueType, nullable, description",
+    "plugin-sdk mrn: provider 'Vertex AI' becomes vertex-ai: mrn://asset/<type>/vertex-ai@<zone>/<name>",
+    "Removal is documented in web/docs/docs/MRNs/index.md: when the API stops listing model 112 its asset goes"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/job/vertex-ai@${ZONE}/train-churn",
+      "type": "Job",
+      "name": "train-churn",
+      "providers": [
+        "Vertex AI"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "resource_id": "train-churn-123",
+        "location": "europe-west4",
+        "project_id": "e2e-project",
+        "create_time": "2026-11-01T10:00:00Z",
+        "update_time": "2026-12-01T10:00:00Z",
+        "label_team": "ml",
+        "display_name": "train-churn",
+        "state": "PIPELINE_STATE_SUCCEEDED",
+        "start_time": "2026-11-01T10:01:00Z",
+        "end_time": "2026-11-01T10:31:00Z",
+        "template_uri": "gs://e2e-pipelines/churn.yaml",
+        "service_account": "ml@e2e-project.iam.gserviceaccount.com"
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/vertex-ai@${ZONE}/churn-model",
+      "type": "Model",
+      "name": "churn-model",
+      "providers": [
+        "Vertex AI"
+      ],
+      "description": "Churn classifier",
+      "tags": [],
+      "metadata": {
+        "resource_id": "111",
+        "location": "europe-west4",
+        "project_id": "e2e-project",
+        "create_time": "2026-11-01T10:00:00Z",
+        "update_time": "2026-12-01T10:00:00Z",
+        "label_team": "ml",
+        "display_name": "churn-model",
+        "version_id": "2",
+        "version_aliases": [
+          "default",
+          "prod"
+        ],
+        "version_description": "retrained weekly",
+        "version_create_time": "2026-12-01T10:00:00Z",
+        "artifact_uri": "gs://e2e-models/churn/2/",
+        "container_image": "europe-docker.pkg.dev/vertex-ai/prediction/sklearn-cpu.1-3:latest",
+        "predict_schemata_instance": "gs://e2e-models/churn/2/instance.yaml",
+        "supported_deployment_resources_types": [
+          "DEDICATED_RESOURCES"
+        ],
+        "supported_input_storage_formats": [
+          "jsonl"
+        ],
+        "pipeline_job": "train-churn-123",
+        "deployed_model_count": 1
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/vertex-ai@${ZONE}/112",
+      "type": "Model",
+      "name": "112",
+      "providers": [
+        "Vertex AI"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "resource_id": "112",
+        "location": "europe-west4",
+        "project_id": "e2e-project",
+        "create_time": "2026-11-01T10:00:00Z",
+        "version_id": "1",
+        "base_model_source": "publishers/google/models/gemma",
+        "deployed_model_count": 0
+      }
+    },
+    {
+      "mrn": "mrn://asset/endpoint/vertex-ai@${ZONE}/churn-endpoint",
+      "type": "Endpoint",
+      "name": "churn-endpoint",
+      "providers": [
+        "Vertex AI"
+      ],
+      "description": "Online churn scoring",
+      "tags": [],
+      "metadata": {
+        "resource_id": "222",
+        "location": "europe-west4",
+        "project_id": "e2e-project",
+        "create_time": "2026-11-01T10:00:00Z",
+        "update_time": "2026-12-01T10:00:00Z",
+        "display_name": "churn-endpoint",
+        "network": "projects/123456/global/networks/default",
+        "dedicated_endpoint_enabled": true,
+        "dedicated_endpoint_dns": "222.europe-west4-123456.prediction.vertexai.goog",
+        "traffic_split": "999=100",
+        "deployed_model_count": 1,
+        "deployed_models": "churn-v2"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataset/vertex-ai@${ZONE}/churn-training",
+      "type": "Dataset",
+      "name": "churn-training",
+      "providers": [
+        "Vertex AI"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "resource_id": "333",
+        "location": "europe-west4",
+        "project_id": "e2e-project",
+        "create_time": "2026-11-01T10:00:00Z",
+        "update_time": "2026-12-01T10:00:00Z",
+        "display_name": "churn-training",
+        "metadata_schema_uri": "gs://google-cloud-aiplatform/schema/dataset/metadata/tabular_1.0.0.yaml",
+        "data_item_count": 1000,
+        "dataset_kind": "tabular_1.0.0",
+        "saved_query_count": 0,
+        "source_uris": "bq://e2e-project.sales.orders, gs://e2e-ml-data/churn/train.csv"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataset/vertex-ai@${ZONE}/customer_features",
+      "type": "Dataset",
+      "name": "customer_features",
+      "providers": [
+        "Vertex AI"
+      ],
+      "description": "Customer features",
+      "tags": [],
+      "metadata": {
+        "resource_id": "customer_features",
+        "location": "europe-west4",
+        "project_id": "e2e-project",
+        "create_time": "2026-11-01T10:00:00Z",
+        "update_time": "2026-12-01T10:00:00Z",
+        "label_team": "ml",
+        "display_name": "customer_features",
+        "feature_group_id": "customer_features",
+        "entity_id_columns": [
+          "customer_id"
+        ],
+        "static_data_source": true,
+        "big_query_source_uri": "bq://e2e-project.features.customers",
+        "service_account_email": "fs@e2e-project.iam.gserviceaccount.com",
+        "feature_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "churned",
+          "data_type": "bool",
+          "is_nullable": true
+        },
+        {
+          "column_name": "lifetime_value",
+          "data_type": "double",
+          "is_nullable": true,
+          "description": "Lifetime value"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/job/vertex-ai@${ZONE}/train-churn",
+      "target": "mrn://asset/model/vertex-ai@${ZONE}/churn-model",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/model/vertex-ai@${ZONE}/churn-model",
+      "target": "mrn://asset/endpoint/vertex-ai@${ZONE}/churn-endpoint",
+      "type": "FEEDS"
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+[
+  {"method": "DELETE", "path": "/public?restype=container"}
+]

@@ -1,0 +1,28 @@
+{
+  "instance": "e2e-inst",
+  "tables": [
+    {
+      "name": "orders",
+      "create": true,
+      "families": [{"name": "d", "max_versions": 1}, {"name": "meta", "max_age_hours": 168}],
+      "rows": [
+        {"key": "r1", "cells": [{"family": "d", "qualifier": "amount", "int64": 100}, {"family": "d", "qualifier": "status", "text": "paid"}, {"family": "meta", "qualifier": "source", "text": "web"}]},
+        {"key": "r2", "cells": [{"family": "d", "qualifier": "amount", "int64": 250}, {"family": "d", "qualifier": "status", "text": "open"}, {"family": "d", "qualifier": "note", "hex": "fffe"}]}
+      ]
+    },
+    {
+      "name": "events",
+      "create": true,
+      "families": [{"name": "e", "union": [{"max_versions": 2}, {"max_age_hours": 720}]}],
+      "rows": [
+        {"key": "e1", "cells": [{"family": "e", "qualifier": "payload", "text": "{\"kind\":\"click\"}"}]}
+      ]
+    },
+    {
+      "name": "audit",
+      "create": true,
+      "families": [{"name": "a"}],
+      "rows": []
+    }
+  ]
+}
