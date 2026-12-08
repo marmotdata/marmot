@@ -245,7 +245,10 @@ func (s *Source) createBucketAsset(ctx context.Context, bucket types.Bucket) (pl
 			for _, tag := range tagsOutput.TagSet {
 				tagMap[*tag.Key] = *tag.Value
 			}
-			metadata = pluginsdk.ProcessAWSTags(s.config.TagsToMetadata, s.config.IncludeTags, tagMap)
+			// Tag keys are added to the bucket's metadata rather than replacing it, so its settings stay catalogued.
+			for k, v := range pluginsdk.ProcessAWSTags(s.config.TagsToMetadata, s.config.IncludeTags, tagMap) {
+				metadata[k] = v
+			}
 		}
 	}
 

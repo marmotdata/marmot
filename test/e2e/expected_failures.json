@@ -1,11 +1,5 @@
 [
   {
-    "id": "QA-S1-AWS-001",
-    "test": "plugins/s3/TestS3TagsToMetadata",
-    "summary": "s3 plugin replaces bucket metadata with tags when tags_to_metadata is on",
-    "evidence": "marmot-qa state/session1/agents/aws.md"
-  },
-  {
     "id": "QA-S1-GCP-001",
     "test": "plugins/bigquery/TestBigQueryFieldDescriptions",
     "summary": "bigquery plugin drops descriptions of non-repeated columns",
