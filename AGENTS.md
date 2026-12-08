@@ -9,8 +9,8 @@ The rules are in [RULES.md](RULES.md); if the two disagree, follow RULES.md.
 `svelte-check`, prettier, eslint and the message catalogue check in `web/marmot`, and fails if
 `make swagger` changes `docs/`. A plugin change also needs `make verify-plugin P=<name>`.
 
-Database tests skip unless `MARMOT_TEST_POSTGRES_DSN` points at a Postgres whose user can create
-databases, so a run without it proves nothing about SQL. A throwaway one:
+`make verify` refuses to run unless `MARMOT_TEST_POSTGRES_DSN` points at a Postgres whose user can create
+databases, because without it the database tests skip. A throwaway one:
 
 ```
 docker run -d --rm --name marmot-test-pg -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:16-alpine

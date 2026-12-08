@@ -55,7 +55,8 @@ verify: verify-go verify-web verify-swagger
 
 verify-go:
 	@if [ -z "$$MARMOT_TEST_POSTGRES_DSN" ]; then \
-		echo "WARNING: MARMOT_TEST_POSTGRES_DSN is not set, so database tests skip. See AGENTS.md."; \
+		echo "MARMOT_TEST_POSTGRES_DSN is not set, so database tests would skip. See AGENTS.md."; \
+		exit 1; \
 	fi
 	GOWORK=off go build ./...
 	GOWORK=off go vet ./...
