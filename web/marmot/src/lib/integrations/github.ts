@@ -18,6 +18,8 @@ export interface GitHubApp {
 	owner?: string;
 	html_url?: string;
 	install_url?: string;
+	/** Where an owner of the App changes its permissions on GitHub: choose Edit next to the App, then Permissions & events. */
+	settings_url?: string;
 	set_up_at?: string;
 }
 
