@@ -54,11 +54,17 @@ func (f *Fixture) compose(args ...string) *exec.Cmd {
 func (f *Fixture) Up(t testing.TB) {
 	t.Helper()
 	f.once.Do(func() {
-		cmd := f.compose("up", "-d", "--wait", "--wait-timeout", "300", "--quiet-pull")
-		var out bytes.Buffer
-		cmd.Stdout, cmd.Stderr = &out, &out
 		start := time.Now()
-		if err := cmd.Run(); err != nil {
+		var out bytes.Buffer
+		err := f.upOnce(&out)
+		// Rootless Docker's port forwarder sometimes refuses a port while many containers start at once; that is container start-up, not an assertion, so it gets one retry after a short pause.
+		if err != nil && strings.Contains(out.String(), "failed to set up container networking") {
+			_ = f.compose("down", "-v", "--remove-orphans", "--timeout", "5").Run()
+			time.Sleep(3 * time.Second)
+			out.Reset()
+			err = f.upOnce(&out)
+		}
+		if err != nil {
 			logs, _ := f.compose("logs", "--tail", "40").CombinedOutput()
 			f.infra = infra.Is(out.String())
 			f.err = fmt.Errorf("compose up for %s failed after %s: %v\n%s\n%s", f.Project, time.Since(start).Round(time.Second), err, out.String(), logs)
@@ -71,6 +77,13 @@ func (f *Fixture) Up(t testing.TB) {
 		t.Skipf("%s %v", InfraPrefix, f.err)
 	}
 	t.Fatalf("the fixture started but did not become healthy, so a fixture file or the service config is wrong: %v", f.err)
+}
+
+// upOnce runs compose up once, writing its output to out.
+func (f *Fixture) upOnce(out *bytes.Buffer) error {
+	cmd := f.compose("up", "-d", "--wait", "--wait-timeout", "300", "--quiet-pull")
+	cmd.Stdout, cmd.Stderr = out, out
+	return cmd.Run()
 }
 
 // Down removes the services and their volumes. Set E2E_KEEP_FIXTURES=1 to leave them up for debugging.
