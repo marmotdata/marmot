@@ -33,12 +33,5 @@
     "summary": "Moto 5.2.7 answers GetWorkGroup with the request time as CreationTime, so both workgroups change on every run (emulator, not plugin)",
     "evidence": "marmot-qa state/session1/agents/plugin-pass.md (probe: two GetWorkGroup calls 2 s apart returned CreationTime 1796747932.238 and 1796747934.248)",
     "match": "(?s)^\\s+athena_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 2, deleted 0, lineage created 0|recorded 2 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/workgroup/athena@\\S+/(e2e-analytics|primary))+)\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-OPENSEARCH-001",
-    "test": "plugins/opensearch/TestOpenSearch",
-    "summary": "The opensearch plugin reads _cat/indices without asking for creation.date.string, so every index's creation_date is empty",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (plugins/opensearch/opensearch/source.go:242 Cat.Indices(ctx, nil), :301)",
-    "match": "(?s)^\\s+opensearch_test\\.go:\\d+: \\S+: metadata\\.creation_date = \\\"\\\", which is not a timestamp\\s*$"
   }
 ]

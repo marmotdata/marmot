@@ -239,7 +239,10 @@ func (s *Source) getClusterName(ctx context.Context) (string, error) {
 }
 
 func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]pluginsdk.Asset, []pluginsdk.Statistic, error) {
-	resp, err := s.client.Cat.Indices(ctx, nil)
+	// _cat/indices answers only its default columns unless h names them, and creation.date.string is not one of the defaults.
+	resp, err := s.client.Cat.Indices(ctx, &opensearchapi.CatIndicesReq{Params: opensearchapi.CatIndicesParams{
+		H: []string{"health", "status", "index", "uuid", "pri", "rep", "docs.count", "store.size", "creation.date.string"},
+	}})
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing indices: %w", err)
 	}
