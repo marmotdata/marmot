@@ -6,12 +6,6 @@
     "evidence": "marmot-qa state/session1/agents/analytics.md"
   },
   {
-    "id": "QA-S1-NATS-001",
-    "test": "plugins/nats/TestNATSTLSDefault",
-    "summary": "nats plugin never applies the documented true default for tls",
-    "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
-  },
-  {
     "id": "QA-S1-MONGO-001",
     "test": "plugins/mongodb/TestMongoDBDefaults",
     "summary": "mongodb plugin never applies its documented true defaults, so a default pipeline discovers nothing",

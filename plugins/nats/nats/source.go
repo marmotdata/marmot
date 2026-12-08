@@ -75,6 +75,10 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	if config.Port == 0 {
 		config.Port = 4222
 	}
+	// tls is documented as on by default and applies only when its key is absent, since Go's zero value cannot tell unset from false.
+	if _, ok := rawConfig["tls"]; !ok {
+		config.TLS = true
+	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
