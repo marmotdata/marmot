@@ -1,0 +1,446 @@
+{
+  "plugin": "postgresql",
+  "trace": [
+    "plugins/postgresql/postgresql/source.go discoverDatabases: one Database asset per non-template database (postgres and shop), metadata keys host, port, database, owner, size, encoding, collate, ctype, is_template, allow_connections, connection_limit, created and comment when the database has one; no description",
+    "source.go discoverTablesAndViews: tables (relkind r) and views (v) outside pg_* and information_schema; description 'PostgreSQL table|view schema.name in database db'; row_count from reltuples (exact after ANALYZE, -1 for a view); size from pg_table_size (0 for a view)",
+    "source.go getBulkColumnInfo: schema.columns is a JSON array in attnum order with column_name, data_type (format_type), is_nullable, is_primary_key, column_default and comment when set",
+    "source.go Discover: a CONTAINS edge from the database to every table and view in it",
+    "source.go discoverForeignKeys: one FOREIGN_KEY edge from the referencing table to the referenced table per pair, including the cross-schema sales.order_items -> inventory.products",
+    "view_lineage.go + plugin-sdk lineage/sql demuxSpan: one DEPENDS_ON edge per source table of a view, column edges sorted by source column, transform empty only when the parser marks the result plain or a single source column has the same name, otherwise 'expression' (a renamed GROUP BY key counts as expression), confidence 1",
+    "plugin-sdk mrn: mrn://asset/<type lowercased>/postgresql@<zone>/<db>.<schema>.<name>",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/postgresql@${ZONE}/postgres",
+      "type": "Database",
+      "name": "postgres",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "postgres",
+        "owner": "shop",
+        "encoding": "UTF8",
+        "collate": "en_US.utf8",
+        "ctype": "en_US.utf8",
+        "is_template": false,
+        "allow_connections": true,
+        "connection_limit": -1,
+        "comment": "default administrative connection database"
+      },
+      "volatile_metadata": [
+        "created",
+        "size"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "owner": "shop",
+        "encoding": "UTF8",
+        "collate": "en_US.utf8",
+        "ctype": "en_US.utf8",
+        "is_template": false,
+        "allow_connections": true,
+        "connection_limit": -1,
+        "comment": "E2E fixture shop"
+      },
+      "volatile_metadata": [
+        "created",
+        "size"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.products",
+      "type": "Table",
+      "name": "products",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "PostgreSQL table inventory.products in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "inventory",
+        "table_name": "products",
+        "owner": "shop",
+        "object_type": "table",
+        "row_count": 3,
+        "comment": "Things we sell"
+      },
+      "volatile_metadata": [
+        "created",
+        "size"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "sku",
+          "data_type": "text",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "unit_price",
+          "data_type": "numeric(10,2)",
+          "is_nullable": false,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.stock_levels",
+      "type": "Table",
+      "name": "stock_levels",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "PostgreSQL table inventory.stock_levels in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "inventory",
+        "table_name": "stock_levels",
+        "owner": "shop",
+        "object_type": "table",
+        "row_count": 2
+      },
+      "volatile_metadata": [
+        "created",
+        "size"
+      ],
+      "columns": [
+        {
+          "column_name": "product_id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "warehouse",
+          "data_type": "text",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": false,
+          "column_default": "0"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.sales.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "PostgreSQL table sales.customers in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "sales",
+        "table_name": "customers",
+        "owner": "shop",
+        "object_type": "table",
+        "row_count": 2,
+        "comment": "People who place orders"
+      },
+      "volatile_metadata": [
+        "created",
+        "size"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "email",
+          "data_type": "text",
+          "is_nullable": false,
+          "is_primary_key": false,
+          "comment": "Login email"
+        },
+        {
+          "column_name": "name",
+          "data_type": "text",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.sales.order_items",
+      "type": "Table",
+      "name": "order_items",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "PostgreSQL table sales.order_items in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "sales",
+        "table_name": "order_items",
+        "owner": "shop",
+        "object_type": "table",
+        "row_count": 4
+      },
+      "volatile_metadata": [
+        "created",
+        "size"
+      ],
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "product_id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "unit_price",
+          "data_type": "numeric(10,2)",
+          "is_nullable": false,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/postgresql@${ZONE}/shop.sales.order_totals",
+      "type": "View",
+      "name": "order_totals",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "PostgreSQL view sales.order_totals in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "sales",
+        "table_name": "order_totals",
+        "owner": "shop",
+        "object_type": "view",
+        "row_count": -1,
+        "size": 0
+      },
+      "volatile_metadata": [
+        "created"
+      ],
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "total",
+          "data_type": "numeric",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.sales.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "PostgreSQL table sales.orders in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "sales",
+        "table_name": "orders",
+        "owner": "shop",
+        "object_type": "table",
+        "row_count": 3
+      },
+      "volatile_metadata": [
+        "created",
+        "size"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "placed_at",
+          "data_type": "timestamp with time zone",
+          "is_nullable": false,
+          "is_primary_key": false,
+          "column_default": "now()"
+        },
+        {
+          "column_name": "status",
+          "data_type": "text",
+          "is_nullable": false,
+          "is_primary_key": false,
+          "column_default": "'new'::text"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.products",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.stock_levels",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.order_items",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/view/postgresql@${ZONE}/shop.sales.order_totals",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.stock_levels",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.products",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.customers",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.order_items",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.sales.orders",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.order_items",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.inventory.products",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/view/postgresql@${ZONE}/shop.sales.order_totals",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "order_id",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.sales.order_items",
+      "target": "mrn://asset/view/postgresql@${ZONE}/shop.sales.order_totals",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "quantity",
+            "unit_price"
+          ],
+          "to_column": "total",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 12
+  }
+}

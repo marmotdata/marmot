@@ -1,0 +1,843 @@
+{
+  "memory_budget_mb": 12288,
+  "max_parallel": 4,
+  "plugins": {
+    "airflow": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "airflow",
+      "gate": false,
+      "mem_mb": 3072,
+      "images": [
+        "apache/airflow@sha256:e81cb98fe4e5f60fadde8cc6a1c926a363720339062cd53db04b6442950ab9ee # apache/airflow:3.1.0"
+      ],
+      "notes": "heavy; standalone mode; periodic"
+    },
+    "amundsen": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "neo4j",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "neo4j@sha256:0bf0ec1c55ca60ea3841fe33615921909b3dd355cd77c1f37ef121fb7192cc88 # neo4j:5-community"
+      ],
+      "notes": "plugin reads Amundsen's Neo4j directly, so only Neo4j community is needed"
+    },
+    "asyncapi": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "file-asyncapi",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "no service: checked-in specs"
+    },
+    "athena": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it; uses Athena + Glue catalog APIs"
+    },
+    "atlassian": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [],
+      "notes": "Jira/Confluence Cloud REST fake; site_url setting, https with test CA"
+    },
+    "azureblob": {
+      "group": "gcp-azure",
+      "tier": "B",
+      "family": "azurite",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec # mcr.microsoft.com/azure-storage/azurite:3.38.0"
+      ],
+      "notes": "Azurite; plugin has endpoint"
+    },
+    "bigquery": {
+      "group": "gcp-azure",
+      "tier": "B",
+      "family": "bigquery-emulator",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [
+        "ghcr.io/goccy/bigquery-emulator@sha256:f4e428d265a93dc5ce36c294e1c584c7c9b384117d47ab8ddbb63d8d50b7f393 # ghcr.io/goccy/bigquery-emulator:0.8.1"
+      ],
+      "notes": "goccy emulator via BIGQUERY_EMULATOR_HOST (plugin source.go:273); best-effort, single maintainer"
+    },
+    "bigtable": {
+      "group": "gcp-azure",
+      "tier": "B",
+      "family": "gcloud-emulators",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:22167431fb4f50344a77bc0cf3b43355ff2d6d9410b127b9f39c2e1e9b53170a # gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators"
+      ],
+      "notes": "Bigtable emulator; plugin has emulator_host; emulator has no instance admin API"
+    },
+    "cassandra": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "cassandra",
+      "gate": true,
+      "mem_mb": 2048,
+      "images": [
+        "cassandra@sha256:2f273c245a9252da83fae68a926036c4ed7988c69a847c7b6e73e8f802eada31 # cassandra:5"
+      ],
+      "notes": "slow start (~60 s)"
+    },
+    "clickhouse": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "clickhouse",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "clickhouse/clickhouse-server@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77 # clickhouse/clickhouse-server:25.8.33.6"
+      ]
+    },
+    "cloudrun": {
+      "group": "gcp-azure",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [],
+      "notes": "Cloud Run Admin API v2 fake from the published discovery doc; plugin has endpoint"
+    },
+    "cockroachdb": {
+      "group": "rdbms",
+      "tier": "A",
+      "family": "cockroach",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "cockroachdb/cockroach@sha256:3b206580feb921186f27ef37605b46652ae40150bfe54103c731c54eadf76841 # cockroachdb/cockroach:latest-v25.4"
+      ],
+      "notes": "single-node --insecure; check licence enforcement banner does not block a short test"
+    },
+    "confluent": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "kafka",
+      "gate": false,
+      "mem_mb": 768,
+      "images": [
+        "redpandadata/redpanda@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5 # redpandadata/redpanda:latest"
+      ],
+      "notes": "Confluent Cloud plugin hides TLS/SASL settings; emulate with Redpanda SASL+TLS; periodic"
+    },
+    "couchbase": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "couchbase",
+      "gate": false,
+      "mem_mb": 2048,
+      "images": [
+        "couchbase/server@sha256:0c8b652028a3b5d1809fc2c620042f4c0db953774c258718106c62765c8a291e # couchbase/server:community"
+      ],
+      "notes": "community edition; needs cluster init via REST; periodic"
+    },
+    "dagster": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "dagster",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 # python:3.12-slim"
+      ],
+      "notes": "python:3.12-slim + pip dagster-webserver (packages from PyPI)"
+    },
+    "dbt": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "file-dbt",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "no service: checked-in manifest.json/catalog.json/run_results.json artefacts"
+    },
+    "deltalake": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "file-delta",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "no service: Delta tables written to local disk"
+    },
+    "discord": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [],
+      "notes": "Discord REST fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)"
+    },
+    "doris": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "doris",
+      "gate": false,
+      "mem_mb": 4096,
+      "images": [
+        "apache/doris@sha256:83538f071c8ea22134b8151d8b751cdf36da9e1a5da315443ba461909ee11835 # apache/doris:doris-all-in-one-2.1.0"
+      ],
+      "notes": "heavy (7.1 GB all-in-one image)"
+    },
+    "duckdb": {
+      "group": "rdbms",
+      "tier": "A",
+      "family": "file-duckdb",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "no service: fixture database file"
+    },
+    "dynamodb": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it"
+    },
+    "eks": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 1280,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7",
+        "rancher/k3s@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c # rancher/k3s:v1.34.1-k3s1"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it; RISK: after DescribeCluster the plugin talks to the cluster endpoint with client-go, which Moto cannot serve; needs Moto's cluster endpoint pointed at k3s or the proxy fake. May end D"
+    },
+    "elasticsearch": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "elastic",
+      "gate": true,
+      "mem_mb": 1536,
+      "images": [
+        "elasticsearch@sha256:8eb0ee819c020d1275e7f7b82aefdea5d50014c8986bb5be64d80232b58119a5 # elasticsearch:8.19.0"
+      ],
+      "notes": "basic licence, security off"
+    },
+    "firebase": {
+      "group": "gcp-azure",
+      "tier": "B",
+      "family": "gcloud-emulators",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:22167431fb4f50344a77bc0cf3b43355ff2d6d9410b127b9f39c2e1e9b53170a # gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators"
+      ],
+      "notes": "Firestore emulator; plugin has endpoint / FIRESTORE_EMULATOR_HOST"
+    },
+    "firehose": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it"
+    },
+    "flink": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "flink",
+      "gate": true,
+      "mem_mb": 1536,
+      "images": [
+        "flink@sha256:ebdeccb7a5d9984d40f6d718787988141e4986527d90b4619c53750de2241977 # flink:1.20"
+      ],
+      "notes": "jobmanager+taskmanager, REST API"
+    },
+    "gcs": {
+      "group": "gcp-azure",
+      "tier": "B",
+      "family": "fake-gcs",
+      "gate": true,
+      "mem_mb": 128,
+      "images": [
+        "fsouza/fake-gcs-server@sha256:797ce226d62f947c009dc40246b30cfb456b8473d8241407f9d6f2c04e4d69ef # fsouza/fake-gcs-server:1.56.1"
+      ],
+      "notes": "fake-gcs-server; plugin has endpoint"
+    },
+    "github": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [],
+      "notes": "REST fake from GitHub's OpenAPI description; base_url must be https, so the fake serves TLS with a test CA"
+    },
+    "gitlab": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [],
+      "notes": "REST fake from GitLab's OpenAPI; instance_url setting. Real gitlab-ce is a periodic option (heavy)"
+    },
+    "gke": {
+      "group": "gcp-azure",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "rancher/k3s@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c # rancher/k3s:v1.34.1-k3s1"
+      ],
+      "notes": "GKE API fake via the HTTPS proxy (no endpoint setting) returning a k3s cluster endpoint"
+    },
+    "glue": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it"
+    },
+    "gluepipeline": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it; jobs, crawlers, triggers, workflows"
+    },
+    "googledrive": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [],
+      "notes": "Drive/Sheets API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)"
+    },
+    "grafana": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "grafana",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [
+        "grafana/grafana@sha256:2175aaa91c96733d86d31cf270d5310b278654b03f5718c59de12a865380a31f # grafana/grafana:12.3.1"
+      ]
+    },
+    "hive": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "hive",
+      "gate": true,
+      "mem_mb": 2048,
+      "images": [
+        "apache/hive@sha256:5194161ef50b80875f937dff04936df047cbe894e9727ab8f0606349345b1bd3 # apache/hive:4.0.1"
+      ],
+      "notes": "HiveServer2 with embedded metastore"
+    },
+    "iceberg": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "iceberg-rest",
+      "gate": true,
+      "mem_mb": 768,
+      "images": [
+        "apache/iceberg-rest-fixture@sha256:f7d679d30ac9c640bdeb2c015dff533cd3c8f1c7d491ebcb5d436f9a42db1d6f # apache/iceberg-rest-fixture:1.10.1",
+        "chrislusf/seaweedfs@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f # chrislusf/seaweedfs:latest"
+      ],
+      "notes": "ASF REST fixture with SeaweedFS (MinIO images are gone)"
+    },
+    "kafka": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "kafka",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40 # apache/kafka:4.1.1"
+      ],
+      "notes": "KRaft single node"
+    },
+    "kafkaconnect": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "kafka-connect",
+      "gate": true,
+      "mem_mb": 1536,
+      "images": [
+        "apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40 # apache/kafka:4.1.1"
+      ],
+      "notes": "Connect worker from the apache/kafka image (connect-distributed.sh)"
+    },
+    "kinesis": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it"
+    },
+    "kubernetes": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "k8s",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "rancher/k3s@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c # rancher/k3s:v1.34.1-k3s1"
+      ],
+      "notes": "k3s in a container (a dedicated cluster, never the user's kind cluster)"
+    },
+    "lambda": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it; Moto does not execute functions, list/get is enough"
+    },
+    "linear": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [],
+      "notes": "Linear GraphQL fake from its published schema; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)"
+    },
+    "mariadb": {
+      "group": "rdbms",
+      "tier": "A",
+      "family": "mysql",
+      "gate": false,
+      "mem_mb": 512,
+      "images": [
+        "mariadb@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24 # mariadb:11.8"
+      ],
+      "notes": "mysql wire family; periodic"
+    },
+    "markdown": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "file-markdown",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "no service: checked-in folder of Markdown"
+    },
+    "metabase": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "metabase",
+      "gate": true,
+      "mem_mb": 1536,
+      "images": [
+        "metabase/metabase@sha256:e3452160d3985c27e45ef4b0894dcae165d0d0f82a227cd7dd4c2afe4cb4f13a # metabase/metabase:latest"
+      ],
+      "notes": "H2 app DB; setup token flow"
+    },
+    "mlflow": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "mlflow",
+      "gate": true,
+      "mem_mb": 768,
+      "images": [
+        "ghcr.io/mlflow/mlflow@sha256:257204c77980b0f3450a26eb6089e487603fcdd4509529eadaf88f90669f5c13 # ghcr.io/mlflow/mlflow:latest"
+      ],
+      "notes": "tracking server with sqlite backend"
+    },
+    "mongodb": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "mongo",
+      "gate": true,
+      "mem_mb": 768,
+      "images": [
+        "mongo@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa # mongo:8"
+      ],
+      "notes": "SSPL, free to run"
+    },
+    "mssql": {
+      "group": "rdbms",
+      "tier": "A",
+      "family": "mssql",
+      "gate": true,
+      "mem_mb": 2048,
+      "images": [
+        "mcr.microsoft.com/mssql/server@sha256:11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd # mcr.microsoft.com/mssql/server:2022-latest"
+      ],
+      "notes": "SQL Server 2022 Developer edition: free for dev/test, needs ACCEPT_EULA=Y, no account"
+    },
+    "mysql": {
+      "group": "rdbms",
+      "tier": "A",
+      "family": "mysql",
+      "gate": true,
+      "mem_mb": 768,
+      "images": [
+        "mysql@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378 # mysql:8.4"
+      ]
+    },
+    "nats": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "nats",
+      "gate": true,
+      "mem_mb": 128,
+      "images": [
+        "nats@sha256:afae2fdbe2e326c65e1246cb83b9d05d319188734f3bd577ac8072daae78a10f # nats:2.15.2-alpine"
+      ],
+      "notes": "JetStream on"
+    },
+    "nifi": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "nifi",
+      "gate": false,
+      "mem_mb": 2048,
+      "images": [
+        "apache/nifi@sha256:bc4f695c6ae29c51b68062a16463fb4f6c93ccac8609e774d5097af0be034672 # apache/nifi:latest"
+      ],
+      "notes": "heavy JVM, HTTPS single-user auth; periodic"
+    },
+    "notion": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [],
+      "notes": "Notion API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)"
+    },
+    "openapi": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "file-openapi",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "no service: checked-in specs"
+    },
+    "openmetadata": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "openmetadata",
+      "gate": false,
+      "mem_mb": 6144,
+      "images": [
+        "docker.getcollate.io/openmetadata/server@sha256:2a2451100156e76c1da4c7fb875cb7cb5f8f65ced8482ad146dcd516f72f573b # docker.getcollate.io/openmetadata/server:latest",
+        "mysql@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378 # mysql:8.4",
+        "opensearchproject/opensearch@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464 # opensearchproject/opensearch:3"
+      ],
+      "notes": "heavy: server + MySQL + OpenSearch; periodic"
+    },
+    "opensearch": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "elastic",
+      "gate": false,
+      "mem_mb": 1536,
+      "images": [
+        "opensearchproject/opensearch@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464 # opensearchproject/opensearch:3"
+      ],
+      "notes": "elastic family; periodic"
+    },
+    "oracle": {
+      "group": "rdbms",
+      "tier": "A",
+      "family": "oracle",
+      "gate": false,
+      "mem_mb": 2560,
+      "images": [
+        "gvenzl/oracle-free@sha256:cebd977833411a42170777d8e9ccf616a028a2bb137ae96498354ab6c7510268 # gvenzl/oracle-free:23-slim-faststart"
+      ],
+      "notes": "heavy (5.1 GB image); gvenzl/oracle-free, Oracle Free licence, no account"
+    },
+    "pinot": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "pinot",
+      "gate": false,
+      "mem_mb": 3072,
+      "images": [
+        "apachepinot/pinot@sha256:e73b2fea856f16e7bc38b25201db9c33ce84449daedee7012da74444f9a70214 # apachepinot/pinot:latest"
+      ],
+      "notes": "QuickStart-style single container; heavy JVM"
+    },
+    "postgresql": {
+      "group": "rdbms",
+      "tier": "A",
+      "family": "postgres",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [
+        "postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 # postgres:17"
+      ],
+      "notes": "worked example"
+    },
+    "prefect": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "prefect",
+      "gate": true,
+      "mem_mb": 768,
+      "images": [
+        "prefecthq/prefect@sha256:816066a3b3820b208daf9709b7084b0164128b1231c0942ebd1ee5369fb05468 # prefecthq/prefect:3-latest"
+      ],
+      "notes": "prefect server start"
+    },
+    "presto": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "trino",
+      "gate": false,
+      "mem_mb": 2048,
+      "images": [
+        "prestodb/presto@sha256:b2a7baab815d4616d4fa34942c8d107b09a2e44960a9e6990e3c1c439c384d06 # prestodb/presto:latest"
+      ],
+      "notes": "trino family; periodic"
+    },
+    "pubsub": {
+      "group": "gcp-azure",
+      "tier": "B",
+      "family": "gcloud-emulators",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:22167431fb4f50344a77bc0cf3b43355ff2d6d9410b127b9f39c2e1e9b53170a # gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators"
+      ],
+      "notes": "Pub/Sub emulator; plugin has emulator_host"
+    },
+    "questdb": {
+      "group": "rdbms",
+      "tier": "A",
+      "family": "questdb",
+      "gate": true,
+      "mem_mb": 768,
+      "images": [
+        "questdb/questdb@sha256:bbf5b3cb0dfb08ad667a008dbcc48794bf942d18d1ad832cb6ecb7ff87314694 # questdb/questdb:latest"
+      ],
+      "notes": "pg wire, distinct engine"
+    },
+    "redash": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "redash",
+      "gate": true,
+      "mem_mb": 1536,
+      "images": [
+        "redash/redash@sha256:55cedc91a09107e894a0ce872d138ec8c708ec537f6df282207bdf14eec72491 # redash/redash:latest",
+        "postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 # postgres:17",
+        "redis@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96 # redis:8"
+      ],
+      "notes": "server + Postgres + Redis"
+    },
+    "redis": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "redis",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "redis@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96 # redis:8"
+      ]
+    },
+    "redpanda": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "kafka",
+      "gate": false,
+      "mem_mb": 768,
+      "images": [
+        "redpandadata/redpanda@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5 # redpandadata/redpanda:latest"
+      ],
+      "notes": "kafka family; periodic"
+    },
+    "s3": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it"
+    },
+    "sagemaker": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it"
+    },
+    "sftp": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "sftp",
+      "gate": true,
+      "mem_mb": 128,
+      "images": [
+        "atmoz/sftp@sha256:c5fb9e4beb8b7054a4c0b65c5e11df47cc20da95ad6002e88aecff62bab06372 # atmoz/sftp:alpine"
+      ]
+    },
+    "slack": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [],
+      "notes": "Slack Web API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)"
+    },
+    "sns": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it"
+    },
+    "spline": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "spline",
+      "gate": true,
+      "mem_mb": 1536,
+      "images": [
+        "absaoss/spline-rest-server@sha256:60a6c58d35641093a6ae81b34a087f625306c0e852bea88d9fa587adf1595de6 # absaoss/spline-rest-server:latest",
+        "arangodb@sha256:e83f37055170f647ebca1a09dd65ec850a578d8d4c9b90904de3359b909c1f16 # arangodb:3.11"
+      ],
+      "notes": "REST server + ArangoDB"
+    },
+    "sqlite": {
+      "group": "rdbms",
+      "tier": "A",
+      "family": "file-sqlite",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "no service: fixture is a checked-in or generated .db file"
+    },
+    "sqs": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it"
+    },
+    "starrocks": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "starrocks",
+      "gate": false,
+      "mem_mb": 4096,
+      "images": [
+        "starrocks/allin1-ubuntu@sha256:2c7afcae44e549b9e79655984f39fef23107645dc18ed2b81636eeb0a5027984 # starrocks/allin1-ubuntu:latest"
+      ],
+      "notes": "heavy (4.1 GB all-in-one image)"
+    },
+    "superset": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "superset",
+      "gate": true,
+      "mem_mb": 2048,
+      "images": [
+        "apache/superset@sha256:16b50bbef6648912a79e3293d418fefa743ce555d36c5af6b85d859119ed7f88 # apache/superset:latest"
+      ],
+      "notes": "needs init (db upgrade, admin, init)"
+    },
+    "timescale": {
+      "group": "rdbms",
+      "tier": "A",
+      "family": "postgres",
+      "gate": false,
+      "mem_mb": 512,
+      "images": [
+        "timescale/timescaledb@sha256:844aeb5302947ea03687b2d36e385632095b1aaf5c13ecea5380b25856ea33bc # timescale/timescaledb:latest-pg17"
+      ],
+      "notes": "postgres family; periodic"
+    },
+    "trino": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "trino",
+      "gate": true,
+      "mem_mb": 2048,
+      "images": [
+        "trinodb/trino@sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1 # trinodb/trino:latest"
+      ],
+      "notes": "memory catalog is enough for metadata"
+    },
+    "unitycatalog": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "unitycatalog",
+      "gate": false,
+      "mem_mb": 2048,
+      "images": [
+        "unitycatalog/unitycatalog@sha256:cdacdc5e7624795e7b2a18ece0d7357c5a1ec640db17fccb4d0fb208dd0d335b # unitycatalog/unitycatalog:v0.7.0"
+      ],
+      "notes": "heavy (3.3 GB image), periodic"
+    },
+    "vertexai": {
+      "group": "gcp-azure",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [],
+      "notes": "Vertex AI REST fake from the discovery doc; plugin has endpoint"
+    }
+  }
+}
