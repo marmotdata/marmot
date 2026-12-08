@@ -1,8 +1,1 @@
-[
-  {
-    "id": "QA-S1-NOTION-001",
-    "test": "plugins/notion/TestNotion",
-    "summary": "notion plugin decodes the documented data source title object as an array, so discovery fails",
-    "evidence": "marmot-qa state/session1/agents/saas-files.md"
-  }
-]
+[]
