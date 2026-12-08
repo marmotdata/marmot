@@ -48,7 +48,7 @@ type Config struct {
 
 	// Connection
 	Host        string `json:"host" validate:"required" description:"Trino coordinator hostname"`
-	Port        int    `json:"port" default:"8080" validate:"omitempty,min=1,max=65535" description:"Trino coordinator port"`
+	Port        int    `json:"port" validate:"omitempty,min=1,max=65535" description:"Trino coordinator port; left empty it is 8443 with secure on and 8080 with secure off"`
 	User        string `json:"user" validate:"required" description:"Username for authentication"`
 	Password    string `json:"password,omitempty" sensitive:"true" description:"Password (requires HTTPS)"`
 	Secure      bool   `json:"secure,omitempty" group:"Authentication" default:"true" description:"Use HTTPS"`
@@ -119,8 +119,16 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
 	}
 
+	// secure is documented as on, so plain HTTP is an explicit opt-out: it defaults to true only when its key is absent, since Go's zero value cannot tell unset from false.
+	if _, ok := rawConfig["secure"]; !ok {
+		config.Secure = true
+	}
+	// An absent port follows secure: Trino's usual HTTPS port 8443 while it is on, 8080 when it is off.
 	if config.Port == 0 {
 		config.Port = 8080
+		if config.Secure {
+			config.Port = 8443
+		}
 	}
 
 	if config.ExcludeCatalogs == nil {

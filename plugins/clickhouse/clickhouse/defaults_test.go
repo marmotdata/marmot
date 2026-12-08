@@ -27,3 +27,37 @@ func TestParseConfigDiscoveryDefaults(t *testing.T) {
 	assert.False(t, cfg.EnableMetrics)
 	assert.False(t, cfg.ExcludeSystemTables)
 }
+
+// TestParseConfigSecureDefault checks secure is on when its key is absent, as documented, so plaintext is an explicit opt-out, and an explicit false is kept.
+func TestParseConfigSecureDefault(t *testing.T) {
+	cfg, err := parseConfig(pluginsdk.RawConfig{"host": "localhost", "user": "marmot"})
+	require.NoError(t, err)
+	assert.True(t, cfg.Secure, "secure should default to true")
+
+	cfg, err = parseConfig(pluginsdk.RawConfig{"host": "localhost", "user": "marmot", "secure": false})
+	require.NoError(t, err)
+	assert.False(t, cfg.Secure, "an explicit false should be kept")
+}
+
+// TestParseConfigPortFollowsSecure checks an absent port defaults to the TLS port of the protocol while secure is on (native 9440, http 8443) and to the plaintext one when secure is false (9000, 8123), and an explicit port is never changed.
+func TestParseConfigPortFollowsSecure(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		raw  pluginsdk.RawConfig
+		want int
+	}{
+		{"native, secure absent, port absent", pluginsdk.RawConfig{}, 9440},
+		{"native, secure false, port absent", pluginsdk.RawConfig{"secure": false}, 9000},
+		{"native, secure absent, port set", pluginsdk.RawConfig{"port": 19000}, 19000},
+		{"native, secure false, port set", pluginsdk.RawConfig{"secure": false, "port": 19000}, 19000},
+		{"http, secure absent, port absent", pluginsdk.RawConfig{"protocol": "http"}, 8443},
+		{"http, secure false, port absent", pluginsdk.RawConfig{"protocol": "http", "secure": false}, 8123},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.raw["host"], tc.raw["user"] = "localhost", "marmot"
+			cfg, err := parseConfig(tc.raw)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, cfg.Port)
+		})
+	}
+}

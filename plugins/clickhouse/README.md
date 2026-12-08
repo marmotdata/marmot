@@ -43,7 +43,7 @@ server_name: clickhouse.internal
 
 The server must ask for client certificates and trust the CA that signed them, through `caConfig` and a `verificationMode` of `relaxed` or `strict` under `openSSL.server` in its config.
 
-`protocol` is `native` by default, on port 9000; set `port: 9440` for native TLS. With `http` the port defaults to 8443 when `secure` is on and 8123 when it is off. `ca_file` is only needed when the server's certificate is not signed by a CA the machine already trusts, and `server_name` only when the name on that certificate is not `host`.
+`secure` is on unless the config sets `secure: false`, so a server that only speaks plaintext needs that opt-out. `protocol` is `native` by default; without a `port` it connects to 9440 (native TLS) while `secure` is on and to 9000 when it is off. With `http` the port defaults to 8443 when `secure` is on and 8123 when it is off. An explicit `port` is always used as given. `ca_file` is only needed when the server's certificate is not signed by a CA the machine already trusts, and `server_name` only when the name on that certificate is not `host`.
 
 The certificate and key are read from disk for every new connection, so a certificate that cert-manager or another tool renews in place is picked up without restarting Marmot. When Marmot runs the plugin itself rather than a runner, the files must sit under a path an admin added to `plugins.allowed_file_paths`.
 

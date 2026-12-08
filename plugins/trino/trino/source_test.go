@@ -87,7 +87,8 @@ func TestSource_ValidateDefaults(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	assert.Equal(t, 8080, s.config.Port)
+	// secure defaults to true when absent, so the absent port is the HTTPS port 8443 (user decision: secure by default).
+	assert.Equal(t, 8443, s.config.Port)
 	assert.True(t, s.config.IncludeCatalogs)
 	assert.True(t, s.config.IncludeColumns)
 	assert.False(t, s.config.IncludeStats)

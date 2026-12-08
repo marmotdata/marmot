@@ -52,7 +52,7 @@ type Config struct {
 
 	Host     string `json:"host" description:"ClickHouse server hostname or IP address" validate:"required"`
 	Protocol string `json:"protocol" description:"How to talk to ClickHouse: native, its own TCP protocol, or http, its HTTP interface" default:"native" validate:"omitempty,oneof=native http"`
-	Port     int    `json:"port" description:"ClickHouse port: 9000 by default for native, 8123 for http and 8443 for http with secure on" validate:"omitempty,min=1,max=65535"`
+	Port     int    `json:"port" description:"ClickHouse port; left empty it is 9440 for native and 8443 for http with secure on, and 9000 for native and 8123 for http with secure off" validate:"omitempty,min=1,max=65535"`
 	User     string `json:"user" description:"Username for authentication; with a client certificate, the user whose ssl_certificates match the certificate's common name" validate:"required"`
 	Password string `json:"password" description:"Password for authentication; leave empty to sign in with a client certificate" sensitive:"true"`
 	Database string `json:"database" description:"Default database to connect to" default:"default"`
@@ -123,6 +123,10 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 
 	if config.Protocol == "" {
 		config.Protocol = protocolNative
+	}
+	// secure is documented as on, so plaintext is an explicit opt-out: it defaults to true only when its key is absent, since Go's zero value cannot tell unset from false. It is set before the port, whose default depends on it.
+	if _, ok := rawConfig["secure"]; !ok {
+		config.Secure = true
 	}
 	if config.Port == 0 {
 		config.Port = defaultPort(config.Protocol, config.Secure)

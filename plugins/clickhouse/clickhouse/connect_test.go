@@ -25,6 +25,7 @@ func TestParseConfig_ConnectionChecks(t *testing.T) {
 		return raw
 	}
 
+	// secure defaults to true, so the cases about plaintext settings turn it off explicitly, the opt-out they describe.
 	tests := []struct {
 		name    string
 		config  pluginsdk.RawConfig
@@ -37,12 +38,12 @@ func TestParseConfig_ConnectionChecks(t *testing.T) {
 		{name: "unknown protocol", config: base(pluginsdk.RawConfig{"protocol": "grpc"}), wantErr: "protocol"},
 		{name: "cert without key", config: base(pluginsdk.RawConfig{"secure": true, "cert_file": "/certs/tls.crt"}), wantErr: "cert_file and key_file go together"},
 		{name: "key without cert", config: base(pluginsdk.RawConfig{"secure": true, "key_file": "/certs/tls.key"}), wantErr: "cert_file and key_file go together"},
-		{name: "certificate files without secure", config: base(pluginsdk.RawConfig{"cert_file": "/certs/tls.crt", "key_file": "/certs/tls.key"}), wantErr: "cert_file only applies over TLS, so turn secure on"},
-		{name: "server name without secure", config: base(pluginsdk.RawConfig{"server_name": "clickhouse.internal"}), wantErr: "server_name only applies over TLS"},
+		{name: "certificate files without secure", config: base(pluginsdk.RawConfig{"secure": false, "cert_file": "/certs/tls.crt", "key_file": "/certs/tls.key"}), wantErr: "cert_file only applies over TLS, so turn secure on"},
+		{name: "server name without secure", config: base(pluginsdk.RawConfig{"secure": false, "server_name": "clickhouse.internal"}), wantErr: "server_name only applies over TLS"},
 		{name: "http on the native port", config: base(pluginsdk.RawConfig{"protocol": "http", "port": 9000}), wantErr: "port 9000 is ClickHouse's native port, but the http protocol needs the HTTP port, usually 8443 with secure on or 8123 without"},
 		{name: "http on the secure native port", config: base(pluginsdk.RawConfig{"protocol": "http", "port": 9440, "secure": true}), wantErr: "native port"},
 		{name: "https on the plain http port", config: base(pluginsdk.RawConfig{"protocol": "http", "port": 8123, "secure": true}), wantErr: "usually 8443"},
-		{name: "plain http on the https port", config: base(pluginsdk.RawConfig{"protocol": "http", "port": 8443}), wantErr: "port 8443 is ClickHouse's HTTPS port, so turn secure on"},
+		{name: "plain http on the https port", config: base(pluginsdk.RawConfig{"protocol": "http", "port": 8443, "secure": false}), wantErr: "port 8443 is ClickHouse's HTTPS port, so turn secure on"},
 		{name: "native on the http port", config: base(pluginsdk.RawConfig{"port": 8443, "secure": true}), wantErr: "so set protocol to http"},
 	}
 
@@ -65,9 +66,10 @@ func TestParseConfig_DefaultPortFollowsProtocol(t *testing.T) {
 		secure   bool
 		want     int
 	}{
+		// Native with secure on defaults to its TLS port 9440, by the user's secure-by-default decision; it used to stay on 9000.
 		{"", false, 9000},
-		{"", true, 9000},
-		{"native", true, 9000},
+		{"", true, 9440},
+		{"native", true, 9440},
 		{"http", false, 8123},
 		{"http", true, 8443},
 	}

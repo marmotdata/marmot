@@ -32,13 +32,15 @@ const (
 	portHTTPS        = 8443
 )
 
-// defaultPort is the port a config without one connects to. The native default stays 9000 even with secure on, so configs written before the protocol setting existed keep connecting where they always did.
+// defaultPort is the port a config without one connects to: the protocol's TLS port while secure is on, which it is by default, and its plaintext port when secure is off.
 func defaultPort(protocol string, secure bool) int {
 	switch {
 	case protocol == protocolHTTP && secure:
 		return portHTTPS
 	case protocol == protocolHTTP:
 		return portHTTP
+	case secure:
+		return portNativeSecure
 	default:
 		return portNative
 	}
