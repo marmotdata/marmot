@@ -3,6 +3,7 @@ package v1alpha1
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"testing"
@@ -13,12 +14,13 @@ import (
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/schema/cel"
+	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	celconfig "k8s.io/apiserver/pkg/apis/cel"
 	"sigs.k8s.io/yaml"
 )
 
-// validateSpec runs the CRD's CEL rules on spec the way the API server does at admission.
+// validateSpec runs the CRD's OpenAPI schema (patterns, lengths and item limits) and its CEL rules on spec the way the API server does at admission.
 func validateSpec(t *testing.T, spec map[string]any) field.ErrorList {
 	t.Helper()
 	data, err := os.ReadFile("../../../../charts/marmot/crds/runs.marmotdata.io_runs.yaml")
@@ -36,8 +38,11 @@ func validateSpec(t *testing.T, spec map[string]any) field.ErrorList {
 	require.NoError(t, err)
 
 	obj := map[string]any{"apiVersion": "runs.marmotdata.io/v1alpha1", "kind": "Run", "metadata": map[string]any{"name": "r"}, "spec": spec}
-	errs, _ := cel.NewValidator(structural, true, celconfig.PerCallLimit).Validate(context.Background(), field.NewPath("root"), structural, obj, nil, celconfig.RuntimeCELCostBudget)
-	return errs
+	schemaValidator, _, err := validation.NewSchemaValidator(&props)
+	require.NoError(t, err)
+	errs := validation.ValidateCustomResource(field.NewPath("root"), obj, schemaValidator)
+	celErrs, _ := cel.NewValidator(structural, true, celconfig.PerCallLimit).Validate(context.Background(), field.NewPath("root"), structural, obj, nil, celconfig.RuntimeCELCostBudget)
+	return append(errs, celErrs...)
 }
 
 func runs() []any {
@@ -78,6 +83,7 @@ func TestRunVolumes(t *testing.T) {
 		"parent of token": {volume("a", "/var/run/secrets")},
 		"parent var":      {volume("a", "/var")},
 		"root":            {volume("a", "/")},
+		"inside token":    {volume("a", "/var/run/secrets/marmot/ca")},
 		"relative":        {volume("a", "certs")},
 		"dotdot":          {volume("a", "/certs/../config")},
 		"duplicate name":  {volume("a", "/x"), volume("a", "/y")},
@@ -89,4 +95,13 @@ func TestRunVolumes(t *testing.T) {
 	for name, vols := range bad {
 		assert.NotEmpty(t, validateSpec(t, map[string]any{"runs": runs(), "volumes": vols}), name)
 	}
+}
+
+func TestRunVolumesLimit(t *testing.T) {
+	vols := make([]any, 17)
+	for i := range vols {
+		vols[i] = volume(fmt.Sprintf("v%d", i), fmt.Sprintf("/certs/v%d", i))
+	}
+	assert.Empty(t, validateSpec(t, map[string]any{"runs": runs(), "volumes": vols[:16]}))
+	assert.NotEmpty(t, validateSpec(t, map[string]any{"runs": runs(), "volumes": vols}))
 }

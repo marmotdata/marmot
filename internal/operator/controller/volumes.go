@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"regexp"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -20,7 +21,15 @@ const (
 	secretVolumePrefix = "secret-"
 	// secretVolumeMode is group-readable only; the pod's fsGroup lets the non-root ingestion user read it.
 	secretVolumeMode int32 = 0o440
+	// maxVolumes and maxVolumeItems match the CRD's MaxItems.
+	maxVolumes     = 16
+	maxVolumeItems = 32
+	// maxVolumeNameLength leaves room for secretVolumePrefix within a 63 character volume name.
+	maxVolumeNameLength = 56
 )
+
+// volumeNamePattern is a lowercase DNS label, as the CRD requires.
+var volumeNamePattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 
 // reservedMountPaths are the paths a Run's volumes may not equal, sit under or contain.
 var reservedMountPaths = []string{configMountPath, marmotTokenDir, serviceAccountMountRoot}
@@ -30,9 +39,18 @@ func validateVolumes(vols []runsv1alpha1.SecretVolume) error {
 	names := make(map[string]struct{}, len(vols))
 	paths := make(map[string]struct{}, len(vols))
 	var errs []error
+	if len(vols) > maxVolumes {
+		errs = append(errs, fmt.Errorf("at most %d volumes are allowed, got %d", maxVolumes, len(vols)))
+	}
 	for _, v := range vols {
-		if v.Name == "" || v.SecretName == "" {
-			errs = append(errs, fmt.Errorf("volume %q needs a name and a secretName", v.Name))
+		if v.SecretName == "" {
+			errs = append(errs, fmt.Errorf("volume %q needs a secretName", v.Name))
+		}
+		if len(v.Name) > maxVolumeNameLength || !volumeNamePattern.MatchString(v.Name) {
+			errs = append(errs, fmt.Errorf("volume name %q must be a lowercase DNS label of at most %d characters", v.Name, maxVolumeNameLength))
+		}
+		if len(v.Items) > maxVolumeItems {
+			errs = append(errs, fmt.Errorf("volume %q: at most %d items are allowed", v.Name, maxVolumeItems))
 		}
 		if _, dup := names[v.Name]; dup {
 			errs = append(errs, fmt.Errorf("duplicate volume name %q", v.Name))

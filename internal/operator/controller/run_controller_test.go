@@ -3,6 +3,8 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,6 +14,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -499,6 +502,81 @@ func TestInvalidVolumesMountNothing(t *testing.T) {
 	}
 	dup := []runsv1alpha1.SecretVolume{{Name: "a", SecretName: "s", MountPath: "/a"}, {Name: "b", SecretName: "s", MountPath: "/a"}}
 	assert.Error(t, validateVolumes(dup))
+}
+
+// The controller repeats the CRD's rules, so a Run that reached the API without them still gets no pod.
+func TestValidateVolumesMatchesCRD(t *testing.T) {
+	vol := func(name, mountPath string) runsv1alpha1.SecretVolume {
+		return runsv1alpha1.SecretVolume{Name: name, SecretName: "s", MountPath: mountPath}
+	}
+	require.NoError(t, validateVolumes(volumeRun().Spec.Volumes))
+	require.NoError(t, validateVolumes(nil))
+
+	many := make([]runsv1alpha1.SecretVolume, 17)
+	for i := range many {
+		many[i] = vol(fmt.Sprintf("v%d", i), fmt.Sprintf("/certs/v%d", i))
+	}
+	require.NoError(t, validateVolumes(many[:16]))
+
+	items := make([]runsv1alpha1.SecretKeyPath, 33)
+	for i := range items {
+		items[i] = runsv1alpha1.SecretKeyPath{Key: "k", Path: fmt.Sprintf("f%d", i)}
+	}
+	withItems := func(it ...runsv1alpha1.SecretKeyPath) []runsv1alpha1.SecretVolume {
+		v := vol("a", "/certs")
+		v.Items = it
+		return []runsv1alpha1.SecretVolume{v}
+	}
+
+	for name, vols := range map[string][]runsv1alpha1.SecretVolume{
+		"too many":         many,
+		"duplicate name":   {vol("a", "/x"), vol("a", "/y")},
+		"duplicate path":   {vol("a", "/x"), vol("b", "/x")},
+		"upper case name":  {vol("Certs", "/x")},
+		"underscore name":  {vol("a_b", "/x")},
+		"long name":        {vol(strings.Repeat("a", 57), "/x")},
+		"no secret":        {{Name: "a", MountPath: "/x"}},
+		"relative":         {vol("a", "certs")},
+		"dotdot":           {vol("a", "/certs/../config")},
+		"root":             {vol("a", "/")},
+		"token":            {vol("a", "/var/run/secrets/marmot")},
+		"inside token":     {vol("a", "/var/run/secrets/marmot/x")},
+		"contains token":   {vol("a", "/var/run/secrets")},
+		"config":           {vol("a", "/config")},
+		"too many items":   withItems(items...),
+		"absolute item":    withItems(runsv1alpha1.SecretKeyPath{Key: "k", Path: "/etc/passwd"}),
+		"dotdot item":      withItems(runsv1alpha1.SecretKeyPath{Key: "k", Path: "a/../../b"}),
+		"item without key": withItems(runsv1alpha1.SecretKeyPath{Path: "f"}),
+	} {
+		assert.Error(t, validateVolumes(vols), name)
+	}
+}
+
+// With CEL bypassed, an invalid volume reaches the controller, which reports it on the Run and builds no workload.
+func TestReconcile_RefusesInvalidVolumes(t *testing.T) {
+	scheme := testScheme()
+	run := volumeRun()
+	run.Name = "bad-volumes"
+	run.Spec.Volumes[0].MountPath = "/var/run/secrets/marmot"
+	run.SetResourceVersion("1")
+	k8sClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(run).WithStatusSubresource(run).Build()
+	reconciler := &RunReconciler{Client: k8sClient, Scheme: scheme, Config: testConfig()}
+	req := ctrl.Request{NamespacedName: types.NamespacedName{Name: run.Name, Namespace: run.Namespace}}
+	ctx := context.Background()
+
+	_, err := reconciler.Reconcile(ctx, req)
+	require.NoError(t, err)
+
+	require.NoError(t, k8sClient.Get(ctx, req.NamespacedName, run))
+	assert.Equal(t, runsv1alpha1.RunPhaseFailed, run.Status.Phase)
+	cond := meta.FindStatusCondition(run.Status.Conditions, "Ready")
+	require.NotNil(t, cond)
+	assert.Equal(t, metav1.ConditionFalse, cond.Status)
+	assert.Equal(t, "InvalidVolumes", cond.Reason)
+	assert.Contains(t, cond.Message, "/var/run/secrets/marmot")
+
+	assert.True(t, apierrors.IsNotFound(k8sClient.Get(ctx, req.NamespacedName, &batchv1.Job{})), "no Job is built")
+	assert.True(t, apierrors.IsNotFound(k8sClient.Get(ctx, types.NamespacedName{Name: "bad-volumes-config", Namespace: run.Namespace}, &corev1.ConfigMap{})), "nothing is built")
 }
 
 // allWorkloadPods returns the pod spec of every workload the operator builds for run, each built for the kind of Run that produces it.
