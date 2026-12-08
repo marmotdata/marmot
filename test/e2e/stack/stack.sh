@@ -11,6 +11,7 @@
 #   E2E_METRICS_PORT   Prometheus metrics port (19090)
 #   E2E_DB_PORT        Marmot database port (55460)
 #   E2E_STACK_NAME     a name for a second stack (its dir is .stack-<name>, its env file .stack-<name>/env)
+#   E2E_DB_ARGS        extra Postgres server flags for the Marmot database, such as "-c log_lock_waits=on"
 #   E2E_EXTRA_ENV      colon-separated files of KEY=VALUE lines exported into Marmot's environment, such as the proxy's proxy.env or a plugin's stack.env
 set -euo pipefail
 
@@ -87,8 +88,9 @@ up() {
   docker run -d --name "$db_container" --memory 1g \
     -e POSTGRES_USER=marmot -e POSTGRES_PASSWORD=marmot -e POSTGRES_DB=marmot \
     -p "127.0.0.1:$db_port:5432" "$db_image" \
-    -c shared_preload_libraries=pg_stat_statements -c compute_query_id=on -c pg_stat_statements.track=all >/dev/null
+    -c shared_preload_libraries=pg_stat_statements -c compute_query_id=on -c pg_stat_statements.track=all ${E2E_DB_ARGS:-} >/dev/null
   wait_for_pg "$db_container" marmot
+  docker exec "$db_container" psql -q -U marmot -d marmot -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements' >/dev/null
 
   build_ui
   log "building marmot"

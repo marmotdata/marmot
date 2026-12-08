@@ -1,4 +1,4 @@
-.PHONY: swagger build run test clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+.PHONY: swagger build run test clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
 	verify verify-go verify-web verify-swagger verify-plugin \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
@@ -89,6 +89,13 @@ e2e-stack-up: ## Start the e2e stack and leave it running; E2E_PLUGINS=a,b build
 
 e2e-stack-down:
 	test/e2e/stack/stack.sh down
+
+# Load and profiling (test/load): k6 scenarios against a throwaway Marmot seeded with a synthetic catalog. Needs k6. Run by hand; never a PR check.
+load: ## Load smoke: fresh stack, seed scale S, k6 smoke profile with an error-rate ceiling
+	test/load/run.sh smoke
+
+profile: ## Profiling run: fresh stack, seed scale M, an A/A pair, then every scenario with pprof and Postgres statistics per phase into test/load/.results/<time>/
+	test/load/run.sh profile
 
 clean:
 	rm -rf bin/ internal/static/build/

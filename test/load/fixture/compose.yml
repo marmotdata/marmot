@@ -1,0 +1,38 @@
+# Postgres servers the postgresql plugin reads during load runs: `big` holds 5,000 objects (4,000 tables and 1,000 views over 50 schemas) for the concurrent plugin-run scenario, `tiny` holds two tables for the seeder's job runs. Pinned by digest; the tag is a note.
+name: marmot-load-fixture-${E2E_STACK_NAME:-default}
+services:
+  big:
+    image: postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 # postgres:17
+    environment:
+      POSTGRES_USER: load
+      POSTGRES_PASSWORD: load
+      POSTGRES_DB: warehouse
+    # The init script creates every object in one transaction, which needs more lock slots than the default.
+    command: ["postgres", "-c", "max_locks_per_transaction=1024"]
+    ports:
+      - "127.0.0.1:${LOAD_FIXTURE_PORT:-55641}:5432"
+    volumes:
+      - ./big.sql:/docker-entrypoint-initdb.d/big.sql:ro
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U load -d warehouse -h 127.0.0.1 && psql -U load -d warehouse -tAc \"select 1 from pg_views where viewname = 'v_0999'\" | grep -q 1"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
+  tiny:
+    image: postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 # postgres:17
+    environment:
+      POSTGRES_USER: load
+      POSTGRES_PASSWORD: load
+      POSTGRES_DB: tiny
+    command: ["postgres", "-c", "shared_buffers=16MB", "-c", "max_connections=60"]
+    ports:
+      - "127.0.0.1:${LOAD_TINY_PORT:-55642}:5432"
+    volumes:
+      - ./tiny.sql:/docker-entrypoint-initdb.d/tiny.sql:ro
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U load -d tiny -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
