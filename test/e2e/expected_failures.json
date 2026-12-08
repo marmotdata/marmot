@@ -7,13 +7,6 @@
     "match": "(?s)column lineage \\S+/calc\\.shop\\.orders -\\[VIEW_OF\\]-> \\S+/calc\\.shop\\.customer_totals differs\\s+got: \\[.*\\{\"from_columns\":\\[\"amount\"\\],\"to_column\":\"total\",\"transform\":\"\",\"confidence\":1\\}\\]\\s+want: \\[.*\"to_column\":\"total\",\"transform\":\"expression\""
   },
   {
-    "id": "QA-S1-PP-GITHUB-B7",
-    "test": "plugins/github/TestGitHubGraphQLRateLimit",
-    "summary": "The github plugin treats a GraphQL rate limit (HTTP 200, RATE_LIMITED) as a failed query and falls back to REST instead of waiting",
-    "evidence": "marmot-qa state/session1/phase2-fakes.md B7; plugins/github/github/client.go:186-208, graphql.go:207-209",
-    "match": "(?s)^\\s+github_test\\.go:\\d+: (the plugin called \\d+ endpoint\\(s\\) the fake does not serve \\(each got 599\\):(\\n\\s+GET api\\.github\\.com/repos/e2e-org/\\S+)+|run \\S+ (asset|lineage) entities differ from expected\\.json:(\\n\\s+missing \\S+( -> \\S+)?)+|\\S+/e2e-org\\.catalog: metadata\\.owners is missing, want \\[@e2e-org/data-team @ada\\]|asset \\S+/e2e-org\\.catalog\\.\\S+ is not in Marmot|missing lineage edge \\S+/e2e-org\\.catalog -\\[CONTAINS\\]-> \\S+)\\s*$"
-  },
-  {
     "id": "QA-S1-PP-ATHENA-MOTO",
     "test": "plugins/athena/TestAthena",
     "summary": "Moto 5.2.7 answers GetWorkGroup with the request time as CreationTime, so both workgroups change on every run (emulator, not plugin)",

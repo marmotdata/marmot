@@ -192,22 +192,43 @@ func (c *client) graphqlURL() string {
 	return c.base.Scheme + "://" + c.base.Host + path
 }
 
+// gqlError is one entry of a GraphQL answer's errors.
+type gqlError struct {
+	Type    string `json:"type"`
+	Message string `json:"message"`
+}
+
 // graphql runs one query. Any error GitHub reports fails the whole query,
-// so a partial answer is never taken for a complete one.
+// so a partial answer is never taken for a complete one. GitHub reports a
+// GraphQL rate limit as HTTP 200 with a RATE_LIMITED error, so that answer
+// is asked again after the wait its headers give, as a REST rate limit is.
 func (c *client) graphql(ctx context.Context, query string, variables map[string]any, out any) error {
-	var resp struct {
-		Data   json.RawMessage `json:"data"`
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
+	for attempt := 0; ; attempt++ {
+		var resp struct {
+			Data   json.RawMessage `json:"data"`
+			Errors []gqlError      `json:"errors"`
+		}
+		header, err := c.doURL(ctx, http.MethodPost, c.graphqlURL(), "/graphql", map[string]any{"query": query, "variables": variables}, &resp)
+		if err != nil {
+			return err
+		}
+		if len(resp.Errors) == 0 {
+			return json.Unmarshal(resp.Data, out)
+		}
+		var wait time.Duration
+		if slices.ContainsFunc(resp.Errors, func(e gqlError) bool { return e.Type == "RATE_LIMITED" }) {
+			wait = headerWait(header, true)
+		}
+		if wait <= 0 || attempt == maxRetries {
+			return &apiError{Status: http.StatusOK, Method: http.MethodPost, Path: "/graphql", Message: capText(stripControl(resp.Errors[0].Message), maxErrorMessage)}
+		}
+		log.Warn().Str("path", "/graphql").Dur("wait", wait).Msg("GitHub GraphQL rate limit, waiting before retrying")
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
+		}
 	}
-	if _, err := c.doURL(ctx, http.MethodPost, c.graphqlURL(), "/graphql", map[string]any{"query": query, "variables": variables}, &resp); err != nil {
-		return err
-	}
-	if len(resp.Errors) > 0 {
-		return &apiError{Status: http.StatusOK, Method: http.MethodPost, Path: "/graphql", Message: capText(stripControl(resp.Errors[0].Message), maxErrorMessage)}
-	}
-	return json.Unmarshal(resp.Data, out)
 }
 
 // detailsQuery asks for everything discovery reads about a repository.

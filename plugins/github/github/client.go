@@ -187,16 +187,21 @@ func rateLimitWait(resp *http.Response) time.Duration {
 	if resp.StatusCode != http.StatusForbidden && resp.StatusCode != http.StatusTooManyRequests {
 		return 0
 	}
+	return headerWait(resp.Header, resp.StatusCode == http.StatusTooManyRequests)
+}
+
+// headerWait is the wait a rate-limited answer's headers ask for: Retry-After, else the time until X-RateLimit-Reset when no requests remain, else a minute when the answer is known to be a rate limit, else zero. A wait over maxBackoff is zero too.
+func headerWait(h http.Header, limited bool) time.Duration {
 	var wait time.Duration
-	if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s >= 0 {
+	if s, err := strconv.Atoi(h.Get("Retry-After")); err == nil && s >= 0 {
 		wait = time.Duration(s) * time.Second
-	} else if resp.Header.Get("X-RateLimit-Remaining") == "0" {
-		reset, err := strconv.ParseInt(resp.Header.Get("X-RateLimit-Reset"), 10, 64)
+	} else if h.Get("X-RateLimit-Remaining") == "0" {
+		reset, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64)
 		if err != nil {
 			return 0
 		}
 		wait = time.Until(time.Unix(reset, 0))
-	} else if resp.StatusCode == http.StatusTooManyRequests {
+	} else if limited {
 		wait = time.Minute
 	} else {
 		return 0
