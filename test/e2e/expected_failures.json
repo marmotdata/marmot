@@ -7,48 +7,6 @@
     "match": "(?s)column lineage \\S+/calc\\.shop\\.orders -\\[VIEW_OF\\]-> \\S+/calc\\.shop\\.customer_totals differs\\s+got: \\[.*\\{\"from_columns\":\\[\"amount\"\\],\"to_column\":\"total\",\"transform\":\"\",\"confidence\":1\\}\\]\\s+want: \\[.*\"to_column\":\"total\",\"transform\":\"expression\""
   },
   {
-    "id": "QA-S1-PP-DOC-ATLASSIAN",
-    "test": "plugins/atlassian/TestAtlassian",
-    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-DOC-GITHUB",
-    "test": "plugins/github/TestGitHub",
-    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-DOC-GITLAB",
-    "test": "plugins/gitlab/TestGitLab",
-    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-DOC-LINEAR",
-    "test": "plugins/linear/TestLinear",
-    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-DOC-MARKDOWN",
-    "test": "plugins/markdown/TestMarkdown",
-    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-DOC-NOTION",
-    "test": "plugins/notion/TestNotion",
-    "summary": "A repeat run over unchanged documentation reports each documentation entity as updated, never unchanged",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (Marmot: internal/core/runs/service.go documentation entities, same family as the lineage status at :491-494)",
-    "match": "(?s)^\\s+\\w+_test\\.go:\\d+: run \\S+ over an unchanged fixture recorded \\d+ entities that are not unchanged:(\\n\\s+updated documentation documentation:\\S+:\\S+)+\\s*$"
-  },
-  {
     "id": "QA-S1-PP-OPENAPI-001",
     "test": "plugins/openapi/TestOpenAPI",
     "summary": "The openapi plugin invents a random example for a schema with none, so every run rewrites that endpoint",
