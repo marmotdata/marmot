@@ -10,7 +10,6 @@ type MongoDBFields struct {
 	ObjectType       string `json:"object_type" metadata:"object_type" description:"Object type (collection, view)"`
 	Size             int64  `json:"size" metadata:"size" description:"Collection size in bytes"`
 	DocumentCount    int64  `json:"document_count" metadata:"document_count" description:"Approximate document count"`
-	Created          string `json:"created" metadata:"created" description:"Creation timestamp if available"`
 	Capped           bool   `json:"capped" metadata:"capped" description:"Whether the collection is capped"`
 	MaxSize          int64  `json:"max_size" metadata:"max_size" description:"Maximum size for capped collections"`
 	MaxDocuments     int64  `json:"max_documents" metadata:"max_documents" description:"Maximum document count for capped collections"`

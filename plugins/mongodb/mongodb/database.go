@@ -34,7 +34,6 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 		metadata["host"] = s.config.Host
 		metadata["port"] = s.config.Port
 		metadata["database"] = dbName
-		metadata["created"] = time.Now().Format("2006-01-02 15:04:05")
 
 		if err == nil {
 			if size, ok := asInt64(dbStats["dataSize"]); ok {

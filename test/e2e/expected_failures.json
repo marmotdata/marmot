@@ -47,12 +47,5 @@
     "summary": "The opensearch plugin reads _cat/indices without asking for creation.date.string, so every index's creation_date is empty",
     "evidence": "marmot-qa state/session1/agents/plugin-pass.md (plugins/opensearch/opensearch/source.go:242 Cat.Indices(ctx, nil), :301)",
     "match": "(?s)^\\s+opensearch_test\\.go:\\d+: \\S+: metadata\\.creation_date = \\\"\\\", which is not a timestamp\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-MONGODB-P2-09",
-    "test": "plugins/mongodb/TestMongoDB",
-    "summary": "The mongodb plugin writes the scan time as each database's created, so every run updates every database",
-    "evidence": "marmot-qa state/session1/phase2-adversarial.md P2-09; plugins/mongodb/mongodb/database.go:37",
-    "match": "(?s)^\\s+mongodb_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 2, deleted 0, lineage created 0|recorded 2 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/database/mongodb@\\S+/(shop|inventory))+)\\s*$"
   }
 ]
