@@ -1,0 +1,76 @@
+{
+  "plugin": "dynamodb",
+  "trace": [
+    "plugins/dynamodb/dynamodb/source.go Discover: one Table asset per ListTables name, provider DynamoDB, no description, no lineage",
+    "source.go tableMRN + plugin-sdk AssetMRN: mrn://asset/table/dynamodb@<zone>/<table>",
+    "source.go createTableAsset: tag_<key> first (tags_to_metadata), then table_arn, table_status, creation_date (volatile), billing_mode, read/write_capacity_units (numbers, 0 for on-demand as Moto and AWS report), key_schema name(KeyType) joined with ', ', attribute_definitions in definition order, gsi_count, lsi_count",
+    "source.go: stream_enabled and stream_view_type only when StreamSpecification is returned (Moto omits it for a table without a stream); deletion_protection as a string; table_size_bytes and item_count as numbers",
+    "Moto 5.2.7 returns no TableClassSummary and no SSEDescription, so table_class, encryption_status and encryption_type are absent; it reports ItemCount live (3) but TableSizeBytes 0",
+    "source.go DescribeTimeToLive: ttl_status, ttl_attribute only when set; DescribeContinuousBackups: continuous_backups (Moto always ENABLED, as AWS) and pitr_status",
+    "Moto implements ListTables, DescribeTable, ListTagsOfResource, DescribeTimeToLive and DescribeContinuousBackups",
+    "Removal is documented in web/docs/docs/MRNs/index.md"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/table/dynamodb@${ZONE}/e2e-orders",
+      "type": "Table",
+      "name": "e2e-orders",
+      "providers": ["DynamoDB"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "tag_team": "payments",
+        "table_arn": "arn:aws:dynamodb:us-east-1:123456789012:table/e2e-orders",
+        "table_status": "ACTIVE",
+        "billing_mode": "PROVISIONED",
+        "read_capacity_units": 5,
+        "write_capacity_units": 2,
+        "key_schema": "customer_id(HASH), order_id(RANGE)",
+        "attribute_definitions": "customer_id(S), order_id(S), status(S), placed_at(N)",
+        "gsi_count": 1,
+        "lsi_count": 1,
+        "stream_enabled": "true",
+        "stream_view_type": "NEW_AND_OLD_IMAGES",
+        "table_size_bytes": 0,
+        "item_count": 3,
+        "deletion_protection": "true",
+        "ttl_status": "ENABLED",
+        "ttl_attribute": "expires_at",
+        "continuous_backups": "ENABLED",
+        "pitr_status": "ENABLED"
+      },
+      "volatile_metadata": ["creation_date"]
+    },
+    {
+      "mrn": "mrn://asset/table/dynamodb@${ZONE}/e2e-sessions",
+      "type": "Table",
+      "name": "e2e-sessions",
+      "providers": ["DynamoDB"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "table_arn": "arn:aws:dynamodb:us-east-1:123456789012:table/e2e-sessions",
+        "table_status": "ACTIVE",
+        "billing_mode": "PAY_PER_REQUEST",
+        "read_capacity_units": 0,
+        "write_capacity_units": 0,
+        "key_schema": "session_id(HASH)",
+        "attribute_definitions": "session_id(S)",
+        "gsi_count": 0,
+        "lsi_count": 0,
+        "table_size_bytes": 0,
+        "item_count": 0,
+        "deletion_protection": "false",
+        "ttl_status": "DISABLED",
+        "continuous_backups": "ENABLED",
+        "pitr_status": "DISABLED"
+      },
+      "volatile_metadata": ["creation_date"]
+    }
+  ],
+  "lineage": [],
+  "run": {
+    "assets_created": 2,
+    "lineage_created": 0
+  }
+}

@@ -1,0 +1,264 @@
+{
+  "plugin": "athena",
+  "trace": [
+    "plugins/athena/athena/source.go discover: Moto 5.2.7 lists no data catalogs, so the plugin falls back to AwsDataCatalog of type GLUE; GetDataCatalog fails in Moto (500) and the summary is kept, so the catalog has only type",
+    "source.go readerFor (metadata_api auto): Moto's Athena ListDatabases answers a fake 'default' but ListTableMetadata is unimplemented (500), so athenaMetadataAnswers is false and databases and tables come through the Glue reader (client.go glueReader/glueTable)",
+    "parse.go: catalog mrn://asset/catalog/athena@<zone>/awsdatacatalog; AwsDataCatalog adds no path, so database glue@<zone>/e2e_lake, table glue@<zone>/e2e_lake.orders, view view/glue@<zone>/e2e_lake.big_orders (VIRTUAL_VIEW); workgroup workgroup/athena@<zone>/<name>; saved query type 'Data Model Object' -> data-model-object/athena@<zone>/<workgroup>.<name> with spaces made '-'",
+    "source.go databaseAsset/tableAsset: facts nested under metadata.athena (catalog, catalog_type, description, location_uri, parameters map; table_type, location, formats, serde, classification, created, comment from Description or the comment parameter, partition_keys, partition_projection when projection.enabled). athena.created is Moto's CreateTime and is checked as a recent RFC3339 time, standing in for a nested volatile key the harness lacks",
+    "source.go buildColumns via pluginsdk.SetColumns: column_name, data_type, is_nullable true, description when commented, partition keys last with is_partition_key",
+    "source.go workGroupAsset: Moto adds the primary workgroup (engine AUTO, effective Athena engine version 3, empty ResultConfiguration); e2e-analytics reports no effective engine version in Moto, so only selected_engine_version; created is top-level volatile",
+    "client.go fetchNamedQueries: BatchGetNamedQuery is unimplemented in Moto, so the GetNamedQuery fallback is used; named_query_id is a random id (volatile)",
+    "source.go discoverCatalog/discoverWorkGroups + lineage.go + view_lineage.go: catalog CONTAINS database CONTAINS table and view; orders VIEW_OF big_orders with column edges order_id and amount, both plain; workgroup CONTAINS its saved query; orders FEEDS the saved query (unqualified 'orders' resolved in its database)",
+    "Cross-plugin (fixture/cross_lineage.json): zoneless bucket <p>-lake FEEDS orders, e2e-analytics PRODUCES bucket <p>-results (parse.go bucketMRN has no zone); the test catalogues the buckets with a zoneless s3 pipeline first; lineage_created 8",
+    "Removal (web/docs/docs/MRNs/index.md): deleting the view removes it and its edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/catalog/athena@${ZONE}/awsdatacatalog",
+      "type": "Catalog",
+      "name": "AwsDataCatalog",
+      "providers": [
+        "Athena"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "type": "GLUE"
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/glue@${ZONE}/e2e_lake",
+      "type": "Database",
+      "name": "e2e_lake",
+      "providers": [
+        "Glue"
+      ],
+      "description": "Raw landing zone",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "athena": {
+          "catalog": "AwsDataCatalog",
+          "catalog_type": "GLUE",
+          "description": "Raw landing zone",
+          "location_uri": "s3://${P}-lake/",
+          "parameters": {
+            "owner": "data-eng"
+          }
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/glue@${ZONE}/e2e_lake.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Glue"
+      ],
+      "description": "Orders as they land",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "athena": {
+          "catalog": "AwsDataCatalog",
+          "database": "e2e_lake",
+          "catalog_type": "GLUE",
+          "table_type": "EXTERNAL_TABLE",
+          "location": "s3://${P}-lake/orders/",
+          "input_format": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat",
+          "output_format": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat",
+          "serde": "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe",
+          "classification": "parquet",
+          "created": "${CREATED_ORDERS}",
+          "comment": "Orders as they land",
+          "partition_keys": "dt",
+          "partition_projection": true
+        }
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "description": "Order key"
+        },
+        {
+          "column_name": "amount",
+          "data_type": "double",
+          "is_nullable": true
+        },
+        {
+          "column_name": "dt",
+          "data_type": "string",
+          "is_nullable": true,
+          "is_partition_key": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/glue@${ZONE}/e2e_lake.big_orders",
+      "type": "View",
+      "name": "big_orders",
+      "providers": [
+        "Glue"
+      ],
+      "description": "Presto View",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "athena": {
+          "catalog": "AwsDataCatalog",
+          "database": "e2e_lake",
+          "catalog_type": "GLUE",
+          "table_type": "VIRTUAL_VIEW",
+          "created": "${CREATED_VIEW}",
+          "comment": "Presto View"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "bigint",
+          "is_nullable": true
+        },
+        {
+          "column_name": "amount",
+          "data_type": "double",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/workgroup/athena@${ZONE}/e2e-analytics",
+      "type": "WorkGroup",
+      "name": "e2e-analytics",
+      "providers": [
+        "Athena"
+      ],
+      "description": "Analysts' workgroup",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "state": "ENABLED",
+        "description": "Analysts' workgroup",
+        "region": "us-east-1",
+        "enforce_configuration": true,
+        "publish_metrics": true,
+        "requester_pays": false,
+        "bytes_scanned_cutoff": 10000000,
+        "selected_engine_version": "Athena engine version 3",
+        "output_location": "s3://${P}-results/athena/",
+        "encryption": "SSE_S3",
+        "url": "https://us-east-1.console.aws.amazon.com/athena/home?region=us-east-1#/workgroups/details/e2e-analytics"
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/workgroup/athena@${ZONE}/primary",
+      "type": "WorkGroup",
+      "name": "primary",
+      "providers": [
+        "Athena"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "state": "ENABLED",
+        "region": "us-east-1",
+        "enforce_configuration": false,
+        "publish_metrics": false,
+        "requester_pays": false,
+        "engine_version": "Athena engine version 3",
+        "selected_engine_version": "AUTO",
+        "url": "https://us-east-1.console.aws.amazon.com/athena/home?region=us-east-1#/workgroups/details/primary"
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/data-model-object/athena@${ZONE}/e2e-analytics.big-orders-today",
+      "type": "Data Model Object",
+      "name": "big orders today",
+      "providers": [
+        "Athena"
+      ],
+      "description": "Orders over 100 today",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database": "e2e_lake",
+        "workgroup": "e2e-analytics",
+        "description": "Orders over 100 today"
+      },
+      "volatile_metadata": [
+        "named_query_id"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/catalog/athena@${ZONE}/awsdatacatalog",
+      "target": "mrn://asset/database/glue@${ZONE}/e2e_lake",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/glue@${ZONE}/e2e_lake",
+      "target": "mrn://asset/table/glue@${ZONE}/e2e_lake.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/glue@${ZONE}/e2e_lake",
+      "target": "mrn://asset/view/glue@${ZONE}/e2e_lake.big_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/glue@${ZONE}/e2e_lake.orders",
+      "target": "mrn://asset/view/glue@${ZONE}/e2e_lake.big_orders",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "order_id"
+          ],
+          "to_column": "order_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "amount",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/workgroup/athena@${ZONE}/e2e-analytics",
+      "target": "mrn://asset/data-model-object/athena@${ZONE}/e2e-analytics.big-orders-today",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/glue@${ZONE}/e2e_lake.orders",
+      "target": "mrn://asset/data-model-object/athena@${ZONE}/e2e-analytics.big-orders-today",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 8
+  }
+}

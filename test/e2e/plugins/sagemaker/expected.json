@@ -1,0 +1,194 @@
+{
+  "plugin": "sagemaker",
+  "trace": [
+    "plugins/sagemaker/sagemaker/source.go discover: models, model package groups, endpoints and feature groups default on; include_training_jobs is set on; tags_to_metadata defaults on (Validate); provider SageMaker, MRN mrn://asset/<type>/sagemaker@<zone>/<name>",
+    "models.go modelAsset: tags, kind model, arn, execution_role_arn, image, model_data_url, mode, environment with values of keys containing SECRET, TOKEN, PASSWORD or KEY masked as *** (source.go maskEnvironment), network_isolation, created_at (volatile), region, url; Moto returns empty Containers and VpcConfig so containers and vpc_subnet_count are absent",
+    "Moto 5.2.7 limitation: EnableNetworkIsolation is stored false whatever is sent, so network_isolation is false for the model created with true",
+    "models.go modelPackageGroupAsset + addVersionMetadata: a registry group is also a Model (kind model_package_group, documented in plugins/sagemaker/README.md); version_count, latest_version and latest_approval_status from the newest version (2, pending), domain, task, latest_image, latest_model_data_url and content types from the newest approved version (1); no url",
+    "endpoints.go endpointAsset: arn, status, endpoint_config, created_at and last_modified_at (volatile), variants from DescribeEndpointConfig (name, model, instance_type, instance_count, weight), data_capture_s3_uri, region, url; servingEdges: model FEEDS endpoint",
+    "trainingjobs.go trainingJobAsset: Job type, tags, arn, status, algorithm_image, hyperparameters map, instance type/count, input_channels map, output_s3_path, model_artifacts_s3_uri (Moto: <output>/<job>/output/model.tar.gz), final_metrics (Moto reports train:progress 100), started_at, ended_at, created_at (volatile), region, url; trainingEdges: job PRODUCES the model whose model_data_url is that artifact",
+    "Feature groups are not covered: Moto 5.2.7 has no ListFeatureGroups (500) and CreateFeatureGroup also 500s; the plugin logs a warning and catalogues none, which the exact asset set asserts",
+    "Cross-plugin (fixture/cross_lineage.json): zoneless bucket <p>-models FEEDS the model and the registry group, <p>-training FEEDS the job (source.go artifactEdges, trainingjobs.go trainingEdges); the test catalogues buckets with a zoneless s3 pipeline first; lineage_created 5. Run history of the training job is emitted but not asserted (no harness helper)",
+    "Removal (web/docs/docs/MRNs/index.md): deleting e2e-baseline removes its asset"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/model/sagemaker@${ZONE}/e2e-churn-xgb",
+      "type": "Model",
+      "name": "e2e-churn-xgb",
+      "providers": [
+        "SageMaker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "tag_team": "ml",
+        "kind": "model",
+        "arn": "arn:aws:sagemaker:us-east-1:123456789012:model/e2e-churn-xgb",
+        "execution_role_arn": "arn:aws:iam::123456789012:role/e2e-sagemaker",
+        "image": "123456789012.dkr.ecr.us-east-1.amazonaws.com/xgboost:1.7",
+        "model_data_url": "s3://${P}-models/churn/e2e-churn-train/output/model.tar.gz",
+        "mode": "SingleModel",
+        "environment": {
+          "STAGE": "e2e",
+          "API_KEY": "***"
+        },
+        "network_isolation": false,
+        "region": "us-east-1",
+        "url": "https://us-east-1.console.aws.amazon.com/sagemaker/home?region=us-east-1#/models/e2e-churn-xgb"
+      },
+      "volatile_metadata": [
+        "created_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/model/sagemaker@${ZONE}/e2e-baseline",
+      "type": "Model",
+      "name": "e2e-baseline",
+      "providers": [
+        "SageMaker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "kind": "model",
+        "arn": "arn:aws:sagemaker:us-east-1:123456789012:model/e2e-baseline",
+        "execution_role_arn": "arn:aws:iam::123456789012:role/e2e-sagemaker",
+        "image": "123456789012.dkr.ecr.us-east-1.amazonaws.com/xgboost:1.7",
+        "network_isolation": false,
+        "region": "us-east-1",
+        "url": "https://us-east-1.console.aws.amazon.com/sagemaker/home?region=us-east-1#/models/e2e-baseline"
+      },
+      "volatile_metadata": [
+        "created_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/model/sagemaker@${ZONE}/e2e-churn-registry",
+      "type": "Model",
+      "name": "e2e-churn-registry",
+      "providers": [
+        "SageMaker"
+      ],
+      "description": "Churn model versions",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "kind": "model_package_group",
+        "arn": "arn:aws:sagemaker:us-east-1:123456789012:model-package-group/e2e-churn-registry",
+        "description": "Churn model versions",
+        "status": "Completed",
+        "version_count": 2,
+        "latest_version": 2,
+        "latest_approval_status": "PendingManualApproval",
+        "domain": "MACHINE_LEARNING",
+        "task": "CLASSIFICATION",
+        "latest_image": "123456789012.dkr.ecr.us-east-1.amazonaws.com/xgboost:1.7",
+        "latest_model_data_url": "s3://${P}-models/churn/e2e-churn-train/output/model.tar.gz",
+        "supported_content_types": [
+          "text/csv"
+        ],
+        "supported_response_mime_types": [
+          "text/csv"
+        ],
+        "region": "us-east-1"
+      },
+      "volatile_metadata": [
+        "created_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/endpoint/sagemaker@${ZONE}/e2e-churn",
+      "type": "Endpoint",
+      "name": "e2e-churn",
+      "providers": [
+        "SageMaker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "arn": "arn:aws:sagemaker:us-east-1:123456789012:endpoint/e2e-churn",
+        "status": "InService",
+        "endpoint_config": "e2e-churn-config",
+        "variants": [
+          {
+            "name": "primary",
+            "model": "e2e-churn-xgb",
+            "instance_type": "ml.m5.large",
+            "instance_count": 2,
+            "weight": 1
+          }
+        ],
+        "data_capture_s3_uri": "s3://${P}-models/capture/",
+        "region": "us-east-1",
+        "url": "https://us-east-1.console.aws.amazon.com/sagemaker/home?region=us-east-1#/endpoints/e2e-churn"
+      },
+      "volatile_metadata": [
+        "created_at",
+        "last_modified_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/job/sagemaker@${ZONE}/e2e-churn-train",
+      "type": "Job",
+      "name": "e2e-churn-train",
+      "providers": [
+        "SageMaker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "tag_team": "ml",
+        "arn": "arn:aws:sagemaker:us-east-1:123456789012:training-job/e2e-churn-train",
+        "status": "Completed",
+        "algorithm_image": "123456789012.dkr.ecr.us-east-1.amazonaws.com/xgboost:1.7",
+        "hyperparameters": {
+          "max_depth": "5",
+          "eta": "0.2"
+        },
+        "instance_type": "ml.m5.large",
+        "instance_count": 1,
+        "input_channels": {
+          "train": "s3://${P}-training/churn/train/"
+        },
+        "output_s3_path": "s3://${P}-models/churn/",
+        "model_artifacts_s3_uri": "s3://${P}-models/churn/e2e-churn-train/output/model.tar.gz",
+        "final_metrics": {
+          "train:progress": 100
+        },
+        "region": "us-east-1",
+        "url": "https://us-east-1.console.aws.amazon.com/sagemaker/home?region=us-east-1#/jobs/e2e-churn-train"
+      },
+      "volatile_metadata": [
+        "started_at",
+        "ended_at",
+        "created_at"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/model/sagemaker@${ZONE}/e2e-churn-xgb",
+      "target": "mrn://asset/endpoint/sagemaker@${ZONE}/e2e-churn",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/job/sagemaker@${ZONE}/e2e-churn-train",
+      "target": "mrn://asset/model/sagemaker@${ZONE}/e2e-churn-xgb",
+      "type": "PRODUCES"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 5
+  }
+}

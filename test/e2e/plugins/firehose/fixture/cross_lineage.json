@@ -1,0 +1,22 @@
+[
+  {
+    "source": "mrn://asset/stream/kinesis/${P}-clicks",
+    "target": "mrn://asset/deliverystream/firehose@${ZONE}/${P}-clicks-to-lake",
+    "type": "FEEDS"
+  },
+  {
+    "source": "mrn://asset/deliverystream/firehose@${ZONE}/${P}-clicks-to-lake",
+    "target": "mrn://asset/bucket/s3/${P}-lake",
+    "type": "PRODUCES"
+  },
+  {
+    "source": "mrn://asset/deliverystream/firehose@${ZONE}/${P}-clicks-to-lake",
+    "target": "mrn://asset/table/glue/${P}_shop.clicks",
+    "type": "PRODUCES"
+  },
+  {
+    "source": "mrn://asset/deliverystream/firehose@${ZONE}/${P}-events-raw",
+    "target": "mrn://asset/bucket/s3/${P}-raw",
+    "type": "PRODUCES"
+  }
+]

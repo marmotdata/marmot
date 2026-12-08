@@ -1,0 +1,86 @@
+{
+  "plugin": "kinesis",
+  "trace": [
+    "plugins/kinesis/kinesis/source.go Discover: one Stream asset per ListStreams name, provider Kinesis, no lineage",
+    "source.go assetMRN + plugin-sdk AssetMRN: mrn://asset/stream/kinesis@<zone>/<stream>",
+    "source.go Validate: tags_to_metadata, include_shards and include_consumers default on (config leaves them unset)",
+    "source.go streamAsset: tag_<key> entries, then streamMetadata: arn, status, stream_mode, retention_hours, encryption_type (NONE is kept), kms_key_id only for KMS, enhanced_monitoring as a list only when some metric is on, created_at (volatile)",
+    "source.go streamAsset: shard_count and open_shard_count from ListShards overwrite the summary's open count; a split leaves the parent with an EndingSequenceNumber, so e2e-clicks has 4 shards, 3 open (Moto's summary still says 2 open, the listed shards win)",
+    "source.go streamAsset: consumers lists consumer names when any; consumer_count from the summary when returned, else len(consumers); Moto 5.2.7 omits ConsumerCount from the summary, so it is the listed count (1 and 0)",
+    "source.go streamAsset: region from the ARN, url is the console monitoring link; the description tag becomes the asset description",
+    "Moto 5.2.7 creates an on-demand stream with 4 shards",
+    "Moto implements ListStreams, DescribeStreamSummary, ListShards, ListStreamConsumers and ListTagsForStream",
+    "Removal is documented in web/docs/docs/MRNs/index.md",
+    "The fixture enables one enhanced metric: Moto 5.2.7 stores metrics as list(set(...)), so with two the order changes per Moto start (seen in the first break run); the plugin keeps the server's order"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/stream/kinesis@${ZONE}/e2e-clicks",
+      "type": "Stream",
+      "name": "e2e-clicks",
+      "providers": [
+        "Kinesis"
+      ],
+      "description": "Click events from the web shop",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "tag_team": "growth",
+        "tag_description": "Click events from the web shop",
+        "arn": "arn:aws:kinesis:us-east-1:123456789012:stream/e2e-clicks",
+        "status": "ACTIVE",
+        "stream_mode": "PROVISIONED",
+        "retention_hours": 48,
+        "encryption_type": "KMS",
+        "kms_key_id": "alias/e2e-clicks",
+        "enhanced_monitoring": [
+          "IncomingBytes"
+        ],
+        "shard_count": 4,
+        "open_shard_count": 3,
+        "consumers": [
+          "e2e-sessioniser"
+        ],
+        "consumer_count": 1,
+        "region": "us-east-1",
+        "url": "https://us-east-1.console.aws.amazon.com/kinesis/home?region=us-east-1#/streams/details/e2e-clicks/monitoring"
+      },
+      "volatile_metadata": [
+        "created_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/stream/kinesis@${ZONE}/e2e-audit",
+      "type": "Stream",
+      "name": "e2e-audit",
+      "providers": [
+        "Kinesis"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "arn": "arn:aws:kinesis:us-east-1:123456789012:stream/e2e-audit",
+        "status": "ACTIVE",
+        "stream_mode": "ON_DEMAND",
+        "retention_hours": 24,
+        "encryption_type": "NONE",
+        "shard_count": 4,
+        "open_shard_count": 4,
+        "consumer_count": 0,
+        "region": "us-east-1",
+        "url": "https://us-east-1.console.aws.amazon.com/kinesis/home?region=us-east-1#/streams/details/e2e-audit/monitoring"
+      },
+      "volatile_metadata": [
+        "created_at"
+      ]
+    }
+  ],
+  "lineage": [],
+  "run": {
+    "assets_created": 2,
+    "lineage_created": 0
+  }
+}

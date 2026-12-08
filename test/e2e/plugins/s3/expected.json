@@ -1,0 +1,88 @@
+{
+  "plugin": "s3",
+  "trace": [
+    "plugins/s3/s3/source.go Discover: one Bucket asset per ListBuckets entry, provider S3, no description, no lineage",
+    "source.go bucketMRN + plugin-sdk config.go AssetMRN: mrn://asset/bucket/s3@<zone>/<bucket>",
+    "source.go createBucketAsset: bucket_arn arn:aws:s3:::<name>; creation_date RFC3339 (volatile); region from GetBucketLocation, us-east-1 when the constraint is empty",
+    "source.go: versioning and accelerate_config are the raw Status strings, empty when never set (Moto returns no Status for an unset bucket, as AWS does)",
+    "source.go: encryption enabled when GetBucketEncryption succeeds, else disabled; public_access_block only when GetPublicAccessBlock succeeds, formatted BlockPublicAcls:%t,IgnorePublicAcls:%t,BlockPublicPolicy:%t,RestrictPublicBuckets:%t",
+    "source.go: notification_config enabled when any topic, queue or lambda configuration exists; lifecycle, replication, website and logging enabled when their Get call succeeds (logging needs LoggingEnabled), else disabled",
+    "source.go: request_payment_config is GetBucketRequestPayment's Payer; Moto 5.2.7 does not implement it (IMPLEMENTATION_COVERAGE.md) and answers with no Payer, so it is empty for every bucket, where AWS would say BucketOwner",
+    "source.go: tags are config tags interpolated against metadata, so the region placeholder becomes the bucket's region; tags_to_metadata is off in the main test",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/bucket/s3@${ZONE}/e2e-landing",
+      "type": "Bucket",
+      "name": "e2e-landing",
+      "providers": ["S3"],
+      "description": null,
+      "tags": ["e2e", "us-east-1"],
+      "metadata": {
+        "bucket_arn": "arn:aws:s3:::e2e-landing",
+        "region": "us-east-1",
+        "versioning": "Enabled",
+        "encryption": "enabled",
+        "public_access_block": "BlockPublicAcls:true,IgnorePublicAcls:false,BlockPublicPolicy:true,RestrictPublicBuckets:false",
+        "notification_config": "enabled",
+        "lifecycle_config": "enabled",
+        "replication_config": "enabled",
+        "website_config": "disabled",
+        "logging_config": "enabled",
+        "accelerate_config": "Enabled",
+        "request_payment_config": ""
+      },
+      "volatile_metadata": ["creation_date"]
+    },
+    {
+      "mrn": "mrn://asset/bucket/s3@${ZONE}/e2e-logs",
+      "type": "Bucket",
+      "name": "e2e-logs",
+      "providers": ["S3"],
+      "description": null,
+      "tags": ["e2e", "us-east-1"],
+      "metadata": {
+        "bucket_arn": "arn:aws:s3:::e2e-logs",
+        "region": "us-east-1",
+        "versioning": "",
+        "encryption": "disabled",
+        "notification_config": "disabled",
+        "lifecycle_config": "disabled",
+        "replication_config": "disabled",
+        "website_config": "disabled",
+        "logging_config": "disabled",
+        "accelerate_config": "",
+        "request_payment_config": ""
+      },
+      "volatile_metadata": ["creation_date"]
+    },
+    {
+      "mrn": "mrn://asset/bucket/s3@${ZONE}/e2e-site",
+      "type": "Bucket",
+      "name": "e2e-site",
+      "providers": ["S3"],
+      "description": null,
+      "tags": ["e2e", "eu-west-1"],
+      "metadata": {
+        "bucket_arn": "arn:aws:s3:::e2e-site",
+        "region": "eu-west-1",
+        "versioning": "Enabled",
+        "encryption": "disabled",
+        "notification_config": "disabled",
+        "lifecycle_config": "disabled",
+        "replication_config": "disabled",
+        "website_config": "enabled",
+        "logging_config": "disabled",
+        "accelerate_config": "",
+        "request_payment_config": ""
+      },
+      "volatile_metadata": ["creation_date"]
+    }
+  ],
+  "lineage": [],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 0
+  }
+}

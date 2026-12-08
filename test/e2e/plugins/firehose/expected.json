@@ -1,0 +1,127 @@
+{
+  "plugin": "firehose",
+  "trace": [
+    "plugins/firehose/firehose/source.go discover: one DeliveryStream asset per ListDeliveryStreams name, provider Firehose, no description",
+    "source.go assetMRN + plugin-sdk AssetMRN: mrn://asset/deliverystream/firehose@<zone>/<name>",
+    "source.go buildAsset: tag_<key> (tags_to_metadata), arn, status, stream_type, version_id, region from the ARN, created_at and last_updated_at (volatile); Moto returns no DeliveryStreamEncryptionConfiguration so encryption_* are absent",
+    "source.go addSourceMetadata: source_type from the stream type (kinesis, direct_put), source_kinesis_stream from the source ARN",
+    "source.go buildAsset + destination.go classifyDestination: destination_count, destination_type and destination settings (include_destination_config defaults on); Moto returns both S3 and ExtendedS3 descriptions for an extended destination and ExtendedS3 is checked first, so it is extended_s3; empty settings are left out; the HTTP endpoint's access key is never returned",
+    "destination.go: buffering hints are ints, format conversion adds format_conversion_enabled, input_format, output_format and the glue_* schema settings",
+    "source.go streamLineage + destination.go targets (cross-plugin edges, fixture/cross_lineage.json): Kinesis stream FEEDS the stream, the stream PRODUCES its bucket and the Glue table of its format conversion; the HTTP endpoint has no target. Targets carry no zone or host, so the test catalogues the Kinesis stream, buckets and Glue table with zoneless s3, kinesis and glue pipelines first; lineage_created 4 counts those edges",
+    "Moto 5.2.7 implements ListDeliveryStreams, DescribeDeliveryStream and ListTagsForDeliveryStream",
+    "Removal is documented in web/docs/docs/MRNs/index.md: the asset and its edges go"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/deliverystream/firehose@${ZONE}/${P}-clicks-to-lake",
+      "type": "DeliveryStream",
+      "name": "${P}-clicks-to-lake",
+      "providers": [
+        "Firehose"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "arn": "arn:aws:firehose:us-east-1:123456789012:deliverystream/${P}-clicks-to-lake",
+        "status": "ACTIVE",
+        "stream_type": "KinesisStreamAsSource",
+        "version_id": "1",
+        "region": "us-east-1",
+        "destination_count": 1,
+        "tag_team": "growth",
+        "source_type": "kinesis",
+        "source_kinesis_stream": "${P}-clicks",
+        "destination_type": "extended_s3",
+        "destination": {
+          "bucket": "${P}-lake",
+          "prefix": "clicks/",
+          "error_output_prefix": "errors/",
+          "compression_format": "UNCOMPRESSED",
+          "buffering_size_mb": 64,
+          "buffering_interval_seconds": 300,
+          "format_conversion_enabled": true,
+          "input_format": "OpenXJsonSerDe",
+          "output_format": "ParquetSerDe",
+          "glue_catalog_id": "123456789012",
+          "glue_database": "${P}_shop",
+          "glue_table": "clicks",
+          "glue_region": "us-east-1"
+        }
+      },
+      "volatile_metadata": [
+        "created_at",
+        "last_updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/deliverystream/firehose@${ZONE}/${P}-events-raw",
+      "type": "DeliveryStream",
+      "name": "${P}-events-raw",
+      "providers": [
+        "Firehose"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "arn": "arn:aws:firehose:us-east-1:123456789012:deliverystream/${P}-events-raw",
+        "status": "ACTIVE",
+        "stream_type": "DirectPut",
+        "version_id": "1",
+        "region": "us-east-1",
+        "destination_count": 1,
+        "source_type": "direct_put",
+        "destination_type": "s3",
+        "destination": {
+          "bucket": "${P}-raw",
+          "prefix": "events/",
+          "compression_format": "GZIP",
+          "buffering_size_mb": 5,
+          "buffering_interval_seconds": 60
+        }
+      },
+      "volatile_metadata": [
+        "created_at",
+        "last_updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/deliverystream/firehose@${ZONE}/${P}-to-webhook",
+      "type": "DeliveryStream",
+      "name": "${P}-to-webhook",
+      "providers": [
+        "Firehose"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "arn": "arn:aws:firehose:us-east-1:123456789012:deliverystream/${P}-to-webhook",
+        "status": "ACTIVE",
+        "stream_type": "DirectPut",
+        "version_id": "1",
+        "region": "us-east-1",
+        "destination_count": 1,
+        "source_type": "direct_put",
+        "destination_type": "http_endpoint",
+        "destination": {
+          "url": "https://hooks.example.com/ingest",
+          "name": "hooks"
+        }
+      },
+      "volatile_metadata": [
+        "created_at",
+        "last_updated_at"
+      ]
+    }
+  ],
+  "lineage": [],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 4
+  }
+}

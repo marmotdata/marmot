@@ -1,0 +1,12 @@
+[
+  {
+    "source": "mrn://asset/bucket/s3/${P}-lake",
+    "target": "mrn://asset/table/glue@${ZONE}/e2e_lake.orders",
+    "type": "FEEDS"
+  },
+  {
+    "source": "mrn://asset/workgroup/athena@${ZONE}/e2e-analytics",
+    "target": "mrn://asset/bucket/s3/${P}-results",
+    "type": "PRODUCES"
+  }
+]

@@ -220,15 +220,13 @@
     },
     "eks": {
       "group": "aws",
-      "tier": "B",
+      "tier": "D",
       "family": "moto",
-      "gate": true,
-      "mem_mb": 1280,
-      "images": [
-        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7",
-        "rancher/k3s@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c # rancher/k3s:v1.34.1-k3s1"
-      ],
-      "notes": "Moto server; credentials.endpoint points at it; RISK: after DescribeCluster the plugin talks to the cluster endpoint with client-go, which Moto cannot serve; needs Moto's cluster endpoint pointed at k3s or the proxy fake. May end D"
+      "gate": false,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "UNTESTABLE locally: the plugin has no endpoint or CA override for the cluster it finds; Moto's DescribeCluster returns a random *.eks.amazonaws.com endpoint and CA, and k3s would also need an EKS token authenticator. Unblock with a cluster endpoint/CA override in the plugin",
+      "reason": "UNTESTABLE locally: the plugin has no endpoint or CA override for the cluster it finds; Moto's DescribeCluster returns a random *.eks.amazonaws.com endpoint and CA, and k3s would also need an EKS token authenticator. Unblock with a cluster endpoint/CA override in the plugin"
     },
     "elasticsearch": {
       "group": "streaming-nosql",

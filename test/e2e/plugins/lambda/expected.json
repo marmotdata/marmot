@@ -1,0 +1,81 @@
+{
+  "plugin": "lambda",
+  "trace": [
+    "plugins/lambda/lambda/source.go Discover: one Function asset per ListFunctions entry, provider Lambda, no asset description (the function description goes to metadata), no lineage",
+    "source.go functionMRN + plugin-sdk AssetMRN: mrn://asset/function/lambda@<zone>/<function name>",
+    "source.go createFunctionAsset: tag_<key> first (tags_to_metadata), then function_arn, runtime, handler, role, code_size, code_sha256, package_type, memory_size_mb, timeout_seconds, description when non-empty, last_modified (volatile), version",
+    "source.go: architectures joined with ', '; environment_variable_count only when variables exist (values never stored); vpc_id, subnet_count and security_group_count only with a VPC id; ephemeral_storage_mb; layers (ARNs joined) and layer_count only with layers; tracing_mode; state; last_update_status",
+    "The fixture zips are built with a fixed timestamp and no compression, so code_size and code_sha256 are fixed: 156 / gRYx... and 147 / zrJD...",
+    "Moto 5.2.7 limitation: VpcConfig.VpcId is always the constant vpc-123abc whatever VPC the subnets belong to, so vpc_id is that constant; subnet and security group counts are real",
+    "version is the literal $LATEST; LoadExpected expands dollar placeholders, so the test maps LATEST to itself",
+    "Moto implements ListFunctions and ListTags",
+    "Removal is documented in web/docs/docs/MRNs/index.md"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/function/lambda@${ZONE}/e2e-enrich-orders",
+      "type": "Function",
+      "name": "e2e-enrich-orders",
+      "providers": ["Lambda"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "tag_team": "payments",
+        "function_arn": "arn:aws:lambda:us-east-1:123456789012:function:e2e-enrich-orders",
+        "runtime": "python3.12",
+        "handler": "app.handler",
+        "role": "arn:aws:iam::123456789012:role/e2e-lambda",
+        "code_size": 156,
+        "code_sha256": "gRYxIpg4vEhSzkSxjjZq8YDfKtSaQuRGX5hCE2VjvAw=",
+        "package_type": "Zip",
+        "memory_size_mb": 512,
+        "timeout_seconds": 30,
+        "description": "Enriches orders",
+        "version": "$LATEST",
+        "architectures": "arm64",
+        "environment_variable_count": 2,
+        "vpc_id": "vpc-123abc",
+        "subnet_count": 2,
+        "security_group_count": 1,
+        "ephemeral_storage_mb": 1024,
+        "layers": "arn:aws:lambda:us-east-1:123456789012:layer:e2e-common:1",
+        "layer_count": 1,
+        "tracing_mode": "Active",
+        "state": "Active",
+        "last_update_status": "Successful"
+      },
+      "volatile_metadata": ["last_modified"]
+    },
+    {
+      "mrn": "mrn://asset/function/lambda@${ZONE}/e2e-notify",
+      "type": "Function",
+      "name": "e2e-notify",
+      "providers": ["Lambda"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "function_arn": "arn:aws:lambda:us-east-1:123456789012:function:e2e-notify",
+        "runtime": "nodejs20.x",
+        "handler": "index.handler",
+        "role": "arn:aws:iam::123456789012:role/e2e-lambda",
+        "code_size": 147,
+        "code_sha256": "zrJDA0uOratnK0OzgX0OocnZUaD4euFYcL06HPig4Ko=",
+        "package_type": "Zip",
+        "memory_size_mb": 128,
+        "timeout_seconds": 3,
+        "version": "$LATEST",
+        "architectures": "x86_64",
+        "ephemeral_storage_mb": 512,
+        "tracing_mode": "PassThrough",
+        "state": "Active",
+        "last_update_status": "Successful"
+      },
+      "volatile_metadata": ["last_modified"]
+    }
+  ],
+  "lineage": [],
+  "run": {
+    "assets_created": 2,
+    "lineage_created": 0
+  }
+}

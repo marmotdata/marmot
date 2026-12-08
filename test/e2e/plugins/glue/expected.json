@@ -1,0 +1,208 @@
+{
+  "plugin": "glue",
+  "trace": [
+    "plugins/glue/glue/source.go Discover: jobs, databases, tables and crawlers all default on; no lineage",
+    "source.go + plugin-sdk AssetMRN: job, database and crawler by name, table by database.table (mrn://asset/table/glue@<zone>/e2e_lake.orders)",
+    "source.go createJobAsset: role, type (Command.Name), glue_version, worker_type, number_of_workers, max_capacity, timeout, max_retries (only when non-zero), script_location, connections joined, created_on and last_modified_on (volatile); the description is the asset description. Moto returns no Timeout or MaxCapacity for jobs that did not set them",
+    "source.go createDatabaseAsset: catalog_id, location_uri, description, create_time (volatile), parameters as k=v joined (one parameter, see the log: several come out in map order)",
+    "source.go discoverTables + isIcebergTable: e2e_marts.customers_iceberg (table_type ICEBERG) is skipped",
+    "source.go createTableAsset: database_name, table_type, classification, owner, location, input/output format, serde, partition_keys, create_time (volatile), retention when non-zero; Moto returns no UpdateTime so update_time is absent",
+    "source.go buildColumnSchema: columns then partition keys (is_partition true), comment only when set",
+    "source.go createCrawlerAsset: role, database_name, state, schedule, targets summary, schema change and recrawl policies, creation_time and last_updated (volatile); never run, so no last_crawl_*",
+    "Moto 5.2.7 implements GetJobs, GetDatabases, GetTables and GetCrawlers",
+    "Removal is documented in web/docs/docs/MRNs/index.md"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/job/glue@${ZONE}/e2e-load-orders",
+      "type": "Job",
+      "name": "e2e-load-orders",
+      "providers": [
+        "Glue"
+      ],
+      "description": "Loads orders into the lake",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "role": "arn:aws:iam::123456789012:role/e2e-glue",
+        "type": "glueetl",
+        "glue_version": "4.0",
+        "worker_type": "G.1X",
+        "number_of_workers": 4,
+        "timeout": 60,
+        "max_retries": 2,
+        "script_location": "s3://e2e-scripts/load_orders.py",
+        "connections": "e2e-warehouse"
+      },
+      "volatile_metadata": [
+        "created_on",
+        "last_modified_on"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/job/glue@${ZONE}/e2e-cleanup",
+      "type": "Job",
+      "name": "e2e-cleanup",
+      "providers": [
+        "Glue"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "role": "arn:aws:iam::123456789012:role/e2e-glue",
+        "type": "pythonshell",
+        "max_capacity": 0.0625,
+        "script_location": "s3://e2e-scripts/cleanup.py"
+      },
+      "volatile_metadata": [
+        "created_on",
+        "last_modified_on"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/database/glue@${ZONE}/e2e_lake",
+      "type": "Database",
+      "name": "e2e_lake",
+      "providers": [
+        "Glue"
+      ],
+      "description": "Raw landing zone",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "catalog_id": "123456789012",
+        "location_uri": "s3://e2e-lake/",
+        "description": "Raw landing zone",
+        "parameters": "owner=data-eng"
+      },
+      "volatile_metadata": [
+        "create_time"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/database/glue@${ZONE}/e2e_marts",
+      "type": "Database",
+      "name": "e2e_marts",
+      "providers": [
+        "Glue"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "catalog_id": "123456789012"
+      },
+      "volatile_metadata": [
+        "create_time"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/glue@${ZONE}/e2e_lake.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Glue"
+      ],
+      "description": "Orders as they land",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database_name": "e2e_lake",
+        "table_type": "EXTERNAL_TABLE",
+        "classification": "parquet",
+        "owner": "data-eng",
+        "location": "s3://e2e-lake/orders/",
+        "input_format": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat",
+        "output_format": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat",
+        "serde": "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe",
+        "partition_keys": "dt",
+        "retention": 30
+      },
+      "volatile_metadata": [
+        "create_time"
+      ],
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "bigint",
+          "comment": "Order key"
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal(10,2)"
+        },
+        {
+          "column_name": "dt",
+          "data_type": "string",
+          "is_partition": true,
+          "comment": "Load date"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/glue@${ZONE}/e2e_marts.daily_revenue",
+      "type": "Table",
+      "name": "daily_revenue",
+      "providers": [
+        "Glue"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database_name": "e2e_marts"
+      },
+      "volatile_metadata": [
+        "create_time"
+      ],
+      "columns": [
+        {
+          "column_name": "day",
+          "data_type": "date"
+        },
+        {
+          "column_name": "revenue",
+          "data_type": "double"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/crawler/glue@${ZONE}/e2e-lake-crawler",
+      "type": "Crawler",
+      "name": "e2e-lake-crawler",
+      "providers": [
+        "Glue"
+      ],
+      "description": "Crawls the landing bucket",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "role": "arn:aws:iam::123456789012:role/e2e-glue",
+        "database_name": "e2e_lake",
+        "state": "READY",
+        "schedule": "cron(0 3 * * ? *)",
+        "targets": "2 S3 target(s)",
+        "schema_update_behavior": "UPDATE_IN_DATABASE",
+        "schema_delete_behavior": "LOG",
+        "recrawl_behavior": "CRAWL_EVERYTHING"
+      },
+      "volatile_metadata": [
+        "creation_time",
+        "last_updated"
+      ]
+    }
+  ],
+  "lineage": [],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 0
+  }
+}

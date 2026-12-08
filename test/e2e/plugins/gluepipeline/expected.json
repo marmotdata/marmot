@@ -1,0 +1,125 @@
+{
+  "plugin": "gluepipeline",
+  "trace": [
+    "plugins/gluepipeline/gluepipeline/source.go discover: workflows, triggers, run history and crawlers default on; jobs are read for task metadata",
+    "Moto 5.2.7: BatchGetWorkflows is not in IMPLEMENTATION_COVERAGE.md but answers, without a Graph even with IncludeGraph; so assets.go workflowNodes takes the fallback path: one node per trigger whose WorkflowName is the workflow, node_type trigger, no unique_id (Moto triggers have no Id). e2e-hourly belongs to no workflow and gives no node",
+    "assets.go pipelineAsset: node/job/crawler/trigger counts (3/0/0/3), description (also the asset description), default_run_properties sorted k=v, created_on and last_modified_on (volatile), max_concurrent_runs, region, url, tag_team from GetTags on arn:aws:glue:us-east-1:<account from STS>:workflow/e2e-nightly (tags_to_metadata set)",
+    "assets.go taskAsset: MRN mrn://asset/task/glue@<zone>/e2e-nightly.<trigger>; workflow, node_name, node_type, trigger_type, trigger_state, trigger_predicate '<Logical>: job <name> <state>', trigger_actions 'job x' or 'crawler y'; the trigger description is the asset description",
+    "assets.go workflowLineage: pipeline CONTAINS each task (here); triggerLineage: task DEPENDS_ON each action's job or crawler, and each predicate job DEPENDS_ON the task; crawlerLineage: zoneless Bucket FEEDS the crawler, crawler PRODUCES Database glue@<zone>/e2e_lake. Those 7 edges touch assets the glue and s3 plugins own, so they live in fixture/cross_lineage.json and the test runs a glue pipeline in the same zone and a zoneless s3 pipeline first; lineage_created 10 = 3 + 7",
+    "Run history: GetWorkflowRuns, GetJobRuns and ListCrawls answer empty because nothing was started (Moto advances job run states per call, so starting runs would not be deterministic); run history is not asserted",
+    "Removal (web/docs/docs/MRNs/index.md): deleting trigger e2e-after-transform removes its task and edges; the pipeline's node_count and trigger_count drop to 2, which the test sets explicitly"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/pipeline/glue@${ZONE}/e2e-nightly",
+      "type": "Pipeline",
+      "name": "e2e-nightly",
+      "providers": [
+        "Glue"
+      ],
+      "description": "Nightly load",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "node_count": 3,
+        "job_count": 0,
+        "crawler_count": 0,
+        "trigger_count": 3,
+        "description": "Nightly load",
+        "default_run_properties": "batch=nightly, stage=e2e",
+        "max_concurrent_runs": 1,
+        "region": "us-east-1",
+        "url": "https://us-east-1.console.aws.amazon.com/glue/home?region=us-east-1#/v2/etl-configuration/workflows/view/e2e-nightly",
+        "tag_team": "data"
+      },
+      "volatile_metadata": [
+        "created_on",
+        "last_modified_on"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-start",
+      "type": "Task",
+      "name": "e2e-start",
+      "providers": [
+        "Glue"
+      ],
+      "description": "Starts the nightly load",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workflow": "e2e-nightly",
+        "node_name": "e2e-start",
+        "node_type": "trigger",
+        "trigger_type": "ON_DEMAND",
+        "trigger_state": "CREATED",
+        "trigger_actions": "job e2e-extract"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-after-extract",
+      "type": "Task",
+      "name": "e2e-after-extract",
+      "providers": [
+        "Glue"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workflow": "e2e-nightly",
+        "node_name": "e2e-after-extract",
+        "node_type": "trigger",
+        "trigger_type": "CONDITIONAL",
+        "trigger_state": "ACTIVATED",
+        "trigger_predicate": "AND: job e2e-extract SUCCEEDED",
+        "trigger_actions": "job e2e-transform"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-after-transform",
+      "type": "Task",
+      "name": "e2e-after-transform",
+      "providers": [
+        "Glue"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workflow": "e2e-nightly",
+        "node_name": "e2e-after-transform",
+        "node_type": "trigger",
+        "trigger_type": "CONDITIONAL",
+        "trigger_state": "ACTIVATED",
+        "trigger_predicate": "ANY: job e2e-transform SUCCEEDED",
+        "trigger_actions": "crawler e2e-landing-crawler"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/pipeline/glue@${ZONE}/e2e-nightly",
+      "target": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-start",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/glue@${ZONE}/e2e-nightly",
+      "target": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-after-extract",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/glue@${ZONE}/e2e-nightly",
+      "target": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-after-transform",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 4,
+    "lineage_created": 10
+  }
+}

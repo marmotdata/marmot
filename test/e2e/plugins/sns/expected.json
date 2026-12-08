@@ -1,0 +1,80 @@
+{
+  "plugin": "sns",
+  "trace": [
+    "plugins/sns/sns/source.go Discover: one Topic asset per ListTopics entry, provider SNS, no description, no lineage",
+    "source.go createTopicAsset + plugin-sdk AssetMRN: mrn://asset/topic/sns@<zone>/<last ARN segment>, so e2e-ledger.fifo keeps its dot",
+    "source.go: tags_to_metadata runs first (tag_<key>), then topic_arn, owner and policy always, display_name, subscriptions_pending and subscriptions_confirmed when the attribute is returned (Moto returns all three for every topic, display_name empty when unset)",
+    "policy is the default topic policy Moto 5.2.7 generates (compact JSON, Version 2008-10-17), the same shape AWS returns",
+    "Moto 5.2.7 limitation: SubscriptionsConfirmed and SubscriptionsPending stay 0 whatever is subscribed (AWS would report the SQS subscription confirmed and the email one pending), so both are 0 here; the fixture still subscribes two endpoints",
+    "Moto implements ListTopics, GetTopicAttributes and ListTagsForResource",
+    "Removal is documented in web/docs/docs/MRNs/index.md"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/topic/sns@${ZONE}/e2e-order-events",
+      "type": "Topic",
+      "name": "e2e-order-events",
+      "providers": [
+        "SNS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "topic_arn": "arn:aws:sns:us-east-1:123456789012:e2e-order-events",
+        "owner": "123456789012",
+        "policy": "{\"Version\":\"2008-10-17\",\"Id\":\"__default_policy_ID\",\"Statement\":[{\"Effect\":\"Allow\",\"Sid\":\"__default_statement_ID\",\"Principal\":{\"AWS\":\"*\"},\"Action\":[\"SNS:GetTopicAttributes\",\"SNS:SetTopicAttributes\",\"SNS:AddPermission\",\"SNS:RemovePermission\",\"SNS:DeleteTopic\",\"SNS:Subscribe\",\"SNS:ListSubscriptionsByTopic\",\"SNS:Publish\"],\"Resource\":\"arn:aws:sns:us-east-1:123456789012:e2e-order-events\",\"Condition\":{\"StringEquals\":{\"AWS:SourceOwner\":\"123456789012\"}}}]}",
+        "display_name": "Order events",
+        "subscriptions_pending": "0",
+        "subscriptions_confirmed": "0",
+        "tag_team": "payments"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/sns@${ZONE}/e2e-alerts",
+      "type": "Topic",
+      "name": "e2e-alerts",
+      "providers": [
+        "SNS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "topic_arn": "arn:aws:sns:us-east-1:123456789012:e2e-alerts",
+        "owner": "123456789012",
+        "policy": "{\"Version\":\"2008-10-17\",\"Id\":\"__default_policy_ID\",\"Statement\":[{\"Effect\":\"Allow\",\"Sid\":\"__default_statement_ID\",\"Principal\":{\"AWS\":\"*\"},\"Action\":[\"SNS:GetTopicAttributes\",\"SNS:SetTopicAttributes\",\"SNS:AddPermission\",\"SNS:RemovePermission\",\"SNS:DeleteTopic\",\"SNS:Subscribe\",\"SNS:ListSubscriptionsByTopic\",\"SNS:Publish\"],\"Resource\":\"arn:aws:sns:us-east-1:123456789012:e2e-alerts\",\"Condition\":{\"StringEquals\":{\"AWS:SourceOwner\":\"123456789012\"}}}]}",
+        "display_name": "",
+        "subscriptions_pending": "0",
+        "subscriptions_confirmed": "0"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/sns@${ZONE}/e2e-ledger.fifo",
+      "type": "Topic",
+      "name": "e2e-ledger.fifo",
+      "providers": [
+        "SNS"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "topic_arn": "arn:aws:sns:us-east-1:123456789012:e2e-ledger.fifo",
+        "owner": "123456789012",
+        "policy": "{\"Version\":\"2008-10-17\",\"Id\":\"__default_policy_ID\",\"Statement\":[{\"Effect\":\"Allow\",\"Sid\":\"__default_statement_ID\",\"Principal\":{\"AWS\":\"*\"},\"Action\":[\"SNS:GetTopicAttributes\",\"SNS:SetTopicAttributes\",\"SNS:AddPermission\",\"SNS:RemovePermission\",\"SNS:DeleteTopic\",\"SNS:Subscribe\",\"SNS:ListSubscriptionsByTopic\",\"SNS:Publish\"],\"Resource\":\"arn:aws:sns:us-east-1:123456789012:e2e-ledger.fifo\",\"Condition\":{\"StringEquals\":{\"AWS:SourceOwner\":\"123456789012\"}}}]}",
+        "display_name": "",
+        "subscriptions_pending": "0",
+        "subscriptions_confirmed": "0"
+      }
+    }
+  ],
+  "lineage": [],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 0
+  }
+}
