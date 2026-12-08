@@ -72,10 +72,22 @@ type Source struct {
 	client *azblob.Client
 }
 
-func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+// parseConfig unmarshals the config and applies the defaults its tags document, since nothing reads those tags at runtime.
+func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
+	}
+	if _, ok := rawConfig["include_metadata"]; !ok {
+		config.IncludeMetadata = true
+	}
+	return config, nil
+}
+
+func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	config, err := parseConfig(rawConfig)
+	if err != nil {
+		return nil, err
 	}
 
 	creds := config.azureCredentials()
@@ -102,9 +114,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 }
 
 func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
-	config, err := pluginsdk.UnmarshalConfig[Config](pluginConfig)
+	config, err := parseConfig(pluginConfig)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshaling config: %w", err)
+		return nil, err
 	}
 	s.config = config
 
