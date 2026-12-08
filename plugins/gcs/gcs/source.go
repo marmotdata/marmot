@@ -54,6 +54,9 @@ func Meta() pluginsdk.Meta {
 type Source struct {
 	config *Config
 	client *storage.Client
+
+	// connectTimeout bounds the connection check before discovery. Zero means defaultConnectTimeout; tests shorten it.
+	connectTimeout time.Duration
 }
 
 // parseConfig unmarshals the config and applies the defaults its tags document, since nothing reads those tags at runtime.
@@ -102,12 +105,20 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 	s.config = config
 
+	// The storage client retries a refused connection for as long as the context allows, so discovery gets a deadline, long enough for object counts on large buckets.
+	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
+	defer cancel()
+
 	client, err := s.createClient(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("creating GCS client: %w", err)
 	}
 	defer client.Close()
 	s.client = client
+
+	if err := s.checkConnection(ctx); err != nil {
+		return nil, fmt.Errorf("connecting to Cloud Storage: %w", err)
+	}
 
 	buckets, err := s.discoverBuckets(ctx)
 	if err != nil {
@@ -119,7 +130,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	for _, bucket := range buckets {
 		asset, err := s.createBucketAsset(ctx, bucket)
 		if err != nil {
-			continue
+			return nil, err
 		}
 		assets = append(assets, asset)
 	}
@@ -127,6 +138,29 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	return &pluginsdk.DiscoveryResult{
 		Assets: assets,
 	}, nil
+}
+
+// defaultConnectTimeout bounds the connection check, so an unreachable endpoint fails the run in seconds rather than after the discovery deadline.
+const defaultConnectTimeout = 30 * time.Second
+
+// discoveryTimeout bounds a whole discovery.
+const discoveryTimeout = time.Hour
+
+// checkConnection reads one bucket under a short deadline before discovery starts.
+func (s *Source) checkConnection(ctx context.Context) error {
+	timeout := s.connectTimeout
+	if timeout <= 0 {
+		timeout = defaultConnectTimeout
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+
+	it := s.client.Buckets(checkCtx, s.config.ProjectID)
+	it.PageInfo().MaxSize = 1
+	if _, err := it.Next(); err != nil && err != iterator.Done {
+		return err
+	}
+	return nil
 }
 
 func (s *Source) createClient(ctx context.Context) (*storage.Client, error) {
@@ -223,10 +257,12 @@ func (s *Source) createBucketAsset(ctx context.Context, bucket *storage.BucketAt
 	}
 
 	if s.config.IncludeObjectCount {
+		// A failed count fails the run rather than writing the bucket without it.
 		count, err := s.countObjects(ctx, bucketName)
-		if err == nil {
-			metadata["object_count"] = count
+		if err != nil {
+			return pluginsdk.Asset{}, fmt.Errorf("counting objects in bucket %s: %w", bucketName, err)
 		}
+		metadata["object_count"] = count
 	}
 
 	mrnValue := s.bucketMRN(bucketName)
