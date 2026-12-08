@@ -79,9 +79,12 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		config.Port = 6379
 	}
 
-	// Default discover_all_databases to true unless explicitly set to false
+	// Bools documented as true default to true only when their key is absent, since Go's zero value cannot tell unset from false.
 	if _, ok := rawConfig["discover_all_databases"]; !ok {
 		config.DiscoverAllDatabases = true
+	}
+	if _, ok := rawConfig["tls"]; !ok {
+		config.TLS = true
 	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
@@ -93,14 +96,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 }
 
 func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
-	config, err := pluginsdk.UnmarshalConfig[Config](pluginConfig)
-	if err != nil {
-		return nil, fmt.Errorf("unmarshaling config: %w", err)
-	}
-	s.config = config
-
-	if s.config.Port == 0 {
-		s.config.Port = 6379
+	// Discover takes its config from Validate so the documented defaults apply here too.
+	if _, err := s.Validate(pluginConfig); err != nil {
+		return nil, err
 	}
 
 	client, err := s.createClient()

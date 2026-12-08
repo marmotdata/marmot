@@ -24,18 +24,6 @@
     "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
   },
   {
-    "id": "QA-S1-REDIS-001",
-    "test": "plugins/redis/TestRedisDefaults",
-    "summary": "redis plugin ignores the documented default of discover_all_databases",
-    "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
-  },
-  {
-    "id": "QA-S1-REDIS-002",
-    "test": "plugins/redis/TestRedisTLSDefault",
-    "summary": "redis plugin never applies the documented true default for tls",
-    "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
-  },
-  {
     "id": "QA-S1-AMUNDSEN-001",
     "test": "plugins/amundsen/TestAmundsen",
     "summary": "amundsen plugin reads the dashboard group URL from a property Amundsen does not set",
