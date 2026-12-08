@@ -7,13 +7,6 @@
     "match": "(?s)column lineage \\S+/calc\\.shop\\.orders -\\[VIEW_OF\\]-> \\S+/calc\\.shop\\.customer_totals differs\\s+got: \\[.*\\{\"from_columns\":\\[\"amount\"\\],\"to_column\":\"total\",\"transform\":\"\",\"confidence\":1\\}\\]\\s+want: \\[.*\"to_column\":\"total\",\"transform\":\"expression\""
   },
   {
-    "id": "QA-S1-PP-DISCORD-B5",
-    "test": "plugins/discord/TestDiscordEveryoneCannotView",
-    "summary": "The discord plugin ignores the @everyone role's permissions, so channels hidden from everyone are catalogued as public",
-    "evidence": "marmot-qa state/session1/phase2-fakes.md B5; plugins/discord/discord/source.go:201-209",
-    "match": "(?s)^\\s+discord_test\\.go:\\d+: (run \\S+ asset entities differ from expected\\.json:(\\n\\s+extra\\s+mrn://asset/channel/discord@\\S+/900000000000000001\\.9000000000000000(12|15|16))+|run \\S+ lineage entities differ from expected\\.json:(\\n\\s+extra\\s+lineage:contains:\\S+ -> mrn://asset/channel/discord@\\S+/900000000000000001\\.9000000000000000(12|15|16))+|unexpected lineage edge \\S+ -\\[CONTAINS\\]-> mrn://asset/channel/discord@\\S+/900000000000000001\\.9000000000000000(12|15|16))\\s*$"
-  },
-  {
     "id": "QA-S1-PP-GITHUB-B7",
     "test": "plugins/github/TestGitHubGraphQLRateLimit",
     "summary": "The github plugin treats a GraphQL rate limit (HTTP 200, RATE_LIMITED) as a failed query and falls back to REST instead of waiting",

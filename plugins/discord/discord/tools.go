@@ -239,7 +239,7 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 		Diff:         preview,
 		Precondition: "channel:" + ch.ID + ":" + ch.Name,
 	}
-	if ch.private(e.config.GuildID) {
+	if ch.hidden {
 		st.plan.Warnings = append(st.plan.Warnings, "#"+ch.Name+" is a private channel: everyone in it will see the "+what)
 	}
 	return st, nil
@@ -265,7 +265,12 @@ func (e *engine) resolve(ctx context.Context, name string) (*channel, error) {
 		return nil, fmt.Errorf("%w: the server has %d channels called #%s; rename one", ErrNoChannel, len(found), want)
 	}
 	ch := found[0]
-	if !e.config.keep(ch.Name) || (ch.private(e.config.GuildID) && !e.config.IncludePrivate) {
+	g, err := getGuild(ctx, e.c, e.config.GuildID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the Discord server: %w", err)
+	}
+	ch.hidden = ch.private(g.ID, g.everyone())
+	if !e.config.keep(ch.Name) || (ch.hidden && !e.config.IncludePrivate) {
 		return nil, fmt.Errorf("%w: #%s is left out by the pipeline's channel settings", ErrOutOfScope, ch.Name)
 	}
 	return &ch, nil

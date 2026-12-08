@@ -2,6 +2,8 @@ The Discord plugin catalogues a Discord server and its channels, and gives Marmo
 
 Each server contains its channels. Voice, stage and category channels are not catalogued; a channel's category is recorded on it.
 
+A channel is private when a member with only the @everyone role cannot view it, worked out as Discord does: the role's own permissions on the server, then the channel's @everyone overwrite. Private channels are catalogued, and can be posted to, only with `include_private` on.
+
 ## Connected
 
 On a Marmot with a Discord chat connection (Settings, Connections), choose the connection when adding the source. Marmot sets the bot token and server id from the connection before each run. Only connections made through your own Discord application can be used, because the bot token is that application's.
