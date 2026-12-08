@@ -3,6 +3,8 @@ sidebar_position: 7
 title: Kubernetes operator
 ---
 
+import { TipBox } from '@site/src/components/Steps';
+
 # Kubernetes operator
 
 The Marmot operator runs pipelines as Kubernetes resources instead of from the CLI or the UI. Each pipeline discovers assets from a data source and syncs them into Marmot, while the cluster handles scheduling, retries and lifecycle for you. Pipeline config lives alongside your other manifests, so changes go through the same review and GitOps workflow as everything else.
@@ -74,14 +76,14 @@ Ingestion pods authenticate to Marmot with their ServiceAccount token. That iden
 
 ## Files from Secrets
 
-Some sources need files rather than values, such as a client certificate, key and CA. List them under `volumes` and each Secret is mounted read-only into the ingestion container. This example connects to ClickHouse over HTTPS with a client certificate:
+Some sources need files rather than values, such as a client certificate, key and CA. List them under `volumes` and each Secret is mounted read-only into the ingestion container. This example connects to ClickHouse over HTTPS with the client certificate in the Secret `marmot-clickhouse`:
 
 ```yaml
 spec:
   volumes:
     - name: clickhouse-tls
-      secretName: clickhouse-client
-      mountPath: /etc/clickhouse
+      secretName: marmot-clickhouse
+      mountPath: /var/run/secrets/clickhouse
       items:
         - key: ca.crt
           path: ca.crt
@@ -95,19 +97,30 @@ spec:
         protocol: http
         port: 8443
         secure: true
-        user: "readonly"
-        ca_file: /etc/clickhouse/ca.crt
-        cert_file: /etc/clickhouse/client.crt
-        key_file: /etc/clickhouse/client.key
+        user: "marmot_reader"
+        ca_file: /var/run/secrets/clickhouse/ca.crt
+        cert_file: /var/run/secrets/clickhouse/client.crt
+        key_file: /var/run/secrets/clickhouse/client.key
 ```
 
-Leave out `items` to mount every key of the Secret as a file named after it. Only Secret volumes are accepted. The files are mode `0440` and the pod runs with `fsGroup: 10001`, the user of the Marmot image, so a custom image must run as that user to read them. The Run is rejected when a `mountPath` is not an absolute path, when two volumes share a `name` or `mountPath`, or when a path overlaps `/config`, `/var/run/secrets/marmot` or `/var/run/secrets/kubernetes.io`.
+Leave out `items` to mount every key of the Secret as a file named after it. Only Secret volumes are accepted, up to 16 per Run.
+
+The files are owned by root with group 10001 and mode `0440`, and the pod runs with `fsGroup: 10001` whenever it mounts a Secret. The kubelet adds the `fsGroup` to every container's groups, so the files are readable whatever user the container runs as, and by nobody else.
+
+The Run is rejected when any of these is true:
+
+- a `name` isn't a lowercase DNS label, or two volumes share one
+- a `mountPath` isn't absolute, is `/`, contains `.` or `..`, or two volumes share one
+- a `mountPath` is, contains or sits inside `/config`, `/var/run/secrets/marmot` or `/var/run/secrets/kubernetes.io`
+- an item's `path` is absolute or contains `.` or `..`
+
+If a Run gets past that validation, for example with an older CRD installed, the operator builds no pod for it. It sets the Run's `Ready` condition to `False` with reason `InvalidVolumes` and a message naming the problem.
 
 The operator still needs no access to Secrets, because the kubelet mounts them into the pod. A pod can only mount Secrets from its own namespace, so a Run can use any Secret in the namespace it is created in. Whoever can create Runs in a namespace can therefore read that namespace's Secrets through a pipeline, so grant that permission accordingly.
 
 ## Scheduling
 
-Set `nodeSelector` and `tolerations` to choose the nodes ingestion pods run on, for example when the image is built for one architecture only. They apply to Jobs, CronJobs and serving Deployments.
+Set `nodeSelector`, `tolerations` and `affinity` to choose the nodes ingestion pods run on, for example when the image is built for one architecture only. They take the same form as on a Kubernetes pod and apply to Jobs, CronJobs and serving Deployments.
 
 ```yaml
 spec:
@@ -118,9 +131,40 @@ spec:
       operator: Equal
       value: arm64
       effect: NoSchedule
+  affinity:
+    nodeAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 1
+          preference:
+            matchExpressions:
+              - key: node-pool
+                operator: In
+                values: ["ingestion"]
 ```
 
-Ingestion pods meet the `restricted` Pod Security Standard: they run as the non-root user 10001 with a `RuntimeDefault` seccomp profile, no privilege escalation and all capabilities dropped.
+## Pod security
+
+Ingestion pods meet the `restricted` Pod Security Standard with no configuration, so they run in namespaces that enforce it. The operator sets these defaults on every pod:
+
+- **Pod:** `runAsNonRoot: true`, `runAsUser: 10001`, `runAsGroup: 10001` and a `RuntimeDefault` seccomp profile, plus `fsGroup: 10001` when the pod mounts a Secret.
+- **Every container:** `allowPrivilegeEscalation: false` and `capabilities.drop: [ALL]`.
+
+10001 is the `marmot` user of the Marmot image. The image names its user rather than giving a number, so the pod states the number for the kubelet to check it isn't root.
+
+The root filesystem stays writable, because ingestion downloads its plugins into the user's home directory and plugins write temporary files. With `readOnlyRootFilesystem: true` a pipeline can't download its plugins and fails to start.
+
+To change a default, set `podSecurityContext` or `securityContext` on the Run. Each field you set replaces that field's default and the others keep theirs. A nested field such as `capabilities` or `seccompProfile` is replaced whole, so include `drop: [ALL]` if you set `capabilities`. This example runs the distroless image, whose user is 65532:
+
+```yaml
+spec:
+  podSecurityContext:
+    runAsUser: 65532
+    runAsGroup: 65532
+```
+
+<TipBox variant="warning" title="Overrides can weaken the pod">
+The operator applies your overrides as written, including ones that break the `restricted` standard, such as `runAsNonRoot: false`. Enforce Pod Security on the namespace so the API server refuses such pods.
+</TipBox>
 
 ## Pod labels and annotations
 
@@ -174,6 +218,9 @@ By default, deleting a Run resource runs `marmot ingest --destroy` to remove all
 | `volumes`                    | array                                                                                                                     |          | Secrets mounted read-only into the ingestion container: `name`, `secretName`, `mountPath` and optional `items` (`key`, `path`). See [Files from Secrets](#files-from-secrets) |
 | `nodeSelector`               | map                                                                                                                       |          | Node labels the ingestion pod must match                        |
 | `tolerations`                | [Toleration](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#toleration-v1-core) array               |          | Taints the ingestion pod tolerates                              |
+| `affinity`                   | [Affinity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#affinity-v1-core)                         |          | Node affinity, pod affinity and pod anti-affinity for the ingestion pod |
+| `podSecurityContext`         | [PodSecurityContext](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#podsecuritycontext-v1-core)     | see [Pod security](#pod-security) | Merged over the pod defaults, field by field |
+| `securityContext`            | [SecurityContext](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#securitycontext-v1-core)           | see [Pod security](#pod-security) | Merged over the defaults of every container, field by field |
 | `podLabels`                  | map                                                                                                                       |          | Additional labels applied to the pod template                   |
 | `podAnnotations`             | map                                                                                                                       |          | Additional annotations applied to the pod template              |
 | `teardownOnDelete`           | boolean                                                                                                                   | `true`   | Run `marmot ingest --destroy` when the Run is deleted           |
