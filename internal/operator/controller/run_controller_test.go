@@ -649,16 +649,21 @@ func TestSecurityContextOverridesMerge(t *testing.T) {
 func TestNodePlacementOnAllWorkloads(t *testing.T) {
 	sel := map[string]string{"kubernetes.io/arch": "arm64"}
 	tol := []corev1.Toleration{{Key: "arch", Operator: corev1.TolerationOpEqual, Value: "arm64", Effect: corev1.TaintEffectNoSchedule}}
+	aff := &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
+		RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{NodeSelectorTerms: []corev1.NodeSelectorTerm{{
+			MatchExpressions: []corev1.NodeSelectorRequirement{{Key: "topology.kubernetes.io/zone", Operator: corev1.NodeSelectorOpIn, Values: []string{"eu-a", "eu-b"}}},
+		}}},
+	}}
 	run := newTestRun("place", "test-ns", "")
-	run.Spec.NodeSelector, run.Spec.Tolerations = sel, tol
-	cron := newTestRun("place", "test-ns", "0 * * * *")
-	cron.Spec.NodeSelector, cron.Spec.Tolerations = sel, tol
-	for name, spec := range map[string]corev1.PodSpec{
-		"job":        buildJob(run, testConfig()).Spec.Template.Spec,
-		"cronjob":    buildCronJob(cron, testConfig()).Spec.JobTemplate.Spec.Template.Spec,
-		"deployment": buildDeployment(run, testConfig()).Spec.Template.Spec,
-	} {
+	run.Spec.NodeSelector, run.Spec.Tolerations, run.Spec.Affinity = sel, tol, aff
+	for name, spec := range allWorkloadPods(run) {
 		assert.Equal(t, sel, spec.NodeSelector, name)
 		assert.Equal(t, tol, spec.Tolerations, name)
+		assert.Equal(t, aff, spec.Affinity, name)
 	}
+
+	spec := buildJob(newTestRun("anywhere", "test-ns", ""), testConfig()).Spec.Template.Spec
+	assert.Nil(t, spec.NodeSelector)
+	assert.Nil(t, spec.Tolerations)
+	assert.Nil(t, spec.Affinity)
 }

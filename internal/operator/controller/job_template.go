@@ -192,6 +192,7 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 			SecurityContext:              podSecurityContext(run, len(secretVols) > 0),
 			NodeSelector:                 run.Spec.NodeSelector,
 			Tolerations:                  run.Spec.Tolerations,
+			Affinity:                     run.Spec.Affinity,
 			RestartPolicy:                restart,
 			Containers: []corev1.Container{
 				{

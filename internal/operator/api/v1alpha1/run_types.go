@@ -90,6 +90,10 @@ type RunSpec struct {
 	// +optional
 	Tolerations []corev1.Toleration `json:"tolerations,omitempty"`
 
+	// Affinity sets node affinity, pod affinity and pod anti-affinity rules for the ingestion pod.
+	// +optional
+	Affinity *corev1.Affinity `json:"affinity,omitempty"`
+
 	// PodLabels are additional labels applied to the pod template of the Job or CronJob.
 	// +optional
 	PodLabels map[string]string `json:"podLabels,omitempty"`
