@@ -22,6 +22,9 @@ var styleHash = func() string {
 type messageView struct {
 	Title   string
 	Message string
+	// LinkURL, when set, is a page on GitHub that fixes what Message describes.
+	LinkURL  string
+	LinkText string
 }
 
 type consentView struct {
@@ -30,8 +33,11 @@ type consentView struct {
 	AppName       string
 	Installations []consentInstallation
 	AskWrite      bool
-	Consent       string
-	InstallURL    string
+	// WriteRefused says why changes cannot be offered, when write was asked for and the App only has read access.
+	WriteRefused     string
+	WriteSettingsURL string
+	Consent          string
+	InstallURL       string
 }
 
 var funcs = template.FuncMap{"css": func() template.CSS { return template.CSS(pageCSS) }} //nolint:gosec // G203: pageCSS is a constant
@@ -39,7 +45,7 @@ var funcs = template.FuncMap{"css": func() template.CSS { return template.CSS(pa
 var messagePage = template.Must(template.New("message").Funcs(funcs).Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{.Title}}</title><style>{{css}}</style></head>
-<body><main><h1>{{.Title}}</h1><p>{{.Message}}</p></main></body></html>
+<body><main><h1>{{.Title}}</h1><p>{{.Message}}</p>{{if .LinkURL}}<p><a href="{{.LinkURL}}" rel="noopener noreferrer">{{.LinkText}}</a></p>{{end}}</main></body></html>
 `))
 
 var consentPage = template.Must(template.New("consent").Funcs(funcs).Parse(`<!doctype html>
@@ -64,6 +70,8 @@ var consentPage = template.Must(template.New("consent").Funcs(funcs).Parse(`<!do
 </fieldset>
 {{if .AskWrite}}
 <label class="write"><input type="checkbox" name="write"> Also let Marmot open pull requests in the repositories you can push to</label>
+{{else if .WriteRefused}}
+<p class="small">{{.WriteRefused}}{{if .WriteSettingsURL}} <a href="{{.WriteSettingsURL}}" rel="noopener noreferrer">Open the settings on GitHub</a>.{{end}} You can still connect so Marmot reads these repositories.</p>
 {{end}}
 <button type="submit">Connect</button>
 </form>

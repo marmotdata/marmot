@@ -41,6 +41,8 @@ type Error struct {
 	Op      string
 	Status  int
 	Message string
+	// Missing names the GitHub permissions the App lacks for what was asked, such as contents write; Message then says how to grant them.
+	Missing []string
 }
 
 func (e *Error) Error() string {

@@ -199,7 +199,7 @@ func (s *Service) HandleOAuth(w http.ResponseWriter, r *http.Request) {
 		s.page(w, http.StatusInternalServerError, "Something went wrong", "Try again in a moment.")
 		return
 	}
-	s.render(w, http.StatusOK, consentPage, consentView{
+	view := consentView{
 		Action:        BasePath + "/confirm",
 		Destination:   strings.TrimPrefix(strings.TrimPrefix(base, "https://"), "http://"),
 		AppName:       rec.Name,
@@ -207,7 +207,16 @@ func (s *Service) HandleOAuth(w http.ResponseWriter, r *http.Request) {
 		AskWrite:      sess.Write,
 		Consent:       token,
 		InstallURL:    s.installURL(rec),
-	})
+	}
+	if sess.Write {
+		// An App with read-only access cannot open pull requests, so the page says how to grant it rather than offering a choice that would fail later.
+		if why, _ := s.appRefusesWrite(r.Context(), gh, rec); why != nil {
+			view.AskWrite = false
+			view.WriteRefused = why.message(false)
+			view.WriteSettingsURL = why.url
+		}
+	}
+	s.render(w, http.StatusOK, consentPage, view)
 }
 
 // HandleConfirm takes the user's choice from the consent page.
@@ -249,7 +258,19 @@ func (s *Service) HandleConfirm(w http.ResponseWriter, r *http.Request) {
 		s.page(w, http.StatusBadRequest, "That account cannot be connected", "Go back and choose another account.")
 		return
 	}
-	s.finish(w, r, base, sess, sess.AppID, in, sess.Write && r.PostForm.Get("write") == "on")
+	write := sess.Write && r.PostForm.Get("write") == "on"
+	if write && in.WriteCount > 0 {
+		if rec, gh, err := s.current(r.Context()); err == nil && rec != nil && rec.AppID == sess.AppID {
+			if why := s.checkWrite(r.Context(), gh, rec, in.ID); why != nil {
+				s.render(w, http.StatusConflict, messagePage, messageView{
+					Title: "Write access is not granted", Message: why.message(false) + " Go back to connect without changes, or connect again once write access is granted.",
+					LinkURL: why.url, LinkText: "Open the settings on GitHub",
+				})
+				return
+			}
+		}
+	}
+	s.finish(w, r, base, sess, sess.AppID, in, write)
 }
 
 // finish seals the chosen installation and sends the browser to the connect callback, which hands it to the form that opened the window.

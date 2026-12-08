@@ -66,6 +66,8 @@ type fakeGitHub struct {
 	exchanged     []string
 	info          *appInfo
 	infoErr       error
+	inst          *installationInfo
+	instCalls     int
 }
 
 func (f *fakeGitHub) mint(_ context.Context, installation int64, repoIDs []int64, permissions map[string]string) (*InstallationToken, error) {
@@ -89,6 +91,16 @@ func (f *fakeGitHub) userInstallations(context.Context, string) ([]Installation,
 
 func (f *fakeGitHub) app(context.Context) (*appInfo, error) {
 	return f.info, f.infoErr
+}
+
+func (f *fakeGitHub) installation(_ context.Context, id int64) (*installationInfo, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.instCalls++
+	if f.inst == nil {
+		return nil, &apiError{Status: http.StatusNotFound, Op: "read installation"}
+	}
+	return f.inst, nil
 }
 
 func testKey(b byte) []byte { return bytes.Repeat([]byte{b}, 32) }
@@ -118,7 +130,12 @@ func oneInstallation() []Installation {
 // startFlow opens the connect URL and follows it as far as GitHub's sign-in, returning the flow cookie and the state GitHub must send back.
 func startFlow(t *testing.T, s *Service, clientState string) (*http.Cookie, string, url.Values) {
 	t.Helper()
-	start, err := s.Session(context.Background(), testReturnURL, clientState, false)
+	return startFlowWith(t, s, clientState, false)
+}
+
+func startFlowWith(t *testing.T, s *Service, clientState string, write bool) (*http.Cookie, string, url.Values) {
+	t.Helper()
+	start, err := s.Session(context.Background(), testReturnURL, clientState, write)
 	require.NoError(t, err)
 	u, err := url.Parse(start)
 	require.NoError(t, err)

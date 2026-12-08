@@ -32,14 +32,16 @@ var (
 
 // View is the App as the settings page shows it. It carries nothing secret.
 type View struct {
-	Configured bool      `json:"configured"`
-	AppID      int64     `json:"app_id,omitempty"`
-	Slug       string    `json:"slug,omitempty"`
-	Name       string    `json:"name,omitempty"`
-	Owner      string    `json:"owner,omitempty"`
-	HTMLURL    string    `json:"html_url,omitempty"`
-	InstallURL string    `json:"install_url,omitempty"`
-	SetUpAt    time.Time `json:"set_up_at,omitzero"`
+	Configured bool   `json:"configured"`
+	AppID      int64  `json:"app_id,omitempty"`
+	Slug       string `json:"slug,omitempty"`
+	Name       string `json:"name,omitempty"`
+	Owner      string `json:"owner,omitempty"`
+	HTMLURL    string `json:"html_url,omitempty"`
+	InstallURL string `json:"install_url,omitempty"`
+	// SettingsURL lists the GitHub Apps the owner has, where an owner of the App chooses Edit and then Permissions & events to change what it may do. Empty when GitHub cannot say who owns it.
+	SettingsURL string    `json:"settings_url,omitempty"`
+	SetUpAt     time.Time `json:"set_up_at,omitzero"`
 } // @name GitHubAppView
 
 // View returns the App set up now.
@@ -51,9 +53,18 @@ func (s *Service) View(ctx context.Context) (*View, error) {
 	if rec == nil {
 		return &View{}, nil
 	}
+	ownerType := rec.OwnerType
+	if ownerType == "" {
+		// Apps set up before Marmot kept the owner's type: ask GitHub, and leave the link out if it cannot say.
+		if _, gh, err := s.current(ctx); err == nil && gh != nil {
+			if info, err := gh.app(ctx); err == nil && info != nil {
+				ownerType = info.Owner.Type
+			}
+		}
+	}
 	return &View{
 		Configured: true, AppID: rec.AppID, Slug: rec.Slug, Name: rec.Name, Owner: rec.Owner,
-		HTMLURL: rec.HTMLURL, InstallURL: s.installURL(rec), SetUpAt: rec.SetUpAt,
+		HTMLURL: rec.HTMLURL, InstallURL: s.installURL(rec), SettingsURL: s.appSettingsURL(rec.Owner, ownerType), SetUpAt: rec.SetUpAt,
 	}, nil
 }
 
@@ -106,8 +117,9 @@ func (s *Service) StartManifest(w http.ResponseWriter, root, owner, name, userID
 		"public":                   false,
 		"request_oauth_on_install": false,
 		// Marmot never listens for GitHub's events, so the hook is off; GitHub still wants an address for it.
-		"hook_attributes":     map[string]any{"url": root, "active": false},
-		"default_permissions": writePermissions,
+		"hook_attributes": map[string]any{"url": root, "active": false},
+		// Read only: most pipelines only read, and an owner grants write on GitHub when a feature needs it.
+		"default_permissions": readPermissions,
 		"default_events":      []string{},
 	})
 	if err != nil {
@@ -157,7 +169,7 @@ func (s *Service) HandleCreated(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := record{
-		AppID: conv.ID, Slug: conv.Slug, Name: conv.Name, Owner: conv.Owner.Login,
+		AppID: conv.ID, Slug: conv.Slug, Name: conv.Name, Owner: conv.Owner.Login, OwnerType: conv.Owner.Type,
 		HTMLURL: conv.HTMLURL, ClientID: conv.ClientID, SetUpAt: s.now().UTC(),
 	}
 	if err := s.save(r.Context(), rec, secrets{clientSecret: conv.ClientSecret, privateKey: []byte(conv.PEM)}, ms.User); err != nil {
@@ -202,7 +214,7 @@ func (s *Service) SaveExisting(ctx context.Context, in ExistingApp, userID strin
 		}
 		return nil, errors.New("GitHub could not be reached to check the App; try again")
 	}
-	rec.Slug, rec.Name, rec.Owner, rec.HTMLURL, rec.SetUpAt = info.Slug, info.Name, info.Owner.Login, info.HTMLURL, s.now().UTC()
+	rec.Slug, rec.Name, rec.Owner, rec.OwnerType, rec.HTMLURL, rec.SetUpAt = info.Slug, info.Name, info.Owner.Login, info.Owner.Type, info.HTMLURL, s.now().UTC()
 	if err := s.save(ctx, rec, sec, userID); err != nil {
 		return nil, err
 	}

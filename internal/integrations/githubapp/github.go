@@ -346,7 +346,37 @@ type appInfo struct {
 	HTMLURL string `json:"html_url"`
 	Owner   struct {
 		Login string `json:"login"`
+		Type  string `json:"type"`
 	} `json:"owner"`
+	// Permissions are what the App asks of every installation, such as contents read or write.
+	Permissions map[string]string `json:"permissions"`
+}
+
+// installationInfo is what GitHub says about one installation of the App, with the permissions its account has accepted.
+type installationInfo struct {
+	ID      int64  `json:"id"`
+	HTMLURL string `json:"html_url"`
+	Account struct {
+		Login string `json:"login"`
+		Type  string `json:"type"`
+	} `json:"account"`
+	Permissions map[string]string `json:"permissions"`
+}
+
+// installation reads one installation as the App.
+func (c *githubClient) installation(ctx context.Context, id int64) (*installationInfo, error) {
+	appToken, err := c.appJWT()
+	if err != nil {
+		return nil, err
+	}
+	var out installationInfo
+	if _, err := c.do(ctx, "read installation", http.MethodGet, c.apiURL+"/app/installations/"+strconv.FormatInt(id, 10), appToken, nil, &out); err != nil {
+		return nil, err
+	}
+	if out.ID <= 0 {
+		return nil, errors.New("github read installation: empty answer")
+	}
+	return &out, nil
 }
 
 // app reads the App as itself, which also proves the key and the App id belong together.
@@ -377,6 +407,7 @@ type manifestConversion struct {
 	WebhookSecret string `json:"webhook_secret"`
 	Owner         struct {
 		Login string `json:"login"`
+		Type  string `json:"type"`
 	} `json:"owner"`
 }
 
