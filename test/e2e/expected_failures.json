@@ -6,21 +6,9 @@
     "evidence": "marmot-qa state/session1/agents/analytics.md"
   },
   {
-    "id": "QA-S1-MONGO-001",
-    "test": "plugins/mongodb/TestMongoDBDefaults",
-    "summary": "mongodb plugin never applies its documented true defaults, so a default pipeline discovers nothing",
-    "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
-  },
-  {
     "id": "QA-S1-MONGO-002",
     "test": "plugins/mongodb/TestMongoDBSchemaSampled",
     "summary": "mongodb plugin does not infer collection schemas as its README describes",
-    "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
-  },
-  {
-    "id": "QA-S1-MONGO-003",
-    "test": "plugins/mongodb/TestMongoDBViewPipeline",
-    "summary": "mongodb plugin stores an empty pipeline for views",
     "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
   },
   {

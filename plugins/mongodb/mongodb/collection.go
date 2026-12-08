@@ -114,9 +114,8 @@ func (s *Source) discoverCollections(ctx context.Context, dbName string) ([]plug
 			if viewOn, ok := collInfo.Options["viewOn"].(string); ok {
 				metadata["view_on"] = viewOn
 			}
-			if pipeline, ok := collInfo.Options["pipeline"].(bson.A); ok {
-				pipelineJSON, _ := bson.MarshalExtJSON(pipeline, false, false)
-				metadata["pipeline"] = string(pipelineJSON)
+			if pipeline := viewPipelineJSON(cursor.Current); pipeline != "" {
+				metadata["pipeline"] = pipeline
 			}
 		}
 
@@ -179,4 +178,33 @@ func shardKeyToString(shardKey bson.D) string {
 		parts = append(parts, fmt.Sprintf("%s:%d", elem.Key, elem.Value))
 	}
 	return strings.Join(parts, ",")
+}
+
+// viewPipelineJSON is a view's aggregation pipeline from its listCollections document as relaxed extended JSON, read from the raw document so every stage keeps its keys in their defined order; it is empty when the document has no pipeline.
+func viewPipelineJSON(raw bson.Raw) string {
+	value, err := raw.LookupErr("options", "pipeline")
+	if err != nil {
+		return ""
+	}
+	stages, ok := value.ArrayOK()
+	if !ok {
+		return ""
+	}
+	values, err := stages.Values()
+	if err != nil {
+		return ""
+	}
+	parts := make([]string, 0, len(values))
+	for _, v := range values {
+		doc, ok := v.DocumentOK()
+		if !ok {
+			return ""
+		}
+		stageJSON, err := bson.MarshalExtJSON(doc, false, false)
+		if err != nil {
+			return ""
+		}
+		parts = append(parts, string(stageJSON))
+	}
+	return "[" + strings.Join(parts, ",") + "]"
 }

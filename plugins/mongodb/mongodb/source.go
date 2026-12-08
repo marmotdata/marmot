@@ -94,6 +94,24 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	if config.AuthSource == "" {
 		config.AuthSource = "admin"
 	}
+	if _, ok := rawConfig["sample_size"]; !ok {
+		config.SampleSize = 1000
+	}
+	// Bools documented as true default to true only when their key is absent, since Go's zero value cannot tell unset from false.
+	for key, field := range map[string]*bool{
+		"tls":                 &config.TLS,
+		"include_databases":   &config.IncludeDatabases,
+		"include_collections": &config.IncludeCollections,
+		"include_views":       &config.IncludeViews,
+		"include_indexes":     &config.IncludeIndexes,
+		"sample_schema":       &config.SampleSchema,
+		"use_random_sampling": &config.UseRandomSampling,
+		"exclude_system_dbs":  &config.ExcludeSystemDbs,
+	} {
+		if _, ok := rawConfig[key]; !ok {
+			*field = true
+		}
+	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
