@@ -24,7 +24,8 @@ describe("resource modules", () => {
   test("search sends query and filters", async () => {
     const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
       expect(url.toString()).toContain("/api/v1/search");
-      expect(url.toString()).toContain("query=orders");
+      // The server reads the text from q (docs/swagger.yaml getSearch), so this once asserted query=orders, which the server ignores
+      expect(url.toString()).toContain("q=orders");
       expect(url.toString()).toContain("asset_types=table");
       expect(url.toString()).toContain("limit=10");
       const headers = init?.headers as Record<string, string>;
@@ -36,6 +37,25 @@ describe("resource modules", () => {
       results: Array<{ id: string }>;
     };
     expect(out.results[0]?.id).toBe("a1");
+  });
+
+  test("search sends multiple asset types and providers as one comma-separated value each", async () => {
+    const fetchImpl = vi.fn(async (url: URL | string) => {
+      const u = new URL(url.toString());
+      expect(u.searchParams.getAll("q")).toEqual(["orders"]);
+      expect(u.searchParams.has("query")).toBe(false);
+      expect(u.searchParams.getAll("asset_types")).toEqual(["table,view"]);
+      expect(u.searchParams.getAll("providers")).toEqual(["postgresql,snowflake"]);
+      expect(u.searchParams.get("offset")).toBe("5");
+      return new Response(JSON.stringify({ results: [] }), { status: 200 });
+    });
+    const client = makeClient(fetchImpl as unknown as typeof fetch);
+    await client.search("orders", {
+      types: ["table", "view"],
+      providers: ["postgresql", "snowflake"],
+      offset: 5,
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
   test("assets.get", async () => {
