@@ -63,13 +63,6 @@
     "match": "(?s)^\\s+cloudrun_test\\.go:\\d+: job run \\S+ ended failed: Plugin discovery failed: .*listing services under projects/e2e-wild/locations/-: googleapi: Error 400: Location '-' is not a valid location for listing services"
   },
   {
-    "id": "QA-S1-PP-VERTEXAI-B1",
-    "test": "plugins/vertexai/TestVertexAITabularDataset",
-    "summary": "The vertexai plugin does not read a tabular dataset's source from inputConfig.bigquerySource.uri, the shape Google writes",
-    "evidence": "marmot-qa state/session1/phase2-fakes.md B1; plugins/vertexai/vertexai/datasets.go:155",
-    "match": "(?s)^\\s+vertexai_test\\.go:\\d+: (run \\S+ lineage entities differ from expected\\.json:\\n\\s+missing lineage:feeds:mrn://asset/table/bigquery/e2e-project\\.vertex_src\\.orders -> \\S+/churn-training|first run created 1 assets and 0 lineage edges, want 1 and 1|\\S+/churn-training: metadata\\.source_uris is missing, want bq://e2e-project\\.vertex_src\\.orders|missing lineage edge mrn://asset/table/bigquery/e2e-project\\.vertex_src\\.orders -\\[FEEDS\\]-> \\S+/churn-training)\\s*$"
-  },
-  {
     "id": "QA-S1-PP-DISCORD-B5",
     "test": "plugins/discord/TestDiscordEveryoneCannotView",
     "summary": "The discord plugin ignores the @everyone role's permissions, so channels hidden from everyone are catalogued as public",
