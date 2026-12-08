@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -391,7 +392,15 @@ func (s *Source) getMappings(ctx context.Context, indexNames []string) (map[stri
 func flattenMappingProperties(prefix string, properties map[string]interface{}) []map[string]interface{} {
 	var columns []map[string]interface{}
 
-	for fieldName, fieldDef := range properties {
+	// Fields go in name order, as the mapping API lists them, rather than Go's random map order, so an unchanged mapping gives the same schema on every run.
+	names := make([]string, 0, len(properties))
+	for name := range properties {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, fieldName := range names {
+		fieldDef := properties[fieldName]
 		fullName := fieldName
 		if prefix != "" {
 			fullName = prefix + "." + fieldName
