@@ -80,7 +80,7 @@ build_ui() {
 
 up() {
   down
-  mkdir -p "$stack"
+  mkdir -p "$stack/files"
   umask 077
 
   log "starting $db_container on 127.0.0.1:$db_port"
@@ -109,6 +109,8 @@ up() {
     export MARMOT_SERVER_PORT="$port" MARMOT_SERVER_ROOT_URL="http://127.0.0.1:$port" MARMOT_SERVER_ALLOW_UNENCRYPTED=true MARMOT_SERVER_ENCRYPTION_KEY="$key"
     export MARMOT_METRICS_ENABLED=true MARMOT_METRICS_PORT="$metrics_port"
     export MARMOT_TELEMETRY_ENABLED=false MARMOT_LOGGING_FORMAT=json MARMOT_LOGGING_LEVEL="${E2E_LOG_LEVEL:-info}"
+    # File-based plugins (sqlite, duckdb, markdown, openapi, asyncapi) may only read paths Marmot allows; tests put their fixtures under this one.
+    export MARMOT_PLUGINS_ALLOWED_FILE_PATHS="$stack/files"
     export MARMOT_PLUGINS_DIR="$stack/plugins" MARMOT_PLUGINS_AUTOINSTALL=false MARMOT_PLUGINS_UPDATES_ENABLED=false MARMOT_PLUGIN_CACHE_DIR="$stack/plugin-cache"
     nohup "$stack/marmot" run > "$stack/marmot.log" 2>&1 &
     echo $! > "$stack/marmot.pid"
@@ -141,6 +143,7 @@ MARMOT_METRICS_URL=http://127.0.0.1:$metrics_port/metrics
 MARMOT_BIN=$stack/marmot
 MARMOT_LOG=$stack/marmot.log
 MARMOT_E2E_LOCAL=1
+MARMOT_E2E_FILES_DIR=$stack/files
 MARMOT_E2E_DB_DSN=postgres://marmot:marmot@127.0.0.1:$db_port/marmot?sslmode=disable
 ENV
   log "Marmot is at $url; env in $stack/env"
