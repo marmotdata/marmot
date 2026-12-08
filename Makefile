@@ -1,4 +1,4 @@
-.PHONY: swagger build run test clean dev release docker-build openlineage-it dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+.PHONY: swagger build run test clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
 	verify verify-go verify-web verify-swagger verify-plugin \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
@@ -75,8 +75,20 @@ verify-plugin:
 	@if [ -z "$(P)" ] || [ ! -f plugins/$(P)/go.mod ]; then echo "Set P to a plugin directory under plugins/, such as make verify-plugin P=kafka"; exit 1; fi
 	cd plugins/$(P) && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
 
-e2e-test: build test sdk-go-generate
-	cd test/e2e && go test -v -timeout 1h ./...
+# End-to-end suite (test/e2e): a throwaway Marmot built from this checkout, core journeys and plugin tests against real services, emulators and fakes. Run by hand before a release; never a PR check.
+E2E_RUN = cd test/e2e && GOWORK=off go run ./cmd/e2e
+
+e2e: ## Release gate: core journeys plus every gate plugin
+	$(E2E_RUN) -mode gate
+
+e2e-plugins: ## Plugin tests only, such as make e2e-plugins GROUP=rdbms or PLUGIN=postgresql
+	$(E2E_RUN) -mode periodic $(if $(GROUP),-group $(GROUP)) $(if $(PLUGIN),-plugin $(PLUGIN)) -core=false
+
+e2e-stack-up: ## Start the e2e stack and leave it running; E2E_PLUGINS=a,b builds those plugins into it
+	test/e2e/stack/stack.sh up
+
+e2e-stack-down:
+	test/e2e/stack/stack.sh down
 
 clean:
 	rm -rf bin/ internal/static/build/
