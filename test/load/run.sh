@@ -54,7 +54,17 @@ up() {
   fi
   trap cleanup EXIT
   log "starting the fixture and a fresh stack ($E2E_STACK_NAME on :$E2E_PORT)"
-  docker compose -f "$here/fixture/compose.yml" up -d --wait > "$res/fixture.log" 2>&1 || { log "fixture failed; see $res/fixture.log"; exit 3; }
+  # Rootless Docker's port forwarder sometimes refuses a port while many containers start at once; container start-up gets one retry.
+  if ! docker compose -f "$here/fixture/compose.yml" up -d --wait > "$res/fixture.log" 2>&1; then
+    if grep -q "failed to set up container networking" "$res/fixture.log"; then
+      log "fixture start hit a Docker networking error; retrying once"
+      docker compose -f "$here/fixture/compose.yml" down -v >/dev/null 2>&1 || true
+      sleep 3
+      docker compose -f "$here/fixture/compose.yml" up -d --wait >> "$res/fixture.log" 2>&1 || { log "fixture failed; see $res/fixture.log"; exit 3; }
+    else
+      log "fixture failed; see $res/fixture.log"; exit 3
+    fi
+  fi
   (cd "$repo/test/e2e" && ./stack/stack.sh up) > "$res/stack.log" 2>&1 || { log "stack failed; see $res/stack.log"; exit 3; }
 }
 
