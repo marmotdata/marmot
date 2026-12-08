@@ -4,5 +4,11 @@
     "test": "plugins/trino/TestTrinoViewTransforms",
     "summary": "SQL lineage for the trino dialect marks computed view columns as plain",
     "evidence": "marmot-qa state/session1/agents/analytics.md"
+  },
+  {
+    "id": "QA-S1-SDKUI-001",
+    "test": "suites/sdk-ts/TestSearch",
+    "summary": "TypeScript SDK search sends parameters the server does not read, so the query text is ignored",
+    "evidence": "marmot-qa state/session1/agents/sdk-ui.md"
   }
 ]

@@ -862,6 +862,30 @@
     }
   },
   "suites": {
+    "sdk-go": {
+      "group": "sdk",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [],
+      "needs_plugins": [],
+      "notes": "runs sdk/go's own smoke test (e2e_test.go, skipped unless MARMOT_E2E_TARGET is set) and reports each step"
+    },
+    "sdk-python": {
+      "group": "sdk",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [],
+      "needs_plugins": [],
+      "notes": "runs sdk/python's own smoke test (tests/test_e2e_smoke.py) with uv and reports each step; a missing uv or a failed uv sync is SKIP-INFRA"
+    },
+    "sdk-ts": {
+      "group": "sdk",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [],
+      "needs_plugins": [],
+      "notes": "runs sdk/ts's own smoke test (tests/e2e-smoke.test.ts) with vitest and reports each step; a missing node or pnpm or a failed pnpm install is SKIP-INFRA"
+    },
     "openlineage": {
       "group": "lineage",
       "gate": true,
