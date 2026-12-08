@@ -9,9 +9,9 @@
       "gate": false,
       "mem_mb": 3072,
       "images": [
-        "apache/airflow@sha256:e81cb98fe4e5f60fadde8cc6a1c926a363720339062cd53db04b6442950ab9ee # apache/airflow:3.1.0"
+        "apache/airflow@sha256:6499a680a93463846d3a6be980e85d601dc97b0d81e82eed9ef5e5cb9da31b79 # apache/airflow:2.10.5"
       ],
-      "notes": "heavy; standalone mode; periodic"
+      "notes": "heavy; standalone mode; periodic. Pinned to Airflow 2.10.5 because the plugin cannot read Airflow 3 (/api/v2 only)"
     },
     "amundsen": {
       "group": "orchestration-bi",
@@ -546,7 +546,7 @@
       "images": [
         "apache/nifi@sha256:bc4f695c6ae29c51b68062a16463fb4f6c93ccac8609e774d5097af0be034672 # apache/nifi:latest"
       ],
-      "notes": "heavy JVM, HTTPS single-user auth; periodic"
+      "notes": "heavy JVM, HTTPS single-user auth; fixed port 18239; periodic"
     },
     "notion": {
       "group": "saas-files",
@@ -768,9 +768,10 @@
       "mem_mb": 1536,
       "images": [
         "absaoss/spline-rest-server@sha256:60a6c58d35641093a6ae81b34a087f625306c0e852bea88d9fa587adf1595de6 # absaoss/spline-rest-server:latest",
-        "arangodb@sha256:e83f37055170f647ebca1a09dd65ec850a578d8d4c9b90904de3359b909c1f16 # arangodb:3.11"
+        "arangodb@sha256:e83f37055170f647ebca1a09dd65ec850a578d8d4c9b90904de3359b909c1f16 # arangodb:3.11",
+        "absaoss/spline-admin@sha256:9e5c2411ec274462352629c4a2d9b1b6fa033b8b60bc24c42d41bdfc522c8e91 # absaoss/spline-admin"
       ],
-      "notes": "REST server + ArangoDB"
+      "notes": "REST server + ArangoDB + admin (DB init)"
     },
     "sqlite": {
       "group": "rdbms",
