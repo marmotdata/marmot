@@ -1,0 +1,498 @@
+{
+  "plugin": "oracle",
+  "trace": [
+    "plugins/oracle/oracle/source.go parseConfig: ApplyDefaults (ssl defaults true, so the test sets ssl false for the plain listener; Oracle-maintained users and the exclude list are skipped); service_name FREEPDB1",
+    "client.go listSchemas: every user with oracle_maintained = N (INVENTORY, PDBADMIN, SHOP); source.go discoverSchema skips PDBADMIN, which owns nothing",
+    "source.go databaseAsset: one Database asset per schema, named after it; host, port, schema, table_count (materialized view storage tables excluded), view_count, materialized_view_count when > 0, service_name, db_name, container, oracle_version (the version view's banner_full, both lines), created (volatile); no description",
+    "source.go tableMetadata/objectAsset: host, port, schema, table_name, object_type table, partitioned, temporary, iot, tablespace, compression, num_rows and last_analyzed (exact after DBMS_STATS), comment and description from ALL_TAB_COMMENTS",
+    "source.go views: host, port, schema, table_name, object_type view, text_length; materialized views: object_type materialized_view, materialized, refresh_mode, refresh_method, build_mode, staleness, last_refresh, tablespace, num_rows, last_analyzed from the storage table",
+    "source.go setColumns + types.go renderDataType: pluginsdk.Column JSON: NUMBER(p), NUMBER(p,s), bare NUMBER, VARCHAR2(n CHAR) only for char semantics, NVARCHAR2(n), TIMESTAMP(3) as ALL_TAB_COLS spells it; is_primary_key from P constraints on tables only; description from ALL_COL_COMMENTS; default_expression trimmed DATA_DEFAULT (an identity column shows its sequence); is_virtual, is_identity",
+    "source.go procedureAsset: type Function; host, port, schema, object_name, object_type (procedure, function), status, created and last_ddl_time (volatile); no table_name",
+    "types.go resolveForeignKeys + source.go addForeignKeyLineage: FOREIGN_KEY via r_constraint_name, across schemas when both are discovered",
+    "source.go addViewLineage + view_lineage.go: VIEW_OF from each object after FROM/JOIN in the view text or materialized view query, column lineage from plugin-sdk@v0.0.0-20261113105736-7bb09ec63903 lineage/sql oracle dialect renamed to the catalog's upper-case names; COUNT(*) has no source column so it has no column edge; the oracle parser marks the renamed GROUP BY key non-plain, so expression (corrected after the first run, see the agent log)",
+    "plugin-sdk mrn: mrn://asset/<type>/oracle@<zone>/<service>.<schema>.<object>, lowercased; database .../<service>.<schema>",
+    "A literal dollar sign is written ${DOLLAR} because LoadExpected expands $ placeholders. Vendor facts (banner, dictionary type and default text, identity sequence name, constraint layout) read from the seeded fixture before the plugin's first run",
+    "Removal is documented in web/docs/docs/MRNs/index.md"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/oracle@${ZONE}/freepdb1.inventory",
+      "type": "Database",
+      "name": "INVENTORY",
+      "providers": [
+        "Oracle"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "schema": "INVENTORY",
+        "table_count": 1,
+        "view_count": 0,
+        "service_name": "FREEPDB1",
+        "db_name": "FREEPDB1",
+        "container": "FREEPDB1",
+        "oracle_version": "Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free\nVersion 23.26.4.0.0"
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/oracle@${ZONE}/freepdb1.inventory.products",
+      "type": "Table",
+      "name": "PRODUCTS",
+      "providers": [
+        "Oracle"
+      ],
+      "description": "Things we sell",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "schema": "INVENTORY",
+        "table_name": "PRODUCTS",
+        "object_type": "table",
+        "partitioned": false,
+        "temporary": false,
+        "iot": false,
+        "tablespace": "USERS",
+        "compression": "DISABLED",
+        "num_rows": 2,
+        "comment": "Things we sell"
+      },
+      "volatile_metadata": [
+        "last_analyzed"
+      ],
+      "columns": [
+        {
+          "column_name": "ID",
+          "data_type": "NUMBER(10)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "SKU",
+          "data_type": "VARCHAR2(32 CHAR)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "UNIT_PRICE",
+          "data_type": "NUMBER(10,2)",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/database/oracle@${ZONE}/freepdb1.shop",
+      "type": "Database",
+      "name": "SHOP",
+      "providers": [
+        "Oracle"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "schema": "SHOP",
+        "table_count": 3,
+        "view_count": 1,
+        "service_name": "FREEPDB1",
+        "db_name": "FREEPDB1",
+        "container": "FREEPDB1",
+        "oracle_version": "Oracle AI Database 26ai Free Release 23.26.4.0.0 - Develop, Learn, and Run for Free\nVersion 23.26.4.0.0",
+        "materialized_view_count": 1
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.customers",
+      "type": "Table",
+      "name": "CUSTOMERS",
+      "providers": [
+        "Oracle"
+      ],
+      "description": "People who place orders",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "schema": "SHOP",
+        "table_name": "CUSTOMERS",
+        "object_type": "table",
+        "partitioned": false,
+        "temporary": false,
+        "iot": false,
+        "tablespace": "USERS",
+        "compression": "DISABLED",
+        "num_rows": 2,
+        "comment": "People who place orders"
+      },
+      "volatile_metadata": [
+        "last_analyzed"
+      ],
+      "columns": [
+        {
+          "column_name": "ID",
+          "data_type": "NUMBER",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "default_expression": "\"SHOP\".\"ISEQ${DOLLAR}${DOLLAR}_73729\".nextval",
+          "is_identity": true
+        },
+        {
+          "column_name": "EMAIL",
+          "data_type": "VARCHAR2(255)",
+          "is_nullable": false,
+          "description": "Login email"
+        },
+        {
+          "column_name": "NAME",
+          "data_type": "NVARCHAR2(100)",
+          "is_nullable": true
+        },
+        {
+          "column_name": "EMAIL_UPPER",
+          "data_type": "VARCHAR2(255)",
+          "is_nullable": true,
+          "default_expression": "UPPER(\"EMAIL\")",
+          "is_virtual": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.orders",
+      "type": "Table",
+      "name": "ORDERS",
+      "providers": [
+        "Oracle"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "schema": "SHOP",
+        "table_name": "ORDERS",
+        "object_type": "table",
+        "partitioned": false,
+        "temporary": false,
+        "iot": false,
+        "tablespace": "USERS",
+        "compression": "DISABLED",
+        "num_rows": 3
+      },
+      "volatile_metadata": [
+        "last_analyzed"
+      ],
+      "columns": [
+        {
+          "column_name": "ID",
+          "data_type": "NUMBER(10)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "CUSTOMER_ID",
+          "data_type": "NUMBER",
+          "is_nullable": false
+        },
+        {
+          "column_name": "STATUS",
+          "data_type": "VARCHAR2(20)",
+          "is_nullable": false,
+          "default_expression": "'new'"
+        },
+        {
+          "column_name": "PLACED_AT",
+          "data_type": "TIMESTAMP(3)",
+          "is_nullable": false,
+          "default_expression": "SYSTIMESTAMP"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.order_items",
+      "type": "Table",
+      "name": "ORDER_ITEMS",
+      "providers": [
+        "Oracle"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "schema": "SHOP",
+        "table_name": "ORDER_ITEMS",
+        "object_type": "table",
+        "partitioned": false,
+        "temporary": false,
+        "iot": false,
+        "tablespace": "USERS",
+        "compression": "DISABLED",
+        "num_rows": 2
+      },
+      "volatile_metadata": [
+        "last_analyzed"
+      ],
+      "columns": [
+        {
+          "column_name": "ORDER_ID",
+          "data_type": "NUMBER(10)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "PRODUCT_ID",
+          "data_type": "NUMBER(10)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "QUANTITY",
+          "data_type": "NUMBER(5)",
+          "is_nullable": false,
+          "default_expression": "1"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/oracle@${ZONE}/freepdb1.shop.order_totals",
+      "type": "View",
+      "name": "ORDER_TOTALS",
+      "providers": [
+        "Oracle"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "schema": "SHOP",
+        "table_name": "ORDER_TOTALS",
+        "object_type": "view",
+        "text_length": 157
+      },
+      "columns": [
+        {
+          "column_name": "ORDER_ID",
+          "data_type": "NUMBER(10)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "CUSTOMER_ID",
+          "data_type": "NUMBER",
+          "is_nullable": false
+        },
+        {
+          "column_name": "ITEMS",
+          "data_type": "NUMBER",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/oracle@${ZONE}/freepdb1.shop.customer_order_counts",
+      "type": "View",
+      "name": "CUSTOMER_ORDER_COUNTS",
+      "providers": [
+        "Oracle"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "schema": "SHOP",
+        "table_name": "CUSTOMER_ORDER_COUNTS",
+        "object_type": "materialized_view",
+        "materialized": true,
+        "refresh_mode": "DEMAND",
+        "refresh_method": "COMPLETE",
+        "build_mode": "IMMEDIATE",
+        "staleness": "FRESH",
+        "tablespace": "USERS",
+        "num_rows": 2
+      },
+      "volatile_metadata": [
+        "last_refresh",
+        "last_analyzed"
+      ],
+      "columns": [
+        {
+          "column_name": "CUSTOMER_ID",
+          "data_type": "NUMBER",
+          "is_nullable": false
+        },
+        {
+          "column_name": "ORDERS",
+          "data_type": "NUMBER",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/function/oracle@${ZONE}/freepdb1.shop.close_order",
+      "type": "Function",
+      "name": "CLOSE_ORDER",
+      "providers": [
+        "Oracle"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "schema": "SHOP",
+        "object_name": "CLOSE_ORDER",
+        "object_type": "procedure",
+        "status": "VALID"
+      },
+      "volatile_metadata": [
+        "created",
+        "last_ddl_time"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/function/oracle@${ZONE}/freepdb1.shop.order_count",
+      "type": "Function",
+      "name": "ORDER_COUNT",
+      "providers": [
+        "Oracle"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "schema": "SHOP",
+        "object_name": "ORDER_COUNT",
+        "object_type": "function",
+        "status": "VALID"
+      },
+      "volatile_metadata": [
+        "created",
+        "last_ddl_time"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/oracle@${ZONE}/freepdb1.inventory",
+      "target": "mrn://asset/table/oracle@${ZONE}/freepdb1.inventory.products",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/oracle@${ZONE}/freepdb1.shop",
+      "target": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/oracle@${ZONE}/freepdb1.shop",
+      "target": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/oracle@${ZONE}/freepdb1.shop",
+      "target": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.order_items",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/oracle@${ZONE}/freepdb1.shop",
+      "target": "mrn://asset/view/oracle@${ZONE}/freepdb1.shop.order_totals",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/oracle@${ZONE}/freepdb1.shop",
+      "target": "mrn://asset/view/oracle@${ZONE}/freepdb1.shop.customer_order_counts",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/oracle@${ZONE}/freepdb1.shop",
+      "target": "mrn://asset/function/oracle@${ZONE}/freepdb1.shop.close_order",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/oracle@${ZONE}/freepdb1.shop",
+      "target": "mrn://asset/function/oracle@${ZONE}/freepdb1.shop.order_count",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.orders",
+      "target": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.customers",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.order_items",
+      "target": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.orders",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.order_items",
+      "target": "mrn://asset/table/oracle@${ZONE}/freepdb1.inventory.products",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.orders",
+      "target": "mrn://asset/view/oracle@${ZONE}/freepdb1.shop.order_totals",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "CUSTOMER_ID"
+          ],
+          "to_column": "CUSTOMER_ID",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "ID"
+          ],
+          "to_column": "ORDER_ID",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.order_items",
+      "target": "mrn://asset/view/oracle@${ZONE}/freepdb1.shop.order_totals",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "QUANTITY"
+          ],
+          "to_column": "ITEMS",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/oracle@${ZONE}/freepdb1.shop.orders",
+      "target": "mrn://asset/view/oracle@${ZONE}/freepdb1.shop.customer_order_counts",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "CUSTOMER_ID"
+          ],
+          "to_column": "CUSTOMER_ID",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 10,
+    "lineage_created": 14
+  }
+}

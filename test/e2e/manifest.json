@@ -665,7 +665,7 @@
       "tier": "A",
       "family": "questdb",
       "gate": true,
-      "mem_mb": 768,
+      "mem_mb": 1024,
       "images": [
         "questdb/questdb@sha256:bbf5b3cb0dfb08ad667a008dbcc48794bf942d18d1ad832cb6ecb7ff87314694 # questdb/questdb:latest"
       ],

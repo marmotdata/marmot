@@ -1,0 +1,19 @@
+# The TimescaleDB server the timescale plugin test seeds and discovers. Pinned by digest; the tag is a note.
+services:
+  timescale:
+    image: timescale/timescaledb@sha256:844aeb5302947ea03687b2d36e385632095b1aaf5c13ecea5380b25856ea33bc # timescale/timescaledb:latest-pg17
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+      # The image tunes memory to the host otherwise; keep it inside mem_limit.
+      TS_TUNE_MEMORY: 256MB
+      TIMESCALEDB_TELEMETRY: "off"
+    ports:
+      - "127.0.0.1::5432"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U shop -d shop -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 90

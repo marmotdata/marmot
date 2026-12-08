@@ -1,0 +1,244 @@
+{
+  "plugin": "questdb",
+  "trace": [
+    "plugins/questdb/questdb/source.go Validate: ApplyDefaults (user admin, database qdb, every include_* on, system tables excluded)",
+    "source.go Discover/listTables/listViews/listMaterializedViews: one asset per tables() row not starting with sys. or _ and not telemetry*, a name found in views() becomes a View (view), in materialized_views() a View (materialized_view); no database asset and no CONTAINS edges",
+    "source.go buildAsset: metadata host, port, table_name, object_type; for stored objects (tables and materialized views) designated_timestamp when set, partition_by, wal_enabled, dedup, ttl ('<value> <unit>' when ttlValue > 0), max_uncommitted_rows when > 0, o3_max_lag when the column exists and >= 0 (the materialized view reports -1, so it has none), partition_count from table_partitions(); views get materialized; materialized views get base_table, refresh_type, refresh_period (none here: timer and period lengths are 0) and last_refresh (volatile); no description",
+    "catalog.go parseColumnRow: pluginsdk.Column JSON with column_name, data_type, is_nullable always true, then designated_timestamp, indexed, upsert_key when true; SYMBOL columns add symbol_capacity (omitted when 0) and symbol_cached (always, as a pointer)",
+    "source.go viewLineage + views.go viewReferences: VIEW_OF from each object named after FROM/JOIN in a view's SQL, and from the base table of a materialized view; no column lineage",
+    "source.go assetMRN: mrn://asset/<type>/questdb@<zone>/<name> (QuestDB has one database, so no path prefix)",
+    "Vendor facts (tables() flags and defaults such as maxUncommittedRows 500000 and o3MaxLag 600000000, partition counts, table_columns() symbol settings, materialized_views() refresh type) read from the seeded fixture before the plugin's first run",
+    "Removal is documented in web/docs/docs/MRNs/index.md"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/view/questdb@${ZONE}/expensive_trades",
+      "type": "View",
+      "name": "expensive_trades",
+      "providers": [
+        "QuestDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "table_name": "expensive_trades",
+        "object_type": "view",
+        "materialized": false
+      },
+      "columns": [
+        {
+          "column_name": "ts",
+          "data_type": "TIMESTAMP",
+          "is_nullable": true,
+          "designated_timestamp": true
+        },
+        {
+          "column_name": "symbol",
+          "data_type": "SYMBOL",
+          "is_nullable": true,
+          "symbol_cached": false
+        },
+        {
+          "column_name": "price",
+          "data_type": "DOUBLE",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/questdb@${ZONE}/instruments",
+      "type": "Table",
+      "name": "instruments",
+      "providers": [
+        "QuestDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "table_name": "instruments",
+        "object_type": "table",
+        "partition_by": "NONE",
+        "wal_enabled": false,
+        "dedup": false,
+        "max_uncommitted_rows": 500000,
+        "o3_max_lag": 600000000,
+        "partition_count": 1
+      },
+      "columns": [
+        {
+          "column_name": "symbol",
+          "data_type": "STRING",
+          "is_nullable": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "VARCHAR",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/questdb@${ZONE}/quotes",
+      "type": "Table",
+      "name": "quotes",
+      "providers": [
+        "QuestDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "table_name": "quotes",
+        "object_type": "table",
+        "designated_timestamp": "ts",
+        "partition_by": "MONTH",
+        "wal_enabled": false,
+        "dedup": false,
+        "max_uncommitted_rows": 500000,
+        "o3_max_lag": 600000000,
+        "partition_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "ts",
+          "data_type": "TIMESTAMP",
+          "is_nullable": true,
+          "designated_timestamp": true
+        },
+        {
+          "column_name": "symbol",
+          "data_type": "SYMBOL",
+          "is_nullable": true,
+          "symbol_capacity": 256,
+          "symbol_cached": true
+        },
+        {
+          "column_name": "bid",
+          "data_type": "DOUBLE",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/questdb@${ZONE}/trades",
+      "type": "Table",
+      "name": "trades",
+      "providers": [
+        "QuestDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "table_name": "trades",
+        "object_type": "table",
+        "designated_timestamp": "ts",
+        "partition_by": "DAY",
+        "wal_enabled": true,
+        "dedup": true,
+        "ttl": "30 DAY",
+        "max_uncommitted_rows": 500000,
+        "o3_max_lag": 600000000,
+        "partition_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "ts",
+          "data_type": "TIMESTAMP",
+          "is_nullable": true,
+          "designated_timestamp": true,
+          "upsert_key": true
+        },
+        {
+          "column_name": "symbol",
+          "data_type": "SYMBOL",
+          "is_nullable": true,
+          "indexed": true,
+          "symbol_capacity": 256,
+          "symbol_cached": true,
+          "upsert_key": true
+        },
+        {
+          "column_name": "price",
+          "data_type": "DOUBLE",
+          "is_nullable": true
+        },
+        {
+          "column_name": "amount",
+          "data_type": "DOUBLE",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/questdb@${ZONE}/trades_hourly",
+      "type": "View",
+      "name": "trades_hourly",
+      "providers": [
+        "QuestDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "table_name": "trades_hourly",
+        "object_type": "materialized_view",
+        "designated_timestamp": "ts",
+        "partition_by": "DAY",
+        "wal_enabled": true,
+        "dedup": false,
+        "max_uncommitted_rows": 500000,
+        "partition_count": 2,
+        "materialized": true,
+        "base_table": "trades",
+        "refresh_type": "immediate"
+      },
+      "columns": [
+        {
+          "column_name": "ts",
+          "data_type": "TIMESTAMP",
+          "is_nullable": true,
+          "designated_timestamp": true
+        },
+        {
+          "column_name": "symbol",
+          "data_type": "SYMBOL",
+          "is_nullable": true,
+          "symbol_capacity": 256,
+          "symbol_cached": false
+        },
+        {
+          "column_name": "avg_price",
+          "data_type": "DOUBLE",
+          "is_nullable": true
+        }
+      ],
+      "volatile_metadata": [
+        "last_refresh"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/table/questdb@${ZONE}/trades",
+      "target": "mrn://asset/view/questdb@${ZONE}/expensive_trades",
+      "type": "VIEW_OF"
+    },
+    {
+      "source": "mrn://asset/table/questdb@${ZONE}/trades",
+      "target": "mrn://asset/view/questdb@${ZONE}/trades_hourly",
+      "type": "VIEW_OF"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 2
+  }
+}

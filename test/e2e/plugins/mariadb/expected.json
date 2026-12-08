@@ -1,0 +1,532 @@
+{
+  "plugin": "mariadb",
+  "trace": [
+    "plugins/mariadb/mariadb/source.go parseConfig: pluginsdk.ApplyDefaults, so every documented default-true option is on",
+    "source.go databaseAsset + describeServer: Database asset with host, port, database, server_version (VERSION()), character_set and collation (SCHEMATA); no description; CONTAINS edge to every table, view and sequence",
+    "source.go objectKind + discoverObjects: BASE TABLE -> Table/table, VIEW -> View/view, SEQUENCE -> Sequence/sequence; metadata host, port, database, schema, table_name, object_type, then engine, collation, row_count, data_length, index_length, auto_increment, created, updated, temporary (TEMPORARY = 'Y') when not NULL; comment and description only for a non-view with a non-empty TABLE_COMMENT; system_versioned on tables",
+    "source.go attachColumns: tables and views (not sequences) get pluginsdk.Column JSON: column_name, data_type (COLUMN_TYPE), is_nullable, is_primary_key (COLUMN_KEY PRI, omitted when false), description (omitted when empty), default_expression (COLUMN_DEFAULT text when not NULL, omitted otherwise), is_auto_increment/is_generated/is_invisible when set, character_set and collation when set",
+    "source.go attachViewDefinitions: views get check_option, is_updatable, definer, security_type; a VIEW_OF edge (not DEPENDS_ON) from each table named after FROM/JOIN in VIEW_DEFINITION",
+    "view_lineage.go attachViewColumnLineage + plugin-sdk@v0.0.0-20261204222210-213cdf53de50 lineage/sql demuxSpan with the mariadb dialect: column lineage on those VIEW_OF edges; renamed GROUP BY key predicted plain as the mysql dialect showed",
+    "source.go attachSequenceDetails + sequenceMetadata: start_value, minimum_value, maximum_value, increment, cache_size and cycle_option (bool) from SELECT * on the sequence",
+    "source.go discoverForeignKeys: FOREIGN_KEY per referencing/referenced pair inside the database; the key into archive is skipped",
+    "Vendor facts (type strings, COLUMN_DEFAULT 'NULL' for nullable columns, collations, version, TEMPORARY NULL for views, NULL UPDATE_TIME for the sequence) read from information_schema of the seeded fixture before the plugin's first run",
+    "plugin-sdk mrn: mrn://asset/<type>/mariadb@<zone>/<db>.<name>",
+    "Removal is documented in web/docs/docs/MRNs/index.md"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/mariadb@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "MariaDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "server_version": "11.8.10-MariaDB-ubu2404",
+        "character_set": "utf8mb4",
+        "collation": "utf8mb4_uca1400_ai_ci"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/mariadb@${ZONE}/shop.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "MariaDB"
+      ],
+      "description": "People who place orders",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "customers",
+        "object_type": "table",
+        "engine": "InnoDB",
+        "collation": "utf8mb4_uca1400_ai_ci",
+        "row_count": 2,
+        "temporary": false,
+        "system_versioned": false,
+        "comment": "People who place orders"
+      },
+      "volatile_metadata": [
+        "created",
+        "updated",
+        "data_length",
+        "index_length"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int(11)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "email",
+          "data_type": "varchar(255)",
+          "is_nullable": false,
+          "character_set": "utf8mb4",
+          "collation": "utf8mb4_uca1400_ai_ci"
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar(100)",
+          "is_nullable": true,
+          "default_expression": "NULL",
+          "character_set": "utf8mb4",
+          "collation": "utf8mb4_uca1400_ai_ci"
+        },
+        {
+          "column_name": "legacy_id",
+          "data_type": "int(11)",
+          "is_nullable": true,
+          "default_expression": "NULL"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/mariadb@${ZONE}/shop.order_items",
+      "type": "Table",
+      "name": "order_items",
+      "providers": [
+        "MariaDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "order_items",
+        "object_type": "table",
+        "engine": "InnoDB",
+        "collation": "utf8mb4_uca1400_ai_ci",
+        "row_count": 4,
+        "temporary": false,
+        "system_versioned": false
+      },
+      "volatile_metadata": [
+        "created",
+        "updated",
+        "data_length",
+        "index_length"
+      ],
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "int(11)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "product_id",
+          "data_type": "int(11)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "int(11)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "unit_price",
+          "data_type": "decimal(10,2)",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/mariadb@${ZONE}/shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "MariaDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "orders",
+        "object_type": "table",
+        "engine": "InnoDB",
+        "collation": "utf8mb4_uca1400_ai_ci",
+        "row_count": 3,
+        "temporary": false,
+        "system_versioned": false
+      },
+      "volatile_metadata": [
+        "created",
+        "updated",
+        "data_length",
+        "index_length"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int(11)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "int(11)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar(20)",
+          "is_nullable": false,
+          "default_expression": "'new'",
+          "character_set": "utf8mb4",
+          "collation": "utf8mb4_uca1400_ai_ci"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/mariadb@${ZONE}/shop.products",
+      "type": "Table",
+      "name": "products",
+      "providers": [
+        "MariaDB"
+      ],
+      "description": "Things we sell",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "products",
+        "object_type": "table",
+        "engine": "InnoDB",
+        "collation": "utf8mb4_uca1400_ai_ci",
+        "row_count": 3,
+        "temporary": false,
+        "system_versioned": false,
+        "comment": "Things we sell"
+      },
+      "volatile_metadata": [
+        "created",
+        "updated",
+        "data_length",
+        "index_length"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int(11)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "sku",
+          "data_type": "varchar(32)",
+          "is_nullable": false,
+          "character_set": "utf8mb4",
+          "collation": "utf8mb4_uca1400_ai_ci"
+        },
+        {
+          "column_name": "unit_price",
+          "data_type": "decimal(10,2)",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/mariadb@${ZONE}/shop.stock_levels",
+      "type": "Table",
+      "name": "stock_levels",
+      "providers": [
+        "MariaDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "stock_levels",
+        "object_type": "table",
+        "engine": "InnoDB",
+        "collation": "utf8mb4_uca1400_ai_ci",
+        "row_count": 2,
+        "temporary": false,
+        "system_versioned": false
+      },
+      "volatile_metadata": [
+        "created",
+        "updated",
+        "data_length",
+        "index_length"
+      ],
+      "columns": [
+        {
+          "column_name": "product_id",
+          "data_type": "int(11)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "warehouse",
+          "data_type": "varchar(20)",
+          "is_nullable": false,
+          "character_set": "utf8mb4",
+          "collation": "utf8mb4_uca1400_ai_ci"
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "int(11)",
+          "is_nullable": false,
+          "default_expression": "0"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/sequence/mariadb@${ZONE}/shop.order_seq",
+      "type": "Sequence",
+      "name": "order_seq",
+      "providers": [
+        "MariaDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "order_seq",
+        "object_type": "sequence",
+        "engine": "InnoDB",
+        "collation": "utf8mb4_uca1400_ai_ci",
+        "row_count": 1,
+        "temporary": false,
+        "start_value": 100,
+        "minimum_value": 1,
+        "maximum_value": 9223372036854775806,
+        "increment": 1,
+        "cache_size": 1000,
+        "cycle_option": false
+      },
+      "volatile_metadata": [
+        "created",
+        "data_length",
+        "index_length"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/mariadb@${ZONE}/shop.customer_emails",
+      "type": "View",
+      "name": "customer_emails",
+      "providers": [
+        "MariaDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "customer_emails",
+        "object_type": "view",
+        "check_option": "NONE",
+        "is_updatable": true,
+        "definer": "root@localhost",
+        "security_type": "DEFINER"
+      },
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "int(11)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "varchar(255)",
+          "is_nullable": false,
+          "character_set": "utf8mb4",
+          "collation": "utf8mb4_uca1400_ai_ci"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/mariadb@${ZONE}/shop.order_totals",
+      "type": "View",
+      "name": "order_totals",
+      "providers": [
+        "MariaDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "order_totals",
+        "object_type": "view",
+        "check_option": "NONE",
+        "is_updatable": false,
+        "definer": "root@localhost",
+        "security_type": "DEFINER"
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "int(11)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "int(11)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "total",
+          "data_type": "decimal(42,2)",
+          "is_nullable": true,
+          "default_expression": "NULL"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/mariadb@${ZONE}/shop",
+      "target": "mrn://asset/table/mariadb@${ZONE}/shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mariadb@${ZONE}/shop",
+      "target": "mrn://asset/table/mariadb@${ZONE}/shop.order_items",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mariadb@${ZONE}/shop",
+      "target": "mrn://asset/table/mariadb@${ZONE}/shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mariadb@${ZONE}/shop",
+      "target": "mrn://asset/table/mariadb@${ZONE}/shop.products",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mariadb@${ZONE}/shop",
+      "target": "mrn://asset/table/mariadb@${ZONE}/shop.stock_levels",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mariadb@${ZONE}/shop",
+      "target": "mrn://asset/sequence/mariadb@${ZONE}/shop.order_seq",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mariadb@${ZONE}/shop",
+      "target": "mrn://asset/view/mariadb@${ZONE}/shop.customer_emails",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mariadb@${ZONE}/shop",
+      "target": "mrn://asset/view/mariadb@${ZONE}/shop.order_totals",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/mariadb@${ZONE}/shop.orders",
+      "target": "mrn://asset/table/mariadb@${ZONE}/shop.customers",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/mariadb@${ZONE}/shop.order_items",
+      "target": "mrn://asset/table/mariadb@${ZONE}/shop.orders",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/mariadb@${ZONE}/shop.order_items",
+      "target": "mrn://asset/table/mariadb@${ZONE}/shop.products",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/mariadb@${ZONE}/shop.stock_levels",
+      "target": "mrn://asset/table/mariadb@${ZONE}/shop.products",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/mariadb@${ZONE}/shop.orders",
+      "target": "mrn://asset/view/mariadb@${ZONE}/shop.order_totals",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "order_id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/mariadb@${ZONE}/shop.order_items",
+      "target": "mrn://asset/view/mariadb@${ZONE}/shop.order_totals",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "quantity",
+            "unit_price"
+          ],
+          "to_column": "total",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/mariadb@${ZONE}/shop.customers",
+      "target": "mrn://asset/view/mariadb@${ZONE}/shop.customer_emails",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "email"
+          ],
+          "to_column": "email",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 15
+  }
+}

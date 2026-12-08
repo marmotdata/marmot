@@ -1,0 +1,13 @@
+# The single-node CockroachDB the cockroachdb plugin test seeds and discovers. Pinned by digest; the tag is a note.
+services:
+  cockroach:
+    image: cockroachdb/cockroach@sha256:3b206580feb921186f27ef37605b46652ae40150bfe54103c731c54eadf76841 # cockroachdb/cockroach:latest-v25.4
+    command: ["start-single-node", "--insecure", "--cache=64MiB", "--max-sql-memory=128MiB"]
+    ports:
+      - "127.0.0.1::26257"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "cockroach", "sql", "--insecure", "-e", "SELECT 1"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

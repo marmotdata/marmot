@@ -1,0 +1,343 @@
+{
+  "plugin": "timescale",
+  "trace": [
+    "plugins/timescale/timescale/source.go: provider is PostgreSQL, so MRNs are mrn://asset/<type>/postgresql@<zone>/<db>.<schema>.<name>, the same identity the postgresql plugin gives; parseConfig ApplyDefaults (include_chunks off); the pipeline signs in as catalog_reader, a SELECT-only role, as the postgresql test does",
+    "client.go discoverDatabases: every non-template database that allows connections (postgres, shop); metadata host, port, database, owner, encoding, collate, ctype, connection_limit, size (volatile), comment when set; no description",
+    "client.go discoverObjects + object.metadata: pg_class r/p/v/m outside pg_*, information_schema and the TimescaleDB internal schemas, partitions excluded; metadata database, schema, table_name, object_type (a continuous aggregate is relkind v, so 'view'), owner, comment when set; no host/port and no row count in metadata",
+    "source.go buildAssets/describeKind: description '<TimescaleDB hypertable|TimescaleDB continuous aggregate|PostgreSQL view|PostgreSQL table> schema.name in database db'",
+    "timescale.go applyHypertableMetadata: hypertable, timescaledb_version, num_dimensions, num_chunks, compression_enabled, time_column, time_column_type, time_interval (formatInterval), time_interval_seconds, compression_segment_by, compression_order_by (formatOrderBy: DESC with its default NULLS FIRST has no suffix); is_distributed, tablespaces, space_partitions, policies only when present",
+    "timescale.go applyAggregateMetadata: continuous_aggregate, timescaledb_version, materialized_only, compression_enabled, source_hypertable, materialization_hypertable; finalized and policies only when present",
+    "client.go discoverColumns: pluginsdk.Column JSON with format_type, is_nullable, is_primary_key (omitted when false), description, default_expression (pg_get_expr); identity and is_generated omitted when unset",
+    "client.go discoverForeignKeys: FOREIGN_KEY from pg_constraint with both schemas outside the internal ones, so the chunk copies of the key are not edges",
+    "timescale.go viewLineage: VIEW_OF from the aggregate's source hypertable and from each discovered relation named after FROM/JOIN, with plugin-sdk@v0.0.0-20261113105736-7bb09ec63903 postgres-parser column lineage over the catalog's original aggregate query; a renamed column is 'expression' with the postgres parser (seen in the cockroachdb run)",
+    "Vendor facts (extension version 2.32.2, no is_distributed or finalized columns in this version, chunk count 2 from fixed timestamps, view definitions, materialization hypertable name, database comments and collations) read from the seeded fixture before the plugin's first run",
+    "Removal is documented in web/docs/docs/MRNs/index.md"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/postgresql@${ZONE}/postgres",
+      "type": "Database",
+      "name": "postgres",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "postgres",
+        "owner": "shop",
+        "encoding": "UTF8",
+        "collate": "en_US.utf8",
+        "ctype": "en_US.utf8",
+        "connection_limit": -1,
+        "comment": "default administrative connection database"
+      },
+      "volatile_metadata": [
+        "size"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "owner": "shop",
+        "encoding": "UTF8",
+        "collate": "en_US.utf8",
+        "ctype": "en_US.utf8",
+        "connection_limit": -1,
+        "comment": "E2E fixture shop"
+      },
+      "volatile_metadata": [
+        "size"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.conditions",
+      "type": "Table",
+      "name": "conditions",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "TimescaleDB hypertable public.conditions in database shop",
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "conditions",
+        "object_type": "table",
+        "owner": "shop",
+        "comment": "Sensor readings",
+        "hypertable": true,
+        "timescaledb_version": "2.32.2",
+        "num_dimensions": 1,
+        "num_chunks": 2,
+        "compression_enabled": true,
+        "time_column": "time",
+        "time_column_type": "timestamp with time zone",
+        "time_interval": "1 day",
+        "time_interval_seconds": 86400,
+        "compression_segment_by": [
+          "device_id"
+        ],
+        "compression_order_by": [
+          "time DESC"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "time",
+          "data_type": "timestamp with time zone",
+          "is_nullable": false
+        },
+        {
+          "column_name": "device_id",
+          "data_type": "integer",
+          "is_nullable": false
+        },
+        {
+          "column_name": "temperature",
+          "data_type": "double precision",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/postgresql@${ZONE}/shop.public.conditions_daily",
+      "type": "View",
+      "name": "conditions_daily",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "TimescaleDB continuous aggregate public.conditions_daily in database shop",
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "conditions_daily",
+        "object_type": "view",
+        "owner": "shop",
+        "continuous_aggregate": true,
+        "timescaledb_version": "2.32.2",
+        "materialized_only": true,
+        "compression_enabled": false,
+        "source_hypertable": "public.conditions",
+        "materialization_hypertable": "_timescaledb_internal._materialized_hypertable_2"
+      },
+      "columns": [
+        {
+          "column_name": "bucket",
+          "data_type": "timestamp with time zone",
+          "is_nullable": true
+        },
+        {
+          "column_name": "device_id",
+          "data_type": "integer",
+          "is_nullable": true
+        },
+        {
+          "column_name": "avg_temp",
+          "data_type": "double precision",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "PostgreSQL table public.customers in database shop",
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "customers",
+        "object_type": "table",
+        "owner": "shop"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "email",
+          "data_type": "text",
+          "is_nullable": false
+        },
+        {
+          "column_name": "plan",
+          "data_type": "text",
+          "is_nullable": true,
+          "default_expression": "'free'::text"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/postgresql@${ZONE}/shop.public.device_labels",
+      "type": "View",
+      "name": "device_labels",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "PostgreSQL view public.device_labels in database shop",
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "device_labels",
+        "object_type": "view",
+        "owner": "shop"
+      },
+      "columns": [
+        {
+          "column_name": "device_id",
+          "data_type": "integer",
+          "is_nullable": true
+        },
+        {
+          "column_name": "label",
+          "data_type": "text",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.devices",
+      "type": "Table",
+      "name": "devices",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "PostgreSQL table public.devices in database shop",
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "devices",
+        "object_type": "table",
+        "owner": "shop",
+        "comment": "Sensors in the field"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "label",
+          "data_type": "text",
+          "is_nullable": false,
+          "description": "Printed on the case"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.public.conditions",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.conditions_daily",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.public.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.device_labels",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.public.devices",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.conditions",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.public.devices",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.conditions",
+      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.conditions_daily",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "time"
+          ],
+          "to_column": "bucket",
+          "transform": "expression",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "device_id"
+          ],
+          "to_column": "device_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "temperature"
+          ],
+          "to_column": "avg_temp",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.devices",
+      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.device_labels",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "device_id",
+          "transform": "expression",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "label"
+          ],
+          "to_column": "label",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 8
+  }
+}

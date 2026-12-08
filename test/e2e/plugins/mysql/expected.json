@@ -1,0 +1,336 @@
+{
+  "plugin": "mysql",
+  "trace": [
+    "plugins/mysql/mysql/source.go Discover + databaseAsset: one Database asset for the configured database with metadata exactly host, port, database; no description; a CONTAINS edge from it to every table and view",
+    "source.go discoverTablesAndViews: one asset per information_schema.TABLES row in the database; metadata host, port, database, schema (= database), table_name, created (CREATE_TIME, else the time of the run), object_type (TABLE_TYPE lowercased: 'base table' or 'view'), then engine, row_count (TABLE_ROWS), data_length, index_length, collation, updated (UPDATE_TIME) and comment (TABLE_COMMENT, '' for a table without one and 'VIEW' for a view) when not NULL; a view has NULL engine, rows, lengths, collation, create and update time; description '<Provider> table|view <db>.<name> in database <db>'",
+    "source.go: include_columns is read into Config but nothing builds asset.Schema, so no columns are emitted and expected.json lists none (finding: README promises columns)",
+    "source.go discoverForeignKeys: one FOREIGN_KEY edge per (referencing, referenced) table pair from KEY_COLUMN_USAGE + REFERENTIAL_CONSTRAINTS; a key into another database (customers.legacy_id -> archive.legacy_customers) is skipped",
+    "view_lineage.go + plugin-sdk@v0.0.0-20261204222210-213cdf53de50 lineage/sql/lineage.go demuxSpan: one DEPENDS_ON edge per source table of each view, column edges sorted by source column; transform '' when the parser marks the result plain or one same-named source column, else 'expression' (the MySQL-dialect parser marks the renamed GROUP BY key o.id AS order_id plain, so ''; see the agent log); confidence 1",
+    "plugin-sdk mrn: mrn://asset/<type>/mysql@<zone>/<db>.<name> for tables and views, .../<db> for the database",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/mysql@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "MySQL"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/mysql@${ZONE}/shop.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "MySQL"
+      ],
+      "description": "MySQL table shop.customers in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "customers",
+        "object_type": "base table",
+        "engine": "InnoDB",
+        "row_count": 2,
+        "collation": "utf8mb4_0900_ai_ci",
+        "comment": "People who place orders"
+      },
+      "volatile_metadata": [
+        "created",
+        "updated",
+        "data_length",
+        "index_length"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/mysql@${ZONE}/shop.order_items",
+      "type": "Table",
+      "name": "order_items",
+      "providers": [
+        "MySQL"
+      ],
+      "description": "MySQL table shop.order_items in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "order_items",
+        "object_type": "base table",
+        "engine": "InnoDB",
+        "row_count": 4,
+        "collation": "utf8mb4_0900_ai_ci",
+        "comment": ""
+      },
+      "volatile_metadata": [
+        "created",
+        "updated",
+        "data_length",
+        "index_length"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/mysql@${ZONE}/shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "MySQL"
+      ],
+      "description": "MySQL table shop.orders in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "orders",
+        "object_type": "base table",
+        "engine": "InnoDB",
+        "row_count": 3,
+        "collation": "utf8mb4_0900_ai_ci",
+        "comment": ""
+      },
+      "volatile_metadata": [
+        "created",
+        "updated",
+        "data_length",
+        "index_length"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/mysql@${ZONE}/shop.products",
+      "type": "Table",
+      "name": "products",
+      "providers": [
+        "MySQL"
+      ],
+      "description": "MySQL table shop.products in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "products",
+        "object_type": "base table",
+        "engine": "InnoDB",
+        "row_count": 3,
+        "collation": "utf8mb4_0900_ai_ci",
+        "comment": "Things we sell"
+      },
+      "volatile_metadata": [
+        "created",
+        "updated",
+        "data_length",
+        "index_length"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/mysql@${ZONE}/shop.stock_levels",
+      "type": "Table",
+      "name": "stock_levels",
+      "providers": [
+        "MySQL"
+      ],
+      "description": "MySQL table shop.stock_levels in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "stock_levels",
+        "object_type": "base table",
+        "engine": "InnoDB",
+        "row_count": 2,
+        "collation": "utf8mb4_0900_ai_ci",
+        "comment": ""
+      },
+      "volatile_metadata": [
+        "created",
+        "updated",
+        "data_length",
+        "index_length"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/mysql@${ZONE}/shop.customer_emails",
+      "type": "View",
+      "name": "customer_emails",
+      "providers": [
+        "MySQL"
+      ],
+      "description": "MySQL view shop.customer_emails in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "customer_emails",
+        "object_type": "view",
+        "comment": "VIEW"
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/mysql@${ZONE}/shop.order_totals",
+      "type": "View",
+      "name": "order_totals",
+      "providers": [
+        "MySQL"
+      ],
+      "description": "MySQL view shop.order_totals in database shop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "shop",
+        "table_name": "order_totals",
+        "object_type": "view",
+        "comment": "VIEW"
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/mysql@${ZONE}/shop",
+      "target": "mrn://asset/table/mysql@${ZONE}/shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mysql@${ZONE}/shop",
+      "target": "mrn://asset/table/mysql@${ZONE}/shop.order_items",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mysql@${ZONE}/shop",
+      "target": "mrn://asset/table/mysql@${ZONE}/shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mysql@${ZONE}/shop",
+      "target": "mrn://asset/table/mysql@${ZONE}/shop.products",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mysql@${ZONE}/shop",
+      "target": "mrn://asset/table/mysql@${ZONE}/shop.stock_levels",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mysql@${ZONE}/shop",
+      "target": "mrn://asset/view/mysql@${ZONE}/shop.customer_emails",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/mysql@${ZONE}/shop",
+      "target": "mrn://asset/view/mysql@${ZONE}/shop.order_totals",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/mysql@${ZONE}/shop.orders",
+      "target": "mrn://asset/table/mysql@${ZONE}/shop.customers",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/mysql@${ZONE}/shop.order_items",
+      "target": "mrn://asset/table/mysql@${ZONE}/shop.orders",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/mysql@${ZONE}/shop.order_items",
+      "target": "mrn://asset/table/mysql@${ZONE}/shop.products",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/mysql@${ZONE}/shop.stock_levels",
+      "target": "mrn://asset/table/mysql@${ZONE}/shop.products",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/mysql@${ZONE}/shop.orders",
+      "target": "mrn://asset/view/mysql@${ZONE}/shop.order_totals",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "order_id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/mysql@${ZONE}/shop.order_items",
+      "target": "mrn://asset/view/mysql@${ZONE}/shop.order_totals",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "quantity",
+            "unit_price"
+          ],
+          "to_column": "total",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/mysql@${ZONE}/shop.customers",
+      "target": "mrn://asset/view/mysql@${ZONE}/shop.customer_emails",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "email"
+          ],
+          "to_column": "email",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 14
+  }
+}

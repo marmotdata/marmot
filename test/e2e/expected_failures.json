@@ -10,5 +10,17 @@
     "test": "plugins/bigquery/TestBigQueryFieldDescriptions",
     "summary": "bigquery plugin drops descriptions of non-repeated columns",
     "evidence": "marmot-qa state/session1/agents/gcp-azure.md"
+  },
+  {
+    "id": "QA-S1-MYSQL-001",
+    "test": "plugins/mysql/TestMySQL",
+    "summary": "mysql plugin never applies the documented true defaults for row counts and foreign keys",
+    "evidence": "marmot-qa state/session1/agents/rdbms.md"
+  },
+  {
+    "id": "QA-S1-DUCKDB-001",
+    "test": "plugins/duckdb/TestDuckDB",
+    "summary": "duckdb plugin emits no foreign key lineage",
+    "evidence": "marmot-qa state/session1/agents/rdbms.md"
   }
 ]

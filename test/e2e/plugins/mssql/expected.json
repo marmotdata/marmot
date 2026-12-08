@@ -1,0 +1,431 @@
+{
+  "plugin": "mssql",
+  "trace": [
+    "plugins/mssql/mssql/source.go Validate: ApplyDefaults, so master/model/msdb/tempdb and the sys, INFORMATION_SCHEMA, guest and db_* schemas are excluded and every include_* is on; encrypt defaults true, the test sets trust_server_certificate for the image's self-signed certificate",
+    "naming.go: provider 'SQL Server' (MRN segment sql-server); mrn://asset/<type>/sql-server@<zone>/<db>.<schema>.<name>, database .../<db>",
+    "source.go databaseAsset: host, port, database, database_id, created (volatile), schema_count (schemas left after exclusion: dbo, sales), table_count, view_count, collation, state, recovery_model, owner, server_version, edition, engine_edition; no description; CONTAINS to every table, view and routine",
+    "source.go objectAsset: host, port, database, schema, table_name, object_type (type_desc lowercased: user_table, view), created and modified (volatile), comment and description from MS_Description, schema_comment from the schema's MS_Description",
+    "source.go buildColumns + naming.go renderDataType: pluginsdk.Column JSON with data_type rendered from sys.types (nvarchar length halved, decimal(p,s), datetime2(scale)), is_primary_key, description, default_expression (default constraint text), is_identity/identity_seed/identity_increment, is_computed/is_persisted/computed_definition, collation",
+    "source.go routineAsset: type Function; host, port, database, schema, object_type (stored_procedure, scalar_function), created and modified (volatile), encrypted; no table_name, columns or description",
+    "source.go foreignKeyEdges: FOREIGN_KEY per referencing/referenced pair including the cross-schema sales.orders -> dbo.customers",
+    "source.go viewOfEdges + view_lineage.go: VIEW_OF from each object named after FROM/JOIN in the view's module definition, column lineage from plugin-sdk@v0.0.0-20261204222210-213cdf53de50 lineage/sql with the tsql parser, a column-list view wrapped as SELECT * FROM (body) AS [v](cols); the tsql parser marks both the renamed GROUP BY key and the positional rename plain (corrected after the first run, see the agent log)",
+    "Vendor facts (product version 16.0.4315.2, edition, database_id 5, recovery model FULL, collation, default and computed definition text, sys.types lengths) read from the seeded fixture before the plugin's first run",
+    "Removal is documented in web/docs/docs/MRNs/index.md"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/sql-server@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "database_id": 5,
+        "schema_count": 2,
+        "table_count": 3,
+        "view_count": 2,
+        "collation": "SQL_Latin1_General_CP1_CI_AS",
+        "state": "ONLINE",
+        "recovery_model": "FULL",
+        "owner": "sa",
+        "server_version": "16.0.4315.2",
+        "edition": "Developer Edition (64-bit)",
+        "engine_edition": 3
+      },
+      "volatile_metadata": [
+        "created"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/sql-server@${ZONE}/shop.dbo.customer_emails",
+      "type": "View",
+      "name": "customer_emails",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "dbo",
+        "table_name": "customer_emails",
+        "object_type": "view"
+      },
+      "volatile_metadata": [
+        "created",
+        "modified"
+      ],
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "int",
+          "is_nullable": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "nvarchar(255)",
+          "is_nullable": false,
+          "collation": "SQL_Latin1_General_CP1_CI_AS"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/sql-server@${ZONE}/shop.dbo.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": "People who place orders",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "dbo",
+        "table_name": "customers",
+        "object_type": "user_table",
+        "comment": "People who place orders"
+      },
+      "volatile_metadata": [
+        "created",
+        "modified"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "is_identity": true,
+          "identity_seed": 1,
+          "identity_increment": 1
+        },
+        {
+          "column_name": "email",
+          "data_type": "nvarchar(255)",
+          "is_nullable": false,
+          "description": "Login email",
+          "collation": "SQL_Latin1_General_CP1_CI_AS"
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar(100)",
+          "is_nullable": true,
+          "collation": "SQL_Latin1_General_CP1_CI_AS"
+        },
+        {
+          "column_name": "email_domain",
+          "data_type": "nvarchar(255)",
+          "is_nullable": true,
+          "is_computed": true,
+          "is_persisted": true,
+          "computed_definition": "(substring([email],charindex('@',[email])+(1),(255)))",
+          "collation": "SQL_Latin1_General_CP1_CI_AS"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/sql-server@${ZONE}/shop.sales.order_items",
+      "type": "Table",
+      "name": "order_items",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "sales",
+        "table_name": "order_items",
+        "object_type": "user_table",
+        "schema_comment": "Order taking"
+      },
+      "volatile_metadata": [
+        "created",
+        "modified"
+      ],
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "sku",
+          "data_type": "char(8)",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "collation": "SQL_Latin1_General_CP1_CI_AS"
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "int",
+          "is_nullable": false,
+          "default_expression": "((1))"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/sql-server@${ZONE}/shop.sales.order_summary",
+      "type": "View",
+      "name": "order_summary",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "sales",
+        "table_name": "order_summary",
+        "object_type": "view",
+        "schema_comment": "Order taking"
+      },
+      "volatile_metadata": [
+        "created",
+        "modified"
+      ],
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "int",
+          "is_nullable": false
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "int",
+          "is_nullable": false
+        },
+        {
+          "column_name": "items",
+          "data_type": "int",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "sales",
+        "table_name": "orders",
+        "object_type": "user_table",
+        "schema_comment": "Order taking"
+      },
+      "volatile_metadata": [
+        "created",
+        "modified"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "int",
+          "is_nullable": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar(20)",
+          "is_nullable": false,
+          "default_expression": "('new')",
+          "collation": "SQL_Latin1_General_CP1_CI_AS"
+        },
+        {
+          "column_name": "placed_at",
+          "data_type": "datetime2(3)",
+          "is_nullable": false,
+          "default_expression": "(sysutcdatetime())"
+        },
+        {
+          "column_name": "total",
+          "data_type": "decimal(10,2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/function/sql-server@${ZONE}/shop.dbo.domain_of",
+      "type": "Function",
+      "name": "domain_of",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "dbo",
+        "object_type": "scalar_function",
+        "encrypted": false
+      },
+      "volatile_metadata": [
+        "created",
+        "modified"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/function/sql-server@${ZONE}/shop.sales.close_order",
+      "type": "Function",
+      "name": "close_order",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "schema": "sales",
+        "object_type": "stored_procedure",
+        "encrypted": false
+      },
+      "volatile_metadata": [
+        "created",
+        "modified"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/shop",
+      "target": "mrn://asset/view/sql-server@${ZONE}/shop.dbo.customer_emails",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/shop",
+      "target": "mrn://asset/table/sql-server@${ZONE}/shop.dbo.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/shop",
+      "target": "mrn://asset/table/sql-server@${ZONE}/shop.sales.order_items",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/shop",
+      "target": "mrn://asset/view/sql-server@${ZONE}/shop.sales.order_summary",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/shop",
+      "target": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/shop",
+      "target": "mrn://asset/function/sql-server@${ZONE}/shop.dbo.domain_of",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/shop",
+      "target": "mrn://asset/function/sql-server@${ZONE}/shop.sales.close_order",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/table/sql-server@${ZONE}/shop.dbo.customers",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/sql-server@${ZONE}/shop.sales.order_items",
+      "target": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/view/sql-server@${ZONE}/shop.sales.order_summary",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "order_id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/sql-server@${ZONE}/shop.sales.order_items",
+      "target": "mrn://asset/view/sql-server@${ZONE}/shop.sales.order_summary",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "quantity"
+          ],
+          "to_column": "items",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/sql-server@${ZONE}/shop.dbo.customers",
+      "target": "mrn://asset/view/sql-server@${ZONE}/shop.dbo.customer_emails",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "email"
+          ],
+          "to_column": "email",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 12
+  }
+}
