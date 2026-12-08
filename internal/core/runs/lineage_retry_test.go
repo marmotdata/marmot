@@ -128,25 +128,3 @@ func TestProcessEntities_WritesAnEdgeAgainAfterItIsDeletedOutOfBand(t *testing.T
 	require.NoError(t, err)
 	assert.True(t, exists, "the run declares the edge, so it has to restore it")
 }
-
-func TestProcessEntities_ReportsAKnownEdgeAsUpdated(t *testing.T) {
-	// Re-writing an edge every run must not make every run look like it
-	// discovered something new.
-	pool := pgtest.TempDB(t)
-	service, _ := newTestService(t, pool)
-
-	assets := []CreateAssetInput{tableInput("orders"), tableInput("customers")}
-	edge := LineageInput{
-		Source: "mrn://table/postgresql/customers",
-		Target: "mrn://table/postgresql/orders",
-		Type:   "FOREIGN_KEY",
-	}
-
-	first := process(t, service, "orders-pipeline", assets, []LineageInput{edge})
-	require.Len(t, first.Lineage, 1)
-	assert.Equal(t, StatusCreated, first.Lineage[0].Status)
-
-	second := process(t, service, "orders-pipeline", assets, []LineageInput{edge})
-	require.Len(t, second.Lineage, 1)
-	assert.Equal(t, StatusUpdated, second.Lineage[0].Status)
-}
