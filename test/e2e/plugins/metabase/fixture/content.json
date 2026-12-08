@@ -1,0 +1,35 @@
+{
+  "collections": [
+    {"key": "sales", "name": "Sales"},
+    {"key": "emea", "name": "EMEA", "parent": "sales"}
+  ],
+  "cards": [
+    {
+      "key": "order_count", "name": "Order count", "collection": "sales", "type": "question", "display": "line",
+      "description": "Orders placed",
+      "dataset_query": {"type": "query", "database": "db:Sample Database", "query": {"source-table": "table:ORDERS", "aggregation": [["count"]]}}
+    },
+    {
+      "key": "top_products", "name": "Top products", "collection": "emea", "type": "question", "display": "bar",
+      "dataset_query": {"type": "native", "database": "db:Sample Database", "native": {"query": "SELECT p.TITLE, sum(o.TOTAL) FROM ORDERS o JOIN PRODUCTS p ON p.ID = o.PRODUCT_ID GROUP BY 1"}}
+    },
+    {
+      "key": "order_facts", "name": "Order facts", "type": "model", "display": "table",
+      "description": "One row per order",
+      "dataset_query": {"type": "query", "database": "db:Sample Database", "query": {"source-table": "table:ORDERS"}}
+    },
+    {
+      "key": "revenue_from_model", "name": "Revenue from model", "collection": "sales", "type": "question", "display": "scalar",
+      "dataset_query": {"type": "query", "database": "db:Sample Database", "query": {"source-table": "card:order_facts", "aggregation": [["count"]]}}
+    },
+    {
+      "key": "old_question", "name": "Old question", "collection": "sales", "type": "question", "display": "table", "archived": true,
+      "dataset_query": {"type": "query", "database": "db:Sample Database", "query": {"source-table": "table:PEOPLE"}}
+    }
+  ],
+  "dashboards": [
+    {"key": "sales_overview", "name": "Sales overview", "collection": "sales", "description": "Sales at a glance", "cards": ["order_count", "top_products", "revenue_from_model"]},
+    {"key": "exec_summary", "name": "Exec summary", "cards": ["order_count"], "text": "Weekly notes"},
+    {"key": "old_dashboard", "name": "Old dashboard", "collection": "sales", "cards": ["order_count"], "archived": true}
+  ]
+}

@@ -1,0 +1,22 @@
+# Airflow 2.10.5, the newest line the airflow plugin supports: it reads the /api/v1 REST API, which Airflow 3 removed (manifest's apache/airflow:3.1.0 serves only /api/v2). SQLite metadata database; the container migrates it, creates the admin, parses fixture/dags once with `airflow dags reserialize` and serves the webserver. No scheduler runs, so there are no DAG runs. Pinned by digest; the tag is a note.
+services:
+  airflow:
+    image: apache/airflow@sha256:6499a680a93463846d3a6be980e85d601dc97b0d81e82eed9ef5e5cb9da31b79 # apache/airflow:2.10.5
+    entrypoint: ["/bin/bash", "-c", "airflow db migrate >/dev/null && airflow users create --username admin --password admin --firstname E2E --lastname Admin --role Admin --email admin@example.com >/dev/null && airflow dags reserialize && exec airflow webserver --port 8080 --workers 1"]
+    environment:
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+      AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth
+      AIRFLOW__WEBSERVER__WORKERS: "1"
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      E2E_PREFIX: ${E2E_AIRFLOW_PREFIX:-e2e}
+    volumes:
+      - ./fixture/dags:/opt/airflow/dags:ro
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -u admin:admin http://127.0.0.1:8080/api/v1/dags >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 100

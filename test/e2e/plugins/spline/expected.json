@@ -1,0 +1,93 @@
+{
+  "plugin": "spline",
+  "trace": [
+    "plugins/spline/spline/source.go Discover/groupByApplication: execution events from /consumer/execution-events in the last `days` (7), grouped by applicationName (the plan name), newest first; one Pipeline per application, MRN AssetMRN(Pipeline, Spline, name)",
+    "source.go buildPipelineAsset: metadata execution_count, last_execution_at and last_execution_id (from the newest event; timestamps and Spline's event ids depend on when the test runs, so volatile), framework (frameworkName 'spark 3.5.1'), last_error, last_duration_ms (durationNs / 1e6), application_ids (newest first, from extra.appId), execution_plan_ids, system_name/system_version and agent_name/agent_version from the newest plan, inputs and outputs (data source URIs in plan order), url ui_host/app/events/overview/<event id> (volatile)",
+    "source.go Discover: FEEDS input data source -> pipeline, PRODUCES pipeline -> output; datasource.go parseDataSourceURI maps s3a://<bucket>/... to mrn://asset/bucket/s3/<bucket> with no zone, so the fixture's bucket names are unique to the run and the test creates those Bucket assets in Marmot first; these edges are checked against external_lineage.json because the harness only compares edges among the plugin's own assets",
+    "column_lineage.go columnLineage: for each column the write operation receives, /consumer/attribute-lineage-and-impact gives its origin columns; grouped by the read operation's single input source; transform empty when the column is not derived or comes from one same-named column, otherwise 'expression'; emitted as DEPENDS_ON input bucket -> output bucket",
+    "lineage_created counts all 8 edges because every endpoint exists when the plugin runs",
+    "Removal: Spline has no delete API; its documented retention tool, spline-admin db-prune --retain-for 2h, drops archive-job's only event (3 h old) while orders-etl's events (1 h and 30 min old) stay; web/docs/docs/MRNs/index.md: the asset the pipeline stops seeing is deleted"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/pipeline/spline@${ZONE}/orders-etl",
+      "type": "Pipeline",
+      "name": "orders-etl",
+      "providers": [
+        "Spline"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "framework": "spark 3.5.1",
+        "system_name": "spark",
+        "system_version": "3.5.1",
+        "agent_name": "spline",
+        "agent_version": "2.2.0",
+        "execution_count": 2,
+        "last_duration_ms": 2500,
+        "application_ids": [
+          "app-20261208-0002",
+          "app-20261208-0001"
+        ],
+        "execution_plan_ids": [
+          "6f1c3b8e-1a2b-4c3d-8e9f-000000000001"
+        ],
+        "inputs": [
+          "s3a://${P}-raw/orders",
+          "s3a://${P}-ref/customers"
+        ],
+        "outputs": [
+          "s3a://${P}-curated/order_summary"
+        ]
+      },
+      "volatile_metadata": [
+        "last_execution_at",
+        "last_execution_id",
+        "url"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/pipeline/spline@${ZONE}/archive-job",
+      "type": "Pipeline",
+      "name": "archive-job",
+      "providers": [
+        "Spline"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "framework": "spark 3.5.1",
+        "system_name": "spark",
+        "system_version": "3.5.1",
+        "agent_name": "spline",
+        "agent_version": "2.2.0",
+        "execution_count": 1,
+        "last_error": "disk full",
+        "last_duration_ms": 500,
+        "application_ids": [
+          "app-20261208-0003"
+        ],
+        "execution_plan_ids": [
+          "6f1c3b8e-1a2b-4c3d-8e9f-000000000002"
+        ],
+        "inputs": [
+          "s3a://${P}-curated/order_summary"
+        ],
+        "outputs": [
+          "s3a://${P}-archive/order_summary"
+        ]
+      },
+      "volatile_metadata": [
+        "last_execution_at",
+        "last_execution_id",
+        "url"
+      ]
+    }
+  ],
+  "lineage": [],
+  "run": {
+    "assets_created": 2,
+    "lineage_created": 8
+  }
+}

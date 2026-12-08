@@ -1,0 +1,274 @@
+{
+  "plugin": "superset",
+  "trace": [
+    "plugins/superset/superset/source.go discoverDatabases: one DataSource per database connection, MRN AssetMRN(DataSource, Superset, database_name); metadata id, backend, expose_in_sqllab, allow_dml, and from /api/v1/database/<id>/connection driver, host, port (string), database (parameters.database), sqlalchemy_uri with the password replaced by xxx (client.go redactURI)",
+    "source.go discoverDatasets: one 'Data Model Object' per dataset, name = table_name, MRN AssetMRN(type, Superset, schema, table); metadata id, kind (physical, or virtual when it has SQL), database (connection name), database_id, table_name, backend, schema, url host + SqlaTable.url /tablemodelview/edit/<id> (superset connectors/sqla/models.py:374), owners as 'first last', description, changed_on (volatile); columns from the dataset detail, every column nullable, data_type as Superset stored the reflected type; the virtual dataset's columns are not asserted because Superset derives them by running its SQL",
+    "source.go discoverCharts: one Chart per chart, MRN AssetMRN(Chart, Superset, slice_name); metadata id, viz_type, chart_type (table Table, big_number_total Line, pie Pie), url host + /explore/?slice_id=<id> (Slice.url), datasource_id, datasource_type, dataset (datasource_name_text = schema.table), owners, dashboards (titles), changed_on (volatile), tags only for user tags (tagging is off)",
+    "source.go discoverDashboards: drafts included by default (include_draft true); metadata id, published, chart_count (from /dashboard/<id>/charts), slug, url host + /superset/dashboard/<slug or id>/, status published|draft, owners, changed_on (volatile); CONTAINS dashboard->chart",
+    "source.go linkDataFlow: FEEDS dataset->chart for table datasources, FEEDS database->dataset, and FEEDS native table->dataset (native.go postgresql fullPath shop.public.<table> with host hint warehouse:5432), whose PostgreSQL tables are not in Marmot and are dropped (internal/core/lineage/store.go:91-101), leaving 7 stored edges",
+    "Ids come from the seeding and are substituted (placeholders ID_*); the admin is created with first name Superset, last name Admin and owns everything the test creates",
+    "Removal: the test deletes chart Orphan pie through the REST API; web/docs/docs/MRNs/index.md: its asset and edges are deleted"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/datasource/superset@${ZONE}/shop-warehouse",
+      "type": "DataSource",
+      "name": "Shop warehouse",
+      "providers": [
+        "Superset"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_database},
+        "backend": "postgresql",
+        "expose_in_sqllab": true,
+        "allow_dml": false,
+        "driver": "psycopg2",
+        "host": "warehouse",
+        "port": "5432",
+        "database": "shop",
+        "sqlalchemy_uri": "postgresql://reader:xxx@warehouse:5432/shop"
+      }
+    },
+    {
+      "mrn": "mrn://asset/data-model-object/superset@${ZONE}/public.orders",
+      "type": "Data Model Object",
+      "name": "orders",
+      "providers": [
+        "Superset"
+      ],
+      "description": "Every order",
+      "tags": [],
+      "metadata": {
+        "id": ${ID_orders},
+        "kind": "physical",
+        "database": "Shop warehouse",
+        "database_id": ${ID_database},
+        "table_name": "orders",
+        "backend": "postgresql",
+        "schema": "public",
+        "url": "${URL}/tablemodelview/edit/${ID_orders}",
+        "owners": [
+          "Superset Admin"
+        ],
+        "description": "Every order"
+      },
+      "volatile_metadata": [
+        "changed_on"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INTEGER",
+          "is_nullable": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "INTEGER",
+          "is_nullable": true
+        },
+        {
+          "column_name": "total",
+          "data_type": "NUMERIC(10, 2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/data-model-object/superset@${ZONE}/public.big_orders",
+      "type": "Data Model Object",
+      "name": "big_orders",
+      "providers": [
+        "Superset"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_big_orders},
+        "kind": "virtual",
+        "database": "Shop warehouse",
+        "database_id": ${ID_database},
+        "table_name": "big_orders",
+        "backend": "postgresql",
+        "schema": "public",
+        "url": "${URL}/tablemodelview/edit/${ID_big_orders}",
+        "owners": [
+          "Superset Admin"
+        ]
+      },
+      "volatile_metadata": [
+        "changed_on"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/chart/superset@${ZONE}/orders-table",
+      "type": "Chart",
+      "name": "Orders table",
+      "providers": [
+        "Superset"
+      ],
+      "description": "All orders",
+      "tags": [],
+      "metadata": {
+        "id": ${ID_orders_table},
+        "viz_type": "table",
+        "chart_type": "Table",
+        "url": "${URL}/explore/?slice_id=${ID_orders_table}",
+        "datasource_id": ${ID_orders},
+        "datasource_type": "table",
+        "dataset": "public.orders",
+        "owners": [
+          "Superset Admin"
+        ],
+        "dashboards": [
+          "Sales"
+        ]
+      },
+      "volatile_metadata": [
+        "changed_on"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/chart/superset@${ZONE}/big-order-count",
+      "type": "Chart",
+      "name": "Big order count",
+      "providers": [
+        "Superset"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_big_order_count},
+        "viz_type": "big_number_total",
+        "chart_type": "Line",
+        "url": "${URL}/explore/?slice_id=${ID_big_order_count}",
+        "datasource_id": ${ID_big_orders},
+        "datasource_type": "table",
+        "dataset": "public.big_orders",
+        "owners": [
+          "Superset Admin"
+        ],
+        "dashboards": [
+          "Sales"
+        ]
+      },
+      "volatile_metadata": [
+        "changed_on"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/chart/superset@${ZONE}/orphan-pie",
+      "type": "Chart",
+      "name": "Orphan pie",
+      "providers": [
+        "Superset"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_orphan_pie},
+        "viz_type": "pie",
+        "chart_type": "Pie",
+        "url": "${URL}/explore/?slice_id=${ID_orphan_pie}",
+        "datasource_id": ${ID_orders},
+        "datasource_type": "table",
+        "dataset": "public.orders",
+        "owners": [
+          "Superset Admin"
+        ]
+      },
+      "volatile_metadata": [
+        "changed_on"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dashboard/superset@${ZONE}/sales",
+      "type": "Dashboard",
+      "name": "Sales",
+      "providers": [
+        "Superset"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_sales},
+        "published": true,
+        "chart_count": 2,
+        "slug": "sales",
+        "url": "${URL}/superset/dashboard/sales/",
+        "status": "published",
+        "owners": [
+          "Superset Admin"
+        ]
+      },
+      "volatile_metadata": [
+        "changed_on"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dashboard/superset@${ZONE}/draft-board",
+      "type": "Dashboard",
+      "name": "Draft board",
+      "providers": [
+        "Superset"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_draft},
+        "published": false,
+        "chart_count": 0,
+        "url": "${URL}/superset/dashboard/${ID_draft}/",
+        "status": "draft",
+        "owners": [
+          "Superset Admin"
+        ]
+      },
+      "volatile_metadata": [
+        "changed_on"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/datasource/superset@${ZONE}/shop-warehouse",
+      "target": "mrn://asset/data-model-object/superset@${ZONE}/public.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/datasource/superset@${ZONE}/shop-warehouse",
+      "target": "mrn://asset/data-model-object/superset@${ZONE}/public.big_orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/data-model-object/superset@${ZONE}/public.orders",
+      "target": "mrn://asset/chart/superset@${ZONE}/orders-table",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/data-model-object/superset@${ZONE}/public.orders",
+      "target": "mrn://asset/chart/superset@${ZONE}/orphan-pie",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/data-model-object/superset@${ZONE}/public.big_orders",
+      "target": "mrn://asset/chart/superset@${ZONE}/big-order-count",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/dashboard/superset@${ZONE}/sales",
+      "target": "mrn://asset/chart/superset@${ZONE}/orders-table",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/superset@${ZONE}/sales",
+      "target": "mrn://asset/chart/superset@${ZONE}/big-order-count",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 7
+  }
+}

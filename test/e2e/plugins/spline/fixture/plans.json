@@ -1,0 +1,60 @@
+[
+  {
+    "id": "6f1c3b8e-1a2b-4c3d-8e9f-000000000001",
+    "name": "orders-etl",
+    "operations": {
+      "write": {"id": "op-0", "name": "InsertIntoHadoopFsRelationCommand", "childIds": ["op-1"], "outputSource": "s3a://${P}-curated/order_summary", "append": false, "params": {}, "extra": {"destinationType": "parquet"}},
+      "reads": [
+        {"id": "op-2", "name": "LogicalRelation", "inputSources": ["s3a://${P}-raw/orders"], "output": ["attr-1", "attr-2"], "params": {}, "extra": {"sourceType": "parquet"}},
+        {"id": "op-3", "name": "LogicalRelation", "inputSources": ["s3a://${P}-ref/customers"], "output": ["attr-3", "attr-4"], "params": {}, "extra": {"sourceType": "parquet"}}
+      ],
+      "other": [
+        {"id": "op-1", "name": "Aggregate", "childIds": ["op-4"], "output": ["attr-5", "attr-6", "attr-7"], "params": {}, "extra": {}},
+        {"id": "op-4", "name": "Join", "childIds": ["op-2", "op-3"], "output": ["attr-1", "attr-2", "attr-3", "attr-4"], "params": {}, "extra": {}}
+      ]
+    },
+    "attributes": [
+      {"id": "attr-1", "name": "customer_id", "dataType": "dt-int", "childRefs": [], "extra": {}},
+      {"id": "attr-2", "name": "amount", "dataType": "dt-dec", "childRefs": [], "extra": {}},
+      {"id": "attr-3", "name": "id", "dataType": "dt-int", "childRefs": [], "extra": {}},
+      {"id": "attr-4", "name": "name", "dataType": "dt-str", "childRefs": [], "extra": {}},
+      {"id": "attr-5", "name": "customer_id", "dataType": "dt-int", "childRefs": [{"__attrId": "attr-1"}], "extra": {}},
+      {"id": "attr-6", "name": "total", "dataType": "dt-dec", "childRefs": [{"__exprId": "expr-1"}], "extra": {}},
+      {"id": "attr-7", "name": "customer_name", "dataType": "dt-str", "childRefs": [{"__attrId": "attr-4"}], "extra": {}}
+    ],
+    "expressions": {
+      "functions": [{"id": "expr-1", "name": "sum", "dataType": "dt-dec", "childRefs": [{"__attrId": "attr-2"}], "extra": {"simpleClassName": "Sum"}, "params": {}}],
+      "constants": []
+    },
+    "systemInfo": {"name": "spark", "version": "3.5.1"},
+    "agentInfo": {"name": "spline", "version": "2.2.0"},
+    "extraInfo": {
+      "appName": "orders-etl",
+      "dataTypes": [
+        {"id": "dt-int", "name": "integer", "nullable": true, "_typeHint": "dt.Simple"},
+        {"id": "dt-dec", "name": "decimal(10,2)", "nullable": true, "_typeHint": "dt.Simple"},
+        {"id": "dt-str", "name": "string", "nullable": true, "_typeHint": "dt.Simple"}
+      ]
+    }
+  },
+  {
+    "id": "6f1c3b8e-1a2b-4c3d-8e9f-000000000002",
+    "name": "archive-job",
+    "operations": {
+      "write": {"id": "op-0", "name": "InsertIntoHadoopFsRelationCommand", "childIds": ["op-1"], "outputSource": "s3a://${P}-archive/order_summary", "append": true, "params": {}, "extra": {"destinationType": "parquet"}},
+      "reads": [
+        {"id": "op-1", "name": "LogicalRelation", "inputSources": ["s3a://${P}-curated/order_summary"], "output": ["attr-1"], "params": {}, "extra": {"sourceType": "parquet"}}
+      ],
+      "other": []
+    },
+    "attributes": [
+      {"id": "attr-1", "name": "customer_id", "dataType": "dt-int", "childRefs": [], "extra": {}}
+    ],
+    "systemInfo": {"name": "spark", "version": "3.5.1"},
+    "agentInfo": {"name": "spline", "version": "2.2.0"},
+    "extraInfo": {
+      "appName": "archive-job",
+      "dataTypes": [{"id": "dt-int", "name": "integer", "nullable": true, "_typeHint": "dt.Simple"}]
+    }
+  }
+]

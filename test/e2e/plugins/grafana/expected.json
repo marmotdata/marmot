@@ -1,0 +1,291 @@
+{
+  "plugin": "grafana",
+  "trace": [
+    "plugins/grafana/grafana/source.go datasourceAsset: one DataSource per /api/datasources entry, name = data source name, MRN AssetMRN(DataSource, Grafana, name); metadata uid, id (assigned, volatile), type, type_name, url, database (top-level or jsonData.database, client.go databaseName), is_default, read_only, access; empty strings dropped (cleanMetadata), bools kept; no description",
+    "plugins/grafana/README.md: a Viewer service account token reads dashboards, library panels and the data source list; the test signs in with exactly that",
+    "source.go discoverDashboard: name = folder title + '/' + title when the dashboard is in a folder, else the title (dashboardName); metadata uid, url host+meta.url, folder, folder_uid, version, created/updated (volatile), created_by, updated_by, provisioned, refresh, time_from, time_to, panel_count (chart panels only), id (volatile), schema_version, tags; asset tags = dashboard tags; description from the dashboard. Expected: root dashboards report folderTitle General",
+    "source.go chartPanels + panels.go flattenPanels/isChartPanel: rows are flattened (a collapsed row's panels count), text and row panels are not charts, library panels are replaced by /api/library-elements/<uid> model keeping the dashboard's panel id",
+    "source.go chartAsset: name = dashboard name/panel title, a repeated title in one dashboard gets ' (panel <id>)'; metadata panel_id, panel_type, chart_type (panels.go chartType: timeseries Line, stat Text, gauge Gauge), dashboard, dashboard_uid, url ...?viewPanel=<id>, target_count, datasource/datasource_type/datasource_uid from the resolved data source; description from the panel",
+    "source.go discoverDashboard: CONTAINS dashboard->chart; FEEDS data source->chart for each catalogued data source a panel reads; SQL lineage (sql.go sqlTableMRNs) FEEDS table->chart and table->dashboard for sales.orders and sales.customers in database shop, which point at PostgreSQL tables that are not in Marmot, so the 5 edges are dropped (internal/core/lineage/store.go:91-101) and lineage_created counts the 10 stored edges",
+    "plugin-sdk mrn: a single-segment name is lowercased with / and spaces turned into -",
+    "Removal: the test deletes dashboard platform-health through /api/dashboards/uid; web/docs/docs/MRNs/index.md: its Dashboard and Chart assets are deleted with their edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/datasource/grafana@${ZONE}/shop-postgres",
+      "type": "DataSource",
+      "name": "Shop Postgres",
+      "providers": [
+        "Grafana"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uid": "shop-pg",
+        "type": "grafana-postgresql-datasource",
+        "type_name": "PostgreSQL",
+        "url": "pg.internal:5432",
+        "database": "shop",
+        "is_default": true,
+        "read_only": false,
+        "access": "proxy"
+      },
+      "volatile_metadata": [
+        "id"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/datasource/grafana@${ZONE}/metrics",
+      "type": "DataSource",
+      "name": "Metrics",
+      "providers": [
+        "Grafana"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uid": "metrics",
+        "type": "prometheus",
+        "type_name": "Prometheus",
+        "url": "http://prom.internal:9090",
+        "is_default": false,
+        "read_only": false,
+        "access": "proxy"
+      },
+      "volatile_metadata": [
+        "id"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dashboard/grafana@${ZONE}/sales-orders-overview",
+      "type": "Dashboard",
+      "name": "Sales/Orders overview",
+      "providers": [
+        "Grafana"
+      ],
+      "description": "Orders placed in the shop",
+      "tags": [
+        "sales",
+        "orders"
+      ],
+      "metadata": {
+        "uid": "orders-overview",
+        "url": "${URL}/d/orders-overview/orders-overview",
+        "folder": "Sales",
+        "folder_uid": "sales",
+        "version": 1,
+        "created_by": "admin",
+        "updated_by": "admin",
+        "provisioned": false,
+        "refresh": "5m",
+        "time_from": "now-24h",
+        "time_to": "now",
+        "panel_count": 3,
+        "schema_version": 41,
+        "tags": [
+          "sales",
+          "orders"
+        ]
+      },
+      "volatile_metadata": [
+        "id",
+        "created",
+        "updated"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dashboard/grafana@${ZONE}/platform-health",
+      "type": "Dashboard",
+      "name": "Platform health",
+      "providers": [
+        "Grafana"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uid": "platform-health",
+        "url": "${URL}/d/platform-health/platform-health",
+        "folder": "General",
+        "version": 1,
+        "created_by": "admin",
+        "updated_by": "admin",
+        "provisioned": false,
+        "time_from": "now-6h",
+        "time_to": "now",
+        "panel_count": 2,
+        "schema_version": 41
+      },
+      "volatile_metadata": [
+        "id",
+        "created",
+        "updated"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/chart/grafana@${ZONE}/sales-orders-overview-orders-per-hour",
+      "type": "Chart",
+      "name": "Sales/Orders overview/Orders per hour",
+      "providers": [
+        "Grafana"
+      ],
+      "description": "Count of orders by hour",
+      "tags": [],
+      "metadata": {
+        "panel_id": 1,
+        "panel_type": "timeseries",
+        "chart_type": "Line",
+        "dashboard": "Orders overview",
+        "dashboard_uid": "orders-overview",
+        "url": "${URL}/d/orders-overview/orders-overview?viewPanel=1",
+        "target_count": 1,
+        "datasource": "Shop Postgres",
+        "datasource_type": "grafana-postgresql-datasource",
+        "datasource_uid": "shop-pg"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/grafana@${ZONE}/sales-orders-overview-revenue",
+      "type": "Chart",
+      "name": "Sales/Orders overview/Revenue",
+      "providers": [
+        "Grafana"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "panel_id": 4,
+        "panel_type": "stat",
+        "chart_type": "Text",
+        "dashboard": "Orders overview",
+        "dashboard_uid": "orders-overview",
+        "url": "${URL}/d/orders-overview/orders-overview?viewPanel=4",
+        "target_count": 1,
+        "datasource": "Shop Postgres",
+        "datasource_type": "grafana-postgresql-datasource",
+        "datasource_uid": "shop-pg"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/grafana@${ZONE}/sales-orders-overview-error-rate",
+      "type": "Chart",
+      "name": "Sales/Orders overview/Error rate",
+      "providers": [
+        "Grafana"
+      ],
+      "description": "HTTP errors per second",
+      "tags": [],
+      "metadata": {
+        "panel_id": 5,
+        "panel_type": "timeseries",
+        "chart_type": "Line",
+        "dashboard": "Orders overview",
+        "dashboard_uid": "orders-overview",
+        "url": "${URL}/d/orders-overview/orders-overview?viewPanel=5",
+        "target_count": 1,
+        "datasource": "Metrics",
+        "datasource_type": "prometheus",
+        "datasource_uid": "metrics"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/grafana@${ZONE}/platform-health-cpu",
+      "type": "Chart",
+      "name": "Platform health/CPU",
+      "providers": [
+        "Grafana"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "panel_id": 1,
+        "panel_type": "gauge",
+        "chart_type": "Gauge",
+        "dashboard": "Platform health",
+        "dashboard_uid": "platform-health",
+        "url": "${URL}/d/platform-health/platform-health?viewPanel=1",
+        "target_count": 1,
+        "datasource": "Metrics",
+        "datasource_type": "prometheus",
+        "datasource_uid": "metrics"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/grafana@${ZONE}/platform-health-cpu-(panel-2)",
+      "type": "Chart",
+      "name": "Platform health/CPU (panel 2)",
+      "providers": [
+        "Grafana"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "panel_id": 2,
+        "panel_type": "gauge",
+        "chart_type": "Gauge",
+        "dashboard": "Platform health",
+        "dashboard_uid": "platform-health",
+        "url": "${URL}/d/platform-health/platform-health?viewPanel=2",
+        "target_count": 1,
+        "datasource": "Metrics",
+        "datasource_type": "prometheus",
+        "datasource_uid": "metrics"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/dashboard/grafana@${ZONE}/sales-orders-overview",
+      "target": "mrn://asset/chart/grafana@${ZONE}/sales-orders-overview-orders-per-hour",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/grafana@${ZONE}/sales-orders-overview",
+      "target": "mrn://asset/chart/grafana@${ZONE}/sales-orders-overview-revenue",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/grafana@${ZONE}/sales-orders-overview",
+      "target": "mrn://asset/chart/grafana@${ZONE}/sales-orders-overview-error-rate",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/grafana@${ZONE}/platform-health",
+      "target": "mrn://asset/chart/grafana@${ZONE}/platform-health-cpu",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/grafana@${ZONE}/platform-health",
+      "target": "mrn://asset/chart/grafana@${ZONE}/platform-health-cpu-(panel-2)",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/datasource/grafana@${ZONE}/shop-postgres",
+      "target": "mrn://asset/chart/grafana@${ZONE}/sales-orders-overview-orders-per-hour",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/datasource/grafana@${ZONE}/shop-postgres",
+      "target": "mrn://asset/chart/grafana@${ZONE}/sales-orders-overview-revenue",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/datasource/grafana@${ZONE}/metrics",
+      "target": "mrn://asset/chart/grafana@${ZONE}/sales-orders-overview-error-rate",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/datasource/grafana@${ZONE}/metrics",
+      "target": "mrn://asset/chart/grafana@${ZONE}/platform-health-cpu",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/datasource/grafana@${ZONE}/metrics",
+      "target": "mrn://asset/chart/grafana@${ZONE}/platform-health-cpu-(panel-2)",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 10
+  }
+}

@@ -1,0 +1,234 @@
+{
+  "plugin": "redash",
+  "trace": [
+    "plugins/redash/redash/source.go collectDataSources/dataSourceAsset: one DataSource per data source, detail from /api/data_sources/<id>; metadata id, type, view_only, paused, syntax, pause_reason when set, and only allowlisted options (datasourcemap.go connectionOptionKeys: host, port, user, dbname; the password never)",
+    "source.go collectQueries/addQuery: saved queries as 'Data Model Object', archived skipped (include_archived false), drafts kept (include_drafts true); name = query name, MRN AssetMRN(type, Redash, name); metadata id, is_draft, is_archived, url host/queries/<id>, description, data_source_id, created_at/updated_at (volatile), tags, owner (user name), data_source, runtime only with a result (none: no worker runs queries), schedule {interval, time} (day_of_week/until empty), parameters [{name,title,type}]; asset tags = query tags; FEEDS data source->query",
+    "source.go addTableLineage + datasourcemap.go: pg queries link FEEDS from PostgreSQL tables redash.public.orders and redash.public.customers with host hint postgres:5432, which are not in Marmot and are dropped (internal/core/lineage/store.go:91-101)",
+    "source.go collectDashboards/addDashboard: dashboards fetched by slug first because Redash 8 is older than 10 (fetchDashboard); metadata id, is_draft, is_archived, url host/dashboards/<slug> (dashboardURL before 10), widget_count (all widgets), query_count (distinct queries behind visualisation widgets), slug, tags, created_at/updated_at (volatile), redash_version from /api/session, owner, notes (text widgets); asset tags = dashboard tags",
+    "source.go addChart: one Chart per visualisation widget, name = dashboard/visualisation name (Redash's default visualisation of every query is called Table), MRN AssetMRN(Chart, Redash, name); metadata widget_id, visualization_id, visualization_type, chart_type (CHART with globalSeriesType line -> Line, TABLE -> Table), is_hidden, dashboard, query_id, query_name, url host/queries/<qid>#<vid>, data_source; CONTAINS dashboard->chart, FEEDS query->chart",
+    "Ids come from seeding and are substituted (placeholders ID_*, widgets ID_w_*); create_root names the admin Admin",
+    "Removal: the test archives Empty draft (DELETE /api/dashboards/<slug>); archived dashboards are skipped and web/docs/docs/MRNs/index.md says the asset is deleted"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/datasource/redash@${ZONE}/shop-db",
+      "type": "DataSource",
+      "name": "Shop DB",
+      "providers": [
+        "Redash"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_ds},
+        "type": "pg",
+        "view_only": false,
+        "paused": false,
+        "syntax": "sql",
+        "host": "postgres",
+        "port": 5432,
+        "user": "redash",
+        "dbname": "redash"
+      }
+    },
+    {
+      "mrn": "mrn://asset/data-model-object/redash@${ZONE}/daily-orders",
+      "type": "Data Model Object",
+      "name": "Daily orders",
+      "providers": [
+        "Redash"
+      ],
+      "description": "Orders per day",
+      "tags": [
+        "sales"
+      ],
+      "metadata": {
+        "id": ${ID_daily_orders},
+        "is_draft": false,
+        "is_archived": false,
+        "url": "${URL}/queries/${ID_daily_orders}",
+        "description": "Orders per day",
+        "data_source_id": ${ID_ds},
+        "tags": [
+          "sales"
+        ],
+        "owner": "Admin",
+        "data_source": "Shop DB",
+        "schedule": {
+          "interval": 86400,
+          "time": "02:00"
+        }
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/data-model-object/redash@${ZONE}/customer-lookup",
+      "type": "Data Model Object",
+      "name": "Customer lookup",
+      "providers": [
+        "Redash"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_customer_lookup},
+        "is_draft": true,
+        "is_archived": false,
+        "url": "${URL}/queries/${ID_customer_lookup}",
+        "data_source_id": ${ID_ds},
+        "owner": "Admin",
+        "data_source": "Shop DB",
+        "parameters": [
+          {
+            "name": "customer_id",
+            "title": "Customer",
+            "type": "number"
+          }
+        ]
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dashboard/redash@${ZONE}/sales",
+      "type": "Dashboard",
+      "name": "Sales",
+      "providers": [
+        "Redash"
+      ],
+      "description": null,
+      "tags": [
+        "kpi"
+      ],
+      "metadata": {
+        "id": ${ID_sales},
+        "is_draft": false,
+        "is_archived": false,
+        "url": "${URL}/dashboards/sales",
+        "widget_count": 3,
+        "query_count": 2,
+        "slug": "sales",
+        "tags": [
+          "kpi"
+        ],
+        "redash_version": "8.0.0+b32245",
+        "owner": "Admin",
+        "notes": "Read me"
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dashboard/redash@${ZONE}/empty-draft",
+      "type": "Dashboard",
+      "name": "Empty draft",
+      "providers": [
+        "Redash"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_empty_draft},
+        "is_draft": true,
+        "is_archived": false,
+        "url": "${URL}/dashboards/empty-draft",
+        "widget_count": 0,
+        "query_count": 0,
+        "slug": "empty-draft",
+        "redash_version": "8.0.0+b32245",
+        "owner": "Admin"
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/chart/redash@${ZONE}/sales-orders-per-day",
+      "type": "Chart",
+      "name": "Sales/Orders per day",
+      "providers": [
+        "Redash"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "widget_id": ${ID_w_orders_per_day},
+        "visualization_id": ${ID_orders_per_day},
+        "visualization_type": "CHART",
+        "chart_type": "Line",
+        "is_hidden": false,
+        "dashboard": "Sales",
+        "query_id": ${ID_daily_orders},
+        "query_name": "Daily orders",
+        "url": "${URL}/queries/${ID_daily_orders}#${ID_orders_per_day}",
+        "data_source": "Shop DB"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/redash@${ZONE}/sales-table",
+      "type": "Chart",
+      "name": "Sales/Table",
+      "providers": [
+        "Redash"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "widget_id": ${ID_w_customer_lookup:Table},
+        "visualization_id": ${ID_customer_lookup:Table},
+        "visualization_type": "TABLE",
+        "chart_type": "Table",
+        "is_hidden": false,
+        "dashboard": "Sales",
+        "query_id": ${ID_customer_lookup},
+        "query_name": "Customer lookup",
+        "url": "${URL}/queries/${ID_customer_lookup}#${ID_customer_lookup:Table}",
+        "data_source": "Shop DB"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/datasource/redash@${ZONE}/shop-db",
+      "target": "mrn://asset/data-model-object/redash@${ZONE}/daily-orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/datasource/redash@${ZONE}/shop-db",
+      "target": "mrn://asset/data-model-object/redash@${ZONE}/customer-lookup",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/dashboard/redash@${ZONE}/sales",
+      "target": "mrn://asset/chart/redash@${ZONE}/sales-orders-per-day",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/redash@${ZONE}/sales",
+      "target": "mrn://asset/chart/redash@${ZONE}/sales-table",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/data-model-object/redash@${ZONE}/daily-orders",
+      "target": "mrn://asset/chart/redash@${ZONE}/sales-orders-per-day",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/data-model-object/redash@${ZONE}/customer-lookup",
+      "target": "mrn://asset/chart/redash@${ZONE}/sales-table",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 6
+  }
+}

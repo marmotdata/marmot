@@ -1,0 +1,22 @@
+{
+  "groups": [
+    {
+      "key": "orders", "name": "Orders", "comments": "Order ingestion",
+      "services": [
+        {"key": "kafka", "name": "Kafka", "type": "org.apache.nifi.kafka.service.Kafka3ConnectionService", "properties": {"bootstrap.servers": "kafka.internal:9092"}}
+      ],
+      "processors": [
+        {"key": "generate", "name": "Generate orders", "type": "org.apache.nifi.processors.standard.GenerateFlowFile", "schedulingPeriod": "1 min", "comments": "Fake orders", "properties": {"File Size": "10B"}},
+        {"key": "publish", "name": "Publish orders", "type": "org.apache.nifi.kafka.processors.PublishKafka", "schedulingPeriod": "0 sec", "autoTerminated": ["success", "failure"],
+         "properties": {"Topic Name": "${P}-orders", "Kafka Connection Service": "service:kafka"}}
+      ],
+      "connections": [{"source": "generate", "destination": "publish", "relationships": ["success"]}]
+    },
+    {
+      "key": "audit", "name": "Audit",
+      "processors": [
+        {"key": "log", "name": "Log audit", "type": "org.apache.nifi.processors.standard.LogAttribute", "schedulingPeriod": "0 sec", "autoTerminated": ["success"]}
+      ]
+    }
+  ]
+}

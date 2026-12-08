@@ -1,0 +1,18 @@
+# The Neo4j that holds Amundsen's metadata graph; the amundsen plugin reads it directly, so no other Amundsen service is needed. Pinned by digest; the tag is a note.
+services:
+  neo4j:
+    image: neo4j@sha256:0bf0ec1c55ca60ea3841fe33615921909b3dd355cd77c1f37ef121fb7192cc88 # neo4j:5-community
+    environment:
+      NEO4J_AUTH: neo4j/e2e-password
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 128m
+      NEO4J_dbms_usage__report_enabled: "false"
+    ports:
+      - "127.0.0.1::7687"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p e2e-password 'RETURN 1' >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 10s
+      retries: 60

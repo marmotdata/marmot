@@ -1,0 +1,248 @@
+{
+  "plugin": "nifi",
+  "trace": [
+    "plugins/nifi/nifi/flow.go run/walkChildren/emitGroup: one Pipeline per process group from the root down, named by its breadcrumb path (root 'NiFi Flow'), MRN AssetMRN(Pipeline, NiFi, path...); metadata id, path, running/stopped/invalid/disabled counts as NiFi reports them (aggregated over the group's descendants), processor/connection/input/output port counts of the group itself, url host/nifi/#/process-groups/<id> (NiFi 2 UI), parent_id, comments, nifi_version from /flow/about; description from comments; CONTAINS parent->child",
+    "flow.go emitProcessor: one Task per processor (include_processors default true), MRN path + processor name; metadata id, group_id, pipeline, type (simple class), type_full, state (INVALID when stopped and invalid: PublishKafka has a disabled connection service, LogAttribute has no upstream connection), url .../processors/<id>, scheduling_period, scheduling_strategy, comments, properties (every non-empty property NiFi reports, defaults included, sensitive ones masked; the default values come from NiFi 2.13's processor descriptors as the seeded NiFi reports them), relationships sorted; ports skipped (include_ports default false)",
+    "flow.go emitConnections: DEPENDS_ON source processor -> destination processor",
+    "datalineage.go dataLineage/kafkaHost/recordTopic + flow.go emitTopics: PublishKafka's Topic Name gives PRODUCES task -> mrn://asset/topic/kafka/<topic> with the host hint kafka.internal:9092 read from the Kafka connection service (no zone binds it, so it is dropped), and a Kafka Topic asset with topic_name and producers (task names)",
+    "Ids (ROOT, G_*, P_*, S_*) and the topic prefix P are substituted from the seeding",
+    "Removal: the test deletes process group Audit; web/docs/docs/MRNs/index.md: its Pipeline and Task assets are deleted with their edges, and the root group's invalid_count, which NiFi aggregates, drops to 1"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/pipeline/nifi@${ZONE}/nifi-flow",
+      "type": "Pipeline",
+      "name": "NiFi Flow",
+      "providers": [
+        "NiFi"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": "${ROOT}",
+        "path": "NiFi Flow",
+        "running_count": 0,
+        "stopped_count": 1,
+        "invalid_count": 2,
+        "disabled_count": 0,
+        "processor_count": 0,
+        "connection_count": 0,
+        "input_port_count": 0,
+        "output_port_count": 0,
+        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${ROOT}",
+        "nifi_version": "2.13.0"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/nifi@${ZONE}/nifi-flow.orders",
+      "type": "Pipeline",
+      "name": "Orders",
+      "providers": [
+        "NiFi"
+      ],
+      "description": "Order ingestion",
+      "tags": [],
+      "metadata": {
+        "id": "${G_orders}",
+        "path": "NiFi Flow/Orders",
+        "running_count": 0,
+        "stopped_count": 1,
+        "invalid_count": 1,
+        "disabled_count": 0,
+        "processor_count": 2,
+        "connection_count": 1,
+        "input_port_count": 0,
+        "output_port_count": 0,
+        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${G_orders}",
+        "nifi_version": "2.13.0",
+        "parent_id": "${ROOT}",
+        "comments": "Order ingestion"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/nifi@${ZONE}/nifi-flow.audit",
+      "type": "Pipeline",
+      "name": "Audit",
+      "providers": [
+        "NiFi"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": "${G_audit}",
+        "path": "NiFi Flow/Audit",
+        "running_count": 0,
+        "stopped_count": 0,
+        "invalid_count": 1,
+        "disabled_count": 0,
+        "processor_count": 1,
+        "connection_count": 0,
+        "input_port_count": 0,
+        "output_port_count": 0,
+        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${G_audit}",
+        "nifi_version": "2.13.0",
+        "parent_id": "${ROOT}"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/nifi@${ZONE}/nifi-flow.orders.generate-orders",
+      "type": "Task",
+      "name": "Generate orders",
+      "providers": [
+        "NiFi"
+      ],
+      "description": "Fake orders",
+      "tags": [],
+      "metadata": {
+        "id": "${P_generate}",
+        "group_id": "${G_orders}",
+        "pipeline": "NiFi Flow/Orders",
+        "type": "GenerateFlowFile",
+        "type_full": "org.apache.nifi.processors.standard.GenerateFlowFile",
+        "state": "STOPPED",
+        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${G_orders}/processors/${P_generate}",
+        "scheduling_period": "1 min",
+        "scheduling_strategy": "TIMER_DRIVEN",
+        "properties": {
+          "File Size": "10B",
+          "Batch Size": "1",
+          "Data Format": "Text",
+          "Unique FlowFiles": "false",
+          "Character Set": "UTF-8"
+        },
+        "relationships": [
+          "success"
+        ],
+        "comments": "Fake orders"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/nifi@${ZONE}/nifi-flow.orders.publish-orders",
+      "type": "Task",
+      "name": "Publish orders",
+      "providers": [
+        "NiFi"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": "${P_publish}",
+        "group_id": "${G_orders}",
+        "pipeline": "NiFi Flow/Orders",
+        "type": "PublishKafka",
+        "type_full": "org.apache.nifi.kafka.processors.PublishKafka",
+        "state": "INVALID",
+        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${G_orders}/processors/${P_publish}",
+        "scheduling_period": "0 sec",
+        "scheduling_strategy": "TIMER_DRIVEN",
+        "properties": {
+          "Kafka Connection Service": "${S_kafka}",
+          "Topic Name": "${P}-orders",
+          "Failure Strategy": "Route to Failure",
+          "acks": "all",
+          "compression.type": "none",
+          "max.request.size": "1 MB",
+          "Transactions Enabled": "true",
+          "partitioner.class": "org.apache.kafka.clients.producer.internals.DefaultPartitioner",
+          "Publish Strategy": "USE_VALUE",
+          "Header Encoding": "UTF-8",
+          "Kafka Key Attribute Encoding": "utf-8",
+          "Record Metadata Strategy": "FROM_PROPERTIES"
+        },
+        "relationships": [
+          "failure",
+          "success"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/nifi@${ZONE}/nifi-flow.audit.log-audit",
+      "type": "Task",
+      "name": "Log audit",
+      "providers": [
+        "NiFi"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": "${P_log}",
+        "group_id": "${G_audit}",
+        "pipeline": "NiFi Flow/Audit",
+        "type": "LogAttribute",
+        "type_full": "org.apache.nifi.processors.standard.LogAttribute",
+        "state": "INVALID",
+        "url": "https://127.0.0.1:18239/nifi/#/process-groups/${G_audit}/processors/${P_log}",
+        "scheduling_period": "0 sec",
+        "scheduling_strategy": "TIMER_DRIVEN",
+        "properties": {
+          "Log Level": "info",
+          "Log Payload": "false",
+          "Attributes to Log Regular Expression": ".*",
+          "Log FlowFile Properties": "true",
+          "Output Format": "Line per Attribute",
+          "Character Set": "UTF-8"
+        },
+        "relationships": [
+          "success"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka/${P}-orders",
+      "type": "Topic",
+      "name": "${P}-orders",
+      "providers": [
+        "Kafka"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "topic_name": "${P}-orders",
+        "producers": [
+          "NiFi Flow/Orders/Publish orders"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/pipeline/nifi@${ZONE}/nifi-flow",
+      "target": "mrn://asset/pipeline/nifi@${ZONE}/nifi-flow.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/nifi@${ZONE}/nifi-flow",
+      "target": "mrn://asset/pipeline/nifi@${ZONE}/nifi-flow.audit",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/nifi@${ZONE}/nifi-flow.orders",
+      "target": "mrn://asset/task/nifi@${ZONE}/nifi-flow.orders.generate-orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/nifi@${ZONE}/nifi-flow.orders",
+      "target": "mrn://asset/task/nifi@${ZONE}/nifi-flow.orders.publish-orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/nifi@${ZONE}/nifi-flow.audit",
+      "target": "mrn://asset/task/nifi@${ZONE}/nifi-flow.audit.log-audit",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/task/nifi@${ZONE}/nifi-flow.orders.generate-orders",
+      "target": "mrn://asset/task/nifi@${ZONE}/nifi-flow.orders.publish-orders",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/task/nifi@${ZONE}/nifi-flow.orders.publish-orders",
+      "target": "mrn://asset/topic/kafka/${P}-orders",
+      "type": "PRODUCES"
+    }
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 7
+  }
+}

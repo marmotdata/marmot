@@ -1,0 +1,169 @@
+{
+  "plugin": "openmetadata",
+  "trace": [
+    "plugins/openmetadata/openmetadata/source.go Validate/collect: ApplyDefaults; services filter keeps only the fixture's service (wanted), so OpenMetadata's own default entities stay out; service_map gives that service the run's zone (assets.go assetMRN)",
+    "database.go discoverDatabases/addTableGroup + projection.go: a Postgres service groups tables by database, so one Database asset 'shop' (path [db]) with metadata database and the openmetadata provenance block; schemas are not assets for Postgres",
+    "database.go discoverTables: Table or View by tableType (projection.go assetTypeFor), path db.schema.table (pathFull); metadata database, schema, table_name, object_type, column_count, primary_key only from tableConstraints (none here), no profile or usage; CONTAINS database->table",
+    "assets.go stampProvenance/newAsset: metadata.openmetadata {id, fqn, service, service_type, updated_at (volatile)}, no url (entityURL with an empty kind), glossary_terms from Glossary-sourced tags; asset tags = classification tags only (glossary_terms_as_tags false); description from the entity",
+    "assets.go columnFields: column_name, data_type, data_type_display (OpenMetadata fills it in lower case), comment, constraint with is_nullable/is_primary_key when a constraint is set, ordinal_position only when OpenMetadata reports one (it does not for API-created columns)",
+    "lineage.go collectEdges/columnEdges: each lineage edge between imported entities is DEPENDS_ON with column lineage, columns relative to the table FQN, transform = the recorded function",
+    "Ids, service name (placeholder SVC, unique per run) and zone are substituted from the seeding",
+    "Removal: the test soft-deletes order_summary; include_deleted defaults to false, and web/docs/docs/MRNs/index.md says the asset and its edges are deleted"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "Shop database",
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "openmetadata": {
+          "id": "${DB}",
+          "fqn": "${SVC}.shop",
+          "service": "${SVC}",
+          "service_type": "Postgres"
+        }
+      },
+      "volatile_metadata": [
+        "openmetadata.updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "All orders",
+      "tags": [
+        "PII.Sensitive"
+      ],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "orders",
+        "object_type": "Regular",
+        "column_count": 3,
+        "openmetadata": {
+          "id": "${T_orders}",
+          "fqn": "${SVC}.shop.public.orders",
+          "service": "${SVC}",
+          "service_type": "Postgres"
+        }
+      },
+      "volatile_metadata": [
+        "openmetadata.updated_at"
+      ],
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INT",
+          "data_type_display": "int",
+          "comment": "Order id",
+          "constraint": "PRIMARY_KEY",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "INT",
+          "data_type_display": "int"
+        },
+        {
+          "column_name": "total",
+          "data_type": "NUMERIC",
+          "data_type_display": "numeric"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/postgresql@${ZONE}/shop.public.order_summary",
+      "type": "View",
+      "name": "order_summary",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "order_summary",
+        "object_type": "View",
+        "column_count": 2,
+        "openmetadata": {
+          "id": "${T_order_summary}",
+          "fqn": "${SVC}.shop.public.order_summary",
+          "service": "${SVC}",
+          "service_type": "Postgres"
+        },
+        "glossary_terms": [
+          "Business${SVC}.Revenue"
+        ]
+      },
+      "volatile_metadata": [
+        "openmetadata.updated_at"
+      ],
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "INT",
+          "data_type_display": "int",
+          "constraint": "NOT_NULL",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "total_spend",
+          "data_type": "NUMERIC",
+          "data_type_display": "numeric"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/table/postgresql@${ZONE}/shop.public.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/postgresql@${ZONE}/shop",
+      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.order_summary",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.orders",
+      "target": "mrn://asset/view/postgresql@${ZONE}/shop.public.order_summary",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "total"
+          ],
+          "to_column": "total_spend",
+          "transform": "sum",
+          "confidence": 0
+        },
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 0
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 3
+  }
+}

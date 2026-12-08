@@ -1,0 +1,27 @@
+{
+  "overwrite": false,
+  "dashboard": {
+    "uid": "platform-health",
+    "title": "Platform health",
+    "schemaVersion": 41,
+    "time": {"from": "now-6h", "to": "now"},
+    "panels": [
+      {
+        "id": 1,
+        "type": "gauge",
+        "title": "CPU",
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+        "datasource": {"type": "prometheus", "uid": "metrics"},
+        "targets": [{"refId": "A", "expr": "avg(node_cpu_utilisation)"}]
+      },
+      {
+        "id": 2,
+        "type": "gauge",
+        "title": "CPU",
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+        "datasource": {"type": "prometheus", "uid": "metrics"},
+        "targets": [{"refId": "A", "expr": "max(node_cpu_utilisation)"}]
+      }
+    ]
+  }
+}

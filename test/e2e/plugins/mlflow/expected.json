@@ -1,0 +1,176 @@
+{
+  "plugin": "mlflow",
+  "trace": [
+    "plugins/mlflow/mlflow/source.go experimentAsset: one Experiment per active experiment (the server's Default, id 0, included), MRN AssetMRN(Experiment, MLflow, name); metadata experiment_id, lifecycle_stage, created_at/updated_at (volatile), url tracking/#/experiments/<id>, artifact_location, tags (all experiment tags, mlflow.note.content included); description from the mlflow.note.content tag",
+    "source.go discoverModel/modelAsset: one Model per registered model; versions from model-versions/search, newest by number; metadata created_at/updated_at (volatile), version_count, url tracking/#/models/<name>, description, tags, aliases {alias: version}, latest_version, stage only when not None, run_id (uuid, volatile), status, artifact_uri (overwritten by the run's artifact uri, volatile), run_name, experiment_id, experiment, hyperparameters (params), metrics (latest values); description from the model",
+    "signature.go signatureColumns/inputsFromHistory: the run's mlflow.log-model.history tag entry with the version's run_id and artifact path 'model' gives the features; featureColumns: is_nullable = !required (required defaults true)",
+    "source.go: PRODUCES experiment->model for the run's experiment; FEEDS dataset->model for each logged dataset input",
+    "dataset.go addDataset: one Dataset per dataset name, MRN AssetMRN(Dataset, MLflow, name); metadata digest, source_type, context from the mlflow.data.context input tag, source and profile decoded from JSON; columns from schema mlflow_colspec; FEEDS s3 bucket ml-data -> dataset (mrn://asset/bucket/s3/ml-data, not in Marmot, so dropped: internal/core/lineage/store.go:91-101), leaving 2 stored edges",
+    "fraud-model has no versions, so no run, no columns, no edges",
+    "Removal: seed.py remove deletes fraud-model; web/docs/docs/MRNs/index.md: its asset is withdrawn and deleted"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/experiment/mlflow@${ZONE}/default",
+      "type": "Experiment",
+      "name": "Default",
+      "providers": [
+        "MLflow"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "experiment_id": "0",
+        "lifecycle_stage": "active",
+        "url": "${URL}/#/experiments/0",
+        "artifact_location": "mlflow-artifacts:/0"
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/experiment/mlflow@${ZONE}/churn",
+      "type": "Experiment",
+      "name": "churn",
+      "providers": [
+        "MLflow"
+      ],
+      "description": "Customer churn experiments",
+      "tags": [],
+      "metadata": {
+        "experiment_id": "1",
+        "lifecycle_stage": "active",
+        "url": "${URL}/#/experiments/1",
+        "artifact_location": "mlflow-artifacts:/churn",
+        "tags": {
+          "team": "ml",
+          "mlflow.note.content": "Customer churn experiments"
+        }
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/model/mlflow@${ZONE}/churn-model",
+      "type": "Model",
+      "name": "churn-model",
+      "providers": [
+        "MLflow"
+      ],
+      "description": "Predicts churn",
+      "tags": [],
+      "metadata": {
+        "version_count": 1,
+        "url": "${URL}/#/models/churn-model",
+        "description": "Predicts churn",
+        "tags": {
+          "owner": "ml"
+        },
+        "aliases": {
+          "champion": "1"
+        },
+        "latest_version": "1",
+        "status": "READY",
+        "run_name": "baseline",
+        "experiment_id": "1",
+        "experiment": "churn",
+        "hyperparameters": {
+          "max_depth": "5"
+        },
+        "metrics": {
+          "auc": 0.91
+        }
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at",
+        "run_id",
+        "artifact_uri"
+      ],
+      "columns": [
+        {
+          "column_name": "tenure",
+          "data_type": "long",
+          "is_nullable": false
+        },
+        {
+          "column_name": "plan",
+          "data_type": "string",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/model/mlflow@${ZONE}/fraud-model",
+      "type": "Model",
+      "name": "fraud-model",
+      "providers": [
+        "MLflow"
+      ],
+      "description": "Flags fraudulent orders",
+      "tags": [],
+      "metadata": {
+        "version_count": 0,
+        "url": "${URL}/#/models/fraud-model",
+        "description": "Flags fraudulent orders"
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dataset/mlflow@${ZONE}/churn_training",
+      "type": "Dataset",
+      "name": "churn_training",
+      "providers": [
+        "MLflow"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "digest": "abc123",
+        "source_type": "s3",
+        "context": "training",
+        "source": {
+          "uri": "s3://ml-data/churn/train.parquet"
+        },
+        "profile": {
+          "num_rows": 1000
+        }
+      },
+      "columns": [
+        {
+          "column_name": "tenure",
+          "data_type": "long",
+          "is_nullable": false
+        },
+        {
+          "column_name": "plan",
+          "data_type": "string",
+          "is_nullable": true
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/experiment/mlflow@${ZONE}/churn",
+      "target": "mrn://asset/model/mlflow@${ZONE}/churn-model",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/dataset/mlflow@${ZONE}/churn_training",
+      "target": "mrn://asset/model/mlflow@${ZONE}/churn-model",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 2
+  }
+}

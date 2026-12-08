@@ -1,0 +1,16 @@
+{
+  "database": {"database_name": "Shop warehouse", "sqlalchemy_uri": "postgresql://reader:reader@warehouse:5432/shop", "expose_in_sqllab": true},
+  "datasets": [
+    {"key": "orders", "schema": "public", "table_name": "orders", "description": "Every order"},
+    {"key": "big_orders", "schema": "public", "table_name": "big_orders", "sql": "SELECT o.id, o.total, c.name FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.total > 100"}
+  ],
+  "dashboards": [
+    {"key": "sales", "dashboard_title": "Sales", "slug": "sales", "published": true},
+    {"key": "draft", "dashboard_title": "Draft board", "published": false}
+  ],
+  "charts": [
+    {"key": "orders_table", "slice_name": "Orders table", "viz_type": "table", "dataset": "orders", "dashboards": ["sales"], "description": "All orders"},
+    {"key": "big_order_count", "slice_name": "Big order count", "viz_type": "big_number_total", "dataset": "big_orders", "dashboards": ["sales"]},
+    {"key": "orphan_pie", "slice_name": "Orphan pie", "viz_type": "pie", "dataset": "orders", "dashboards": []}
+  ]
+}

@@ -1,0 +1,289 @@
+{
+  "plugin": "dagster",
+  "trace": [
+    "plugins/dagster/dagster/source.go discoverJobs/pipelineAsset: one Pipeline per job not starting with __ (so __ASSET_JOB is skipped), name = job name, MRN AssetMRN(Pipeline, Dagster, name); metadata job_id (Dagster snapshot id, volatile), repository, code_location, is_asset_job, url host/locations/<loc>/jobs/<job>, description, tags without dot-prefixed keys, schedules [{name, cron_schedule, status}], sensors [{name, status}], op_count when include_ops; run_count/last_run_* only when the job has runs (the fixture launches none); description set from the job",
+    "source.go taskAssets: one Task per solid handle, name = handleID, MRN AssetMRN(Task, Dagster, job, handle) = <job>.<handle>; metadata op, handle_id, job, input_count, output_count, url .../jobs/<job>/<handle>, description from the op definition (an @asset op carries the asset description); CONTAINS job->task, DEPENDS_ON upstream task->task per input dependsOn",
+    "fixture defs.py: orders_clean declares deps=[raw_orders], which Dagster turns into one Nothing input on its op, so input_count 1 and an op dependency",
+    "source.go discoverDatasets: one Dataset per asset node, name = key joined by /, MRN AssetMRN(Dataset, Dagster, key...); metadata asset_key (array), code_location, repository, is_partitioned, url host/assets/<name>, Text/Url/Path/Json entries flattened under metadataKey(label) (lowercase, non-alnum -> _, trimmed: 'Source URL' -> source_url, dagster/table_name -> dagster_table_name), description, compute_kind, group, op_names, job_names without __ASSET_JOB; no materialisations so no last_materialized_*; TableSchema entry -> columns (column_name, data_type, is_nullable from constraints, description)",
+    "source.go discoverDatasets: FEEDS upstream->downstream for dependencies in the same repository, carrying column lineage from TableColumnLineage grouped by upstream (no transform, confidence unset so Marmot stores 0, lineage/store.go:78 omitempty); PRODUCES pipeline->dataset for each user job that materialises it",
+    "source.go warehouseTarget: orders_clean has compute_kind duckdb and dagster/table_name warehouse.main.orders_clean, so it emits PRODUCES to mrn://asset/table/duckdb/warehouse.main.orders_clean; that asset does not exist and Marmot drops edges to a missing endpoint (internal/core/lineage/store.go:91-101), so lineage_created is 9 of the 10 edges sent",
+    "plugin-sdk mrn.Asset lowercases every segment and joins a multi-part path with dots",
+    "Removal: defs.py drops cleanup_job and its schedule and sensor when /tmp/e2e-remove exists; web/docs/docs/MRNs/index.md: assets a pipeline no longer sees are withdrawn and deleted, with their edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/pipeline/dagster@${ZONE}/orders_job",
+      "type": "Pipeline",
+      "name": "orders_job",
+      "providers": [
+        "Dagster"
+      ],
+      "description": "Builds the order assets",
+      "tags": [],
+      "metadata": {
+        "repository": "__repository__",
+        "code_location": "shop",
+        "is_asset_job": true,
+        "url": "${URL}/locations/shop/jobs/orders_job",
+        "description": "Builds the order assets",
+        "op_count": 2
+      },
+      "volatile_metadata": [
+        "job_id"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/pipeline/dagster@${ZONE}/cleanup_job",
+      "type": "Pipeline",
+      "name": "cleanup_job",
+      "providers": [
+        "Dagster"
+      ],
+      "description": "Deletes stale files",
+      "tags": [],
+      "metadata": {
+        "repository": "__repository__",
+        "code_location": "shop",
+        "is_asset_job": false,
+        "url": "${URL}/locations/shop/jobs/cleanup_job",
+        "description": "Deletes stale files",
+        "op_count": 2,
+        "tags": {
+          "team": "platform"
+        },
+        "schedules": [
+          {
+            "name": "nightly_cleanup",
+            "cron_schedule": "0 3 * * *",
+            "status": "STOPPED"
+          }
+        ],
+        "sensors": [
+          {
+            "name": "cleanup_sensor",
+            "status": "STOPPED"
+          }
+        ]
+      },
+      "volatile_metadata": [
+        "job_id"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/task/dagster@${ZONE}/orders_job.raw_orders",
+      "type": "Task",
+      "name": "raw_orders",
+      "providers": [
+        "Dagster"
+      ],
+      "description": "Orders copied from the shop API",
+      "tags": [],
+      "metadata": {
+        "op": "raw_orders",
+        "handle_id": "raw_orders",
+        "job": "orders_job",
+        "input_count": 0,
+        "output_count": 1,
+        "url": "${URL}/locations/shop/jobs/orders_job/raw_orders",
+        "description": "Orders copied from the shop API"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/dagster@${ZONE}/orders_job.orders_clean",
+      "type": "Task",
+      "name": "orders_clean",
+      "providers": [
+        "Dagster"
+      ],
+      "description": "Cleaned orders",
+      "tags": [],
+      "metadata": {
+        "op": "orders_clean",
+        "handle_id": "orders_clean",
+        "job": "orders_job",
+        "input_count": 1,
+        "output_count": 1,
+        "url": "${URL}/locations/shop/jobs/orders_job/orders_clean",
+        "description": "Cleaned orders"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/dagster@${ZONE}/cleanup_job.list_files",
+      "type": "Task",
+      "name": "list_files",
+      "providers": [
+        "Dagster"
+      ],
+      "description": "Lists stale files",
+      "tags": [],
+      "metadata": {
+        "op": "list_files",
+        "handle_id": "list_files",
+        "job": "cleanup_job",
+        "input_count": 0,
+        "output_count": 1,
+        "url": "${URL}/locations/shop/jobs/cleanup_job/list_files",
+        "description": "Lists stale files"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/dagster@${ZONE}/cleanup_job.delete_files",
+      "type": "Task",
+      "name": "delete_files",
+      "providers": [
+        "Dagster"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "op": "delete_files",
+        "handle_id": "delete_files",
+        "job": "cleanup_job",
+        "input_count": 1,
+        "output_count": 1,
+        "url": "${URL}/locations/shop/jobs/cleanup_job/delete_files"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataset/dagster@${ZONE}/raw_orders",
+      "type": "Dataset",
+      "name": "raw_orders",
+      "providers": [
+        "Dagster"
+      ],
+      "description": "Orders copied from the shop API",
+      "tags": [],
+      "metadata": {
+        "asset_key": [
+          "raw_orders"
+        ],
+        "code_location": "shop",
+        "repository": "__repository__",
+        "is_partitioned": false,
+        "url": "${URL}/assets/raw_orders",
+        "owner_team": "data-eng",
+        "source_url": "https://shop.example.com/api/orders",
+        "description": "Orders copied from the shop API",
+        "compute_kind": "python",
+        "group": "ingest",
+        "op_names": [
+          "raw_orders"
+        ],
+        "job_names": [
+          "orders_job"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "description": "Order id"
+        },
+        {
+          "column_name": "amount",
+          "data_type": "double",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dataset/dagster@${ZONE}/orders_clean",
+      "type": "Dataset",
+      "name": "orders_clean",
+      "providers": [
+        "Dagster"
+      ],
+      "description": "Cleaned orders",
+      "tags": [],
+      "metadata": {
+        "asset_key": [
+          "orders_clean"
+        ],
+        "code_location": "shop",
+        "repository": "__repository__",
+        "is_partitioned": false,
+        "url": "${URL}/assets/orders_clean",
+        "dagster_table_name": "warehouse.main.orders_clean",
+        "description": "Cleaned orders",
+        "compute_kind": "duckdb",
+        "group": "analytics",
+        "op_names": [
+          "orders_clean"
+        ],
+        "job_names": [
+          "orders_job"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/pipeline/dagster@${ZONE}/orders_job",
+      "target": "mrn://asset/task/dagster@${ZONE}/orders_job.raw_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/dagster@${ZONE}/orders_job",
+      "target": "mrn://asset/task/dagster@${ZONE}/orders_job.orders_clean",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/dagster@${ZONE}/cleanup_job",
+      "target": "mrn://asset/task/dagster@${ZONE}/cleanup_job.list_files",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/dagster@${ZONE}/cleanup_job",
+      "target": "mrn://asset/task/dagster@${ZONE}/cleanup_job.delete_files",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/task/dagster@${ZONE}/orders_job.raw_orders",
+      "target": "mrn://asset/task/dagster@${ZONE}/orders_job.orders_clean",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/task/dagster@${ZONE}/cleanup_job.list_files",
+      "target": "mrn://asset/task/dagster@${ZONE}/cleanup_job.delete_files",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/dataset/dagster@${ZONE}/raw_orders",
+      "target": "mrn://asset/dataset/dagster@${ZONE}/orders_clean",
+      "type": "FEEDS",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "order_id",
+          "transform": "",
+          "confidence": 0
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "total",
+          "transform": "",
+          "confidence": 0
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/pipeline/dagster@${ZONE}/orders_job",
+      "target": "mrn://asset/dataset/dagster@${ZONE}/raw_orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/pipeline/dagster@${ZONE}/orders_job",
+      "target": "mrn://asset/dataset/dagster@${ZONE}/orders_clean",
+      "type": "PRODUCES"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 9
+  }
+}

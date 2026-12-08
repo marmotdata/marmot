@@ -1,0 +1,13 @@
+{
+  "uid": "error-rate",
+  "name": "Error rate",
+  "kind": 1,
+  "folderUid": "sales",
+  "model": {
+    "type": "timeseries",
+    "title": "Error rate",
+    "description": "HTTP errors per second",
+    "datasource": {"type": "prometheus", "uid": "metrics"},
+    "targets": [{"refId": "A", "expr": "sum(rate(http_errors_total[5m]))"}]
+  }
+}

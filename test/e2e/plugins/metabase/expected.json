@@ -1,0 +1,202 @@
+{
+  "plugin": "metabase",
+  "trace": [
+    "plugins/metabase/metabase/source.go collector.run: cards from GET /api/card and dashboards from GET /api/dashboard, archived ones skipped because include_archived defaults to false; a card of type model becomes a 'Data Model Object', any other card a Chart",
+    "source.go cardAsset: MRN AssetMRN(type, Metabase, collection path names..., card name) (assetPath, collectionPath walks the collection's location); metadata id, display, chart_type (chartType: line Line, bar Bar, table Table, scalar Text), card_type, query_type (card.query_type, else native/query from the dataset query), archived, url host/<question|model>/<id>-<slug>, collection (path joined by /) and collection_id when in a collection, database (name), database_id, table_id, creator_id (putIf skips 0), created_at/updated_at (volatile); description from the card. Metabase reports a card built on a model with the model's table as its table_id (observed on the first run, see the log), so revenue_from_model carries table_id ORDERS",
+    "source.go dashboardAsset: MRN AssetMRN(Dashboard, Metabase, collection path..., name); metadata id, archived, url host/dashboard/<id>-<slug>, collection, collection_id, creator_id, created_at/updated_at (volatile), card_count (dashcards with a card; a text card has none); CONTAINS dashboard->card",
+    "source.go discoverLineage/cardSources: FEEDS table->card and table->dashboard for each source table (engine.go: the sample database is sqlite, so mrn://asset/table/sqlite/sample-database.<table>, not in Marmot and dropped: internal/core/lineage/store.go:91-101); FEEDS source card->card for a card built on another card (order_facts -> revenue_from_model), stored",
+    "plugin-sdk mrn: path parts lowercased, spaces -> '-', joined with dots",
+    "Ids are assigned by Metabase on seeding and substituted into the expectation (placeholders ID_*, COLL_*, TABLE_*, DB_ID); the admin who seeds is user 1",
+    "Removal: the test archives Exec summary; source.go skips archived dashboards, and web/docs/docs/MRNs/index.md says an asset a pipeline no longer sees is withdrawn and deleted with its edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/dashboard/metabase@${ZONE}/sales.sales-overview",
+      "type": "Dashboard",
+      "name": "Sales overview",
+      "providers": [
+        "Metabase"
+      ],
+      "description": "Sales at a glance",
+      "tags": [],
+      "metadata": {
+        "id": ${ID_sales_overview},
+        "archived": false,
+        "url": "${URL}/dashboard/${ID_sales_overview}-sales-overview",
+        "collection": "Sales",
+        "collection_id": ${COLL_sales},
+        "creator_id": 1,
+        "card_count": 3
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dashboard/metabase@${ZONE}/exec-summary",
+      "type": "Dashboard",
+      "name": "Exec summary",
+      "providers": [
+        "Metabase"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_exec_summary},
+        "archived": false,
+        "url": "${URL}/dashboard/${ID_exec_summary}-exec-summary",
+        "creator_id": 1,
+        "card_count": 1
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/chart/metabase@${ZONE}/sales.order-count",
+      "type": "Chart",
+      "name": "Order count",
+      "providers": [
+        "Metabase"
+      ],
+      "description": "Orders placed",
+      "tags": [],
+      "metadata": {
+        "id": ${ID_order_count},
+        "display": "line",
+        "chart_type": "Line",
+        "card_type": "question",
+        "query_type": "query",
+        "archived": false,
+        "url": "${URL}/question/${ID_order_count}-order-count",
+        "database": "Sample Database",
+        "database_id": ${DB_ID},
+        "creator_id": 1,
+        "collection": "Sales",
+        "collection_id": ${COLL_sales},
+        "table_id": ${TABLE_ORDERS}
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/chart/metabase@${ZONE}/sales.emea.top-products",
+      "type": "Chart",
+      "name": "Top products",
+      "providers": [
+        "Metabase"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_top_products},
+        "display": "bar",
+        "chart_type": "Bar",
+        "card_type": "question",
+        "query_type": "native",
+        "archived": false,
+        "url": "${URL}/question/${ID_top_products}-top-products",
+        "database": "Sample Database",
+        "database_id": ${DB_ID},
+        "creator_id": 1,
+        "collection": "Sales/EMEA",
+        "collection_id": ${COLL_emea}
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/data-model-object/metabase@${ZONE}/order-facts",
+      "type": "Data Model Object",
+      "name": "Order facts",
+      "providers": [
+        "Metabase"
+      ],
+      "description": "One row per order",
+      "tags": [],
+      "metadata": {
+        "id": ${ID_order_facts},
+        "display": "table",
+        "chart_type": "Table",
+        "card_type": "model",
+        "query_type": "query",
+        "archived": false,
+        "url": "${URL}/model/${ID_order_facts}-order-facts",
+        "database": "Sample Database",
+        "database_id": ${DB_ID},
+        "creator_id": 1,
+        "table_id": ${TABLE_ORDERS}
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/chart/metabase@${ZONE}/sales.revenue-from-model",
+      "type": "Chart",
+      "name": "Revenue from model",
+      "providers": [
+        "Metabase"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "id": ${ID_revenue_from_model},
+        "display": "scalar",
+        "chart_type": "Text",
+        "card_type": "question",
+        "query_type": "query",
+        "archived": false,
+        "url": "${URL}/question/${ID_revenue_from_model}-revenue-from-model",
+        "database": "Sample Database",
+        "database_id": ${DB_ID},
+        "creator_id": 1,
+        "table_id": ${TABLE_ORDERS},
+        "collection": "Sales",
+        "collection_id": ${COLL_sales}
+      },
+      "volatile_metadata": [
+        "created_at",
+        "updated_at"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/dashboard/metabase@${ZONE}/sales.sales-overview",
+      "target": "mrn://asset/chart/metabase@${ZONE}/sales.order-count",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/metabase@${ZONE}/sales.sales-overview",
+      "target": "mrn://asset/chart/metabase@${ZONE}/sales.emea.top-products",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/metabase@${ZONE}/sales.sales-overview",
+      "target": "mrn://asset/chart/metabase@${ZONE}/sales.revenue-from-model",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/metabase@${ZONE}/exec-summary",
+      "target": "mrn://asset/chart/metabase@${ZONE}/sales.order-count",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/data-model-object/metabase@${ZONE}/order-facts",
+      "target": "mrn://asset/chart/metabase@${ZONE}/sales.revenue-from-model",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 5
+  }
+}

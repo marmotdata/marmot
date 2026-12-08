@@ -1,0 +1,24 @@
+{
+  "service": {"name": "${SVC}", "serviceType": "Postgres", "connection": {"config": {"type": "Postgres", "username": "reader", "authType": {"password": "reader"}, "hostPort": "pg.internal:5432", "database": "shop"}}},
+  "database": {"name": "shop", "description": "Shop database"},
+  "schema": {"name": "public"},
+  "tables": [
+    {"key": "orders", "name": "orders", "tableType": "Regular", "description": "All orders",
+     "tags": [{"tagFQN": "PII.Sensitive", "source": "Classification", "labelType": "Manual", "state": "Confirmed"}],
+     "columns": [
+       {"name": "id", "dataType": "INT", "constraint": "PRIMARY_KEY", "description": "Order id"},
+       {"name": "customer_id", "dataType": "INT"},
+       {"name": "total", "dataType": "NUMERIC"}
+     ]},
+    {"key": "order_summary", "name": "order_summary", "tableType": "View",
+     "tags": [{"tagFQN": "Business${SVC}.Revenue", "source": "Glossary", "labelType": "Manual", "state": "Confirmed"}],
+     "columns": [
+       {"name": "customer_id", "dataType": "INT", "constraint": "NOT_NULL"},
+       {"name": "total_spend", "dataType": "NUMERIC"}
+     ]}
+  ],
+  "glossary": {"name": "Business${SVC}", "description": "Business terms", "terms": [{"name": "Revenue", "description": "Money earned"}]},
+  "lineage": [
+    {"from": "orders", "to": "order_summary", "columns": [{"from": ["total"], "to": "total_spend", "function": "sum"}, {"from": ["customer_id"], "to": "customer_id"}]}
+  ]
+}

@@ -1,0 +1,60 @@
+# OpenMetadata 1.12.15 server with MySQL 8.4 and OpenSearch 3, seeded by the openmetadata plugin test through the REST API. The server runs its schema migration before it starts; no ingestion pipeline service is configured. Pinned by digest; tags are notes.
+services:
+  mysql:
+    image: mysql@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378 # mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: e2e-root
+      MYSQL_DATABASE: openmetadata_db
+      MYSQL_USER: openmetadata_user
+      MYSQL_PASSWORD: openmetadata_password
+    command: ["--innodb-buffer-pool-size=128M", "--performance-schema=OFF"]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -pe2e-root --silent"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
+  opensearch:
+    image: opensearchproject/opensearch@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464 # opensearchproject/opensearch:3
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 90
+  server:
+    image: docker.getcollate.io/openmetadata/server@sha256:2a2451100156e76c1da4c7fb875cb7cb5f8f65ced8482ad146dcd516f72f573b # openmetadata/server:latest (1.12.15)
+    depends_on:
+      mysql:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c", "cd /opt/openmetadata && ./bootstrap/openmetadata-ops.sh migrate && exec /openmetadata-start.sh"]
+    environment:
+      DB_DRIVER_CLASS: com.mysql.cj.jdbc.Driver
+      DB_SCHEME: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: openmetadata_user
+      DB_USER_PASSWORD: openmetadata_password
+      OM_DATABASE: openmetadata_db
+      DB_PARAMS: allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC
+      SEARCH_TYPE: opensearch
+      ELASTICSEARCH_HOST: opensearch
+      ELASTICSEARCH_PORT: "9200"
+      ELASTICSEARCH_SCHEME: http
+      PIPELINE_SERVICE_CLIENT_ENABLED: "false"
+      OPENMETADATA_HEAP_OPTS: "-Xmx768m -Xms768m"
+    ports:
+      - "127.0.0.1::8585"
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8585/api/v1/system/version || curl -fsS http://127.0.0.1:8585/api/v1/system/version >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 60

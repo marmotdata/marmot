@@ -1,0 +1,197 @@
+{
+  "plugin": "prefect",
+  "trace": [
+    "plugins/prefect/prefect/source.go pipelineAsset: one Pipeline per flow (sorted by name), MRN AssetMRN(Pipeline, Prefect, flow name); metadata flow_id, created, updated (server ids and times, volatile), labels only when non-empty (fixture flows have {}), from the newest deployment deployment_count, deployments, paused, entrypoint, active schedules as cron strings, work_pools, description; from runs not SCHEDULED last_run_state, last_run_at (volatile), run_count, success_rate (percent completed, 100 for one completed run); tags = flow tags + deployment tags, also in metadata.tags when non-empty; url host-without-/api + /flows/flow/<flow id> (volatile because it holds the id)",
+    "client.go ListFlowRuns excludes SCHEDULED runs, so the runs the server's scheduler pre-creates for the nightly deployment do not count",
+    "source.go taskAssets/foldTaskRuns: tasks only come from the latest flow run's task runs; name = task_key without its -<8 hex> suffix (taskName); MRN AssetMRN(Task, Prefect, flow, name) = <flow>.<task>; metadata task_key (hash of the source file, volatile), flow, run_count 1, last_state, last_run_at (volatile), tags when non-empty; asset tags = task-run tags; no description",
+    "source.go dependencyEdges: DEPENDS_ON from the task run named in another's task_inputs; CONTAINS pipeline->task",
+    "source.go materializationLineage: the self-hosted server has no Assets API (404), so no FEEDS/PRODUCES edges",
+    "plugin-sdk mrn lowercases segments and joins a multi-part path with dots",
+    "Removal: seed.py remove deletes the cleanup flow through the Prefect client; web/docs/docs/MRNs/index.md: the Pipeline and its Task are withdrawn and deleted with their edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/pipeline/prefect@${ZONE}/orders-etl",
+      "type": "Pipeline",
+      "name": "orders-etl",
+      "providers": [
+        "Prefect"
+      ],
+      "description": "Loads yesterday's orders",
+      "tags": [
+        "etl"
+      ],
+      "metadata": {
+        "deployment_count": 1,
+        "deployments": [
+          "nightly"
+        ],
+        "paused": false,
+        "entrypoint": "flows.py:orders_etl",
+        "schedules": [
+          "0 6 * * *"
+        ],
+        "work_pools": [
+          "local-pool"
+        ],
+        "last_run_state": "COMPLETED",
+        "run_count": 1,
+        "success_rate": 100,
+        "tags": [
+          "etl"
+        ]
+      },
+      "volatile_metadata": [
+        "flow_id",
+        "created",
+        "updated",
+        "last_run_at",
+        "url"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/pipeline/prefect@${ZONE}/cleanup",
+      "type": "Pipeline",
+      "name": "cleanup",
+      "providers": [
+        "Prefect"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "last_run_state": "COMPLETED",
+        "run_count": 1,
+        "success_rate": 100
+      },
+      "volatile_metadata": [
+        "flow_id",
+        "created",
+        "updated",
+        "last_run_at",
+        "url"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/task/prefect@${ZONE}/orders-etl.extract",
+      "type": "Task",
+      "name": "extract",
+      "providers": [
+        "Prefect"
+      ],
+      "description": null,
+      "tags": [
+        "io"
+      ],
+      "metadata": {
+        "flow": "orders-etl",
+        "run_count": 1,
+        "last_state": "COMPLETED",
+        "tags": [
+          "io"
+        ]
+      },
+      "volatile_metadata": [
+        "task_key",
+        "last_run_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/task/prefect@${ZONE}/orders-etl.transform",
+      "type": "Task",
+      "name": "transform",
+      "providers": [
+        "Prefect"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "flow": "orders-etl",
+        "run_count": 1,
+        "last_state": "COMPLETED"
+      },
+      "volatile_metadata": [
+        "task_key",
+        "last_run_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/task/prefect@${ZONE}/orders-etl.load",
+      "type": "Task",
+      "name": "load",
+      "providers": [
+        "Prefect"
+      ],
+      "description": null,
+      "tags": [
+        "io"
+      ],
+      "metadata": {
+        "flow": "orders-etl",
+        "run_count": 1,
+        "last_state": "COMPLETED",
+        "tags": [
+          "io"
+        ]
+      },
+      "volatile_metadata": [
+        "task_key",
+        "last_run_at"
+      ]
+    },
+    {
+      "mrn": "mrn://asset/task/prefect@${ZONE}/cleanup.purge",
+      "type": "Task",
+      "name": "purge",
+      "providers": [
+        "Prefect"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "flow": "cleanup",
+        "run_count": 1,
+        "last_state": "COMPLETED"
+      },
+      "volatile_metadata": [
+        "task_key",
+        "last_run_at"
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/pipeline/prefect@${ZONE}/orders-etl",
+      "target": "mrn://asset/task/prefect@${ZONE}/orders-etl.extract",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/prefect@${ZONE}/orders-etl",
+      "target": "mrn://asset/task/prefect@${ZONE}/orders-etl.transform",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/prefect@${ZONE}/orders-etl",
+      "target": "mrn://asset/task/prefect@${ZONE}/orders-etl.load",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/prefect@${ZONE}/cleanup",
+      "target": "mrn://asset/task/prefect@${ZONE}/cleanup.purge",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/task/prefect@${ZONE}/orders-etl.extract",
+      "target": "mrn://asset/task/prefect@${ZONE}/orders-etl.transform",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/task/prefect@${ZONE}/orders-etl.transform",
+      "target": "mrn://asset/task/prefect@${ZONE}/orders-etl.load",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 6
+  }
+}

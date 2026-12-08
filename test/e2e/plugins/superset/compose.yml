@@ -1,0 +1,33 @@
+# Superset 6.1.0 (built from the pinned image plus the PostgreSQL driver) and the PostgreSQL warehouse its datasets read. The superset plugin test seeds Superset through its REST API from fixture/content.json.
+services:
+  warehouse:
+    image: postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 # postgres:17
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+    volumes:
+      - ./fixture/warehouse.sql:/docker-entrypoint-initdb.d/warehouse.sql:ro
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U shop -d shop -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  superset:
+    build: ./fixture
+    image: e2e-superset-fixture:6.1.0
+    depends_on:
+      warehouse:
+        condition: service_healthy
+    environment:
+      SUPERSET_CONFIG_PATH: /app/superset_config.py
+    command: ["sh", "-c", "superset db upgrade && superset fab create-admin --username admin --firstname Superset --lastname Admin --email admin@example.com --password admin && superset init && exec /usr/bin/run-server.sh"]
+    ports:
+      - "127.0.0.1::8088"
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8088/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 100

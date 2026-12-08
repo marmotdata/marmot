@@ -1,0 +1,53 @@
+{
+  "folderUid": "sales",
+  "overwrite": false,
+  "dashboard": {
+    "uid": "orders-overview",
+    "title": "Orders overview",
+    "description": "Orders placed in the shop",
+    "tags": ["sales", "orders"],
+    "refresh": "5m",
+    "schemaVersion": 41,
+    "time": {"from": "now-24h", "to": "now"},
+    "panels": [
+      {
+        "id": 1,
+        "type": "timeseries",
+        "title": "Orders per hour",
+        "description": "Count of orders by hour",
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+        "datasource": {"type": "grafana-postgresql-datasource", "uid": "shop-pg"},
+        "targets": [{"refId": "A", "format": "time_series", "rawSql": "SELECT date_trunc('hour', created_at) AS time, count(*) FROM sales.orders GROUP BY 1"}]
+      },
+      {
+        "id": 2,
+        "type": "text",
+        "title": "Notes",
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+        "options": {"content": "Text panels are not charts."}
+      },
+      {
+        "id": 3,
+        "type": "row",
+        "title": "Money",
+        "collapsed": true,
+        "gridPos": {"h": 1, "w": 24, "x": 0, "y": 8},
+        "panels": [
+          {
+            "id": 4,
+            "type": "stat",
+            "title": "Revenue",
+            "gridPos": {"h": 8, "w": 12, "x": 0, "y": 9},
+            "datasource": {"type": "grafana-postgresql-datasource", "uid": "shop-pg"},
+            "targets": [{"refId": "A", "format": "table", "rawSql": "SELECT sum(o.total) FROM sales.orders o JOIN sales.customers c ON c.id = o.customer_id"}]
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 9},
+        "libraryPanel": {"uid": "error-rate", "name": "Error rate"}
+      }
+    ]
+  }
+}
