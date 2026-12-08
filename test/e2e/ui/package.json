@@ -1,0 +1,14 @@
+{
+	"name": "marmot-e2e-ui",
+	"private": true,
+	"type": "module",
+	"description": "Browser journeys for the end-to-end suite; run through core/ui_test.go, which sets MARMOT_E2E_TARGET values in the environment",
+	"scripts": {
+		"test": "playwright test",
+		"install-browser": "playwright install chromium"
+	},
+	"devDependencies": {
+		"@playwright/test": "1.65.1",
+		"@types/node": "22.10.2"
+	}
+}

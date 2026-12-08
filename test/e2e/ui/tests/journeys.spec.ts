@@ -1,0 +1,139 @@
+import { test, expect, type APIRequestContext } from '@playwright/test';
+import { api, seed, call, type Catalog } from './fixtures';
+
+let ctx: APIRequestContext;
+let cat: Catalog;
+
+test.beforeAll(async () => {
+	ctx = await api();
+	cat = await seed(ctx);
+});
+
+test.afterAll(async () => {
+	await cat?.cleanup();
+	await ctx?.dispose();
+});
+
+test('search finds the assets, the term and the team, and the kind filter narrows to terms', async ({ page }) => {
+	await page.goto('/discover');
+	const box = page.getByRole('combobox', { name: 'Search the catalog' });
+	await box.fill(cat.word);
+	await box.press('Enter');
+
+	const results = page.getByRole('list', { name: 'Search results' });
+	await expect(results.getByRole('link', { name: cat.table, exact: true })).toBeVisible();
+	await expect(results.getByRole('link', { name: cat.dashboard, exact: true })).toBeVisible();
+	await expect(results.getByRole('link', { name: cat.term, exact: true })).toBeVisible();
+	await expect(results.getByRole('link', { name: cat.team, exact: true })).toBeVisible();
+	await expect(results.getByRole('link')).toHaveCount(4);
+
+	await page.getByRole('checkbox', { name: /^Glossary terms/ }).check();
+	await expect(results.getByRole('link', { name: cat.term, exact: true })).toBeVisible();
+	await expect(results.getByRole('link', { name: cat.table, exact: true })).toHaveCount(0);
+	await expect(results.getByRole('link')).toHaveCount(1);
+});
+
+test('the asset page shows the summary, tag and MRN, and adding a tag in the page saves it', async ({ page }) => {
+	await page.goto(`/discover?q=${encodeURIComponent(cat.word)}`);
+	// Clicking a result opens a preview; the result's link is the asset page.
+	const link = page.getByRole('list', { name: 'Search results' }).getByRole('link', { name: cat.table, exact: true });
+	await expect(link).toHaveAttribute('href', `/discover/table/postgresql/${cat.table}`);
+	await page.goto((await link.getAttribute('href'))!);
+
+	await expect(page.getByRole('heading', { level: 1, name: cat.table })).toBeVisible();
+	const main = page.getByRole('main');
+	// The summary is drawn inside a design-system element, so it is read from the accessibility tree rather than the DOM text.
+	await expect(main).toMatchAriaSnapshot(`- paragraph: Every order placed, ${cat.word}.`);
+	await expect(main).toMatchAriaSnapshot(`- link "${cat.word}-gold"`);
+	await expect(main).toMatchAriaSnapshot(`- code: ${cat.tableMRN}`);
+
+	// The tag editor is slotted into a popover, so its controls are found on the page: the first Add tag button opens it and the second, inside it, saves.
+	const addTag = page.getByRole('button', { name: 'Add tag', exact: true });
+	await addTag.click();
+	await expect(page.getByRole('dialog', { name: 'Add tag' })).toBeVisible();
+	await page.getByRole('textbox', { name: 'Tag', exact: true }).fill(`${cat.word}-added`);
+	await addTag.nth(1).click();
+	await expect(main).toMatchAriaSnapshot(`- link "${cat.word}-added"`);
+	await expect
+		.poll(async () => (await call(ctx, 'GET', `/api/v1/assets/${cat.tableID}`)).tags?.slice().sort())
+		.toEqual([`${cat.word}-added`, `${cat.word}-gold`]);
+});
+
+test('the lineage view draws the edge to the dashboard', async ({ page }) => {
+	await page.goto(`/discover/table/postgresql/${cat.table}`);
+	await page.getByRole('button', { name: 'More', exact: true }).click();
+	await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Lineage' }).click();
+	await expect(page).toHaveURL(/tab=lineage/);
+	const graph = page.getByRole('application', { name: `Lineage of ${cat.table}` });
+	await expect(graph.getByRole('group', { name: new RegExp(`^${cat.table}, table, PostgreSQL, current asset, 0 upstream, 1 downstream`) })).toBeVisible();
+	await expect(graph.getByRole('group', { name: new RegExp(`^${cat.dashboard}, dashboard, Metabase, 1 upstream, 0 downstream`) })).toBeVisible();
+	await expect(graph.getByRole('group', { name: new RegExp(`^FEEDS from ${cat.table} to ${cat.dashboard}`) })).toBeAttached();
+});
+
+test('run history lists the run event', async ({ page }) => {
+	await page.goto(`/discover/table/postgresql/${cat.table}`);
+	await page.getByRole('button', { name: 'More', exact: true }).click();
+	await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Run history' }).click();
+	await expect(page).toHaveURL(/tab=run-history/);
+	const grid = page.getByRole('grid', { name: `Runs of ${cat.table}`, exact: true });
+	await expect(grid).toMatchAriaSnapshot(`
+- rowgroup:
+  - row "Run Status Job Started Duration Type"
+- rowgroup:
+  - /children: equal
+  - row:
+    - gridcell
+    - gridcell "Succeeded"
+    - gridcell "e2e / ${cat.jobName}"
+    - gridcell /Dec 1/
+    - gridcell
+    - gridcell "Batch"
+`);
+});
+
+test('the glossary finds the term and shows its definition', async ({ page }) => {
+	await page.goto('/glossary');
+	await page.getByRole('searchbox', { name: 'Search terms' }).fill(cat.word);
+	const tree = page.getByRole('tree', { name: 'Glossary terms' });
+	await expect(tree.getByRole('treeitem')).toHaveCount(1);
+	await tree.getByRole('treeitem', { name: new RegExp(`^${cat.term}`) }).click();
+	const article = page.getByRole('article');
+	await expect(article.getByRole('heading', { level: 1, name: cat.term })).toBeVisible();
+	await expect(article.getByText(`A purchase, ${cat.word}.`)).toBeVisible();
+	await expect(page).toHaveURL(new RegExp(`/glossary/${cat.termID}`));
+});
+
+test('settings lists the team and a team created in the page reaches the API', async ({ page }) => {
+	await page.goto('/settings');
+	await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+	await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Teams' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Teams' })).toBeVisible();
+	await page.getByRole('searchbox', { name: 'Search teams' }).fill(cat.word);
+	const grid = page.getByRole('grid', { name: 'Teams' });
+	await expect(grid.getByRole('row', { name: new RegExp(cat.team) })).toBeVisible();
+
+	const created = `${cat.word}-ui-team`;
+	await page.getByRole('button', { name: 'Create team' }).click();
+	// The dialog's fields are slotted into it, so they are found on the page; the second Create team button is the dialog's submit.
+	const dialog = page.getByRole('dialog', { name: 'Create team' });
+	await expect(dialog).toBeVisible();
+	await page.getByRole('textbox', { name: 'Name', exact: true }).fill(created);
+	await page.getByRole('button', { name: 'Create team' }).nth(1).click();
+	await expect(dialog).toBeHidden();
+	await expect
+		.poll(async () => ((await call(ctx, 'GET', '/api/v1/teams')).teams ?? []).filter((t: { name: string }) => t.name === created).length)
+		.toBe(1);
+	const teams = (await call(ctx, 'GET', '/api/v1/teams')).teams as { id: string; name: string }[];
+	for (const t of teams.filter((t) => t.name === created)) await ctx.fetch(`/api/v1/teams/${t.id}`, { method: 'DELETE' });
+
+	await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Members' }).click();
+	await expect(page.getByRole('heading', { level: 1, name: 'Members' })).toBeVisible();
+	const user = process.env.MARMOT_ADMIN_USER || 'admin';
+	await expect(page.getByRole('grid', { name: 'Members' })).toMatchAriaSnapshot(`
+- rowgroup:
+  - row:
+    - gridcell /You/
+    - gridcell
+    - gridcell "${user}"
+`);
+});
