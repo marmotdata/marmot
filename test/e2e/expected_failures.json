@@ -63,20 +63,6 @@
     "match": "(?s)^\\s+discord_test\\.go:\\d+: (run \\S+ asset entities differ from expected\\.json:(\\n\\s+extra\\s+mrn://asset/channel/discord@\\S+/900000000000000001\\.9000000000000000(12|15|16))+|run \\S+ lineage entities differ from expected\\.json:(\\n\\s+extra\\s+lineage:contains:\\S+ -> mrn://asset/channel/discord@\\S+/900000000000000001\\.9000000000000000(12|15|16))+|unexpected lineage edge \\S+ -\\[CONTAINS\\]-> mrn://asset/channel/discord@\\S+/900000000000000001\\.9000000000000000(12|15|16))\\s*$"
   },
   {
-    "id": "QA-S1-PP-GOOGLEDRIVE-B3",
-    "test": "plugins/googledrive/TestGoogleDriveWorksheets",
-    "summary": "The googledrive plugin reads worksheets from one ranges=1:1 call, which Google answers with the first visible sheet only",
-    "evidence": "marmot-qa state/session1/phase2-fakes.md B3; plugins/googledrive/googledrive/client.go:233-237",
-    "match": "(?s)^\\s+googledrive_test\\.go:\\d+: (run \\S+ asset entities differ from expected\\.json:\\n\\s+missing \\S+/finance-forecast-scratch|run \\S+ lineage entities differ from expected\\.json:\\n\\s+missing lineage:contains:\\S+/finance-forecast -> \\S+/finance-forecast-scratch|asset \\S+/finance-forecast-scratch is not in Marmot|missing lineage edge \\S+/finance-forecast -\\[CONTAINS\\]-> \\S+/finance-forecast-scratch)\\s*$"
-  },
-  {
-    "id": "QA-S1-PP-GOOGLEDRIVE-B6",
-    "test": "plugins/googledrive/TestGoogleDriveFolder",
-    "summary": "The googledrive plugin's folder_id lists only the folder's direct children, not everything under it as documented",
-    "evidence": "marmot-qa state/session1/phase2-fakes.md B6; plugins/googledrive/googledrive/client.go:165-166",
-    "match": "(?s)^\\s+googledrive_test\\.go:\\d+: budget\\.pdf, in Finance/Reports, is not among the run's assets, so folder_id did not discover everything under the folder: \\[[^\\]]*\\]\\s*$"
-  },
-  {
     "id": "QA-S1-PP-GITHUB-B7",
     "test": "plugins/github/TestGitHubGraphQLRateLimit",
     "summary": "The github plugin treats a GraphQL rate limit (HTTP 200, RATE_LIMITED) as a failed query and falls back to REST instead of waiting",

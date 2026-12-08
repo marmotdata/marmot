@@ -239,7 +239,49 @@
       }
     },
     {
-      "name": "spreadsheet header row",
+      "name": "spreadsheet sheet properties",
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "sheets.googleapis.com"
+        },
+        "urlPath": "/v4/spreadsheets/1ForecastSheet",
+        "queryParameters": {
+          "fields": {
+            "equalTo": "sheets.properties"
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "sheets": [
+            {
+              "properties": {
+                "sheetId": 0,
+                "title": "Q1",
+                "index": 0,
+                "sheetType": "GRID",
+                "gridProperties": {
+                  "rowCount": 100,
+                  "columnCount": 26
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "spreadsheet header row of sheet Q1",
       "request": {
         "method": "GET",
         "host": {
@@ -251,7 +293,11 @@
             "equalTo": "true"
           },
           "ranges": {
-            "equalTo": "1:1"
+            "hasExactly": [
+              {
+                "equalTo": "'Q1'!1:1"
+              }
+            ]
           }
         },
         "headers": {
