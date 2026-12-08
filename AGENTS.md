@@ -28,6 +28,7 @@ export MARMOT_TEST_POSTGRES_DSN='postgres://postgres:postgres@localhost:55432/po
 | `make swagger` | regenerate `docs/` after any API change |
 | `make fix` | prettier `--write` in `web/marmot` |
 | `make sdk-generate` | regenerate the Go, Python and TypeScript SDKs from `docs/swagger.yaml` |
+| `make e2e` / `make e2e-plugins PLUGIN=<name>` | end-to-end suite in `test/e2e` against a throwaway Marmot; see [test/e2e/README.md](test/e2e/README.md) |
 | `make openlineage-it` | throwaway stack (Postgres, Marmot, real producers); the template for new stacks |
 
 ## Where things are
