@@ -81,6 +81,7 @@ func main() {
 	core := flag.Bool("core", true, "run the core journeys")
 	manageStack := flag.Bool("stack", os.Getenv("E2E_REUSE_STACK") != "1", "bring the stack up before and down after")
 	seed := flag.Bool("seed", true, "seed the catalog with research_notes/mcp_eval/seed_data.py before the core journeys")
+	memBudget := flag.Int("mem-budget", 0, "container memory budget in MiB for concurrent plugin fixtures; 0 uses manifest.json")
 	out := flag.String("results", filepath.Join(root, ".results", time.Now().Format("20060102-150405")), "directory for logs and summary.json")
 	flag.Parse()
 	coreSet := false
@@ -91,6 +92,9 @@ func main() {
 
 	start := time.Now()
 	m := must(readManifest())
+	if *memBudget > 0 {
+		m.MemoryBudgetMB = *memBudget
+	}
 	efs := must(readJSON[[]expectedFailure](filepath.Join(root, "expected_failures.json")))
 	quar := must(readJSON[[]quarantined](filepath.Join(root, "quarantine.json")))
 	must(0, os.MkdirAll(*out, 0o755))
