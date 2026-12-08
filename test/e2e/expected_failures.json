@@ -10,17 +10,5 @@
     "test": "plugins/mongodb/TestMongoDBSchemaSampled",
     "summary": "mongodb plugin does not infer collection schemas as its README describes",
     "evidence": "marmot-qa state/session1/agents/streaming-nosql.md"
-  },
-  {
-    "id": "QA-S1-AIRFLOW-001",
-    "test": "plugins/airflow/TestAirflow",
-    "summary": "airflow plugin fails to decode task retries sent as a number with a fraction, so no tasks are found",
-    "evidence": "marmot-qa state/session1/agents/orchestration-bi.md"
-  },
-  {
-    "id": "QA-S1-AIRFLOW-002",
-    "test": "plugins/airflow/TestAirflowDefaults",
-    "summary": "airflow plugin never applies its documented defaults, so a minimal config finds nothing",
-    "evidence": "marmot-qa state/session1/agents/orchestration-bi.md"
   }
 ]

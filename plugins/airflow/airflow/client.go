@@ -60,15 +60,15 @@ type Task struct {
 	TaskID              string                 `json:"task_id"`
 	TaskDisplayName     string                 `json:"task_display_name,omitempty"`
 	OperatorName        string                 `json:"operator_name"`
-	ClassName           string                 `json:"class_ref,omitempty"`
+	ClassRef            *ClassRef              `json:"class_ref,omitempty"`
 	Pool                string                 `json:"pool"`
-	PoolSlots           int                    `json:"pool_slots"`
-	ExecutionTimeout    *string                `json:"execution_timeout"`
+	PoolSlots           float64                `json:"pool_slots"`        // a decimal such as 1.0 from Airflow 2
+	ExecutionTimeout    *RetryDelay            `json:"execution_timeout"` // a TimeDelta object like retry_delay
 	TriggerRule         string                 `json:"trigger_rule"`
-	Retries             int                    `json:"retries"`
+	Retries             float64                `json:"retries"` // Airflow 2 sends a decimal such as 2.0, which an int refuses
 	RetryDelay          *RetryDelay            `json:"retry_delay"`
 	RetryExponentialBac bool                   `json:"retry_exponential_backoff"`
-	PriorityWeight      int                    `json:"priority_weight"`
+	PriorityWeight      float64                `json:"priority_weight"` // a decimal such as 1.0 from Airflow 2
 	Weight              string                 `json:"weight_rule"`
 	Queue               string                 `json:"queue"`
 	DownstreamTaskIDs   []string               `json:"downstream_task_ids"`
@@ -85,7 +85,13 @@ type Task struct {
 	Params              map[string]interface{} `json:"params,omitempty"`
 }
 
-// RetryDelay represents a task's retry delay configuration
+// ClassRef is the operator class Airflow 2 reports for a task.
+type ClassRef struct {
+	ClassName  string `json:"class_name"`
+	ModulePath string `json:"module_path"`
+}
+
+// RetryDelay is an Airflow TimeDelta object, used for a task's retry delay and execution timeout
 type RetryDelay struct {
 	Type    string `json:"__type"`
 	Days    int    `json:"days"`

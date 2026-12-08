@@ -66,15 +66,9 @@ type Source struct {
 
 // Validate validates and normalizes the plugin configuration.
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
-	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
+	config, err := parseConfig(rawConfig)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshaling config: %w", err)
-	}
-
-	config.Host = strings.TrimSuffix(config.Host, "/")
-
-	if config.RunHistoryDays <= 0 {
-		config.RunHistoryDays = 7
+		return nil, err
 	}
 
 	if config.Username == "" && config.APIToken == "" {
@@ -89,14 +83,40 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	return rawConfig, nil
 }
 
-// Discover discovers Airflow DAGs, tasks, and datasets.
-func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
+// parseConfig unmarshals the config and applies the defaults its tags document, since nothing reads those tags at runtime; Validate and Discover both go through it.
+func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
 	}
+
+	config.Host = strings.TrimSuffix(config.Host, "/")
+
+	if config.RunHistoryDays <= 0 {
+		config.RunHistoryDays = 7
+	}
+	// Bools documented as true default to true only when their key is absent, since Go's zero value cannot tell unset from false.
+	for key, field := range map[string]*bool{
+		"discover_dags":       &config.DiscoverDAGs,
+		"discover_tasks":      &config.DiscoverTasks,
+		"discover_datasets":   &config.DiscoverDatasets,
+		"include_run_history": &config.IncludeRunHistory,
+		"only_active":         &config.OnlyActive,
+	} {
+		if _, ok := rawConfig[key]; !ok {
+			*field = true
+		}
+	}
+	return config, nil
+}
+
+// Discover discovers Airflow DAGs, tasks, and datasets.
+func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
+	config, err := parseConfig(rawConfig)
+	if err != nil {
+		return nil, err
+	}
 	s.config = config
-	s.config.Host = strings.TrimSuffix(s.config.Host, "/")
 
 	s.client = NewClient(ClientConfig{
 		BaseURL:  s.config.Host,
@@ -491,7 +511,7 @@ func (s *Source) createTaskAsset(dagID string, task Task) pluginsdk.Asset {
 	}
 
 	if task.Retries > 0 {
-		metadata["retries"] = task.Retries
+		metadata["retries"] = int(task.Retries)
 	}
 
 	if task.Pool != "" {
