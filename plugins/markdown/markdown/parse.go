@@ -23,8 +23,8 @@ type document struct {
 
 // parseDocument splits a file into frontmatter and body and finds its title
 // and first paragraph. Frontmatter is a YAML mapping between a first line of
-// "---" and the next line of "---" or "...", the form SilverBullet, Hugo,
-// Jekyll, Obsidian and most static site generators share.
+// "---" and the next line of "---" or "...", the form Hugo, Jekyll, Obsidian
+// and most static site generators share.
 func parseDocument(content string) (*document, error) {
 	content = strings.TrimPrefix(content, "\ufeff")
 	content = strings.ReplaceAll(content, "\r\n", "\n")
@@ -88,8 +88,8 @@ var (
 
 // titleAndSummary finds the first level-one heading and the first
 // paragraph of prose. Paragraphs inside code blocks, HTML comments,
-// headings, lists, tables, quotes and SilverBullet's fenced queries are
-// skipped: none of them reads as a summary.
+// headings, lists, tables and quotes are skipped: none of them reads as a
+// summary.
 func titleAndSummary(body string) (string, string) {
 	var title string
 	var para []string

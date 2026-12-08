@@ -253,14 +253,10 @@ func TestValidate(t *testing.T) {
 		config pluginsdk.RawConfig
 		err    string
 	}{
-		"neither":         {pluginsdk.RawConfig{}, "set path"},
-		"both":            {pluginsdk.RawConfig{"path": dir, "silverbullet": map[string]any{"url": "https://notes.example.com"}}, "not both"},
-		"bad mapping":     {pluginsdk.RawConfig{"path": dir, "kind_mapping": []any{map[string]any{"pattern": "x/**", "kind": "memo"}}}, "not a kind"},
-		"bad default":     {pluginsdk.RawConfig{"path": dir, "default_kind": "memo"}, "not a kind"},
-		"missing folder":  {pluginsdk.RawConfig{"path": filepath.Join(dir, "nope")}, "no such file"},
-		"plain http":      {pluginsdk.RawConfig{"silverbullet": map[string]any{"url": "http://notes.internal"}}, "plain http"},
-		"url credentials": {pluginsdk.RawConfig{"silverbullet": map[string]any{"url": "https://u:p@notes.example.com"}}, "no credentials"},
-		"hidden folder":   {pluginsdk.RawConfig{"silverbullet": map[string]any{"url": "https://notes.example.com", "folder": ".git"}}, "plain folder"},
+		"no path":        {pluginsdk.RawConfig{}, "set path"},
+		"bad mapping":    {pluginsdk.RawConfig{"path": dir, "kind_mapping": []any{map[string]any{"pattern": "x/**", "kind": "memo"}}}, "not a kind"},
+		"bad default":    {pluginsdk.RawConfig{"path": dir, "default_kind": "memo"}, "not a kind"},
+		"missing folder": {pluginsdk.RawConfig{"path": filepath.Join(dir, "nope")}, "no such file"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -271,8 +267,6 @@ func TestValidate(t *testing.T) {
 	}
 	for _, ok := range []pluginsdk.RawConfig{
 		{"path": dir},
-		{"silverbullet": map[string]any{"url": "http://127.0.0.1:3000"}},
-		{"silverbullet": map[string]any{"url": "http://silverbullet.notes.svc:3000", "allow_http": true}},
 	} {
 		_, err := s.Validate(ok)
 		assert.NoError(t, err)
@@ -284,7 +278,6 @@ func TestCollectionDefaults(t *testing.T) {
 		"handbook":      {Path: "/srv/handbook"},
 		"handbook/docs": {Path: "git::https://github.com/acme/handbook.git//docs?ref=main"},
 		"acme-docs/kb":  {Path: "s3://acme-docs/kb/"},
-		"notes.acme.io": {SilverBullet: &SilverBulletConfig{URL: "https://notes.acme.io"}},
 		"chosen":        {Path: "/srv/handbook", Collection: "chosen"},
 	}
 	for want, c := range cases {

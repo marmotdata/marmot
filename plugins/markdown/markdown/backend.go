@@ -2,10 +2,13 @@ package markdown
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -197,9 +200,16 @@ func joinURL(base, p string) string {
 	return strings.TrimRight(base, "/") + "/" + strings.Join(segs, "/")
 }
 
+func escapeSegment(s string) string { return url.PathEscape(s) }
+
+// revisionOf is a file's revision: sha256 of its exact bytes.
+func revisionOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
 // hiddenPath reports whether any segment of p starts with a dot, such as
-// .git, .obsidian or .github. They hold tool state rather than knowledge,
-// and SilverBullet refuses to serve them at all.
+// .git, .obsidian or .github. They hold tool state rather than knowledge.
 func hiddenPath(p string) bool {
 	for _, seg := range strings.Split(p, "/") {
 		if strings.HasPrefix(seg, ".") {

@@ -34,8 +34,8 @@ type EntryFields struct {
 	Owners []string `metadata:"owners" description:"Owners as written in frontmatter, such as team:Billing or alice@example.com"`
 
 	SourcePath     string `metadata:"source_path" description:"The file's path relative to the configured folder"`
-	SourceBackend  string `metadata:"source_backend" description:"local, s3, git or silverbullet"`
-	SourceRevision string `metadata:"source_revision" description:"sha256 of the file as read, the revision propose_edit checks against"`
+	SourceBackend  string `metadata:"source_backend" description:"local, s3 or git"`
+	SourceRevision string `metadata:"source_revision" description:"sha256 of the file as read, the revision read_entry_source returns"`
 	SourceURL      string `metadata:"source_url" description:"Where people read the file"`
 	RepoPath       string `metadata:"repo_path" description:"The file's path in its Git repository, for an edit proposed with the GitHub plugin"`
 	Redactions     int    `metadata:"redactions" description:"How many credentials were replaced with REDACTED"`
@@ -59,7 +59,7 @@ const (
 
 // frontmatterKeys are the keys the plugin reads itself; any other key that
 // names a detail of the entry's kind is taken as that detail, and the rest
-// (SilverBullet attributes, Hugo settings) are left alone.
+// (Hugo settings, other tools' attributes) are left alone.
 var frontmatterKeys = []string{
 	"kind", "status", "title", "summary", "description", "owners", "owner", "tags",
 	"applies_to", "documents", "related_to", "review_by", "effective_from", "in_force_from",
@@ -250,7 +250,7 @@ func buildEntry(c *Config, b backend, p string, data []byte) (*entry, error) {
 	id, _ := scalarString(fm["id"])
 	id = strings.Trim(strings.TrimSpace(id), "/")
 	segments := identity(p, id)
-	provider := c.provider()
+	provider := providerMarkdown
 	collection := c.collection()
 	mrn := c.AssetMRN(k.assetType, provider, append([]string{collection}, segments...)...)
 

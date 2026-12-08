@@ -1,4 +1,4 @@
-The Markdown plugin turns each Markdown file in a folder into a [knowledge entry](https://marmotdata.io/docs/knowledge) of its kind (policy, decision, runbook, incident, guide, reference, fact, brand voice, writing style or design system), with the title, summary, tags, owners, status, details and asset links its frontmatter declares and the body as its write-up. The folder can be local, a single file such as `AGENTS.md`, a folder in a Git repository, an S3 prefix or a [SilverBullet](https://silverbullet.md) space. Files stay the source of truth: each run updates changed entries and removes those whose files are gone.
+The Markdown plugin turns each Markdown file in a folder into a [knowledge entry](https://marmotdata.io/docs/knowledge) of its kind (policy, decision, runbook, incident, guide, reference, fact, brand voice, writing style or design system), with the title, summary, tags, owners, status, details and asset links its frontmatter declares and the body as its write-up. The folder can be local, a single file such as `AGENTS.md`, a folder in a Git repository or an S3 prefix. Files stay the source of truth: each run updates changed entries and removes those whose files are gone.
 
 Marmot's plugin interface does not yet carry a knowledge entry's status, details, owners, asset links, dates or write-up. Until it does, the plugin validates them as Marmot would and records them in the entry's metadata (owners under `owners`, the rest under `knowledge`), and sends the write-up as documentation. A value Marmot would refuse is left out and listed under `knowledge.problems` and in the run's log; the rest of the entry is still catalogued.
 
@@ -7,11 +7,10 @@ Marmot's plugin interface does not yet carry a knowledge entry's status, details
 - **Local folder:** read access for whoever runs the plugin.
 - **Git:** a URL the runner can clone. For a private repository, a [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) with Contents: read, or an SSH key.
 - **S3:** `s3:GetObject` and `s3:ListBucket` on the prefix.
-- **SilverBullet:** version 3, and an API token with read access to the space, or write access for `propose_edit`. Leave `Library/`, SilverBullet's own libraries, out with `exclude`.
 
 ## Frontmatter
 
-Frontmatter is YAML between a first line of `---` and the next `---`, the form SilverBullet, Obsidian, Hugo and Jekyll share:
+Frontmatter is YAML between a first line of `---` and the next `---`, the form Obsidian, Hugo and Jekyll share:
 
 ```markdown
 ---
@@ -61,6 +60,5 @@ Hidden files and folders (such as `.git/` or `.obsidian/`), files named like cre
 Tools run on a runner (`marmot ingest --serve --allow-tools`) whose policy names each one.
 
 - `read_entry_source`: returns up to 64 KiB of the file behind an entry, with its revision and link. It changes nothing and needs no approval, and its output is marked untrusted.
-- `propose_edit`: SilverBullet only. Replaces up to three exact passages of an existing file in `tools.paths`; an empty `tools.paths` allows no edits. The write is refused if the file changed since the plan, and an edit that would add a credential is refused. Its undo is `propose_edit` with the passages swapped back.
 
 The plugin never creates, renames or deletes a file, and never writes to Git, S3 or a local folder. Propose a change to a file in Git with the GitHub plugin's `open_pull_request`: each Git entry's metadata holds `repo_path`, the file's path in the repository.
