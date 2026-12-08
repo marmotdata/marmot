@@ -1069,10 +1069,12 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 		return
 	}
 
-	// Look up the user who triggered the run
-	user, err := n.userSvc.GetUserByUsername(ctx, run.CreatedBy)
+	user, err := n.recipient(ctx, run)
 	if err != nil {
-		log.Warn().Err(err).Str("username", run.CreatedBy).Msg("Failed to find user for run completion notification")
+		log.Warn().Err(err).Str("created_by", run.CreatedBy).Str("owner", run.Owner).Msg("Failed to find user for run completion notification")
+		return
+	}
+	if user == nil {
 		return
 	}
 
@@ -1122,6 +1124,20 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 
 	if err := n.notificationSvc.Create(ctx, input); err != nil {
 		log.Warn().Err(err).Str("user_id", user.ID).Msg("Failed to send run completion notification")
+	}
+}
+
+// recipient finds the user who started the run, or nil when another kind of principal did. A CLI or API run records its caller's display name in CreatedBy, so the user is found by the id in Owner ("user:<id>", with "/<zone>" after it when the run names a zone); a pipeline run records the username of whoever triggered it, or a system name the caller has already skipped.
+func (n *runCompletionNotifier) recipient(ctx context.Context, run *plugin.Run) (*userService.User, error) {
+	kind, rest, _ := strings.Cut(run.Owner, ":")
+	switch kind {
+	case string(authService.PrincipalTypeUser):
+		id, _, _ := strings.Cut(rest, "/")
+		return n.userSvc.Get(ctx, id)
+	case "", "schedule":
+		return n.userSvc.GetUserByUsername(ctx, run.CreatedBy)
+	default:
+		return nil, nil
 	}
 }
 
