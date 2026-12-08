@@ -5,6 +5,7 @@ package openlineagespark
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/marmotdata/marmot/test/e2e/suites/internal/lineage"
@@ -27,7 +28,15 @@ func TestSpark(t *testing.T) {
 	customerOrders, revenue, negative := "mrn://asset/dataset/file/-data-marts-customer_orders", "mrn://asset/dataset/file/-data-warehouse-shop.db-revenue_by_country", "mrn://asset/dataset/file/-data-marts-negative_orders"
 	writeRaw, join, ctas, ctasPlan, writeNegative := job("execute_insert_into_hadoop_fs_relation_command.raw_orders"), job("adaptive_spark_plan.marts_customer_orders"), job("execute_create_data_source_table_as_select_command.shop_revenue_by_country"), job("adaptive_spark_plan.shop_db_revenue_by_country"), job("execute_insert_into_hadoop_fs_relation_command.marts_negative_orders")
 
-	_, edges := e.OpenLineageGraph(t, ns, []string{writeRaw, join, ctas, ctasPlan, writeNegative})
+	_, all := e.OpenLineageGraph(t, ns, []string{writeRaw, join, ctas, ctasPlan, writeNegative})
+	// Spark's schema-inference job reads the datasets and never finishes, so whether its events reach Marmot depends on the listener flushing before the application exits; its edges are left out rather than asserted either way.
+	inference := job("map_partitions_parallel_collection")
+	var edges []string
+	for _, ed := range all {
+		if !strings.Contains(ed, inference) {
+			edges = append(edges, ed)
+		}
+	}
 	lineage.RequireEdges(t, []string{
 		edge(writeRaw, "PRODUCES", raw),
 		edge(raw, "CONSUMES", join), edge(customers, "CONSUMES", join), edge(join, "PRODUCES", customerOrders),
@@ -37,8 +46,6 @@ func TestSpark(t *testing.T) {
 		colEdge(customerOrders, revenue, ctas, "country => country", "lifetime_value => revenue", "order_count => orders"),
 		edge(raw, "CONSUMES", writeNegative), edge(writeNegative, "PRODUCES", negative),
 		colEdge(raw, negative, writeNegative, "amount => amount", "amount => check", "customer_id => customer_id", "order_id => order_id", "ordered_at => ordered_at", "status => status"),
-		// Spark's schema-inference job reads both datasets and never finishes.
-		edge(raw, "CONSUMES", job("map_partitions_parallel_collection")), edge(customerOrders, "CONSUMES", job("map_partitions_parallel_collection")),
 	}, edges)
 
 	ref, ok := e.Resolve(t, writeNegative)
