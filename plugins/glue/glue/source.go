@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -659,10 +660,16 @@ func summarizeCrawlerTargets(targets *types.CrawlerTargets) string {
 	return strings.Join(parts, ", ")
 }
 
+// formatParameters joins the parameters in key order, so the string is the same on every run rather than following Go's random map order.
 func formatParameters(params map[string]string) string {
-	var parts []string
-	for k, v := range params {
-		parts = append(parts, fmt.Sprintf("%s=%s", k, v))
+	keys := make([]string, 0, len(params))
+	for k := range params {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, 0, len(keys))
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("%s=%s", k, params[k]))
 	}
 	return strings.Join(parts, ", ")
 }
