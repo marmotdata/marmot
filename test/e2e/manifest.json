@@ -1,6 +1,28 @@
 {
   "memory_budget_mb": 12288,
   "max_parallel": 4,
+  "suites": {
+    "openlineage": {
+      "group": "lineage",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 # postgres:17"
+      ],
+      "needs_plugins": ["postgresql", "duckdb"],
+      "notes": "real OpenLineage producers (duck_lineage, dbt-ol) against Marmot; the DuckDB CLI, its extensions and dbt come from GitHub, the DuckDB extension repository and PyPI (uv) on first run"
+    },
+    "openlineage-spark": {
+      "group": "lineage",
+      "gate": false,
+      "mem_mb": 2048,
+      "images": [
+        "apache/spark@sha256:45eb1b8261a89bc7692be05aa4664676856f1c886cecc7b97b4e10f635b45b3c # apache/spark:4.0.5-scala2.13-java17-python3-ubuntu"
+      ],
+      "needs_plugins": [],
+      "notes": "openlineage-spark in local-mode Spark; periodic because the image is about 1.3 GB; openlineage-spark comes from Maven Central on first run"
+    }
+  },
   "plugins": {
     "airflow": {
       "group": "orchestration-bi",

@@ -127,10 +127,8 @@ fix:
 actionlint:
 	actionlint
 
-openlineage-it: ## Run real OpenLineage producers against a throwaway Marmot built from this checkout
-	test/integration/openlineage/stack.sh up
-	go test -tags openlineage_it -count=1 -v ./test/integration/openlineage/
-	@echo "Marmot is still running for a look; stop it with test/integration/openlineage/stack.sh down"
+openlineage-it: ## Run real OpenLineage producers (duck_lineage, dbt-ol, Spark) against a throwaway Marmot: the e2e suites openlineage and openlineage-spark
+	$(E2E_RUN) -suite openlineage,openlineage-spark
 
 docker-build:
 	docker build -t marmot -f deployments/docker/Dockerfile.backend .

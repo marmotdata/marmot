@@ -1,0 +1,16 @@
+# The source PostgreSQL the duck_lineage producer attaches and the postgresql plugin catalogues, seeded from source/seed.sql by the test. Pinned by digest; the tag is a note.
+services:
+  source:
+    image: postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 # postgres:17
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+    ports:
+      - "127.0.0.1::5432"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U shop -d shop -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

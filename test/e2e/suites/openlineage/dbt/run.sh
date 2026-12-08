@@ -6,6 +6,8 @@
 #   OPENLINEAGE_API_KEY    optional, sent as a bearer token
 #   OPENLINEAGE_NAMESPACE  optional, job namespace (default dbt-shop)
 #   DBT_OL_FAIL=1          optional, also builds a broken model so a FAIL event is emitted
+#
+# Exits 75 when the Python environment cannot be installed, so the e2e runner reports SKIP-INFRA rather than a failure.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -20,8 +22,8 @@ export DO_NOT_TRACK=1
 
 if [[ ! -x .venv/bin/dbt-ol ]] || ! cmp -s requirements.txt .venv/requirements.txt; then
   rm -rf .venv
-  uv venv --quiet --python 3.12 .venv
-  uv pip install --quiet --python .venv/bin/python -r requirements.txt
+  uv venv --quiet --python 3.12 .venv || exit 75
+  uv pip install --quiet --python .venv/bin/python -r requirements.txt || { rm -rf .venv; exit 75; }
   cp requirements.txt .venv/requirements.txt
 fi
 export PATH="$PWD/.venv/bin:$PATH"

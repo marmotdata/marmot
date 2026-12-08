@@ -17,6 +17,16 @@ Marmot with `-tags production` so it serves the pages. The browser journeys need
 The suite is its own Go module behind the `e2e` build tag, so `make verify` never runs it. Run Go commands here
 with `GOWORK=off`.
 
+## Suites
+
+Tests that are not about one plugin live in `suites/<name>/` with an entry under `suites` in `manifest.json`
+(`group`, `gate`, `mem_mb`, `images`, `needs_plugins`). The runner picks them like plugins: `make e2e` runs the gate
+suites, `-mode periodic` runs all of them and `-suite a,b` runs only those (and no plugins, as `-plugin` alone runs no
+suites). It builds each selected suite's `needs_plugins` into the stack, schedules suites in the same memory-budgeted
+waves and reports them as `suites/<name>/<Test>`. `openlineage` (gate) and `openlineage-spark` (periodic, a 1.3 GB
+image) run real OpenLineage producers against Marmot; `make openlineage-it` runs both. A producer's `run.sh` exits 75
+when a download or image pull fails, which the test reports as SKIP-INFRA.
+
 ## Results
 
 The runner prints a summary and writes `.results/<time>/summary.json` and one log per package. Every test ends as

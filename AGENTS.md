@@ -29,7 +29,7 @@ export MARMOT_TEST_POSTGRES_DSN='postgres://postgres:postgres@localhost:55432/po
 | `make fix` | prettier `--write` in `web/marmot` |
 | `make sdk-generate` | regenerate the Go, Python and TypeScript SDKs from `docs/swagger.yaml` |
 | `make e2e` / `make e2e-plugins PLUGIN=<name>` | end-to-end suite in `test/e2e` against a throwaway Marmot; see [test/e2e/README.md](test/e2e/README.md) |
-| `make openlineage-it` | throwaway stack (Postgres, Marmot, real producers); the template for new stacks |
+| `make openlineage-it` | the e2e suites `openlineage` and `openlineage-spark`: real OpenLineage producers (duck_lineage, dbt-ol, Spark) against a throwaway Marmot |
 
 ## Where things are
 

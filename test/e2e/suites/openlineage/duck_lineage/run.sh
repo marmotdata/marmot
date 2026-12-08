@@ -6,6 +6,8 @@
 #   OPENLINEAGE_API_KEY   optional, sent as a bearer token
 #   SOURCE_PG             required, libpq attach string for the source database
 #   DUCKDB_VERSION        optional, CLI version to download (default 1.5.6)
+#
+# Exits 75 when the DuckDB CLI or its extensions cannot be downloaded, so the e2e runner reports SKIP-INFRA rather than a failure.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -16,12 +18,14 @@ version="${DUCKDB_VERSION:-1.5.6}"
 
 if [[ ! -x .cache/duckdb-$version ]]; then
   mkdir -p .cache
-  curl -sSfL -o .cache/duckdb.zip "https://github.com/duckdb/duckdb/releases/download/v$version/duckdb_cli-linux-amd64.zip"
-  unzip -o -q .cache/duckdb.zip -d .cache
+  curl -sSfL -o .cache/duckdb.zip "https://github.com/duckdb/duckdb/releases/download/v$version/duckdb_cli-linux-amd64.zip" || exit 75
+  unzip -o -q .cache/duckdb.zip -d .cache || exit 75
   mv .cache/duckdb ".cache/duckdb-$version"
   rm .cache/duckdb.zip
 fi
 duckdb="$PWD/.cache/duckdb-$version"
+# Fetch the extensions up front in a session of its own, which sends no events, so a download failure reads as infrastructure.
+"$duckdb" :memory: -c "INSTALL duck_lineage FROM community; INSTALL postgres;" >/dev/null || exit 75
 
 rm -rf work
 mkdir work

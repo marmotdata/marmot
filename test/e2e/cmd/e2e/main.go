@@ -1,4 +1,4 @@
-// Command e2e runs the end-to-end suite: it brings up the stack, runs the core journeys and the selected plugin tests in waves that fit a memory budget, classifies every test as pass, fail, expected failure, flaky, quarantined or SKIP-INFRA and prints the summary the release gate reads.
+// Command e2e runs the end-to-end suite: it brings up the stack, runs the core journeys and the selected plugin tests and suites in waves that fit a memory budget, classifies every test as pass, fail, expected failure, flaky, quarantined or SKIP-INFRA and prints the summary the release gate reads.
 package main
 
 import (
@@ -33,9 +33,20 @@ type pluginEntry struct {
 	Reason string `json:"reason,omitempty"`
 }
 
+// suiteEntry is a test package under suites/<name>/ that is not about one plugin, such as the OpenLineage producers; NeedsPlugins are built into the stack when it is selected.
+type suiteEntry struct {
+	Group        string   `json:"group"`
+	Gate         bool     `json:"gate"`
+	MemMB        int      `json:"mem_mb"`
+	Images       []string `json:"images,omitempty"`
+	NeedsPlugins []string `json:"needs_plugins,omitempty"`
+	Notes        string   `json:"notes,omitempty"`
+}
+
 type manifest struct {
 	MemoryBudgetMB int                     `json:"memory_budget_mb"`
 	MaxParallel    int                     `json:"max_parallel"`
+	Suites         map[string]*suiteEntry  `json:"suites"`
 	Plugins        map[string]*pluginEntry `json:"plugins"`
 }
 
@@ -75,9 +86,10 @@ func main() {
 	_, file, _, _ := runtime.Caller(0)
 	root = filepath.Dir(filepath.Dir(filepath.Dir(file)))
 
-	mode := flag.String("mode", "gate", "gate (gate plugins), periodic (every plugin) or none (core only)")
-	group := flag.String("group", "", "only plugins in this group")
-	only := flag.String("plugin", "", "comma-separated plugin ids; implies -core=false unless -core is given")
+	mode := flag.String("mode", "gate", "gate (gate plugins and suites), periodic (every plugin and suite) or none (core only)")
+	group := flag.String("group", "", "only plugins and suites in this group")
+	only := flag.String("plugin", "", "comma-separated plugin ids; selects no suites unless -suite is given and implies -core=false unless -core is given")
+	onlySuites := flag.String("suite", "", "comma-separated suite names (suites in manifest.json); selects no plugins unless -plugin is given and implies -core=false unless -core is given")
 	core := flag.Bool("core", true, "run the core journeys")
 	manageStack := flag.Bool("stack", os.Getenv("E2E_REUSE_STACK") != "1", "bring the stack up before and down after")
 	seed := flag.Bool("seed", true, "seed the catalog with research_notes/mcp_eval/seed_data.py before the core journeys")
@@ -86,7 +98,9 @@ func main() {
 	flag.Parse()
 	coreSet := false
 	flag.Visit(func(f *flag.Flag) { coreSet = coreSet || f.Name == "core" })
-	if *only != "" && !coreSet {
+	// Naming plugins or suites picks exactly those, so -plugin alone runs no suites and -suite alone runs no plugins.
+	explicit := *only != "" || *onlySuites != ""
+	if explicit && !coreSet {
 		*core = false
 	}
 
@@ -99,8 +113,9 @@ func main() {
 	quar := must(readJSON[[]quarantined](filepath.Join(root, "quarantine.json")))
 	must(0, os.MkdirAll(*out, 0o755))
 
-	selected, todo := selectPlugins(m, *mode, *group, *only)
-	fmt.Printf("e2e: mode=%s group=%q plugins=%d todo=%d core=%v results=%s\n", *mode, *group, len(selected), len(todo), *core, *out)
+	selected, todo := selectPlugins(m, *mode, *group, *only, explicit)
+	suites, suitesTodo := selectSuites(m, *mode, *group, *onlySuites, explicit)
+	fmt.Printf("e2e: mode=%s group=%q plugins=%d suites=%d todo=%d core=%v results=%s\n", *mode, *group, len(selected), len(suites), len(todo)+len(suitesTodo), *core, *out)
 
 	proxyUp := false
 	if *manageStack {
@@ -118,11 +133,16 @@ func main() {
 				extra = append(extra, env)
 			}
 		}
+		for _, name := range suites {
+			if env := filepath.Join(root, "suites", name, "stack.env"); fileExists(env) {
+				extra = append(extra, env)
+			}
+		}
 		if prev := os.Getenv("E2E_EXTRA_ENV"); prev != "" {
 			extra = append(extra, prev)
 		}
 		os.Setenv("E2E_EXTRA_ENV", strings.Join(extra, ":"))
-		if err := stack("up", selected); err != nil {
+		if err := stack("up", stackPlugins(m, selected, suites)); err != nil {
 			fmt.Fprintf(os.Stderr, "e2e: stack up failed: %v\n", err)
 			_ = stack("down", nil)
 			if proxyUp {
@@ -142,7 +162,10 @@ func main() {
 		}
 		results = append(results, runPackage("core", "./core/...", *out)...)
 	}
-	results = append(results, runPlugins(m, selected, *out)...)
+	results = append(results, runWaves(m, jobs(m, selected, suites), *out)...)
+	for _, name := range suitesTodo {
+		results = append(results, result{Test: "suites/" + name, Status: "todo", Detail: "no test directory yet"})
+	}
 	for _, name := range todo {
 		e := m.Plugins[name]
 		status, detail := "todo", "no test directory yet"
@@ -200,36 +223,50 @@ func readManifest() (*manifest, error) {
 	return &m, nil
 }
 
-func hasTests(name string) bool {
-	matches, _ := filepath.Glob(filepath.Join(root, "plugins", name, "*_test.go"))
+func hasTests(kind, name string) bool {
+	matches, _ := filepath.Glob(filepath.Join(root, kind, name, "*_test.go"))
 	return len(matches) > 0
 }
 
-func selectPlugins(m *manifest, mode, group, only string) (run, todo []string) {
+// wanted parses a comma-separated list of names and exits when one is not in the manifest section it names.
+func wanted[E any](list, kind string, known map[string]E) map[string]bool {
 	want := map[string]bool{}
-	for _, p := range strings.Split(only, ",") {
+	for _, p := range strings.Split(list, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			want[p] = true
 		}
 	}
 	for p := range want {
-		if _, ok := m.Plugins[p]; !ok {
-			fmt.Fprintf(os.Stderr, "e2e: plugin %q is not in manifest.json\n", p)
+		if _, ok := known[p]; !ok {
+			fmt.Fprintf(os.Stderr, "e2e: %s %q is not in manifest.json\n", kind, p)
 			os.Exit(2)
 		}
 	}
+	return want
+}
+
+// picked applies the selection rules shared by plugins and suites: named ones when any were named (explicit), otherwise by mode and group.
+func picked(name string, gate bool, entryGroup string, want map[string]bool, explicit bool, mode, group string) bool {
+	switch {
+	case explicit && !want[name]:
+		return false
+	case !explicit && mode == "none":
+		return false
+	case !explicit && mode == "gate" && !gate:
+		return false
+	case group != "" && entryGroup != group:
+		return false
+	}
+	return true
+}
+
+func selectPlugins(m *manifest, mode, group, only string, explicit bool) (run, todo []string) {
+	want := wanted(only, "plugin", m.Plugins)
 	for name, e := range m.Plugins {
-		switch {
-		case len(want) > 0 && !want[name]:
-			continue
-		case len(want) == 0 && mode == "none":
-			continue
-		case len(want) == 0 && mode == "gate" && !e.Gate:
-			continue
-		case group != "" && e.Group != group:
+		if !picked(name, e.Gate, e.Group, want, explicit, mode, group) {
 			continue
 		}
-		if hasTests(name) {
+		if hasTests("plugins", name) {
 			run = append(run, name)
 		} else {
 			todo = append(todo, name)
@@ -238,6 +275,44 @@ func selectPlugins(m *manifest, mode, group, only string) (run, todo []string) {
 	sort.Strings(run)
 	sort.Strings(todo)
 	return run, todo
+}
+
+func selectSuites(m *manifest, mode, group, only string, explicit bool) (run, todo []string) {
+	want := wanted(only, "suite", m.Suites)
+	for name, e := range m.Suites {
+		if !picked(name, e.Gate, e.Group, want, explicit, mode, group) {
+			continue
+		}
+		if hasTests("suites", name) {
+			run = append(run, name)
+		} else {
+			todo = append(todo, name)
+		}
+	}
+	sort.Strings(run)
+	sort.Strings(todo)
+	return run, todo
+}
+
+// stackPlugins is every plugin the stack must build: the selected plugins plus what the selected suites need.
+func stackPlugins(m *manifest, plugins, suites []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(p string) {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	for _, p := range plugins {
+		add(p)
+	}
+	for _, s := range suites {
+		for _, p := range m.Suites[s].NeedsPlugins {
+			add(p)
+		}
+	}
+	return out
 }
 
 func stack(action string, plugins []string) error {
@@ -306,8 +381,25 @@ func readEnvFile(path string) (map[string]string, error) {
 	return env, nil
 }
 
-// runPlugins starts plugin packages while their summed memory fits the budget and fewer than MaxParallel run, so the laptop is never asked for more than the budget at once.
-func runPlugins(m *manifest, names []string, out string) []result {
+// job is one plugin or suite package the runner schedules.
+type job struct {
+	label, pkg string
+	memMB      int
+}
+
+func jobs(m *manifest, plugins, suites []string) []job {
+	var out []job
+	for _, name := range plugins {
+		out = append(out, job{label: "plugins/" + name, pkg: "./plugins/" + name + "/", memMB: m.Plugins[name].MemMB})
+	}
+	for _, name := range suites {
+		out = append(out, job{label: "suites/" + name, pkg: "./suites/" + name + "/", memMB: m.Suites[name].MemMB})
+	}
+	return out
+}
+
+// runWaves starts plugin and suite packages while their summed memory fits the budget and fewer than MaxParallel run, so the laptop is never asked for more than the budget at once.
+func runWaves(m *manifest, js []job, out string) []result {
 	var (
 		mu      sync.Mutex
 		cond    = sync.NewCond(&mu)
@@ -317,9 +409,9 @@ func runPlugins(m *manifest, names []string, out string) []result {
 		wg      sync.WaitGroup
 	)
 	// Biggest first, so one heavy fixture does not end up alone at the tail.
-	sort.SliceStable(names, func(i, j int) bool { return m.Plugins[names[i]].MemMB > m.Plugins[names[j]].MemMB })
-	for _, name := range names {
-		need := m.Plugins[name].MemMB
+	sort.SliceStable(js, func(i, j int) bool { return js[i].memMB > js[j].memMB })
+	for _, j := range js {
+		need := j.memMB
 		if need > m.MemoryBudgetMB {
 			need = m.MemoryBudgetMB
 		}
@@ -331,16 +423,16 @@ func runPlugins(m *manifest, names []string, out string) []result {
 		running++
 		mu.Unlock()
 		wg.Add(1)
-		go func(name string, need int) {
+		go func(j job, need int) {
 			defer wg.Done()
-			r := runPackage("plugins/"+name, "./plugins/"+name+"/", out)
+			r := runPackage(j.label, j.pkg, out)
 			mu.Lock()
 			results = append(results, r...)
 			usedMB -= need
 			running--
 			cond.Broadcast()
 			mu.Unlock()
-		}(name, need)
+		}(j, need)
 	}
 	wg.Wait()
 	return results
