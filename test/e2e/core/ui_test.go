@@ -18,8 +18,17 @@ import (
 	"github.com/marmotdata/marmot/test/e2e/harness"
 )
 
-// TestUIJourneys runs the Playwright journeys in test/e2e/ui against the target: sign in, search, the asset page, lineage, run history, the glossary and settings. A missing pnpm, package install or browser, or a target that serves no UI, is SKIP-INFRA; a failing journey fails this test with its name and error.
-func TestUIJourneys(t *testing.T) {
+// TestUIJourneys runs the Playwright journeys in test/e2e/ui/tests/journeys.spec.ts against the target as an admin: sign in, search, the asset page, lineage, run history, the glossary and settings, each page checked for new serious or critical accessibility violations against ui/a11y-baseline.json. A missing pnpm, package install or browser, or a target that serves no UI, is SKIP-INFRA; a failing journey fails this test with its name and error.
+func TestUIJourneys(t *testing.T) { playwright(t, "tests/journeys.spec.ts") }
+
+// TestUIViewer signs in as a user holding only the lowest built-in role and checks RULES.md R-UI-3: the same navigation as an admin, a plain no-access state on the pages the role does not grant and no raw permission id anywhere on them.
+func TestUIViewer(t *testing.T) { playwright(t, "tests/viewer.spec.ts") }
+
+// TestUIViewerInsights opens Insights as the same lowest-role user, whose role grants metrics:view; it is its own test so it can be listed in expected_failures.json without hiding the other viewer checks.
+func TestUIViewerInsights(t *testing.T) { playwright(t, "tests/viewer-insights.spec.ts") }
+
+// playwright runs one spec file of test/e2e/ui (the login setup runs first as its dependency) and reports each Playwright test as a subtest.
+func playwright(t *testing.T, spec string) {
 	c := harness.NewClient(t)
 	if c.T.AdminPassword == "" || c.T.APIKey == "" {
 		t.Skipf("%s the UI journeys need MARMOT_ADMIN_PASSWORD and MARMOT_API_KEY in the target env file", harness.InfraPrefix)
@@ -29,7 +38,7 @@ func TestUIJourneys(t *testing.T) {
 	if err != nil {
 		t.Skipf("%s pnpm is not on PATH", harness.InfraPrefix)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "node_modules", "@playwright", "test")); err != nil {
+	if !installed(dir, "@playwright/test", "@axe-core/playwright") {
 		if out, err := command(t, dir, nil, 5*time.Minute, pnpm, "install", "--frozen-lockfile"); err != nil {
 			t.Skipf("%s installing the UI test packages: %v\n%s", harness.InfraPrefix, err, out)
 		}
@@ -52,7 +61,7 @@ func TestUIJourneys(t *testing.T) {
 		"MARMOT_ADMIN_USER=" + c.T.AdminUser, "MARMOT_ADMIN_PASSWORD=" + c.T.AdminPassword,
 		"E2E_UI_REPORT=" + report, "CI=1",
 	}
-	out, runErr := command(t, dir, env, 15*time.Minute, pnpm, "exec", "playwright", "test")
+	out, runErr := command(t, dir, env, 15*time.Minute, pnpm, "exec", "playwright", "test", spec)
 	raw, err := os.ReadFile(report)
 	if err != nil {
 		t.Fatalf("playwright wrote no report (%v): %v\n%s", runErr, err, tail(out, 4000))
@@ -83,6 +92,9 @@ func TestUIJourneys(t *testing.T) {
 					}
 				}
 				t.Run(title, func(t *testing.T) {
+					for _, a := range tc.Annotations {
+						t.Logf("%s: %s", a.Type, a.Description)
+					}
 					switch {
 					case status == "passed":
 					case tc.Status == "skipped" || status == "skipped":
@@ -108,6 +120,16 @@ func TestUIJourneys(t *testing.T) {
 	}
 }
 
+// installed reports whether every named package is in node_modules, so a lockfile that gained a package installs again.
+func installed(dir string, pkgs ...string) bool {
+	for _, p := range pkgs {
+		if _, err := os.Stat(filepath.Join(dir, "node_modules", p)); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 type pwReport struct {
 	Suites []pwSuite `json:"suites"`
 	Errors []struct {
@@ -121,7 +143,11 @@ type pwSuite struct {
 	Specs  []struct {
 		Title string `json:"title"`
 		Tests []struct {
-			Status  string `json:"status"`
+			Status      string `json:"status"`
+			Annotations []struct {
+				Type        string `json:"type"`
+				Description string `json:"description"`
+			} `json:"annotations"`
 			Results []struct {
 				Status string `json:"status"`
 				Error  *struct {

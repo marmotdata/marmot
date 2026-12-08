@@ -8,6 +8,7 @@
 		"install-browser": "playwright install chromium"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "4.14.0",
 		"@playwright/test": "1.65.1",
 		"@types/node": "22.10.2"
 	}

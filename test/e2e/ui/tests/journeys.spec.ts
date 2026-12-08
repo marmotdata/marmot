@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { api, seed, call, type Catalog } from './fixtures';
+import { checkA11y } from './a11y';
 
 let ctx: APIRequestContext;
 let cat: Catalog;
@@ -26,6 +27,7 @@ test('search finds the assets, the term and the team, and the kind filter narrow
 	await expect(results.getByRole('link', { name: cat.term, exact: true })).toBeVisible();
 	await expect(results.getByRole('link', { name: cat.team, exact: true })).toBeVisible();
 	await expect(results.getByRole('link')).toHaveCount(4);
+	await checkA11y(page, '/discover search results');
 
 	await page.getByRole('checkbox', { name: /^Glossary terms/ }).check();
 	await expect(results.getByRole('link', { name: cat.term, exact: true })).toBeVisible();
@@ -46,11 +48,14 @@ test('the asset page shows the summary, tag and MRN, and adding a tag in the pag
 	await expect(main).toMatchAriaSnapshot(`- paragraph: Every order placed, ${cat.word}.`);
 	await expect(main).toMatchAriaSnapshot(`- link "${cat.word}-gold"`);
 	await expect(main).toMatchAriaSnapshot(`- code: ${cat.tableMRN}`);
+	await checkA11y(page, '/discover/[type]/[service]/[name]');
 
 	// The tag editor is slotted into a popover, so its controls are found on the page: the first Add tag button opens it and the second, inside it, saves.
 	const addTag = page.getByRole('button', { name: 'Add tag', exact: true });
 	await addTag.click();
 	await expect(page.getByRole('dialog', { name: 'Add tag' })).toBeVisible();
+	await expect(page.getByRole('textbox', { name: 'Tag', exact: true })).toBeVisible();
+	await checkA11y(page, '/discover/[type]/[service]/[name] add tag popover');
 	await page.getByRole('textbox', { name: 'Tag', exact: true }).fill(`${cat.word}-added`);
 	await addTag.nth(1).click();
 	await expect(main).toMatchAriaSnapshot(`- link "${cat.word}-added"`);
@@ -68,6 +73,7 @@ test('the lineage view draws the edge to the dashboard', async ({ page }) => {
 	await expect(graph.getByRole('group', { name: new RegExp(`^${cat.table}, table, PostgreSQL, current asset, 0 upstream, 1 downstream`) })).toBeVisible();
 	await expect(graph.getByRole('group', { name: new RegExp(`^${cat.dashboard}, dashboard, Metabase, 1 upstream, 0 downstream`) })).toBeVisible();
 	await expect(graph.getByRole('group', { name: new RegExp(`^FEEDS from ${cat.table} to ${cat.dashboard}`) })).toBeAttached();
+	await checkA11y(page, '/discover/[type]/[service]/[name]?tab=lineage');
 });
 
 test('run history lists the run event', async ({ page }) => {
@@ -89,6 +95,7 @@ test('run history lists the run event', async ({ page }) => {
     - gridcell
     - gridcell "Batch"
 `);
+	await checkA11y(page, '/discover/[type]/[service]/[name]?tab=run-history');
 });
 
 test('the glossary finds the term and shows its definition', async ({ page }) => {
@@ -101,22 +108,27 @@ test('the glossary finds the term and shows its definition', async ({ page }) =>
 	await expect(article.getByRole('heading', { level: 1, name: cat.term })).toBeVisible();
 	await expect(article.getByText(`A purchase, ${cat.word}.`)).toBeVisible();
 	await expect(page).toHaveURL(new RegExp(`/glossary/${cat.termID}`));
+	await checkA11y(page, '/glossary/[id]');
 });
 
 test('settings lists the team and a team created in the page reaches the API', async ({ page }) => {
 	await page.goto('/settings');
 	await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+	await checkA11y(page, '/settings');
 	await page.getByRole('navigation', { name: 'Settings' }).getByRole('link', { name: 'Teams' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Teams' })).toBeVisible();
 	await page.getByRole('searchbox', { name: 'Search teams' }).fill(cat.word);
 	const grid = page.getByRole('grid', { name: 'Teams' });
 	await expect(grid.getByRole('row', { name: new RegExp(cat.team) })).toBeVisible();
+	await checkA11y(page, '/settings/teams');
 
 	const created = `${cat.word}-ui-team`;
 	await page.getByRole('button', { name: 'Create team' }).click();
 	// The dialog's fields are slotted into it, so they are found on the page; the second Create team button is the dialog's submit.
 	const dialog = page.getByRole('dialog', { name: 'Create team' });
 	await expect(dialog).toBeVisible();
+	await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toBeVisible();
+	await checkA11y(page, '/settings/teams create team dialog');
 	await page.getByRole('textbox', { name: 'Name', exact: true }).fill(created);
 	await page.getByRole('button', { name: 'Create team' }).nth(1).click();
 	await expect(dialog).toBeHidden();
@@ -136,4 +148,5 @@ test('settings lists the team and a team created in the page reaches the API', a
     - gridcell
     - gridcell "${user}"
 `);
+	await checkA11y(page, '/settings/members');
 });
