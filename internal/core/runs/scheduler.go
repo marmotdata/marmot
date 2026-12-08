@@ -366,6 +366,8 @@ type worker struct {
 	versions      PluginVersions
 	identity      IdentityMinter
 	connections   ConnectionInjector
+	// watchInterval is how often the worker checks that the run it executes has not been cancelled or deleted with its pipeline.
+	watchInterval time.Duration
 }
 
 // PluginVersions keeps a plugin at the version the cluster chose for it.
@@ -381,6 +383,50 @@ func newWorker(service *ScheduleService, runsService Service, encryptor *crypto.
 		registry:      registry,
 		linkAssets:    linkAssets,
 		pluginInstall: pluginInstall,
+		watchInterval: defaultJobRunWatchInterval,
+	}
+}
+
+// defaultJobRunWatchInterval is how often a worker checks that its run is still wanted while the plugin discovers.
+const defaultJobRunWatchInterval = 5 * time.Second
+
+// errJobRunStopped is the cause a worker gives discovery's context when the run was cancelled or deleted with its pipeline.
+var errJobRunStopped = errors.New("job run cancelled")
+
+// runWanted reports whether the run is still one to finish: false once it is cancelled or gone with its pipeline. A failed lookup counts as wanted, so a database blip never stops a run.
+func (w *worker) runWanted(ctx context.Context, id string) bool {
+	run, err := w.service.GetJobRun(ctx, id)
+	if errors.Is(err, ErrJobRunNotFound) {
+		return false
+	}
+	if err != nil {
+		return true
+	}
+	return run.Status != JobStatusCancelled
+}
+
+// watchRun cancels discovery with errJobRunStopped as soon as the run stops being wanted, since the run may be cancelled or its pipeline deleted on another server.
+func (w *worker) watchRun(ctx context.Context, stop context.CancelCauseFunc, id string) {
+	ticker := time.NewTicker(w.watchInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if !w.runWanted(ctx, id) {
+				stop(errJobRunStopped)
+				return
+			}
+		}
+	}
+}
+
+// abandonRun ends a run that was cancelled or whose pipeline was deleted: the plugin run is marked cancelled and the job run is left as the cancellation left it.
+func (w *worker) abandonRun(ctx context.Context, runID, pluginRunID string) {
+	log.Info().Str("run_id", runID).Msg("Job run cancelled, stopping without writing to the catalog")
+	if err := w.runsService.CompleteRun(ctx, pluginRunID, plugin.StatusCancelled, nil, ""); err != nil {
+		log.Warn().Err(err).Str("run_id", runID).Msg("Failed to mark cancelled plugin run")
 	}
 }
 
@@ -420,6 +466,11 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		Msg("Executing job run")
 
 	if err := w.service.StartJobRun(ctx, run.ID); err != nil {
+		// Cancelled, or deleted with its pipeline, between the claim and the start: nothing has run yet, so there is nothing to undo.
+		if errors.Is(err, ErrJobRunNotActive) || errors.Is(err, ErrJobRunNotFound) {
+			log.Info().Str("run_id", run.ID).Msg("Job run cancelled before it started")
+			return nil
+		}
 		return fmt.Errorf("starting job run: %w", err)
 	}
 
@@ -473,10 +524,13 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		return fmt.Errorf("validating plugin config: %s", errorMsg)
 	}
 
+	// Discovery runs under its own context so cancelling the run, or deleting its pipeline, stops the plugin.
+	runCtx, stopRun := context.WithCancelCause(ctx)
+	defer stopRun(nil)
 	// A federated plugin config gets the means to mint the pipeline's
 	// identity; on a server that cannot, the run fails here, before the
 	// plugin starts, the way a missing secret does.
-	discoverCtx, err := WithPipelineIdentity(ctx, w.identity, schedule, validatedConfig, workloadidentity.OperationDiscover, "schedule:"+schedule.ID)
+	discoverCtx, err := WithPipelineIdentity(runCtx, w.identity, schedule, validatedConfig, workloadidentity.OperationDiscover, "schedule:"+schedule.ID)
 	if err != nil {
 		errorMsg := fmt.Sprintf("Failed to prepare pipeline identity: %v", err)
 		_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
@@ -496,10 +550,21 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	}
 
 	w.markPhase(ctx, run.ID, JobPhaseExtracting)
+	if w.watchInterval > 0 {
+		go w.watchRun(runCtx, stopRun, run.ID)
+	}
 	result, err := source.Discover(discoverCtx, validatedConfig)
+	if errors.Is(context.Cause(runCtx), errJobRunStopped) {
+		w.abandonRun(ctx, run.ID, pluginRun.RunID)
+		return nil
+	}
+	stopRun(nil)
 	if err != nil {
 		errorMsg := redact(fmt.Sprintf("Plugin discovery failed: %v", err))
-		_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
+		if errors.Is(w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0), ErrJobRunNotActive) {
+			w.abandonRun(ctx, run.ID, pluginRun.RunID)
+			return nil
+		}
 		_ = w.runsService.CompleteRun(ctx, pluginRun.RunID, plugin.StatusFailed, nil, redact(err.Error()))
 		return fmt.Errorf("executing plugin: %s", errorMsg)
 	}
@@ -588,7 +653,14 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		})
 	}
 
-	w.markPhase(ctx, run.ID, JobPhaseWriting)
+	// Entering the writing phase only succeeds while the run is still running, in one statement, so a cancel lands either before it (and nothing is written) or after it (and whoever cancelled can see the run is writing and wait for it). Once writing starts it finishes, so a run never leaves half its entities behind.
+	if err := w.service.BeginJobRunWrite(ctx, run.ID); err != nil {
+		if errors.Is(err, ErrJobRunNotActive) || errors.Is(err, ErrJobRunNotFound) {
+			w.abandonRun(ctx, run.ID, pluginRun.RunID)
+			return nil
+		}
+		log.Warn().Err(err).Str("run_id", run.ID).Msg("Failed to record job run phase")
+	}
 	if err := w.runsService.RecordZoneBindings(ctx, result.ZoneBindings); err != nil {
 		log.Warn().Err(err).Str("schedule", schedule.Name).Msg("Failed to record zone bindings")
 	}
@@ -677,8 +749,6 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		summary.GlossaryTermsUpdated = response.Glossary.TermsUpdated
 		summary.AssetsTermsLinked = response.Glossary.AssetsLinked
 	}
-	_ = w.runsService.CompleteRun(ctx, pluginRun.RunID, plugin.StatusCompleted, summary, "")
-
 	// Link assets to this schedule for preview lookups (non-fatal if it fails)
 	if w.linkAssets && len(assetMRNs) > 0 {
 		if err := w.service.LinkAssetsByMRN(ctx, *run.ScheduleID, assetMRNs); err != nil {
@@ -702,6 +772,13 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		docsAdded,
 	)
 
+	// The plugin run finishes last: whoever cancelled the run waits on it, and its status decides the notification, so a cancel that landed while the run was writing stands and is reported as a cancellation, with the summary of what was written.
+	if errors.Is(err, ErrJobRunNotActive) || errors.Is(err, ErrJobRunNotFound) {
+		log.Info().Str("run_id", run.ID).Msg("Job run cancelled while writing, leaving it cancelled")
+		_ = w.runsService.CompleteRun(ctx, pluginRun.RunID, plugin.StatusCancelled, summary, "")
+		return nil
+	}
+	_ = w.runsService.CompleteRun(ctx, pluginRun.RunID, plugin.StatusCompleted, summary, "")
 	if err != nil {
 		return fmt.Errorf("completing job run: %w", err)
 	}

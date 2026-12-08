@@ -2,7 +2,9 @@ package runs
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/robfig/cron/v3"
@@ -146,8 +148,82 @@ func (s *ScheduleService) UpdateScheduleWithDetails(ctx context.Context, id stri
 	return existing, nil
 }
 
+// DeleteSchedule cancels the schedule's pending and running job runs and then deletes it with its run history. It does not wait for a running job to stop: the worker executing it notices the cancellation and abandons the run without writing to the catalog.
 func (s *ScheduleService) DeleteSchedule(ctx context.Context, id string) error {
+	if _, err := s.CancelScheduleJobRuns(ctx, id); err != nil {
+		return err
+	}
 	return s.repo.DeleteSchedule(ctx, id)
+}
+
+// ErrJobRunsStillWriting is returned when a schedule's cancelled run is still writing to the catalog after the wait.
+var ErrJobRunsStillWriting = errors.New("a job run of this schedule is still writing to the catalog")
+
+// StopScheduleRuns cancels the schedule's unfinished runs and waits up to wait for any that already began writing to the catalog to finish, so a teardown after it cannot have assets written back behind it.
+func (s *ScheduleService) StopScheduleRuns(ctx context.Context, scheduleID string, wait time.Duration) error {
+	if _, err := s.CancelScheduleJobRuns(ctx, scheduleID); err != nil {
+		return err
+	}
+	deadline := time.Now().Add(wait)
+	for {
+		writing, err := s.repo.CountJobRunsWriting(ctx, scheduleID)
+		if err != nil {
+			return err
+		}
+		if writing == 0 {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return ErrJobRunsStillWriting
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(stopPollInterval):
+		}
+	}
+}
+
+// stopPollInterval is how often StopScheduleRuns looks again for a run still writing.
+const stopPollInterval = 100 * time.Millisecond
+
+// BeginJobRunWrite records that a run is writing to the catalog; it returns ErrJobRunNotActive when the run was cancelled first, and the caller must then write nothing.
+func (s *ScheduleService) BeginJobRunWrite(ctx context.Context, id string) error {
+	if err := s.repo.BeginJobRunWrite(ctx, id); err != nil {
+		return err
+	}
+	if run, err := s.repo.GetJobRun(ctx, id); err == nil {
+		s.broadcaster.BroadcastJobRunProgress(run)
+	}
+	return nil
+}
+
+// maxActiveRunsCancelled bounds how many of a schedule's unfinished runs one call cancels; a schedule never has more than a few.
+const maxActiveRunsCancelled = 1000
+
+// CancelScheduleJobRuns cancels every job run of the schedule that has not finished, through the same path as cancelling one run, and returns how many it cancelled.
+func (s *ScheduleService) CancelScheduleJobRuns(ctx context.Context, scheduleID string) (int, error) {
+	if !isUUID(scheduleID) {
+		return 0, nil
+	}
+	active := strings.Join([]string{JobStatusPending, JobStatusClaimed, JobStatusRunning}, ",")
+	runs, _, err := s.repo.ListJobRuns(ctx, &scheduleID, &active, maxActiveRunsCancelled, 0)
+	if err != nil {
+		return 0, fmt.Errorf("listing active job runs: %w", err)
+	}
+	cancelled := 0
+	for _, run := range runs {
+		err := s.CancelJobRun(ctx, run.ID)
+		// A run that finished since it was listed cannot be cancelled, which is the outcome wanted anyway.
+		if errors.Is(err, ErrJobRunNotFound) {
+			continue
+		}
+		if err != nil {
+			return cancelled, fmt.Errorf("cancelling job run %s: %w", run.ID, err)
+		}
+		cancelled++
+	}
+	return cancelled, nil
 }
 
 func (s *ScheduleService) ListSchedules(ctx context.Context, enabled *bool, limit, offset int) ([]*Schedule, int, error) {
@@ -254,22 +330,16 @@ func (s *ScheduleService) ClaimJobRun(ctx context.Context, id, workerID string) 
 	return run, nil
 }
 
+// StartJobRun marks a pending or claimed run as running; it returns ErrJobRunNotActive when the run was cancelled first, and the caller must then leave it alone.
 func (s *ScheduleService) StartJobRun(ctx context.Context, id string) error {
-	run, err := s.repo.GetJobRun(ctx, id)
-	if err != nil {
-		return err
-	}
-
-	now := time.Now()
-	run.Status = JobStatusRunning
-	run.StartedAt = &now
-
-	if err := s.repo.UpdateJobRun(ctx, run); err != nil {
+	if err := s.repo.StartJobRun(ctx, id); err != nil {
 		return err
 	}
 
 	// Broadcast event
-	s.broadcaster.BroadcastJobRunStarted(run)
+	if run, err := s.repo.GetJobRun(ctx, id); err == nil {
+		s.broadcaster.BroadcastJobRunStarted(run)
+	}
 
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
@@ -37,7 +38,12 @@ type Handler struct {
 	runCRDTrigger        RunCRDTrigger
 	identity             identityIssuer
 	connections          connectionInjector
+	// teardownWait bounds how long a delete with teardown waits for a cancelled run that is already writing to finish.
+	teardownWait time.Duration
 }
+
+// defaultTeardownWait is how long a delete with teardown waits for a run already writing to the catalog; a write is one batch of database work, so a minute is ample.
+const defaultTeardownWait = time.Minute
 
 // connectionInjector exchanges a connection in a decrypted plugin config, such as a Connect to GitHub grant, for a short-lived credential set in that in-memory config only. *githubconnect.Injector satisfies it.
 type connectionInjector interface {
@@ -58,6 +64,7 @@ func NewHandler(service *runs.ScheduleService, runService runs.Service, userSvc 
 		encryptor:            encryptor,
 		config:               config,
 		encryptionConfigured: encryptionConfigured,
+		teardownWait:         defaultTeardownWait,
 	}
 }
 
@@ -791,7 +798,10 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 	common.RespondJSON(w, http.StatusOK, schedule)
 }
 
+// deleteSchedule cancels the pipeline's pending and running job runs, then tears down its assets when asked and deletes it. A cancelled run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write, because stopping it part way would leave half its entities behind. Without teardown the delete does not wait for that write. With teardown it waits up to teardownWait for the write to finish before deleting the assets, so none are written back behind the teardown, and answers 409 if the write is still going, leaving the pipeline in place with its runs cancelled so the delete can be retried; 409 rather than deferring the teardown because nothing here could run it later once the request returns.
+//
 // @Summary Delete an ingestion schedule
+// @Description Cancels the pipeline's pending and running job runs, then deletes it. A run still discovering stops without writing to the catalog; a run that already began writing finishes its write. Without teardown the request does not wait for it. With teardown=true the request waits up to a minute for such a write to finish before deleting the pipeline's assets and lineage, and answers 409 if it has not, with the pipeline kept and its runs cancelled so the delete can be retried.
 // @Tags ingestion
 // @Param id path string true "Schedule ID"
 // @Security ApiKeyAuth
@@ -799,6 +809,7 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 // @Success 204
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 404 {object} common.ErrorResponse
+// @Failure 409 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID deleteIngestionSchedulesID
 // @Router /api/v1/ingestion/schedules/{id} [delete]
@@ -811,6 +822,23 @@ func (h *Handler) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 
 	// Check if user wants to teardown all assets/lineage created by this pipeline
 	teardown := r.URL.Query().Get("teardown") == "true"
+
+	// Stop the pipeline's jobs first; before a teardown also wait for one already writing, so it cannot write assets back after the teardown below.
+	var err error
+	if teardown {
+		err = h.service.StopScheduleRuns(r.Context(), id, h.teardownWait)
+	} else {
+		_, err = h.service.CancelScheduleJobRuns(r.Context(), id)
+	}
+	if errors.Is(err, runs.ErrJobRunsStillWriting) {
+		common.RespondError(w, http.StatusConflict, "A run of this pipeline is still writing to the catalog; it has been cancelled, so try the delete again shortly")
+		return
+	}
+	if err != nil {
+		log.Error().Err(err).Str("schedule_id", id).Msg("Failed to cancel job runs of deleted schedule")
+		common.RespondError(w, http.StatusInternalServerError, "Failed to cancel the pipeline's running jobs")
+		return
+	}
 
 	if teardown {
 		// Get the schedule to find the pipeline name
@@ -845,7 +873,7 @@ func (h *Handler) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 			Msg("Pipeline entities torn down successfully")
 	}
 
-	err := h.service.DeleteSchedule(r.Context(), id)
+	err = h.service.DeleteSchedule(r.Context(), id)
 	if err != nil {
 		if err == runs.ErrScheduleNotFound {
 			common.RespondError(w, http.StatusNotFound, "Schedule not found")
@@ -939,6 +967,7 @@ func (h *Handler) triggerSchedule(w http.ResponseWriter, r *http.Request) {
 // @Security ApiKeyAuth
 // @Security BearerAuth
 // @Success 200 {object} ListJobRunsResponse
+// @Failure 400 {object} common.ErrorResponse
 // @Failure 401 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getIngestionRuns
@@ -967,6 +996,14 @@ func (h *Handler) listJobRuns(w http.ResponseWriter, r *http.Request) {
 	}
 
 	jobRuns, total, err := h.service.ListJobRuns(r.Context(), scheduleID, status, limit, offset)
+	if errors.Is(err, runs.ErrInvalidScheduleID) {
+		common.RespondError(w, http.StatusBadRequest, "schedule_id must be a schedule ID")
+		return
+	}
+	if errors.Is(err, runs.ErrInvalidJobStatus) {
+		common.RespondError(w, http.StatusBadRequest, "Invalid status filter")
+		return
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to list job runs")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to list job runs")
@@ -1023,6 +1060,7 @@ func (h *Handler) getJobRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Cancel a running job
+// @Description Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it.
 // @Tags ingestion
 // @Param id path string true "Job run ID"
 // @Security ApiKeyAuth

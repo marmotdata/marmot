@@ -4663,6 +4663,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/ListJobRunsResponse"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
@@ -4743,6 +4749,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it.",
                 "tags": [
                     "ingestion"
                 ],
@@ -5114,6 +5121,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Cancels the pipeline's pending and running job runs, then deletes it. A run still discovering stops without writing to the catalog; a run that already began writing finishes its write. Without teardown the request does not wait for it. With teardown=true the request waits up to a minute for such a write to finish before deleting the pipeline's assets and lineage, and answers 409 if it has not, with the pipeline kept and its runs cancelled so the delete can be retried.",
                 "tags": [
                     "ingestion"
                 ],
@@ -5140,6 +5148,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
