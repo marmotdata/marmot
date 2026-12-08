@@ -1,11 +1,5 @@
 [
   {
-    "id": "QA-S1-GCP-001",
-    "test": "plugins/bigquery/TestBigQueryFieldDescriptions",
-    "summary": "bigquery plugin drops descriptions of non-repeated columns",
-    "evidence": "marmot-qa state/session1/agents/gcp-azure.md"
-  },
-  {
     "id": "QA-S1-MYSQL-001",
     "test": "plugins/mysql/TestMySQL",
     "summary": "mysql plugin never applies the documented true defaults for row counts and foreign keys",

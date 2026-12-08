@@ -616,19 +616,20 @@ func (s *Source) convertFieldsToProperties(fields bigquery.Schema) map[string]in
 }
 
 func (s *Source) convertFieldToProperty(field *bigquery.FieldSchema) map[string]interface{} {
-	property := make(map[string]interface{})
+	var property map[string]interface{}
+	if field.Repeated {
+		property = map[string]interface{}{
+			"type":  "array",
+			"items": s.convertBigQueryTypeToJSONType(field.Type, field.Schema),
+		}
+	} else {
+		property = s.convertBigQueryTypeToJSONType(field.Type, field.Schema)
+	}
 
 	if field.Description != "" {
 		property["description"] = field.Description
 	}
-
-	if field.Repeated {
-		property["type"] = "array"
-		property["items"] = s.convertBigQueryTypeToJSONType(field.Type, field.Schema)
-		return property
-	}
-
-	return s.convertBigQueryTypeToJSONType(field.Type, field.Schema)
+	return property
 }
 
 func (s *Source) convertBigQueryTypeToJSONType(bqType bigquery.FieldType, schema bigquery.Schema) map[string]interface{} {
