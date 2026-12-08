@@ -11,7 +11,7 @@
 #   E2E_METRICS_PORT   Prometheus metrics port (19090)
 #   E2E_DB_PORT        Marmot database port (55460)
 #   E2E_STACK_NAME     a name for a second stack (its dir is .stack-<name>, its env file .stack-<name>/env)
-#   E2E_EXTRA_ENV      a file of KEY=VALUE lines exported into Marmot's environment, for example a proxy for HTTP fakes
+#   E2E_EXTRA_ENV      colon-separated files of KEY=VALUE lines exported into Marmot's environment, such as the proxy's proxy.env or a plugin's stack.env
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -86,7 +86,12 @@ up() {
   local key
   key="$(head -c 32 /dev/urandom | base64)"
   (
-    if [[ -n "${E2E_EXTRA_ENV:-}" ]]; then set -a; . "$E2E_EXTRA_ENV"; set +a; fi
+    if [[ -n "${E2E_EXTRA_ENV:-}" ]]; then
+      IFS=':' read -r -a extra <<< "$E2E_EXTRA_ENV"
+      set -a
+      for f in "${extra[@]}"; do [[ -n "$f" ]] && . "$f"; done
+      set +a
+    fi
     export MARMOT_DATABASE_HOST=127.0.0.1 MARMOT_DATABASE_PORT="$db_port" MARMOT_DATABASE_USER=marmot MARMOT_DATABASE_PASSWORD=marmot MARMOT_DATABASE_NAME=marmot
     export MARMOT_SERVER_PORT="$port" MARMOT_SERVER_ROOT_URL="http://127.0.0.1:$port" MARMOT_SERVER_ALLOW_UNENCRYPTED=true MARMOT_SERVER_ENCRYPTION_KEY="$key"
     export MARMOT_METRICS_ENABLED=true MARMOT_METRICS_PORT="$metrics_port"

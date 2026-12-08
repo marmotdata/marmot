@@ -27,8 +27,10 @@ type pluginEntry struct {
 	MemMB  int      `json:"mem_mb"`
 	Images []string `json:"images,omitempty"`
 	Fake   string   `json:"fake,omitempty"`
-	Notes  string   `json:"notes,omitempty"`
-	Reason string   `json:"reason,omitempty"`
+	// Proxy marks a plugin whose fake is reached through the shared HTTPS proxy in fakes/proxy.
+	Proxy  bool   `json:"proxy,omitempty"`
+	Notes  string `json:"notes,omitempty"`
+	Reason string `json:"reason,omitempty"`
 }
 
 type manifest struct {
@@ -96,10 +98,32 @@ func main() {
 	selected, todo := selectPlugins(m, *mode, *group, *only)
 	fmt.Printf("e2e: mode=%s group=%q plugins=%d todo=%d core=%v results=%s\n", *mode, *group, len(selected), len(todo), *core, *out)
 
+	proxyUp := false
 	if *manageStack {
+		var extra []string
+		for _, name := range selected {
+			if m.Plugins[name].Proxy && !proxyUp {
+				if err := proxy("up"); err != nil {
+					fmt.Fprintf(os.Stderr, "e2e: proxy up failed: %v\n", err)
+					os.Exit(3)
+				}
+				proxyUp = true
+				extra = append(extra, proxyEnvPath())
+			}
+			if env := filepath.Join(root, "plugins", name, "stack.env"); fileExists(env) {
+				extra = append(extra, env)
+			}
+		}
+		if prev := os.Getenv("E2E_EXTRA_ENV"); prev != "" {
+			extra = append(extra, prev)
+		}
+		os.Setenv("E2E_EXTRA_ENV", strings.Join(extra, ":"))
 		if err := stack("up", selected); err != nil {
 			fmt.Fprintf(os.Stderr, "e2e: stack up failed: %v\n", err)
 			_ = stack("down", nil)
+			if proxyUp {
+				_ = proxy("down")
+			}
 			os.Exit(3)
 		}
 	}
@@ -131,6 +155,9 @@ func main() {
 	// os.Exit skips deferred calls, so the stack comes down here explicitly.
 	if *manageStack && os.Getenv("E2E_KEEP_STACK") != "1" {
 		_ = stack("down", nil)
+		if proxyUp {
+			_ = proxy("down")
+		}
 	}
 	os.Exit(code)
 }
@@ -223,6 +250,20 @@ func stackEnvPath() string {
 		dir += "-" + n
 	}
 	return filepath.Join(root, "stack", dir, "env")
+}
+
+func proxy(action string) error {
+	cmd := exec.Command(filepath.Join(root, "fakes", "proxy", "proxy.sh"), action)
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	return cmd.Run()
+}
+
+// proxyEnvPath is the env file proxy.sh writes beside the stack's own env file.
+func proxyEnvPath() string { return filepath.Join(filepath.Dir(stackEnvPath()), "proxy.env") }
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }
 
 func runSeed(out string) error {
