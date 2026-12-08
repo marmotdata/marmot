@@ -216,8 +216,17 @@ func stack(action string, plugins []string) error {
 	return cmd.Run()
 }
 
+// stackEnvPath is the env file of the stack this run uses, named by E2E_STACK_NAME.
+func stackEnvPath() string {
+	dir := ".stack"
+	if n := os.Getenv("E2E_STACK_NAME"); n != "" {
+		dir += "-" + n
+	}
+	return filepath.Join(root, "stack", dir, "env")
+}
+
 func runSeed(out string) error {
-	env, err := readEnvFile(filepath.Join(root, "stack", ".stack", "env"))
+	env, err := readEnvFile(stackEnvPath())
 	if err != nil {
 		return err
 	}
@@ -321,6 +330,9 @@ func goTest(label, pkg, run, out string, attempt int) []result {
 	cmd := exec.Command("go", args...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "GOWORK=off")
+	if os.Getenv("MARMOT_E2E_TARGET") == "" {
+		cmd.Env = append(cmd.Env, "MARMOT_E2E_TARGET="+stackEnvPath())
+	}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, _ := cmd.StdoutPipe()

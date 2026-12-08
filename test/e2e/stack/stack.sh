@@ -10,16 +10,19 @@
 #   E2E_PORT           Marmot HTTP port (18080)
 #   E2E_METRICS_PORT   Prometheus metrics port (19090)
 #   E2E_DB_PORT        Marmot database port (55460)
+#   E2E_STACK_NAME     a name for a second stack (its dir is .stack-<name>, its env file .stack-<name>/env)
 #   E2E_EXTRA_ENV      a file of KEY=VALUE lines exported into Marmot's environment, for example a proxy for HTTP fakes
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
-stack="$here/.stack"
+# E2E_STACK_NAME runs a second stack beside the default one, with its own directory and database container; give it its own ports too.
+name="${E2E_STACK_NAME:-}"
+stack="$here/.stack${name:+-$name}"
 port="${E2E_PORT:-18080}"
 metrics_port="${E2E_METRICS_PORT:-19090}"
 db_port="${E2E_DB_PORT:-55460}"
-db_container=marmot-e2e-db
+db_container="marmot-e2e-db${name:+-$name}"
 db_image="${E2E_DB_IMAGE:-postgres:17}"
 
 log() { printf '[stack] %s\n' "$*" >&2; }

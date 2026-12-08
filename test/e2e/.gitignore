@@ -1,2 +1,3 @@
 stack/.stack/
+stack/.stack-*/
 .results/
