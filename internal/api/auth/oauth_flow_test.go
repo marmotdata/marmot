@@ -114,17 +114,13 @@ func TestFullPKCEFlow(t *testing.T) {
 		t.Fatal("Authorize: no oauth_session cookie")
 	}
 
-	loginRec := httptest.NewRecorder()
-	loginReq := httptest.NewRequest(http.MethodPost, "/api/v1/users/login", nil)
-	loginReq.AddCookie(oauthCookie)
-
-	if !h.HasPendingAuthorize(loginReq) {
+	if !pendingExists(h, oauthCookie) {
 		t.Fatal("Login: expected pending authorize")
 	}
 
-	redirectURL, err := h.CompleteAuthorize(loginRec, loginReq, testUser.ID, testUser.Username)
+	redirectURL, err := approveAs(t, h, oauthCookie, testUser)
 	if err != nil {
-		t.Fatalf("CompleteAuthorize: %v", err)
+		t.Fatalf("Complete: %v", err)
 	}
 
 	parsed, err := url.Parse(redirectURL)
@@ -134,7 +130,7 @@ func TestFullPKCEFlow(t *testing.T) {
 
 	authCode := parsed.Query().Get("code")
 	if authCode == "" {
-		t.Fatal("CompleteAuthorize: no code in redirect URL")
+		t.Fatal("Complete: no code in redirect URL")
 	}
 	returnedState := parsed.Query().Get("state")
 	if returnedState != "random-state-xyz" {
@@ -273,12 +269,10 @@ func (c *replicaCluster) authorizeAndComplete(authorizeOn, completeOn *Handler, 
 		c.t.Fatal("Authorize: no oauth_session cookie")
 	}
 
-	loginReq := httptest.NewRequest(http.MethodPost, "/api/v1/users/login", nil)
-	loginReq.AddCookie(cookie)
-	if !completeOn.HasPendingAuthorize(loginReq) {
+	if !pendingExists(completeOn, cookie) {
 		c.t.Fatal("Complete: expected pending authorize")
 	}
-	redirectURL, err := completeOn.CompleteAuthorize(httptest.NewRecorder(), loginReq, c.user.ID, c.user.Username)
+	redirectURL, err := approveAs(c.t, completeOn, cookie, c.user)
 	if err != nil {
 		c.t.Fatalf("Complete: %v", err)
 	}

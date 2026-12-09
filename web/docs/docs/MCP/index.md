@@ -152,7 +152,9 @@ auth:
 
 The environment variable `MARMOT_AUTH_DCR_ALLOWED_REDIRECT_HOSTS` takes the same list, separated by commas. Hosts on this list receive sign-in codes for your Marmot server, so only add hosts you trust.
 
-Each person sees the clients they've allowed under **Account → Connected apps**. **Revoke** signs one out straight away.
+Allowing a client is done by a person signed in to Marmot, on the consent screen. A token Marmot issued to a client, including one from the token exchange at `/oauth/token`, can't be used to allow another client. Allow approves exactly the request the screen shows: if another sign-in starts in the same browser while the screen is open, Marmot shows that request instead and waits for you to decide again.
+
+Each person sees the clients they've allowed under **Account → Connected apps**. **Revoke** signs one out straight away, including any sign-in code it was given and hasn't used yet.
 
 ## Tools
 

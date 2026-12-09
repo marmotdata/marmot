@@ -20,6 +20,7 @@ const (
 	KindPKCE          = "pkce"
 	KindPendingAuth   = "pending_authorize"
 	KindLoginHandoff  = "login_handoff"
+	KindAppRevoked    = "app_revoked"
 )
 
 // ClientRecord is a dynamically registered OAuth client. Every one of these is

@@ -1973,6 +1973,7 @@
 	"login_confirm_password_placeholder": "Confirm new password",
 	"login_consent_asking": "{client} is asking to use Marmot as you.",
 	"login_consent_can": "If you allow it, {client} can",
+	"login_consent_changed": "The request waiting for your approval has changed. Check the details below before you allow it.",
 	"login_consent_client": "Client ID",
 	"login_consent_intro": "An application is requesting permission to sign you in to Marmot. The authorization code will be sent to:",
 	"login_consent_returns_to": "Returns to",

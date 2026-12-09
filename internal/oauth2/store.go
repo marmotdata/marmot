@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -201,7 +202,11 @@ func (s *Store) GetPendingAuthorize(ctx context.Context, sessionID string) (fosi
 	if err != nil {
 		return nil, err
 	}
-	req, err := decodeRequest(ctx, data, s.GetClient)
+	return decodePendingAuthorize(ctx, data, s.GetClient)
+}
+
+func decodePendingAuthorize(ctx context.Context, data []byte, getClient clientLookup) (fosite.AuthorizeRequester, error) {
+	req, err := decodeRequest(ctx, data, getClient)
 	if err != nil {
 		return nil, err
 	}
@@ -212,8 +217,48 @@ func (s *Store) GetPendingAuthorize(ctx context.Context, sessionID string) (fosi
 	return ar, nil
 }
 
+// TakePendingAuthorize reads and removes the pending request in one step, so approving it twice at once issues one code. It returns ErrNoRecord when it is already gone.
+func (s *Store) TakePendingAuthorize(ctx context.Context, sessionID string) (fosite.AuthorizeRequester, error) {
+	data, err := s.repo.TakeSession(ctx, KindPendingAuth, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return decodePendingAuthorize(ctx, data, s.GetClient)
+}
+
 func (s *Store) DeletePendingAuthorize(ctx context.Context, sessionID string) error {
 	return s.repo.DeleteSession(ctx, KindPendingAuth, sessionID)
+}
+
+// MarkAppRevoked records that the person revoked the client at the given time. It is kept for as long as an authorization code lives, so a code the client was given before the revoke cannot be redeemed for a new grant afterwards.
+func (s *Store) MarkAppRevoked(ctx context.Context, userID, clientID string, at time.Time) error {
+	// The column is JSONB, so the time is stored as a JSON string
+	data, err := json.Marshal(at.UTC())
+	if err != nil {
+		return err
+	}
+	return s.repo.PutSession(ctx, KindAppRevoked, appRevokedKey(userID, clientID), data, authorizeCodeLifespan)
+}
+
+// AppRevokedSince reports whether the person revoked the client at or after approvedAt, which means a code approved then must not be redeemed.
+func (s *Store) AppRevokedSince(ctx context.Context, userID, clientID string, approvedAt time.Time) (bool, error) {
+	data, err := s.repo.GetSession(ctx, KindAppRevoked, appRevokedKey(userID, clientID))
+	if errors.Is(err, ErrNoRecord) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var revokedAt time.Time
+	if err := json.Unmarshal(data, &revokedAt); err != nil {
+		return false, err
+	}
+	return !revokedAt.Before(approvedAt), nil
+}
+
+func appRevokedKey(userID, clientID string) string {
+	sum := sha256.Sum256([]byte(userID + "\x00" + clientID))
+	return hex.EncodeToString(sum[:])
 }
 
 // PutLoginHandoff parks the user an SSO callback just authenticated, so the

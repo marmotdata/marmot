@@ -38,22 +38,6 @@ func SetServiceAccountService(svc serviceaccount.Service) {
 	globalServiceAccountService = svc
 }
 
-// OAuthAuthorizeCompleter completes a pending OAuth authorise flow (PKCE) from the login endpoint.
-type OAuthAuthorizeCompleter interface {
-	HasPendingAuthorize(r *http.Request) bool
-	CompleteAuthorize(w http.ResponseWriter, r *http.Request, userID, username string) (string, error)
-}
-
-var globalOAuthAuthorizeCompleter OAuthAuthorizeCompleter
-
-func SetOAuthAuthorizeCompleter(c OAuthAuthorizeCompleter) {
-	globalOAuthAuthorizeCompleter = c
-}
-
-func GetOAuthAuthorizeCompleter() OAuthAuthorizeCompleter {
-	return globalOAuthAuthorizeCompleter
-}
-
 // LastSeenToucher records that a member made a request; it throttles its own writes.
 type LastSeenToucher interface {
 	Touch(userID string)

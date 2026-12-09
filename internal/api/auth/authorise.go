@@ -2,7 +2,10 @@ package auth
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -51,27 +54,9 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, h.config.Server.RootURL+"/login?oauth_pending=1", http.StatusFound)
 }
 
-func (h *Handler) HasPendingAuthorize(r *http.Request) bool {
-	cookie, err := r.Cookie("oauth_session")
-	if err != nil {
-		return false
-	}
-	if _, err := h.oauthProvider.Store.GetPendingAuthorize(r.Context(), cookie.Value); err != nil {
-		if !errors.Is(err, marmotOAuth2.ErrNoRecord) {
-			log.Error().Err(err).Msg("Failed to read pending OAuth authorize request")
-		}
-		return false
-	}
-	return true
-}
-
-func (h *Handler) CompleteAuthorize(w http.ResponseWriter, r *http.Request, userID, username string) (string, error) {
-	cookie, err := r.Cookie("oauth_session")
-	if err != nil {
-		return "", err
-	}
-
-	pending, err := h.oauthProvider.Store.GetPendingAuthorize(r.Context(), cookie.Value)
+// completePending takes the pending request out of the store and issues its code, so a request can be approved once even when Allow arrives several times at once.
+func (h *Handler) completePending(w http.ResponseWriter, r *http.Request, sessionID string, userID, username string) (string, error) {
+	pending, err := h.oauthProvider.Store.TakePendingAuthorize(r.Context(), sessionID)
 	if errors.Is(err, marmotOAuth2.ErrNoRecord) {
 		return "", errSessionNotFound
 	}
@@ -96,10 +81,6 @@ func (h *Handler) CompleteAuthorize(w http.ResponseWriter, r *http.Request, user
 	}
 	redirectURI.RawQuery = q.Encode()
 
-	if err := h.oauthProvider.Store.DeletePendingAuthorize(r.Context(), cookie.Value); err != nil {
-		log.Error().Err(err).Msg("Failed to clear pending OAuth authorize request")
-	}
-
 	// A sign-in completed with this client, so it is worth keeping around for
 	// an MCP client to reuse. Registration alone does not earn that.
 	if err := h.oauthProvider.Store.KeepClientAlive(r.Context(), pending.GetClient().GetID()); err != nil {
@@ -118,6 +99,40 @@ func (h *Handler) CompleteAuthorize(w http.ResponseWriter, r *http.Request, user
 	})
 
 	return redirectURI.String(), nil
+}
+
+// pendingRequestID names one pending request for the consent screen to send back with Allow. It covers the session id, which is unique to each authorize, and the client, redirect, scopes, PKCE challenge and state the code is bound to, and being a hash it does not give the page the value of the HttpOnly cookie.
+func pendingRequestID(sessionID string, pending fosite.AuthorizeRequester) string {
+	form := pending.GetRequestForm()
+	parts := []string{
+		sessionID,
+		pending.GetID(),
+		pending.GetClient().GetID(),
+		pending.GetRedirectURI().String(),
+		strings.Join(pending.GetRequestedScopes(), " "),
+		form.Get("code_challenge"),
+		form.Get("code_challenge_method"),
+		pending.GetState(),
+	}
+	h := sha256.New()
+	for _, p := range parts {
+		_, _ = fmt.Fprintf(h, "%d:%s;", len(p), p)
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// signedInAsThemselves reports whether the token is a person's own sign-in to Marmot. Allowing an app is that person's decision: a token issued to an OAuth client cannot allow another client, since a client that could would stay connected after being revoked and could keep renewing itself, and neither can a token for anything other than a person.
+func signedInAsThemselves(c *coreauth.Claims) bool {
+	if c.ClientID != "" || c.GrantID != "" {
+		return false
+	}
+	return c.PrincipalType == "" || c.PrincipalType == string(coreauth.PrincipalTypeUser)
+}
+
+// authorizeCompleteRequest is what the consent screen sends with Allow.
+type authorizeCompleteRequest struct {
+	// RequestID is the request_id /oauth/authorize/pending returned for the request the screen showed.
+	RequestID string `json:"request_id"`
 }
 
 func generateSessionID() string {
@@ -147,6 +162,11 @@ func (h *Handler) handleAuthorizeComplete(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	if !signedInAsThemselves(claims) {
+		common.RespondError(w, http.StatusForbidden, "Only a person signed in to Marmot can allow an app")
+		return
+	}
+
 	usr, err := h.userService.Get(r.Context(), claims.Subject)
 	if err != nil {
 		common.RespondError(w, http.StatusUnauthorized, "User not found")
@@ -165,12 +185,37 @@ func (h *Handler) handleAuthorizeComplete(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if !h.HasPendingAuthorize(r) {
+	var body authorizeCompleteRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil || body.RequestID == "" {
+		common.RespondError(w, http.StatusBadRequest, "request_id is required")
+		return
+	}
+
+	cookie, err := r.Cookie("oauth_session")
+	if err != nil {
+		common.RespondError(w, http.StatusBadRequest, "No pending authorization")
+		return
+	}
+	pending, err := h.oauthProvider.Store.GetPendingAuthorize(r.Context(), cookie.Value)
+	if err != nil {
+		if !errors.Is(err, marmotOAuth2.ErrNoRecord) {
+			log.Error().Err(err).Msg("Failed to read pending OAuth authorize request")
+		}
 		common.RespondError(w, http.StatusBadRequest, "No pending authorization")
 		return
 	}
 
-	redirectURL, err := h.CompleteAuthorize(w, r, usr.ID, usr.Username)
+	// The cookie is replaced by every authorize this browser starts, so it can point at a newer request than the one on screen. Only the request the person was shown is approved.
+	if subtle.ConstantTimeCompare([]byte(body.RequestID), []byte(pendingRequestID(cookie.Value, pending))) != 1 {
+		common.RespondError(w, http.StatusConflict, "The request waiting for approval has changed")
+		return
+	}
+
+	redirectURL, err := h.completePending(w, r, cookie.Value, usr.ID, usr.Username)
+	if errors.Is(err, errSessionNotFound) {
+		common.RespondError(w, http.StatusBadRequest, "No pending authorization")
+		return
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to complete OAuth authorize flow")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to complete authorization")
@@ -199,6 +244,8 @@ func (h *Handler) handleAuthorizePending(w http.ResponseWriter, r *http.Request)
 	clientID := pending.GetClient().GetID()
 	scopes := []string(pending.GetRequestedScopes())
 	common.RespondJSON(w, http.StatusOK, map[string]interface{}{
+		// Sent back with Allow, so the approval applies to this request even if the browser starts another one meanwhile.
+		"request_id":   pendingRequestID(cookie.Value, pending),
 		"client_id":    clientID,
 		"client_name":  h.oauthProvider.Store.ClientName(r.Context(), clientID),
 		"redirect_uri": redirectURI.String(),

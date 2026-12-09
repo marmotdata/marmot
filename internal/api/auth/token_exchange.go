@@ -122,6 +122,19 @@ func (h *Handler) handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Re
 	}
 
 	clientID := accessReq.GetClient().GetID()
+
+	// Revoking an app deletes its grant, and a code it was given before then would otherwise create the grant again
+	revoked, err := h.oauthProvider.Store.AppRevokedSince(ctx, usr.ID, clientID, mSession.AuthenticatedAt)
+	if err != nil {
+		log.Error().Err(err).Str("client_id", clientID).Msg("Failed to check whether the OAuth client was revoked")
+		respondOAuthError(w, http.StatusInternalServerError, "server_error", "Failed to check authorisation")
+		return
+	}
+	if revoked {
+		respondOAuthError(w, http.StatusBadRequest, "invalid_grant", "Authorization is no longer valid")
+		return
+	}
+
 	var token string
 	if grants := h.oauthProvider.Grants; grants != nil {
 		// The grant is recorded before the token exists, so a token is never issued that the account page cannot show or revoke.
@@ -134,6 +147,20 @@ func (h *Handler) handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Re
 		if gerr != nil {
 			log.Error().Err(gerr).Str("client_id", clientID).Msg("Failed to record OAuth grant")
 			respondOAuthError(w, http.StatusInternalServerError, "server_error", "Failed to record authorisation")
+			return
+		}
+		// A revoke marks before it deletes, so checking again after the write means a revoke that landed between the first check and the write is seen here or deletes this grant itself
+		revoked, err = h.oauthProvider.Store.AppRevokedSince(ctx, usr.ID, clientID, mSession.AuthenticatedAt)
+		if err != nil || revoked {
+			if _, rerr := grants.RevokeGrant(ctx, usr.ID, clientID); rerr != nil {
+				log.Error().Err(rerr).Str("client_id", clientID).Msg("Failed to remove OAuth grant for a revoked client")
+			}
+			if err != nil {
+				log.Error().Err(err).Str("client_id", clientID).Msg("Failed to check whether the OAuth client was revoked")
+				respondOAuthError(w, http.StatusInternalServerError, "server_error", "Failed to check authorisation")
+				return
+			}
+			respondOAuthError(w, http.StatusBadRequest, "invalid_grant", "Authorization is no longer valid")
 			return
 		}
 		token, err = h.authService.GenerateTokenForClient(ctx, usr, clientID, grantID)
@@ -222,9 +249,12 @@ func (h *Handler) exchangeViaAccessToken(w http.ResponseWriter, r *http.Request,
 		"No configured OIDC provider could verify the token")
 }
 
+// tokenExchangeClientID marks tokens issued by the RFC 8693 exchange. Whoever calls the exchange is a client acting for the person rather than the person at the console, so these tokens cannot allow an app or count as a recent sign-in. They carry no grant, so nothing under Connected apps lists or revokes them.
+const tokenExchangeClientID = "urn:marmot:token-exchange" //nolint:gosec // G101: a client identifier, not a credential
+
 // respondWithMarmotToken issues a Marmot JWT for the resolved user and writes the RFC 8693 response.
 func (h *Handler) respondWithMarmotToken(w http.ResponseWriter, r *http.Request, usr *user.User) {
-	token, err := h.authService.GenerateToken(r.Context(), usr, nil)
+	token, err := h.authService.GenerateTokenForClient(r.Context(), usr, tokenExchangeClientID, "")
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to generate token")
 		respondOAuthError(w, http.StatusInternalServerError, "server_error", "Failed to generate token")

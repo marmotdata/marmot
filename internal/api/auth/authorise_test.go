@@ -3,9 +3,12 @@ package auth
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,15 +139,59 @@ func TestAuthorize_InvalidClient(t *testing.T) {
 	}
 }
 
-func TestHasPendingAuthorize_NoCookie(t *testing.T) {
+// pendingExists reports whether the consent screen finds a request waiting for this cookie.
+func pendingExists(h *Handler, cookie *http.Cookie) bool {
+	req := httptest.NewRequest(http.MethodGet, "/oauth/authorize/pending", nil)
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	rec := httptest.NewRecorder()
+	h.handleAuthorizePending(rec, req)
+	return rec.Code == http.StatusOK
+}
+
+// approveAs presses Allow on the consent screen as the given person, signed in to Marmot, and returns where the browser is sent.
+func approveAs(t *testing.T, h *Handler, cookie *http.Cookie, u *user.User) (string, error) {
+	t.Helper()
+	pendingReq := httptest.NewRequest(http.MethodGet, "/oauth/authorize/pending", nil)
+	pendingReq.AddCookie(cookie)
+	pendingRec := httptest.NewRecorder()
+	h.handleAuthorizePending(pendingRec, pendingReq)
+	var pending map[string]interface{}
+	if err := json.NewDecoder(pendingRec.Body).Decode(&pending); err != nil {
+		return "", fmt.Errorf("pending: %d: %w", pendingRec.Code, err)
+	}
+	requestID, _ := pending["request_id"].(string)
+
+	signedIn := *h
+	signedIn.authService = &mockAuthService{validateTokenFn: func(context.Context, string) (*coreauth.Claims, error) {
+		return &coreauth.Claims{RegisteredClaims: jwt.RegisteredClaims{Subject: u.ID, IssuedAt: jwt.NewNumericDate(time.Now())}}, nil
+	}}
+	signedIn.userService = &mockUserService{getFn: func(context.Context, string) (*user.User, error) { return u, nil }}
+
+	req := httptest.NewRequest(http.MethodPost, "/oauth/authorize/complete", strings.NewReader(fmt.Sprintf(`{"request_id":%q}`, requestID)))
+	req.Header.Set("Authorization", "Bearer session-token")
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	signedIn.handleAuthorizeComplete(rec, req)
+	if rec.Code != http.StatusOK {
+		return "", fmt.Errorf("complete: %d: %s", rec.Code, rec.Body.String())
+	}
+	var resp map[string]string
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		return "", err
+	}
+	return resp["oauth_redirect"], nil
+}
+
+func TestAuthorizePending_NoCookie(t *testing.T) {
 	h := newAuthorizeHandler()
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	if h.HasPendingAuthorize(req) {
-		t.Fatal("expected false without cookie")
+	if pendingExists(h, nil) {
+		t.Fatal("expected nothing pending without cookie")
 	}
 }
 
-func TestCompleteAuthorize_Flow(t *testing.T) {
+func TestAuthorizeComplete_Flow(t *testing.T) {
 	h := newAuthorizeHandler()
 
 	verifier := "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
@@ -181,17 +228,11 @@ func TestCompleteAuthorize_Flow(t *testing.T) {
 		t.Fatal("no oauth_session cookie")
 	}
 
-	loginReq := httptest.NewRequest(http.MethodPost, "/api/v1/users/login", nil)
-	loginReq.AddCookie(sessionCookie)
-	if !h.HasPendingAuthorize(loginReq) {
+	if !pendingExists(h, sessionCookie) {
 		t.Fatal("expected pending authorize")
 	}
 
-	completeRec := httptest.NewRecorder()
-	completeReq := httptest.NewRequest(http.MethodPost, "/api/v1/users/login", nil)
-	completeReq.AddCookie(sessionCookie)
-
-	redirectURL, err := h.CompleteAuthorize(completeRec, completeReq, "user-123", "alice")
+	redirectURL, err := approveAs(t, h, sessionCookie, &user.User{ID: "user-123", Username: "alice", Active: true})
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
@@ -215,9 +256,7 @@ func TestCompleteAuthorize_Flow(t *testing.T) {
 		t.Fatalf("expected state 'test-state-123', got %q", state)
 	}
 
-	checkReq := httptest.NewRequest(http.MethodPost, "/", nil)
-	checkReq.AddCookie(sessionCookie)
-	if h.HasPendingAuthorize(checkReq) {
+	if pendingExists(h, sessionCookie) {
 		t.Fatal("expected no pending authorize after completion")
 	}
 }

@@ -668,7 +668,6 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	schedulesHandler.SetConnections(githubConnections)
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider)
-	common.SetOAuthAuthorizeCompleter(authHandler)
 
 	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db))
 
