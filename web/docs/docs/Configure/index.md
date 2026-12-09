@@ -50,7 +50,7 @@ All configuration options can be set via environment variables using the `MARMOT
 
 Marmot answers a request whose body is over its limit with `413 Request Entity Too Large` before reading the rest of it. An ingestion run sends every asset it discovered in one request, so its batch has the larger `server.max_ingest_body_bytes`. Raise that if a run with a very large catalog is refused, and keep any reverse proxy in front of Marmot at least as generous on that path. Setting either to `0` uses its default, and there is no setting that removes the limit.
 
-A request whose body has not fully arrived within `server.request_body_timeout` seconds, or `server.ingest_body_timeout` for an ingestion run's batch, is answered with `408 Request Timeout`. The time runs from when Marmot has the request's headers until it has the whole body, so a request that takes long to process is not cut off once its body has arrived. If runs from a slow network are refused, raise `server.ingest_body_timeout`. Setting either to `0` uses its default.
+A request whose body has not fully arrived within `server.request_body_timeout` seconds, or `server.ingest_body_timeout` for an ingestion run's batch, is answered with `408 Request Timeout`. The time runs from when Marmot has the request's headers until the handler has read the whole body, so a request that takes long to process is not cut off once its body has been read. If runs from a slow network are refused, raise `server.ingest_body_timeout`. Setting either to `0` uses its default, and there is no setting that turns the timeout off.
 
 See [TLS](./tls.md) to set up TLS and the [Helm deployment guide](../Deploy/Helm.md#encryption-key) for managing the encryption key in Kubernetes.
 

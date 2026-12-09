@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/assetsignal"
 	"github.com/marmotdata/marmot/internal/metrics"
 	"github.com/marmotdata/marmot/internal/query"
@@ -869,6 +870,9 @@ func (r *PostgresRepository) GetMetadata(ctx context.Context, resultType ResultT
 		if err := json.Unmarshal(metadataBytes, &metadata); err != nil {
 			return nil, fmt.Errorf("unmarshaling %s metadata for id %s: %w", resultType, id, err)
 		}
+		if resultType == ResultTypeAsset {
+			metadata["external_links"] = webLinksOnly(metadata["external_links"])
+		}
 		result[id] = metadata
 	}
 
@@ -1085,4 +1089,21 @@ func (r *PostgresRepository) buildCachedFacets(ctx context.Context, filter Filte
 	}
 
 	return facets, total, nil
+}
+
+// webLinksOnly leaves out stored asset links that are not http or https URLs, which writes have refused since but older rows can still hold.
+func webLinksOnly(raw interface{}) interface{} {
+	links, ok := raw.([]interface{})
+	if !ok {
+		return raw
+	}
+	kept := make([]interface{}, 0, len(links))
+	for _, l := range links {
+		if link, ok := l.(map[string]interface{}); ok {
+			if u, ok := link["url"].(string); ok && asset.IsWebURL(u) {
+				kept = append(kept, l)
+			}
+		}
+	}
+	return kept
 }

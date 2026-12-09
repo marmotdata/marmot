@@ -506,6 +506,9 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 	if role == "" {
 		role = RoleManual
 	}
+	if input.ExternalLinks, err = checkWriterLinks(input.ExternalLinks, role, writer, canonical); err != nil {
+		return nil, err
+	}
 
 	if input.Schema == nil {
 		input.Schema = make(map[string]string)
@@ -702,7 +705,8 @@ func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*As
 		updated = true
 	}
 	if input.ExternalLinks != nil {
-		asset.ExternalLinks = input.ExternalLinks
+		// Contributions written before links were checked can still hold other schemes, so the merged links are checked again here.
+		asset.ExternalLinks, _ = WebLinksOnly(input.ExternalLinks)
 		updated = true
 	}
 	if input.Query != nil {

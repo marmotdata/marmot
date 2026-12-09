@@ -234,3 +234,39 @@ func TestIngestLimitPathIsTheRunBatchRoute(t *testing.T) {
 	require.True(t, found, "no POST %s route is registered, so the ingest limit applies to nothing", apiRunsAssetsBatch)
 	assert.Equal(t, config.DefaultMaxIngestBodyBytes, limits.Routes[apiRunsAssetsBatch].Bytes)
 }
+
+func TestBodyTimeoutsComeFromSettings(t *testing.T) {
+	limits := bodyLimits(&config.Config{})
+	assert.Equal(t, time.Duration(config.DefaultRequestBodyTimeout)*time.Second, limits.Default.Timeout)
+	assert.Equal(t, "server.request_body_timeout", limits.Default.TimeoutSetting)
+	assert.Equal(t, time.Duration(config.DefaultIngestBodyTimeout)*time.Second, limits.Routes[apiRunsAssetsBatch].Timeout)
+	assert.Equal(t, "server.ingest_body_timeout", limits.Routes[apiRunsAssetsBatch].TimeoutSetting)
+
+	cfg := &config.Config{}
+	cfg.Server.RequestBodyTimeout = 5
+	cfg.Server.IngestBodyTimeout = 900
+	limits = bodyLimits(cfg)
+	assert.Equal(t, 5*time.Second, limits.Default.Timeout)
+	assert.Equal(t, 900*time.Second, limits.Routes[apiRunsAssetsBatch].Timeout)
+}
+
+func TestStalledBodyIsAnsweredWithRequestTimeout(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Server.RequestBodyTimeout = 1
+	addr, _ := bodyLimitServer(t, cfg)
+
+	conn, err := net.Dial("tcp", addr)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	_, err = io.WriteString(conn, "POST /api/v1/users/login HTTP/1.1\r\nHost: marmot\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"username\":")
+	require.NoError(t, err)
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(10*time.Second)))
+
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	require.NoError(t, err, "a login body that stops arriving should be answered rather than waited for")
+	defer func() { _ = resp.Body.Close() }()
+	assert.Equal(t, http.StatusRequestTimeout, resp.StatusCode)
+	var body common.ErrorResponse
+	require.NoError(t, json.NewDecoder(resp.Body).Decode(&body))
+	assert.Equal(t, "Request body did not arrive within the 1 second set by server.request_body_timeout", body.Error)
+}

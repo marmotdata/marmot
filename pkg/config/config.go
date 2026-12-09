@@ -66,6 +66,12 @@ const DefaultMaxRequestBodyBytes int64 = 10 << 20
 // DefaultMaxIngestBodyBytes leaves room for an ingestion run of tens of thousands of assets with their schemas in its one batch.
 const DefaultMaxIngestBodyBytes int64 = 256 << 20
 
+// DefaultRequestBodyTimeout is how many seconds a request body may take to arrive, enough for the 10 MiB default body over a link of under 2 Mbit/s.
+const DefaultRequestBodyTimeout = 60
+
+// DefaultIngestBodyTimeout is how many seconds an ingestion run's batch may take to arrive, enough for the 256 MiB default batch at about 4 Mbit/s.
+const DefaultIngestBodyTimeout = 600
+
 // Config holds all configuration for the application
 type Config struct {
 	Server struct {
@@ -80,6 +86,10 @@ type Config struct {
 		MaxRequestBodyBytes int64 `mapstructure:"max_request_body_bytes"`
 		// MaxIngestBodyBytes is the most an ingestion run's batch may carry, which is larger because a run sends every asset it found in one request; zero means DefaultMaxIngestBodyBytes.
 		MaxIngestBodyBytes int64 `mapstructure:"max_ingest_body_bytes"`
+		// RequestBodyTimeout is how many seconds a request body may take to arrive on any route without a timeout of its own; zero means DefaultRequestBodyTimeout.
+		RequestBodyTimeout int `mapstructure:"request_body_timeout"`
+		// IngestBodyTimeout is how many seconds an ingestion run's batch may take to arrive, which is longer because the batch is larger; zero means DefaultIngestBodyTimeout.
+		IngestBodyTimeout int `mapstructure:"ingest_body_timeout"`
 	} `mapstructure:"server"`
 
 	Metrics struct {
@@ -529,6 +539,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("server.allow_unencrypted", false)
 	v.SetDefault("server.max_request_body_bytes", DefaultMaxRequestBodyBytes)
 	v.SetDefault("server.max_ingest_body_bytes", DefaultMaxIngestBodyBytes)
+	v.SetDefault("server.request_body_timeout", DefaultRequestBodyTimeout)
+	v.SetDefault("server.ingest_body_timeout", DefaultIngestBodyTimeout)
 
 	// Metrics defaults
 	v.SetDefault("metrics.enabled", false)
@@ -688,6 +700,12 @@ func validate(cfg *Config) error {
 	}
 	if cfg.Server.MaxIngestBodyBytes < 0 {
 		return fmt.Errorf("invalid server.max_ingest_body_bytes: %d", cfg.Server.MaxIngestBodyBytes)
+	}
+	if cfg.Server.RequestBodyTimeout < 0 {
+		return fmt.Errorf("invalid server.request_body_timeout: %d", cfg.Server.RequestBodyTimeout)
+	}
+	if cfg.Server.IngestBodyTimeout < 0 {
+		return fmt.Errorf("invalid server.ingest_body_timeout: %d", cfg.Server.IngestBodyTimeout)
 	}
 
 	if cfg.Database.Port < 1 || cfg.Database.Port > 65535 {

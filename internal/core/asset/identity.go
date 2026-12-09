@@ -569,6 +569,8 @@ func (s *service) Contribute(ctx context.Context, assetID, writer, role string, 
 	if _, ok := roleRank[role]; !ok {
 		return nil, fmt.Errorf("%w: unknown role %q", ErrInvalidInput, role)
 	}
+	// A writer's stored fields are sent back with each change, such as a tag added on the asset page, so links saved before they were checked are left out here rather than refusing the change; the API refuses the links a request itself carries.
+	fields.ExternalLinks = dropNonWebLinks(fields.ExternalLinks, writer, assetID)
 	if err := s.repo.UpsertContribution(ctx, Contribution{AssetID: assetID, Writer: writer, Role: role, Fields: fields}); err != nil {
 		return nil, err
 	}

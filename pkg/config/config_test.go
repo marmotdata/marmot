@@ -170,3 +170,42 @@ func TestLoadConfig_AccessTokenSettingsFromEnv(t *testing.T) {
 		t.Fatalf("allowed audiences from env: got %+v", o)
 	}
 }
+
+func TestLoadConfig_RequestBodyTimeouts(t *testing.T) {
+	saved := config
+	t.Cleanup(func() { config = saved })
+
+	path := t.TempDir() + "/config.yaml"
+	if err := os.WriteFile(path, []byte("server:\n  port: 8080\n"), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	if err := loadConfig(path); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if config.Server.RequestBodyTimeout != DefaultRequestBodyTimeout || config.Server.IngestBodyTimeout != DefaultIngestBodyTimeout {
+		t.Fatalf("defaults: got %d and %d", config.Server.RequestBodyTimeout, config.Server.IngestBodyTimeout)
+	}
+
+	t.Setenv("MARMOT_SERVER_REQUEST_BODY_TIMEOUT", "15")
+	t.Setenv("MARMOT_SERVER_INGEST_BODY_TIMEOUT", "1800")
+	if err := loadConfig(path); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if config.Server.RequestBodyTimeout != 15 || config.Server.IngestBodyTimeout != 1800 {
+		t.Fatalf("from env: got %d and %d", config.Server.RequestBodyTimeout, config.Server.IngestBodyTimeout)
+	}
+}
+
+func TestValidate_RequestBodyTimeoutsNotNegative(t *testing.T) {
+	cfg := validBaseConfig()
+	cfg.Server.RequestBodyTimeout = -1
+	if err := validate(cfg); err == nil {
+		t.Fatal("a negative server.request_body_timeout was accepted")
+	}
+
+	cfg = validBaseConfig()
+	cfg.Server.IngestBodyTimeout = -1
+	if err := validate(cfg); err == nil {
+		t.Fatal("a negative server.ingest_body_timeout was accepted")
+	}
+}

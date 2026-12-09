@@ -391,6 +391,8 @@ func (r *PostgresRepository) scanAsset(ctx context.Context, row pgx.Row) (*Asset
 			r.recorder.RecordDBQuery(ctx, "asset_scan", time.Since(start), false)
 			return nil, fmt.Errorf("unmarshaling external links: %w", err)
 		}
+		// Links stored before writes were checked can use other schemes, so they are left out of what is read.
+		asset.ExternalLinks, _ = WebLinksOnly(asset.ExternalLinks)
 	}
 
 	if asset.MRN != nil {

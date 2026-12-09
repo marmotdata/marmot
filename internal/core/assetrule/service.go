@@ -6,6 +6,7 @@ import (
 	"time"
 
 	validator "github.com/go-playground/validator/v10"
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/enrichment"
 	"github.com/rs/zerolog/log"
 )
@@ -112,6 +113,9 @@ func (s *service) Create(ctx context.Context, input CreateInput, createdBy *stri
 	if len(input.Links) == 0 && len(input.TermIDs) == 0 {
 		return nil, fmt.Errorf("%w: at least one link or term is required", ErrInvalidInput)
 	}
+	if err := validateLinks(input.Links); err != nil {
+		return nil, err
+	}
 
 	// Build a temporary rule for validation
 	tempRule := &AssetRule{
@@ -171,6 +175,9 @@ func (s *service) Get(ctx context.Context, id string) (*AssetRule, error) {
 func (s *service) Update(ctx context.Context, id string, input UpdateInput) (*AssetRule, error) {
 	if err := s.validator.Struct(input); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidInput, err)
+	}
+	if err := validateLinks(input.Links); err != nil {
+		return nil, err
 	}
 
 	existing, err := s.repo.Get(ctx, id)
@@ -338,4 +345,14 @@ func (s *service) SearchRuleAssets(ctx context.Context, ruleID, query string, li
 
 func (s *service) GetEnrichedLinks(ctx context.Context, assetID string) ([]EnrichedExternalLink, error) {
 	return s.repo.GetRuleManagedLinks(ctx, assetID)
+}
+
+// validateLinks refuses rule links that are not http or https URLs, which are shown on every asset the rule matches.
+func validateLinks(links []ExternalLink) error {
+	for _, l := range links {
+		if !asset.IsWebURL(l.URL) {
+			return fmt.Errorf("%w: link %q must be an http or https URL", ErrInvalidInput, l.Name)
+		}
+	}
+	return nil
 }

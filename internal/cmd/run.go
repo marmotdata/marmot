@@ -182,14 +182,28 @@ func newMainHandler(mux *http.ServeMux, cfg *config.Config) (http.Handler, error
 	return securityHeaders(common.LimitRequestBodies(apiPaths(mux), bodyLimits(cfg)), cfg.Server.CustomResponseHeaders), nil
 }
 
-// bodyLimits holds every route to server.max_request_body_bytes except an ingestion run's batch, which carries everything the run found in one request and so has server.max_ingest_body_bytes.
+// bodyLimits holds every route to server.max_request_body_bytes and server.request_body_timeout except an ingestion run's batch, which carries everything the run found in one request and so has server.max_ingest_body_bytes and server.ingest_body_timeout.
 func bodyLimits(cfg *config.Config) common.BodyLimits {
 	return common.BodyLimits{
-		Default: common.BodyLimit{Bytes: orDefault(cfg.Server.MaxRequestBodyBytes, config.DefaultMaxRequestBodyBytes), Setting: "server.max_request_body_bytes"},
+		Default: common.BodyLimit{
+			Bytes: orDefault(cfg.Server.MaxRequestBodyBytes, config.DefaultMaxRequestBodyBytes), Setting: "server.max_request_body_bytes",
+			Timeout: seconds(cfg.Server.RequestBodyTimeout, config.DefaultRequestBodyTimeout), TimeoutSetting: "server.request_body_timeout",
+		},
 		Routes: map[string]common.BodyLimit{
-			apiRunsAssetsBatch: {Bytes: orDefault(cfg.Server.MaxIngestBodyBytes, config.DefaultMaxIngestBodyBytes), Setting: "server.max_ingest_body_bytes"},
+			apiRunsAssetsBatch: {
+				Bytes: orDefault(cfg.Server.MaxIngestBodyBytes, config.DefaultMaxIngestBodyBytes), Setting: "server.max_ingest_body_bytes",
+				Timeout: seconds(cfg.Server.IngestBodyTimeout, config.DefaultIngestBodyTimeout), TimeoutSetting: "server.ingest_body_timeout",
+			},
 		},
 	}
+}
+
+// seconds turns a setting in seconds into a duration, using def when it is unset.
+func seconds(n, def int) time.Duration {
+	if n <= 0 {
+		n = def
+	}
+	return time.Duration(n) * time.Second
 }
 
 func orDefault(n, def int64) int64 {

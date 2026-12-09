@@ -129,6 +129,9 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 		fields.Tags, touched = req.Tags, true
 	}
 	if req.ExternalLinks != nil {
+		if err := asset.ValidateExternalLinks(req.ExternalLinks); err != nil {
+			return nil, err
+		}
 		fields.ExternalLinks, touched = req.ExternalLinks, true
 	}
 
@@ -201,6 +204,10 @@ func (h *Handler) upsertByMRN(w http.ResponseWriter, r *http.Request) {
 			Name: &req.Name, Description: req.Description, UserDescription: req.UserDescription, Metadata: req.Metadata,
 			Schema: req.Schema, Tags: req.Tags, Sources: req.Sources, Environments: req.Environments, ExternalLinks: req.ExternalLinks,
 		})
+		if errors.Is(err, asset.ErrInvalidInput) {
+			common.RespondError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		if err != nil {
 			common.RespondError(w, http.StatusInternalServerError, "Internal server error")
 			return
