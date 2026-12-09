@@ -196,13 +196,13 @@ func (tc *ToolContext) knowledgeAbout(ctx context.Context, args SearchKnowledgeI
 			break
 		}
 		if shown == 0 {
-			fmt.Fprintf(&b, "Knowledge that applies to %s (%s, %s):\n\n", deref(a.Name), a.Type, deref(a.MRN))
+			fmt.Fprintf(&b, "Knowledge that applies to %s (%s, %s):\n\n", oneLine(deref(a.Name)), oneLine(a.Type), oneLine(deref(a.MRN)))
 		}
 		writeSummary(&b, it.Summary, whyApplies(it), tc.rootURL)
 		shown++
 	}
 	if shown == 0 {
-		msg := fmt.Sprintf("No knowledge applies to %s as a whole. search_knowledge with a query searches every entry instead.", deref(a.Name))
+		msg := fmt.Sprintf("No knowledge applies to %s as a whole. search_knowledge with a query searches every entry instead.", oneLine(deref(a.Name)))
 		if inner := tc.containedWithKnowledge(ctx, a, f); inner != "" {
 			msg += "\n\nParts of it have knowledge of their own. If your work is in one of them, ask about it instead:\n" + inner
 		}
@@ -252,7 +252,7 @@ func (tc *ToolContext) containedWithKnowledge(ctx context.Context, a *asset.Asse
 		if err != nil || page.BySource[knowledge.SourceDirect]+page.BySource[knowledge.SourceRule] == 0 {
 			continue
 		}
-		fmt.Fprintf(&b, "- %s (%s): %d entries, about %q\n", deref(child.Name), child.Type, page.Total, deref(child.MRN))
+		fmt.Fprintf(&b, "- %s (%s): %d entries, about %q\n", oneLine(deref(child.Name)), oneLine(child.Type), page.Total, deref(child.MRN))
 	}
 	return b.String()
 }
@@ -270,7 +270,7 @@ func (tc *ToolContext) readKnowledge(ctx context.Context, _ *mcpsdk.CallToolRequ
 	}
 	kind, isEntry := knowledge.KindOfType(a.Type)
 	if !isEntry {
-		return textResult(fmt.Sprintf("%q is a %s, not a knowledge entry. Read it with fetch, or search_knowledge {\"about\": %q} for the knowledge that applies to it.", deref(a.Name), a.Type, deref(a.MRN))), nil, nil
+		return textResult(fmt.Sprintf("%q is a %s, not a knowledge entry. Read it with fetch, or search_knowledge {\"about\": %q} for the knowledge that applies to it.", deref(a.Name), oneLine(a.Type), deref(a.MRN))), nil, nil
 	}
 	e, err := tc.knowledgeService.Get(ctx, a.ID)
 	if err != nil {
@@ -278,8 +278,8 @@ func (tc *ToolContext) readKnowledge(ctx context.Context, _ *mcpsdk.CallToolRequ
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n", deref(a.Name))
-	meta := []string{kind.Label, statusLabel(kind, e.Status)}
+	fmt.Fprintf(&b, "# %s\n\n", oneLine(deref(a.Name)))
+	meta := []string{kind.Label, oneLine(statusLabel(kind, e.Status))}
 	if owners := tc.ownerNames(ctx, a.ID); owners != "" {
 		meta = append(meta, "Owned by "+owners)
 	}
@@ -287,12 +287,12 @@ func (tc *ToolContext) readKnowledge(ctx context.Context, _ *mcpsdk.CallToolRequ
 		meta = append(meta, "Updated "+ago(*e.UpdatedAt))
 	}
 	b.WriteString(strings.Join(meta, " · ") + "\n")
-	fmt.Fprintf(&b, "id: %s · MRN: %s\n", a.ID, deref(a.MRN))
+	fmt.Fprintf(&b, "id: %s · MRN: %s\n", a.ID, oneLine(deref(a.MRN)))
 	if link := entryURL(tc.rootURL, a.ID); link != "" {
 		fmt.Fprintf(&b, "url: %s\n", link)
 	}
-	if s := deref(a.UserDescription); s != "" {
-		fmt.Fprintf(&b, "\n%s\n", s)
+	if s := strings.TrimSpace(deref(a.UserDescription)); s != "" {
+		fmt.Fprintf(&b, "\n%s\n", quoted(s))
 	}
 	writeWarnings(&b, e)
 
@@ -385,22 +385,22 @@ func (tc *ToolContext) resolveEntry(ctx context.Context, ref string) (*asset.Ass
 
 func writeSummary(b *strings.Builder, it knowledge.Summary, why, rootURL string) {
 	kind, _ := knowledge.KindByID(it.Kind)
-	fmt.Fprintf(b, "- **%s** (%s, %s)", it.Name, kind.Label, statusLabel(kind, it.Status))
+	fmt.Fprintf(b, "- **%s** (%s, %s)", oneLine(it.Name), kind.Label, oneLine(statusLabel(kind, it.Status)))
 	if it.State == knowledge.StatePending && it.EffectiveFrom != nil {
-		fmt.Fprintf(b, ", in force from %s", *it.EffectiveFrom)
+		fmt.Fprintf(b, ", in force from %s", oneLine(*it.EffectiveFrom))
 	}
 	b.WriteString("\n")
-	if it.Summary != "" {
-		fmt.Fprintf(b, "  %s\n", it.Summary)
+	if summary := oneLine(it.Summary); summary != "" {
+		fmt.Fprintf(b, "  %s\n", summary)
 	}
 	var meta []string
-	if why != "" {
+	if why = oneLine(why); why != "" {
 		meta = append(meta, why)
 	}
 	if len(it.Owners) > 0 {
 		names := make([]string, 0, len(it.Owners))
 		for _, o := range it.Owners {
-			names = append(names, o.Name)
+			names = append(names, oneLine(o.Name))
 		}
 		meta = append(meta, "owned by "+strings.Join(names, ", "))
 	}
@@ -422,11 +422,11 @@ func whyApplies(it knowledge.AboutItem) string {
 	switch it.Source {
 	case knowledge.SourceInherited:
 		if it.Via != nil {
-			return fmt.Sprintf("%s through %s (%s), which contains it", rel, it.Via.Name, it.Via.Type)
+			return fmt.Sprintf("%s through %s (%s), which contains it", rel, oneLine(it.Via.Name), oneLine(it.Via.Type))
 		}
 	case knowledge.SourceRule:
 		if it.Rule != nil {
-			return fmt.Sprintf("%s by rule: every asset with %s %q", rel, it.Rule.SelectorType, it.Rule.SelectorValue)
+			return fmt.Sprintf("%s by rule: every asset with %s %q", rel, oneLine(string(it.Rule.SelectorType)), oneLine(it.Rule.SelectorValue))
 		}
 	}
 	return rel + " (linked directly)"
@@ -437,7 +437,7 @@ func writeWarnings(b *strings.Builder, e *knowledge.Entry) {
 	if len(e.SupersededBy) > 0 {
 		names := make([]string, 0, len(e.SupersededBy))
 		for _, r := range e.SupersededBy {
-			names = append(names, fmt.Sprintf("%s (id %s)", r.Name, r.ID))
+			names = append(names, fmt.Sprintf("%s (id %s)", oneLine(r.Name), r.ID))
 		}
 		w = append(w, "Replaced by "+strings.Join(names, ", ")+". Read that instead; this entry is kept for history.")
 	} else if e.State == knowledge.StateHistorical {
@@ -445,16 +445,16 @@ func writeWarnings(b *strings.Builder, e *knowledge.Entry) {
 	}
 	if e.State == knowledge.StatePending {
 		if e.EffectiveFrom != nil {
-			w = append(w, "Not in force until "+*e.EffectiveFrom+".")
+			w = append(w, "Not in force until "+oneLine(*e.EffectiveFrom)+".")
 		} else {
 			w = append(w, "Not agreed yet: still a draft or under review.")
 		}
 	}
 	if e.ReviewDue && e.ReviewBy != nil {
-		w = append(w, "Its review was due on "+*e.ReviewBy+", so check it with the owners before relying on details that may have changed.")
+		w = append(w, "Its review was due on "+oneLine(*e.ReviewBy)+", so check it with the owners before relying on details that may have changed.")
 	}
 	if e.Supersedes != nil {
-		w = append(w, fmt.Sprintf("Replaces %s.", e.Supersedes.Name))
+		w = append(w, fmt.Sprintf("Replaces %s.", oneLine(e.Supersedes.Name)))
 	}
 	for _, s := range w {
 		fmt.Fprintf(b, "\nNote: %s\n", s)
@@ -495,12 +495,17 @@ func writeFields(b *strings.Builder, kind knowledge.Kind, fields map[string]any)
 			}
 			parts := make([]string, 0, len(items))
 			for _, it := range items {
-				parts = append(parts, fmt.Sprint(it))
+				parts = append(parts, oneLine(fmt.Sprint(it)))
 			}
 			fmt.Fprintf(&out, "- **%s:** %s\n", f.Label, strings.Join(parts, ", "))
 		default:
-			s := strings.TrimSpace(fmt.Sprint(v))
+			s := strings.TrimSpace(cleanText(fmt.Sprint(v)))
 			if s == "" {
+				continue
+			}
+			if strings.Contains(s, "\n") {
+				// A longer text stays quoted inside its list item, so its lines can't start lines of the answer.
+				fmt.Fprintf(&out, "- **%s:**\n%s\n", f.Label, "  "+strings.ReplaceAll(quoted(s), "\n", "\n  "))
 				continue
 			}
 			fmt.Fprintf(&out, "- **%s:** %s\n", f.Label, optionLabel(f, s))
@@ -524,13 +529,13 @@ func writeLinks(b *strings.Builder, e *knowledge.Entry) {
 				label = r.Label
 			}
 		}
-		fmt.Fprintf(b, "- %s %s (%s, %s)\n", label, l.Target.Name, l.Target.Type, l.Target.MRN)
+		fmt.Fprintf(b, "- %s %s (%s, %s)\n", label, oneLine(l.Target.Name), oneLine(l.Target.Type), oneLine(l.Target.MRN))
 	}
 	if e.LinkCount > len(e.Links) {
 		fmt.Fprintf(b, "- and %d more assets\n", e.LinkCount-len(e.Links))
 	}
 	for _, r := range e.Rules {
-		fmt.Fprintf(b, "- Applies to every asset with %s %q (%d today)\n", r.SelectorType, r.SelectorValue, r.Matches)
+		fmt.Fprintf(b, "- Applies to every asset with %s %q (%d today)\n", oneLine(string(r.SelectorType)), oneLine(r.SelectorValue), r.Matches)
 	}
 }
 
@@ -545,14 +550,14 @@ func writeWriteup(b *strings.Builder, id string, tree *docs.PageTree, section st
 		for _, p := range pages {
 			body := strings.TrimSpace(deref(p.Content))
 			if len(tree.Pages) > 1 || p.ParentID != nil {
-				fmt.Fprintf(&all, "\n# %s\n\n", p.Title)
+				fmt.Fprintf(&all, "\n# %s\n\n", oneLine(p.Title))
 			}
 			all.WriteString(body + "\n")
 			walk(p.Children)
 		}
 	}
 	walk(tree.Pages)
-	text := strings.TrimSpace(all.String())
+	text := strings.TrimSpace(cleanText(all.String()))
 	if text == "" {
 		b.WriteString("\nThis entry has no write-up; its fields are all there is.\n")
 		return
@@ -577,12 +582,12 @@ func writeWriteup(b *strings.Builder, id string, tree *docs.PageTree, section st
 					break
 				}
 				b.WriteString("\n## Write-up, one section\n\n")
-				b.WriteString(untrustedNote + "\n\n" + part + "\n")
+				b.WriteString(untrustedNote + "\n\n" + quoted(part) + "\n")
 				return
 			}
 		}
 		if section != "" {
-			fmt.Fprintf(b, "\nThe write-up has no section %q. Its sections are:\n%s", section, outline(text, heads))
+			fmt.Fprintf(b, "\nThe write-up has no section %q. Its sections are:\n%s", oneLine(section), outline(text, heads))
 			return
 		}
 	}
@@ -611,14 +616,14 @@ func writeWriteup(b *strings.Builder, id string, tree *docs.PageTree, section st
 	}
 
 	if offset == 0 && end == len(text) {
-		b.WriteString("\n## Write-up\n\n" + untrustedNote + "\n\n" + text + "\n")
+		b.WriteString("\n## Write-up\n\n" + untrustedNote + "\n\n" + quoted(text) + "\n")
 		return
 	}
 	fmt.Fprintf(b, "\n## Write-up, characters %d to %d of %d\n\n", offset, end, len(text))
 	if offset == 0 {
 		b.WriteString("Sections:\n" + outline(text, heads) + "\n")
 	}
-	b.WriteString(untrustedNote + "\n\n" + text[offset:end] + "\n")
+	b.WriteString(untrustedNote + "\n\n" + quoted(text[offset:end]) + "\n")
 	if end < len(text) {
 		fmt.Fprintf(b, "\nThere is more. Continue with read_knowledge {\"id\": %q, \"offset\": %d}, or read one section with {\"id\": %q, \"section\": \"<heading>\"}.\n", id, end, id)
 	}
@@ -637,7 +642,7 @@ func outline(text string, heads [][]int) string {
 		if level > 1 {
 			continue
 		}
-		fmt.Fprintf(&b, "%s- %s\n", strings.Repeat("  ", level), strings.TrimSpace(text[h[2]:h[3]]))
+		fmt.Fprintf(&b, "%s- %s\n", strings.Repeat("  ", level), oneLine(text[h[2]:h[3]]))
 	}
 	return b.String()
 }
@@ -645,7 +650,7 @@ func outline(text string, heads [][]int) string {
 func formatCandidates(as []*asset.Asset) string {
 	var b strings.Builder
 	for _, a := range as {
-		fmt.Fprintf(&b, "- %s (%s): %s\n", deref(a.Name), a.Type, deref(a.MRN))
+		fmt.Fprintf(&b, "- %s (%s): %s\n", oneLine(deref(a.Name)), oneLine(a.Type), oneLine(deref(a.MRN)))
 	}
 	return b.String()
 }
@@ -700,7 +705,7 @@ func optionLabel(f knowledge.Field, v string) string {
 }
 
 func tableCell(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, "|", `\|`), "\n", " ")
+	return strings.ReplaceAll(oneLine(s), "|", `\|`)
 }
 
 func orEmpty(v any) any {
@@ -730,8 +735,8 @@ func (tc *ToolContext) ownerNames(ctx context.Context, assetID string) string {
 	}
 	names := make([]string, 0, len(owners))
 	for _, o := range owners {
-		if o.Name != "" {
-			names = append(names, o.Name)
+		if name := oneLine(o.Name); name != "" {
+			names = append(names, name)
 		}
 	}
 	return strings.Join(names, ", ")

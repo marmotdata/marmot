@@ -121,6 +121,27 @@ type TraceLineageInput struct {
 	Limit     int    `json:"limit,omitempty" jsonschema:"Most assets to list, 1 to 200. Default 60, nearest first"`
 }
 
+// directoryPermissions open the member directory, as they do for the REST user and owner searches: reading members, or managing something people are assigned to.
+var directoryPermissions = [][2]string{{"users", "view"}, {"assets", "manage"}, {"glossary", "manage"}, {"teams", "manage"}, {"ingestion", "manage"}}
+
+// mayBrowseMembers reports whether the caller may look people up by name or ID, which the REST API allows only to holders of a directory permission.
+func (tc *ToolContext) mayBrowseMembers(ctx context.Context) bool {
+	for _, p := range directoryPermissions {
+		if tc.may(ctx, p[0], p[1]) {
+			return true
+		}
+	}
+	return false
+}
+
+// requireDirectory refuses a lookup of people for a caller without a directory permission, before any name is read or suggested.
+func (tc *ToolContext) requireDirectory(ctx context.Context) *mcpsdk.CallToolResult {
+	if tc.mayBrowseMembers(ctx) {
+		return nil
+	}
+	return toolError(codePermission, "Looking people up needs the users:view permission, which this identity doesn't hold. Tell the user; asking by team still works.", step{"list teams", "explore_teams", nil})
+}
+
 // pageBounds clamps limit and offset to what the tools accept.
 func pageBounds(limit, offset, def, max int) (int, int) {
 	if limit <= 0 {
@@ -166,7 +187,7 @@ func assetNotFound(tool, param, ref string, candidates []*asset.Asset) *mcpsdk.C
 	}
 	var next []step
 	for _, c := range candidates {
-		next = append(next, step{fmt.Sprintf("%s (%s)", deref(c.Name), c.Type), tool, map[string]any{param: idFor(c)}})
+		next = append(next, step{fmt.Sprintf("%s (%s)", named(deref(c.Name)), oneLine(c.Type)), tool, map[string]any{param: idFor(c)}})
 	}
 	return toolError(codeAmbiguous, fmt.Sprintf("%q matches more than one asset, or none exactly. Pick one:", ref), next...)
 }
@@ -489,7 +510,7 @@ func (tc *ToolContext) catalogCounts(total int, f asset.AvailableFilters, args D
 	}
 	var next []step
 	if types := byCount(f.Types); len(types) > 0 && len(args.Types) == 0 {
-		next = append(next, step{"list the " + types[0] + " assets", "discover_data", map[string]any{"types": []string{types[0]}}})
+		next = append(next, step{"list the " + named(types[0]) + " assets", "discover_data", map[string]any{"types": []string{types[0]}}})
 	}
 	if len(args.Types)+len(args.Providers)+len(args.Tags) > 0 {
 		page := searchArgs("", args)
@@ -534,12 +555,12 @@ func searchResultsToAssets(results []*search.Result) []*asset.Asset {
 func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 	var b strings.Builder
 	kind, isEntry := knowledge.KindOfType(a.Type)
-	fmt.Fprintf(&b, "# %s\n%s", deref(a.Name), a.Type)
+	fmt.Fprintf(&b, "# %s\n%s", oneLine(deref(a.Name)), oneLine(a.Type))
 	if len(a.Providers) > 0 {
-		fmt.Fprintf(&b, " in %s", strings.Join(a.Providers, ", "))
+		fmt.Fprintf(&b, " in %s", oneLine(strings.Join(a.Providers, ", ")))
 	}
 	if a.MRN != nil {
-		fmt.Fprintf(&b, "\nmrn: %s", *a.MRN)
+		fmt.Fprintf(&b, "\nmrn: %s", oneLine(*a.MRN))
 	}
 	fmt.Fprintf(&b, "\nid: %s", a.ID)
 	if u := assetURL(tc.rootURL, a); u != "" {
@@ -565,7 +586,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 	if len(a.Tags) > 0 {
 		tags := append([]string(nil), a.Tags...)
 		sort.Strings(tags)
-		b.WriteString("\nTags: " + strings.Join(tags, ", "))
+		b.WriteString("\nTags: " + oneLine(strings.Join(tags, ", ")))
 	}
 	if terms, err := tc.assetService.GetTerms(ctx, a.ID); err == nil && len(terms) > 0 {
 		names := make([]string, len(terms))
@@ -573,7 +594,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 			names[i] = t.TermName
 		}
 		sort.Strings(names)
-		b.WriteString("\nGlossary terms: " + strings.Join(names, ", ") + " (fetch a term by its name for the definition)")
+		b.WriteString("\nGlossary terms: " + oneLine(strings.Join(names, ", ")) + " (fetch a term by its name for the definition)")
 	}
 	if tc.stale(ctx, a.ID) {
 		b.WriteString("\nCaution: stale. The pipeline that refreshes it has missed more than two runs, so its data and details may be out of date.")
@@ -586,10 +607,10 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 	}
 
 	if s := strings.TrimSpace(deref(a.UserDescription)); s != "" {
-		b.WriteString("\n\n## Summary (written by people in the company)\n" + truncate(s, 3000))
+		b.WriteString("\n\n## Summary (written by people in the company)\n" + quoted(truncate(s, 3000)))
 	}
 	if s := strings.TrimSpace(deref(a.Description)); s != "" {
-		b.WriteString("\n\n## Description (from the source system)\n" + truncate(s, 3000))
+		b.WriteString("\n\n## Description (from the source system)\n" + quoted(truncate(s, 3000)))
 	}
 
 	if !isEntry {
@@ -604,7 +625,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 		if a.QueryLanguage != nil && *a.QueryLanguage != "" {
 			lang = *a.QueryLanguage
 		}
-		fmt.Fprintf(&b, "\n\n## Query\n```%s\n%s\n```", lang, truncate(*a.Query, maxQueryText))
+		b.WriteString("\n\n## Query\n" + quoted(fenced(lang, truncate(*a.Query, maxQueryText))))
 	}
 
 	lineageShown := false
@@ -622,7 +643,7 @@ func (tc *ToolContext) assetCard(ctx context.Context, a *asset.Asset) string {
 		if products, err := tc.dataProductService.GetDataProductsForAsset(ctx, a.ID); err == nil && len(products) > 0 {
 			b.WriteString("\n\n## Data products it belongs to")
 			for _, p := range products {
-				fmt.Fprintf(&b, "\n- %s (id %s)", p.Name, p.ID)
+				fmt.Fprintf(&b, "\n- %s (id %s)", oneLine(p.Name), p.ID)
 			}
 		}
 	}
@@ -654,9 +675,9 @@ func (tc *ToolContext) ownerList(ctx context.Context, assetID string) string {
 	}
 	parts := make([]string, 0, len(owners))
 	for _, o := range owners {
-		s := fmt.Sprintf("%s (%s)", o.Name, o.Type)
+		s := fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
 		if o.Email != nil && *o.Email != "" {
-			s = fmt.Sprintf("%s (%s, %s)", o.Name, o.Type, *o.Email)
+			s = fmt.Sprintf("%s (%s, %s)", oneLine(o.Name), o.Type, oneLine(*o.Email))
 		}
 		parts = append(parts, s)
 	}
@@ -688,7 +709,7 @@ func (tc *ToolContext) writeDocPages(ctx context.Context, b *strings.Builder, a 
 	fmt.Fprintf(b, "\n\n## Documentation pages (%d)", len(pages))
 	left := docsBudget
 	for _, p := range pages {
-		fmt.Fprintf(b, "\n\n### %s (updated %s)", p.Title, updatedText(p.UpdatedAt))
+		fmt.Fprintf(b, "\n\n### %s (updated %s)", oneLine(p.Title), updatedText(p.UpdatedAt))
 		body := strings.TrimSpace(deref(p.Content))
 		// Pages usually repeat their title as a first heading.
 		body = strings.TrimSpace(strings.TrimPrefix(body, "## "+p.Title))
@@ -701,12 +722,14 @@ func (tc *ToolContext) writeDocPages(ctx context.Context, b *strings.Builder, a 
 			continue
 		}
 		n := len([]rune(body))
+		cut := ""
 		if n > left {
-			body = truncate(body, left) + "\n[Cut here to fit. Open the asset's url for the rest.]"
+			body = truncate(body, left)
+			cut = "\n\n[Cut here to fit. Open the asset's url for the rest.]"
 			n = left
 		}
 		left -= n
-		b.WriteString("\n" + body)
+		b.WriteString("\n" + quoted(body) + cut)
 	}
 }
 
@@ -725,8 +748,8 @@ func (tc *ToolContext) writeAppliedKnowledge(ctx context.Context, b *strings.Bui
 		if k, ok := knowledge.KindByID(it.Kind); ok {
 			label = k.Label + ", " + statusLabel(k, it.Status)
 		}
-		fmt.Fprintf(b, "\n- %s (%s): %s", it.Name, label, truncate(oneLine(it.Summary.Summary), maxListSummary))
-		if why := whyApplies(it); why != "" {
+		fmt.Fprintf(b, "\n- %s (%s): %s", oneLine(it.Name), oneLine(label), truncate(oneLine(it.Summary.Summary), maxListSummary))
+		if why := oneLine(whyApplies(it)); why != "" {
 			fmt.Fprintf(b, " %s.", strings.TrimSuffix(why, "."))
 		}
 		fmt.Fprintf(b, " Read with read_knowledge {\"id\": %q}.", it.AssetID)
@@ -760,7 +783,7 @@ func writeSchema(b *strings.Builder, schema map[string]string) {
 			break
 		}
 		typ, desc := schemaColumn(schema[col])
-		fmt.Fprintf(b, "\n- %s: %s", col, truncate(oneLine(typ), 80))
+		fmt.Fprintf(b, "\n- %s: %s", oneLine(col), truncate(oneLine(typ), 80))
 		if desc != "" {
 			fmt.Fprintf(b, ", %s", truncate(oneLine(desc), maxListSummary))
 		}
@@ -786,7 +809,7 @@ func writeMetadata(b *strings.Builder, md map[string]interface{}) {
 		default:
 			s = compactJSON(x)
 		}
-		fmt.Fprintf(b, "\n- %s: %s", k, truncate(oneLine(s), maxMetadataValue))
+		fmt.Fprintf(b, "\n- %s: %s", oneLine(k), truncate(oneLine(s), maxMetadataValue))
 	}
 }
 
@@ -832,9 +855,9 @@ func lineageSection(resp *lineage.LineageResponse, limit int, selfID string) str
 			if abs(n.Depth) > 1 {
 				hops = "hops"
 			}
-			fmt.Fprintf(&b, "- %d %s: %s (%s) %s", abs(n.Depth), hops, deref(n.Asset.Name), n.Asset.Type, idFor(n.Asset))
+			fmt.Fprintf(&b, "- %d %s: %s (%s) %s", abs(n.Depth), hops, oneLine(deref(n.Asset.Name)), oneLine(n.Asset.Type), oneLine(idFor(n.Asset)))
 			if n.LastRunStatus != "" {
-				fmt.Fprintf(&b, " [last run %s]", n.LastRunStatus)
+				fmt.Fprintf(&b, " [last run %s]", oneLine(n.LastRunStatus))
 			}
 			if n.Asset.IsStub {
 				b.WriteString(" [placeholder]")
@@ -891,7 +914,7 @@ func (tc *ToolContext) findAssetOwners(ctx context.Context, ref string) (*mcpsdk
 	sort.SliceStable(owners, func(i, j int) bool { return owners[i].Name < owners[j].Name })
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "Owners of %s (%s)\nmrn: %s", deref(a.Name), a.Type, idFor(a))
+	fmt.Fprintf(&b, "Owners of %s (%s)\nmrn: %s", oneLine(deref(a.Name)), oneLine(a.Type), oneLine(idFor(a)))
 	if u := assetURL(tc.rootURL, a); u != "" {
 		fmt.Fprintf(&b, "\nurl: %s", u)
 	}
@@ -901,12 +924,12 @@ func (tc *ToolContext) findAssetOwners(ctx context.Context, ref string) (*mcpsdk
 		next = append(next, step{"see what feeds it", "trace_lineage", map[string]any{"id": idFor(a), "direction": "upstream", "depth": 1}})
 	}
 	for _, o := range owners {
-		fmt.Fprintf(&b, "\n- %s (%s, id %s)", o.Name, o.Type, o.ID)
+		fmt.Fprintf(&b, "\n- %s (%s, id %s)", oneLine(o.Name), o.Type, o.ID)
 		if o.Email != nil && *o.Email != "" {
-			fmt.Fprintf(&b, ", %s", *o.Email)
+			fmt.Fprintf(&b, ", %s", oneLine(*o.Email))
 		}
 		if o.Type == "team" {
-			next = append(next, step{"who is in " + o.Name, "explore_teams", map[string]any{"team_id": o.ID}})
+			next = append(next, step{"who is in " + named(o.Name), "explore_teams", map[string]any{"team_id": o.ID}})
 		}
 	}
 	next = append(next, step{"the asset in full", "discover_data", map[string]any{"id": idFor(a)}})
@@ -924,6 +947,9 @@ func (tc *ToolContext) findOwnedByEntity(ctx context.Context, args FindOwnership
 
 	var entityID, entityName, entityType string
 	if args.UserID != "" || args.Username != "" {
+		if denied := tc.requireDirectory(ctx); denied != nil {
+			return denied, nil, nil
+		}
 		entityType = "user"
 		var u *user.User
 		var err error
@@ -941,7 +967,7 @@ func (tc *ToolContext) findOwnedByEntity(ctx context.Context, args FindOwnership
 			if args.Username != "" {
 				suggestions, _ := tc.userService.FindSimilarUsernames(ctx, args.Username, 5)
 				for _, s := range suggestions {
-					next = append(next, step{"user " + s, "find_ownership", map[string]any{"username": s}})
+					next = append(next, step{"user " + named(s), "find_ownership", map[string]any{"username": s}})
 				}
 			}
 			return toolError(codeNotFound, fmt.Sprintf("No user %q.", ref), next...), nil, nil
@@ -965,7 +991,7 @@ func (tc *ToolContext) findOwnedByEntity(ctx context.Context, args FindOwnership
 			if args.TeamName != "" {
 				suggestions, _ := tc.teamService.FindSimilarTeamNames(ctx, args.TeamName, 5)
 				for _, s := range suggestions {
-					next = append(next, step{"team " + s, "find_ownership", map[string]any{"team_name": s}})
+					next = append(next, step{"team " + named(s), "find_ownership", map[string]any{"team_name": s}})
 				}
 			}
 			next = append(next, step{"list every team", "explore_teams", nil})
@@ -975,7 +1001,7 @@ func (tc *ToolContext) findOwnedByEntity(ctx context.Context, args FindOwnership
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "What %s (%s, id %s) owns", entityName, entityType, entityID)
+	fmt.Fprintf(&b, "What %s (%s, id %s) owns", oneLine(entityName), entityType, entityID)
 	more := false
 	if includeAssets {
 		ownerType := entityType
@@ -1001,7 +1027,7 @@ func (tc *ToolContext) findOwnedByEntity(ctx context.Context, args FindOwnership
 		}
 		fmt.Fprintf(&b, "\n\nGlossary terms: %d", res.Total)
 		for _, t := range res.Terms {
-			fmt.Fprintf(&b, "\n- %s (id %s): %s", t.Name, t.ID, truncate(oneLine(t.Definition), maxListSummary))
+			fmt.Fprintf(&b, "\n- %s (id %s): %s", oneLine(t.Name), t.ID, truncate(oneLine(t.Definition), maxListSummary))
 		}
 		more = more || res.Total > offset+len(res.Terms)
 	}
@@ -1059,14 +1085,14 @@ func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermI
 	limit, offset := pageBounds(args.Limit, args.Offset, 25, 100)
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s (glossary term)\nid: %s", term.Name, term.ID)
+	fmt.Fprintf(&b, "# %s (glossary term)\nid: %s", oneLine(term.Name), term.ID)
 	if u := termURL(tc.rootURL, term.ID); u != "" {
 		fmt.Fprintf(&b, "\nurl: %s", u)
 	}
 	if len(term.Owners) > 0 {
 		names := make([]string, len(term.Owners))
 		for i, o := range term.Owners {
-			names[i] = fmt.Sprintf("%s (%s)", o.Name, o.Type)
+			names[i] = fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
 		}
 		b.WriteString("\nOwners: " + strings.Join(names, ", "))
 	} else {
@@ -1075,21 +1101,21 @@ func (tc *ToolContext) getTerm(ctx context.Context, ref string, args LookupTermI
 	if u := updatedText(term.UpdatedAt); u != "" {
 		b.WriteString("\nUpdated: " + u)
 	}
-	b.WriteString("\n\nDefinition: " + term.Definition)
+	b.WriteString("\n\nDefinition:\n" + quoted(term.Definition))
 	if term.Description != nil && strings.TrimSpace(*term.Description) != "" {
-		b.WriteString("\n\n" + truncate(*term.Description, 4000))
+		b.WriteString("\n\n" + quoted(truncate(*term.Description, 4000)))
 	}
 	if ancestors, err := tc.glossaryService.GetAncestors(ctx, term.ID); err == nil && len(ancestors) > 0 {
 		names := make([]string, len(ancestors))
 		for i, t := range ancestors {
-			names[i] = t.Name
+			names[i] = oneLine(t.Name)
 		}
-		b.WriteString("\nUnder: " + strings.Join(names, " > "))
+		b.WriteString("\n\nUnder: " + strings.Join(names, " > "))
 	}
 	if children, err := tc.glossaryService.GetChildren(ctx, term.ID); err == nil && len(children) > 0 {
-		b.WriteString("\nNarrower terms:")
+		b.WriteString("\n\nNarrower terms:")
 		for _, c := range children {
-			fmt.Fprintf(&b, "\n- %s (id %s)", c.Name, c.ID)
+			fmt.Fprintf(&b, "\n- %s (id %s)", oneLine(c.Name), c.ID)
 		}
 	}
 	if len(term.Metadata) > 0 {
@@ -1131,7 +1157,7 @@ func (tc *ToolContext) searchTerms(ctx context.Context, args LookupTermInput) (*
 		fmt.Fprintf(&b, "%d glossary terms; showing %d to %d.", res.Total, offset+1, offset+len(res.Terms))
 	}
 	for _, t := range res.Terms {
-		fmt.Fprintf(&b, "\n- %s (id %s): %s", t.Name, t.ID, truncate(oneLine(t.Definition), 240))
+		fmt.Fprintf(&b, "\n- %s (id %s): %s", oneLine(t.Name), t.ID, truncate(oneLine(t.Definition), 240))
 	}
 	var next []step
 	if len(res.Terms) > 0 {
@@ -1182,7 +1208,7 @@ func (tc *ToolContext) exploreDataProducts(ctx context.Context, _ *mcpsdk.CallTo
 		}
 		var next []step
 		for _, p := range res.DataProducts {
-			next = append(next, step{p.Name, "explore_data_products", map[string]any{"id": p.ID}})
+			next = append(next, step{named(p.Name), "explore_data_products", map[string]any{"id": p.ID}})
 		}
 		next = append(next, step{"list data products", "explore_data_products", nil})
 		return toolError(codeNotFound, fmt.Sprintf("No data product named %q.", args.Name), next...), nil, nil
@@ -1206,7 +1232,7 @@ func (tc *ToolContext) exploreDataProducts(ctx context.Context, _ *mcpsdk.CallTo
 		fmt.Fprintf(&b, "%d data products; showing %d to %d.", res.Total, offset+1, offset+len(res.DataProducts))
 	}
 	for _, p := range res.DataProducts {
-		fmt.Fprintf(&b, "\n- %s (id %s), %d assets", p.Name, p.ID, p.AssetCount)
+		fmt.Fprintf(&b, "\n- %s (id %s), %d assets", oneLine(p.Name), p.ID, p.AssetCount)
 		if p.Description != nil && *p.Description != "" {
 			fmt.Fprintf(&b, ": %s", truncate(oneLine(*p.Description), maxListSummary))
 		}
@@ -1232,24 +1258,24 @@ func (tc *ToolContext) exploreDataProducts(ctx context.Context, _ *mcpsdk.CallTo
 func (tc *ToolContext) productCard(ctx context.Context, p *dataproduct.DataProduct, limit, offset int) (*mcpsdk.CallToolResult, any, error) {
 	tc.recordLookup(ctx, lookups.CategoryDataProduct)
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s (data product)\nid: %s", p.Name, p.ID)
+	fmt.Fprintf(&b, "# %s (data product)\nid: %s", oneLine(p.Name), p.ID)
 	if u := productURL(tc.rootURL, p.ID); u != "" {
 		fmt.Fprintf(&b, "\nurl: %s", u)
 	}
 	if len(p.Owners) > 0 {
 		names := make([]string, len(p.Owners))
 		for i, o := range p.Owners {
-			names[i] = fmt.Sprintf("%s (%s)", o.Name, o.Type)
+			names[i] = fmt.Sprintf("%s (%s)", oneLine(o.Name), o.Type)
 		}
 		b.WriteString("\nOwners: " + strings.Join(names, ", "))
 	} else {
 		b.WriteString("\nOwners: none")
 	}
 	if len(p.Tags) > 0 {
-		b.WriteString("\nTags: " + strings.Join(p.Tags, ", "))
+		b.WriteString("\nTags: " + oneLine(strings.Join(p.Tags, ", ")))
 	}
 	if p.Description != nil && *p.Description != "" {
-		b.WriteString("\n\n" + truncate(*p.Description, 3000))
+		b.WriteString("\n\n" + quoted(truncate(*p.Description, 3000)))
 	}
 	if len(p.Rules) > 0 {
 		b.WriteString("\n\nMembership rules:")
@@ -1258,7 +1284,7 @@ func (tc *ToolContext) productCard(ctx context.Context, p *dataproduct.DataProdu
 			if !r.IsEnabled {
 				state = "off"
 			}
-			fmt.Fprintf(&b, "\n- %s (%s, %s, %d assets)", r.Name, r.RuleType, state, r.MatchedAssetCount)
+			fmt.Fprintf(&b, "\n- %s (%s, %s, %d assets)", oneLine(r.Name), r.RuleType, state, r.MatchedAssetCount)
 		}
 	}
 	var next []step
@@ -1285,7 +1311,7 @@ func (tc *ToolContext) productCard(ctx context.Context, p *dataproduct.DataProdu
 	}
 	for _, o := range p.Owners {
 		if o.Type == "team" {
-			next = append(next, step{"who is in " + o.Name, "explore_teams", map[string]any{"team_id": o.ID}})
+			next = append(next, step{"who is in " + named(o.Name), "explore_teams", map[string]any{"team_id": o.ID}})
 			break
 		}
 	}
@@ -1313,7 +1339,7 @@ func (tc *ToolContext) exploreTeams(ctx context.Context, _ *mcpsdk.CallToolReque
 		fmt.Fprintf(&b, "%d teams; showing %d to %d.", total, offset+1, offset+len(teams))
 	}
 	for _, t := range teams {
-		fmt.Fprintf(&b, "\n- %s (id %s)", t.Name, t.ID)
+		fmt.Fprintf(&b, "\n- %s (id %s)", oneLine(t.Name), t.ID)
 		if t.Description != "" {
 			fmt.Fprintf(&b, ": %s", truncate(oneLine(t.Description), maxListSummary))
 		}
@@ -1347,7 +1373,7 @@ func (tc *ToolContext) teamCard(ctx context.Context, args ExploreTeamsInput) (*m
 		if args.TeamName != "" {
 			suggestions, _ := tc.teamService.FindSimilarTeamNames(ctx, args.TeamName, 5)
 			for _, s := range suggestions {
-				next = append(next, step{"team " + s, "explore_teams", map[string]any{"team_name": s}})
+				next = append(next, step{"team " + named(s), "explore_teams", map[string]any{"team_name": s}})
 			}
 		}
 		next = append(next, step{"list every team", "explore_teams", nil})
@@ -1359,21 +1385,21 @@ func (tc *ToolContext) teamCard(ctx context.Context, args ExploreTeamsInput) (*m
 		return unavailable("list the team's members"), nil, nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s (team)\nid: %s", t.Name, t.ID)
+	fmt.Fprintf(&b, "# %s (team)\nid: %s", oneLine(t.Name), t.ID)
 	if u := teamURL(tc.rootURL, t.ID); u != "" {
 		fmt.Fprintf(&b, "\nurl: %s", u)
 	}
-	if t.Description != "" {
-		b.WriteString("\n\n" + t.Description)
+	if strings.TrimSpace(t.Description) != "" {
+		b.WriteString("\n\n" + quoted(t.Description))
 	}
 	fmt.Fprintf(&b, "\n\nMembers (%d):", len(members))
 	if len(members) == 0 {
 		b.WriteString("\nNone recorded in Marmot.")
 	}
 	for _, m := range members {
-		fmt.Fprintf(&b, "\n- %s (@%s, %s)", m.Name, m.Username, m.Role)
+		fmt.Fprintf(&b, "\n- %s (@%s, %s)", oneLine(m.Name), oneLine(m.Username), oneLine(m.Role))
 		if m.Email != nil && *m.Email != "" {
-			fmt.Fprintf(&b, ", %s", *m.Email)
+			fmt.Fprintf(&b, ", %s", oneLine(*m.Email))
 		}
 	}
 	var nb strings.Builder
@@ -1382,6 +1408,9 @@ func (tc *ToolContext) teamCard(ctx context.Context, args ExploreTeamsInput) (*m
 }
 
 func (tc *ToolContext) userTeams(ctx context.Context, args ExploreTeamsInput) (*mcpsdk.CallToolResult, any, error) {
+	if denied := tc.requireDirectory(ctx); denied != nil {
+		return denied, nil, nil
+	}
 	var u *user.User
 	var err error
 	if args.UserID != "" {
@@ -1398,7 +1427,7 @@ func (tc *ToolContext) userTeams(ctx context.Context, args ExploreTeamsInput) (*
 		if args.Username != "" {
 			suggestions, _ := tc.userService.FindSimilarUsernames(ctx, args.Username, 5)
 			for _, s := range suggestions {
-				next = append(next, step{"user " + s, "explore_teams", map[string]any{"username": s}})
+				next = append(next, step{"user " + named(s), "explore_teams", map[string]any{"username": s}})
 			}
 		}
 		return toolError(codeNotFound, fmt.Sprintf("No user %q.", ref), next...), nil, nil
@@ -1409,9 +1438,9 @@ func (tc *ToolContext) userTeams(ctx context.Context, args ExploreTeamsInput) (*
 		return unavailable("list the user's teams"), nil, nil
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s (@%s, id %s) is in %d teams.", u.Name, u.Username, u.ID, len(teams))
+	fmt.Fprintf(&b, "%s (@%s, id %s) is in %d teams.", oneLine(u.Name), oneLine(u.Username), u.ID, len(teams))
 	for _, t := range teams {
-		fmt.Fprintf(&b, "\n- %s (id %s)", t.Name, t.ID)
+		fmt.Fprintf(&b, "\n- %s (id %s)", oneLine(t.Name), t.ID)
 	}
 	writeNext(&b, step{"what they own", "find_ownership", map[string]any{"user_id": u.ID}})
 	return textResult(b.String()), nil, nil
@@ -1461,7 +1490,7 @@ func (tc *ToolContext) traceLineage(ctx context.Context, _ *mcpsdk.CallToolReque
 	tc.recordLookup(ctx, lookups.CategoryLineage)
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "Lineage of %s (%s), %s, up to %d hops\nmrn: %s", deref(a.Name), a.Type, direction, depth, idFor(a))
+	fmt.Fprintf(&b, "Lineage of %s (%s), %s, up to %d hops\nmrn: %s", oneLine(deref(a.Name)), oneLine(a.Type), direction, depth, oneLine(idFor(a)))
 	section := lineageSection(resp, limit, a.ID)
 	if section == "" {
 		b.WriteString("\n\nNo lineage is recorded in that direction. That means none has been catalogued, not that nothing depends on it.")
@@ -1486,7 +1515,7 @@ func (tc *ToolContext) errorWithGuidance(what, why string, examples map[string]s
 			msg += fmt.Sprintf("\n- %s: %s", label, examples[label])
 		}
 	}
-	return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: msg}}, IsError: true}
+	return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: scrubAnswer(msg)}}, IsError: true}
 }
 
 func matchesMetadataFilters(a asset.Asset, filters []MetadataFilterInput) bool {

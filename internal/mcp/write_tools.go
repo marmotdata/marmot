@@ -73,7 +73,7 @@ func escapeMarkdown(s string) string {
 func escapeMarkdownAll(values []string) []string {
 	out := make([]string, len(values))
 	for i, v := range values {
-		out[i] = escapeMarkdown(v)
+		out[i] = escapeMarkdown(oneLine(v))
 	}
 	return out
 }
@@ -117,6 +117,14 @@ func orNone(s string) string {
 	return s
 }
 
+// quotedOrNone is a summary in a preview: quoted like any catalog text, or a plain none.
+func quotedOrNone(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return orNone(s)
+	}
+	return quoted(s)
+}
+
 func (tc *ToolContext) updateDocumentation(ctx context.Context, _ *mcpsdk.CallToolRequest, args UpdateDocumentationInput) (*mcpsdk.CallToolResult, any, error) {
 	if denied := tc.requireManage("assets"); denied != nil {
 		return denied, nil, nil
@@ -134,8 +142,8 @@ func (tc *ToolContext) updateDocumentation(ctx context.Context, _ *mcpsdk.CallTo
 	if proposed == "" {
 		verb = "Clear"
 	}
-	title := fmt.Sprintf("%s the summary people wrote on **%s** (%s)", verb, escapeMarkdown(deref(a.Name)), a.Type)
-	diff := fmt.Sprintf("**Current:**\n%s\n\n**Proposed:**\n%s", orNone(current), orNone(proposed))
+	title := fmt.Sprintf("%s the summary people wrote on **%s** (%s)", verb, escapeMarkdown(oneLine(deref(a.Name))), oneLine(a.Type))
+	diff := fmt.Sprintf("**Current:**\n%s\n\n**Proposed:**\n%s", quotedOrNone(current), quotedOrNone(proposed))
 	if !args.Confirm {
 		return proposal(title, diff, "update_documentation", map[string]any{"id": idFor(a), "documentation": proposed, "confirm": true}), nil, nil
 	}
@@ -172,7 +180,7 @@ func (tc *ToolContext) manageTags(ctx context.Context, _ *mcpsdk.CallToolRequest
 	if len(toAdd) == 0 && len(toRemove) == 0 {
 		return unchanged("the asset's tags are already as asked."), nil, nil
 	}
-	title := fmt.Sprintf("Update tags on **%s** (%s)", escapeMarkdown(deref(a.Name)), a.Type)
+	title := fmt.Sprintf("Update tags on **%s** (%s)", escapeMarkdown(oneLine(deref(a.Name))), oneLine(a.Type))
 	var diffParts []string
 	if len(toAdd) > 0 {
 		diffParts = append(diffParts, "**Add:** "+strings.Join(escapeMarkdownAll(toAdd), ", "))
@@ -267,7 +275,7 @@ func (tc *ToolContext) manageOwners(ctx context.Context, _ *mcpsdk.CallToolReque
 			if suggestions, _ := tc.teamService.FindSimilarTeamNames(ctx, ref, 5); len(suggestions) > 0 {
 				next = nil
 				for _, s := range suggestions {
-					next = append(next, step{"team " + s, "manage_owners", map[string]any{"id": idFor(a), "action": action, "owner_type": ownerType, "owner": s}})
+					next = append(next, step{"team " + named(s), "manage_owners", map[string]any{"id": idFor(a), "action": action, "owner_type": ownerType, "owner": s}})
 				}
 			}
 		}
@@ -284,15 +292,15 @@ func (tc *ToolContext) manageOwners(ctx context.Context, _ *mcpsdk.CallToolReque
 			}
 		}
 		if action == "add" && assigned {
-			return unchanged(fmt.Sprintf("%s already owns this asset.", ownerName)), nil, nil
+			return unchanged(fmt.Sprintf("%s already owns this asset.", oneLine(ownerName))), nil, nil
 		}
 		if action == "remove" && !assigned {
-			return unchanged(fmt.Sprintf("%s doesn't own this asset.", ownerName)), nil, nil
+			return unchanged(fmt.Sprintf("%s doesn't own this asset.", oneLine(ownerName))), nil, nil
 		}
 	}
 
 	title := fmt.Sprintf("%s %s **%s** as an owner %s **%s** (%s)",
-		capitalise(action), ownerType, escapeMarkdown(ownerName), preposition(action), escapeMarkdown(deref(a.Name)), a.Type)
+		capitalise(action), ownerType, escapeMarkdown(oneLine(ownerName)), preposition(action), escapeMarkdown(oneLine(deref(a.Name))), oneLine(a.Type))
 	if !args.Confirm {
 		return proposal(title, "", "manage_owners", map[string]any{"id": idFor(a), "action": action, "owner_type": ownerType, "owner": ownerID, "confirm": true}), nil, nil
 	}

@@ -60,7 +60,7 @@ func (tc *ToolContext) listQueryableSources(
 	var b strings.Builder
 	b.WriteString("# Queryable sources\n\n")
 	for _, s := range sources {
-		fmt.Fprintf(&b, "- **%s** (%s, %d catalogued tables)\n", s.Name, s.PluginID, s.TableCount)
+		fmt.Fprintf(&b, "- **%s** (%s, %d catalogued tables)\n", oneLine(s.Name), oneLine(s.PluginID), s.TableCount)
 	}
 	if total > len(sources) {
 		fmt.Fprintf(&b, "\nShowing %d of %d sources. Pass \"search\" with part of a name or plugin to narrow the list.\n", len(sources), total)
@@ -186,17 +186,17 @@ func renderQueryResult(result *dataquery.QueryResult, openURL string) string {
 	if len(result.Context) > 0 {
 		b.WriteString("\n## What the catalog says about the tables read\n\n")
 		for _, c := range result.Context {
-			fmt.Fprintf(&b, "- **%s**", c.Name)
+			fmt.Fprintf(&b, "- **%s**", oneLine(c.Name))
 			if c.Type != "" {
-				fmt.Fprintf(&b, " (%s)", c.Type)
+				fmt.Fprintf(&b, " (%s)", oneLine(c.Type))
 			}
 			if c.Description != "" {
-				fmt.Fprintf(&b, ": %s", c.Description)
+				fmt.Fprintf(&b, ": %s", oneLine(c.Description))
 			}
 			if len(c.Tags) > 0 {
-				fmt.Fprintf(&b, " · tags: %s", strings.Join(c.Tags, ", "))
+				fmt.Fprintf(&b, " · tags: %s", oneLine(strings.Join(c.Tags, ", ")))
 			}
-			fmt.Fprintf(&b, " · `%s`\n", c.MRN)
+			fmt.Fprintf(&b, " · `%s`\n", oneLine(c.MRN))
 		}
 	}
 
@@ -211,16 +211,19 @@ func formatCell(v any) string {
 	if v == nil {
 		return ""
 	}
-	s := truncate(fmt.Sprintf("%v", v), maxCell)
 	// Keep each row on one line.
-	s = strings.ReplaceAll(s, "\r", " ")
-	s = strings.ReplaceAll(s, "\n", " ")
+	s := truncate(strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return ' '
+		}
+		return r
+	}, scrubAnswer(fmt.Sprintf("%v", v))), maxCell)
 	return strings.ReplaceAll(s, "|", "\\|")
 }
 
 func textResult(text string) *mcpsdk.CallToolResult {
 	return &mcpsdk.CallToolResult{
-		Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: text}},
+		Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: scrubAnswer(text)}},
 	}
 }
 

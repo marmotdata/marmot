@@ -171,7 +171,7 @@ The server gives an assistant these tools:
 | `update_entity` | Changes an asset's summary, tags, owners or glossary terms, or a term's definition, after showing a preview the user approves. Owners and terms are given by name |
 | `list_queryable_sources`, `query_data` | Runs a read-only SQL statement against a source whose pipeline is set up to answer queries; see [data queries](../data-queries.md) |
 | `get_my_attention` | What needs the person: knowledge they or their teams own that's due a review or in draft, and failed pipelines they or their teams own |
-| `get_runs` | Pipeline runs, newest first, for one pipeline or one status, with why each failed run failed. Listed for identities with `ingestion:view` |
+| `get_runs` | Pipeline runs, newest first, for one pipeline or one status, with why each failed run failed. Listed for identities with `ingestion:view`; hosts, addresses and connection settings in errors are shown only to identities with `ingestion:manage` |
 | `get_my_assets` | What the person and their teams own |
 | `get_stale_assets` | Assets whose pipeline has stopped refreshing them, with when each was last refreshed |
 | `get_recent_items` | What the person opened most recently in Marmot |
@@ -180,11 +180,13 @@ The server gives an assistant these tools:
 
 Lists come back with each item's name linked to its page in Marmot, and a long list ends with a link to see it all in Discover. A `query_data` answer ends with a link that opens the statement in Query.
 
+Text from the catalog, such as summaries, descriptions, documentation pages, definitions and knowledge write-ups, comes back as a Markdown quote, names and other single values stay on one line, and a name in a suggested next call is shown in quotes, so nothing written into the catalog can look like the server's own headings or suggested next calls. Characters nobody can see, such as zero-width, bidirectional and Unicode tag characters, are removed from every answer, except a zero-width joiner or non-joiner inside an emoji or a word in a script that uses them, such as Arabic or Devanagari.
+
 `search` and `fetch` also return structured results in the shape ChatGPT's company knowledge expects, so the same server works there.
 
 Older tools stay available for integrations built on them: `discover_data`, `find_ownership`, `lookup_term`, `explore_data_products`, `explore_teams`, `trace_lineage`, and for writers `update_documentation`, `manage_tags` and `manage_owners`. Their descriptions point assistants to the newer tools, and they'll be removed in a later release.
 
-The tools that change the catalog are only listed for identities with `assets:manage`. Each one shows a preview and changes nothing until it's called again with the preview's `preview_id`, which works only for the same change, by the same identity, within 30 minutes and while the entity is unchanged. An identity without `assets:manage` still gets every read tool.
+The tools that change the catalog are only listed for identities with `assets:manage`. Each one shows a preview and changes nothing until it's called again with the preview's `preview_id`, which works only for the same change, by the same identity, within 30 minutes and while the entity is unchanged. An identity without `assets:manage` still gets every read tool. Looking people up by username or ID, or filtering by a person as owner, needs one of `users:view`, `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`, as the user and owner searches in the API do.
 
 The server also sends connected clients short instructions on which tool fits which question. They tell an assistant to check `search_knowledge` before it writes docs, copy, UI or code for your company, and to name the entries it relied on. An assistant that can save may offer once to save something worth keeping, and saves only after the user approves the preview. Entries saved this way start as drafts, and text that looks like a password or key is refused. Most clients pass these instructions to the model without any setup.
 

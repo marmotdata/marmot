@@ -481,7 +481,7 @@ func (tc *ToolContext) renderAttention(items []AttentionItem, total, limit int) 
 		fmt.Fprintf(&b, "%d things need you, most urgent first:", total)
 	}
 	for _, it := range shown {
-		fmt.Fprintf(&b, "\n- %s: %s", mdLink(it.Title, tc.pageURL(attentionPath(it))), attentionWords(it))
+		fmt.Fprintf(&b, "\n- %s: %s", mdLink(it.Title, tc.pageURL(attentionPath(it))), oneLine(attentionWords(it)))
 		switch {
 		case it.Due != nil && (it.State == stateReviewDue || it.State == stateOverdue):
 			fmt.Fprintf(&b, ", due %s", it.Due.Format("2 January 2006"))
@@ -547,8 +547,15 @@ func (tc *ToolContext) getRuns(ctx context.Context, _ *mcpsdk.CallToolRequest, i
 		log.Warn().Err(err).Msg("MCP get_runs failed")
 		return unavailable("read pipeline runs"), nil, nil
 	}
+	// Like the runs and schedules endpoints, a caller who may view ingestion but not manage it reads errors with the connection detail taken out, from copies so the stored runs are untouched.
+	viewerOnly := !tc.may(ctx, "ingestion", "manage")
 	rows := make([]runRow, 0, len(list))
 	for _, r := range list {
+		if viewerOnly {
+			c := *r
+			runs.RedactRunForViewer(&c)
+			r = &c
+		}
 		rows = append(rows, pluginRunRow(r))
 	}
 	// A scheduled run that failed before its plugin started reported no run, so failures are also read from the scheduler
@@ -561,6 +568,11 @@ func (tc *ToolContext) getRuns(ctx context.Context, _ *mcpsdk.CallToolRequest, i
 		for _, j := range jobs {
 			if j.PluginRunID != nil || (pipeline != "" && !strings.EqualFold(j.PipelineName, pipeline)) {
 				continue
+			}
+			if viewerOnly {
+				c := *j
+				runs.RedactJobRunConfig(&c)
+				j = &c
 			}
 			rows = append(rows, jobRunRow(j))
 			total++
@@ -583,7 +595,7 @@ func (tc *ToolContext) getRuns(ctx context.Context, _ *mcpsdk.CallToolRequest, i
 	if len(rows) == 0 {
 		fmt.Fprintf(&b, "No %ss%s.", what, of)
 		if pipeline != "" && !slices.ContainsFunc(known, func(k string) bool { return strings.EqualFold(k, pipeline) }) && len(known) > 0 {
-			fmt.Fprintf(&b, " No pipeline is called %q; pipelines with runs include %s.", pipeline, strings.Join(firstN(known, 10), ", "))
+			fmt.Fprintf(&b, " No pipeline is called %q; pipelines with runs include %s.", pipeline, oneLine(strings.Join(firstN(known, 10), ", ")))
 		}
 		return textResult(b.String()), nil, nil
 	}
@@ -593,7 +605,7 @@ func (tc *ToolContext) getRuns(ctx context.Context, _ *mcpsdk.CallToolRequest, i
 	}
 	b.WriteString(":")
 	for _, r := range rows {
-		fmt.Fprintf(&b, "\n- %s: %s %s", mdLink(r.pipeline, tc.pageURL(r.path)), r.status, whenText(r.at))
+		fmt.Fprintf(&b, "\n- %s: %s %s", mdLink(r.pipeline, tc.pageURL(r.path)), oneLine(r.status), whenText(r.at))
 		if r.took > 0 {
 			fmt.Fprintf(&b, ", took %s", r.took.Round(time.Second))
 		}
@@ -689,7 +701,7 @@ func (tc *ToolContext) getMyAssets(ctx context.Context, _ *mcpsdk.CallToolReques
 		}
 		for _, t := range teams {
 			owners = append(owners, t.ID)
-			teamNames = append(teamNames, t.Name)
+			teamNames = append(teamNames, oneLine(t.Name))
 		}
 	}
 	list, total, err := tc.assetService.GetMyAssets(ctx, tc.principal.ID(), owners[1:], limit, offset)
@@ -730,15 +742,15 @@ func (tc *ToolContext) getMyAssets(ctx context.Context, _ *mcpsdk.CallToolReques
 // assetRow is one asset on an activity list: its name linked to its page, its type and provider, flags that matter, and its id for fetch.
 func (tc *ToolContext) assetRow(a *asset.Asset) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "- %s (%s", mdLink(deref(a.Name), assetURL(tc.rootURL, a)), a.Type)
+	fmt.Fprintf(&b, "- %s (%s", mdLink(deref(a.Name), assetURL(tc.rootURL, a)), oneLine(a.Type))
 	if len(a.Providers) > 0 {
-		fmt.Fprintf(&b, ", %s", a.Providers[0])
+		fmt.Fprintf(&b, ", %s", oneLine(a.Providers[0]))
 	}
 	b.WriteString(")")
 	if deprecated(a) {
 		b.WriteString(" [deprecated]")
 	}
-	fmt.Fprintf(&b, "\n  id: %s", idFor(a))
+	fmt.Fprintf(&b, "\n  id: %s", oneLine(idFor(a)))
 	return b.String()
 }
 
@@ -769,15 +781,15 @@ func (tc *ToolContext) getStaleAssets(ctx context.Context, _ *mcpsdk.CallToolReq
 	for _, s := range list.Assets {
 		m := s.MRN
 		a := &asset.Asset{ID: s.ID, Name: &s.Name, Type: s.Type, Providers: s.Providers, MRN: &m}
-		fmt.Fprintf(&b, "\n- %s (%s", mdLink(s.Name, assetURL(tc.rootURL, a)), s.Type)
+		fmt.Fprintf(&b, "\n- %s (%s", mdLink(s.Name, assetURL(tc.rootURL, a)), oneLine(s.Type))
 		if len(s.Providers) > 0 {
-			fmt.Fprintf(&b, ", %s", s.Providers[0])
+			fmt.Fprintf(&b, ", %s", oneLine(s.Providers[0]))
 		}
 		fmt.Fprintf(&b, "): last refreshed %s", whenText(s.LastRefreshedAt))
 		if s.PipelineName != "" {
-			fmt.Fprintf(&b, " by %s", s.PipelineName)
+			fmt.Fprintf(&b, " by %s", oneLine(s.PipelineName))
 		}
-		fmt.Fprintf(&b, "\n  id: %s", idFor(a))
+		fmt.Fprintf(&b, "\n  id: %s", oneLine(idFor(a)))
 	}
 	if offset+len(list.Assets) < list.Total {
 		writeNext(&b, step{"next page", "get_stale_assets", map[string]any{"offset": offset + len(list.Assets), "limit": limit}})
@@ -817,9 +829,9 @@ func (tc *ToolContext) getRecentItems(ctx context.Context, _ *mcpsdk.CallToolReq
 		case recent.KindSavedQuery:
 			href = tc.pageURL("/query")
 		}
-		fmt.Fprintf(&b, "\n- %s (%s), viewed %s", mdLink(it.Name, href), what, ago(it.ViewedAt))
+		fmt.Fprintf(&b, "\n- %s (%s), viewed %s", mdLink(it.Name, href), oneLine(what), ago(it.ViewedAt))
 		if it.Kind == recent.KindAsset && it.MRN != "" {
-			fmt.Fprintf(&b, "\n  id: %s", it.MRN)
+			fmt.Fprintf(&b, "\n  id: %s", oneLine(it.MRN))
 		}
 	}
 	return textResult(b.String()), nil, nil
@@ -891,9 +903,9 @@ func (tc *ToolContext) getCatalogMetrics(ctx context.Context, _ *mcpsdk.CallTool
 			if a, err := tc.assetService.Get(ctx, v.AssetID); err == nil && a != nil {
 				href = assetURL(tc.rootURL, a)
 			}
-			fmt.Fprintf(&b, "\n- %s (%s", mdLink(v.AssetName, href), v.AssetType)
+			fmt.Fprintf(&b, "\n- %s (%s", mdLink(v.AssetName, href), oneLine(v.AssetType))
 			if v.AssetProvider != "" {
-				fmt.Fprintf(&b, ", %s", v.AssetProvider)
+				fmt.Fprintf(&b, ", %s", oneLine(v.AssetProvider))
 			}
 			fmt.Fprintf(&b, "): %s", plural(int(v.Count), "view"))
 		}

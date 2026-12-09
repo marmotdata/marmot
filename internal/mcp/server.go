@@ -161,6 +161,7 @@ func (s *Server) CreateMCPServer(ctx context.Context, principal auth.Principal, 
 	for _, t := range extra {
 		t.add(server)
 	}
+	server.AddReceivingMiddleware(scrubToolResults)
 	return server
 }
 

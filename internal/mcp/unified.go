@@ -176,7 +176,8 @@ func (tc *ToolContext) resolveOwnerFilter(ctx context.Context, ref string) (stri
 			return t.ID, t.Name, true
 		}
 	}
-	if tc.userService != nil {
+	// People are found by name only for callers who may browse members, as on the REST API.
+	if tc.userService != nil && tc.mayBrowseMembers(ctx) {
 		if _, err := uuid.Parse(ref); err == nil {
 			if u, err := tc.userService.Get(ctx, ref); err == nil && u != nil {
 				return u.ID, u.Name, true
@@ -353,7 +354,7 @@ func (tc *ToolContext) tagHints(ctx context.Context, in SearchInput) []step {
 	for _, w := range strings.Fields(in.Query) {
 		for tag := range summary.Tags {
 			if strings.EqualFold(tag, w) {
-				hints = append(hints, step{"assets tagged " + tag, "search", map[string]any{"tags": []string{tag}}})
+				hints = append(hints, step{"assets tagged " + named(tag), "search", map[string]any{"tags": []string{tag}}})
 			}
 		}
 	}
@@ -408,12 +409,12 @@ func normaliseSearchKinds(in []string) ([]string, []string) {
 
 // hit turns a search result into what search returns, with the id fetch takes: the MRN for an asset, the ID for anything else.
 func (tc *ToolContext) hit(r *search.Result) SearchHit {
-	h := SearchHit{Title: r.Name, Owners: []string{}}
+	h := SearchHit{Title: oneLine(r.Name), Owners: []string{}}
 	switch r.Type {
 	case search.ResultTypeAsset:
 		h.Kind = kindAsset
 		if t, ok := r.Metadata["type"].(string); ok {
-			h.Type = t
+			h.Type = oneLine(t)
 			if _, isEntry := knowledge.KindOfType(t); isEntry {
 				h.Kind = kindKnowledge
 			}
@@ -448,7 +449,7 @@ func (tc *ToolContext) hit(r *search.Result) SearchHit {
 		h.Snippet = truncate(oneLine(*r.Description), maxListSummary)
 	}
 	for _, o := range r.Owners {
-		h.Owners = append(h.Owners, o.Name)
+		h.Owners = append(h.Owners, oneLine(o.Name))
 	}
 	sort.Strings(h.Owners)
 	if r.UpdatedAt != nil {
@@ -486,7 +487,7 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 		what = strings.Join(parts, ", ")
 	}
 	if ownerName != "" {
-		what += " owned by " + ownerName
+		what += " owned by " + oneLine(ownerName)
 	}
 	atLeast := ""
 	if out.HasMore && in.Query != "" {
@@ -519,7 +520,7 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 		if h.Stale {
 			b.WriteString(" [stale: its pipeline has stopped refreshing it]")
 		}
-		fmt.Fprintf(&b, "\n  id: %s", h.ID)
+		fmt.Fprintf(&b, "\n  id: %s", oneLine(h.ID))
 		if len(h.Owners) > 0 {
 			fmt.Fprintf(&b, "\n  owners: %s", strings.Join(h.Owners, ", "))
 		}
@@ -540,7 +541,7 @@ func renderSearch(in SearchInput, out *SearchOutput, offset int, countsOnly bool
 	if len(out.Counts) > 0 && (countsOnly || out.HasMore) {
 		b.WriteString("\n\nCounts:")
 		for _, k := range byCount(out.Counts) {
-			fmt.Fprintf(&b, " %s %d,", k, out.Counts[k])
+			fmt.Fprintf(&b, " %s %d,", oneLine(k), out.Counts[k])
 		}
 		s := strings.TrimSuffix(b.String(), ",")
 		b.Reset()
@@ -771,9 +772,9 @@ func fromMarmotURL(ref string) string {
 }
 
 func (tc *ToolContext) assetItem(ctx context.Context, req *mcpsdk.CallToolRequest, a *asset.Asset, in FetchInput) *FetchedItem {
-	item := &FetchedItem{ID: idFor(a), Kind: kindAsset, Title: deref(a.Name), URL: assetURL(tc.rootURL, a), Metadata: map[string]string{"type": a.Type}}
+	item := &FetchedItem{ID: idFor(a), Kind: kindAsset, Title: oneLine(deref(a.Name)), URL: assetURL(tc.rootURL, a), Metadata: map[string]string{"type": oneLine(a.Type)}}
 	if len(a.Providers) > 0 {
-		item.Metadata["provider"] = a.Providers[0]
+		item.Metadata["provider"] = oneLine(a.Providers[0])
 	}
 	if owners := tc.ownerList(ctx, a.ID); owners != "" {
 		item.Metadata["owners"] = owners
@@ -801,17 +802,17 @@ func (tc *ToolContext) assetItem(ctx context.Context, req *mcpsdk.CallToolReques
 
 func (tc *ToolContext) termItem(ctx context.Context, t *glossary.GlossaryTerm) *FetchedItem {
 	res, _, _ := tc.getTerm(ctx, t.ID, LookupTermInput{})
-	return &FetchedItem{ID: t.ID, Kind: kindTerm, Title: t.Name, URL: termURL(tc.rootURL, t.ID), Text: resultString(res), Metadata: map[string]string{"definition": truncate(t.Definition, 500)}}
+	return &FetchedItem{ID: t.ID, Kind: kindTerm, Title: oneLine(t.Name), URL: termURL(tc.rootURL, t.ID), Text: resultString(res), Metadata: map[string]string{"definition": truncate(cleanText(t.Definition), 500)}}
 }
 
 func (tc *ToolContext) productItem(ctx context.Context, p *dataproduct.DataProduct) *FetchedItem {
 	res, _, _ := tc.productCard(ctx, p, 50, 0)
-	return &FetchedItem{ID: p.ID, Kind: kindDataProduct, Title: p.Name, URL: productURL(tc.rootURL, p.ID), Text: resultString(res)}
+	return &FetchedItem{ID: p.ID, Kind: kindDataProduct, Title: oneLine(p.Name), URL: productURL(tc.rootURL, p.ID), Text: resultString(res)}
 }
 
 func (tc *ToolContext) teamItem(ctx context.Context, t *Team) *FetchedItem {
 	res, _, _ := tc.teamCard(ctx, ExploreTeamsInput{TeamID: t.ID})
-	return &FetchedItem{ID: t.ID, Kind: kindTeam, Title: t.Name, URL: teamURL(tc.rootURL, t.ID), Text: resultString(res)}
+	return &FetchedItem{ID: t.ID, Kind: kindTeam, Title: oneLine(t.Name), URL: teamURL(tc.rootURL, t.ID), Text: resultString(res)}
 }
 
 func resultString(res *mcpsdk.CallToolResult) string {
@@ -863,7 +864,7 @@ func (tc *ToolContext) getLineage(ctx context.Context, _ *mcpsdk.CallToolRequest
 	out := lineageOutput(resp, a, limit)
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "Lineage of %s (%s), %s, up to %d hops\nid: %s", deref(a.Name), a.Type, direction, depth, idFor(a))
+	fmt.Fprintf(&b, "Lineage of %s (%s), %s, up to %d hops\nid: %s", oneLine(deref(a.Name)), oneLine(a.Type), direction, depth, oneLine(idFor(a)))
 	if section := lineageSection(resp, limit, a.ID); section == "" {
 		out.Note = "No lineage is recorded in that direction. That means none has been catalogued, not that nothing depends on it."
 		b.WriteString("\n\n" + out.Note)
@@ -917,12 +918,12 @@ func lineageOutput(resp *lineage.LineageResponse, root *asset.Asset, limit int) 
 		if n.Depth < 0 {
 			dir = "upstream"
 		}
-		out.Nodes = append(out.Nodes, LineageNodeOut{ID: idFor(n.Asset), Name: deref(n.Asset.Name), Type: n.Asset.Type, Direction: dir, Hops: abs(n.Depth), LastRunStatus: n.LastRunStatus, Placeholder: n.Asset.IsStub})
+		out.Nodes = append(out.Nodes, LineageNodeOut{ID: idFor(n.Asset), Name: oneLine(deref(n.Asset.Name)), Type: oneLine(n.Asset.Type), Direction: dir, Hops: abs(n.Depth), LastRunStatus: oneLine(n.LastRunStatus), Placeholder: n.Asset.IsStub})
 		shown[idFor(n.Asset)] = true
 	}
 	for _, e := range resp.Edges {
 		if shown[e.Source] && shown[e.Target] {
-			out.Edges = append(out.Edges, LineageEdgeOut{Source: e.Source, Target: e.Target, Type: e.Type})
+			out.Edges = append(out.Edges, LineageEdgeOut{Source: oneLine(e.Source), Target: oneLine(e.Target), Type: oneLine(e.Type)})
 		}
 	}
 	sort.SliceStable(out.Edges, func(i, j int) bool {

@@ -77,9 +77,9 @@ func (tc *ToolContext) updateEntity(ctx context.Context, _ *mcpsdk.CallToolReque
 	}
 	title := "an asset"
 	if plan.asset != nil {
-		title = fmt.Sprintf("%s (%s)", deref(plan.asset.Name), plan.asset.Type)
+		title = fmt.Sprintf("%s (%s)", oneLine(deref(plan.asset.Name)), oneLine(plan.asset.Type))
 	} else if plan.term != nil {
-		title = fmt.Sprintf("the glossary term %s", plan.term.Name)
+		title = fmt.Sprintf("the glossary term %s", oneLine(plan.term.Name))
 	}
 
 	if in.PreviewID == "" {
@@ -269,7 +269,7 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 			if !owns[o.kind+":"+o.id] {
 				owns[o.kind+":"+o.id] = true
 				plan.addOwners = append(plan.addOwners, o)
-				plan.changes = append(plan.changes, fmt.Sprintf("add owner %s (%s)", o.name, o.kind))
+				plan.changes = append(plan.changes, fmt.Sprintf("add owner %s (%s)", oneLine(o.name), o.kind))
 			}
 		}
 		for _, name := range in.RemoveOwners {
@@ -280,7 +280,7 @@ func (tc *ToolContext) planEntity(ctx context.Context, in UpdateEntityInput) (*e
 			if owns[o.kind+":"+o.id] {
 				delete(owns, o.kind+":"+o.id)
 				plan.removeOwners = append(plan.removeOwners, o)
-				plan.changes = append(plan.changes, fmt.Sprintf("remove owner %s (%s)", o.name, o.kind))
+				plan.changes = append(plan.changes, fmt.Sprintf("remove owner %s (%s)", oneLine(o.name), o.kind))
 			}
 		}
 	}
@@ -333,7 +333,7 @@ func (tc *ToolContext) ownerByName(ctx context.Context, ref string) (ownerRef, *
 	var next []step
 	if suggestions, _ := tc.teamService.FindSimilarTeamNames(ctx, ref, 3); len(suggestions) > 0 {
 		for _, s := range suggestions {
-			next = append(next, step{"team " + s, "search", map[string]any{"query": s, "kinds": []string{kindTeam}}})
+			next = append(next, step{"team " + named(s), "search", map[string]any{"query": s, "kinds": []string{kindTeam}}})
 		}
 	} else {
 		next = append(next, step{"list teams", "search", map[string]any{"kinds": []string{kindTeam}}})

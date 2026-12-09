@@ -35,6 +35,8 @@ type RunInput struct {
 	ObservedAssets []string `json:"observed_assets,omitempty"`
 	// ServiceAccountID is set by the API from the caller, never from the body, so a run cannot claim an account it did not authenticate as.
 	ServiceAccountID *string `json:"-"`
+	// MayWriteLineage is set by the API when the caller may add lineage directly (assets:manage), and only then does the run add its observed edges, so recording a run never writes lineage the lineage API would refuse the same caller.
+	MayWriteLineage bool `json:"-"`
 }
 
 type ToolCallInput struct {
@@ -124,6 +126,9 @@ func (s *service) RecordRun(ctx context.Context, in RunInput) (*Run, error) {
 
 	if err := s.repo.InsertRun(ctx, run); err != nil {
 		return nil, err
+	}
+	if !in.MayWriteLineage {
+		return run, nil
 	}
 
 	// Emit one observed lineage edge per tool call that resolved to a real asset
