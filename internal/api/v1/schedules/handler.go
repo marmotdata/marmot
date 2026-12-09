@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/rs/zerolog/log"
@@ -332,7 +334,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 			previous = existing.Config
 		}
 		if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous); err != nil {
-			common.RespondError(w, http.StatusBadRequest, "Unknown plugin")
+			respondRestoreError(w, req.PluginID, err)
 			return
 		}
 	}
@@ -736,13 +738,13 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 		}
 		previous = existing.Config
 	}
-	if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous); err != nil {
-		common.RespondError(w, http.StatusBadRequest, "Unknown plugin")
+	if err := plugin.CheckConfigFiles(req.PluginID, req.Config); err != nil {
+		common.RespondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	if err := plugin.CheckConfigFiles(req.PluginID, req.Config); err != nil {
-		common.RespondError(w, http.StatusBadRequest, err.Error())
+	if err := runs.RestoreMaskedScheduleConfig(req.PluginID, req.Config, previous); err != nil {
+		respondRestoreError(w, req.PluginID, err)
 		return
 	}
 
@@ -1179,4 +1181,32 @@ func pluginSupportsQuery(pluginID string) bool {
 func canManageQueries(r *http.Request) bool {
 	p, ok := common.PrincipalFromContext(r.Context())
 	return ok && (p.IsAdmin() || p.HasPermission("access", "manage"))
+}
+
+// respondRestoreError answers a config whose masked secrets could not be restored, telling the caller which secrets to enter again when the connection settings changed
+func respondRestoreError(w http.ResponseWriter, pluginID string, err error) {
+	var reentry *plugin.SecretReentryError
+	if errors.As(err, &reentry) {
+		common.RespondError(w, http.StatusBadRequest, reentryMessage(pluginID, reentry))
+		return
+	}
+	common.RespondError(w, http.StatusBadRequest, "Unknown plugin")
+}
+
+// reentryMessage names the secrets to enter again, except that a Connect to GitHub grant is hidden and cannot be typed, so for it the caller is told to connect GitHub again
+func reentryMessage(pluginID string, reentry *plugin.SecretReentryError) string {
+	if pluginID != githubconnect.PluginID || !slices.Contains(reentry.Paths, githubconnect.ConnectionKey) {
+		return reentry.Error()
+	}
+	var others []string
+	for i, path := range reentry.Paths {
+		if path != githubconnect.ConnectionKey {
+			others = append(others, reentry.Fields[i])
+		}
+	}
+	const reason = "because a saved connection is only reused while the pipeline's other settings stay the same"
+	if len(others) == 0 {
+		return "Disconnect and connect GitHub again, " + reason
+	}
+	return "Disconnect and connect GitHub again and enter " + strings.Join(others, " and ") + " again, " + reason
 }

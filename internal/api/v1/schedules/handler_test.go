@@ -12,6 +12,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/runs"
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/pkg/config"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -165,11 +166,31 @@ func TestUpdateSchedule_KeepsMaskedSecret(t *testing.T) {
 	registerTestPlugin(t, "schedtest-a")
 	h, repo, enc := newTestHandler(t, storedSchedule("schedtest-a"))
 
-	rec := doUpdate(h, "schedtest-a", map[string]interface{}{"host": "db2.internal", "password": plugin.SensitiveMask})
+	rec := doUpdate(h, "schedtest-a", map[string]interface{}{"host": "db.internal", "password": plugin.SensitiveMask, "tags": []interface{}{"finance"}})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	assert.Equal(t, "hunter2", decryptedPassword(t, repo, enc))
+	assert.Equal(t, []interface{}{"finance"}, repo.schedules["sched-1"].Config["tags"])
 	assert.NotContains(t, rec.Body.String(), "hunter2")
+}
+
+// A stored secret only goes with the connection settings it was saved with, so changing them means typing the secret again
+func TestUpdateSchedule_ChangedConnectionNeedsSecretAgain(t *testing.T) {
+	registerTestPlugin(t, "schedtest-a")
+	h, repo, enc := newTestHandler(t, storedSchedule("schedtest-a"))
+
+	rec := doUpdate(h, "schedtest-a", map[string]interface{}{"host": "db2.internal", "password": plugin.SensitiveMask})
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "again")
+	assert.Contains(t, rec.Body.String(), "password")
+	assert.NotContains(t, rec.Body.String(), "hunter2")
+	assert.Equal(t, "db.internal", repo.schedules["sched-1"].Config["host"])
+	assert.Equal(t, "hunter2", decryptedPassword(t, repo, enc))
+
+	rec = doUpdate(h, "schedtest-a", map[string]interface{}{"host": "db2.internal", "password": "typed-again"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "db2.internal", repo.schedules["sched-1"].Config["host"])
+	assert.Equal(t, "typed-again", decryptedPassword(t, repo, enc))
 }
 
 func TestUpdateSchedule_ReplacesSecret(t *testing.T) {
@@ -191,6 +212,29 @@ func TestUpdateSchedule_PluginSwitchCarriesNoSecrets(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	assert.Nil(t, decryptedPassword(t, repo, enc))
+}
+
+// A Connect to GitHub grant is hidden and cannot be typed, so a changed pipeline is told to connect GitHub again instead
+func TestUpdateSchedule_ChangedGitHubPipelineNeedsConnectingAgain(t *testing.T) {
+	if _, err := plugin.GetRegistry().Get(githubconnect.PluginID); err != nil {
+		require.NoError(t, plugin.GetRegistry().Register(pluginsdk.Meta{
+			ID: githubconnect.PluginID,
+			ConfigSpec: []pluginsdk.ConfigField{
+				{Name: "owner", Label: "Organisation"},
+				{Name: githubconnect.ConnectionKey, Label: "GitHub connection", Sensitive: true, Hidden: true},
+			},
+		}, nil))
+	}
+	stored := storedSchedule(githubconnect.PluginID)
+	stored.Config = map[string]interface{}{"owner": "acme", githubconnect.ConnectionKey: "stored-grant"}
+	h, repo, _ := newTestHandler(t, stored)
+
+	rec := doUpdate(h, githubconnect.PluginID, map[string]interface{}{"owner": "other-org", githubconnect.ConnectionKey: plugin.SensitiveMask})
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "connect GitHub again")
+	assert.NotContains(t, rec.Body.String(), "Enter GitHub connection")
+	assert.NotContains(t, rec.Body.String(), "stored-grant")
+	assert.Equal(t, "acme", repo.schedules["sched-1"].Config["owner"])
 }
 
 func servedSchedule(pluginID string) *runs.Schedule {

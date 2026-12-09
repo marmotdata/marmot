@@ -72,15 +72,14 @@ func RedactJobRunConfig(run *JobRun) {
 	run.Config = plugin.SharedConfigFields(run.Config)
 }
 
-// RestoreMaskedScheduleConfig fills sensitive fields left as plugin.SensitiveMask in an incoming config from the previous decrypted config
+// RestoreMaskedScheduleConfig fills sensitive fields left as plugin.SensitiveMask in an incoming config from the previous decrypted config, returning a *plugin.SecretReentryError when the incoming config also changes how the source is reached
 func RestoreMaskedScheduleConfig(pluginID string, config, previous map[string]interface{}) error {
 	entry, err := plugin.GetRegistry().Get(pluginID)
 	if err != nil {
 		return fmt.Errorf("getting plugin: %w", err)
 	}
 
-	plugin.RestoreMaskedFieldsFromSpec(config, previous, entry.Meta.ConfigSpec)
-	return nil
+	return plugin.RestoreMaskedFieldsFromSpec(config, previous, entry.Meta.ConfigSpec)
 }
 
 // EncryptPlaintextSecrets encrypts any sensitive config value stored in plaintext, such as nested secrets saved before nested fields were encrypted, skipping schedules whose plugin is not loaded

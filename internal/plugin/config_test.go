@@ -5,6 +5,7 @@ import (
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type TestConfig struct {
@@ -134,7 +135,7 @@ func TestRestoreMaskedFieldsFromSpec(t *testing.T) {
 		"credentials": map[string]interface{}{"secret": SensitiveMask},
 	}
 
-	RestoreMaskedFieldsFromSpec(config, previous, spec)
+	require.NoError(t, RestoreMaskedFieldsFromSpec(config, previous, spec))
 
 	assert.Equal(t, "stored-password", config["password"], "unchanged secret is restored")
 	assert.Equal(t, "new-key", config["api_key"], "changed secret is kept")
@@ -146,7 +147,198 @@ func TestRestoreMaskedFieldsFromSpec_NoPrevious(t *testing.T) {
 	spec := []pluginsdk.ConfigField{{Name: "password", Sensitive: true}}
 	config := map[string]interface{}{"password": SensitiveMask}
 
-	RestoreMaskedFieldsFromSpec(config, nil, spec)
+	require.NoError(t, RestoreMaskedFieldsFromSpec(config, nil, spec))
 
 	assert.NotContains(t, config, "password")
+}
+
+// restoreSpec is a source reached through a host, port and account, with a password and a nested client secret
+var restoreSpec = []pluginsdk.ConfigField{
+	{Name: "host", Label: "Host"},
+	{Name: "port", Label: "Port", Type: pluginsdk.FieldTypeInt, Default: 5432},
+	{Name: "ssl_mode", Label: "SSL mode", Default: "require"},
+	{Name: "schemas", Label: "Schemas", Type: pluginsdk.FieldTypeMultiselect},
+	{Name: "password", Label: "Password", Sensitive: true},
+	{Name: "oauth", Label: "OAuth", Type: pluginsdk.FieldTypeObject, Fields: []pluginsdk.ConfigField{
+		{Name: "token_url", Label: "Token URL"},
+		{Name: "client_secret", Label: "Client secret", Sensitive: true},
+	}},
+}
+
+func storedRestoreConfig() map[string]interface{} {
+	return map[string]interface{}{
+		"host":     "db.internal",
+		"port":     5432,
+		"password": "stored-password",
+		"oauth":    map[string]interface{}{"token_url": "https://auth.internal/token", "client_secret": "stored-client-secret"},
+		"tags":     []interface{}{"pg"},
+	}
+}
+
+func maskedRestoreConfig() map[string]interface{} {
+	return map[string]interface{}{
+		"host":     "db.internal",
+		"port":     float64(5432),
+		"password": SensitiveMask,
+		"oauth":    map[string]interface{}{"token_url": "https://auth.internal/token", "client_secret": SensitiveMask},
+		"tags":     []interface{}{"pg"},
+	}
+}
+
+func TestRestoreMaskedFieldsFromSpec_RestoresWhenConnectionUnchanged(t *testing.T) {
+	config := maskedRestoreConfig()
+
+	require.NoError(t, RestoreMaskedFieldsFromSpec(config, storedRestoreConfig(), restoreSpec))
+
+	assert.Equal(t, "stored-password", config["password"])
+	assert.Equal(t, "stored-client-secret", config["oauth"].(map[string]interface{})["client_secret"])
+}
+
+func TestRestoreMaskedFieldsFromSpec_SharedSettingsMayChange(t *testing.T) {
+	config := maskedRestoreConfig()
+	config["tags"] = []interface{}{"pg", "finance"}
+	config["filter"] = map[string]interface{}{"include": []interface{}{"^public\\."}}
+	config["external_links"] = []interface{}{map[string]interface{}{"name": "Runbook", "url": "https://wiki.internal/pg"}}
+
+	require.NoError(t, RestoreMaskedFieldsFromSpec(config, storedRestoreConfig(), restoreSpec))
+
+	assert.Equal(t, "stored-password", config["password"])
+	assert.Equal(t, "stored-client-secret", config["oauth"].(map[string]interface{})["client_secret"])
+}
+
+// The edit form fills in a setting's default and empty lists for settings the stored config never had, which the plugin would assume anyway
+func TestRestoreMaskedFieldsFromSpec_DefaultsTheFormFillsInAreUnchanged(t *testing.T) {
+	config := maskedRestoreConfig()
+	config["ssl_mode"] = "require"
+	config["schemas"] = []interface{}{}
+
+	require.NoError(t, RestoreMaskedFieldsFromSpec(config, storedRestoreConfig(), restoreSpec))
+
+	assert.Equal(t, "stored-password", config["password"])
+}
+
+func TestRestoreMaskedFieldsFromSpec_RefusesMaskWhenConnectionChanged(t *testing.T) {
+	tests := []struct {
+		name   string
+		edit   func(map[string]interface{})
+		fields []string
+	}{
+		{"host changed", func(c map[string]interface{}) { c["host"] = "db.example.com" }, []string{"Password", "Client secret"}},
+		{"port changed", func(c map[string]interface{}) { c["port"] = float64(15432) }, []string{"Password", "Client secret"}},
+		{"setting added", func(c map[string]interface{}) { c["ssl_mode"] = "disable" }, []string{"Password", "Client secret"}},
+		{"setting removed", func(c map[string]interface{}) { delete(c, "host") }, []string{"Password", "Client secret"}},
+		{"nested setting changed", func(c map[string]interface{}) {
+			c["oauth"].(map[string]interface{})["token_url"] = "https://auth.example.com/token"
+		}, []string{"Password", "Client secret"}},
+		{"only the nested secret kept", func(c map[string]interface{}) {
+			c["host"] = "db.example.com"
+			c["password"] = "typed-password"
+		}, []string{"Client secret"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := maskedRestoreConfig()
+			tt.edit(config)
+
+			err := RestoreMaskedFieldsFromSpec(config, storedRestoreConfig(), restoreSpec)
+
+			var reentry *SecretReentryError
+			require.ErrorAs(t, err, &reentry)
+			assert.Equal(t, tt.fields, reentry.Fields)
+			for _, label := range tt.fields {
+				assert.Contains(t, err.Error(), label)
+			}
+			assert.NotEqual(t, "stored-password", config["password"], "no secret is restored")
+			assert.Equal(t, SensitiveMask, config["oauth"].(map[string]interface{})["client_secret"], "no secret is restored")
+		})
+	}
+}
+
+func TestRestoreMaskedFieldsFromSpec_NewSecretsWithChangedConnection(t *testing.T) {
+	config := maskedRestoreConfig()
+	config["host"] = "db.example.com"
+	config["password"] = "typed-password"
+	config["oauth"] = map[string]interface{}{"token_url": "https://auth.example.com/token", "client_secret": "typed-client-secret"}
+
+	require.NoError(t, RestoreMaskedFieldsFromSpec(config, storedRestoreConfig(), restoreSpec))
+
+	assert.Equal(t, "typed-password", config["password"])
+	assert.Equal(t, "typed-client-secret", config["oauth"].(map[string]interface{})["client_secret"])
+}
+
+// A mask with no stored value has nothing to restore, so it is dropped as before whatever else changed
+func TestRestoreMaskedFieldsFromSpec_MaskWithNothingStoredIsDropped(t *testing.T) {
+	previous := storedRestoreConfig()
+	delete(previous, "password")
+	delete(previous, "oauth")
+	config := map[string]interface{}{"host": "db.example.com", "password": SensitiveMask}
+
+	require.NoError(t, RestoreMaskedFieldsFromSpec(config, previous, restoreSpec))
+
+	assert.NotContains(t, config, "password")
+}
+
+// listDefaultConfig has a discovery list with a default the way the trino plugin declares one, which the SDK keeps in the spec as a JSON string
+type listDefaultConfig struct {
+	Host            string   `json:"host"`
+	SSLMode         string   `json:"ssl_mode" default:"require"`
+	Password        string   `json:"password" sensitive:"true"`
+	ExcludeCatalogs []string `json:"exclude_catalogs,omitempty" group:"Discovery" default:"[\"system\",\"jmx\"]"`
+}
+
+// The edit form sends an empty list for a list setting the stored config never had and a config may hold the default written out, so neither counts as a change to how the source is reached; an empty list can still change what the plugin catalogues (for trino it excludes nothing), which is the form's existing behaviour and not decided here
+func TestRestoreMaskedFieldsFromSpec_ListDefaultsInEitherFormAreUnchanged(t *testing.T) {
+	spec := pluginsdk.GenerateConfigSpec(&listDefaultConfig{})
+	stored := func(extra map[string]interface{}) map[string]interface{} {
+		c := map[string]interface{}{"host": "trino.internal", "password": "stored-password"}
+		for k, v := range extra {
+			c[k] = v
+		}
+		return c
+	}
+
+	tests := []struct {
+		name     string
+		previous map[string]interface{}
+		sent     interface{}
+	}{
+		{"absent and sent empty", stored(nil), []interface{}{}},
+		{"absent and sent as the default", stored(nil), []interface{}{"system", "jmx"}},
+		{"stored as the default and sent empty", stored(map[string]interface{}{"exclude_catalogs": []interface{}{"system", "jmx"}}), []interface{}{}},
+		{"stored empty and sent absent", stored(map[string]interface{}{"exclude_catalogs": []interface{}{}}), nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := map[string]interface{}{"host": "trino.internal", "password": SensitiveMask}
+			if tt.sent != nil {
+				config["exclude_catalogs"] = tt.sent
+			}
+
+			require.NoError(t, RestoreMaskedFieldsFromSpec(config, tt.previous, spec))
+
+			assert.Equal(t, "stored-password", config["password"])
+		})
+	}
+}
+
+func TestRestoreMaskedFieldsFromSpec_ListAndScalarChangesAreStillRefused(t *testing.T) {
+	spec := pluginsdk.GenerateConfigSpec(&listDefaultConfig{})
+	tests := []struct {
+		name string
+		key  string
+		sent interface{}
+	}{
+		{"list other than the default", "exclude_catalogs", []interface{}{"system"}},
+		{"empty string for a setting with a default", "ssl_mode", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			previous := map[string]interface{}{"host": "trino.internal", "password": "stored-password"}
+			config := map[string]interface{}{"host": "trino.internal", "password": SensitiveMask, tt.key: tt.sent}
+
+			var reentry *SecretReentryError
+			require.ErrorAs(t, RestoreMaskedFieldsFromSpec(config, previous, spec), &reentry)
+			assert.Equal(t, SensitiveMask, config["password"])
+		})
+	}
 }

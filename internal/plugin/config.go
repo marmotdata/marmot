@@ -1,6 +1,8 @@
 package plugin
 
 import (
+	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 
@@ -151,22 +153,194 @@ func SharedConfigFields(config RawPluginConfig) RawPluginConfig {
 	return result
 }
 
-// RestoreMaskedFieldsFromSpec swaps sensitive fields still holding SensitiveMask for their value in previous, so a config read back from the API can be saved without wiping its secrets; masked fields with no previous value are removed
-func RestoreMaskedFieldsFromSpec(config, previous map[string]interface{}, configSpec []pluginsdk.ConfigField) {
-	for _, path := range extractSensitiveFieldsFromSpec(configSpec, "") {
+// SecretReentryError is returned for a config that keeps a stored secret as SensitiveMask while changing how the source is reached, and names the secrets to enter again by label in Fields and by dotted path in Paths
+type SecretReentryError struct {
+	Fields []string
+	Paths  []string
+}
+
+func (e *SecretReentryError) Error() string {
+	return fmt.Sprintf("Enter %s again, because saved credentials are only reused while the connection settings stay the same", joinLabels(e.Fields))
+}
+
+// RestoreMaskedFieldsFromSpec swaps sensitive fields still holding SensitiveMask for their value in previous, so a config read back from the API can be saved without wiping its secrets; masked fields with no previous value are removed. A stored secret is only restored while every other setting of the plugin's own matches previous, since otherwise whoever edits the config could send the secret somewhere new, so a changed config still holding the mask returns a *SecretReentryError and is left as it was
+func RestoreMaskedFieldsFromSpec(config, previous map[string]interface{}, configSpec []pluginsdk.ConfigField) error {
+	sensitive := extractSensitiveFieldsFromSpec(configSpec, "")
+
+	var restore, drop []string
+	for _, path := range sensitive {
 		parent, key := parentMap(config, path)
 		if parent == nil || parent[key] != SensitiveMask {
 			continue
 		}
-
 		if prevParent, _ := parentMap(previous, path); prevParent != nil {
-			if value, ok := prevParent[key]; ok {
-				parent[key] = value
+			if _, ok := prevParent[key]; ok {
+				restore = append(restore, path)
 				continue
 			}
 		}
+		drop = append(drop, path)
+	}
+
+	if len(restore) > 0 && !sameConnection(config, previous, configSpec, sensitive) {
+		labels := make([]string, 0, len(restore))
+		for _, path := range restore {
+			labels = append(labels, fieldLabel(configSpec, path))
+		}
+		return &SecretReentryError{Fields: labels, Paths: restore}
+	}
+
+	for _, path := range restore {
+		parent, key := parentMap(config, path)
+		prevParent, _ := parentMap(previous, path)
+		parent[key] = prevParent[key]
+	}
+	for _, path := range drop {
+		parent, key := parentMap(config, path)
 		delete(parent, key)
 	}
+	return nil
+}
+
+// sameConnection reports whether two configs agree on every setting except their secrets and the settings every plugin shares, compared as JSON values
+func sameConnection(config, previous map[string]interface{}, configSpec []pluginsdk.ConfigField, sensitive []string) bool {
+	a, errA := connectionSettings(config, configSpec, sensitive)
+	b, errB := connectionSettings(previous, configSpec, sensitive)
+	return errA == nil && errB == nil && reflect.DeepEqual(a, b)
+}
+
+// connectionSettings copies a config through JSON without its secrets or shared settings, filling absent settings with their default and dropping empty values, so a setting the edit form fills in with what the plugin assumes anyway does not count as a change; an empty list counts as the default of a list setting, since the form sends one for every list it shows
+func connectionSettings(config map[string]interface{}, configSpec []pluginsdk.ConfigField, sensitive []string) (map[string]interface{}, error) {
+	var settings map[string]interface{}
+	if err := jsonCopy(config, &settings); err != nil {
+		return nil, err
+	}
+	if settings == nil {
+		settings = map[string]interface{}{}
+	}
+	for _, key := range sharedConfigKeys {
+		delete(settings, key)
+	}
+	for _, path := range sensitive {
+		if parent, key := parentMap(settings, path); parent != nil {
+			delete(parent, key)
+		}
+	}
+	if err := fillDefaults(settings, configSpec); err != nil {
+		return nil, err
+	}
+	pruneEmpty(settings)
+	return settings, nil
+}
+
+func fillDefaults(settings map[string]interface{}, fields []pluginsdk.ConfigField) error {
+	for _, field := range fields {
+		value := settings[field.Name]
+		if field.Type == pluginsdk.FieldTypeObject && !field.IsArray && len(field.Fields) > 0 {
+			if nested, ok := value.(map[string]interface{}); ok {
+				if err := fillDefaults(nested, field.Fields); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if list, ok := listDefault(field); ok {
+			if items, isList := value.([]interface{}); value == nil || (isList && len(items) == 0) {
+				settings[field.Name] = list
+			}
+			continue
+		}
+		if value == nil && field.Default != nil {
+			var def interface{}
+			if err := jsonCopy(field.Default, &def); err != nil {
+				return err
+			}
+			settings[field.Name] = def
+		}
+	}
+	return nil
+}
+
+// listDefault is the default of a list setting as a JSON list, whether the spec holds it as a list or as the JSON string the SDK reads from a default tag
+func listDefault(field pluginsdk.ConfigField) ([]interface{}, bool) {
+	if field.Default == nil || (field.Type != pluginsdk.FieldTypeMultiselect && !field.IsArray) {
+		return nil, false
+	}
+	data, isString := field.Default.(string)
+	if !isString {
+		raw, err := json.Marshal(field.Default)
+		if err != nil {
+			return nil, false
+		}
+		data = string(raw)
+	}
+	var list []interface{}
+	if err := json.Unmarshal([]byte(data), &list); err != nil || list == nil {
+		return nil, false
+	}
+	return list, true
+}
+
+// pruneEmpty removes nulls, empty strings, empty lists and maps left empty, which, once defaults are filled in, a plugin reads the same as a setting that is not there
+func pruneEmpty(m map[string]interface{}) {
+	for key, value := range m {
+		switch v := value.(type) {
+		case nil:
+			delete(m, key)
+		case string:
+			if v == "" {
+				delete(m, key)
+			}
+		case []interface{}:
+			if len(v) == 0 {
+				delete(m, key)
+			}
+		case map[string]interface{}:
+			pruneEmpty(v)
+			if len(v) == 0 {
+				delete(m, key)
+			}
+		}
+	}
+}
+
+func jsonCopy(from, to interface{}) error {
+	data, err := json.Marshal(from)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, to)
+}
+
+// fieldLabel is the label of the setting at a dotted path, or its name when the plugin gives it no label
+func fieldLabel(fields []pluginsdk.ConfigField, path string) string {
+	label := path
+	for _, part := range strings.Split(path, ".") {
+		var found *pluginsdk.ConfigField
+		for i := range fields {
+			if fields[i].Name == part {
+				found = &fields[i]
+				break
+			}
+		}
+		if found == nil {
+			return label
+		}
+		label = found.Name
+		if found.Label != "" {
+			label = found.Label
+		}
+		fields = found.Fields
+	}
+	return label
+}
+
+// joinLabels lists labels as "A, B and C"
+func joinLabels(labels []string) string {
+	if len(labels) <= 1 {
+		return strings.Join(labels, "")
+	}
+	return strings.Join(labels[:len(labels)-1], ", ") + " and " + labels[len(labels)-1]
 }
 
 func extractSensitiveFieldsFromSpec(fields []pluginsdk.ConfigField, prefix string) []string {

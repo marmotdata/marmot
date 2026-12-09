@@ -73,7 +73,7 @@ marmot runs list --pipelines marketplace-postgres
 
 ## Credentials
 
-On open source Marmot the credential is part of the config. It's encrypted at rest on the server and never returned by the API. In Terraform, keep the value in your secret manager and pass it through a variable, as above, so it isn't written into the configuration itself.
+On open source Marmot the credential is part of the config. It's encrypted at rest on the server and never returned by the API, which shows it as `********`. A config sent back with `********` keeps the saved credential only if the plugin's other settings are unchanged, apart from `tags`, `external_links` and `filter`; to change any other setting, send the credential again with it. In Terraform, keep the value in your secret manager and pass it through a variable, as above, so it isn't written into the configuration itself.
 
 On Marmot Cloud a pipeline holds no credential: it authenticates to Google Cloud, AWS or Azure as itself, or reads a password from your secret manager shortly before each run. See [pipelines on Marmot Cloud](../Cloud/pipelines.md).
 
