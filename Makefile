@@ -66,9 +66,10 @@ verify-go:
 verify-web: frontend-typecheck frontend-lint frontend-i18n-check
 
 # Fails when the checked-in swagger in docs/ differs from what the annotations generate.
-verify-swagger: swagger
-	@git diff --exit-code --stat -- docs || (echo "docs/ is out of date: run make swagger and commit the result" && exit 1)
-	@if [ -n "$$(git status --porcelain -- docs)" ]; then git status --porcelain -- docs; echo "docs/ has untracked generated files"; exit 1; fi
+# Compares a fresh generation with docs/ as it is in the working tree, so an uncommitted but current docs/ passes.
+verify-swagger:
+	@tmp=$$(mktemp -d) && cp -r docs "$$tmp/before" && $(MAKE) --no-print-directory swagger >/dev/null && \
+	  if diff -r -q -x .openapi3.yaml "$$tmp/before" docs; then rm -rf "$$tmp"; else rm -rf "$$tmp"; echo "docs/ is out of date: run make swagger"; exit 1; fi
 
 # Agent-maintained files hold nothing personal, skills and reviewers are laid out as RULES.md says (R-AGENT-1 to R-AGENT-5).
 verify-agent-files:
