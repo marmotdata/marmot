@@ -236,20 +236,11 @@ func (p *OktaProvider) ExchangeToken(ctx context.Context, rawIDToken string) (*u
 }
 
 func (p *OktaProvider) ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error) {
-	cfg := p.config.Auth.Okta
-	var teamSync config.TeamSyncConfig
-	if cfg != nil {
-		teamSync = cfg.TeamSync
-	}
-	return exchangeViaUserinfo(ctx, userinfoExchangeParams{
-		providerType: "okta",
-		providerName: "Okta",
-		oidcProvider: p.oidcProvider,
-		httpClient:   p.httpClient,
-		userService:  p.userService,
-		teamService:  p.teamService,
-		teamSync:     teamSync,
-	}, accessToken)
+	params := accessTokenParams("okta", "Okta", p.config.Auth.Okta, p.oidcProvider, p.exchangeVerifier)
+	params.httpClient = p.httpClient
+	params.userService = p.userService
+	params.teamService = p.teamService
+	return exchangeAccessToken(ctx, params, accessToken)
 }
 
 func (p *OktaProvider) IssuerURL() string {

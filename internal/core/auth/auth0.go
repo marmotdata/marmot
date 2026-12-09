@@ -232,20 +232,11 @@ func (p *Auth0Provider) ExchangeToken(ctx context.Context, rawIDToken string) (*
 }
 
 func (p *Auth0Provider) ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error) {
-	cfg := p.config.Auth.Auth0
-	var teamSync config.TeamSyncConfig
-	if cfg != nil {
-		teamSync = cfg.TeamSync
-	}
-	return exchangeViaUserinfo(ctx, userinfoExchangeParams{
-		providerType: "auth0",
-		providerName: "Auth0",
-		oidcProvider: p.oidcProvider,
-		httpClient:   p.httpClient,
-		userService:  p.userService,
-		teamService:  p.teamService,
-		teamSync:     teamSync,
-	}, accessToken)
+	params := accessTokenParams("auth0", "Auth0", p.config.Auth.Auth0, p.oidcProvider, p.exchangeVerifier)
+	params.httpClient = p.httpClient
+	params.userService = p.userService
+	params.teamService = p.teamService
+	return exchangeAccessToken(ctx, params, accessToken)
 }
 
 func (p *Auth0Provider) IssuerURL() string {

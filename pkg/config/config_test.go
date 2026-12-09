@@ -142,3 +142,31 @@ func TestValidate_RequestBodyLimitsNotNegative(t *testing.T) {
 		t.Fatalf("zero limits, meaning the defaults, were refused: %v", err)
 	}
 }
+
+func TestLoadConfig_AccessTokenSettingsFromEnv(t *testing.T) {
+	saved := config
+	t.Cleanup(func() { config = saved })
+
+	path := t.TempDir() + "/config.yaml"
+	if err := os.WriteFile(path, []byte("auth:\n  google:\n    enabled: true\n    client_id: marmot\n"), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	if err := loadConfig(path); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if g := config.Auth.Google; g == nil || g.AcceptOpaqueAccessTokens || len(g.AllowedAudiences) != 0 {
+		t.Fatalf("defaults: got %+v", g)
+	}
+
+	t.Setenv("MARMOT_AUTH_GOOGLE_ACCEPT_OPAQUE_ACCESS_TOKENS", "true")
+	t.Setenv("MARMOT_AUTH_OKTA_ALLOWED_AUDIENCES", "api://default,https://api.example.com")
+	if err := loadConfig(path); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if g := config.Auth.Google; g == nil || !g.AcceptOpaqueAccessTokens {
+		t.Fatalf("opaque opt-in from env: got %+v", g)
+	}
+	if o := config.Auth.Okta; o == nil || len(o.AllowedAudiences) != 2 || o.AllowedAudiences[0] != "api://default" || o.AllowedAudiences[1] != "https://api.example.com" {
+		t.Fatalf("allowed audiences from env: got %+v", o)
+	}
+}

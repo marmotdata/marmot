@@ -237,20 +237,11 @@ func (p *KeycloakProvider) ExchangeToken(ctx context.Context, rawIDToken string)
 }
 
 func (p *KeycloakProvider) ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error) {
-	cfg := p.config.Auth.Keycloak
-	var teamSync config.TeamSyncConfig
-	if cfg != nil {
-		teamSync = cfg.TeamSync
-	}
-	return exchangeViaUserinfo(ctx, userinfoExchangeParams{
-		providerType: "keycloak",
-		providerName: "Keycloak",
-		oidcProvider: p.oidcProvider,
-		httpClient:   p.httpClient,
-		userService:  p.userService,
-		teamService:  p.teamService,
-		teamSync:     teamSync,
-	}, accessToken)
+	params := accessTokenParams("keycloak", "Keycloak", p.config.Auth.Keycloak, p.oidcProvider, p.exchangeVerifier)
+	params.httpClient = p.httpClient
+	params.userService = p.userService
+	params.teamService = p.teamService
+	return exchangeAccessToken(ctx, params, accessToken)
 }
 
 func (p *KeycloakProvider) IssuerURL() string {

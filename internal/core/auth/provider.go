@@ -54,8 +54,7 @@ type TokenExchanger interface {
 	ExchangeToken(ctx context.Context, rawIDToken string) (*user.User, error)
 }
 
-// AccessTokenExchanger validates an OAuth access token via the UserInfo endpoint
-// and resolves a local Marmot user. Used by MCP clients that send access tokens.
+// AccessTokenExchanger resolves a local Marmot user from an access token the provider issued for Marmot, checked against the provider's keys and audiences before its UserInfo endpoint is asked.
 type AccessTokenExchanger interface {
 	ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error)
 }
@@ -203,10 +202,8 @@ func exchangeIDToken(ctx context.Context, p oidcExchangeParams, rawIDToken strin
 		return nil, fmt.Errorf("failed to verify ID token: %w", err)
 	}
 
-	if len(p.allowedAudiences) > 0 {
-		if !audienceMatches(idToken.Audience, p.allowedAudiences) {
-			return nil, fmt.Errorf("token audience %v not in allowed audiences", idToken.Audience)
-		}
+	if !audienceMatches(idToken.Audience, p.allowedAudiences) {
+		return nil, fmt.Errorf("token audience %v not in allowed audiences", idToken.Audience)
 	}
 
 	var claims map[string]interface{}
@@ -217,21 +214,60 @@ func exchangeIDToken(ctx context.Context, p oidcExchangeParams, rawIDToken strin
 	return resolveUserFromClaims(ctx, p.providerType, p.providerName, p.userService, p.teamService, p.teamSync, claims)
 }
 
-// userinfoExchangeParams holds the fields needed to validate an access token via UserInfo.
-type userinfoExchangeParams struct {
+// ErrOpaqueAccessToken means an access token that is not a JWT was offered to a provider that has not opted in to accepting such tokens.
+var ErrOpaqueAccessToken = errors.New("access token is not a JWT and this provider does not set accept_opaque_access_tokens")
+
+// accessTokenExchangeParams holds what is needed to check an access token was issued for Marmot and resolve its user through UserInfo.
+type accessTokenExchangeParams struct {
 	providerType string
 	providerName string
 	oidcProvider *oidc.Provider
+	// verifier checks the signature against the provider's key set, the issuer and the expiry, leaving the audience to audiences.
+	verifier *oidc.IDTokenVerifier
+	// audiences are the client ID and allowed_audiences, one of which a JWT access token must name.
+	audiences    []string
+	acceptOpaque bool
 	httpClient   *http.Client
 	userService  user.Service
 	teamService  *team.Service
 	teamSync     config.TeamSyncConfig
 }
 
-// exchangeViaUserinfo validates an access token via the issuer's UserInfo endpoint.
-func exchangeViaUserinfo(ctx context.Context, p userinfoExchangeParams, accessToken string) (*user.User, error) {
+// accessTokenParams fills the access token rules from a provider's configuration.
+func accessTokenParams(providerType, providerName string, cfg *config.OAuthProviderConfig, op *oidc.Provider, verifier *oidc.IDTokenVerifier) accessTokenExchangeParams {
+	p := accessTokenExchangeParams{
+		providerType: providerType,
+		providerName: providerName,
+		oidcProvider: op,
+		verifier:     verifier,
+		audiences:    exchangeAudiences(cfg),
+	}
+	if cfg != nil {
+		p.acceptOpaque = cfg.AcceptOpaqueAccessTokens
+		p.teamSync = cfg.TeamSync
+	}
+	return p
+}
+
+// exchangeAccessToken accepts a JWT access token only when the provider signed it for Marmot's client ID or an allowed audience, and an opaque one only when the provider opts in, then resolves the user through UserInfo.
+func exchangeAccessToken(ctx context.Context, p accessTokenExchangeParams, accessToken string) (*user.User, error) {
 	if p.httpClient != nil {
 		ctx = oidc.ClientContext(ctx, p.httpClient)
+	}
+
+	if isJWS(accessToken) {
+		if p.verifier == nil {
+			return nil, fmt.Errorf("no verifier for %s access tokens", p.providerName)
+		}
+		token, err := p.verifier.Verify(ctx, accessToken)
+		if err != nil {
+			return nil, fmt.Errorf("failed to verify access token: %w", err)
+		}
+		if !audienceMatches(token.Audience, p.audiences) {
+			return nil, fmt.Errorf("access token audience %v not in allowed audiences", token.Audience)
+		}
+	} else if !p.acceptOpaque {
+		return nil, ErrOpaqueAccessToken
 	}
 
 	ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: accessToken})
@@ -250,6 +286,11 @@ func exchangeViaUserinfo(ctx context.Context, p userinfoExchangeParams, accessTo
 	}
 
 	return resolveUserFromClaims(ctx, p.providerType, p.providerName, p.userService, p.teamService, p.teamSync, claims)
+}
+
+// isJWS reports whether a token has the three dot-separated parts of a compact signed JWT, in which case it must verify as one and is never treated as opaque, whatever its header holds; an encrypted JWT has five parts and is opaque to Marmot.
+func isJWS(token string) bool {
+	return strings.Count(token, ".") == 2
 }
 
 // resolveUserFromClaims looks up or creates a Marmot user from OIDC claims.
@@ -346,13 +387,21 @@ func newExchangeVerifier(provider *oidc.Provider) *oidc.IDTokenVerifier {
 	})
 }
 
-// exchangeAudiences returns the audiences to validate during token exchange.
-// Falls back to the provider's client_id if allowed_audiences is not configured.
+// exchangeAudiences returns the audiences a token from the provider may name: its client ID and any allowed_audiences.
 func exchangeAudiences(cfg *config.OAuthProviderConfig) []string {
-	if len(cfg.AllowedAudiences) > 0 {
-		return cfg.AllowedAudiences
+	if cfg == nil {
+		return nil
 	}
-	return []string{cfg.ClientID}
+	out := make([]string, 0, 1+len(cfg.AllowedAudiences))
+	seen := map[string]bool{}
+	for _, a := range append([]string{cfg.ClientID}, cfg.AllowedAudiences...) {
+		if a == "" || seen[a] {
+			continue
+		}
+		seen[a] = true
+		out = append(out, a)
+	}
+	return out
 }
 
 // applyNewMemberDefaults puts a member that single sign-on has just created into the default team. It runs before group sync, and the membership is manual, so a mapped group adds to it rather than replacing it.

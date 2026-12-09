@@ -244,20 +244,11 @@ func (p *GenericOIDCProvider) ExchangeToken(ctx context.Context, rawIDToken stri
 }
 
 func (p *GenericOIDCProvider) ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error) {
-	cfg := p.config.Auth.GenericOIDC
-	var teamSync config.TeamSyncConfig
-	if cfg != nil {
-		teamSync = cfg.TeamSync
-	}
-	return exchangeViaUserinfo(ctx, userinfoExchangeParams{
-		providerType: "generic_oidc",
-		providerName: "Generic OIDC",
-		oidcProvider: p.oidcProvider,
-		httpClient:   p.httpClient,
-		userService:  p.userService,
-		teamService:  p.teamService,
-		teamSync:     teamSync,
-	}, accessToken)
+	params := accessTokenParams("generic_oidc", "Generic OIDC", p.config.Auth.GenericOIDC, p.oidcProvider, p.exchangeVerifier)
+	params.httpClient = p.httpClient
+	params.userService = p.userService
+	params.teamService = p.teamService
+	return exchangeAccessToken(ctx, params, accessToken)
 }
 
 func (p *GenericOIDCProvider) IssuerURL() string {

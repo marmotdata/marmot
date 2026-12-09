@@ -171,12 +171,9 @@ func (p *GoogleProvider) ExchangeToken(ctx context.Context, rawIDToken string) (
 }
 
 func (p *GoogleProvider) ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error) {
-	return exchangeViaUserinfo(ctx, userinfoExchangeParams{
-		providerType: "google",
-		providerName: "Google",
-		oidcProvider: p.oidcProvider,
-		userService:  p.userService,
-	}, accessToken)
+	params := accessTokenParams("google", "Google", p.config.Auth.Google, p.oidcProvider, p.exchangeVerifier)
+	params.userService = p.userService
+	return exchangeAccessToken(ctx, params, accessToken)
 }
 
 func (p *GoogleProvider) IssuerURL() string {

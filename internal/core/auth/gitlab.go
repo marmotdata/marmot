@@ -195,13 +195,10 @@ func (p *GitLabProvider) ExchangeToken(ctx context.Context, rawIDToken string) (
 }
 
 func (p *GitLabProvider) ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error) {
-	return exchangeViaUserinfo(ctx, userinfoExchangeParams{
-		providerType: "gitlab",
-		providerName: "GitLab",
-		oidcProvider: p.oidcProvider,
-		httpClient:   p.httpClient,
-		userService:  p.userService,
-	}, accessToken)
+	params := accessTokenParams("gitlab", "GitLab", p.config.Auth.GitLab, p.oidcProvider, p.exchangeVerifier)
+	params.httpClient = p.httpClient
+	params.userService = p.userService
+	return exchangeAccessToken(ctx, params, accessToken)
 }
 
 func (p *GitLabProvider) IssuerURL() string {

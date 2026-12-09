@@ -170,12 +170,9 @@ func (p *SlackProvider) ExchangeToken(ctx context.Context, rawIDToken string) (*
 }
 
 func (p *SlackProvider) ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error) {
-	return exchangeViaUserinfo(ctx, userinfoExchangeParams{
-		providerType: "slack",
-		providerName: "Slack",
-		oidcProvider: p.oidcProvider,
-		userService:  p.userService,
-	}, accessToken)
+	params := accessTokenParams("slack", "Slack", p.config.Auth.Slack, p.oidcProvider, p.exchangeVerifier)
+	params.userService = p.userService
+	return exchangeAccessToken(ctx, params, accessToken)
 }
 
 func (p *SlackProvider) IssuerURL() string {

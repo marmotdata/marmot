@@ -408,8 +408,7 @@ func setWWWAuthenticate(w http.ResponseWriter, cfg *config.Config) {
 	}
 }
 
-// tryOIDCExchange tries each registered OIDC provider: first via JWKS ID token
-// verification, then via UserInfo for access tokens.
+// tryOIDCExchange tries a JWT from each registered OIDC provider first as an ID token, then as an access token, and each provider accepts either only when it signed the token for Marmot's client ID or an allowed audience.
 func tryOIDCExchange(ctx context.Context, oauthMgr *auth.OAuthManager, tokenString string) *user.User {
 	if !looksLikeOIDCToken(tokenString) {
 		return nil
@@ -445,7 +444,7 @@ func tryOIDCExchange(ctx context.Context, oauthMgr *auth.OAuthManager, tokenStri
 		if err != nil {
 			log.Debug().Err(err).
 				Str("provider", provider.Type()).
-				Msg("OIDC access token exchange via userinfo failed")
+				Msg("OIDC access token exchange failed")
 			continue
 		}
 		return usr

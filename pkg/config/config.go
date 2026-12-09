@@ -34,6 +34,9 @@ type OAuthProviderConfig struct {
 	GroupMapping     []GroupMapConfig `mapstructure:"group_mapping"`
 	TeamSync         TeamSyncConfig   `mapstructure:"team_sync"`
 	TLS              *TLSConfig       `mapstructure:"tls"`
+
+	// AcceptOpaqueAccessTokens lets an access token that is not a JWT sign in through the provider's userinfo endpoint; such a token cannot be tied to Marmot, so this trusts every application the provider issues tokens to.
+	AcceptOpaqueAccessTokens bool `mapstructure:"accept_opaque_access_tokens"`
 }
 
 type GroupMapConfig struct {
@@ -327,6 +330,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.okta.type")
 	v.BindEnv("auth.okta.name")
 	v.BindEnv("auth.okta.allow_signup")
+	v.BindEnv("auth.okta.allowed_audiences")
+	v.BindEnv("auth.okta.accept_opaque_access_tokens")
 	v.BindEnv("auth.okta.team_sync.enabled")
 	v.BindEnv("auth.okta.team_sync.group_claim")
 	v.BindEnv("auth.okta.tls.insecure_skip_verify")
@@ -341,6 +346,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.google.type")
 	v.BindEnv("auth.google.name")
 	v.BindEnv("auth.google.allow_signup")
+	v.BindEnv("auth.google.allowed_audiences")
+	v.BindEnv("auth.google.accept_opaque_access_tokens")
 
 	v.BindEnv("auth.generic_oidc.client_id")
 	v.BindEnv("auth.generic_oidc.client_secret")
@@ -350,6 +357,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.generic_oidc.type")
 	v.BindEnv("auth.generic_oidc.name")
 	v.BindEnv("auth.generic_oidc.allow_signup")
+	v.BindEnv("auth.generic_oidc.allowed_audiences")
+	v.BindEnv("auth.generic_oidc.accept_opaque_access_tokens")
 	v.BindEnv("auth.generic_oidc.team_sync.enabled")
 	v.BindEnv("auth.generic_oidc.team_sync.group_claim")
 	v.BindEnv("auth.generic_oidc.tls.insecure_skip_verify")
@@ -373,6 +382,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.gitlab.type")
 	v.BindEnv("auth.gitlab.name")
 	v.BindEnv("auth.gitlab.allow_signup")
+	v.BindEnv("auth.gitlab.allowed_audiences")
+	v.BindEnv("auth.gitlab.accept_opaque_access_tokens")
 	v.BindEnv("auth.gitlab.tls.insecure_skip_verify")
 	v.BindEnv("auth.gitlab.tls.ca_cert_path")
 	v.BindEnv("auth.gitlab.tls.cert_path")
@@ -387,6 +398,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.keycloak.type")
 	v.BindEnv("auth.keycloak.name")
 	v.BindEnv("auth.keycloak.allow_signup")
+	v.BindEnv("auth.keycloak.allowed_audiences")
+	v.BindEnv("auth.keycloak.accept_opaque_access_tokens")
 	v.BindEnv("auth.keycloak.team_sync.enabled")
 	v.BindEnv("auth.keycloak.team_sync.group_claim")
 	v.BindEnv("auth.keycloak.tls.insecure_skip_verify")
@@ -401,6 +414,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.slack.type")
 	v.BindEnv("auth.slack.name")
 	v.BindEnv("auth.slack.allow_signup")
+	v.BindEnv("auth.slack.allowed_audiences")
+	v.BindEnv("auth.slack.accept_opaque_access_tokens")
 
 	v.BindEnv("auth.auth0.client_id")
 	v.BindEnv("auth.auth0.client_secret")
@@ -410,6 +425,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.auth0.type")
 	v.BindEnv("auth.auth0.name")
 	v.BindEnv("auth.auth0.allow_signup")
+	v.BindEnv("auth.auth0.allowed_audiences")
+	v.BindEnv("auth.auth0.accept_opaque_access_tokens")
 	v.BindEnv("auth.auth0.team_sync.enabled")
 	v.BindEnv("auth.auth0.team_sync.group_claim")
 	v.BindEnv("auth.auth0.tls.insecure_skip_verify")

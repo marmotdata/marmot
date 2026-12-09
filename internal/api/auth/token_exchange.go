@@ -200,7 +200,7 @@ func (h *Handler) exchangeViaIDToken(w http.ResponseWriter, r *http.Request, sub
 		"No configured OIDC provider could verify the token")
 }
 
-// exchangeViaAccessToken validates an access token via each provider's UserInfo endpoint.
+// exchangeViaAccessToken offers an access token to each provider, which accepts it only when it was issued for Marmot or, for an opaque token, when the provider opts in.
 func (h *Handler) exchangeViaAccessToken(w http.ResponseWriter, r *http.Request, subjectToken string) {
 	for _, provider := range h.oauthManager.GetProviders() {
 		ate, ok := provider.(coreauth.AccessTokenExchanger)
