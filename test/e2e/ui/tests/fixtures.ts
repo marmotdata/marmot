@@ -118,7 +118,9 @@ export async function permissionIds(ctx: APIRequestContext): Promise<string[]> {
 
 export interface Viewer {
 	username: string;
+	// The password the admin chose, which the first sign-in has to replace with ownPassword
 	password: string;
+	ownPassword: string;
 	cleanup: () => Promise<void>;
 }
 
@@ -128,14 +130,21 @@ export async function createViewer(ctx: APIRequestContext): Promise<Viewer> {
 	const password = `${uniq('Pw-')}-${uniq('x')}!`;
 	const user = await call(ctx, 'POST', '/api/v1/users', { name: `Viewer ${username}`, username, password, role_names: ['user'] });
 	expect(user.roles.map((r: { name: string }) => r.name)).toEqual(['user']);
-	return { username, password, cleanup: async () => void (await ctx.fetch(`/api/v1/users/${user.id}`, { method: 'DELETE' })) };
+	return { username, password, ownPassword: `${password}-own`, cleanup: async () => void (await ctx.fetch(`/api/v1/users/${user.id}`, { method: 'DELETE' })) };
 }
 
-export async function signIn(page: Page, username: string, password: string): Promise<void> {
+// signIn signs in through the login page; with newPassword it expects the first sign-in of an account an admin created, which must choose its own password before it goes on, and chooses newPassword as that person would.
+export async function signIn(page: Page, username: string, password: string, newPassword?: string): Promise<void> {
 	await page.goto('/login');
 	await page.getByRole('textbox', { name: 'Username' }).fill(username);
 	await page.getByRole('textbox', { name: 'Password' }).fill(password);
 	await page.getByRole('button', { name: 'Sign in' }).click();
+	if (newPassword !== undefined) {
+		await expect(page.getByRole('heading', { level: 1, name: 'Choose a new password' })).toBeVisible();
+		await page.getByRole('textbox', { name: 'New password', exact: true }).fill(newPassword);
+		await page.getByRole('textbox', { name: 'Confirm new password', exact: true }).fill(newPassword);
+		await page.getByRole('button', { name: 'Change password' }).click();
+	}
 	await expect(page.getByRole('button', { name: /^Account menu for / })).toBeVisible();
 }
 

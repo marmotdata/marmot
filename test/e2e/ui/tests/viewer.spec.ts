@@ -56,7 +56,7 @@ test('a viewer sees the same navigation as an admin, a plain no-access state on 
 	await admin.close();
 	expect(adminNav.settings).toEqual(expect.arrayContaining(['Members', 'Teams', 'Service accounts', 'Roles', 'Authentication', 'Plugins', 'Integrations', 'System']));
 
-	await signIn(page, viewer.username, viewer.password);
+	await signIn(page, viewer.username, viewer.password, viewer.ownPassword);
 	await expect(page.getByRole('button', { name: `Account menu for Viewer ${viewer.username}` })).toBeVisible();
 	await checkA11y(page, 'viewer /');
 	await noPermissionIds(page, '/');

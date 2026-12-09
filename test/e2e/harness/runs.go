@@ -37,6 +37,8 @@ func (r *JobRun) Done() bool {
 type Pipeline struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// config is what CreatePipeline sent, kept so RepointPipeline can send the real secrets the API returns masked, as Marmot only keeps a stored secret while the connection settings are unchanged
+	config map[string]any
 }
 
 // CreatePipeline creates a disabled pipeline (a schedule with no cron) for pluginID and deletes it when the test ends unless keep is set in the environment.
@@ -53,6 +55,7 @@ func (c *Client) CreatePipeline(t testing.TB, name, pluginID string, config map[
 	if p.ID == "" {
 		t.Fatalf("creating pipeline %s returned no id", name)
 	}
+	p.config = deepCopy(config)
 	return &p
 }
 

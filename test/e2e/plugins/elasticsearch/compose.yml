@@ -7,6 +7,8 @@ services:
       cluster.name: e2e
       xpack.security.enabled: "false"
       xpack.ml.enabled: "false"
+      # The fixture is a few documents, so the disk watermarks would only make shard allocation depend on how full the host's disk is
+      cluster.routing.allocation.disk.threshold_enabled: "false"
       ES_JAVA_OPTS: -Xms512m -Xmx512m
     ports:
       - "127.0.0.1::9200"

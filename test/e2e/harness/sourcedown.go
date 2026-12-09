@@ -76,7 +76,7 @@ func SourceDown(t *testing.T, c *Client, p *Pipeline, want *Expected, down func(
 	}
 }
 
-// RepointPipeline rewrites the pipeline's stored config with edit and returns a function that puts the original back. Secrets come back from the API masked and the server restores masked values from what it stores, so edit must not touch secret fields.
+// RepointPipeline rewrites the pipeline's stored config with edit and returns a function that puts the original back. Secrets come back from the API masked and Marmot reuses a stored secret only while the connection settings stay the same, so both the edit and the restore send the secrets the pipeline was created with in place of the mask, as a person changing where a pipeline points enters its credentials again; edit must not touch secret fields.
 func (c *Client) RepointPipeline(t testing.TB, p *Pipeline, edit func(config map[string]any)) (restore func()) {
 	t.Helper()
 	var s struct {
@@ -93,11 +93,43 @@ func (c *Client) RepointPipeline(t testing.TB, p *Pipeline, edit func(config map
 			"name": s.Name, "plugin_id": s.PluginID, "config": config, "cron_expression": s.CronExpression, "enabled": s.Enabled,
 		}, http.StatusOK, nil)
 	}
+	unmask(s.Config, p.config)
 	original := deepCopy(s.Config)
 	changed := deepCopy(s.Config)
 	edit(changed)
 	put(t, changed)
 	return func() { put(t, original) }
+}
+
+// maskedSecret is how the API returns a stored secret (internal/plugin SensitiveMask).
+const maskedSecret = "********"
+
+// unmask replaces every masked value in stored with the value at the same path in sent, the config the pipeline was created with; a masked value sent has no counterpart for stays masked.
+func unmask(stored, sent map[string]any) {
+	for k, v := range stored {
+		switch x := v.(type) {
+		case string:
+			if x == maskedSecret {
+				if secret, ok := sent[k]; ok {
+					stored[k] = secret
+				}
+			}
+		case map[string]any:
+			if nested, ok := sent[k].(map[string]any); ok {
+				unmask(x, nested)
+			}
+		case []any:
+			if list, ok := sent[k].([]any); ok && len(list) == len(x) {
+				for i, e := range x {
+					if m, ok := e.(map[string]any); ok {
+						if n, ok := list[i].(map[string]any); ok {
+							unmask(m, n)
+						}
+					}
+				}
+			}
+		}
+	}
 }
 
 // Repoint is the down function for a plugin whose config names its source: it rewrites the config with edit while the source is meant to be down.

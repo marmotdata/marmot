@@ -43,7 +43,7 @@ test('a viewer opens Insights without the error page', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	page.on('console', (m) => void (m.type() === 'error' && /each_key_duplicate/.test(m.text()) && errors.push(m.text())));
-	await signIn(page, viewer.username, viewer.password);
+	await signIn(page, viewer.username, viewer.password, viewer.ownPassword);
 	await page.goto('/insights');
 	const failed = page.getByRole('heading', { name: 'Marmot could not finish this request' });
 	const row = page.getByRole('link', { name: unanswered, exact: true });

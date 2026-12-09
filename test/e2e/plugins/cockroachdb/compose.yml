@@ -2,7 +2,8 @@
 services:
   cockroach:
     image: cockroachdb/cockroach@sha256:3b206580feb921186f27ef37605b46652ae40150bfe54103c731c54eadf76841 # cockroachdb/cockroach:latest-v25.4
-    command: ["start-single-node", "--insecure", "--cache=64MiB", "--max-sql-memory=128MiB"]
+    # An in-memory store, so the space the fixture may use does not depend on how full the host's disk is (CockroachDB refuses writes below 5% free); 640 MiB is the smallest size it accepts and only a capacity, since the store grows with the few rows the fixture writes
+    command: ["start-single-node", "--insecure", "--store=type=mem,size=640MiB", "--cache=64MiB", "--max-sql-memory=128MiB"]
     ports:
       - "127.0.0.1::26257"
     mem_limit: 1g
