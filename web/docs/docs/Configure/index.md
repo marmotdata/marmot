@@ -66,7 +66,7 @@ DELETE FROM system_secrets WHERE key = 'jwt_signing_key';
 
 API keys keep working either way. Pipeline credentials stored with the previous encryption key can't be read with a new one either, so enter them again.
 
-A release from before signing keys were encrypted uses the encrypted value as its key, so after a downgrade everyone signs in again, and again after upgrading back. During a rolling upgrade, people whose requests reach replicas on both releases may have to sign in again.
+A release from before signing keys were encrypted uses the encrypted value as its key, so after a downgrade everyone signs in again, and again after upgrading back. The same applies to upgrading: once the first replica on the new release starts, replicas still on the earlier release reject every existing session, and sessions they start are rejected by the new release. Upgrade all replicas together rather than one at a time: stop every replica on the earlier release before the first one on the new release starts.
 
 Set `server.root_url` to the address people use, such as `https://marmot.example.com`, before you turn on single sign-on or use `marmot login`. Marmot builds its sign-in callback URLs from it:
 

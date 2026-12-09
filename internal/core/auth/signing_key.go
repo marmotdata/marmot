@@ -125,9 +125,13 @@ func PrepareSigningKey(ctx context.Context, repo Repository, enc *crypto.Encrypt
 		return err
 	}
 	if swapper, ok := repo.(signingKeySwapper); ok {
-		// When the swap misses, another replica encrypted the same key first.
-		if _, err := swapper.ReplaceSigningKey(ctx, JWTSigningKeyID, stored, sealed); err != nil {
+		swapped, err := swapper.ReplaceSigningKey(ctx, JWTSigningKeyID, stored, sealed)
+		if err != nil {
 			return fmt.Errorf("encrypting the stored signing key: %w", err)
+		}
+		if !swapped {
+			log.Info().Msg("Left the stored JWT signing key as it was because another replica changed it first")
+			return nil
 		}
 	} else if err := repo.StoreSigningKey(ctx, JWTSigningKeyID, sealed); err != nil {
 		return fmt.Errorf("encrypting the stored signing key: %w", err)

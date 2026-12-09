@@ -261,3 +261,44 @@ func TestReplicasStartingTogetherAgreeOnOneSigningKey(t *testing.T) {
 		})
 	}
 }
+
+// interleavedRepo writes another key into the row just before the first replace, as a replica that created or changed the key between this replica's read and write would.
+type interleavedRepo struct {
+	Repository
+	meanwhile string
+	once      sync.Once
+}
+
+func (r *interleavedRepo) ReplaceSigningKey(ctx context.Context, key, old, value string) (bool, error) {
+	var err error
+	r.once.Do(func() { err = r.StoreSigningKey(ctx, key, r.meanwhile) })
+	if err != nil {
+		return false, err
+	}
+	return r.Repository.(signingKeySwapper).ReplaceSigningKey(ctx, key, old, value)
+}
+
+func TestReplicaEncryptingTheStoredKeyKeepsAKeyAnotherReplicaWroteMeanwhile(t *testing.T) {
+	pool := pgtest.TempDB(t)
+	ctx := context.Background()
+	enc := testEncryptor(t)
+	base := NewPostgresRepository(pool)
+	if err := base.StoreSigningKey(ctx, JWTSigningKeyID, "cGxhaW50ZXh0LXNpZ25pbmcta2V5LWZyb20tYmVmb3Jl"); err != nil {
+		t.Fatalf("seeding: %v", err)
+	}
+	other, err := sealSigningKey("YW5vdGhlci1yZXBsaWNhLXdyb3RlLXRoaXMta2V5LW1lYW53aGlsZQ==", enc)
+	if err != nil {
+		t.Fatalf("sealing: %v", err)
+	}
+
+	if err := PrepareSigningKey(ctx, &interleavedRepo{Repository: base, meanwhile: other}, enc); err != nil {
+		t.Fatalf("PrepareSigningKey: %v", err)
+	}
+	stored, err := base.GetSigningKey(ctx, JWTSigningKeyID)
+	if err != nil {
+		t.Fatalf("reading the stored key: %v", err)
+	}
+	if stored != other {
+		t.Fatal("the key another replica wrote was overwritten with the key this replica read earlier")
+	}
+}
