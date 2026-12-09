@@ -72,8 +72,7 @@ Before starting one of these tasks, read its skill file and follow it:
 | change the database schema | `.agents/skills/add-migration/SKILL.md` |
 | run, read or triage the end-to-end suite | `.agents/skills/run-e2e-gate/SKILL.md` |
 
-Read-only reviewers in `.claude/agents/`: `reviewer-go`, `reviewer-web`, `reviewer-prose`;
-tools without subagents can follow the same files against RULES.md.
+To review a change, check it against the rules in RULES.md for the areas it touches.
 
 ## Where a lesson goes
 
