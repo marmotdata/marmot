@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Opt-in pre-commit hook, installed by make install-hooks. Fast checks on staged files only; make verify is still the gate.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+staged=()
+while IFS= read -r -d '' f; do
+  staged+=("$f")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+[ "${#staged[@]}" -gt 0 ] || exit 0
+
+go_files=()
+for f in "${staged[@]}"; do
+  [[ "$f" == *.go ]] && go_files+=("$f")
+done
+if [ "${#go_files[@]}" -gt 0 ]; then
+  unformatted=$(gofmt -l "${go_files[@]}")
+  if [ -n "$unformatted" ]; then
+    echo "pre-commit: run gofmt -w on:" >&2
+    echo "$unformatted" >&2
+    exit 1
+  fi
+fi
+
+scripts/check-agent-files.sh "${staged[@]}" >/dev/null

@@ -1,5 +1,5 @@
 .PHONY: swagger build run test clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
-	verify verify-go verify-web verify-swagger verify-plugin \
+	verify verify-go verify-web verify-swagger verify-plugin verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
 	sdk-py sdk-py-deps sdk-py-install sdk-py-generate sdk-py-lint sdk-py-test sdk-py-build sdk-py-clean \
@@ -50,7 +50,7 @@ test:
 
 # Every check a change must pass before it is handed back. GOWORK=off matches CI, which has no go.work.
 # Use make -k verify to see every failing check rather than only the first.
-verify: verify-go verify-web verify-swagger
+verify: verify-go verify-web verify-swagger verify-agent-files verify-rule-ids verify-prose
 	@echo "verify: all checks passed"
 
 verify-go:
@@ -69,6 +69,40 @@ verify-web: frontend-typecheck frontend-lint frontend-i18n-check
 verify-swagger: swagger
 	@git diff --exit-code --stat -- docs || (echo "docs/ is out of date: run make swagger and commit the result" && exit 1)
 	@if [ -n "$$(git status --porcelain -- docs)" ]; then git status --porcelain -- docs; echo "docs/ has untracked generated files"; exit 1; fi
+
+# Agent-maintained files hold nothing personal, skills and reviewers are laid out as RULES.md says (R-AGENT-1 to R-AGENT-5).
+verify-agent-files:
+	scripts/check-agent-files.sh
+
+# Every rule id is well formed and unique, and every id cited in the repository exists in RULES.md (R-AGENT-6).
+verify-rule-ids:
+	scripts/check-rule-ids.sh
+
+# Prose lint (R-WRITE-*) with a pinned Vale over user docs, the UI message catalog, plugin READMEs and agent guidance: the rule cases in .vale/fixtures first, then the files. Errors fail; make verify-prose VALE_LEVEL=warning also lists the heuristic warnings.
+VALE_VERSION := 3.28.1
+VALE ?= bin/tools/vale-$(VALE_VERSION)
+VALE_LEVEL ?= error
+PROSE_PATHS = web/docs/docs web/marmot/messages/en.json $(wildcard plugins/*/README.md) \
+	$(wildcard AGENTS.md RULES.md CLAUDE.md CONTRIBUTING.md */AGENTS.md */CLAUDE.md .agents/skills)
+
+bin/tools/vale-$(VALE_VERSION):
+	scripts/install-vale.sh $(VALE_VERSION) bin/tools
+
+verify-prose: $(VALE)
+	$(VALE) test --coverage .vale/fixtures
+	$(VALE) --minAlertLevel=$(VALE_LEVEL) $(PROSE_PATHS)
+
+# Opt-in pre-commit hook (gofmt and the agent-file check on staged files). Undo with git config --unset core.hooksPath.
+install-hooks:
+	git config core.hooksPath .githooks
+	@echo "pre-commit hook installed from .githooks"
+
+# Claude Code reads project skills only from .claude/skills, so link it to .agents/skills locally; the link is gitignored.
+agent-setup:
+	@mkdir -p .claude
+	@if [ -e .claude/skills ] && [ ! -L .claude/skills ]; then echo ".claude/skills exists and is not a link; remove it first"; exit 1; fi
+	ln -sfn ../.agents/skills .claude/skills
+	@echo "linked .claude/skills to .agents/skills"
 
 # Build, vet and test one plugin as CI does, such as make verify-plugin P=kafka.
 verify-plugin:

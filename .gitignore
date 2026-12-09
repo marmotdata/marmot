@@ -83,3 +83,9 @@ go.work.sum
 !/plugins/*/*.*
 !/plugins/*/*/
 !/plugins/*/Makefile
+
+# Personal agent configuration and agent worktrees (R-AGENT-2)
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+.claude/skills

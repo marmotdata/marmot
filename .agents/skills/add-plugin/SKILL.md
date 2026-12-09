@@ -1,0 +1,63 @@
+---
+name: add-plugin
+description: Use when adding a new Marmot plugin under plugins/<name>, including its README and its end-to-end test directory under test/e2e/plugins/<name>. Covers module setup, config tags, Meta, unit tests, docs and the E2E fixture and expected.json.
+---
+
+# Add a plugin
+
+`plugins/postgresql` and `test/e2e/plugins/postgresql` are the worked example. Read them first, then
+`web/docs/docs/Develop/creating-plugins.md` (Source interface, MRNs, column schema) and `plugins/AGENTS.md`.
+
+## 1. Module
+
+1. Create `plugins/<name>/` with `go.mod` (`module github.com/marmotdata/marmot/plugins/<name>`), `main.go`,
+   `Makefile` and `<name>/` holding `source.go`, `metadata.go` and tests. Copy the shape of `plugins/postgresql`.
+2. `go.mod` declares the root `go.mod`'s `go` version (R-GO-3) and the same `plugin-sdk` version as a recently
+   changed plugin. Run `GOWORK=off go mod tidy` in the plugin directory.
+3. `main.go` only calls `pluginsdk.Serve(&pluginsdk.ServeConfig{Meta: <name>.Meta(), Source: &<name>.Source{}})`.
+4. `Meta()` sets `MarmotVersion` to a lower bound such as `">=0.13.0"` (R-PLUGIN-5).
+
+## 2. Config and discovery
+
+- Group tags on every non-essential field (R-PLUGIN-1); defaults set in `Validate()` (R-PLUGIN-2); bool fields
+  that default to true check `rawConfig` for the key (R-PLUGIN-3); credentials carry `sensitive:"true"` (R-PLUGIN-6).
+- Name assets with the SDK's MRN helpers and a `zone` setting; asset types are plain strings (R-GO-2).
+- Never write the scan time as a creation time, and keep values that drift between identical runs (sizes,
+  timestamps) out of metadata, or the second run is not idempotent.
+- Read only what the config points at (R-PLUGIN-7).
+
+## 3. Unit tests and checks
+
+- Tests next to the code, table-driven where it fits. `plugintest.Build` runs the built binary over the real
+  wire protocol.
+- `make verify-plugin P=<name>` must pass (R-PLUGIN-4), and `go run . --dump-metadata` must show `marmot_version`.
+
+## 4. README
+
+`plugins/<name>/README.md` is the plugin's documentation, published with each release (R-DOC-2). Follow
+`plugins/postgresql/README.md`: what it discovers, the MRN form, required permissions and anything a user must
+know about removal or metrics. Follow the writing rules (R-WRITE-*). Do not add pages under
+`web/docs/docs/Plugins/`, and do not edit `internal/plugin/install/core_plugins.json` (D-5).
+
+## 5. End-to-end test
+
+Read `test/e2e/README.md` "Adding a plugin test". Then create `test/e2e/plugins/<name>/`:
+
+1. `compose.yml`: the services the plugin reads, each image pinned by digest, with `mem_limit` and a health check;
+   ports published as `127.0.0.1::<port>`.
+2. `fixture/`: the seed, a removal step (`remove.sql` or equivalent) and a `break.*` step proving the test can fail.
+3. `expected.json`: written from the fixture and a trace of the plugin source **before the first run**, with the
+   trace in its `trace` field (R-TEST-3). Never copy it from output.
+4. `<name>_test.go` (build tag `e2e`): seed, run as a pipeline with a unique zone, `AssertRunAssets`,
+   `AssertCatalog`, a second run with `AssertIdempotentRun`, a removal step and the break step under
+   `harness.Breaking()`.
+5. An entry in `test/e2e/manifest.json` under `plugins`: `group` (an existing one), `tier` (`A` real service,
+   `B` emulator, `C` HTTP fake, `D` untestable with a `reason`), `family`, `gate`, `mem_mb`, `images` with the tag
+   in a `# comment`, `notes`. The manifest is shared: stage only your own hunk (R-PROC-1).
+6. `make e2e-plugins PLUGIN=<name>`. A failure is fixed in the plugin or recorded in `expected_failures.json`
+   (R-TEST-1, R-TEST-4); see the `run-e2e-gate` skill.
+
+## Done when
+
+`make verify-plugin P=<name>` and `make e2e-plugins PLUGIN=<name>` pass, the README exists and `make verify`
+passes if anything outside `plugins/<name>` changed.
