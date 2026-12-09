@@ -73,6 +73,8 @@ test('the lineage view draws the edge to the dashboard', async ({ page }) => {
 	await expect(graph.getByRole('group', { name: new RegExp(`^${cat.table}, table, PostgreSQL, current asset, 0 upstream, 1 downstream`) })).toBeVisible();
 	await expect(graph.getByRole('group', { name: new RegExp(`^${cat.dashboard}, dashboard, Metabase, 1 upstream, 0 downstream`) })).toBeVisible();
 	await expect(graph.getByRole('group', { name: new RegExp(`^FEEDS from ${cat.table} to ${cat.dashboard}`) })).toBeAttached();
+	// Observed edges start shown, so the graph opens with every edge it has.
+	await expect(page.getByRole('switch', { name: 'Observed' })).toBeChecked();
 	await checkA11y(page, '/discover/[type]/[service]/[name]?tab=lineage');
 });
 
