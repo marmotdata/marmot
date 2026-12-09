@@ -9,6 +9,7 @@
 	import { assetRouteParams } from '#lib/dataquery/format.ts';
 	import { listStaleAssets, type StaleAsset } from '#lib/home/api.ts';
 	import RankedPanel, { type RankedItem } from './RankedPanel.svelte';
+	import { halfChange, trendOf } from '#lib/kpiTrend.ts';
 	import { RANGE_HOURS, percent, type InsightsRange } from './range';
 
 	let { range }: { range: InsightsRange } = $props();
@@ -157,6 +158,20 @@
 	// A 24 hour window covers one or two daily rollups, which is not a trend worth drawing
 	let showSpark = $derived(range !== '24h');
 
+	function usageTile(values: number[]) {
+		const delta = showSpark ? halfChange(values) : undefined;
+		return {
+			spark: showSpark ? values : [],
+			delta,
+			'delta-unit': '%',
+			trend: trendOf(delta, 'good'),
+			context: delta ? m.insights_kpi_half_context() : ''
+		};
+	}
+
+	let viewsTile = $derived(usageTile(views));
+	let searchesTile = $derived(usageTile(searches));
+
 	async function json<T>(path: string): Promise<T> {
 		const res = await fetchApi(path);
 		if (!res.ok) throw new Error(res.statusText);
@@ -269,13 +284,13 @@
 	<mm-kpi-tile
 		label={m.insights_kpi_views()}
 		value={sum(views)}
-		spark={showSpark ? views : []}
+		{...viewsTile}
 		loading={usageLoading}
 	></mm-kpi-tile>
 	<mm-kpi-tile
 		label={m.insights_kpi_searches()}
 		value={sum(searches)}
-		spark={showSpark ? searches : []}
+		{...searchesTile}
 		loading={usageLoading}
 	></mm-kpi-tile>
 	<mm-kpi-tile
