@@ -169,7 +169,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			return nil
 		}
 
-		specDoc, err := asyncapi.ParseFile(path)
+		specDoc, err := parseSpecFile(path)
 		if err != nil {
 			log.Warn().Err(err).Str("path", path).Msg("Failed to parse AsyncAPI file")
 			return nil
