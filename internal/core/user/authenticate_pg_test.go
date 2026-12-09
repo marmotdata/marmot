@@ -1,0 +1,146 @@
+package user
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/marmotdata/marmot/internal/core/settings"
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
+)
+
+// A failed sign-in takes about as long whatever the reason, so how quickly the answer comes back does not tell anyone whether the username exists, is deactivated or signs in with single sign-on only.
+func TestAuthenticate_FailedSignInsTakeTheSameTime_Postgres(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	svc := NewService(NewPostgresRepository(db))
+
+	if _, err := svc.Create(ctx, CreateUserInput{Username: "known@example.com", Name: "Known", Password: "a-long-password", RoleNames: []string{"user"}}); err != nil {
+		t.Fatal(err)
+	}
+	gone, err := svc.Create(ctx, CreateUserInput{Username: "gone@example.com", Name: "Gone", Password: "a-long-password", RoleNames: []string{"user"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inactive := false
+	if _, err := svc.Update(ctx, gone.ID, UpdateUserInput{Active: &inactive}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(ctx, CreateUserInput{Username: "sso@example.com", Name: "SSO", OAuthProvider: "oidc", OAuthProviderID: "sub-1", RoleNames: []string{"user"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The fastest of several runs, so a slow scheduler tick cannot make a fast path look slow.
+	fastest := func(username string) time.Duration {
+		t.Helper()
+		best := time.Duration(1<<63 - 1)
+		for range 5 {
+			start := time.Now()
+			_, err := svc.Authenticate(ctx, username, "wrong-password")
+			elapsed := time.Since(start)
+			if !errors.Is(err, ErrInvalidPassword) && !errors.Is(err, ErrUnauthorized) {
+				t.Fatalf("Authenticate(%s) err = %v, want a refusal", username, err)
+			}
+			best = min(best, elapsed)
+		}
+		return best
+	}
+
+	wrongPassword := fastest("known@example.com")
+	for _, username := range []string{"nobody@example.com", "gone@example.com", "sso@example.com"} {
+		if got := fastest(username); got < wrongPassword/2 {
+			t.Errorf("Authenticate(%s) took %v, a wrong password for an existing member took %v", username, got, wrongPassword)
+		}
+	}
+}
+
+// A password an administrator chose when creating the account is only a way in, so the member picks their own at the first sign-in, while someone who arrives by single sign-on or picks their own password on an invitation is not asked to.
+func TestCreate_AdministratorChosenPasswordMustBeChanged_Postgres(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	store := settings.NewPostgresStore(db)
+	svc := NewService(NewPostgresRepository(db), WithSettings(store))
+	if err := store.Set(ctx, settings.KeySignIn, settings.SignIn{CreateOnFirstSSO: true, DefaultRole: "user", AllowPasswordSignIn: true}, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	created, err := svc.Create(ctx, CreateUserInput{Username: "new@example.com", Name: "New", Password: "chosen-by-admin", RoleNames: []string{"user"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !created.MustChangePassword {
+		t.Fatal("a member created with a password is not asked to change it")
+	}
+	signedIn, err := svc.Authenticate(ctx, "new@example.com", "chosen-by-admin")
+	if err != nil {
+		t.Fatalf("Authenticate: %v", err)
+	}
+	if !signedIn.MustChangePassword {
+		t.Fatal("the first sign-in does not ask for a new password")
+	}
+	changed, err := svc.UpdatePassword(ctx, created.ID, "", "chosen-by-member", PasswordChangeOptions{})
+	if err != nil {
+		t.Fatalf("UpdatePassword: %v", err)
+	}
+	if changed.MustChangePassword {
+		t.Fatal("still asked for a new password after choosing one")
+	}
+
+	sso, err := svc.Create(ctx, CreateUserInput{Username: "sso@example.com", Name: "SSO", OAuthProvider: "oidc", OAuthProviderID: "sub-1", RoleNames: []string{"user"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sso.MustChangePassword {
+		t.Fatal("a member created by single sign-on is asked to change a password they do not have")
+	}
+
+	inv, err := svc.Invite(ctx, InviteInput{Email: "invited@example.com", RoleNames: []string{"user"}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted, err := svc.AcceptInvite(ctx, inv.Token, "chosen-by-invitee", "")
+	if err != nil {
+		t.Fatalf("AcceptInvite: %v", err)
+	}
+	if accepted.MustChangePassword {
+		t.Fatal("a member who chose their own password on an invitation is asked to change it")
+	}
+}
+
+// A sign-in names one account: the username matches exactly or, failing that, ignoring case, and characters that are wildcards in a SQL pattern match only themselves, so one guess cannot be tried against every account that starts the same way.
+func TestAuthenticate_UsernameNamesOneAccount_Postgres(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	svc := NewService(NewPostgresRepository(db))
+
+	if _, err := svc.Create(ctx, CreateUserInput{Username: "alice-wild@example.com", Name: "Alice", Password: "a-long-password", RoleNames: []string{"user"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	if u, err := svc.Authenticate(ctx, "Alice-Wild@Example.com", "a-long-password"); err != nil || u.Username != "alice-wild@example.com" {
+		t.Fatalf("a different case of the username: user=%v err=%v, want the account", u, err)
+	}
+	for _, spelling := range []string{"alice%", "%", "alice_wild@example.com", "alice-wild@example.co_", `alice\-wild@example.com`} {
+		if u, err := svc.Authenticate(ctx, spelling, "a-long-password"); err == nil {
+			t.Errorf("Authenticate(%q) signed in as %s", spelling, u.Username)
+		}
+		if u, err := svc.GetUserByUsername(ctx, spelling); err == nil {
+			t.Errorf("GetUserByUsername(%q) found %s", spelling, u.Username)
+		}
+	}
+
+	// Two accounts that differ only in case are both exact matches for themselves, and neither answers to a third spelling.
+	if _, err := svc.Create(ctx, CreateUserInput{Username: "Bob@example.com", Name: "Bob", Password: "a-long-password", RoleNames: []string{"user"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(ctx, CreateUserInput{Username: "bob@example.com", Name: "bob", Password: "a-long-password", RoleNames: []string{"user"}}); err != nil {
+		t.Fatal(err)
+	}
+	if u, err := svc.GetUserByUsername(ctx, "Bob@example.com"); err != nil || u.Username != "Bob@example.com" {
+		t.Fatalf("exact match: user=%v err=%v", u, err)
+	}
+	if u, err := svc.GetUserByUsername(ctx, "BOB@example.com"); err == nil {
+		t.Fatalf("a spelling that matches two accounts found %s", u.Username)
+	}
+}

@@ -245,12 +245,14 @@ func (s *service) Create(ctx context.Context, input CreateUserInput) (*User, err
 	}
 
 	user := &User{
-		Username:    input.Username,
-		Name:        input.Name,
-		Active:      true,
-		CreatedAt:   time.Now(),
-		UpdatedAt:   time.Now(),
-		Preferences: make(map[string]interface{}),
+		Username: input.Username,
+		Name:     input.Name,
+		Active:   true,
+		// A password chosen by whoever created the account is only a way in, as it is after a reset, so the member picks their own at the first sign-in.
+		MustChangePassword: passwordHash != "",
+		CreatedAt:          time.Now(),
+		UpdatedAt:          time.Now(),
+		Preferences:        make(map[string]interface{}),
 	}
 
 	if err := s.repo.CreateUser(ctx, user, passwordHash); err != nil {
@@ -428,13 +430,15 @@ func (s *service) List(ctx context.Context, filter Filter) ([]*User, int, error)
 func (s *service) Authenticate(ctx context.Context, username, password string) (*User, error) {
 	user, err := s.repo.GetUserByUsername(ctx, username)
 	if err != nil {
-		if err == ErrUserNotFound {
+		if errors.Is(err, ErrUserNotFound) {
+			comparePlaceholder(password)
 			return nil, ErrInvalidPassword
 		}
 		return nil, fmt.Errorf("getting user: %w", err)
 	}
 
 	if !user.Active {
+		comparePlaceholder(password)
 		return nil, ErrUnauthorized
 	}
 

@@ -22,7 +22,7 @@ Marmot starts with one account, `admin` with password `admin`, which must change
 Under **Settings → Members**, select **Add member** and choose how to add people:
 
 - **Invite by email** gives you a link for each person, which works for 7 days. Send it to them yourself; they set a password, or sign in with single sign-on, to accept. A lost link can be replaced from the member's menu, and the old one stops working.
-- **Create an account** sets a username and password for them straight away.
+- **Create an account** sets a username and a first password for them straight away. They choose their own password when they first sign in, as they do after you reset it.
 
 People can also arrive through [single sign-on](Authentication/index.md), which creates their account at first sign-in.
 
@@ -73,6 +73,8 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `sso:manage` | Manage single sign-on group mappings. |
 | `metrics:view` | See catalog metrics and usage in **Insights**. |
 | `agents:emit` | Record agent run telemetry. For AI agents, not people. |
+
+Searching members by name, as the owner, mention and team member pickers do, needs `users:view` or a permission to edit something people are assigned to: `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`. Anonymous visitors get it only if the anonymous role holds one of these.
 
 Two of these carry more than their name suggests. `roles:manage` can grant itself every other permission, so it's effectively administrative. `service_accounts:manage` can issue a key for any account, including one more privileged than the holder.
 

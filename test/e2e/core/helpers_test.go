@@ -91,7 +91,16 @@ func otherAdmin(t *testing.T, c *harness.Client, word string) *harness.Client {
 	if err != nil {
 		t.Fatalf("logging in as the second admin: %v", err)
 	}
+	// A password an admin chose has to be replaced at the first sign-in, and the change ends that first session, so carry on with the token it returns as the sign-in page does.
 	other := *c
 	other.Token = tok
+	var changed struct {
+		AccessToken string `json:"access_token"`
+	}
+	other.JSON(t, http.MethodPost, "/api/v1/users/update-password", map[string]any{"new_password": password + "-own"}, http.StatusOK, &changed)
+	if changed.AccessToken == "" {
+		t.Fatal("changing the second admin's password returned no token")
+	}
+	other.Token = changed.AccessToken
 	return &other
 }

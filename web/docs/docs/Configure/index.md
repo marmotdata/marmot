@@ -185,6 +185,8 @@ See [serve queries from your network](./serving-plugins.md).
 | -------------------- | ----------------------------------- | ------- |
 | `rate_limit.enabled` | Enable in-memory API rate limiting  | `false` |
 
+Limits are counted per caller and per route. A signed-in member, service account or other credential is counted by its identity, and a request without credentials by its client IP address, so a new connection does not start a fresh allowance. A route counts once whatever its trailing slash or path parameters, so `/invites/<token>` is one route for every token. Behind a reverse proxy every request without credentials shares the proxy's address.
+
 ## Banner
 
 | Key                     | Description                              | Default    |

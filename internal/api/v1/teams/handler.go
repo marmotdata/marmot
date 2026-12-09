@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/api/v1/users"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -257,6 +258,7 @@ func (h *Handler) Routes() []common.Route {
 			Handler: h.searchOwners,
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
 				common.WithAuth(h.userService, h.authService, h.config),
+				users.RequireDirectoryAccess(h.userService),
 			},
 		},
 	}

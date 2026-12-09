@@ -173,6 +173,7 @@ func (h *Handler) Routes() []common.Route {
 			Handler: h.searchUsers,
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
 				common.WithAuth(h.userService, h.authService, h.config),
+				RequireDirectoryAccess(h.userService),
 			},
 		},
 		{

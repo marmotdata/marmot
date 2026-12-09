@@ -504,7 +504,7 @@ func (r *PostgresRepository) HasPermission(ctx context.Context, userID string, r
 func (r *PostgresRepository) ValidatePassword(ctx context.Context, userID string, password string) error {
 	var storedHash string
 	err := r.db.QueryRow(ctx,
-		"SELECT password_hash FROM users WHERE id = $1",
+		"SELECT COALESCE(password_hash, '') FROM users WHERE id = $1",
 		userID,
 	).Scan(&storedHash)
 
@@ -513,6 +513,12 @@ func (r *PostgresRepository) ValidatePassword(ctx context.Context, userID string
 			return ErrUserNotFound
 		}
 		return fmt.Errorf("getting password hash: %w", err)
+	}
+
+	// Someone created by single sign-on has no password, and refusing them at once would show the account exists.
+	if storedHash == "" {
+		comparePlaceholder(password)
+		return ErrInvalidPassword
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(storedHash), []byte(password)); err != nil {
@@ -565,7 +571,7 @@ func (r *PostgresRepository) GetUserByUsername(ctx context.Context, username str
 		return nil, err
 	}
 
-	queryILike := `
+	queryAnyCase := `
 		WITH role_perms AS (
 			SELECT rp.role_id,
 				   json_agg(json_build_object(
@@ -596,10 +602,11 @@ func (r *PostgresRepository) GetUserByUsername(ctx context.Context, username str
 			   COALESCE(ur.roles, '[]'::json)
 		FROM users u
 		LEFT JOIN user_roles ur ON ur.user_id = u.id
-		WHERE u.username ILIKE $1
-		LIMIT 1`
+		WHERE lower(u.username) = lower($1)
+		  AND (SELECT count(*) FROM users other WHERE lower(other.username) = lower($1)) = 1`
 
-	return scanUser(r.db.QueryRow(ctx, queryILike, username))
+	// The fallback ignores case only: it is an equality, so pattern characters in the name match only themselves, and a spelling that fits two accounts names neither.
+	return scanUser(r.db.QueryRow(ctx, queryAnyCase, username))
 }
 
 // FindSimilarUsernames finds usernames similar to the given search term

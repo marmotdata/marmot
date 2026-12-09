@@ -5,6 +5,7 @@
 	import AuthSheet from '#components/auth/AuthSheet.svelte';
 	import OAuthButtons from '#components/auth/OAuthButtons.svelte';
 	import { auth } from '#lib/stores/auth.ts';
+	import { safeReturnPath } from '#lib/auth/stepUpApi.ts';
 	import { userProfile } from '#lib/stores/user.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { MmTextField } from '@marmotdata/elements/text-field.js';
@@ -127,14 +128,11 @@
 		denied = true;
 	}
 
-	// Full document navigation so the account language preference in the token applies from the first render; only in-app paths are accepted so the redirect cannot leave Marmot
+	// Full document navigation so the account language preference in the token applies from the first render; only in-app pages are accepted, with the same check as the step-up return path, so no spelling of the parameter can leave Marmot
 	function finishSignIn(token: string) {
 		auth.setToken(token);
 		const redirectParam = page.url.searchParams.get('redirect');
-		const redirectTo =
-			redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')
-				? redirectParam
-				: '/';
+		const redirectTo = safeReturnPath(redirectParam) ? redirectParam : '/';
 		window.location.assign(resolve(redirectTo as '/'));
 	}
 

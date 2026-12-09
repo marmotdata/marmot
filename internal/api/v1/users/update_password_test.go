@@ -34,6 +34,9 @@ func TestUpdatePasswordNeedsCurrentPasswordOrRecentSignIn(t *testing.T) {
 		t.Helper()
 		u, err := userSvc.Create(ctx, user.CreateUserInput{Username: name + "@example.com", Name: name, Password: "the-first-password", RoleNames: []string{"user"}})
 		require.NoError(t, err)
+		// These are voluntary changes, so the member is past the forced change a created account starts with. Cleared directly because changing the password here would sign out the sessions each case mints.
+		_, err = db.Exec(ctx, `UPDATE users SET must_change_password = false WHERE id = $1`, u.ID)
+		require.NoError(t, err)
 		return u
 	}
 	sso, err := userSvc.Create(ctx, user.CreateUserInput{Username: "lee@example.com", Name: "Lee", OAuthProvider: "oidc", OAuthProviderID: "sub-lee", RoleNames: []string{"user"}})
