@@ -31,6 +31,7 @@ type Repository interface {
 	CreateUserIdentity(ctx context.Context, identity *UserIdentity) error
 	GetUserIdentities(ctx context.Context, userID string) ([]*UserIdentity, error)
 	DeleteUserIdentity(ctx context.Context, userID string, provider string) error
+	UpdateUserIdentityProviderData(ctx context.Context, provider string, providerUserID string, data map[string]interface{}) error
 
 	CreateAPIKey(ctx context.Context, apiKey *APIKey, keyHash string) error
 	GetAPIKey(ctx context.Context, id string) (*APIKey, error)

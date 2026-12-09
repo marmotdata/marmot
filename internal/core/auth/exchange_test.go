@@ -154,6 +154,10 @@ func (m *mockUserService) GetPermissionsByRoleName(_ context.Context, _ string) 
 func (m *mockUserService) AuthenticateOAuth(_ context.Context, _, _ string, _ map[string]interface{}) (*user.User, error) {
 	return nil, nil
 }
+
+func (m *mockUserService) RefreshSSOProfile(_ context.Context, u *user.User, _, _ string, _ map[string]interface{}) (*user.User, error) {
+	return u, nil
+}
 func (m *mockUserService) LinkOAuthAccount(_ context.Context, _, _, _ string, _ map[string]interface{}) error {
 	return nil
 }
@@ -266,6 +270,44 @@ func TestExchangeIDToken_NewUser(t *testing.T) {
 	}
 	if usr.ID != "new-456" {
 		t.Fatalf("expected user ID 'new-456', got %q", usr.ID)
+	}
+}
+
+// A provider that sends given_name and family_name but no name, like Cloudflare Access in front of Google SAML, names the new member from those rather than their email.
+func TestExchangeIDToken_NewUserGivenAndFamilyName(t *testing.T) {
+	tjwks := newTestJWKS(t)
+	defer tjwks.server.Close()
+
+	clientID := "test-client"
+	var gotName string
+	userSvc := &mockUserService{
+		getUserByProviderIDFn: func(_ context.Context, _, _ string) (*user.User, error) {
+			return nil, user.ErrUserNotFound
+		},
+		createFn: func(_ context.Context, input user.CreateUserInput) (*user.User, error) {
+			gotName = input.Name
+			return &user.User{ID: "new-789", Name: input.Name}, nil
+		},
+	}
+
+	rawToken := tjwks.signToken(t, map[string]interface{}{
+		"sub":         "sub-3",
+		"email":       "given.family@example.com",
+		"given_name":  "Given",
+		"family_name": "Family",
+	}, clientID)
+
+	if _, err := exchangeIDToken(context.Background(), oidcExchangeParams{
+		providerType:     "generic_oidc",
+		providerName:     "Generic OIDC",
+		verifier:         tjwks.verifier(t),
+		allowedAudiences: []string{clientID},
+		userService:      userSvc,
+	}, rawToken); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotName != "Given Family" {
+		t.Fatalf("created with name %q, want %q", gotName, "Given Family")
 	}
 }
 

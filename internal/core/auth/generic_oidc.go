@@ -132,6 +132,7 @@ func (p *GenericOIDCProvider) HandleCallback(ctx context.Context, code string) (
 				log.Warn().Err(err).Str("user_id", usr.ID).Msg("failed to update profile picture")
 			}
 		}
+		usr = refreshSSOProfile(ctx, p.userService, usr, "generic_oidc", providerUserID, userInfo)
 	case errors.Is(err, user.ErrUserNotFound):
 		email, ok := userInfo["email"].(string)
 		if !ok || email == "" {
@@ -139,8 +140,8 @@ func (p *GenericOIDCProvider) HandleCallback(ctx context.Context, code string) (
 		}
 		log.Debug().Str("email", email).Msg("got user email from Generic OIDC provider")
 
-		name, ok := userInfo["name"].(string)
-		if !ok || name == "" {
+		name := user.SSODisplayName(userInfo)
+		if name == "" {
 			name = email
 			log.Debug().Str("email", email).Msg("name not provided, using email as name")
 		} else {

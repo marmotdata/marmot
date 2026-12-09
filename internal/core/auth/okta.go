@@ -122,6 +122,7 @@ func (p *OktaProvider) HandleCallback(ctx context.Context, code string) (*user.U
 				log.Warn().Err(err).Str("user_id", usr.ID).Msg("failed to update profile picture")
 			}
 		}
+		usr = refreshSSOProfile(ctx, p.userService, usr, "okta", providerUserID, userInfo)
 	case errors.Is(err, user.ErrUserNotFound):
 		email, ok := userInfo["email"].(string)
 		if !ok || email == "" {
@@ -129,8 +130,8 @@ func (p *OktaProvider) HandleCallback(ctx context.Context, code string) (*user.U
 		}
 		log.Debug().Str("email", email).Msg("got user email from Okta")
 
-		name, ok := userInfo["name"].(string)
-		if !ok || name == "" {
+		name := user.SSODisplayName(userInfo)
+		if name == "" {
 			name = email
 			log.Debug().Str("email", email).Msg("name not provided, using email as name")
 		} else {

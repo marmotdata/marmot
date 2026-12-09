@@ -120,6 +120,7 @@ func (p *SlackProvider) HandleCallback(ctx context.Context, code string) (*user.
 				log.Warn().Err(err).Str("user_id", usr.ID).Msg("failed to update profile picture")
 			}
 		}
+		usr = refreshSSOProfile(ctx, p.userService, usr, "slack", providerUserID, userInfoClaims)
 		return usr, nil
 	}
 
@@ -132,8 +133,8 @@ func (p *SlackProvider) HandleCallback(ctx context.Context, code string) (*user.
 		return nil, fmt.Errorf("email not provided by Slack")
 	}
 
-	name, ok := userInfoClaims["name"].(string)
-	if !ok || name == "" {
+	name := user.SSODisplayName(userInfoClaims)
+	if name == "" {
 		name = email
 	}
 

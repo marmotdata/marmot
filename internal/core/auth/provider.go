@@ -293,6 +293,16 @@ func isJWS(token string) bool {
 	return strings.Count(token, ".") == 2
 }
 
+// refreshSSOProfile brings a returning member's name and stored claims up to date at an interactive sign-in. A failure is logged and sign-in goes on, as it does for the picture.
+func refreshSSOProfile(ctx context.Context, userSvc user.Service, usr *user.User, providerType, providerUserID string, claims map[string]interface{}) *user.User {
+	updated, err := userSvc.RefreshSSOProfile(ctx, usr, providerType, providerUserID, claims)
+	if err != nil {
+		log.Warn().Err(err).Str("user_id", usr.ID).Msg("failed to refresh profile from single sign-on")
+		return usr
+	}
+	return updated
+}
+
 // resolveUserFromClaims looks up or creates a Marmot user from OIDC claims.
 func resolveUserFromClaims(ctx context.Context, providerType, providerName string, userSvc user.Service, teamSvc *team.Service, teamSync config.TeamSyncConfig, claims map[string]interface{}) (*user.User, error) {
 	providerUserID, ok := claims["sub"].(string)
@@ -319,7 +329,7 @@ func resolveUserFromClaims(ctx context.Context, providerType, providerName strin
 			return nil, fmt.Errorf("email not provided in token from %s", providerName)
 		}
 
-		name, _ := claims["name"].(string)
+		name := user.SSODisplayName(claims)
 		if name == "" {
 			name = email
 		}

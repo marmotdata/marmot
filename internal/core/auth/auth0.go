@@ -120,6 +120,7 @@ func (p *Auth0Provider) HandleCallback(ctx context.Context, code string) (*user.
 				log.Warn().Err(err).Str("user_id", usr.ID).Msg("failed to update profile picture")
 			}
 		}
+		usr = refreshSSOProfile(ctx, p.userService, usr, "auth0", providerUserID, userInfo)
 	case errors.Is(err, user.ErrUserNotFound):
 		email, ok := userInfo["email"].(string)
 		if !ok || email == "" {
@@ -127,8 +128,8 @@ func (p *Auth0Provider) HandleCallback(ctx context.Context, code string) (*user.
 		}
 		log.Debug().Str("email", email).Msg("got user email from Auth0")
 
-		name, ok := userInfo["name"].(string)
-		if !ok || name == "" {
+		name := user.SSODisplayName(userInfo)
+		if name == "" {
 			name = email
 			log.Debug().Str("email", email).Msg("name not provided, using email as name")
 		} else {

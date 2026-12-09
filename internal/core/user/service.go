@@ -123,6 +123,7 @@ type Service interface {
 	// OAuth
 	GetUserByProviderID(ctx context.Context, provider string, providerUserID string) (*User, error)
 	AuthenticateOAuth(ctx context.Context, provider string, providerUserID string, userInfo map[string]interface{}) (*User, error)
+	RefreshSSOProfile(ctx context.Context, u *User, provider string, providerUserID string, claims map[string]interface{}) (*User, error)
 	LinkOAuthAccount(ctx context.Context, userID string, provider string, providerUserID string, userInfo map[string]interface{}) error
 	UnlinkOAuthAccount(ctx context.Context, userID string, provider string) error
 

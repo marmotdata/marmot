@@ -27,15 +27,14 @@ func (s *service) AuthenticateOAuth(ctx context.Context, provider string, provid
 		if !user.Active {
 			return nil, ErrUnauthorized
 		}
-		return user, nil
+		return s.RefreshSSOProfile(ctx, user, provider, providerUserID, userInfo)
 	}
 
 	email, _ := userInfo["email"].(string)
-	name, _ := userInfo["name"].(string)
 
 	input := CreateUserInput{
 		Username:          email,
-		Name:              name,
+		Name:              SSODisplayName(userInfo),
 		OAuthProvider:     provider,
 		OAuthProviderID:   providerUserID,
 		OAuthProviderData: userInfo,

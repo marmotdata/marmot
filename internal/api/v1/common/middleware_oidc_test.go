@@ -90,6 +90,10 @@ func (m *mockUserService) GetUserByProviderID(_ context.Context, _, _ string) (*
 func (m *mockUserService) AuthenticateOAuth(_ context.Context, _, _ string, _ map[string]interface{}) (*user.User, error) {
 	return nil, nil
 }
+
+func (m *mockUserService) RefreshSSOProfile(_ context.Context, u *user.User, _, _ string, _ map[string]interface{}) (*user.User, error) {
+	return u, nil
+}
 func (m *mockUserService) LinkOAuthAccount(_ context.Context, _, _, _ string, _ map[string]interface{}) error {
 	return nil
 }

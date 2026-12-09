@@ -84,6 +84,7 @@ func (p *GitHubProvider) HandleCallback(ctx context.Context, code string) (*user
 				log.Warn().Err(err).Str("user_id", usr.ID).Msg("failed to update profile picture")
 			}
 		}
+		usr = refreshSSOProfile(ctx, p.userService, usr, "github", providerUserID, userInfo)
 		return usr, nil
 	}
 
@@ -131,8 +132,8 @@ func (p *GitHubProvider) HandleCallback(ctx context.Context, code string) (*user
 		userInfo["email"] = email
 	}
 
-	name, ok := userInfo["name"].(string)
-	if !ok || name == "" {
+	name := user.SSODisplayName(userInfo)
+	if name == "" {
 		name, ok = userInfo["login"].(string)
 		if !ok || name == "" {
 			name = email

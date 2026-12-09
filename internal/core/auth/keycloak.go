@@ -125,6 +125,7 @@ func (p *KeycloakProvider) HandleCallback(ctx context.Context, code string) (*us
 				log.Warn().Err(err).Str("user_id", usr.ID).Msg("failed to update profile picture")
 			}
 		}
+		usr = refreshSSOProfile(ctx, p.userService, usr, "keycloak", providerUserID, userInfo)
 	case errors.Is(err, user.ErrUserNotFound):
 		email, ok := userInfo["email"].(string)
 		if !ok || email == "" {
@@ -132,8 +133,8 @@ func (p *KeycloakProvider) HandleCallback(ctx context.Context, code string) (*us
 		}
 		log.Debug().Str("email", email).Msg("got user email from Keycloak")
 
-		name, ok := userInfo["name"].(string)
-		if !ok || name == "" {
+		name := user.SSODisplayName(userInfo)
+		if name == "" {
 			name = email
 			log.Debug().Str("email", email).Msg("name not provided, using email as name")
 		} else {
