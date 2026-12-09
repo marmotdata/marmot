@@ -99,3 +99,46 @@ func TestLoadConfig_IgnoresRemovedServerTLSSkipVerify(t *testing.T) {
 		t.Fatalf("unexpected server tls: %+v", config.Server.TLS)
 	}
 }
+
+func TestLoadConfig_RequestBodyLimits(t *testing.T) {
+	saved := config
+	t.Cleanup(func() { config = saved })
+
+	path := t.TempDir() + "/config.yaml"
+	if err := os.WriteFile(path, []byte("server:\n  port: 8080\n"), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	if err := loadConfig(path); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if config.Server.MaxRequestBodyBytes != DefaultMaxRequestBodyBytes || config.Server.MaxIngestBodyBytes != DefaultMaxIngestBodyBytes {
+		t.Fatalf("defaults: got %d and %d", config.Server.MaxRequestBodyBytes, config.Server.MaxIngestBodyBytes)
+	}
+
+	t.Setenv("MARMOT_SERVER_MAX_REQUEST_BODY_BYTES", "1048576")
+	t.Setenv("MARMOT_SERVER_MAX_INGEST_BODY_BYTES", "1073741824")
+	if err := loadConfig(path); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if config.Server.MaxRequestBodyBytes != 1<<20 || config.Server.MaxIngestBodyBytes != 1<<30 {
+		t.Fatalf("from env: got %d and %d", config.Server.MaxRequestBodyBytes, config.Server.MaxIngestBodyBytes)
+	}
+}
+
+func TestValidate_RequestBodyLimitsNotNegative(t *testing.T) {
+	cfg := validBaseConfig()
+	cfg.Server.MaxRequestBodyBytes = -1
+	if err := validate(cfg); err == nil {
+		t.Fatal("a negative server.max_request_body_bytes was accepted")
+	}
+
+	cfg = validBaseConfig()
+	cfg.Server.MaxIngestBodyBytes = -1
+	if err := validate(cfg); err == nil {
+		t.Fatal("a negative server.max_ingest_body_bytes was accepted")
+	}
+
+	if err := validate(validBaseConfig()); err != nil {
+		t.Fatalf("zero limits, meaning the defaults, were refused: %v", err)
+	}
+}

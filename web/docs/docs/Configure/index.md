@@ -43,6 +43,10 @@ All configuration options can be set via environment variables using the `MARMOT
 | `server.tls.cert_path`           | Path to server TLS certificate                                                      | -         |
 | `server.tls.key_path`            | Path to server TLS private key                                                      | -         |
 | `server.tls.ca_cert_path`        | Path to CA cert for client verification (mTLS)                                      | -         |
+| `server.max_request_body_bytes`  | Largest request body Marmot accepts, in bytes                                       | `10485760` (10 MiB) |
+| `server.max_ingest_body_bytes`   | Largest request body for an ingestion run's batch (`POST /api/v1/runs/assets/batch`), in bytes | `268435456` (256 MiB) |
+
+Marmot answers a request whose body is over its limit with `413 Request Entity Too Large` before reading the rest of it. An ingestion run sends every asset it discovered in one request, so its batch has the larger `server.max_ingest_body_bytes`. Raise that if a run with a very large catalog is refused, and keep any reverse proxy in front of Marmot at least as generous on that path. Setting either to `0` uses its default, and there is no setting that removes the limit.
 
 See [TLS](./tls.md) to set up TLS and the [Helm deployment guide](../Deploy/Helm.md#encryption-key) for managing the encryption key in Kubernetes.
 

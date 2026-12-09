@@ -179,7 +179,24 @@ func newMainHandler(mux *http.ServeMux, cfg *config.Config) (http.Handler, error
 	if err := staticHandler.SetupRoutes(mux); err != nil {
 		return nil, fmt.Errorf("failed to setup static file handler: %w", err)
 	}
-	return securityHeaders(apiPaths(mux), cfg.Server.CustomResponseHeaders), nil
+	return securityHeaders(common.LimitRequestBodies(apiPaths(mux), bodyLimits(cfg)), cfg.Server.CustomResponseHeaders), nil
+}
+
+// bodyLimits holds every route to server.max_request_body_bytes except an ingestion run's batch, which carries everything the run found in one request and so has server.max_ingest_body_bytes.
+func bodyLimits(cfg *config.Config) common.BodyLimits {
+	return common.BodyLimits{
+		Default: common.BodyLimit{Bytes: orDefault(cfg.Server.MaxRequestBodyBytes, config.DefaultMaxRequestBodyBytes), Setting: "server.max_request_body_bytes"},
+		Routes: map[string]common.BodyLimit{
+			apiRunsAssetsBatch: {Bytes: orDefault(cfg.Server.MaxIngestBodyBytes, config.DefaultMaxIngestBodyBytes), Setting: "server.max_ingest_body_bytes"},
+		},
+	}
+}
+
+func orDefault(n, def int64) int64 {
+	if n <= 0 {
+		return def
+	}
+	return n
 }
 
 // newMetricsMux builds the metrics port's mux: Prometheus metrics always and the pprof handlers only when metrics.pprof.enabled is set, in which case it also turns on mutex and block profiling at the configured rates.

@@ -57,6 +57,12 @@ type TeamGroupFilter struct {
 	Pattern string `mapstructure:"pattern"`
 }
 
+// DefaultMaxRequestBodyBytes matches the largest body any route takes on its own, the 10 MiB OpenLineage and product image limits.
+const DefaultMaxRequestBodyBytes int64 = 10 << 20
+
+// DefaultMaxIngestBodyBytes leaves room for an ingestion run of tens of thousands of assets with their schemas in its one batch.
+const DefaultMaxIngestBodyBytes int64 = 256 << 20
+
 // Config holds all configuration for the application
 type Config struct {
 	Server struct {
@@ -67,6 +73,10 @@ type Config struct {
 		EncryptionKey         string            `mapstructure:"encryption_key"`
 		AllowUnencrypted      bool              `mapstructure:"allow_unencrypted"`
 		TLS                   *ServerTLSConfig  `mapstructure:"tls"`
+		// MaxRequestBodyBytes is the most a request body may carry on any route without a limit of its own; zero means DefaultMaxRequestBodyBytes.
+		MaxRequestBodyBytes int64 `mapstructure:"max_request_body_bytes"`
+		// MaxIngestBodyBytes is the most an ingestion run's batch may carry, which is larger because a run sends every asset it found in one request; zero means DefaultMaxIngestBodyBytes.
+		MaxIngestBodyBytes int64 `mapstructure:"max_ingest_body_bytes"`
 	} `mapstructure:"server"`
 
 	Metrics struct {
@@ -500,6 +510,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("server.port", 8080)
 	v.SetDefault("server.host", "0.0.0.0")
 	v.SetDefault("server.allow_unencrypted", false)
+	v.SetDefault("server.max_request_body_bytes", DefaultMaxRequestBodyBytes)
+	v.SetDefault("server.max_ingest_body_bytes", DefaultMaxIngestBodyBytes)
 
 	// Metrics defaults
 	v.SetDefault("metrics.enabled", false)
@@ -652,6 +664,13 @@ func (c *Config) BuildDSN() string {
 func validate(cfg *Config) error {
 	if cfg.Server.Port < 1 || cfg.Server.Port > 65535 {
 		return fmt.Errorf("invalid server port: %d", cfg.Server.Port)
+	}
+
+	if cfg.Server.MaxRequestBodyBytes < 0 {
+		return fmt.Errorf("invalid server.max_request_body_bytes: %d", cfg.Server.MaxRequestBodyBytes)
+	}
+	if cfg.Server.MaxIngestBodyBytes < 0 {
+		return fmt.Errorf("invalid server.max_ingest_body_bytes: %d", cfg.Server.MaxIngestBodyBytes)
 	}
 
 	if cfg.Database.Port < 1 || cfg.Database.Port > 65535 {
