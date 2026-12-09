@@ -71,6 +71,8 @@ The pipeline runs on its next scheduled run, or straight away with **Run now** o
 marmot runs list --pipelines marketplace-postgres
 ```
 
+Someone who can see pipelines but not manage them sees a failed run's error with the host names, addresses and other connection settings replaced by `[redacted]`, as the pipeline's settings are hidden from them. Anyone with `ingestion:manage` sees the full error when they open the run; the live updates on the runs page show everyone the redacted error. A credential the plugin quotes in an error is replaced for everyone, for scheduled runs and for runs started with `marmot ingest`.
+
 ## Credentials
 
 On open source Marmot the credential is part of the config. It's encrypted at rest on the server and never returned by the API, which shows it as `********`. A config sent back with `********` keeps the saved credential only if the plugin's other settings are unchanged, apart from `tags`, `external_links` and `filter`; to change any other setting, send the credential again with it. In Terraform, keep the value in your secret manager and pass it through a variable, as above, so it isn't written into the configuration itself.

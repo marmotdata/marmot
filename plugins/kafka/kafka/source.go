@@ -21,7 +21,7 @@ type Config struct {
 	BootstrapServers string            `json:"bootstrap_servers" description:"Comma-separated list of bootstrap servers" validate:"required"`
 	ClientID         string            `json:"client_id" group:"Advanced" label:"Client ID" description:"Client ID for the consumer"`
 	Authentication   *AuthConfig       `json:"authentication,omitempty" description:"Authentication configuration"`
-	ConsumerConfig   map[string]string `json:"consumer_config,omitempty" group:"Advanced" description:"Additional consumer configuration"`
+	ConsumerConfig   map[string]string `json:"consumer_config,omitempty" group:"Advanced" description:"Additional consumer configuration; every value is stored encrypted and shown masked, since it may hold credentials" sensitive:"true"`
 	ClientTimeout    int               `json:"client_timeout_seconds" group:"Advanced" description:"Request timeout in seconds" validate:"omitempty,min=1,max=300"`
 	TLS              *TLSConfig        `json:"tls,omitempty" group:"Authentication" description:"TLS configuration"`
 
@@ -51,7 +51,7 @@ type TLSConfig struct {
 // SchemaRegistryConfig defines the optional Schema Registry connection.
 type SchemaRegistryConfig struct {
 	URL        string            `json:"url" description:"Schema Registry URL" validate:"omitempty,url"`
-	Config     map[string]string `json:"config,omitempty" description:"Additional Schema Registry configuration"`
+	Config     map[string]string `json:"config,omitempty" description:"Additional Schema Registry configuration, such as basic.auth.user.info; every value is stored encrypted and shown masked" sensitive:"true"`
 	Enabled    bool              `json:"enabled" description:"Whether to use Schema Registry"`
 	SkipVerify bool              `json:"skip_verify,omitempty" description:"Skip TLS certificate verification"`
 }

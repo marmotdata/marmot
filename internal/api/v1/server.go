@@ -297,6 +297,8 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 			log.Fatal().Err(err).Msg("Failed to initialize encryption - invalid encryption key")
 		}
 		log.Info().Msg("Encryption enabled for pipeline credentials")
+		// Before anything can switch a plugin's version, so no switch goes without its pass over the plugin's stored secrets.
+		scheduleSvc.WatchPluginVersions(scheduleEncryptor)
 	} else {
 		if !config.Server.AllowUnencrypted {
 			fmt.Fprintln(os.Stderr, "═══════════════════════════════════════════════════════════════")

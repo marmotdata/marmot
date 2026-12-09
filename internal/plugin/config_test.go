@@ -342,3 +342,75 @@ func TestRestoreMaskedFieldsFromSpec_ListAndScalarChangesAreStillRefused(t *test
 		})
 	}
 }
+
+func maskedCollectionConfig() map[string]interface{} {
+	return MaskSensitiveFieldsFromSpec(collectionConfig(), collectionSpec)
+}
+
+// A config read back from the API holds masks inside a sensitive map and inside each object of a list, and saving it unchanged keeps the stored secrets
+func TestRestoreMaskedFieldsFromSpec_RestoresSecretsInsideMapsAndLists(t *testing.T) {
+	config := maskedCollectionConfig()
+
+	require.NoError(t, RestoreMaskedFieldsFromSpec(config, collectionConfig(), collectionSpec))
+
+	assert.Equal(t, collectionConfig(), config)
+}
+
+func TestRestoreMaskedFieldsFromSpec_KeepsNewEntriesOfASensitiveMap(t *testing.T) {
+	config := maskedCollectionConfig()
+	settings := registrySettings(config)
+	settings["request.timeout.ms"] = "9000"
+	settings["basic.auth.credentials.source"] = "USER_INFO"
+	broker(config, 2)["password"] = SensitiveMask
+
+	require.NoError(t, RestoreMaskedFieldsFromSpec(config, collectionConfig(), collectionSpec))
+
+	assert.Equal(t, map[string]interface{}{"basic.auth.user.info": "sr-user:sr-secret", "request.timeout.ms": "9000", "basic.auth.credentials.source": "USER_INFO"}, registrySettings(config))
+	assert.NotContains(t, broker(config, 2), "password", "a mask with nothing stored is dropped")
+}
+
+func TestRestoreMaskedFieldsFromSpec_RefusesMasksInMapsAndListsWhenConnectionChanged(t *testing.T) {
+	tests := []struct {
+		name   string
+		edit   func(map[string]interface{})
+		fields []string
+	}{
+		{"registry moved", func(c map[string]interface{}) {
+			c["registry"].(map[string]interface{})["url"] = "https://registry.example.com"
+		}, []string{"config", "password"}},
+		{"broker moved", func(c map[string]interface{}) { broker(c, 0)["address"] = "elsewhere:9092" }, []string{"config", "password"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			config := maskedCollectionConfig()
+			tt.edit(config)
+
+			err := RestoreMaskedFieldsFromSpec(config, collectionConfig(), collectionSpec)
+
+			var reentry *SecretReentryError
+			require.ErrorAs(t, err, &reentry)
+			assert.Equal(t, tt.fields, reentry.Fields)
+			assert.Equal(t, []string{"registry.config", "brokers.password"}, reentry.Paths)
+			assert.Equal(t, SensitiveMask, registrySettings(config)["basic.auth.user.info"], "no secret is restored")
+			assert.Equal(t, SensitiveMask, broker(config, 0)["password"], "no secret is restored")
+		})
+	}
+}
+
+type listedBroker struct {
+	Address  string `json:"address"`
+	Password string `json:"password" sensitive:"true"`
+}
+
+type listedBrokersConfig struct {
+	Brokers []listedBroker `json:"brokers"`
+}
+
+func TestMaskSensitiveFields_MasksSecretsInsideAListOfStructs(t *testing.T) {
+	config := RawPluginConfig{"brokers": []interface{}{map[string]interface{}{"address": "b1:9092", "password": "secret"}}}
+
+	masked := config.MaskSensitiveFields(listedBrokersConfig{})
+
+	assert.Equal(t, SensitiveMask, broker(masked, 0)["password"])
+	assert.Equal(t, "secret", broker(config, 0)["password"], "the source is left alone")
+}

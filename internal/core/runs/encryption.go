@@ -5,6 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog/log"
 
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/plugin"
@@ -67,8 +71,10 @@ func RedactScheduleConfig(schedule *Schedule) {
 	schedule.Config = plugin.SharedConfigFields(schedule.Config)
 }
 
-// RedactJobRunConfig keeps only the settings every plugin shares, for callers who may view ingestion but not manage it
+// RedactJobRunConfig keeps only the settings every plugin shares and takes the connection detail out of the run's error and log, for callers who may view ingestion but not manage it
 func RedactJobRunConfig(run *JobRun) {
+	run.ErrorMessage = redactConnectionDetailPtr(run.ErrorMessage, run.Config)
+	run.Log = redactConnectionDetailPtr(run.Log, run.Config)
 	run.Config = plugin.SharedConfigFields(run.Config)
 }
 
@@ -82,23 +88,88 @@ func RestoreMaskedScheduleConfig(pluginID string, config, previous map[string]in
 	return plugin.RestoreMaskedFieldsFromSpec(config, previous, entry.Meta.ConfigSpec)
 }
 
-// EncryptPlaintextSecrets encrypts any sensitive config value stored in plaintext, such as nested secrets saved before nested fields were encrypted, skipping schedules whose plugin is not loaded
+// replacedPluginTimeout bounds each pass over one plugin's pipelines after the plugin moves to another version; the first pass holds up the version switch while it runs.
+const replacedPluginTimeout = 2 * time.Minute
+
+// replacedPluginAttempts is how many times a failed pass over a replaced plugin's pipelines is tried before it is left to the next restart.
+const replacedPluginAttempts = 6
+
+// defaultRetryBackoff waits 5 seconds before the second attempt and doubles each time, up to 2 minutes.
+func defaultRetryBackoff(attempt int) time.Duration {
+	return min(5*time.Second<<attempt, 2*time.Minute)
+}
+
+// retryBackoff is how long to wait after a failed attempt; tests shorten it.
+var retryBackoff = defaultRetryBackoff
+
+// EncryptPlaintextSecrets encrypts any sensitive config value stored in plaintext, such as nested secrets saved before nested fields were encrypted, skipping schedules whose plugin is not loaded. A schedule it cannot rewrite does not stop the rest; their errors are returned together.
 func (s *ScheduleService) EncryptPlaintextSecrets(ctx context.Context, encryptor *crypto.Encryptor) error {
+	return s.encryptPlaintextSecretsWhere(ctx, encryptor, func(*Schedule) bool { return true })
+}
+
+// WatchPluginVersions runs the pass EncryptPlaintextSecrets makes over a plugin's schedules each time the plugin moves to another version while Marmot runs, since the new version may mark settings sensitive that stored configs hold in plaintext, then settles the plugin so plaintext there fails closed again. A failed pass is tried again with a growing wait, in the background so the version switch is not held up. It must be called before anything can switch plugin versions, and returns a function that stops it.
+func (s *ScheduleService) WatchPluginVersions(encryptor *crypto.Encryptor) func() {
+	stopped := make(chan struct{})
+	registry := plugin.GetRegistry()
+	unregister := registry.OnReplace(func(entry *plugin.RegistryEntry) {
+		pass := func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), replacedPluginTimeout)
+			defer cancel()
+			return s.encryptPlaintextSecretsWhere(ctx, encryptor, func(schedule *Schedule) bool { return schedule.PluginID == entry.Meta.ID })
+		}
+		err := pass()
+		if err == nil {
+			registry.Settle(entry)
+			return
+		}
+		log.Warn().Err(err).Str("plugin", entry.Meta.ID).Msg("Failed to encrypt plaintext pipeline secrets after a plugin version change, trying again")
+		go func() {
+			for attempt := 0; attempt < replacedPluginAttempts-1; attempt++ {
+				select {
+				case <-stopped:
+					return
+				case <-time.After(retryBackoff(attempt)):
+				}
+				if !registry.Current(entry) {
+					return
+				}
+				if err = pass(); err == nil {
+					registry.Settle(entry)
+					return
+				}
+			}
+			log.Error().Err(err).Str("plugin", entry.Meta.ID).Msg("Gave up encrypting plaintext pipeline secrets after a plugin version change; they are encrypted on the next restart")
+		}()
+	})
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			unregister()
+			close(stopped)
+		})
+	}
+}
+
+func (s *ScheduleService) encryptPlaintextSecretsWhere(ctx context.Context, encryptor *crypto.Encryptor, include func(*Schedule) bool) error {
 	const pageSize = 100
+	var errs []error
 	for offset := 0; ; offset += pageSize {
 		schedules, _, err := s.repo.ListSchedules(ctx, nil, pageSize, offset)
 		if err != nil {
-			return fmt.Errorf("listing schedules: %w", err)
+			return errors.Join(append(errs, fmt.Errorf("listing schedules: %w", err))...)
 		}
 
 		for _, schedule := range schedules {
+			if !include(schedule) {
+				continue
+			}
 			if err := s.encryptPlaintextSecrets(ctx, schedule, encryptor); err != nil {
-				return fmt.Errorf("schedule %s: %w", schedule.ID, err)
+				errs = append(errs, fmt.Errorf("schedule %s: %w", schedule.ID, err))
 			}
 		}
 
 		if len(schedules) < pageSize {
-			return nil
+			return errors.Join(errs...)
 		}
 	}
 }

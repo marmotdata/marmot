@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/core/runs"
@@ -197,7 +198,7 @@ func (h *Handler) startRun(w http.ResponseWriter, r *http.Request) {
 	}
 	run, err := h.runService.StartRunAs(r.Context(), req.PipelineName, req.SourceName, principal.DisplayName(), owner, req.Config)
 	if err != nil {
-		common.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to start run: %v", err))
+		respondRunError(w, r, "Failed to start run", err)
 		return
 	}
 
@@ -230,7 +231,7 @@ func (h *Handler) completeRun(w http.ResponseWriter, r *http.Request) {
 
 	err := h.runService.CompleteRun(r.Context(), req.RunID, req.Status, req.Summary, req.Error)
 	if err != nil {
-		common.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to complete run: %v", err))
+		respondRunError(w, r, "Failed to complete run", err)
 		return
 	}
 
@@ -340,7 +341,7 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 	}
 	response, err := h.runService.ProcessEntities(r.Context(), req.RunID, assets, lineageRequests, docRequests, statsRequests, termRequests, req.PipelineName, req.SourceName)
 	if err != nil {
-		common.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to process entities: %v", err))
+		respondRunError(w, r, "Failed to process entities", err)
 		return
 	}
 
@@ -389,7 +390,7 @@ func (h *Handler) destroyPipeline(w http.ResponseWriter, r *http.Request) {
 
 	response, err := h.runService.DestroyPipeline(r.Context(), pipelineName)
 	if err != nil {
-		common.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to destroy pipeline: %v", err))
+		respondRunError(w, r, "Failed to destroy pipeline", err)
 		return
 	}
 
@@ -411,9 +412,8 @@ func (h *Handler) destroyPipeline(w http.ResponseWriter, r *http.Request) {
 // @ID getRunsIDEntities
 // @Router /api/v1/runs/{id}/entities [get]
 func (h *Handler) getRunEntities(w http.ResponseWriter, r *http.Request) {
-	runID := r.PathValue("id")
-	if runID == "" {
-		common.RespondError(w, http.StatusBadRequest, "Run ID is required")
+	runID, ok := runIDFromPath(w, r)
+	if !ok {
 		return
 	}
 
@@ -436,11 +436,7 @@ func (h *Handler) getRunEntities(w http.ResponseWriter, r *http.Request) {
 
 	entities, total, err := h.runService.ListRunEntities(r.Context(), runID, entityType, status, limit, offset)
 	if err != nil {
-		if errors.Is(err, runs.ErrNotFound) {
-			common.RespondError(w, http.StatusNotFound, "Run not found")
-			return
-		}
-		common.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to list run entities: %v", err))
+		respondRunError(w, r, "Failed to list run entities", err)
 		return
 	}
 
@@ -473,7 +469,7 @@ func (h *Handler) cleanupStaleRuns(w http.ResponseWriter, r *http.Request) {
 	timeout := time.Duration(timeoutMinutes) * time.Minute
 	count, err := h.runService.CleanupStaleRuns(r.Context(), timeout)
 	if err != nil {
-		common.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to cleanup stale runs: %v", err))
+		respondRunError(w, r, "Failed to clean up stale runs", err)
 		return
 	}
 
@@ -530,14 +526,14 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	runs, total, availablePipelines, err := h.runService.ListRunsWithFilters(r.Context(), pipelines, statuses, limit, offset)
+	runList, total, availablePipelines, err := h.runService.ListRunsWithFilters(r.Context(), pipelines, statuses, limit, offset)
 	if err != nil {
-		common.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to list runs: %v", err))
+		respondRunError(w, r, "Failed to list runs", err)
 		return
 	}
 	if !common.CanManageIngestion(r) {
-		for _, run := range runs {
-			run.Config = plugin.SharedConfigFields(run.Config)
+		for _, run := range runList {
+			runs.RedactRunForViewer(run)
 		}
 	}
 
@@ -548,7 +544,7 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 		Offset    int           `json:"offset"`
 		Pipelines []string      `json:"pipelines"`
 	}{
-		Runs:      runs,
+		Runs:      runList,
 		Total:     total,
 		Limit:     limit,
 		Offset:    offset,
@@ -569,26 +565,61 @@ func (h *Handler) listRuns(w http.ResponseWriter, r *http.Request) {
 // @ID getRunsID
 // @Router /api/v1/runs/{id} [get]
 func (h *Handler) getRun(w http.ResponseWriter, r *http.Request) {
-	runID := r.PathValue("id")
-	if runID == "" {
-		common.RespondError(w, http.StatusBadRequest, "Run ID is required")
+	runID, ok := runIDFromPath(w, r)
+	if !ok {
 		return
 	}
 
 	run, err := h.runService.GetRun(r.Context(), runID)
 	if err != nil {
-		if errors.Is(err, runs.ErrNotFound) {
-			common.RespondError(w, http.StatusNotFound, "Run not found")
-		} else {
-			common.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to get run: %v", err))
-		}
+		respondRunError(w, r, "Failed to get run", err)
 		return
 	}
 	if !common.CanManageIngestion(r) {
-		run.Config = plugin.SharedConfigFields(run.Config)
+		runs.RedactRunForViewer(run)
 	}
 
 	common.RespondJSON(w, http.StatusOK, run)
+}
+
+// respondRunError answers an error from the run service: a missing run with 404, a request the service refused with 400 or 409 and its reason, which the service writes itself, and anything else with only what failed and the request id, logging the detail, so database error text never reaches the caller.
+func respondRunError(w http.ResponseWriter, r *http.Request, what string, err error) {
+	switch {
+	case errors.Is(err, runs.ErrNotFound):
+		common.RespondError(w, http.StatusNotFound, "Run not found")
+	case errors.Is(err, runs.ErrConflict):
+		common.RespondError(w, http.StatusConflict, what+": the run already exists")
+	case errors.Is(err, runs.ErrInvalidInput), errors.Is(err, runs.ErrInvalidStatus):
+		common.RespondError(w, http.StatusBadRequest, what+": "+serviceReason(err))
+	default:
+		log.Error().Err(err).Str("request_id", common.RequestIDFromContext(r.Context())).Str("path", r.URL.Path).Msg(what)
+		common.RespondError(w, http.StatusInternalServerError, what)
+	}
+}
+
+// serviceReason is the part of a refused request's error the service wrote itself, from its sentinel on, leaving out any context wrapped around it.
+func serviceReason(err error) string {
+	msg := err.Error()
+	for _, sentinel := range []error{runs.ErrInvalidInput, runs.ErrInvalidStatus} {
+		if i := strings.Index(msg, sentinel.Error()); i >= 0 {
+			return msg[i:]
+		}
+	}
+	return "invalid request"
+}
+
+// runIDFromPath reads the run id from the path and answers 400 itself when it is missing or not a UUID, so a malformed id never reaches the database and its error text never reaches the caller.
+func runIDFromPath(w http.ResponseWriter, r *http.Request) (string, bool) {
+	runID := r.PathValue("id")
+	if runID == "" {
+		common.RespondError(w, http.StatusBadRequest, "Run ID is required")
+		return "", false
+	}
+	if _, err := uuid.Parse(runID); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid run ID")
+		return "", false
+	}
+	return runID, true
 }
 
 // AssetSources is the provenance a run reports for an asset: which source

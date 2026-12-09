@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -514,8 +513,8 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 			return fmt.Errorf("connecting: %w", err)
 		}
 	}
-	// A plugin's errors may quote the credential it was given, and they are stored and served.
-	redact := redactor(injectedValues(schedule.Config, injected))
+	// A plugin's errors may quote the credential it was given, whether a connection injected it or it was entered as a sensitive setting, and they are stored and served.
+	redact := redactor(append(injectedValues(schedule.Config, injected), secretValues(schedule.PluginID, schedule.Config)...))
 
 	validatedConfig, err := source.Validate(schedule.Config)
 	if err != nil {
@@ -821,12 +820,7 @@ func injectedValues(config map[string]interface{}, keys []string) []string {
 	return values
 }
 
-// redactor returns a function that replaces each of values in a message.
+// redactor returns a function that sweeps each of values out of a message, as plugin.SecretRedactor does.
 func redactor(values []string) func(string) string {
-	return func(msg string) string {
-		for _, v := range values {
-			msg = strings.ReplaceAll(msg, v, "[redacted]")
-		}
-		return msg
-	}
+	return plugin.SecretRedactor(values)
 }

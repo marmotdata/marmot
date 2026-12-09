@@ -12,3 +12,17 @@ kafka-acls --bootstrap-server <broker> --add --allow-principal User:marmot \
 ## Schema Registry
 
 With Schema Registry enabled, the latest schema of every subject named `<topic>-value`, `<topic>-key` or `<topic>-<anything else>` is attached to the topic. Subjects named any other way, such as with the record name strategy, are not matched.
+
+For a registry that needs basic authentication, set `basic.auth.user.info` to `user:password` in `schema_registry.config`:
+
+```yaml
+schema_registry:
+  enabled: true
+  url: https://registry.example.com
+  config:
+    basic.auth.user.info: "registry-user:registry-password"
+```
+
+## Credentials in settings maps
+
+`schema_registry.config` and `consumer_config` can hold credentials, so Marmot treats every value in them as a secret, like `authentication.password`: it stores them encrypted and the API shows each value as `********`. Saving a config with those values left as `********` keeps the stored ones. Pipelines saved before this version are encrypted as soon as Marmot loads it, whether at startup or when the plugin is updated while Marmot runs, and their runs keep working in the meantime.

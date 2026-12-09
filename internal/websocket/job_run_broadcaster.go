@@ -46,12 +46,13 @@ func (b *JobRunBroadcaster) BroadcastJobRunCancelled(run *runs.JobRun) {
 	b.hub.Broadcast(EventJobRunCancelled, payload)
 }
 
-// jobRunToMap converts a JobRun to a map for JSON serialization
+// jobRunToMap converts a JobRun to a map for JSON serialization. Every ingestion viewer receives these events on one channel, including those not allowed to see how a source is reached, so the run goes out as a viewer may see it: no config and no connection detail in its error or log; managers read the full error over the REST API.
 func jobRunToMap(run *runs.JobRun) map[string]interface{} {
-	data, _ := json.Marshal(run)
+	viewed := *run
+	runs.RedactJobRunConfig(&viewed)
+	data, _ := json.Marshal(&viewed)
 	var payload map[string]interface{}
 	_ = json.Unmarshal(data, &payload)
-	// Every ingestion viewer receives these events, including those not allowed to see how a source is reached.
 	delete(payload, "config")
 	return payload
 }

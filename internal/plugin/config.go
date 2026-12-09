@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -31,30 +32,11 @@ func (r RawPluginConfig) MaskSensitiveFields(configStruct interface{}) RawPlugin
 }
 
 func maskFieldInMap(m map[string]interface{}, path string) {
-	parent, key := writableParentMap(m, path)
-	if parent == nil {
-		return
-	}
-
-	if str, ok := parent[key].(string); ok && str != "" {
-		parent[key] = SensitiveMask
-	}
-}
-
-// parentMap walks a dotted path and returns the map holding its final key, or nil if any segment along the way is not a map
-func parentMap(m map[string]interface{}, path string) (map[string]interface{}, string) {
-	parts := strings.Split(path, ".")
-
-	current := m
-	for _, part := range parts[:len(parts)-1] {
-		next, ok := current[part].(map[string]interface{})
-		if !ok {
-			return nil, ""
+	visitPath(m, path, true, func(parent map[string]interface{}, key string) {
+		if value, ok := parent[key]; ok {
+			parent[key], _ = transformSecret(value, func(string) (string, error) { return SensitiveMask, nil })
 		}
-		current = next
-	}
-
-	return current, parts[len(parts)-1]
+	})
 }
 
 func extractSensitiveFields(v interface{}) []string {
@@ -96,6 +78,9 @@ func extractSensitiveFieldsRecursive(t reflect.Type, prefix string, fields *[]st
 
 		fieldType := field.Type
 		if fieldType.Kind() == reflect.Pointer {
+			fieldType = fieldType.Elem()
+		}
+		if fieldType.Kind() == reflect.Slice {
 			fieldType = fieldType.Elem()
 		}
 		if fieldType.Kind() == reflect.Struct {
@@ -163,43 +148,112 @@ func (e *SecretReentryError) Error() string {
 	return fmt.Sprintf("Enter %s again, because saved credentials are only reused while the connection settings stay the same", joinLabels(e.Fields))
 }
 
-// RestoreMaskedFieldsFromSpec swaps sensitive fields still holding SensitiveMask for their value in previous, so a config read back from the API can be saved without wiping its secrets; masked fields with no previous value are removed. A stored secret is only restored while every other setting of the plugin's own matches previous, since otherwise whoever edits the config could send the secret somewhere new, so a changed config still holding the mask returns a *SecretReentryError and is left as it was
+// RestoreMaskedFieldsFromSpec swaps sensitive fields still holding SensitiveMask for their value in previous, so a config read back from the API can be saved without wiping its secrets; masked fields with no previous value are removed. A sensitive map or list is restored entry by entry, and the objects of a list are matched to previous by position. A stored secret is only restored while every other setting of the plugin's own matches previous, since otherwise whoever edits the config could send the secret somewhere new, so a changed config still holding the mask returns a *SecretReentryError and is left as it was
 func RestoreMaskedFieldsFromSpec(config, previous map[string]interface{}, configSpec []pluginsdk.ConfigField) error {
 	sensitive := extractSensitiveFieldsFromSpec(configSpec, "")
 
-	var restore, drop []string
+	var apply []func()
+	var restoredPaths []string
 	for _, path := range sensitive {
-		parent, key := parentMap(config, path)
-		if parent == nil || parent[key] != SensitiveMask {
-			continue
-		}
-		if prevParent, _ := parentMap(previous, path); prevParent != nil {
-			if _, ok := prevParent[key]; ok {
-				restore = append(restore, path)
-				continue
+		visitPathPair(config, previous, path, func(parent, prevParent map[string]interface{}, key string) {
+			value, ok := parent[key]
+			if !ok {
+				return
 			}
-		}
-		drop = append(drop, path)
+			prevValue, hasPrev := prevParent[key]
+			restored, didRestore, keep := restoreMasked(value, prevValue, hasPrev)
+			if !keep {
+				apply = append(apply, func() { delete(parent, key) })
+				return
+			}
+			if didRestore {
+				apply = append(apply, func() { parent[key] = restored })
+				if !slices.Contains(restoredPaths, path) {
+					restoredPaths = append(restoredPaths, path)
+				}
+			} else if containsMask(value) {
+				apply = append(apply, func() { parent[key] = restored })
+			}
+		})
 	}
 
-	if len(restore) > 0 && !sameConnection(config, previous, configSpec, sensitive) {
-		labels := make([]string, 0, len(restore))
-		for _, path := range restore {
+	if len(restoredPaths) > 0 && !sameConnection(config, previous, configSpec, sensitive) {
+		labels := make([]string, 0, len(restoredPaths))
+		for _, path := range restoredPaths {
 			labels = append(labels, fieldLabel(configSpec, path))
 		}
-		return &SecretReentryError{Fields: labels, Paths: restore}
+		return &SecretReentryError{Fields: labels, Paths: restoredPaths}
 	}
 
-	for _, path := range restore {
-		parent, key := parentMap(config, path)
-		prevParent, _ := parentMap(previous, path)
-		parent[key] = prevParent[key]
-	}
-	for _, path := range drop {
-		parent, key := parentMap(config, path)
-		delete(parent, key)
+	for _, change := range apply {
+		change()
 	}
 	return nil
+}
+
+// restoreMasked returns value with each SensitiveMask in it, whether the value itself or an entry of a sensitive map or list, swapped for what previous holds in the same place, and masks previous has nothing for left out; it reports whether anything came from previous and whether value is kept at all
+func restoreMasked(value, previous interface{}, hasPrevious bool) (interface{}, bool, bool) {
+	switch v := value.(type) {
+	case string:
+		if v != SensitiveMask {
+			return v, false, true
+		}
+		if !hasPrevious {
+			return nil, false, false
+		}
+		return previous, true, true
+	case map[string]interface{}:
+		prevMap, _ := previous.(map[string]interface{})
+		out := make(map[string]interface{}, len(v))
+		restoredAny := false
+		for key, nested := range v {
+			prevNested, ok := prevMap[key]
+			restored, didRestore, keep := restoreMasked(nested, prevNested, ok)
+			if keep {
+				out[key] = restored
+			}
+			restoredAny = restoredAny || didRestore
+		}
+		return out, restoredAny, true
+	case []interface{}:
+		prevList, _ := previous.([]interface{})
+		out := make([]interface{}, 0, len(v))
+		restoredAny := false
+		for i, nested := range v {
+			var prevNested interface{}
+			if i < len(prevList) {
+				prevNested = prevList[i]
+			}
+			restored, didRestore, keep := restoreMasked(nested, prevNested, i < len(prevList))
+			if keep {
+				out = append(out, restored)
+			}
+			restoredAny = restoredAny || didRestore
+		}
+		return out, restoredAny, true
+	}
+	return value, false, true
+}
+
+// containsMask reports whether value is SensitiveMask or holds it in a map or list
+func containsMask(value interface{}) bool {
+	switch v := value.(type) {
+	case string:
+		return v == SensitiveMask
+	case map[string]interface{}:
+		for _, nested := range v {
+			if containsMask(nested) {
+				return true
+			}
+		}
+	case []interface{}:
+		for _, nested := range v {
+			if containsMask(nested) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // sameConnection reports whether two configs agree on every setting except their secrets and the settings every plugin shares, compared as JSON values
@@ -222,9 +276,9 @@ func connectionSettings(config map[string]interface{}, configSpec []pluginsdk.Co
 		delete(settings, key)
 	}
 	for _, path := range sensitive {
-		if parent, key := parentMap(settings, path); parent != nil {
+		visitPath(settings, path, false, func(parent map[string]interface{}, key string) {
 			delete(parent, key)
-		}
+		})
 	}
 	if err := fillDefaults(settings, configSpec); err != nil {
 		return nil, err
