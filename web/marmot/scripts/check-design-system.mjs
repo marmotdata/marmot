@@ -18,9 +18,19 @@
  *   only when the person needs it to choose or to fix something, and mark it
  *   `design-check-allow button-caption` with the reason.
  *
+ * - raw-length (error): no raw px, rem or em length in a spacing, font or radius property (margin,
+ *   padding, gap, font-size, font, line-height, letter-spacing, border-radius) in the same places as
+ *   raw-colour. Spacing comes from `var(--space-*)`, type from `font: var(--text-*)` and radii from
+ *   `var(--radius-*)`. Zero, `var()` fallbacks and widths or heights are not checked.
+ * - inline-colour (error): no colour property (color, background, border colour, fill, stroke and
+ *   the rest) set in a `style` attribute or `style:` directive, even from a token. Colour belongs in
+ *   a component variant or a class.
+ *
  * To allow a raw colour that genuinely has to be one (a third-party brand colour, say), put the
  * marker `design-check-allow raw-colour` with the reason in a comment on the same line or the line
- * before, for example `/* design-check-allow raw-colour: GitHub's published brand colour *\/`.
+ * before, for example `/* design-check-allow raw-colour: GitHub's published brand colour *\/`. The
+ * markers for the other checks are `design-check-allow raw-length` and
+ * `design-check-allow inline-colour`.
  */
 
 import { readFileSync, readdirSync } from 'fs';
@@ -29,6 +39,8 @@ import { fileURLToPath } from 'url';
 
 export const ALLOW_RAW_COLOUR = 'design-check-allow raw-colour';
 export const ALLOW_BUTTON_CAPTION = 'design-check-allow button-caption';
+export const ALLOW_RAW_LENGTH = 'design-check-allow raw-length';
+export const ALLOW_INLINE_COLOUR = 'design-check-allow inline-colour';
 
 // A caption or dense mm-text directly after a button (optionally after closing its wrapper or an
 // {#if}), or directly before one (optionally inside a wrapper element)
@@ -71,6 +83,36 @@ function rawColourIn(property, value) {
 	return null;
 }
 
+// Spacing, type and radius properties that have tokens, in CSS (kebab-case) or JS (camelCase) form
+const SPACING_PROPERTY =
+	/^(?:margin|padding)(?:-?(?:top|right|bottom|left|inline|block)(?:-?(?:start|end))?)?$|^(?:gap|row-?gap|column-?gap)$/i;
+const TYPE_PROPERTY = /^(?:font|font-?size|line-?height|letter-?spacing)$/i;
+const RADIUS_PROPERTY = /^border(?:-?(?:top|bottom)-?(?:left|right))?-?radius$/i;
+const LENGTH = /(?<![\w.#-])(\d*\.?\d+)(px|rem|em)(?![\w-])/;
+
+/** Returns the raw non-zero length in a spacing, type or radius value with the token to use, or null. */
+function rawLengthIn(property, value) {
+	const token = SPACING_PROPERTY.test(property)
+		? 'a spacing token, var(--space-*)'
+		: TYPE_PROPERTY.test(property)
+			? 'a type token, font: var(--text-*)'
+			: RADIUS_PROPERTY.test(property)
+				? 'a radius token, var(--radius-*)'
+				: null;
+	if (!token) return null;
+	// A token with a fallback uses the token; quoted strings are font names
+	const withoutTokens = value.replace(/var\([^()]*(?:\([^()]*\)[^()]*)*\)/gi, '');
+	const m = withoutTokens.replace(/(["'])(?:\\.|(?!\1).)*\1/g, '').match(LENGTH);
+	// Zero and a one-pixel hairline have no token
+	if (!m || Number(m[1]) === 0 || m[0] === '1px') return null;
+	return { found: m[0], token };
+}
+
+// Colour properties that must not be set inline. Custom properties are left alone: they pass values
+// into a component.
+const INLINE_COLOUR_PROPERTY =
+	/^(?:colou?r|background(?:-colou?r|-image)?|border(?:-(?:top|right|bottom|left|inline|block))?(?:-colou?r)?|outline(?:-colou?r)?|fill|stroke|text-decoration-colou?r|caret-colou?r|accent-colou?r|box-shadow|text-shadow)$/i;
+
 /** Replaces matches with spaces, keeping newlines, so offsets and line numbers still hold. */
 function blank(text, pattern) {
 	return text.replace(pattern, (s) => s.replace(/[^\n]/g, ' '));
@@ -90,13 +132,32 @@ function allowed(lines, line, marker) {
 // pseudo-class such as :not(.red) is never read as a value.
 const DECLARATION = /(?<![\w-])(--[\w-]+|[a-zA-Z-]+)\s*:\s*([^;{}]+?)\s*(?=[;}]|$)/g;
 
-function checkCss(css, offset, report) {
+// `report` is { colour, length, inline }: one reporter per check, each called with an offset and a message
+function checkDeclaration(property, value, at, report) {
+	const found = rawColourIn(property, value);
+	if (found) report.colour(at, `Raw colour "${found}" in ${property}: use a var(--mm-*) token.`);
+	const length = rawLengthIn(property, value);
+	if (length)
+		report.length(at, `Raw length "${length.found}" in ${property}: use ${length.token}.`);
+}
+
+function checkInlineColour(property, at, report) {
+	if (INLINE_COLOUR_PROPERTY.test(property))
+		report.inline(
+			at,
+			`Inline ${property}: set colours through a component variant or a class, not a style attribute.`
+		);
+}
+
+function checkCss(css, offset, report, inline = false) {
 	const text = blank(css, /\/\*[\s\S]*?\*\//g);
-	for (const m of text.matchAll(DECLARATION)) {
-		const found = rawColourIn(m[1], m[2]);
-		if (found)
-			report(offset + m.index, `Raw colour "${found}" in ${m[1]}: use a var(--mm-*) token.`);
-	}
+	for (const m of text.matchAll(DECLARATION))
+		checkDeclaration(m[1], m[2], offset + m.index, report);
+	if (!inline) return;
+	// Inline colours count whatever the value, including a bound {expression}
+	const props = blank(text, /\{[^{}]*\}/g);
+	for (const m of props.matchAll(/(?:^|;)\s*([a-zA-Z-]+)\s*:/g))
+		checkInlineColour(m[1], offset + m.index, report);
 }
 
 // Strings in TS or a <script> block that set a style: object styles (`color: '#fff'`), canvas
@@ -107,7 +168,13 @@ function checkScript(code, offset, report) {
 	for (const m of text.matchAll(keyed)) {
 		const found = COLOUR_PROPERTY.test(m[1]) ? rawColourIn(m[1], m[3]) : null;
 		if (found)
-			report(offset + m.index, `Raw colour "${found}" in ${m[1]}: use a var(--mm-*) token.`);
+			report.colour(offset + m.index, `Raw colour "${found}" in ${m[1]}: use a var(--mm-*) token.`);
+		const length = rawLengthIn(m[1], m[3]);
+		if (length)
+			report.length(
+				offset + m.index,
+				`Raw length "${length.found}" in ${m[1]}: use ${length.token}.`
+			);
 	}
 	for (const m of text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*?)\1/g)) {
 		if (!/[\w-]\s*:[^:]/.test(m[2])) continue;
@@ -172,26 +239,32 @@ function* mmTags(markup) {
 export function checkFile(text, kind, iconNames) {
 	const findings = [];
 	const lines = text.split('\n');
-	const colour = (offset, message) => {
+	const reporter = (check, marker) => (offset, message) => {
 		const line = lineOf(text, offset);
-		if (!allowed(lines, line, ALLOW_RAW_COLOUR))
-			findings.push({ line, check: 'raw-colour', severity: 'error', message });
+		if (!allowed(lines, line, marker)) findings.push({ line, check, severity: 'error', message });
+	};
+	const report = {
+		colour: reporter('raw-colour', ALLOW_RAW_COLOUR),
+		length: reporter('raw-length', ALLOW_RAW_LENGTH),
+		inline: reporter('inline-colour', ALLOW_INLINE_COLOUR)
 	};
 
-	if (kind === 'css') checkCss(text, 0, colour);
-	if (kind === 'ts') checkScript(text, 0, colour);
+	if (kind === 'css') checkCss(text, 0, report);
+	if (kind === 'ts') checkScript(text, 0, report);
 	if (kind !== 'svelte') return findings;
 
 	const { markup, scripts, styles } = splitSvelte(text);
-	for (const s of styles) checkCss(s.css, s.offset, colour);
-	for (const s of scripts) checkScript(s.code, s.offset, colour);
+	for (const s of styles) checkCss(s.css, s.offset, report);
+	for (const s of scripts) checkScript(s.code, s.offset, report);
 
-	// Style attributes and directives on any element
+	// Style attributes and directives on any element. A bound value ({expr}) is still an inline colour.
 	for (const m of markup.matchAll(/\sstyle=(["'])([\s\S]*?)\1/g))
-		checkCss(m[2], m.index + m[0].indexOf(m[1]) + 1, colour);
-	for (const m of markup.matchAll(/\sstyle:([\w-]+)=(["'])([^"']*)\2/g)) {
-		const found = rawColourIn(m[1], m[3]);
-		if (found) colour(m.index, `Raw colour "${found}" in style:${m[1]}: use a var(--mm-*) token.`);
+		checkCss(m[2], m.index + m[0].indexOf(m[1]) + 1, report, true);
+	for (const m of markup.matchAll(
+		/\sstyle:([\w-]+)(?:\|important)?(?:=(["'])([^"']*)\2|=\{|(?=[\s/>]))/g
+	)) {
+		checkDeclaration(m[1], m[3] ?? '', m.index, report);
+		checkInlineColour(m[1], m.index, report);
 	}
 
 	const primaries = [];

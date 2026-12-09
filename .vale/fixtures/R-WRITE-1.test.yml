@@ -1,0 +1,18 @@
+# Headings are one phrase.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-1.yml
+  input: |
+    ## 1. Create the plugin module
+
+    ## Scheduled questions, e.g. weekly reports
+  absent: Marmot.R-WRITE-1
+- name: fail homepage headline
+  rule: ../styles/Marmot/R-WRITE-1.yml
+  input: |
+    ## Ask your data once. Get the answer every Monday.
+  contains: Marmot.R-WRITE-1
+- name: fail closing full stop
+  rule: ../styles/Marmot/R-WRITE-1.yml
+  input: |
+    ## Lineage that stays current.
+  contains: Marmot.R-WRITE-1

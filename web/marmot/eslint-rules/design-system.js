@@ -38,6 +38,14 @@ export const rawColourRule = rule(
 	'raw-colour',
 	'colours come from design tokens, never raw values'
 );
+export const rawLengthRule = rule(
+	'raw-length',
+	'spacing, type and radius come from design tokens, never raw lengths'
+);
+export const inlineColourRule = rule(
+	'inline-colour',
+	'colours are set by component variants or classes, never in a style attribute'
+);
 export const onePrimaryRule = rule('one-primary', 'at most one primary button shows at a time');
 export const buttonCaptionRule = rule(
 	'button-caption',

@@ -1,0 +1,9 @@
+# Staccato copy: two short sentences in a row, the slogan rhythm of marketing headlines ("Ask your data once. Get the answer every Monday.", "Two services. Not seven."). Join them into one full sentence. A status followed by what to do next ("Sign-in failed. Try again.") is fine.
+extends: existence
+message: "'%s' reads as staccato fragments: join the short sentences into one full sentence."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: warning
+nonword: true
+tokens:
+  # Each sentence holds one to five words, the first starts the block or follows another sentence, and neither is a status message nor a next step
+  - '(?:(?<=^)|(?<=[.!?:]\s))(?![^.!?]*\b(?:no|failed|could|couldn''t|did|didn''t|cannot|can''t|is|are|was|were|has|have)\b)[A-Z][\w''’-]*(?:,? [\w''’-]+){0,4}\. (?!(?:Try|Select|See|Sign|Choose|Create|Grant|Defaults|Required|Optional|Repeatable|You|It|Its|This|The)\b)[A-Z][\w''’-]*(?:,? [\w''’-]+){0,4}[.!]'

@@ -1,0 +1,15 @@
+# British English spelling in prose.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-8.yml
+  input: |
+    Organise assets by team and colour-code the catalog. Send the `Authorization` header; Authorization: Bearer is also read.
+  absent: Marmot.R-WRITE-8
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-8.yml
+  input: |
+    Organize assets by team and customize the behavior of each view.
+  contains:
+    - Marmot.R-WRITE-8
+    - Organise
+    - customise
+    - behaviour

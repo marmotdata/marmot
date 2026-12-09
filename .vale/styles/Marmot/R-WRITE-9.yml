@@ -1,0 +1,11 @@
+# The product term in UI strings is "catalog", whatever the surrounding spelling.
+extends: substitution
+message: "Use '%s' instead of '%s': the product term is 'catalog'."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+ignorecase: false
+swap:
+  catalogue: catalog
+  catalogues: catalogs
+  Catalogue: Catalog
+  Catalogues: Catalogs

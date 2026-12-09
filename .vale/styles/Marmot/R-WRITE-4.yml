@@ -1,0 +1,8 @@
+# Negation lists that open a sentence ("No notebook, no cron job, no “can someone pull the numbers”.") are a slogan device: say what the reader does instead.
+extends: existence
+message: "Rewrite the 'No X, no Y, no Z' list as a sentence about what the reader does instead."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+nonword: true
+tokens:
+  - '(?:(?<=^)|(?<=[.!?:]\s))(?:No|Without|Zero) [^,.;:!?]{1,40}, (?:no|without|zero) [^,.;:!?]{1,40},? (?:(?:and|or|nor) )?(?:no|without|zero)\b'

@@ -1,0 +1,9 @@
+# No serial (Oxford) comma: "assets, lineage and glossary terms", not "assets, lineage, and glossary terms". Clauses joined with ", and" can look like a list, so this is a warning.
+extends: existence
+message: "Drop the serial comma in '%s'."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: warning
+nonword: true
+tokens:
+  # Three short items of one to three words each, with a comma before the final "and" or "or"
+  - '(?<=\b[\w-]+(?: [\w-]+){0,2}, [\w-]+(?: [\w-]+){0,2}), (?:and|or)\b(?= [\w-]+(?: [\w-]+){0,2}(?:[.,;:)]|$))'

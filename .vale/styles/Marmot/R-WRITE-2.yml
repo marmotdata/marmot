@@ -1,0 +1,9 @@
+# Body text is full sentences: a sentence of one to three words ending in a full stop ("Simple.", "Triggers.") is a clipped fragment. Headings, lists and table cells are labels and are not checked, and short imperatives ("Select Save.") and parameter notes ("Required.") are allowed.
+extends: existence
+message: "'%s' is a clipped fragment: write a full sentence."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: warning
+scope: sentence & ~heading & ~table.cell & ~list
+nonword: true
+tokens:
+  - '^(?!(?:Select|See|Run|Save|Set|Pick|Open|Click|Choose|Add|Create|Install|Restart|Enter|Copy|Paste|Delete|Remove|Ask|Let|Manage|View|Connect|Use|Keep|Check|Edit|Update|Configure|Enable|Disable|Grant|Revoke|Sign|Log|Go|Wait|Retry|Stop|Start|Deploy|Upgrade|Test|Read|Write|Follow|Return|Reload|Refresh|Approve|Reject|Register|Verify|Generate|Import|Export|Search|Find|Filter|Close|Cancel|Confirm|Submit|Send|Share|Invite|Rotate|Then|Try|Required|Optional|Repeatable|Deprecated)\b)[A-Z][\w''’-]*(?: [\w''’-]+){0,2}[.!]$'

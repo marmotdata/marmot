@@ -1,0 +1,23 @@
+# No staccato pairs of short sentences.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-3.yml
+  input: |
+    Ask a question once and Marmot sends the answer every Monday. Sign-in failed. Try again.
+  absent: Marmot.R-WRITE-3
+- name: fail homepage headline
+  rule: ../styles/Marmot/R-WRITE-3.yml
+  input: |
+    Ask your data once. Get the answer every Monday.
+  contains: Marmot.R-WRITE-3
+- name: fail homepage headline in the UI catalog
+  rule: ../styles/Marmot/R-WRITE-3.yml
+  format: json
+  view: Messages
+  input: |
+    {"tasks_heading": "Ask your data once. Get the answer every Monday."}
+  contains: Marmot.R-WRITE-3
+- name: fail contrast pair
+  rule: ../styles/Marmot/R-WRITE-3.yml
+  input: |
+    Two services. Not seven.
+  contains: Marmot.R-WRITE-3

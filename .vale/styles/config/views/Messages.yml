@@ -1,0 +1,7 @@
+# Lints the string values of the Paraglide message catalog in place: every top-level message, and the variants of plural messages (an array holding one object whose `match` maps selectors to strings). Keys, `declarations` and `selectors` are code and are not linted.
+engine: dasel
+scopes:
+  - name: message
+    expr: all()
+  - name: message
+    expr: all().filter(equal(type(),array)).all().match.all()

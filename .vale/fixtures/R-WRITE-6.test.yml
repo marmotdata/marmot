@@ -1,0 +1,18 @@
+# No em dash.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-6.yml
+  input: |
+    Store the key somewhere secure, because Marmot cannot show it again. Code such as `a — b` is not prose.
+  absent: Marmot.R-WRITE-6
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-6.yml
+  input: |
+    Store the key somewhere secure — Marmot cannot show it again.
+  contains: Marmot.R-WRITE-6
+- name: fail in the UI catalog
+  rule: ../styles/Marmot/R-WRITE-6.yml
+  format: json
+  view: Messages
+  input: |
+    {"hint": "Shown across the app — usually the person's full name."}
+  contains: Marmot.R-WRITE-6

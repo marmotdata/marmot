@@ -15,7 +15,7 @@
 		"check": "svelte-kit sync && pnpm run i18n:compile && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && pnpm run i18n:compile && svelte-check --tsconfig ./tsconfig.json --watch",
 		"format": "prettier --write .",
-		"lint": "prettier --check . && eslint ."
+		"lint": "prettier --check . && eslint . && node scripts/test-lint-rules.mjs"
 	},
 	"devDependencies": {
 		"@eslint/js": "^9.39.5",
@@ -32,6 +32,7 @@
 		"autoprefixer": "^10.6.1",
 		"eslint": "^9.39.4",
 		"eslint-config-prettier": "^10.1.8",
+		"eslint-plugin-better-tailwindcss": "4.11.0",
 		"eslint-plugin-i18next": "^6.1.5",
 		"eslint-plugin-svelte": "^3.23.0",
 		"globals": "^16.5.0",

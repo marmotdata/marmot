@@ -1,0 +1,16 @@
+# No negation lists.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-4.yml
+  input: |
+    The chart grants no access to Secrets, no create or delete and nothing on RBAC. A task runs on a schedule, so nobody has to write a notebook or a cron job.
+  absent: Marmot.R-WRITE-4
+- name: fail homepage list
+  rule: ../styles/Marmot/R-WRITE-4.yml
+  input: |
+    No notebook, no cron job, no “can someone pull the numbers”.
+  contains: Marmot.R-WRITE-4
+- name: fail with and
+  rule: ../styles/Marmot/R-WRITE-4.yml
+  input: |
+    Install it in a minute. No agents, no sidecars and no YAML.
+  contains: Marmot.R-WRITE-4
