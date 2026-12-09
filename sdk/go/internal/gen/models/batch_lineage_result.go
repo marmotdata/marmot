@@ -20,7 +20,10 @@ type BatchLineageResult struct {
 	// edge
 	Edge *LineageEdge `json:"edge,omitempty"`
 
-	// "created", "duplicate", or "existing"
+	// Error says why a failed edge was not written.
+	Error string `json:"error,omitempty"`
+
+	// Status is "created", "existing", "duplicate" (sent earlier in the same batch) or "failed".
 	Status string `json:"status,omitempty"`
 }
 

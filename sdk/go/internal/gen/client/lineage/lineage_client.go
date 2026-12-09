@@ -365,7 +365,7 @@ func (a *Client) PostLineageContext(ctx context.Context, params *PostLineagePara
 
 // PostLineageBatch batches create lineage edges or ingest open lineage events.
 //
-// Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key..
+// Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges, answered with one result per edge in the order sent, where an edge that could not be written has the status "failed" and an error while the request still answers 200. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -384,7 +384,7 @@ func (a *Client) PostLineageBatch(params *PostLineageBatchParams, authInfo runti
 
 // PostLineageBatchContext batches create lineage edges or ingest open lineage events.
 //
-// Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key..
+// Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges, answered with one result per edge in the order sent, where an edge that could not be written has the status "failed" and an error while the request still answers 200. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key..
 //
 // Do not use the deprecated [PostLineageBatchParams.Context] with this method: it would be ignored.
 func (a *Client) PostLineageBatchContext(ctx context.Context, params *PostLineageBatchParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostLineageBatchOK, error) {

@@ -52,6 +52,7 @@ class TestBatchLineageResult(unittest.TestCase):
                     source = '',
                     target = '',
                     type = '', ),
+                error = '',
                 status = ''
             )
         else:

@@ -1436,7 +1436,7 @@ class LineageApi:
     ) -> list[BatchLineageResult]:
         """Batch create lineage edges or ingest OpenLineage events
 
-        Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.
+        Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges, answered with one result per edge in the order sent, where an edge that could not be written has the status \"failed\" and an error while the request still answers 200. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.
 
         :param lineage_edge: Array of lineage edges to create, or of OpenLineage events (required)
         :type lineage_edge: List[LineageEdge]
@@ -1499,7 +1499,7 @@ class LineageApi:
     ) -> ApiResponse[list[BatchLineageResult]]:
         """Batch create lineage edges or ingest OpenLineage events
 
-        Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.
+        Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges, answered with one result per edge in the order sent, where an edge that could not be written has the status \"failed\" and an error while the request still answers 200. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.
 
         :param lineage_edge: Array of lineage edges to create, or of OpenLineage events (required)
         :type lineage_edge: List[LineageEdge]
@@ -1562,7 +1562,7 @@ class LineageApi:
     ) -> RESTResponseType:
         """Batch create lineage edges or ingest OpenLineage events
 
-        Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.
+        Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges, answered with one result per edge in the order sent, where an edge that could not be written has the status \"failed\" and an error while the request still answers 200. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.
 
         :param lineage_edge: Array of lineage edges to create, or of OpenLineage events (required)
         :type lineage_edge: List[LineageEdge]

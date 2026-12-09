@@ -57,6 +57,7 @@ class IngestionApi:
     ) -> None:
         """Delete an ingestion schedule
 
+        Cancels the pipeline's pending and running job runs, then deletes it. A run still discovering stops without writing to the catalog; a run that already began writing finishes its write. Without teardown the request does not wait for it. With teardown=true the request waits up to a minute for such a write to finish before deleting the pipeline's assets and lineage, and answers 409 if it has not, with the pipeline kept and its runs cancelled so the delete can be retried.
 
         :param id: Schedule ID (required)
         :type id: str
@@ -94,6 +95,7 @@ class IngestionApi:
             "204": None,
             "401": "ErrorResponse",
             "404": "ErrorResponse",
+            "409": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -117,6 +119,7 @@ class IngestionApi:
     ) -> ApiResponse[None]:
         """Delete an ingestion schedule
 
+        Cancels the pipeline's pending and running job runs, then deletes it. A run still discovering stops without writing to the catalog; a run that already began writing finishes its write. Without teardown the request does not wait for it. With teardown=true the request waits up to a minute for such a write to finish before deleting the pipeline's assets and lineage, and answers 409 if it has not, with the pipeline kept and its runs cancelled so the delete can be retried.
 
         :param id: Schedule ID (required)
         :type id: str
@@ -154,6 +157,7 @@ class IngestionApi:
             "204": None,
             "401": "ErrorResponse",
             "404": "ErrorResponse",
+            "409": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -177,6 +181,7 @@ class IngestionApi:
     ) -> RESTResponseType:
         """Delete an ingestion schedule
 
+        Cancels the pipeline's pending and running job runs, then deletes it. A run still discovering stops without writing to the catalog; a run that already began writing finishes its write. Without teardown the request does not wait for it. With teardown=true the request waits up to a minute for such a write to finish before deleting the pipeline's assets and lineage, and answers 409 if it has not, with the pipeline kept and its runs cancelled so the delete can be retried.
 
         :param id: Schedule ID (required)
         :type id: str
@@ -214,6 +219,7 @@ class IngestionApi:
             "204": None,
             "401": "ErrorResponse",
             "404": "ErrorResponse",
+            "409": "ErrorResponse",
             "500": "ErrorResponse",
         }
         response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
@@ -414,6 +420,7 @@ class IngestionApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "ListJobRunsResponse",
+            "400": "ErrorResponse",
             "401": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -485,6 +492,7 @@ class IngestionApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "ListJobRunsResponse",
+            "400": "ErrorResponse",
             "401": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -556,6 +564,7 @@ class IngestionApi:
 
         _response_types_map: dict[str, str | None] = {
             "200": "ListJobRunsResponse",
+            "400": "ErrorResponse",
             "401": "ErrorResponse",
             "500": "ErrorResponse",
         }
@@ -2486,6 +2495,7 @@ class IngestionApi:
     ) -> None:
         """Cancel a running job
 
+        Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it.
 
         :param id: Job run ID (required)
         :type id: str
@@ -2546,6 +2556,7 @@ class IngestionApi:
     ) -> ApiResponse[None]:
         """Cancel a running job
 
+        Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it.
 
         :param id: Job run ID (required)
         :type id: str
@@ -2606,6 +2617,7 @@ class IngestionApi:
     ) -> RESTResponseType:
         """Cancel a running job
 
+        Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it.
 
         :param id: Job run ID (required)
         :type id: str

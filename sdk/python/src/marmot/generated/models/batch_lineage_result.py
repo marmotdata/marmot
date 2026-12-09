@@ -29,10 +29,14 @@ class BatchLineageResult(BaseModel):
     """
 
     edge: LineageEdge | None = None
-    status: StrictStr | None = Field(
-        default=None, description='"created", "duplicate", or "existing"'
+    error: StrictStr | None = Field(
+        default=None, description="Error says why a failed edge was not written."
     )
-    __properties: ClassVar[list[str]] = ["edge", "status"]
+    status: StrictStr | None = Field(
+        default=None,
+        description='Status is "created", "existing", "duplicate" (sent earlier in the same batch) or "failed".',
+    )
+    __properties: ClassVar[list[str]] = ["edge", "error", "status"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -88,6 +92,7 @@ class BatchLineageResult(BaseModel):
         return cls.model_validate(
             {
                 "edge": LineageEdge.from_dict(obj["edge"]) if obj.get("edge") is not None else None,
+                "error": obj.get("error"),
                 "status": obj.get("status"),
             }
         )
