@@ -11,7 +11,7 @@ jobs:
   execute:
     runs-on: ubuntu-latest
     steps:
-      - uses: cncf/prow-github-actions@187c5e3cd95a329c43448e1bdb3b1f5249232e44
+      - uses: cncf/prow-github-actions@187c5e3cd95a329c43448e1bdb3b1f5249232e44 # v3.0.1
         with:
           github-token: ${{ secrets.PROW_BOT_TOKEN || secrets.GITHUB_TOKEN }}
           jobs: lgtm
