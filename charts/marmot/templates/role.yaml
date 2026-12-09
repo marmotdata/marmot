@@ -1,4 +1,17 @@
 {{- if and (not .Values.config.server.encryptionKeySecretRef) .Values.config.server.autoGenerateEncryptionKey }}
+# The key generator runs under its own ServiceAccount, so Marmot's pods never hold Secret rights
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "marmot.fullname" . }}-encryption-key-generator
+  labels:
+    {{- include "marmot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: encryption-key-manager
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "-15"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -11,13 +24,14 @@ metadata:
     "helm.sh/hook-weight": "-10"
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 rules:
+# create cannot be limited by name; every other verb applies only to the key Secret
 - apiGroups: [""]
   resources: ["secrets"]
-  verbs: ["get", "list", "create", "update", "patch"]
+  verbs: ["create"]
 - apiGroups: [""]
   resources: ["secrets"]
   resourceNames: ["{{ include "marmot.fullname" . }}-encryption-key"]
-  verbs: ["get", "update", "patch"]
+  verbs: ["get", "patch"]
 {{- end }}
 {{- if .Values.operator.enabled }}
 ---

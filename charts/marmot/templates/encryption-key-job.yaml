@@ -19,15 +19,21 @@ spec:
         app.kubernetes.io/component: encryption-key-generator
     spec:
       restartPolicy: Never
-      serviceAccountName: {{ include "marmot.serviceAccountName" . }}
+      serviceAccountName: {{ include "marmot.fullname" . }}-encryption-key-generator
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 65534
         fsGroup: 65534
       containers:
       - name: generate-key
-        image: bitnami/kubectl:latest
-        imagePullPolicy: IfNotPresent
+        {{- with required "encryptionKeyJob.image is required" .Values.encryptionKeyJob.image }}
+        image: {{ .registry }}/{{ .repository }}{{ if .digest }}@{{ .digest }}{{ else }}:{{ required "encryptionKeyJob.image needs a digest or a tag" .tag }}{{ end }}
+        imagePullPolicy: {{ .pullPolicy }}
+        {{- end }}
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:

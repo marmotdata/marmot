@@ -17,63 +17,108 @@ metadata:
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
     app.kubernetes.io/component: ingest
+{{- $watch := .Values.operator.watchNamespace }}
 ---
+# Exactly the calls internal/operator makes. With a watch namespace they are granted only there; watching every namespace needs them cluster wide, which lets the operator create workloads in any namespace.
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
+kind: {{ if $watch }}Role{{ else }}ClusterRole{{ end }}
 metadata:
   name: {{ include "marmot.fullname" . }}-operator
+  {{- if $watch }}
+  namespace: {{ $watch }}
+  {{- end }}
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
     app.kubernetes.io/component: operator
 rules:
-  # Run CRDs
+  # Runs: the cache lists and watches them, the reconciler updates finalizers, annotations and status
   - apiGroups: ["runs.marmotdata.io"]
     resources: ["runs"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    verbs: ["get", "list", "watch", "update"]
   - apiGroups: ["runs.marmotdata.io"]
     resources: ["runs/status"]
-    verbs: ["get", "update", "patch"]
+    verbs: ["update"]
+  # Owner references with blockOwnerDeletion on everything the operator creates
   - apiGroups: ["runs.marmotdata.io"]
     resources: ["runs/finalizers"]
     verbs: ["update"]
-  # Jobs and CronJobs
+  # Jobs are replaced, never updated
   - apiGroups: ["batch"]
-    resources: ["jobs", "cronjobs"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list", "watch", "create", "update", "delete"]
   # Deployments for Runs that serve queries
   - apiGroups: ["apps"]
     resources: ["deployments"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-  # ConfigMaps for pipeline configs
+    verbs: ["get", "list", "watch", "create", "update", "delete"]
+  # Pipeline configs; the garbage collector deletes them with their Run
   - apiGroups: [""]
     resources: ["configmaps"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-  # Events
-  - apiGroups: [""]
-    resources: ["events"]
-    verbs: ["create", "patch"]
-  # Leader election
-  - apiGroups: ["coordination.k8s.io"]
-    resources: ["leases"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    verbs: ["get", "list", "watch", "create", "update"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
+kind: {{ if $watch }}RoleBinding{{ else }}ClusterRoleBinding{{ end }}
 metadata:
   name: {{ include "marmot.fullname" . }}-operator
+  {{- if $watch }}
+  namespace: {{ $watch }}
+  {{- end }}
   labels:
     {{- include "marmot.labels" . | nindent 4 }}
     app.kubernetes.io/component: operator
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
+  kind: {{ if $watch }}Role{{ else }}ClusterRole{{ end }}
   name: {{ include "marmot.fullname" . }}-operator
 subjects:
   - kind: ServiceAccount
     name: {{ include "marmot.fullname" . }}-operator
     namespace: {{ .Release.Namespace }}
+{{- if .Values.operator.leaderElect }}
 ---
-# ClusterRole for TokenReview API access (used by Marmot server to validate SA tokens)
+# Leader election keeps its Lease, and the Events it records, in the operator's own namespace
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "marmot.fullname" . }}-operator-leader-election
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "marmot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+rules:
+  # create cannot be limited by name
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["create"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    resourceNames: ["marmot-operator.marmotdata.io"]
+    verbs: ["get", "update"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["create", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "marmot.fullname" . }}-operator-leader-election
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "marmot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: operator
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "marmot.fullname" . }}-operator-leader-election
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "marmot.fullname" . }}-operator
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+---
+# TokenReview is cluster scoped, so the Marmot server needs a ClusterRole to validate ingestion ServiceAccount tokens
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:

@@ -26,6 +26,20 @@ operator:
 helm upgrade marmot marmotdata/marmot -f values.yaml
 ```
 
+## Permissions
+
+The chart grants the operator only what it uses. It reads and updates `Run` resources, and creates, updates and deletes the Jobs, CronJobs, Deployments and ConfigMaps it owns. It gets no access to Secrets. Leader election uses one Lease, and the Events it records, in the release namespace.
+
+Set `operator.watchNamespace` to reconcile Runs in a single namespace. The operator's access is then a Role and RoleBinding in that namespace only, so create the namespace before you install. Set `config.operator.namespace` to the same namespace so Marmot accepts the operator's syncs from it, and create the `marmot-ingest` ServiceAccount there for the ingestion pods, since the chart only creates it in the release namespace.
+
+```yaml
+operator:
+  enabled: true
+  watchNamespace: pipelines
+```
+
+Left empty, the operator watches every namespace through a ClusterRole, which lets it create workloads in any namespace. Anyone who can run a pod as the operator's ServiceAccount gets the same reach, so in that mode only cluster administrators should be able to create pods in the release namespace.
+
 ## Creating a Run
 
 A `Run` resource defines an ingestion pipeline. The `spec.runs` array uses the same format as the [CLI configuration file](/docs/Populating/CLI#configuration-file).
@@ -232,7 +246,7 @@ By default, deleting a Run resource runs `marmot ingest --destroy` to remove all
 | `operator.enabled`        | `false`                | Enable the operator Deployment and CRD    |
 | `operator.replicas`       | `1`                    | Number of operator replicas               |
 | `operator.leaderElect`    | `true`                 | Enable leader election for HA             |
-| `operator.watchNamespace` | `""` (all)             | Restrict to a single namespace            |
+| `operator.watchNamespace` | `""` (all)             | Reconcile Runs in this namespace only, with a Role there instead of a ClusterRole; see [Permissions](#permissions) |
 | `operator.marmot.url`     | auto-detected          | Marmot API URL passed to Job pods         |
 | `operator.resources`      | 100m/128Mi, 500m/256Mi | Operator pod resource requests and limits |
 

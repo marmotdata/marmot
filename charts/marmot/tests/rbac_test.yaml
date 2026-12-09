@@ -1,0 +1,114 @@
+suite: test RBAC
+templates:
+  - operator-rbac.yaml
+  - role.yaml
+  - rolebinding.yaml
+  - encryption-key-job.yaml
+tests:
+  - it: should grant the operator a Role in the watched namespace only
+    set:
+      operator.enabled: true
+      operator.watchNamespace: pipelines
+    template: operator-rbac.yaml
+    asserts:
+      - isKind:
+          of: Role
+        documentIndex: 2
+      - equal:
+          path: metadata.namespace
+          value: pipelines
+        documentIndex: 2
+      - isKind:
+          of: RoleBinding
+        documentIndex: 3
+      - equal:
+          path: metadata.namespace
+          value: pipelines
+        documentIndex: 3
+      - equal:
+          path: roleRef.kind
+          value: Role
+        documentIndex: 3
+      - equal:
+          path: subjects[0].namespace
+          value: NAMESPACE
+        documentIndex: 3
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-marmot-tokenreview
+        documentIndex: 7
+      - isKind:
+          of: ClusterRoleBinding
+        documentIndex: 7
+
+  - it: should grant the operator a ClusterRole when it watches every namespace
+    set:
+      operator.enabled: true
+    template: operator-rbac.yaml
+    asserts:
+      - isKind:
+          of: ClusterRole
+        documentIndex: 2
+      - isKind:
+          of: ClusterRoleBinding
+        documentIndex: 3
+      - notContains:
+          path: rules
+          content:
+            apiGroups: ["coordination.k8s.io"]
+            resources: ["leases"]
+            verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+        documentIndex: 2
+
+  - it: should keep leader election in the release namespace on a named Lease
+    set:
+      operator.enabled: true
+      operator.watchNamespace: pipelines
+    template: operator-rbac.yaml
+    asserts:
+      - isKind:
+          of: Role
+        documentIndex: 4
+      - equal:
+          path: metadata.namespace
+          value: NAMESPACE
+        documentIndex: 4
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["coordination.k8s.io"]
+            resources: ["leases"]
+            resourceNames: ["marmot-operator.marmotdata.io"]
+            verbs: ["get", "update"]
+        documentIndex: 4
+
+  - it: should limit the key generator to its own Secret and ServiceAccount
+    asserts:
+      - isKind:
+          of: ServiceAccount
+        documentIndex: 0
+        template: role.yaml
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: ["secrets"]
+              verbs: ["create"]
+            - apiGroups: [""]
+              resources: ["secrets"]
+              resourceNames: ["RELEASE-NAME-marmot-encryption-key"]
+              verbs: ["get", "patch"]
+        documentIndex: 1
+        template: role.yaml
+      - equal:
+          path: subjects[0].name
+          value: RELEASE-NAME-marmot-encryption-key-generator
+        template: rolebinding.yaml
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: RELEASE-NAME-marmot-encryption-key-generator
+        template: encryption-key-job.yaml
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "@sha256:[a-f0-9]{64}$"
+        template: encryption-key-job.yaml

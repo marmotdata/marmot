@@ -141,6 +141,8 @@ config:
     autoGenerateEncryptionKey: true
 ```
 
+A pre-install hook generates the key with kubectl, under its own ServiceAccount that may create Secrets and read or change only the key's Secret. Its image is pinned by digest; set `encryptionKeyJob.image` to use a mirror.
+
 > **Back Up Your Key**: If the generated secret is deleted, you'll lose access to encrypted credentials. Back it up immediately after installation.
 
 Retrieve the auto-generated key:

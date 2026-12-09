@@ -308,6 +308,18 @@ config:
     namespace: ""
     service_account: "marmot-ingest"
 
+# Pre-install hook that generates the encryption key when
+# config.server.autoGenerateEncryptionKey is on. The image needs bash, openssl
+# and kubectl. It is pinned by digest; tag is used only when digest is empty.
+encryptionKeyJob:
+  image:
+    registry: docker.io
+    repository: bitnami/kubectl
+    tag: ""
+    # kubectl 1.37.4, linux/amd64 and linux/arm64
+    digest: sha256:0f8dfc72d1fd8731347148ad1cb821c5053af1defea41d1500b37e5af9d61316
+    pullPolicy: IfNotPresent
+
 # Kubernetes operator for managing ingestion pipelines as CRDs
 operator:
   enabled: false
@@ -322,7 +334,12 @@ operator:
       cpu: 100m
       memory: 128Mi
   leaderElect: true
-  watchNamespace: ""  # empty = all namespaces
+  # Namespace whose Runs the operator reconciles. Set, the operator's write
+  # access is a Role in that namespace only. Empty watches every namespace
+  # through a ClusterRole that can create Jobs, CronJobs, Deployments and
+  # ConfigMaps anywhere, so only cluster admins should be able to run pods in
+  # the release namespace.
+  watchNamespace: ""
   metricsBindAddress: ":8090"
   healthProbeBindAddress: ":8091"
   marmot:

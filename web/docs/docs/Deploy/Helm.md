@@ -169,6 +169,8 @@ config:
 If the Secret is deleted, Marmot can't read the credentials it stored. Back the key up as soon as you install.
 </TipBox>
 
+A pre-install hook generates the key with kubectl. It runs under its own ServiceAccount, which may create Secrets and read or change only the key's Secret, and is removed once the hook succeeds. Its image is pinned by digest; set `encryptionKeyJob.image` to use a mirror.
+
 For a release named `marmot`, the Secret is `marmot-encryption-key`:
 
 ```bash
