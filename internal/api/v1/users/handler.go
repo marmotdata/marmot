@@ -3,6 +3,7 @@ package users
 import (
 	"net/http"
 
+	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -42,6 +43,7 @@ func (h *Handler) Routes() []common.Route {
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
 				common.WithAuth(h.userService, h.authService, h.config),
 				common.RequirePermission(h.userService, "users", "manage"),
+				apiauth.RefuseAppTokens(h.authService),
 			},
 		},
 		{
@@ -104,6 +106,7 @@ func (h *Handler) Routes() []common.Route {
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
 				common.WithAuth(h.userService, h.authService, h.config),
 				common.RequirePermission(h.userService, "users", "manage"),
+				apiauth.RefuseAppTokens(h.authService),
 			},
 		},
 		{
@@ -131,6 +134,7 @@ func (h *Handler) Routes() []common.Route {
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
 				common.WithAuth(h.userService, h.authService, h.config),
 				common.RequirePermission(h.userService, "users", "manage"),
+				apiauth.RefuseAppTokens(h.authService),
 			},
 		},
 		{
@@ -149,6 +153,7 @@ func (h *Handler) Routes() []common.Route {
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
 				common.WithAuth(h.userService, h.authService, h.config),
 				common.RequirePermission(h.userService, "users", "manage"),
+				apiauth.RefuseAppTokens(h.authService),
 			},
 		},
 		{

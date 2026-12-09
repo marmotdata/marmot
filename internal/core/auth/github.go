@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -50,14 +51,14 @@ func NewGitHubProvider(cfg *config.Config, userService user.Service) (*GitHubPro
 	return p, nil
 }
 
-func (p *GitHubProvider) GetAuthURL(state string) string {
-	return p.oauthConfig.AuthCodeURL(state, oauth2.AccessTypeOnline)
+func (p *GitHubProvider) GetAuthURL(state string, b LoginBinding) string {
+	return p.oauthConfig.AuthCodeURL(state, b.authOptions(false)...)
 }
 
-func (p *GitHubProvider) HandleCallback(ctx context.Context, code string) (*user.User, error) {
+func (p *GitHubProvider) HandleCallback(ctx context.Context, code string, b LoginBinding) (*user.User, error) {
 	log.Debug().Str("code_length", fmt.Sprintf("%d", len(code))).Msg("exchanging GitHub code for token")
 
-	token, err := p.oauthConfig.Exchange(ctx, code)
+	token, err := b.exchange(ctx, p.oauthConfig, code)
 	if err != nil {
 		return nil, fmt.Errorf("failed to exchange token: %w", err)
 	}
@@ -130,6 +131,16 @@ func (p *GitHubProvider) HandleCallback(ctx context.Context, code string) (*user
 		}
 
 		userInfo["email"] = email
+		userInfo["email_verified"] = true
+	} else if emails, err := p.getUserEmails(ctx, token); err == nil {
+		// GitHub's profile carries no verification flag, so the address list says whether the public address is verified; without it an invitation for that address cannot be claimed.
+		for _, e := range emails {
+			if addr, _ := e["email"].(string); strings.EqualFold(addr, email) {
+				if verified, _ := e["verified"].(bool); verified {
+					userInfo["email_verified"] = true
+				}
+			}
+		}
 	}
 
 	name := user.SSODisplayName(userInfo)

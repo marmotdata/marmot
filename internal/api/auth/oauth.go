@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	coreauth "github.com/marmotdata/marmot/internal/core/auth"
 	coreuser "github.com/marmotdata/marmot/internal/core/user"
 	"github.com/rs/zerolog/log"
 )
@@ -58,8 +60,9 @@ func (h *Handler) handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 		SameSite: http.SameSiteLaxMode,
 	})
 
-	redirectURL := provider.GetAuthURL(state)
-	http.Redirect(w, r, redirectURL, http.StatusTemporaryRedirect)
+	binding := coreauth.NewLoginBinding()
+	h.setLoginBindingCookie(w, r, binding)
+	http.Redirect(w, r, provider.GetAuthURL(state, binding), http.StatusTemporaryRedirect)
 }
 
 // @Summary Handle OAuth callback
@@ -104,13 +107,19 @@ func (h *Handler) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if ticket := h.takeStepUpCookie(w, r); ticket != "" {
-		h.finishStepUp(w, r, provider, ticket, code)
+	binding, ok := h.takeLoginBindingCookie(w, r)
+	if !ok {
+		common.RespondError(w, http.StatusBadRequest, "This sign-in was not started in this browser")
 		return
 	}
 
-	user, err := provider.HandleCallback(r.Context(), code)
-	if errors.Is(err, coreuser.ErrSignupDisabled) || errors.Is(err, coreuser.ErrUnverifiedInvitedEmail) {
+	if ticket := h.takeStepUpCookie(w, r); ticket != "" {
+		h.finishStepUp(w, r, provider, ticket, code, binding)
+		return
+	}
+
+	user, err := provider.HandleCallback(r.Context(), code, binding)
+	if errors.Is(err, coreuser.ErrSignupDisabled) || errors.Is(err, coreuser.ErrUnverifiedInvitedEmail) || errors.Is(err, coreuser.ErrInviteExpired) {
 		// Not a fault: the instance only admits invited people. The login page shows fixed text for this, so nothing from the provider reaches the page.
 		log.Info().Err(err).Str("provider", providerName).Msg("Single sign-on refused for someone who was not invited")
 		http.Redirect(w, r, "/login?error=not_invited", http.StatusTemporaryRedirect)
@@ -131,7 +140,27 @@ func (h *Handler) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/auth/callback", http.StatusTemporaryRedirect)
 }
 
-const oauthStateCookie = "oauth_state"
+const (
+	oauthStateCookie = "oauth_state"
+	// oauthBindingCookie keeps the PKCE verifier and nonce of the sign-in this browser started at a provider.
+	oauthBindingCookie = "oauth_binding"
+)
+
+func (h *Handler) setLoginBindingCookie(w http.ResponseWriter, r *http.Request, b coreauth.LoginBinding) {
+	h.setAuthCookie(w, r, oauthBindingCookie, b.Verifier+"."+b.Nonce, int(time.Hour.Seconds()))
+}
+
+// takeLoginBindingCookie returns the sign-in this browser started, clearing it so it is used once, and false when there is none.
+func (h *Handler) takeLoginBindingCookie(w http.ResponseWriter, r *http.Request) (coreauth.LoginBinding, bool) {
+	c, err := r.Cookie(oauthBindingCookie)
+	if err != nil {
+		return coreauth.LoginBinding{}, false
+	}
+	h.clearCookie(w, r, oauthBindingCookie)
+	verifier, nonce, _ := strings.Cut(c.Value, ".")
+	b := coreauth.LoginBinding{Verifier: verifier, Nonce: nonce}
+	return b, b.Valid()
+}
 
 func (h *Handler) clearCookie(w http.ResponseWriter, r *http.Request, name string) {
 	http.SetCookie(w, &http.Cookie{

@@ -22,12 +22,13 @@ const (
 	maxRedirectURILen  = 256
 )
 
+// isLoopbackRedirectURI reports whether raw is a plain http redirect URI on this machine. The consent screen shows it, so it must say plainly where the code goes: userinfo before the host or a fragment would let a client make it read like another address.
 func isLoopbackRedirectURI(raw string) bool {
 	if len(raw) > maxRedirectURILen {
 		return false
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "http" {
+	if err != nil || u.Scheme != "http" || !plainRedirectURI(raw, u) {
 		return false
 	}
 	host := u.Hostname()
@@ -47,8 +48,7 @@ func isAllowedExternalRedirectURI(raw string, allowedHosts []string) bool {
 	if err != nil || u.Scheme != "https" {
 		return false
 	}
-	// RFC 6749 forbids fragments in redirect URIs.
-	if u.User != nil || u.Fragment != "" || strings.Contains(raw, "#") {
+	if !plainRedirectURI(raw, u) {
 		return false
 	}
 	for _, entry := range allowedHosts {
@@ -57,6 +57,11 @@ func isAllowedExternalRedirectURI(raw string, allowedHosts []string) bool {
 		}
 	}
 	return false
+}
+
+// plainRedirectURI reports whether a redirect URI has no userinfo and no fragment, which RFC 6749 forbids.
+func plainRedirectURI(raw string, u *url.URL) bool {
+	return u.User == nil && u.Fragment == "" && !strings.Contains(raw, "#") && u.Opaque == ""
 }
 
 // redirectHostMatches reports whether an allowlist entry matches the URI host; an explicit :443 counts as no port since the scheme is always https here.

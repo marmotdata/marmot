@@ -23,12 +23,21 @@ type fakeSignInProvider struct {
 	typ, name string
 	result    *coreauth.Reauthentication
 	err       error
+	// signIn answers an ordinary sign-in when set.
+	signIn *user.User
+	// sent is the binding the last authorization URL was built with, and redeemed the one the last callback was checked against.
+	sent, redeemed *coreauth.LoginBinding
 }
 
-func (p *fakeSignInProvider) GetAuthURL(state string) string {
+func (p *fakeSignInProvider) GetAuthURL(state string, b coreauth.LoginBinding) string {
+	p.sent = &b
 	return "https://idp.example/auth?state=" + state
 }
-func (p *fakeSignInProvider) HandleCallback(context.Context, string) (*user.User, error) {
+func (p *fakeSignInProvider) HandleCallback(_ context.Context, _ string, b coreauth.LoginBinding) (*user.User, error) {
+	p.redeemed = &b
+	if p.signIn != nil {
+		return p.signIn, nil
+	}
 	return nil, errors.New("an ordinary sign-in was not expected")
 }
 func (p *fakeSignInProvider) Name() string { return p.name }
@@ -36,10 +45,12 @@ func (p *fakeSignInProvider) Type() string { return p.typ }
 
 type fakeReauthProvider struct{ fakeSignInProvider }
 
-func (p *fakeReauthProvider) ReauthURL(state string) string {
+func (p *fakeReauthProvider) ReauthURL(state string, b coreauth.LoginBinding) string {
+	p.sent = &b
 	return "https://idp.example/auth?prompt=login&state=" + state
 }
-func (p *fakeReauthProvider) Reauthenticate(context.Context, string) (*coreauth.Reauthentication, error) {
+func (p *fakeReauthProvider) Reauthenticate(_ context.Context, _ string, b coreauth.LoginBinding) (*coreauth.Reauthentication, error) {
+	p.redeemed = &b
 	return p.result, p.err
 }
 
@@ -444,12 +455,15 @@ func TestStepUpTicketIsSingleUse(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &start)
 	u, _ := url.Parse(start.URL)
 	ticket := u.Query().Get("step_up")
+	// The browser that started the step-up holds its sign-in binding too.
+	binding := coreauth.NewLoginBinding()
 
 	callback := func() string {
 		req := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback?state=s&code=c", nil)
 		req.SetPathValue("provider", "oidc")
 		req.AddCookie(&http.Cookie{Name: oauthStateCookie, Value: "s"})
 		req.AddCookie(&http.Cookie{Name: stepUpCookie, Value: ticket})
+		req.AddCookie(&http.Cookie{Name: oauthBindingCookie, Value: binding.Verifier + "." + binding.Nonce})
 		rec := httptest.NewRecorder()
 		rig.h.handleOAuthCallback(rec, req)
 		return rec.Header().Get("Location")

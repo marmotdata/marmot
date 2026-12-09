@@ -2,7 +2,10 @@ package oauth2
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -68,6 +71,8 @@ type Repository interface {
 	// refresh a row by reading it could keep any number of them alive for
 	// ever. Only a completed sign-in extends.
 	TouchClient(ctx context.Context, clientID string, ttl time.Duration) error
+	// TrimUnclaimedClients deletes the oldest clients nobody has signed in with yet, those still on the registration lease of the given length, until at most keep of them are left.
+	TrimUnclaimedClients(ctx context.Context, registrationTTL time.Duration, keep int) error
 
 	PutSession(ctx context.Context, kind, id string, data []byte, ttl time.Duration) error
 	GetSession(ctx context.Context, kind, id string) ([]byte, error)
@@ -111,6 +116,10 @@ type MemoryRepository struct {
 type memoryEntry[T any] struct {
 	value     T
 	expiresAt time.Time
+	// touched is set once a client's lease has been extended by a sign-in.
+	touched bool
+	// createdAt orders clients for trimming.
+	createdAt time.Time
 }
 
 func NewMemoryRepository() *MemoryRepository {
@@ -125,7 +134,7 @@ func sessionKey(kind, id string) string { return kind + "\x00" + id }
 func (m *MemoryRepository) PutClient(_ context.Context, client *ClientRecord, ttl time.Duration) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.clients[client.ID] = memoryEntry[*ClientRecord]{value: client.clone(), expiresAt: time.Now().Add(ttl)}
+	m.clients[client.ID] = memoryEntry[*ClientRecord]{value: client.clone(), expiresAt: time.Now().Add(ttl), createdAt: time.Now()}
 	return nil
 }
 
@@ -149,7 +158,40 @@ func (m *MemoryRepository) TouchClient(_ context.Context, clientID string, ttl t
 		return ErrNoRecord
 	}
 	e.expiresAt = time.Now().Add(ttl)
+	e.touched = true
 	m.clients[clientID] = e
+	return nil
+}
+
+func (m *MemoryRepository) TrimUnclaimedClients(_ context.Context, _ time.Duration, keep int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	// A client with a sign-in waiting on the consent screen is kept, as the Postgres repository does.
+	waiting := map[string]bool{}
+	for key, e := range m.sessions {
+		if strings.HasPrefix(key, KindPendingAuth+"\x00") && now.Before(e.expiresAt) {
+			var req struct {
+				ClientID string `json:"client_id"`
+			}
+			if json.Unmarshal(e.value, &req) == nil {
+				waiting[req.ClientID] = true
+			}
+		}
+	}
+	var unclaimed []string
+	for id, e := range m.clients {
+		if !e.touched && now.Before(e.expiresAt) && !waiting[id] {
+			unclaimed = append(unclaimed, id)
+		}
+	}
+	sort.Slice(unclaimed, func(i, j int) bool {
+		return m.clients[unclaimed[i]].createdAt.Before(m.clients[unclaimed[j]].createdAt)
+	})
+	for len(unclaimed) > keep && len(unclaimed) > 0 {
+		delete(m.clients, unclaimed[0])
+		unclaimed = unclaimed[1:]
+	}
 	return nil
 }
 

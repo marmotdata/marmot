@@ -254,6 +254,11 @@ const tokenExchangeClientID = "urn:marmot:token-exchange" //nolint:gosec // G101
 
 // respondWithMarmotToken issues a Marmot JWT for the resolved user and writes the RFC 8693 response.
 func (h *Handler) respondWithMarmotToken(w http.ResponseWriter, r *http.Request, usr *user.User) {
+	// The bearer path refuses a deactivated member, so the exchange must not hand them a token either
+	if !usr.Active {
+		respondOAuthError(w, http.StatusBadRequest, "invalid_grant", "User account is inactive")
+		return
+	}
 	token, err := h.authService.GenerateTokenForClient(r.Context(), usr, tokenExchangeClientID, "")
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to generate token")

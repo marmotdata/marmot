@@ -63,14 +63,14 @@ func NewSlackProvider(cfg *config.Config, userService user.Service) (*SlackProvi
 	return p, nil
 }
 
-func (p *SlackProvider) GetAuthURL(state string) string {
-	return p.oauthConfig.AuthCodeURL(state, oauth2.AccessTypeOnline)
+func (p *SlackProvider) GetAuthURL(state string, b LoginBinding) string {
+	return p.oauthConfig.AuthCodeURL(state, b.authOptions(true)...)
 }
 
-func (p *SlackProvider) HandleCallback(ctx context.Context, code string) (*user.User, error) {
+func (p *SlackProvider) HandleCallback(ctx context.Context, code string, b LoginBinding) (*user.User, error) {
 	log.Debug().Str("code_length", fmt.Sprintf("%d", len(code))).Msg("exchanging Slack code for token")
 
-	token, err := p.oauthConfig.Exchange(ctx, code)
+	token, err := b.exchange(ctx, p.oauthConfig, code)
 	if err != nil {
 		return nil, fmt.Errorf("failed to exchange token: %w", err)
 	}
@@ -83,6 +83,9 @@ func (p *SlackProvider) HandleCallback(ctx context.Context, code string) (*user.
 	idToken, err := p.verifier.Verify(ctx, rawIDToken)
 	if err != nil {
 		return nil, fmt.Errorf("failed to verify ID token: %w", err)
+	}
+	if err := b.checkIDToken(idToken, p.oauthConfig.ClientID); err != nil {
+		return nil, err
 	}
 
 	var claims map[string]interface{}

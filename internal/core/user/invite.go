@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -286,20 +287,31 @@ func (s *service) ProvisionSSO(ctx context.Context, input CreateUserInput) (*Use
 		return nil, false, fmt.Errorf("%w: provider is required", ErrInvalidInput)
 	}
 
-	inv, err := s.repo.FindInviteByEmail(ctx, input.Username)
+	// The username is the address the provider gave, written one way, so it can only match an invitation for that address and cannot be something like ADMIN that reads as another account.
+	email, ok := normaliseSSOEmail(input.Username)
+	if !ok {
+		return nil, false, fmt.Errorf("%w: the identity provider did not give an email address", ErrInvalidInput)
+	}
+	input.Username = email
+
+	inv, err := s.repo.FindInviteByEmail(ctx, email)
 	if err != nil && !errors.Is(err, ErrInviteNotFound) {
 		return nil, false, fmt.Errorf("checking invitations: %w", err)
 	}
 	if inv != nil {
-		// An identity provider that says it has not verified the address must not be able to claim the invitation for it.
-		if verified, ok := input.OAuthProviderData["email_verified"].(bool); ok && !verified {
+		// Claiming an invitation takes its role, so the identity provider has to say it verified the address, not merely leave the question open.
+		if !emailVerified(input.OAuthProviderData) {
 			return nil, false, ErrUnverifiedInvitedEmail
+		}
+		// An invitation the administrator let lapse no longer admits anyone, whichever way they arrive.
+		if time.Now().After(inv.ExpiresAt) {
+			return nil, false, ErrInviteExpired
 		}
 		identity := &UserIdentity{
 			UserID:         inv.UserID,
 			Provider:       input.OAuthProvider,
 			ProviderUserID: input.OAuthProviderID,
-			ProviderEmail:  input.Username,
+			ProviderEmail:  email,
 			ProviderData:   input.OAuthProviderData,
 			CreatedAt:      time.Now(),
 			UpdatedAt:      time.Now(),
@@ -312,6 +324,15 @@ func (s *service) ProvisionSSO(ctx context.Context, input CreateUserInput) (*Use
 		}
 		u, err := s.GetMember(ctx, inv.UserID)
 		return u, false, err
+	}
+
+	// Single sign-on lower-cases the address, so an existing account named by it in other letter case would otherwise get a second account beside it; it is refused, as an exact match always was.
+	taken, err := s.repo.UsernameExistsAnyCase(ctx, email)
+	if err != nil {
+		return nil, false, fmt.Errorf("checking username existence: %w", err)
+	}
+	if taken {
+		return nil, false, fmt.Errorf("%w: username already taken", ErrAlreadyExists)
 	}
 
 	cfg := s.SignInSettings(ctx)
@@ -372,6 +393,30 @@ func isAdmin(u *User) bool {
 		if r.Name == "admin" {
 			return true
 		}
+	}
+	return false
+}
+
+// normaliseSSOEmail returns the address an identity provider gave, trimmed and lower-cased, and false when it is not a bare email address.
+func normaliseSSOEmail(raw string) (string, bool) {
+	email := strings.ToLower(strings.TrimSpace(raw))
+	if email == "" || strings.Count(email, "@") != 1 {
+		return "", false
+	}
+	addr, err := mail.ParseAddress(email)
+	if err != nil || addr.Name != "" || addr.Address != email {
+		return "", false
+	}
+	return email, true
+}
+
+// emailVerified reports whether the identity provider said it verified the email address: the boolean true or, as some providers send it, the string "true".
+func emailVerified(data map[string]interface{}) bool {
+	switch v := data["email_verified"].(type) {
+	case bool:
+		return v
+	case string:
+		return strings.EqualFold(v, "true")
 	}
 	return false
 }

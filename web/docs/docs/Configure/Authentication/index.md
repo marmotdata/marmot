@@ -49,6 +49,10 @@ Register an application with your provider, add its client ID and secret to your
 
 To create a team for every group automatically instead of mapping them one by one, turn on `team_sync` in the provider's configuration. The Okta, Auth0, Keycloak and generic OIDC guides show how.
 
+Every sign-in at your provider, including the fresh sign-in Marmot asks for before a sensitive action, is sent with a PKCE challenge (`S256`). At an OIDC provider it also carries a nonce, and an ID token without that nonce is refused. If your provider is set up to require PKCE for Marmot's client, that works without further changes.
+
+Single sign-on takes up an invitation for the same email address only while the invitation is still valid and only when the provider says it verified the address (`email_verified` is `true`). A provider that leaves the claim out, such as some Microsoft Entra set-ups, can't claim an invitation, so send that person the invitation link instead. New accounts from single sign-on are named by the lower-cased email address the provider gives, and a sign-in that gives no valid address is refused.
+
 ## Tokens from your identity provider
 
 Besides the sign-in page, Marmot accepts a token your identity provider issued in two places: as a `Bearer` token on API and MCP requests, and as the `subject_token` of a token exchange at `POST /oauth/token`. The CLI, the web app, MCP clients and the SDKs' workload identity don't need this, because they sign in through Marmot itself or send an ID token. It's for your own tools that already hold a token from the provider.
@@ -77,6 +81,10 @@ Here `api://marmot` is the audience of an Okta authorization server set up for M
 | `accept_opaque_access_tokens` | Accept access tokens that aren't JWTs, checked only by the provider's userinfo endpoint (default `false`). Environment variable `MARMOT_AUTH_<PROVIDER>_ACCEPT_OPAQUE_ACCESS_TOKENS`. |
 
 Only list an audience in `allowed_audiences` that no other application receives. Tokens for a shared audience, such as Keycloak's `account` or the `api://default` audience of Okta's default authorization server, are issued to many applications, and listing one lets every one of them sign in to Marmot. Set up an audience in your identity provider that only Marmot uses and list that instead.
+
+A token from your identity provider issued before someone was signed out of all sessions no longer works, either as a bearer token or through the exchange. An opaque token, or a JWT without an issue time (`iat`), says nothing about when it was issued, so it is treated as issued before the sign-out and refused for 24 hours after it. That includes new tokens of that kind, so a tool using opaque tokens stops working for that person for 24 hours. Marmot compares `iat` with the time of the sign-out without leeway, so keep your identity provider's clock in sync. A provider token sent as a bearer token can't create API keys or other credentials either.
+
+The Marmot token the exchange returns acts for you the way a connected app does. It doesn't count as a recent sign-in, so changing your password with it needs your current password. It also can't allow apps on the consent screen, create or rotate API keys or service account keys, create users or invites, set a password or link a sign-in to an account. Do those in Marmot itself.
 
 Turning on `accept_opaque_access_tokens` means any application registered with your identity provider can sign its users in to Marmot with the tokens it holds, and with **Create members on their first single sign-on** on, create members. Turn it on only when every application your provider issues tokens to is one you trust with access to Marmot.
 

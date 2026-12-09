@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -205,6 +206,12 @@ func (h *Handler) updateUser(w http.ResponseWriter, r *http.Request) {
 	var input user.UpdateUserInput
 	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	// A password the app chose would keep working after the app is revoked
+	if input.Password != nil && apiauth.IssuedToApp(r, h.authService) {
+		apiauth.RespondAppCannotCreateCredentials(w)
 		return
 	}
 

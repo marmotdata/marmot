@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
@@ -24,7 +25,13 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	ar, err := h.oauthProvider.NewAuthorizeRequest(ctx, r)
 	if err != nil {
 		log.Debug().Err(err).Msg("Invalid authorize request")
-		h.oauthProvider.WriteAuthorizeError(ctx, w, ar, err)
+		h.writeAuthorizeError(w, r, ar, err)
+		return
+	}
+
+	// A client registered before redirect URIs had to be plain could still have one with userinfo or a fragment, which would misstate on the consent screen where the code goes, so it is refused without sending anything there.
+	if redirect := ar.GetRedirectURI(); redirect == nil || !plainRedirectURI(redirect.String(), redirect) {
+		common.RespondError(w, http.StatusBadRequest, "The client's redirect URI must not contain userinfo or a fragment")
 		return
 	}
 
@@ -35,7 +42,7 @@ func (h *Handler) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 	sessionID := generateSessionID()
 	if err := h.oauthProvider.Store.PutPendingAuthorize(ctx, sessionID, ar); err != nil {
 		log.Error().Err(err).Msg("Failed to store pending OAuth authorize request")
-		h.oauthProvider.WriteAuthorizeError(ctx, w, ar, fosite.ErrServerError)
+		h.writeAuthorizeError(w, r, ar, fosite.ErrServerError)
 		return
 	}
 
@@ -79,6 +86,7 @@ func (h *Handler) completePending(w http.ResponseWriter, r *http.Request, sessio
 			q.Set(k, v)
 		}
 	}
+	q.Set("iss", h.issuer(r))
 	redirectURI.RawQuery = q.Encode()
 
 	// A sign-in completed with this client, so it is worth keeping around for
@@ -133,6 +141,42 @@ func signedInAsThemselves(c *coreauth.Claims) bool {
 type authorizeCompleteRequest struct {
 	// RequestID is the request_id /oauth/authorize/pending returned for the request the screen showed.
 	RequestID string `json:"request_id"`
+}
+
+// issuer is the authorization server's issuer identifier, the same value the metadata document gives.
+func (h *Handler) issuer(r *http.Request) string {
+	root, _ := common.PublicRootURL(r, h.config)
+	return root
+}
+
+// writeAuthorizeError writes fosite's error response and, when it is a redirect back to the client, adds the issuer as RFC 9207 asks, so a client talking to several servers can tell which one answered.
+func (h *Handler) writeAuthorizeError(w http.ResponseWriter, r *http.Request, ar fosite.AuthorizeRequester, err error) {
+	iw := &issuerAddingWriter{ResponseWriter: w, issuer: h.issuer(r)}
+	// Read before fosite writes, since it adds the error to the same URL and the result no longer matches the client's registration
+	if ar != nil && ar.IsRedirectURIValid() {
+		target := *ar.GetRedirectURI()
+		iw.target = &target
+	}
+	h.oauthProvider.WriteAuthorizeError(r.Context(), iw, ar, err)
+}
+
+// issuerAddingWriter adds iss to the Location of a redirect to the client's redirect URI just before the header is written.
+type issuerAddingWriter struct {
+	http.ResponseWriter
+	issuer string
+	target *url.URL
+}
+
+func (w *issuerAddingWriter) WriteHeader(status int) {
+	if status >= 300 && status < 400 && w.target != nil {
+		if loc, err := url.Parse(w.Header().Get("Location")); err == nil && loc.Scheme == w.target.Scheme && loc.Host == w.target.Host && loc.Path == w.target.Path {
+			q := loc.Query()
+			q.Set("iss", w.issuer)
+			loc.RawQuery = q.Encode()
+			w.Header().Set("Location", loc.String())
+		}
+	}
+	w.ResponseWriter.WriteHeader(status)
 }
 
 func generateSessionID() string {

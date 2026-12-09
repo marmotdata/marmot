@@ -96,6 +96,10 @@ func (h *Handler) Routes() []common.Route {
 			Path:    "/oauth/register",
 			Method:  http.MethodPost,
 			Handler: h.handleDCR,
+			// Registration is unauthenticated, so it is limited per address when rate limiting is on; the store caps what is left behind either way.
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
+				common.WithRateLimit(h.config, 20, 60),
+			},
 		},
 		{
 			Path:    "/oauth/authorize/complete",

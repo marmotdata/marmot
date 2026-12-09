@@ -93,9 +93,15 @@ func (s *Store) ClientName(ctx context.Context, id string) string {
 	return rec.Name
 }
 
-// RegisterClient stores a dynamically registered client on a short lease.
+// maxUnclaimedClients caps the clients registered and not yet signed in with. Registration is unauthenticated and rate limiting is off by default, so a new registration makes room by deleting the oldest unclaimed clients rather than being refused: a flood of registrations then cannot stop a real client registering, and what it costs is that a client registered and then left alone may have to register again. An unclaimed client has no grants or tokens, and neither a client someone signed in with nor one with a sign-in waiting on the consent screen is deleted, so those are bounded by their own leases and by rate limiting rather than by this cap. A var so tests can lower it.
+var maxUnclaimedClients = 1000
+
+// RegisterClient stores a dynamically registered client on a short lease, first trimming the oldest clients nobody has signed in with so it fits under maxUnclaimedClients.
 // KeepClientAlive extends it once someone actually signs in.
 func (s *Store) RegisterClient(ctx context.Context, client *ClientRecord) error {
+	if err := s.repo.TrimUnclaimedClients(ctx, registrationTTL, maxUnclaimedClients-1); err != nil {
+		return err
+	}
 	return s.repo.PutClient(ctx, client, registrationTTL)
 }
 

@@ -79,25 +79,25 @@ func NewAuth0Provider(cfg *config.Config, userService user.Service, authService 
 	return p, nil
 }
 
-func (p *Auth0Provider) GetAuthURL(state string) string {
-	return p.oauthConfig.AuthCodeURL(state, oauth2.AccessTypeOnline)
+func (p *Auth0Provider) GetAuthURL(state string, b LoginBinding) string {
+	return p.oauthConfig.AuthCodeURL(state, b.authOptions(true)...)
 }
 
-func (p *Auth0Provider) HandleCallback(ctx context.Context, code string) (*user.User, error) {
+func (p *Auth0Provider) HandleCallback(ctx context.Context, code string, b LoginBinding) (*user.User, error) {
 	if p.httpClient != nil {
 		ctx = oidc.ClientContext(ctx, p.httpClient)
 	}
 
 	log.Debug().Str("code_length", fmt.Sprintf("%d", len(code))).Msg("exchanging Auth0 code for token")
 
-	token, err := p.oauthConfig.Exchange(ctx, code)
+	token, err := b.exchange(ctx, p.oauthConfig, code)
 	if err != nil {
 		return nil, fmt.Errorf("failed to exchange token: %w", err)
 	}
 	log.Debug().Str("token_type", token.TokenType).Msg("token exchange successful")
 
 	log.Debug().Msg("fetching user info from Auth0")
-	userInfo, err := p.getUserInfo(ctx, token)
+	userInfo, err := p.getUserInfo(ctx, token, b)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user info: %w", err)
 	}
@@ -181,7 +181,7 @@ func (p *Auth0Provider) HandleCallback(ctx context.Context, code string) (*user.
 	return usr, nil
 }
 
-func (p *Auth0Provider) getUserInfo(ctx context.Context, token *oauth2.Token) (map[string]interface{}, error) {
+func (p *Auth0Provider) getUserInfo(ctx context.Context, token *oauth2.Token, b LoginBinding) (map[string]interface{}, error) {
 	rawIDToken, ok := token.Extra("id_token").(string)
 	if !ok {
 		return nil, fmt.Errorf("no id_token field in oauth2 token")
@@ -190,6 +190,9 @@ func (p *Auth0Provider) getUserInfo(ctx context.Context, token *oauth2.Token) (m
 	idToken, err := p.verifier.Verify(ctx, rawIDToken)
 	if err != nil {
 		return nil, fmt.Errorf("failed to verify ID token: %w", err)
+	}
+	if err := b.checkIDToken(idToken, p.oauthConfig.ClientID); err != nil {
+		return nil, err
 	}
 
 	var claims map[string]interface{}

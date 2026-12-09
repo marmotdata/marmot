@@ -43,8 +43,10 @@ func extractGroups(userInfo map[string]interface{}, groupClaim string) []string 
 }
 
 type OAuthProvider interface {
-	GetAuthURL(state string) string
-	HandleCallback(ctx context.Context, code string) (*user.User, error)
+	// GetAuthURL is where a sign-in starts, bound to the attempt by b's PKCE challenge and, at an OIDC provider, its nonce.
+	GetAuthURL(state string, b LoginBinding) string
+	// HandleCallback redeems the code with b's verifier and refuses an ID token without b's nonce.
+	HandleCallback(ctx context.Context, code string, b LoginBinding) (*user.User, error)
 	Name() string
 	Type() string
 }
@@ -211,7 +213,7 @@ func exchangeIDToken(ctx context.Context, p oidcExchangeParams, rawIDToken strin
 		return nil, fmt.Errorf("failed to parse ID token claims: %w", err)
 	}
 
-	return resolveUserFromClaims(ctx, p.providerType, p.providerName, p.userService, p.teamService, p.teamSync, claims)
+	return resolveUserFromClaims(ctx, p.providerType, p.providerName, p.userService, p.teamService, p.teamSync, claims, idToken.IssuedAt)
 }
 
 // ErrOpaqueAccessToken means an access token that is not a JWT was offered to a provider that has not opted in to accepting such tokens.
@@ -255,6 +257,8 @@ func exchangeAccessToken(ctx context.Context, p accessTokenExchangeParams, acces
 		ctx = oidc.ClientContext(ctx, p.httpClient)
 	}
 
+	// issuedAt stays zero for an opaque token, which says nothing about when it was issued.
+	var issuedAt time.Time
 	if isJWS(accessToken) {
 		if p.verifier == nil {
 			return nil, fmt.Errorf("no verifier for %s access tokens", p.providerName)
@@ -266,6 +270,7 @@ func exchangeAccessToken(ctx context.Context, p accessTokenExchangeParams, acces
 		if !audienceMatches(token.Audience, p.audiences) {
 			return nil, fmt.Errorf("access token audience %v not in allowed audiences", token.Audience)
 		}
+		issuedAt = token.IssuedAt
 	} else if !p.acceptOpaque {
 		return nil, ErrOpaqueAccessToken
 	}
@@ -285,7 +290,7 @@ func exchangeAccessToken(ctx context.Context, p accessTokenExchangeParams, acces
 		claims["sub"] = info.Subject
 	}
 
-	return resolveUserFromClaims(ctx, p.providerType, p.providerName, p.userService, p.teamService, p.teamSync, claims)
+	return resolveUserFromClaims(ctx, p.providerType, p.providerName, p.userService, p.teamService, p.teamSync, claims, issuedAt)
 }
 
 // isJWS reports whether a token has the three dot-separated parts of a compact signed JWT, in which case it must verify as one and is never treated as opaque, whatever its header holds; an encrypted JWT has five parts and is opaque to Marmot.
@@ -303,8 +308,8 @@ func refreshSSOProfile(ctx context.Context, userSvc user.Service, usr *user.User
 	return updated
 }
 
-// resolveUserFromClaims looks up or creates a Marmot user from OIDC claims.
-func resolveUserFromClaims(ctx context.Context, providerType, providerName string, userSvc user.Service, teamSvc *team.Service, teamSync config.TeamSyncConfig, claims map[string]interface{}) (*user.User, error) {
+// resolveUserFromClaims looks up or creates a Marmot user from the claims of a provider token issued at issuedAt, zero when the token does not say. A token issued before the person was signed out everywhere is refused before anything about them is updated.
+func resolveUserFromClaims(ctx context.Context, providerType, providerName string, userSvc user.Service, teamSvc *team.Service, teamSync config.TeamSyncConfig, claims map[string]interface{}, issuedAt time.Time) (*user.User, error) {
 	providerUserID, ok := claims["sub"].(string)
 	if !ok || providerUserID == "" {
 		return nil, fmt.Errorf("provider user ID (sub) not present in token")
@@ -313,6 +318,9 @@ func resolveUserFromClaims(ctx context.Context, providerType, providerName strin
 	usr, err := userSvc.GetUserByProviderID(ctx, providerType, providerUserID)
 	switch {
 	case err == nil:
+		if err := checkExchangedSession(usr, issuedAt, time.Now()); err != nil {
+			return nil, err
+		}
 		log.Debug().Str("user_id", usr.ID).Msg("found existing user via token exchange")
 		profilePicture, _ := claims["picture"].(string)
 		if profilePicture != "" && usr.ProfilePicture != profilePicture {

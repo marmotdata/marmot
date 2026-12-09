@@ -375,8 +375,10 @@ func (h *Handler) redirectStepUp(w http.ResponseWriter, r *http.Request, provide
 	state := generateRandomState()
 	h.setAuthCookie(w, r, oauthStateCookie, state, int(time.Hour.Seconds()))
 	h.setAuthCookie(w, r, stepUpCookie, ticket, int(marmotOAuth2.StepUpTTL.Seconds()))
+	binding := coreauth.NewLoginBinding()
+	h.setLoginBindingCookie(w, r, binding)
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	http.Redirect(w, r, re.ReauthURL(state), http.StatusTemporaryRedirect)
+	http.Redirect(w, r, re.ReauthURL(state, binding), http.StatusTemporaryRedirect)
 }
 
 func (h *Handler) setAuthCookie(w http.ResponseWriter, r *http.Request, name, value string, maxAge int) {
@@ -410,7 +412,7 @@ const (
 )
 
 // finishStepUp completes a step-up at the provider's callback. The provider must say the person signed in as the same Marmot user who asked, and recently; then they get a login handoff like any sign-in.
-func (h *Handler) finishStepUp(w http.ResponseWriter, r *http.Request, provider coreauth.OAuthProvider, ticket, code string) {
+func (h *Handler) finishStepUp(w http.ResponseWriter, r *http.Request, provider coreauth.OAuthProvider, ticket, code string, binding coreauth.LoginBinding) {
 	var returnTo string
 	fail := func(reason string) {
 		if returnTo != "" {
@@ -436,7 +438,7 @@ func (h *Handler) finishStepUp(w http.ResponseWriter, r *http.Request, provider 
 		fail(stepUpFailed)
 		return
 	}
-	result, err := re.Reauthenticate(r.Context(), code)
+	result, err := re.Reauthenticate(r.Context(), code, binding)
 	if errors.Is(err, coreauth.ErrNotLinked) {
 		log.Warn().Str("provider", provider.Type()).Str("user_id", stepUp.UserID).Msg("Refused a step-up: the provider account is linked to no Marmot user")
 		fail(stepUpOtherUser)

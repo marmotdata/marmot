@@ -123,8 +123,8 @@ type mockOAuthProvider struct {
 	typ string
 }
 
-func (m *mockOAuthProvider) GetAuthURL(_ string) string { return "" }
-func (m *mockOAuthProvider) HandleCallback(_ context.Context, _ string) (*user.User, error) {
+func (m *mockOAuthProvider) GetAuthURL(string, auth.LoginBinding) string { return "" }
+func (m *mockOAuthProvider) HandleCallback(context.Context, string, auth.LoginBinding) (*user.User, error) {
 	return nil, nil
 }
 func (m *mockOAuthProvider) Name() string { return m.typ }

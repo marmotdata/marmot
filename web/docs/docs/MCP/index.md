@@ -141,6 +141,8 @@ An assistant that signs in with your API key has your permissions. An agent that
 
 Clients can also sign in with OAuth instead of an API key. The client registers itself with Marmot and completes a browser sign-in, so there's nothing to set up for clients running on your own machine.
 
+A client running on your machine must register a plain loopback redirect URI, such as `http://127.0.0.1:33418/callback`, with no user name or fragment in it. Registration is limited per address only when `rate_limit` is enabled; with it off, the default, registrations are unlimited. What they leave behind is bounded instead: Marmot keeps at most 1,000 registered clients that nobody has signed in with or is signing in with, and a new registration removes the oldest of those to make room. A client someone has signed in with, or whose sign-in is waiting on the consent screen, is never removed. A client registered and then left alone may have to register again.
+
 A hosted client such as claude.ai calls back to an `https` address, so add its host to the server configuration:
 
 ```yaml
@@ -152,7 +154,7 @@ auth:
 
 The environment variable `MARMOT_AUTH_DCR_ALLOWED_REDIRECT_HOSTS` takes the same list, separated by commas. Hosts on this list receive sign-in codes for your Marmot server, so only add hosts you trust.
 
-Allowing a client is done by a person signed in to Marmot, on the consent screen. A token Marmot issued to a client, including one from the token exchange at `/oauth/token`, can't be used to allow another client. Allow approves exactly the request the screen shows: if another sign-in starts in the same browser while the screen is open, Marmot shows that request instead and waits for you to decide again.
+Allowing a client is done by a person signed in to Marmot, on the consent screen. A token Marmot issued to a client, including one from the token exchange at `/oauth/token`, can't be used to allow another client, or to create API keys, service account keys, users, invites or passwords. Allow approves exactly the request the screen shows: if another sign-in starts in the same browser while the screen is open, Marmot shows that request instead and waits for you to decide again.
 
 Each person sees the clients they've allowed under **Account → Connected apps**. **Revoke** signs one out straight away, including any sign-in code it was given and hasn't used yet.
 

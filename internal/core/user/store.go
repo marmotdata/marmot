@@ -52,6 +52,8 @@ type Repository interface {
 	HasPassword(ctx context.Context, userID string) (bool, error)
 
 	UsernameExists(ctx context.Context, username string) (bool, error)
+	// UsernameExistsAnyCase reports whether a username equal to this one but for letter case exists.
+	UsernameExistsAnyCase(ctx context.Context, username string) (bool, error)
 
 	SaveInvite(ctx context.Context, userID, email, tokenHash string, createdBy *string, expiresAt time.Time) error
 	GetInvite(ctx context.Context, userID string) (*Invite, error)
@@ -163,6 +165,14 @@ func scanUsers(rows pgx.Rows) ([]*User, error) {
 	}
 
 	return users, nil
+}
+
+func (r *PostgresRepository) UsernameExistsAnyCase(ctx context.Context, username string) (bool, error) {
+	var exists bool
+	if err := r.db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE lower(username) = lower($1))", username).Scan(&exists); err != nil {
+		return false, fmt.Errorf("checking username existence: %w", err)
+	}
+	return exists, nil
 }
 
 func (r *PostgresRepository) UsernameExists(ctx context.Context, username string) (bool, error) {

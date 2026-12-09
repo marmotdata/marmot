@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/user"
@@ -54,12 +55,14 @@ func (h *Handler) inviteRoutes() []common.Route {
 		common.WithAuth(h.userService, h.authService, h.config),
 		common.RequirePermission(h.userService, "users", "manage"),
 	}
+	// An invite becomes an account with a password, which would outlive the access of an app that sent it.
+	manageCredentials := append(append([]func(http.HandlerFunc) http.HandlerFunc{}, manage...), apiauth.RefuseAppTokens(h.authService))
 	public := []func(http.HandlerFunc) http.HandlerFunc{
 		common.WithRateLimit(h.config, 10, 60),
 	}
 	return []common.Route{
-		{Path: "/api/v1/users/invites", Method: http.MethodPost, Handler: h.inviteUser, Middleware: manage},
-		{Path: "/api/v1/users/invites/{id}/renew", Method: http.MethodPost, Handler: h.renewInvite, Middleware: manage},
+		{Path: "/api/v1/users/invites", Method: http.MethodPost, Handler: h.inviteUser, Middleware: manageCredentials},
+		{Path: "/api/v1/users/invites/{id}/renew", Method: http.MethodPost, Handler: h.renewInvite, Middleware: manageCredentials},
 		{Path: "/api/v1/users/invites/{id}", Method: http.MethodDelete, Handler: h.revokeInvite, Middleware: manage},
 		{Path: "/api/v1/invites/{token}", Method: http.MethodGet, Handler: h.getInvite, Middleware: public},
 		{Path: "/api/v1/invites/{token}/accept", Method: http.MethodPost, Handler: h.acceptInvite, Middleware: public},
