@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { greetingName } from '#lib/home/greeting.ts';
 	import '@marmotdata/elements/kpi-tile.js';
 	import '@marmotdata/elements/activity-feed.js';
 	import '@marmotdata/elements/run-strip.js';
@@ -377,12 +378,7 @@
 		}))
 	);
 
-	let firstName = $derived.by(() => {
-		const profile = $userProfile;
-		if (!profile) return null;
-		const name = profile.name?.split(' ')[0] || profile.display_name || profile.username;
-		return name ? name.charAt(0).toUpperCase() + name.slice(1) : null;
-	});
+	let firstName = $derived(greetingName($userProfile));
 
 	let greeting = $derived.by(() => {
 		const hour = new Date().getHours();
