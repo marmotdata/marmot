@@ -97,7 +97,7 @@ tests:
             - apiGroups: [""]
               resources: ["secrets"]
               resourceNames: ["RELEASE-NAME-marmot-encryption-key"]
-              verbs: ["get", "patch"]
+              verbs: ["get"]
         documentIndex: 1
         template: role.yaml
       - equal:

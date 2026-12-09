@@ -24,14 +24,14 @@ metadata:
     "helm.sh/hook-weight": "-10"
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 rules:
-# create cannot be limited by name; every other verb applies only to the key Secret
+# create cannot be limited by name; get applies only to the key Secret
 - apiGroups: [""]
   resources: ["secrets"]
   verbs: ["create"]
 - apiGroups: [""]
   resources: ["secrets"]
   resourceNames: ["{{ include "marmot.fullname" . }}-encryption-key"]
-  verbs: ["get", "patch"]
+  verbs: ["get"]
 {{- end }}
 {{- if .Values.operator.enabled }}
 ---

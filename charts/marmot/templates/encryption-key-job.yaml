@@ -11,6 +11,8 @@ metadata:
     "helm.sh/hook-weight": "-5"
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
+  # removes the finished Job when the manifests are applied without Helm, so a later apply is not refused as an immutable change
+  ttlSecondsAfterFinished: 300
   template:
     metadata:
       name: {{ include "marmot.fullname" . }}-encryption-key-generator
@@ -20,6 +22,8 @@ spec:
     spec:
       restartPolicy: Never
       serviceAccountName: {{ include "marmot.fullname" . }}-encryption-key-generator
+      # the script calls the API with this ServiceAccount's token
+      automountServiceAccountToken: true
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -28,6 +32,8 @@ spec:
         runAsNonRoot: true
         runAsUser: 65534
         fsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: generate-key
         {{- with required "encryptionKeyJob.image is required" .Values.encryptionKeyJob.image }}
@@ -40,42 +46,59 @@ spec:
             drop:
             - ALL
           readOnlyRootFilesystem: true
+        {{- $meta := dict "name" (printf "%s-encryption-key" (include "marmot.fullname" .)) "labels" (dict "app.kubernetes.io/name" (include "marmot.name" .) "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/managed-by" .Release.Service "app.kubernetes.io/component" "encryption-key") "annotations" (dict "helm.sh/resource-policy" "keep" "argocd.argoproj.io/sync-options" "Prune=false" "argocd.argoproj.io/compare-options" "IgnoreExtraneous") }}
+        # POSIX sh and curl against the API: the key and token only reach curl on stdin and fd 3, never in argv or the log, and templated values are single-quoted so they stay inert
         command:
-        - /bin/bash
+        - /bin/sh
         - -c
         - |
-          set -e
+          set -eu
+          SA=/var/run/secrets/kubernetes.io/serviceaccount
+          NAME={{ $meta.name | replace "'" "'\\''" | squote }}
+          NS=$(cat "$SA/namespace")
+          HOST=${KUBERNETES_SERVICE_HOST:-kubernetes.default.svc}
+          PORT=${KUBERNETES_SERVICE_PORT:-443}
+          case $HOST in *:*) HOST="[$HOST]" ;; esac
+          URL="https://$HOST:$PORT/api/v1/namespaces/$NS/secrets"
 
-          SECRET_NAME="{{ include "marmot.fullname" . }}-encryption-key"
-          NAMESPACE="{{ .Release.Namespace }}"
+          fail() { echo "encryption key hook: $1" >&2; exit 1; }
+          # the Status reason of an error response, which never carries Secret data
+          reason() { printf '%s' "$1" | sed -n 's/.*"reason": *"\([^"]*\)".*/ (\1)/p' | head -n 1; }
+          # req METHOD URL [curl args]: prints the body then the HTTP status on the last line
+          req() {
+            m=$1 u=$2
+            shift 2
+            curl -q -sS --noproxy '*' --proto =https --cacert "$SA/ca.crt" \
+              --connect-timeout 10 --max-time 30 \
+              -H @/proc/self/fd/3 -H 'Accept: application/json' \
+              -X "$m" -w '\n%{http_code}' "$@" "$u" 3<<EOF
+          Authorization: Bearer $(cat "$SA/token")
+          EOF
+          }
 
-          echo "Checking if encryption key secret exists..."
+          OUT=$(req GET "$URL/$NAME") || fail "GET secret $NS/$NAME failed before any response (curl exit $?)"
+          STATUS=${OUT##*[!0-9]}
+          case $STATUS in
+            200) echo "Secret $NS/$NAME already exists, leaving it as it is"; exit 0 ;;
+            404) ;;
+            *) fail "GET secret $NS/$NAME returned HTTP $STATUS$(reason "$OUT")" ;;
+          esac
 
-          if kubectl get secret "$SECRET_NAME" -n "$NAMESPACE" &>/dev/null; then
-            echo "✅ Encryption key secret already exists: $SECRET_NAME"
-            echo "   Skipping key generation"
-            exit 0
-          fi
+          # the same form as marmot generate-encryption-key: base64 of 32 random bytes
+          KEY=$(head -c 32 /dev/urandom | base64 | tr -d '\n')
+          [ ${#KEY} -eq 44 ] || fail "could not read 32 random bytes"
+          DATA=$(printf '%s' "$KEY" | base64 | tr -d '\n')
+          unset KEY
+          META={{ $meta | toJson | replace "'" "'\\''" | squote }}
 
-          echo "Generating new encryption key..."
-          # Generate a 32-byte random key and encode as base64
-          ENCRYPTION_KEY=$(openssl rand -base64 32)
-
-          echo "Creating Kubernetes secret: $SECRET_NAME"
-          kubectl create secret generic "$SECRET_NAME" \
-            --namespace="$NAMESPACE" \
-            --from-literal=encryption-key="$ENCRYPTION_KEY"
-
-          kubectl label secret "$SECRET_NAME" \
-            --namespace="$NAMESPACE" \
-            app.kubernetes.io/name={{ include "marmot.name" . }} \
-            app.kubernetes.io/instance={{ .Release.Name }} \
-            app.kubernetes.io/managed-by={{ .Release.Service }} \
-            app.kubernetes.io/component=encryption-key
-
-          kubectl annotate secret "$SECRET_NAME" \
-            --namespace="$NAMESPACE" \
-            "helm.sh/resource-policy"="keep"
-
-          echo "✅ Encryption key generated and stored in secret: $SECRET_NAME"
+          OUT=$(printf '{"apiVersion":"v1","kind":"Secret","metadata":%s,"type":"Opaque","data":{"encryption-key":"%s"}}' "$META" "$DATA" \
+            | req POST "$URL" -H 'Content-Type: application/json' --data-binary @-) \
+            || fail "POST secret $NS/$NAME failed before any response (curl exit $?)"
+          unset DATA
+          STATUS=${OUT##*[!0-9]}
+          case $STATUS in
+            201) echo "Created Secret $NS/$NAME with a new encryption key" ;;
+            409) echo "Secret $NS/$NAME was created by another run, leaving it as it is" ;;
+            *) fail "POST secret $NS/$NAME returned HTTP $STATUS$(reason "$OUT")" ;;
+          esac
 {{- end }}

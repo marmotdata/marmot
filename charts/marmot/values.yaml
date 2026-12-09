@@ -309,15 +309,16 @@ config:
     service_account: "marmot-ingest"
 
 # Pre-install hook that generates the encryption key when
-# config.server.autoGenerateEncryptionKey is on. The image needs bash, openssl
-# and kubectl. It is pinned by digest; tag is used only when digest is empty.
+# config.server.autoGenerateEncryptionKey is on. It calls the Kubernetes API
+# with curl, so the image needs curl and a POSIX sh with cat, head, base64, tr
+# and sed. It is pinned by digest; tag is used only when digest is empty.
 encryptionKeyJob:
   image:
     registry: docker.io
-    repository: bitnami/kubectl
+    repository: curlimages/curl
     tag: ""
-    # kubectl 1.37.4, linux/amd64 and linux/arm64
-    digest: sha256:0f8dfc72d1fd8731347148ad1cb821c5053af1defea41d1500b37e5af9d61316
+    # curl 8.23.0, multi-arch index with linux/amd64 and linux/arm64
+    digest: sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
     pullPolicy: IfNotPresent
 
 # Kubernetes operator for managing ingestion pipelines as CRDs

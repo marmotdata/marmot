@@ -1,0 +1,181 @@
+suite: test encryption key hook
+templates:
+  - encryption-key-job.yaml
+tests:
+  - it: should run the official curl image pinned by digest
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/curlimages/curl@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: bitnami
+      - equal:
+          path: spec.template.spec.containers[0].command[0]
+          value: /bin/sh
+
+  - it: should use a tag only when the digest is empty
+    set:
+      encryptionKeyJob.image.digest: ""
+      encryptionKeyJob.image.tag: "8.23.0"
+      encryptionKeyJob.image.registry: mirror.example.com
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: mirror.example.com/curlimages/curl:8.23.0
+
+  - it: should fail without a digest or a tag
+    set:
+      encryptionKeyJob.image.digest: ""
+      encryptionKeyJob.image.tag: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: encryptionKeyJob.image needs a digest or a tag
+
+  - it: should talk to the API with curl, not kubectl
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: kubectl|openssl|bash
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "set -eu"
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "--cacert \"\\$SA/ca.crt\""
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "head -c 32 /dev/urandom \\| base64"
+
+  - it: should build the API address from the service env and bracket IPv6 hosts
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "HOST=\\$\\{KUBERNETES_SERVICE_HOST:-kubernetes.default.svc\\}"
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "PORT=\\$\\{KUBERNETES_SERVICE_PORT:-443\\}"
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "\\*:\\*\\) HOST=\"\\[\\$HOST\\]\""
+
+  - it: should never send the token or key through a proxy
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "--noproxy '\\*'"
+
+  - it: should keep the key and token out of argv
+    asserts:
+      # the body goes on stdin and the bearer header through a heredoc on fd 3
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "--data-binary @-"
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "-H @/proc/self/fd/3"
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "--from-literal|--data-raw|-d \"|--data \"|--oauth2-bearer|-H \"Authorization"
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "(echo|cat)[^\\n]*\\$(KEY|DATA|TOKEN)"
+
+  - it: should treat an existing Secret or a create race as success and name the failed call
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "200\\) echo"
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "409\\) echo"
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "fail \"GET secret [^\\n]*HTTP \\$STATUS"
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "fail \"POST secret [^\\n]*HTTP \\$STATUS"
+      # the API pretty-prints Status bodies, so the reason parser allows a space after the colon
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "\"reason\": \\*\""
+
+  - it: should mark the Secret kept and label it as before
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "\"helm.sh/resource-policy\":\"keep\""
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "\"app.kubernetes.io/component\":\"encryption-key\""
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "\"app.kubernetes.io/instance\":\"RELEASE-NAME\""
+
+  - it: should mount the token in this pod and keep the container locked down
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+
+  - it: should not render when an existing key Secret is referenced
+    set:
+      config.server.autoGenerateEncryptionKey: false
+      config.server.encryptionKeySecretRef:
+        name: mine
+        key: key
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should be admitted under Pod Security restricted
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+
+  - it: should clean up a finished Job applied without Helm
+    asserts:
+      - equal:
+          path: spec.ttlSecondsAfterFinished
+          value: 300
+
+  - it: should tell Argo CD neither to prune nor to flag the generated Secret
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "\"argocd.argoproj.io/sync-options\":\"Prune=false\""
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "\"argocd.argoproj.io/compare-options\":\"IgnoreExtraneous\""
+
+  - it: should single-quote templated values so shell syntax in them stays inert
+    set:
+      fullnameOverride: "x$(id)'`id`"
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "\nNAME='x\\$\\(id\\)'\\\\''`id`-encryption-key'\n"
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "\nMETA='\\{[^\n]*\"name\":\"x\\$\\(id\\)'\\\\''`id`-encryption-key\"\\}'\n"
+
+  - it: should ignore any curlrc and never skip TLS verification
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "curl -q "
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: " -k |--insecure"

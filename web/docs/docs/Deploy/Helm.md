@@ -169,7 +169,11 @@ config:
 If the Secret is deleted, Marmot can't read the credentials it stored. Back the key up as soon as you install.
 </TipBox>
 
-A pre-install hook generates the key with kubectl. It runs under its own ServiceAccount, which may create Secrets and read or change only the key's Secret, and is removed once the hook succeeds. Its image is pinned by digest; set `encryptionKeyJob.image` to use a mirror.
+A pre-install and pre-upgrade hook generates the key with a short shell script that calls the Kubernetes API through curl, using the official `curlimages/curl` image. It runs under its own ServiceAccount, which may create Secrets and read only the key's Secret, and is removed once the hook succeeds. When the Secret already exists the hook leaves it alone, so `helm upgrade` and every later run of the hook keep the same key. Its image is pinned by digest; set `encryptionKeyJob.image` to use a mirror.
+
+The hook has been tested with `helm install`, `helm upgrade` and `helm template | kubectl apply`. Argo CD renders the chart the same way and runs the hook as a PreSync hook; the Secret carries `argocd.argoproj.io/sync-options: Prune=false` and `argocd.argoproj.io/compare-options: IgnoreExtraneous` so Argo CD neither prunes it nor reports it as out of sync, but the hook has not been tested in a running Argo CD.
+
+If you apply rendered manifests yourself, the finished Job is deleted after five minutes (`ttlSecondsAfterFinished: 300`). Wait for that, or delete the Job, before applying a newer chart version, because a Job's pod template cannot be changed.
 
 For a release named `marmot`, the Secret is `marmot-encryption-key`:
 

@@ -141,7 +141,7 @@ config:
     autoGenerateEncryptionKey: true
 ```
 
-A pre-install hook generates the key with kubectl, under its own ServiceAccount that may create Secrets and read or change only the key's Secret. Its image is pinned by digest; set `encryptionKeyJob.image` to use a mirror.
+A pre-install and pre-upgrade hook generates the key with a short shell script that calls the Kubernetes API through curl, using the official `curlimages/curl` image. It runs under its own ServiceAccount that may create Secrets and read only the key's Secret, and leaves the Secret alone when it already exists, so `helm upgrade` and every later run of the hook keep the same key. The Secret is annotated so Argo CD neither prunes it nor reports it as out of sync, though the hook has been tested only with Helm and `helm template | kubectl apply`, not in a running Argo CD. Applied without Helm, the finished Job is deleted after five minutes; delete it sooner before applying a newer chart version, since a Job's pod template cannot change. Its image is pinned by digest; set `encryptionKeyJob.image` to use a mirror.
 
 > **Back Up Your Key**: If the generated secret is deleted, you'll lose access to encrypted credentials. Back it up immediately after installation.
 
