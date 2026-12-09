@@ -3,14 +3,15 @@ package websocket
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"net/http"
 	"time"
 
 	"github.com/centrifugal/centrifuge"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
-	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/rs/zerolog/log"
 )
 
@@ -55,16 +56,106 @@ func NewHub(userSvc user.Service, authSvc auth.Service, cfg *config.Config) *Hub
 	}
 }
 
-func (h *Hub) requireIngestionView(ctx context.Context, userID string) error {
-	ok, err := h.userSvc.HasPermission(ctx, userID, "ingestion", "view")
-	if err != nil {
-		log.Debug().Err(err).Str("user_id", userID).Msg("WS: permission check failed")
+// wsPath is where the websocket is served, so the forced password change, which exempts only its own route, applies to it as to every other route.
+const wsPath = "/api/v1/ingestion/ws"
+
+// channelPermissions are what a connection's role needs to subscribe to each channel, matching the REST routes that serve the same data: runs need ingestion:view and search reindex status needs users:manage.
+var channelPermissions = map[string][2]string{
+	"job_runs":       {"ingestion", "view"},
+	"search_reindex": {"users", "manage"},
+}
+
+// refreshInterval is how long a connection runs before its credential is checked again, so signing out, deactivation, a password reset, a deleted key or a role change reaches open connections within it.
+const refreshInterval = 60 * time.Second
+
+// tokenKey holds the credential a connection opened with in its context, so later checks can authenticate it again.
+type tokenKey struct{}
+
+// connecting admits a connection with token only when the REST API would admit the same credential to the runs list, reusing its authentication so the two cannot drift apart. The connection is due for another check after refreshInterval, or when its token expires if sooner.
+func (h *Hub) connecting(ctx context.Context, token string) (centrifuge.ConnectReply, error) {
+	ctx = context.WithValue(ctx, tokenKey{}, token)
+	authed, status := h.authenticated(ctx)
+	if status != http.StatusOK {
+		return centrifuge.ConnectReply{}, connectError(status)
+	}
+	if status := common.CheckPermission(authed, h.userSvc, "ingestion", "view"); status != http.StatusOK {
+		return centrifuge.ConnectReply{}, connectError(status)
+	}
+	p, ok := common.PrincipalFromContext(authed)
+	if !ok {
+		return centrifuge.ConnectReply{}, centrifuge.ErrorPermissionDenied
+	}
+	return centrifuge.ConnectReply{
+		Context:     ctx,
+		Credentials: &centrifuge.Credentials{UserID: p.ID(), ExpireAt: nextCheck(token)},
+	}, nil
+}
+
+// authenticated runs REST authentication on the credential the connection opened with, so each check sees the account, key and roles as they are now rather than when it connected.
+func (h *Hub) authenticated(ctx context.Context) (context.Context, int) {
+	token, ok := ctx.Value(tokenKey{}).(string)
+	if !ok {
+		return nil, http.StatusUnauthorized
+	}
+	return common.AuthenticateToken(ctx, h.userSvc, h.authSvc, h.cfg, wsPath, token)
+}
+
+// nextCheck is when a connection opened with token must be checked again: after refreshInterval, or when the token says it expires if that is sooner. The expiry is read without verifying the token, which only ever brings the check forward.
+func nextCheck(token string) int64 {
+	next := time.Now().Add(refreshInterval).Unix()
+	var claims jwt.RegisteredClaims
+	if _, _, err := jwt.NewParser().ParseUnverified(token, &claims); err == nil && claims.ExpiresAt != nil {
+		next = min(next, claims.ExpiresAt.Unix())
+	}
+	return next
+}
+
+// connectError turns the status REST would have answered with into a centrifuge error, keeping server faults apart from refusals so a client does not treat an outage as a bad credential.
+func connectError(status int) error {
+	if status >= http.StatusInternalServerError {
 		return centrifuge.ErrorInternal
 	}
+	return centrifuge.ErrorPermissionDenied
+}
+
+// subscribing lets the connection whose context is ctx subscribe to channel only when its credential, authenticated again, still grants the channel's permission.
+func (h *Hub) subscribing(ctx context.Context, channel string) error {
+	perm, ok := channelPermissions[channel]
 	if !ok {
 		return centrifuge.ErrorPermissionDenied
 	}
+	authed, status := h.authenticated(ctx)
+	if status != http.StatusOK {
+		return connectError(status)
+	}
+	if status := common.CheckPermission(authed, h.userSvc, perm[0], perm[1]); status != http.StatusOK {
+		return connectError(status)
+	}
 	return nil
+}
+
+// refreshing checks an open connection again when it falls due: it ends when REST would no longer admit its credential to the runs list, and otherwise returns the subscribed channels it may no longer read, to be dropped, with the time of the next check. The check is not the member's activity, so an idle open tab does not keep them looking active.
+func (h *Hub) refreshing(ctx context.Context, channels []string) (centrifuge.RefreshReply, []string, error) {
+	authed, status := h.authenticated(common.NotActivity(ctx))
+	if status == http.StatusOK {
+		status = common.CheckPermission(authed, h.userSvc, "ingestion", "view")
+	}
+	if status >= http.StatusInternalServerError {
+		return centrifuge.RefreshReply{}, nil, centrifuge.ErrorInternal
+	}
+	if status != http.StatusOK {
+		return centrifuge.RefreshReply{Expired: true}, nil, nil
+	}
+
+	var lost []string
+	for _, channel := range channels {
+		perm, ok := channelPermissions[channel]
+		if !ok || common.CheckPermission(authed, h.userSvc, perm[0], perm[1]) != http.StatusOK {
+			lost = append(lost, channel)
+		}
+	}
+	token, _ := ctx.Value(tokenKey{}).(string)
+	return centrifuge.RefreshReply{ExpireAt: nextCheck(token)}, lost, nil
 }
 
 // Start starts the hub
@@ -78,71 +169,7 @@ func (h *Hub) Start(ctx context.Context) {
 			Bool("has_token", event.Token != "").
 			Msg("Client connecting")
 
-		if event.Token != "" {
-			claims, err := h.authSvc.ValidateToken(ctx, event.Token)
-			// A signed-out token is not retried as an API key, and one whose state could not be read is refused.
-			if errors.Is(err, auth.ErrTokenRevoked) {
-				return centrifuge.ConnectReply{}, centrifuge.ErrorPermissionDenied
-			}
-			if errors.Is(err, auth.ErrTokenCheck) {
-				log.Error().Err(err).Msg("WS: failed to check token sign-out")
-				return centrifuge.ConnectReply{}, centrifuge.ErrorInternal
-			}
-			if err == nil {
-				u, err := h.userSvc.Get(ctx, claims.Subject)
-				if err != nil {
-					log.Debug().Err(err).Msg("WS: failed to look up user from JWT subject")
-					return centrifuge.ConnectReply{}, centrifuge.ErrorPermissionDenied
-				}
-				if err := auth.CheckUserSession(u, claims.IssuedTime()); err != nil {
-					return centrifuge.ConnectReply{}, centrifuge.ErrorPermissionDenied
-				}
-				if err := h.requireIngestionView(ctx, u.ID); err != nil {
-					return centrifuge.ConnectReply{}, err
-				}
-				return centrifuge.ConnectReply{
-					Credentials: &centrifuge.Credentials{UserID: u.ID},
-				}, nil
-			}
-
-			u, err := h.userSvc.ValidateAPIKey(ctx, event.Token)
-			if err != nil {
-				log.Debug().Err(err).Msg("WS: token is neither valid JWT nor API key")
-				return centrifuge.ConnectReply{}, centrifuge.ErrorPermissionDenied
-			}
-			if !u.Active {
-				return centrifuge.ConnectReply{}, centrifuge.ErrorPermissionDenied
-			}
-			if err := h.requireIngestionView(ctx, u.ID); err != nil {
-				return centrifuge.ConnectReply{}, err
-			}
-			return centrifuge.ConnectReply{
-				Credentials: &centrifuge.Credentials{UserID: u.ID},
-			}, nil
-		}
-
-		if h.cfg.Auth.Anonymous.Enabled {
-			anonUser := common.GetAnonymousUser(h.cfg.Auth.Anonymous.Role)
-			hasPerm, err := h.userSvc.GetPermissionsByRoleName(ctx, h.cfg.Auth.Anonymous.Role)
-			if err != nil {
-				return centrifuge.ConnectReply{}, centrifuge.ErrorInternal
-			}
-			allowed := false
-			for _, p := range hasPerm {
-				if p.ResourceType == "ingestion" && p.Action == "view" {
-					allowed = true
-					break
-				}
-			}
-			if !allowed {
-				return centrifuge.ConnectReply{}, centrifuge.ErrorPermissionDenied
-			}
-			return centrifuge.ConnectReply{
-				Credentials: &centrifuge.Credentials{UserID: anonUser.ID},
-			}, nil
-		}
-
-		return centrifuge.ConnectReply{}, centrifuge.ErrorPermissionDenied
+		return h.connecting(ctx, event.Token)
 	})
 
 	h.node.OnConnect(func(client *centrifuge.Client) {
@@ -158,20 +185,31 @@ func (h *Hub) Start(ctx context.Context) {
 				Str("channel", event.Channel).
 				Msg("Client subscribing to channel")
 
-			// Allow subscription to known channels
-			if event.Channel == "job_runs" || event.Channel == "search_reindex" {
-				cb(centrifuge.SubscribeReply{}, nil)
-				log.Debug().
-					Str("client_id", client.ID()).
-					Str("channel", event.Channel).
-					Msg("Client subscribed successfully")
-			} else {
-				cb(centrifuge.SubscribeReply{}, centrifuge.ErrorPermissionDenied)
+			if err := h.subscribing(client.Context(), event.Channel); err != nil {
+				cb(centrifuge.SubscribeReply{}, err)
 				log.Warn().
 					Str("client_id", client.ID()).
 					Str("channel", event.Channel).
 					Msg("Client subscription denied")
+				return
 			}
+			cb(centrifuge.SubscribeReply{}, nil)
+			log.Debug().
+				Str("client_id", client.ID()).
+				Str("channel", event.Channel).
+				Msg("Client subscribed successfully")
+		})
+
+		// The connection is checked again whenever its ExpireAt falls due and closed once its credential no longer holds.
+		client.OnRefresh(func(_ centrifuge.RefreshEvent, cb centrifuge.RefreshCallback) {
+			reply, lost, err := h.refreshing(client.Context(), client.Channels())
+			for _, channel := range lost {
+				client.Unsubscribe(channel)
+			}
+			if reply.Expired {
+				log.Debug().Str("client_id", client.ID()).Msg("WebSocket client credential no longer valid")
+			}
+			cb(reply, err)
 		})
 
 		client.OnDisconnect(func(event centrifuge.DisconnectEvent) {

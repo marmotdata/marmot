@@ -28,4 +28,3 @@ type Event struct {
 	Payload   map[string]interface{} `json:"payload"`
 	Timestamp time.Time              `json:"timestamp"`
 }
-

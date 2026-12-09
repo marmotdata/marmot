@@ -53,7 +53,7 @@ func SetLastSeenTracker(t LastSeenToucher) {
 // recordLastSeen notes the activity of members signed in as themselves. The anonymous user is shared by everyone, so it is not anybody's activity.
 func recordLastSeen(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if t := globalLastSeen; t != nil {
+		if t := globalLastSeen; t != nil && !isNotActivity(r.Context()) {
 			if u, ok := r.Context().Value(UserContextKey).(*user.User); ok && u.ID != "" && u.Username != "anonymous" {
 				t.Touch(u.ID)
 			}
