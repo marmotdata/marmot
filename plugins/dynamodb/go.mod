@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/dynamodb
 
-go 1.26.5
+go 1.27
 
 require (
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.0

@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/asyncapi
 
-go 1.26.5
+go 1.27
 
 require (
 	github.com/charlie-haley/asyncapi-go v0.0.0-20260108213546-9782889bf371

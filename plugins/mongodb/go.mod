@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/mongodb
 
-go 1.26.5
+go 1.27
 
 require (
 	github.com/marmotdata/plugin-sdk v0.0.0-20261109181633-c7fd293ab06a

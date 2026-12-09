@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/deltalake
 
-go 1.26.5
+go 1.27
 
 require (
 	github.com/apache/arrow-go/v18 v18.8.0

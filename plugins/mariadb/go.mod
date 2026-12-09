@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/mariadb
 
-go 1.26.5
+go 1.27
 
 require (
 	github.com/go-sql-driver/mysql v1.10.1

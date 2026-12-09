@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/confluent
 
-go 1.26.10
+go 1.27
 
 require (
 	github.com/marmotdata/marmot/plugins/kafka v0.4.1

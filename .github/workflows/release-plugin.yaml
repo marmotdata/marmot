@@ -127,11 +127,13 @@ jobs:
           workdir: ${{ steps.meta.outputs.workdir }}
 
       # cgo plugins need cross toolchains for the darwin builds. The image is pinned by digest.
+      # GOTOOLCHAIN makes the container build with the patch release setup-go resolved, not the bare minor version the go directive names.
       - name: Run GoReleaser (cgo)
         if: steps.cgo.outputs.cgo == 'true'
         run: |
           docker run --rm \
             -e CGO_ENABLED=1 \
+            -e GOTOOLCHAIN="$(go env GOVERSION)" \
             -v "$PWD:/workspace" \
             -w "/workspace/${{ steps.meta.outputs.workdir }}" \
             --entrypoint /bin/sh \

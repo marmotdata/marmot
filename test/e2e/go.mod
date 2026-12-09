@@ -1,3 +1,3 @@
 module github.com/marmotdata/marmot/test/e2e
 
-go 1.26.5
+go 1.27

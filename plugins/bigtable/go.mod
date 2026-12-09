@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/bigtable
 
-go 1.26.5
+go 1.27
 
 require (
 	cloud.google.com/go/bigtable v1.58.0
