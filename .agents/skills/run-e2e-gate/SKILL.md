@@ -10,9 +10,13 @@ The suite, its statuses and its JSON formats are defined in `test/e2e/README.md`
 
 ## Run
 
+Locally, run only the suites your change touches: one plugin, one group or the core suite. Do not run `make e2e` or
+every plugin locally unless nothing else can show the problem; the full gate runs on GitHub Actions (Actions → E2E),
+sharded by group, and pulls dozens of fixture images (tens of GB) (R-TEST-5).
+
 | Goal | Command |
 |---|---|
-| Release gate: core journeys, gate suites, gate plugins, load smoke | `make e2e` |
+| Release gate: core journeys, gate suites, gate plugins, load smoke (prefer Actions → E2E) | `make e2e` |
 | One plugin or group | `make e2e-plugins PLUGIN=<name>` or `GROUP=<group>` |
 | Iterate on one test | `make e2e-stack-up`, then in `test/e2e`: `GOWORK=off go test -tags e2e ./plugins/<name>/ -run <Test>`; `make e2e-stack-down` when done |
 | The runner's own tests | in `test/e2e`: `GOWORK=off go test ./cmd/e2e/` |

@@ -5,7 +5,7 @@ plugin against a real service, an emulator or an HTTP fake. Run it by hand befor
 
 | Command | What |
 |---|---|
-| `make e2e` | the release gate: core journeys, gate suites and every plugin with `"gate": true` in `manifest.json`, then the k6 load smoke |
+| `make e2e` | the release gate (usually run on GitHub Actions, not locally; see below): core journeys, gate suites and every plugin with `"gate": true` in `manifest.json`, then the k6 load smoke |
 | `make e2e-plugins GROUP=rdbms` | every plugin in a group, gate or not |
 | `make e2e-plugins PLUGIN=postgresql` | one plugin (comma-separate several) |
 | `make e2e-stack-up` / `make e2e-stack-down` | leave a stack running to iterate with `go test -tags e2e ./plugins/<name>/` |

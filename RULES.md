@@ -92,6 +92,7 @@ Applies to UI strings in `web/marmot/messages/en.json`, user docs in `web/docs` 
 | R-TEST-2 | `make verify` passes, with `MARMOT_TEST_POSTGRES_DSN` set, before work is handed back | Database tests skip silently without it | `make verify` |
 | R-TEST-3 | An E2E `expected.json` is written from the fixture and a trace of the plugin source before the first run, with the trace in its `trace` field | Copying output only proves the plugin agrees with itself | review |
 | R-TEST-4 | A flaky E2E test goes in `test/e2e/quarantine.json` with a reason and at most 14 days; a known failure goes in `expected_failures.json` with a `match`; no retries in test code | Retries hide real failures | E2E runner |
+| R-TEST-5 | Locally run only the E2E suites a change touches (`make e2e-plugins PLUGIN=<name>`, the core suite); the full gate and the all-plugin matrix run on GitHub Actions | The full run pulls dozens of fixture images, tens of GB, and takes minutes the sharded CI run does better | review |
 
 ## Agent files and process
 

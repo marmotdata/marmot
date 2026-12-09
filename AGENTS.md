@@ -27,7 +27,7 @@ A plugin change also needs `make verify-plugin P=<name>`. `make -k verify` shows
 | `make swagger` | regenerate `docs/` after any API change |
 | `make sdk-generate` | regenerate the Go, Python and TypeScript SDKs from `docs/swagger.yaml` |
 | `make fix` | prettier `--write` in `web/marmot` |
-| `make e2e` / `make e2e-plugins PLUGIN=<name>` | end-to-end suite against a throwaway Marmot; see [test/e2e/README.md](test/e2e/README.md) |
+| `make e2e-plugins PLUGIN=<name>` / `make e2e` | end-to-end suite against a throwaway Marmot; locally run only what you touched, the full gate runs on Actions (R-TEST-5); see [test/e2e/README.md](test/e2e/README.md) |
 | `make install-hooks` | opt-in pre-commit hook: gofmt and the agent-file check on staged files |
 | `make agent-setup` | Claude Code only: link `.claude/skills` to `.agents/skills` locally (gitignored) |
 
