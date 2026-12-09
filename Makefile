@@ -150,8 +150,9 @@ server-lint:
 frontend-lint:
 	cd web/marmot && pnpm install && pnpm run lint
 
+# The icon bundle is generated and untracked, so a fresh checkout needs it before the type check.
 frontend-typecheck:
-	cd web/marmot && pnpm install && pnpm run check
+	cd web/marmot && pnpm install && node scripts/generate-icon-bundle.mjs && pnpm run check
 
 frontend-i18n-check:
 	cd web/marmot && pnpm install && pnpm run i18n:check
