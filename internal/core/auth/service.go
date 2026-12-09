@@ -2,8 +2,6 @@ package auth
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
@@ -11,6 +9,7 @@ import (
 	jwt "github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/user"
+	"github.com/marmotdata/marmot/internal/crypto"
 )
 
 const JWTSigningKeyID = "jwt_signing_key"
@@ -63,6 +62,7 @@ type service struct {
 	userService user.Service
 	grants      GrantChecker
 	revocations RevocationStore
+	encryptor   *crypto.Encryptor
 }
 
 // ServiceOption configures the auth service.
@@ -84,29 +84,10 @@ func NewService(repo Repository, userService user.Service, opts ...ServiceOption
 	return s
 }
 
+// GetSigningKey returns the JWT signing key, creating it on first use; a key stored in the clear is read as it is, so sessions survive a restart before PrepareSigningKey has encrypted it.
 func (s *service) GetSigningKey(ctx context.Context) ([]byte, error) {
-	value, err := s.repo.GetSigningKey(ctx, JWTSigningKeyID)
-	if err == nil {
-		return []byte(value), nil
-	}
-
-	if !errors.Is(err, ErrNotFound) {
-		return nil, fmt.Errorf("querying signing key: %w", err)
-	}
-
-	// Generate new key if it doesn't exist
-	randomBytes := make([]byte, 32)
-	if _, err := rand.Read(randomBytes); err != nil {
-		return nil, fmt.Errorf("generating random bytes: %w", err)
-	}
-
-	value = base64.URLEncoding.EncodeToString(randomBytes)
-
-	if err := s.repo.StoreSigningKey(ctx, JWTSigningKeyID, value); err != nil {
-		return nil, fmt.Errorf("storing signing key: %w", err)
-	}
-
-	return []byte(value), nil
+	key, _, err := loadSigningKey(ctx, s.repo, s.encryptor)
+	return key, err
 }
 
 // GenerateToken is a BC shim; use GenerateTokenForPrincipal for new callers.

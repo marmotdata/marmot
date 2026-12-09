@@ -177,10 +177,22 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	assetDocsSvc := assetdocs.NewService(assetDocsRepo)
 	// Grants tie OAuth client tokens to the person's consent, so revoking a connected app ends its tokens before they expire
 	oauthGrants := marmotOAuth2.NewPostgresGrantRepository(db, authService.TokenTTL)
+	// The session signing key is kept encrypted with the server encryption key, so reading the database alone cannot mint sign-ins
+	var signingKeyEnc *crypto.Encryptor
+	if config.Server.EncryptionKey != "" {
+		var err error
+		if signingKeyEnc, err = runService.GetEncryptor(config); err != nil {
+			log.Fatal().Err(err).Msg("Failed to initialize encryption - invalid encryption key")
+		}
+	}
+	if err := authService.PrepareSigningKey(context.Background(), authRepo, signingKeyEnc); err != nil {
+		log.Fatal().Err(err).Msg("Failed to prepare the session signing key")
+	}
 	// Signed-out tokens are refused before they expire rather than only being forgotten by the browser
 	authSvc := authService.NewService(authRepo, userSvc,
 		authService.WithGrantChecker(oauthGrants),
-		authService.WithRevocationStore(authService.NewPostgresRevocationStore(db)))
+		authService.WithRevocationStore(authService.NewPostgresRevocationStore(db)),
+		authService.WithSigningKeyEncryptor(signingKeyEnc))
 	glossarySvc := glossaryService.NewService(glossaryRepo)
 	runsSvc := runService.NewService(runRepo, assetSvc, lineageSvc, glossarySvc, recorder)
 	teamRepo := teamService.NewPostgresRepository(db)

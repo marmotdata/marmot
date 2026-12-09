@@ -80,3 +80,15 @@ func (r *repository) CreateSigningKey(ctx context.Context, key, value string) (b
 	}
 	return tag.RowsAffected() == 1, nil
 }
+
+// ReplaceSigningKey replaces a stored key only while it still holds old, and reports whether it did, so replicas rewriting the same key at once do not undo one another.
+func (r *repository) ReplaceSigningKey(ctx context.Context, key, old, value string) (bool, error) {
+	tag, err := r.db.Exec(ctx,
+		`UPDATE system_secrets SET value = $3, updated_at = $4
+		 WHERE key = $1 AND value = $2`,
+		key, old, value, time.Now())
+	if err != nil {
+		return false, ErrDB
+	}
+	return tag.RowsAffected() == 1, nil
+}
