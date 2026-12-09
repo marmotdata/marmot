@@ -11,7 +11,7 @@ Conventions every change follows. [AGENTS.md](AGENTS.md) is the short guide; cit
 7. **R-API-1** New integrations send lineage through `/lineage/direct` and `/lineage/batch`, not OpenLineage `RunEvent`s; *the direct endpoints are simpler and carry Marmot's own model.*
 8. **R-API-2** A change to a handler, its annotations or a type it returns regenerates `docs/` with `make swagger` in the same commit; *`docs/` feeds the SDKs and `make verify` fails on drift.*
 9. **R-UI-1** User-facing text is a Paraglide message (`m.key()`), never a literal in a `.svelte` or `.ts` file; *every string must be translatable.*
-10. **R-UI-2** New strings go in `web/marmot/messages/en.json` only; *Paraglide falls back to English and other catalogues are maintained separately.*
+10. **R-UI-2** New strings go in `web/marmot/messages/en.json`; add or change another catalogue only when the person you are working for can review that language, otherwise leave it alone; *Paraglide falls back to English, and a translation nobody can check is worse than the fallback.*
 11. **R-UI-3** Navigation and pages are shown to everyone, with a plain no-access state where the viewer lacks permission, and raw permission names never appear in the UI; *hidden features look missing, and permission ids mean nothing to users.*
 12. **R-UI-4** Creating things uses a modal for small creates, a Blade when starting from a list, a sectioned page for complex objects and a wizard only for pipelines, and view pages edit inline; *one predictable pattern per size of task.*
 13. **R-DOC-1** User docs go in `web/docs/docs`, and root `docs/` holds only generated swagger; *anything hand-written in `docs/` is overwritten or confuses the generator.*
