@@ -10,7 +10,7 @@ reviewer catches it. `make verify-rule-ids` checks that every id cited in the re
 | ID | Rule | Why | Checked by |
 |---|---|---|---|
 | R-GO-1 | Go comments are one long line in British English, with no Oxford comma and no em dash | The codebase reads as one voice, and wrapped comments churn diffs | review |
-| R-GO-2 | Asset types are plain strings sent as they are (`type: "agent"`), never pre-registered in an enum or constant | Types are dynamic and any producer may add one | review |
+| R-GO-2 | Asset types are plain strings sent as they are (`type: "agent"`), never pre-registered in a shared enum or registry; a private constant inside one plugin is fine | Types are dynamic and any producer may add one | review |
 | R-GO-3 | Every Go module (root, `plugins/*`, `sdk/go`) declares the root `go.mod`'s `go` version | Release builds use one toolchain for all of them | review |
 
 ## Plugins

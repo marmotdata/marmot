@@ -37,7 +37,11 @@ Run `make sdk-generate` (needs Docker for Python). It regenerates `sdk/go/intern
 `sdk/python/src/marmot/generated` and the TypeScript models. When the endpoint belongs in the SDKs, add the
 hand-written wrapper in Go (`sdk/go/<area>.go`) and TypeScript (`sdk/ts/src/resources/<area>.ts`); Python
 re-exports the generated `<Tag>Api` classes, so a new swagger tag is added to `sdk/python/src/marmot/__init__.py`.
-See `sdk/AGENTS.md`. Run `make sdk-lint sdk-test`.
+See `sdk/AGENTS.md`. Run `make sdk-lint sdk-test`. If regeneration also changes files your endpoint does not touch,
+the SDKs had drifted from `docs/`: keep only your hunks and say so in your hand-back.
+
+Providers and asset types are stored as producers send them (`PostgreSQL`, not `postgresql`), so a filter on them
+matches case-insensitively like the search filters do, and tests use the real casing.
 
 ## 5. Tests
 

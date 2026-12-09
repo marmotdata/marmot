@@ -53,7 +53,9 @@ Read `test/e2e/README.md` "Adding a plugin test". Then create `test/e2e/plugins/
    `harness.Breaking()`.
 5. An entry in `test/e2e/manifest.json` under `plugins`: `group` (an existing one), `tier` (`A` real service,
    `B` emulator, `C` HTTP fake, `D` untestable with a `reason`), `family`, `gate`, `mem_mb`, `images` with the tag
-   in a `# comment`, `notes`. The manifest is shared: stage only your own hunk (R-PROC-1).
+   in a `# comment`, `notes`. Set `gate: true` unless the image is heavy or the plugin's family already has a
+   gated plugin; when it is `false`, say why in `notes`. The manifest is shared: stage only your own hunk (R-PROC-1).
+   Leave the console alone (`web/marmot`, such as `assetNames.ts` and icons): it falls back to the provider name.
 6. `make e2e-plugins PLUGIN=<name>`. A failure is fixed in the plugin or recorded in `expected_failures.json`
    (R-TEST-1, R-TEST-4); see the `run-e2e-gate` skill.
 
