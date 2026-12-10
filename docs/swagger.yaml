@@ -7121,6 +7121,45 @@ paths:
       summary: Get asset tab counts
       tags:
       - assets
+  /api/v1/assets/documentation:
+    get:
+      description: Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier
+        as a query parameter, so it survives proxies that decode %2F or merge slashes
+        in the path.
+      operationId: getAssetsDocumentation
+      parameters:
+      - description: Asset MRN
+        in: query
+        name: mrn
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/Documentation'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get plugin-sourced asset documentation (query)
+      tags:
+      - assets
   /api/v1/assets/documentation/:
     post:
       consumes:
@@ -7370,6 +7409,53 @@ paths:
       summary: Get an asset's identity
       tags:
       - assets
+  /api/v1/assets/lookup:
+    get:
+      description: Same as GET /api/v1/assets/lookup/{type}/{service}/{name}. Takes
+        the identifier as a query parameter, so it survives proxies that decode %2F
+        or merge slashes in the path.
+      operationId: getAssetsLookup
+      parameters:
+      - description: Asset type
+        in: query
+        name: type
+        required: true
+        type: string
+      - description: Service/Provider name, with @zone when the MRN has one
+        in: query
+        name: service
+        required: true
+        type: string
+      - description: Asset name
+        in: query
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/Asset'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Lookup asset by type, service, and name (query)
+      tags:
+      - assets
   /api/v1/assets/lookup/{type}/{service}/{name}:
     get:
       description: Get an asset by its type, service (provider), and name
@@ -7526,6 +7612,39 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Get user's assets
+      tags:
+      - assets
+  /api/v1/assets/qualified-name:
+    get:
+      description: Same as GET /api/v1/assets/qualified-name/{name}. Takes the identifier
+        as a query parameter, so it survives proxies that decode %2F or merge slashes
+        in the path.
+      operationId: getAssetsQualifiedName
+      parameters:
+      - description: Asset qualified name
+        in: query
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/Asset'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get an asset by qualified name (query)
       tags:
       - assets
   /api/v1/assets/qualified-name/{name}:
@@ -8358,6 +8477,191 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Get documentation storage use
+      tags:
+      - docs
+  /api/v1/docs/entity/{entityType}/pages:
+    get:
+      description: Same as GET /api/v1/docs/entity/{entityType}/{entityId}/pages.
+        Takes the identifier as a query parameter, so it survives proxies that decode
+        %2F or merge slashes in the path.
+      operationId: getDocsEntityTypePages
+      parameters:
+      - description: Kind of entity the pages belong to
+        enum:
+        - asset
+        - data_product
+        in: path
+        name: entityType
+        required: true
+        type: string
+      - description: Asset MRN or data product ID
+        in: query
+        name: entity_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/docs.PageTree'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List documentation pages (query)
+      tags:
+      - docs
+    post:
+      consumes:
+      - application/json
+      description: Same as POST /api/v1/docs/entity/{entityType}/{entityId}/pages.
+        Takes the identifier as a query parameter, so it survives proxies that decode
+        %2F or merge slashes in the path.
+      operationId: postDocsEntityTypePages
+      parameters:
+      - description: Kind of entity the pages belong to
+        enum:
+        - asset
+        - data_product
+        in: path
+        name: entityType
+        required: true
+        type: string
+      - description: Asset MRN or data product ID
+        in: query
+        name: entity_id
+        required: true
+        type: string
+      - description: The new page
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/DocsCreatePageRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/docs.Page'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Create a documentation page (query)
+      tags:
+      - docs
+  /api/v1/docs/entity/{entityType}/search:
+    get:
+      description: Same as GET /api/v1/docs/entity/{entityType}/{entityId}/search.
+        Takes the identifier as a query parameter, so it survives proxies that decode
+        %2F or merge slashes in the path.
+      operationId: getDocsEntityTypeSearch
+      parameters:
+      - description: Kind of entity the pages belong to
+        enum:
+        - asset
+        - data_product
+        in: path
+        name: entityType
+        required: true
+        type: string
+      - description: Asset MRN or data product ID
+        in: query
+        name: entity_id
+        required: true
+        type: string
+      - description: Search text
+        in: query
+        name: q
+        type: string
+      - default: 20
+        description: Maximum number of pages to return
+        in: query
+        name: limit
+        type: integer
+      - default: 0
+        description: Number of pages to skip
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DocsSearchPagesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Search documentation pages (query)
+      tags:
+      - docs
+  /api/v1/docs/entity/{entityType}/stats:
+    get:
+      description: Same as GET /api/v1/docs/entity/{entityType}/{entityId}/stats.
+        Takes the identifier as a query parameter, so it survives proxies that decode
+        %2F or merge slashes in the path.
+      operationId: getDocsEntityTypeStats
+      parameters:
+      - description: Kind of entity the pages belong to
+        enum:
+        - asset
+        - data_product
+        in: path
+        name: entityType
+        required: true
+        type: string
+      - description: Asset MRN or data product ID
+        in: query
+        name: entity_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/docs.StorageStats'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Get documentation storage use (query)
       tags:
       - docs
   /api/v1/docs/images/{imageId}:

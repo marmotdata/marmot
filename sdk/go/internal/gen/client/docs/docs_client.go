@@ -126,6 +126,24 @@ type ClientService interface {
 	// GetDocsEntityStatsContext get documentation storage use.
 	GetDocsEntityStatsContext(ctx context.Context, params *GetDocsEntityStatsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityStatsOK, error)
 
+	// GetDocsEntityTypePages list documentation pages query.
+	GetDocsEntityTypePages(params *GetDocsEntityTypePagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypePagesOK, error)
+
+	// GetDocsEntityTypePagesContext list documentation pages query.
+	GetDocsEntityTypePagesContext(ctx context.Context, params *GetDocsEntityTypePagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypePagesOK, error)
+
+	// GetDocsEntityTypeSearch search documentation pages query.
+	GetDocsEntityTypeSearch(params *GetDocsEntityTypeSearchParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypeSearchOK, error)
+
+	// GetDocsEntityTypeSearchContext search documentation pages query.
+	GetDocsEntityTypeSearchContext(ctx context.Context, params *GetDocsEntityTypeSearchParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypeSearchOK, error)
+
+	// GetDocsEntityTypeStats get documentation storage use query.
+	GetDocsEntityTypeStats(params *GetDocsEntityTypeStatsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypeStatsOK, error)
+
+	// GetDocsEntityTypeStatsContext get documentation storage use query.
+	GetDocsEntityTypeStatsContext(ctx context.Context, params *GetDocsEntityTypeStatsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypeStatsOK, error)
+
 	// GetDocsImage get an image.
 	GetDocsImage(params *GetDocsImageParams, authInfo runtime.ClientAuthInfoWriter, writer io.Writer, opts ...ClientOption) (*GetDocsImageOK, error)
 
@@ -149,6 +167,12 @@ type ClientService interface {
 
 	// PostDocsEntityPagesContext create a documentation page.
 	PostDocsEntityPagesContext(ctx context.Context, params *PostDocsEntityPagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostDocsEntityPagesCreated, error)
+
+	// PostDocsEntityTypePages create a documentation page query.
+	PostDocsEntityTypePages(params *PostDocsEntityTypePagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostDocsEntityTypePagesCreated, error)
+
+	// PostDocsEntityTypePagesContext create a documentation page query.
+	PostDocsEntityTypePagesContext(ctx context.Context, params *PostDocsEntityTypePagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostDocsEntityTypePagesCreated, error)
 
 	// PostDocsPageImages upload an image to a page.
 	PostDocsPageImages(params *PostDocsPageImagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostDocsPageImagesCreated, error)
@@ -502,6 +526,207 @@ func (a *Client) GetDocsEntityStatsContext(ctx context.Context, params *GetDocsE
 	panic(msg)
 }
 
+// GetDocsEntityTypePages lists documentation pages query.
+//
+// Same as GET /api/v1/docs/entity/{entityType}/{entityId}/pages. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetDocsEntityTypePagesContext] instead.
+func (a *Client) GetDocsEntityTypePages(params *GetDocsEntityTypePagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypePagesOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetDocsEntityTypePagesContext(ctx, params, authInfo, opts...)
+}
+
+// GetDocsEntityTypePagesContext lists documentation pages query.
+//
+// Same as GET /api/v1/docs/entity/{entityType}/{entityId}/pages. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// Do not use the deprecated [GetDocsEntityTypePagesParams.Context] with this method: it would be ignored.
+func (a *Client) GetDocsEntityTypePagesContext(ctx context.Context, params *GetDocsEntityTypePagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypePagesOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetDocsEntityTypePagesParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getDocsEntityTypePages",
+		Method:             "GET",
+		PathPattern:        "/api/v1/docs/entity/{entityType}/pages",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetDocsEntityTypePagesReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetDocsEntityTypePagesOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getDocsEntityTypePages: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetDocsEntityTypeSearch searches documentation pages query.
+//
+// Same as GET /api/v1/docs/entity/{entityType}/{entityId}/search. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetDocsEntityTypeSearchContext] instead.
+func (a *Client) GetDocsEntityTypeSearch(params *GetDocsEntityTypeSearchParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypeSearchOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetDocsEntityTypeSearchContext(ctx, params, authInfo, opts...)
+}
+
+// GetDocsEntityTypeSearchContext searches documentation pages query.
+//
+// Same as GET /api/v1/docs/entity/{entityType}/{entityId}/search. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// Do not use the deprecated [GetDocsEntityTypeSearchParams.Context] with this method: it would be ignored.
+func (a *Client) GetDocsEntityTypeSearchContext(ctx context.Context, params *GetDocsEntityTypeSearchParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypeSearchOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetDocsEntityTypeSearchParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getDocsEntityTypeSearch",
+		Method:             "GET",
+		PathPattern:        "/api/v1/docs/entity/{entityType}/search",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetDocsEntityTypeSearchReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetDocsEntityTypeSearchOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getDocsEntityTypeSearch: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetDocsEntityTypeStats gets documentation storage use query.
+//
+// Same as GET /api/v1/docs/entity/{entityType}/{entityId}/stats. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetDocsEntityTypeStatsContext] instead.
+func (a *Client) GetDocsEntityTypeStats(params *GetDocsEntityTypeStatsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypeStatsOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetDocsEntityTypeStatsContext(ctx, params, authInfo, opts...)
+}
+
+// GetDocsEntityTypeStatsContext gets documentation storage use query.
+//
+// Same as GET /api/v1/docs/entity/{entityType}/{entityId}/stats. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// Do not use the deprecated [GetDocsEntityTypeStatsParams.Context] with this method: it would be ignored.
+func (a *Client) GetDocsEntityTypeStatsContext(ctx context.Context, params *GetDocsEntityTypeStatsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityTypeStatsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetDocsEntityTypeStatsParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getDocsEntityTypeStats",
+		Method:             "GET",
+		PathPattern:        "/api/v1/docs/entity/{entityType}/stats",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetDocsEntityTypeStatsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetDocsEntityTypeStatsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getDocsEntityTypeStats: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // GetDocsImage gets an image.
 //
 // The image's bytes, with its content type..
@@ -763,6 +988,73 @@ func (a *Client) PostDocsEntityPagesContext(ctx context.Context, params *PostDoc
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for postDocsEntityPages: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostDocsEntityTypePages creates a documentation page query.
+//
+// Same as POST /api/v1/docs/entity/{entityType}/{entityId}/pages. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostDocsEntityTypePagesContext] instead.
+func (a *Client) PostDocsEntityTypePages(params *PostDocsEntityTypePagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostDocsEntityTypePagesCreated, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostDocsEntityTypePagesContext(ctx, params, authInfo, opts...)
+}
+
+// PostDocsEntityTypePagesContext creates a documentation page query.
+//
+// Same as POST /api/v1/docs/entity/{entityType}/{entityId}/pages. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// Do not use the deprecated [PostDocsEntityTypePagesParams.Context] with this method: it would be ignored.
+func (a *Client) PostDocsEntityTypePagesContext(ctx context.Context, params *PostDocsEntityTypePagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostDocsEntityTypePagesCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostDocsEntityTypePagesParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postDocsEntityTypePages",
+		Method:             "POST",
+		PathPattern:        "/api/v1/docs/entity/{entityType}/pages",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostDocsEntityTypePagesReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostDocsEntityTypePagesCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postDocsEntityTypePages: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

@@ -138,7 +138,7 @@
 		loadError = null;
 		try {
 			const response = await fetchApi(
-				`/docs/entity/${entityType}/${encodeURIComponent(entityId)}/pages`
+				`/docs/entity/${entityType}/pages?entity_id=${encodeURIComponent(entityId)}`
 			);
 			if (!response.ok) throw new Error(m.docs_load_error());
 			const tree: PageTree = await response.json();
@@ -187,7 +187,7 @@
 	async function createPage(parentId: string | null, title: string) {
 		try {
 			const response = await fetchApi(
-				`/docs/entity/${entityType}/${encodeURIComponent(entityId)}/pages`,
+				`/docs/entity/${entityType}/pages?entity_id=${encodeURIComponent(entityId)}`,
 				{
 					method: 'POST',
 					body: JSON.stringify({ parent_id: parentId, title, content: '' })
