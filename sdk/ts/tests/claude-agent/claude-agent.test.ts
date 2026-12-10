@@ -33,7 +33,7 @@ function makeFetch(opts: {
   const { lineageSink, runsSink, agentExists = false, failIfLineage = false } = opts;
   return vi.fn(async (url: URL | string, init?: RequestInit) => {
     const u = url.toString();
-    if (u.includes("/lookup/Agent/")) {
+    if (u.includes("/lookup?type=Agent&")) {
       return agentExists
         ? ok({ id: "agent-1", mrn: "marmot://claude/agent/explorer" })
         : ok(null, 404);
@@ -167,7 +167,7 @@ describe("claude-agent integration", () => {
     let putCalled = false;
     const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
       const u = url.toString();
-      if (u.includes("/lookup/Agent/")) {
+      if (u.includes("/lookup?type=Agent&")) {
         return ok({ id: "agent-1", mrn: "marmot://claude/agent/explorer" });
       }
       if (u.endsWith("/api/v1/assets/agent-1") && init?.method === "PUT") {
@@ -193,7 +193,7 @@ describe("claude-agent integration", () => {
     let postCount = 0;
     const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
       const u = url.toString();
-      if (u.includes("/lookup/Agent/")) return ok(null, 404);
+      if (u.includes("/lookup?type=Agent&")) return ok(null, 404);
       if (u.endsWith("/api/v1/assets") && init?.method === "POST") {
         postCount += 1;
         return ok({ id: "agent-1", mrn: "marmot://claude/agent/explorer" });
