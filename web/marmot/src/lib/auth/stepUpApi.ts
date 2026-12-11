@@ -21,6 +21,8 @@ export interface StepUpMethods {
 export type StepUpErrorCode =
 	| 'wrong_password'
 	| 'password_sign_in_off'
+	| 'wrong_totp'
+	| 'totp_expired'
 	| 'rate_limited'
 	| 'other_user'
 	| 'stale'
@@ -150,19 +152,38 @@ function adopt(token: unknown) {
 	}
 }
 
-/** Checks the password and leaves the fresh session as a login handoff, for redeemHandoff here or in the page that opened this window. */
-export async function confirmWithPassword(password: string): Promise<void> {
+async function stepUpFailure(res: Response, codes: StepUpErrorCode[]): Promise<StepUpError> {
+	if (res.status === 429) return new StepUpError('rate_limited');
+	const body = (await res.json().catch(() => null)) as { code?: StepUpErrorCode } | null;
+	return new StepUpError(body?.code && codes.includes(body.code) ? body.code : 'failed');
+}
+
+/** Checks the password and leaves the fresh session as a login handoff, for redeemHandoff here or in the page that opened this window. When a second factor is due nothing is issued yet: it resolves the mfa token to pass to confirmWithTOTP. */
+export async function confirmWithPassword(password: string): Promise<string | null> {
 	const res = await fetchApi('/auth/step-up/password', {
 		method: 'POST',
 		body: JSON.stringify({ password, handoff: true })
 	});
-	if (res.status === 429) throw new StepUpError('rate_limited');
-	if (res.ok) return;
-	const body = (await res.json().catch(() => null)) as { code?: string } | null;
-	if (body?.code === 'wrong_password' || body?.code === 'password_sign_in_off') {
-		throw new StepUpError(body.code);
+	if (res.status === 204) return null;
+	if (res.ok) {
+		const body = (await res.json().catch(() => null)) as {
+			requires_totp?: boolean;
+			mfa_token?: string;
+		} | null;
+		if (body?.requires_totp && body.mfa_token) return body.mfa_token;
+		throw new StepUpError('failed');
 	}
-	throw new StepUpError('failed');
+	throw await stepUpFailure(res, ['wrong_password', 'password_sign_in_off']);
+}
+
+/** Finishes a password confirmation with an authenticator or recovery code, leaving the session as a login handoff like confirmWithPassword. */
+export async function confirmWithTOTP(mfaToken: string, code: string): Promise<void> {
+	const res = await fetchApi('/auth/step-up/totp', {
+		method: 'POST',
+		body: JSON.stringify({ mfa_token: mfaToken, code, handoff: true })
+	});
+	if (res.status === 204) return;
+	throw await stepUpFailure(res, ['wrong_totp', 'totp_expired']);
 }
 
 /** Redeems the login handoff a confirmation left and takes its session in place of this one. */

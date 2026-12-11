@@ -10,6 +10,7 @@
 	import { toasts, handleApiError } from '#lib/stores/toast.ts';
 	import { userProfile } from '#lib/stores/user.ts';
 	import PasswordSection from './PasswordSection.svelte';
+	import TOTPSettings from './TOTPSettings.svelte';
 	import { providerName } from './providers';
 
 	type ThemeChoice = 'auto' | 'light' | 'dark';
@@ -255,6 +256,7 @@
 			{#if hasPassword}
 				<PasswordSection />
 			{/if}
+			<TOTPSettings />
 		</div>
 
 		<mm-section heading={m.account_roles_heading()}>
