@@ -21412,9 +21412,6 @@ const docTemplate = `{
                 "active": {
                     "type": "boolean"
                 },
-                "email": {
-                    "type": "string"
-                },
                 "name": {
                     "type": "string"
                 },

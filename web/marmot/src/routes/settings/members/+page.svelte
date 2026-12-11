@@ -186,8 +186,7 @@
 							: nothing
 					}`
 		},
-		{ key: 'email', header: m.members_col_email() },
-		{ key: 'username', header: m.members_col_username(), width: 130, minWidth: 120 },
+		{ key: 'username', header: m.members_col_username(), width: 220, minWidth: 160 },
 		{
 			key: 'roles',
 			header: m.users_header_roles(),
