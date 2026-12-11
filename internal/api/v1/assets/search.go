@@ -214,7 +214,13 @@ func parseFilter(r *http.Request) (asset.Filter, error) {
 // @ID getAssetsLookupTypeServiceName
 // @Router /api/v1/assets/lookup/{type}/{service}/{name} [get]
 func (h *Handler) lookupAsset(w http.ResponseWriter, r *http.Request) {
-	mrnStr, err := lookupMRN(r.PathValue("type"), r.PathValue("service"), r.PathValue("name"))
+	param := func(key string) string {
+		if v := r.PathValue(key); v != "" {
+			return v
+		}
+		return r.URL.Query().Get(key)
+	}
+	mrnStr, err := lookupMRN(param("type"), param("service"), param("name"))
 	if err != nil {
 		common.RespondError(w, http.StatusBadRequest, err.Error())
 		return
@@ -247,4 +253,23 @@ func (h *Handler) lookupAsset(w http.ResponseWriter, r *http.Request) {
 func lookupMRN(assetType, service, name string) (string, error) {
 	provider, zone, _ := strings.Cut(service, "@")
 	return asset.CanonicalMRN(mrn.Asset(assetType, provider, name).WithZone(zone).String())
+}
+
+// @Summary Lookup asset by type, service, and name (query)
+// @Description Same as GET /api/v1/assets/lookup/{type}/{service}/{name}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
+// @Tags assets
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param type query string true "Asset type"
+// @Param service query string true "Service/Provider name, with @zone when the MRN has one"
+// @Param name query string true "Asset name"
+// @Success 200 {object} asset.Asset
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID getAssetsLookup
+// @Router /api/v1/assets/lookup [get]
+func (h *Handler) lookupAssetQuery(w http.ResponseWriter, r *http.Request) {
+	h.lookupAsset(w, r)
 }

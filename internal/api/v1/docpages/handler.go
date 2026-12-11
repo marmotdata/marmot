@@ -37,6 +37,42 @@ func NewHandler(
 func (h *Handler) Routes() []common.Route {
 	return []common.Route{
 		{
+			Path:    "/api/v1/docs/entity/{entityType}/pages",
+			Method:  http.MethodGet,
+			Handler: h.getPageTreeByQuery,
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
+				common.WithAuth(h.userService, h.authService, h.config),
+				common.RequirePermission(h.userService, "assets", "view"),
+			},
+		},
+		{
+			Path:    "/api/v1/docs/entity/{entityType}/pages",
+			Method:  http.MethodPost,
+			Handler: h.createPageByQuery,
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
+				common.WithAuth(h.userService, h.authService, h.config),
+				common.RequirePermission(h.userService, "assets", "manage"),
+			},
+		},
+		{
+			Path:    "/api/v1/docs/entity/{entityType}/stats",
+			Method:  http.MethodGet,
+			Handler: h.getStorageStatsByQuery,
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
+				common.WithAuth(h.userService, h.authService, h.config),
+				common.RequirePermission(h.userService, "assets", "view"),
+			},
+		},
+		{
+			Path:    "/api/v1/docs/entity/{entityType}/search",
+			Method:  http.MethodGet,
+			Handler: h.searchPagesByQuery,
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
+				common.WithAuth(h.userService, h.authService, h.config),
+				common.RequirePermission(h.userService, "assets", "view"),
+			},
+		},
+		{
 			Path:    "/api/v1/docs/entity/{entityType}/{entityId}/pages",
 			Method:  http.MethodGet,
 			Handler: h.getPageTree,

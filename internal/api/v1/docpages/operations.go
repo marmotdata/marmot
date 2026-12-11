@@ -61,9 +61,7 @@ type UploadImageRequest struct {
 // @Router /api/v1/docs/entity/{entityType}/{entityId}/pages [get]
 func (h *Handler) getPageTree(w http.ResponseWriter, r *http.Request) {
 	entityType := docs.EntityType(r.PathValue("entityType"))
-	encodedEntityID := r.PathValue("entityId")
-
-	entityID, err := url.QueryUnescape(encodedEntityID)
+	entityID, err := entityIDOf(r)
 	if err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid entity ID format")
 		return
@@ -101,9 +99,7 @@ func (h *Handler) getPageTree(w http.ResponseWriter, r *http.Request) {
 // @Router /api/v1/docs/entity/{entityType}/{entityId}/pages [post]
 func (h *Handler) createPage(w http.ResponseWriter, r *http.Request) {
 	entityType := docs.EntityType(r.PathValue("entityType"))
-	encodedEntityID := r.PathValue("entityId")
-
-	entityID, err := url.QueryUnescape(encodedEntityID)
+	entityID, err := entityIDOf(r)
 	if err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid entity ID format")
 		return
@@ -314,9 +310,7 @@ func (h *Handler) movePage(w http.ResponseWriter, r *http.Request) {
 // @Router /api/v1/docs/entity/{entityType}/{entityId}/search [get]
 func (h *Handler) searchPages(w http.ResponseWriter, r *http.Request) {
 	entityType := docs.EntityType(r.PathValue("entityType"))
-	encodedEntityID := r.PathValue("entityId")
-
-	entityID, err := url.QueryUnescape(encodedEntityID)
+	entityID, err := entityIDOf(r)
 	if err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid entity ID format")
 		return
@@ -363,9 +357,7 @@ func (h *Handler) searchPages(w http.ResponseWriter, r *http.Request) {
 // @Router /api/v1/docs/entity/{entityType}/{entityId}/stats [get]
 func (h *Handler) getStorageStats(w http.ResponseWriter, r *http.Request) {
 	entityType := docs.EntityType(r.PathValue("entityType"))
-	encodedEntityID := r.PathValue("entityId")
-
-	entityID, err := url.QueryUnescape(encodedEntityID)
+	entityID, err := entityIDOf(r)
 	if err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid entity ID format")
 		return
@@ -556,4 +548,88 @@ func (h *Handler) deleteImage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// entityIDOf reads the entity from the path, or from ?entity_id= on the routes that leave it out of the path.
+func entityIDOf(r *http.Request) (string, error) {
+	if encoded := r.PathValue("entityId"); encoded != "" {
+		return url.QueryUnescape(encoded)
+	}
+	if id := r.URL.Query().Get("entity_id"); id != "" {
+		return id, nil
+	}
+	return "", errors.New("entity_id required")
+}
+
+// @Summary List documentation pages (query)
+// @Description Same as GET /api/v1/docs/entity/{entityType}/{entityId}/pages. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
+// @Tags docs
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
+// @Param entity_id query string true "Asset MRN or data product ID"
+// @Success 200 {object} docs.PageTree
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID getDocsEntityTypePages
+// @Router /api/v1/docs/entity/{entityType}/pages [get]
+func (h *Handler) getPageTreeByQuery(w http.ResponseWriter, r *http.Request) {
+	h.getPageTree(w, r)
+}
+
+// @Summary Create a documentation page (query)
+// @Description Same as POST /api/v1/docs/entity/{entityType}/{entityId}/pages. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
+// @Tags docs
+// @Accept json
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
+// @Param entity_id query string true "Asset MRN or data product ID"
+// @Param request body CreatePageRequest true "The new page"
+// @Success 201 {object} docs.Page
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID postDocsEntityTypePages
+// @Router /api/v1/docs/entity/{entityType}/pages [post]
+func (h *Handler) createPageByQuery(w http.ResponseWriter, r *http.Request) {
+	h.createPage(w, r)
+}
+
+// @Summary Get documentation storage use (query)
+// @Description Same as GET /api/v1/docs/entity/{entityType}/{entityId}/stats. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
+// @Tags docs
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
+// @Param entity_id query string true "Asset MRN or data product ID"
+// @Success 200 {object} docs.StorageStats
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID getDocsEntityTypeStats
+// @Router /api/v1/docs/entity/{entityType}/stats [get]
+func (h *Handler) getStorageStatsByQuery(w http.ResponseWriter, r *http.Request) {
+	h.getStorageStats(w, r)
+}
+
+// @Summary Search documentation pages (query)
+// @Description Same as GET /api/v1/docs/entity/{entityType}/{entityId}/search. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
+// @Tags docs
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
+// @Param entity_id query string true "Asset MRN or data product ID"
+// @Param q query string false "Search text"
+// @Param limit query int false "Maximum number of pages to return" default(20)
+// @Param offset query int false "Number of pages to skip" default(0)
+// @Success 200 {object} SearchPagesResponse
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID getDocsEntityTypeSearch
+// @Router /api/v1/docs/entity/{entityType}/search [get]
+func (h *Handler) searchPagesByQuery(w http.ResponseWriter, r *http.Request) {
+	h.searchPages(w, r)
 }

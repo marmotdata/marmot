@@ -98,6 +98,12 @@ type ClientService interface {
 	// GetAssetsCountsIDContext get asset tab counts.
 	GetAssetsCountsIDContext(ctx context.Context, params *GetAssetsCountsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsCountsIDOK, error)
 
+	// GetAssetsDocumentation get plugin sourced asset documentation query.
+	GetAssetsDocumentation(params *GetAssetsDocumentationParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsDocumentationOK, error)
+
+	// GetAssetsDocumentationContext get plugin sourced asset documentation query.
+	GetAssetsDocumentationContext(ctx context.Context, params *GetAssetsDocumentationParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsDocumentationOK, error)
+
 	// GetAssetsDocumentationMrn get plugin sourced asset documentation.
 	GetAssetsDocumentationMrn(params *GetAssetsDocumentationMrnParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsDocumentationMrnOK, error)
 
@@ -134,6 +140,12 @@ type ClientService interface {
 	// GetAssetsIdentityIDContext get an asset s identity.
 	GetAssetsIdentityIDContext(ctx context.Context, params *GetAssetsIdentityIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsIdentityIDOK, error)
 
+	// GetAssetsLookup lookup asset by type service and name query.
+	GetAssetsLookup(params *GetAssetsLookupParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLookupOK, error)
+
+	// GetAssetsLookupContext lookup asset by type service and name query.
+	GetAssetsLookupContext(ctx context.Context, params *GetAssetsLookupParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLookupOK, error)
+
 	// GetAssetsLookupTypeServiceName lookup asset by type service and name.
 	GetAssetsLookupTypeServiceName(params *GetAssetsLookupTypeServiceNameParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLookupTypeServiceNameOK, error)
 
@@ -151,6 +163,12 @@ type ClientService interface {
 
 	// GetAssetsMyAssetsContext get user s assets.
 	GetAssetsMyAssetsContext(ctx context.Context, params *GetAssetsMyAssetsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsMyAssetsOK, error)
+
+	// GetAssetsQualifiedName get an asset by qualified name query.
+	GetAssetsQualifiedName(params *GetAssetsQualifiedNameParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsQualifiedNameOK, error)
+
+	// GetAssetsQualifiedNameContext get an asset by qualified name query.
+	GetAssetsQualifiedNameContext(ctx context.Context, params *GetAssetsQualifiedNameParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsQualifiedNameOK, error)
 
 	// GetAssetsQualifiedNameQualifiedName get an asset by qualified name.
 	GetAssetsQualifiedNameQualifiedName(params *GetAssetsQualifiedNameQualifiedNameParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsQualifiedNameQualifiedNameOK, error)
@@ -746,6 +764,73 @@ func (a *Client) GetAssetsCountsIDContext(ctx context.Context, params *GetAssets
 	panic(msg)
 }
 
+// GetAssetsDocumentation gets plugin sourced asset documentation query.
+//
+// Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetAssetsDocumentationContext] instead.
+func (a *Client) GetAssetsDocumentation(params *GetAssetsDocumentationParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsDocumentationOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetAssetsDocumentationContext(ctx, params, authInfo, opts...)
+}
+
+// GetAssetsDocumentationContext gets plugin sourced asset documentation query.
+//
+// Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// Do not use the deprecated [GetAssetsDocumentationParams.Context] with this method: it would be ignored.
+func (a *Client) GetAssetsDocumentationContext(ctx context.Context, params *GetAssetsDocumentationParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsDocumentationOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAssetsDocumentationParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getAssetsDocumentation",
+		Method:             "GET",
+		PathPattern:        "/api/v1/assets/documentation",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetAssetsDocumentationReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAssetsDocumentationOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getAssetsDocumentation: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // GetAssetsDocumentationMrn gets plugin sourced asset documentation.
 //
 // Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/{mrn}/pages..
@@ -1148,6 +1233,73 @@ func (a *Client) GetAssetsIdentityIDContext(ctx context.Context, params *GetAsse
 	panic(msg)
 }
 
+// GetAssetsLookup lookups asset by type service and name query.
+//
+// Same as GET /api/v1/assets/lookup/{type}/{service}/{name}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetAssetsLookupContext] instead.
+func (a *Client) GetAssetsLookup(params *GetAssetsLookupParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLookupOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetAssetsLookupContext(ctx, params, authInfo, opts...)
+}
+
+// GetAssetsLookupContext lookups asset by type service and name query.
+//
+// Same as GET /api/v1/assets/lookup/{type}/{service}/{name}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// Do not use the deprecated [GetAssetsLookupParams.Context] with this method: it would be ignored.
+func (a *Client) GetAssetsLookupContext(ctx context.Context, params *GetAssetsLookupParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLookupOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAssetsLookupParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getAssetsLookup",
+		Method:             "GET",
+		PathPattern:        "/api/v1/assets/lookup",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetAssetsLookupReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAssetsLookupOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getAssetsLookup: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // GetAssetsLookupTypeServiceName lookups asset by type service and name.
 //
 // Get an asset by its type, service (provider), and name.
@@ -1346,6 +1498,73 @@ func (a *Client) GetAssetsMyAssetsContext(ctx context.Context, params *GetAssets
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getAssetsMyAssets: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetAssetsQualifiedName gets an asset by qualified name query.
+//
+// Same as GET /api/v1/assets/qualified-name/{name}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetAssetsQualifiedNameContext] instead.
+func (a *Client) GetAssetsQualifiedName(params *GetAssetsQualifiedNameParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsQualifiedNameOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetAssetsQualifiedNameContext(ctx, params, authInfo, opts...)
+}
+
+// GetAssetsQualifiedNameContext gets an asset by qualified name query.
+//
+// Same as GET /api/v1/assets/qualified-name/{name}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path..
+//
+// Do not use the deprecated [GetAssetsQualifiedNameParams.Context] with this method: it would be ignored.
+func (a *Client) GetAssetsQualifiedNameContext(ctx context.Context, params *GetAssetsQualifiedNameParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsQualifiedNameOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAssetsQualifiedNameParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getAssetsQualifiedName",
+		Method:             "GET",
+		PathPattern:        "/api/v1/assets/qualified-name",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetAssetsQualifiedNameReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAssetsQualifiedNameOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getAssetsQualifiedName: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

@@ -413,7 +413,10 @@ func (h *Handler) deleteAsset(w http.ResponseWriter, r *http.Request) {
 // @ID getAssetsQualifiedNameQualifiedName
 // @Router /api/v1/assets/qualified-name/{name} [get]
 func (h *Handler) getAssetByMRN(w http.ResponseWriter, r *http.Request) {
-	qualifiedName := strings.TrimPrefix(r.URL.Path, "/api/v1/assets/qualified-name/")
+	qualifiedName := r.URL.Query().Get("name")
+	if r.PathValue("name") != "" {
+		qualifiedName = strings.TrimPrefix(r.URL.Path, "/api/v1/assets/qualified-name/")
+	}
 	if qualifiedName == "" {
 		http.NotFound(w, r)
 		return
@@ -439,4 +442,20 @@ func (h *Handler) getAssetByMRN(w http.ResponseWriter, r *http.Request) {
 	h.lookups.Record(r.Context(), lookups.CategoryAssetDetail)
 
 	common.RespondJSON(w, http.StatusOK, h.enrichAssetResponse(r, result))
+}
+
+// @Summary Get an asset by qualified name (query)
+// @Description Same as GET /api/v1/assets/qualified-name/{name}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
+// @Tags assets
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param name query string true "Asset qualified name"
+// @Success 200 {object} asset.Asset
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID getAssetsQualifiedName
+// @Router /api/v1/assets/qualified-name [get]
+func (h *Handler) getAssetByQualifiedNameQuery(w http.ResponseWriter, r *http.Request) {
+	h.getAssetByMRN(w, r)
 }
