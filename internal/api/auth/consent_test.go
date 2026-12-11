@@ -100,6 +100,8 @@ func newPostgresConsentFixture(t *testing.T) *consentFixture {
 	}
 	f := newConsentFixtureOn(t, marmotOAuth2.NewPostgresRepository(db), marmotOAuth2.NewPostgresGrantRepository(db, coreauth.TokenTTL), userID)
 	f.warm = func(n int) {
+		// Holding more connections than the pool allows would wait forever, and the default pool is as small as four on a CI runner.
+		n = min(n, int(db.Config().MaxConns))
 		conns := make([]*pgxpool.Conn, 0, n)
 		for i := 0; i < n; i++ {
 			c, err := db.Acquire(context.Background())
