@@ -186,6 +186,8 @@ sdk-clean: sdk-go-clean sdk-py-clean sdk-ts-clean
 SDK_GO_DIR := sdk/go
 SDK_PY_DIR := sdk/python
 SDK_TS_DIR := sdk/ts
+# orjson advisories with no fixed release yet; orjson arrives only through langsmith in the langchain extra. Remove each id once a fixed orjson is out.
+PIP_AUDIT_IGNORE := PYSEC-2026-4403 PYSEC-2026-4405 PYSEC-2026-4406
 SDK_OPENAPI3 := docs/.openapi3.yaml
 
 sdk-go-generate: swagger $(GO_SWAGGER)
@@ -241,7 +243,7 @@ sdk-py-lint: sdk-py-install
 	cd $(SDK_PY_DIR) && uv run mypy src/marmot
 	cd $(SDK_PY_DIR) && uv run mypy examples
 	@cd $(SDK_PY_DIR) && for attempt in 1 2 3; do \
-		if uv run pip-audit --skip-editable; then exit 0; fi; \
+		if uv run pip-audit --skip-editable $(addprefix --ignore-vuln ,$(PIP_AUDIT_IGNORE)); then exit 0; fi; \
 		if [ "$$attempt" -lt 3 ]; then \
 			echo "pip-audit attempt $$attempt failed, retrying in $$((attempt * 10))s"; \
 			sleep $$((attempt * 10)); \
