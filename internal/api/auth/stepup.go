@@ -107,7 +107,7 @@ func (h *Handler) stepUpRoutes() []common.Route {
 			Method:  http.MethodPost,
 			Handler: h.stepUpPassword,
 			// The same budget as signing in with a password, counted per person.
-			Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, common.WithRateLimit(h.config, 10, 60)},
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{withAuth, common.WithPasswordRateLimit(10, 60)},
 		},
 		{
 			Path:       "/api/v1/auth/step-up/sso",

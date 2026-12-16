@@ -141,6 +141,11 @@ func WithRateLimit(cfg *config.Config, limit int, window int) func(http.HandlerF
 	return withRateLimitStore(cfg, limit, window, initRateLimitStore())
 }
 
+// WithPasswordRateLimit is WithRateLimit for routes that check a password; it applies even when rate_limit.enabled is false, because it is what stops passwords being guessed
+func WithPasswordRateLimit(limit int, window int) func(http.HandlerFunc) http.HandlerFunc {
+	return rateLimit(limit, window, initRateLimitStore())
+}
+
 // withRateLimitStore is WithRateLimit counting in the given store, so tests can start from an empty one.
 func withRateLimitStore(cfg *config.Config, limit int, window int, store *RateLimitStore) func(http.HandlerFunc) http.HandlerFunc {
 	if !cfg.RateLimit.Enabled {
@@ -148,7 +153,11 @@ func withRateLimitStore(cfg *config.Config, limit int, window int, store *RateLi
 			return next
 		}
 	}
+	return rateLimit(limit, window, store)
+}
 
+// rateLimit counts requests in the given store whatever the configuration says.
+func rateLimit(limit int, window int, store *RateLimitStore) func(http.HandlerFunc) http.HandlerFunc {
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			rateLimitID := callerKey(r)

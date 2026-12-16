@@ -96,7 +96,7 @@ func (h *Handler) Routes() []common.Route {
 			Method:  http.MethodPost,
 			Handler: h.login,
 			Middleware: []func(http.HandlerFunc) http.HandlerFunc{
-				common.WithRateLimit(h.config, 10, 60),
+				common.WithPasswordRateLimit(10, 60),
 			},
 		},
 		{
