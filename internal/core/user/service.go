@@ -84,7 +84,6 @@ type CreateUserInput struct {
 } // @name CreateUserInput
 
 type UpdateUserInput struct {
-	Email          *string                `json:"email,omitempty" validate:"omitempty,email"`
 	Name           *string                `json:"name,omitempty"`
 	ProfilePicture *string                `json:"profile_picture,omitempty"`
 	Password       *string                `json:"password,omitempty" validate:"omitempty,min=8"`
@@ -290,19 +289,6 @@ func (s *service) Update(ctx context.Context, id string, input UpdateUserInput) 
 	}
 
 	updates := make(map[string]interface{})
-
-	if input.Email != nil {
-		if *input.Email != "" {
-			exists, err := s.repo.UsernameExists(ctx, *input.Email)
-			if err != nil {
-				return nil, fmt.Errorf("checking email existence: %w", err)
-			}
-			if exists {
-				return nil, fmt.Errorf("%w: email already registered", ErrAlreadyExists)
-			}
-		}
-		updates["email"] = *input.Email
-	}
 
 	if input.Name != nil {
 		updates["name"] = *input.Name
