@@ -774,6 +774,10 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 	if err != nil {
 		return nil, fmt.Errorf("listing runs for pipeline: %w", err)
 	}
+	// A name no run was recorded under has nothing to destroy, so it answers an empty result and records no destroy run, which keeps a teardown before the first run succeeding.
+	if len(allRuns) == 0 {
+		return &DestroyRunResponse{DeletedEntityMRNs: []string{}}, nil
+	}
 
 	sourceNames := make(map[string]bool)
 	for _, run := range allRuns {

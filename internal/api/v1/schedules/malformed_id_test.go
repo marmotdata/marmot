@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/metrics"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/stretchr/testify/assert"
@@ -82,3 +84,33 @@ func TestTeardownDeleteRefusesWhileARunIsStillWriting(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, runs.JobStatusCancelled, got.Status)
 }
+
+// Deleting a pipeline that never ran with its assets ticked has nothing to tear down, so the pipeline is still deleted.
+func TestTeardownDeleteOfAPipelineThatNeverRan(t *testing.T) {
+	ctx := context.Background()
+	pool := pgtest.TempDB(t)
+	svc := runs.NewScheduleService(runs.NewSchedulePostgresRepository(pool))
+	assets := asset.NewService(asset.NewPostgresRepository(pool, quietRecorder{}))
+	h := NewHandler(svc, runs.NewService(runs.NewPostgresRepository(pool), assets, nil, nil, quietRecorder{}), nil, nil, nil, &config.Config{}, false)
+
+	schedule, err := svc.CreateSchedule(ctx, "never-ran", "postgresql", map[string]interface{}{}, "", true, false, false, nil)
+	require.NoError(t, err)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("DELETE /api/v1/ingestion/schedules/{id}", h.deleteSchedule)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/v1/ingestion/schedules/"+schedule.ID+"?teardown=true", nil))
+
+	assert.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	_, err = svc.GetSchedule(ctx, schedule.ID)
+	assert.ErrorIs(t, err, runs.ErrScheduleNotFound, "the pipeline is deleted")
+}
+
+// quietRecorder drops the query metrics the repositories record.
+type quietRecorder struct{}
+
+func (quietRecorder) RecordSearchQuery(context.Context, string, string)               {}
+func (quietRecorder) RecordAssetView(context.Context, string, string, string, string) {}
+func (quietRecorder) RecordDBQuery(context.Context, string, time.Duration, bool)      {}
+func (quietRecorder) WrapDBQuery(_ context.Context, _ string, fn func() error) error  { return fn() }
+func (quietRecorder) RecordCustomMetrics(context.Context, []metrics.Metric) error     { return nil }

@@ -18,6 +18,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/runs"
+	"github.com/marmotdata/marmot/internal/metrics"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
@@ -233,3 +234,32 @@ func TestCompleteRun_AnswersAnUnknownOrMissingRunAsTheCallersMistake(t *testing.
 	code, body = serveRoute(t, h, routeCall{"missing", http.MethodPost, "/api/v1/runs/complete", nil, `{"status":"completed"}`, (*Handler).completeRun})
 	assert.Equal(t, http.StatusBadRequest, code, body.Error)
 }
+
+// Destroying a pipeline that never ran has nothing to remove: it answers an empty result, so a teardown before the first run still succeeds, and records no destroy run for a name nothing knows.
+func TestDestroyPipeline_AnswersAnUnknownPipelineEmptyWithoutARun(t *testing.T) {
+	pool := pgtest.TempDB(t)
+	assets := asset.NewService(asset.NewPostgresRepository(pool, quietRecorder{}))
+	h := &Handler{runService: runs.NewService(runs.NewPostgresRepository(pool), assets, nil, nil, quietRecorder{})}
+
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/pipelines/never-ran", nil)
+	req.SetPathValue("pipelineName", "never-ran")
+	rec := httptest.NewRecorder()
+	h.destroyPipeline(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var got runs.DestroyRunResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	assert.Equal(t, runs.DestroyRunResponse{DeletedEntityMRNs: []string{}}, got)
+	var n int
+	require.NoError(t, pool.QueryRow(context.Background(), `SELECT count(*) FROM runs WHERE pipeline_name = 'never-ran'`).Scan(&n))
+	assert.Zero(t, n, "a destroy run was recorded for a pipeline that never ran")
+}
+
+// quietRecorder drops the query metrics the repositories record.
+type quietRecorder struct{}
+
+func (quietRecorder) RecordSearchQuery(context.Context, string, string)               {}
+func (quietRecorder) RecordAssetView(context.Context, string, string, string, string) {}
+func (quietRecorder) RecordDBQuery(context.Context, string, time.Duration, bool)      {}
+func (quietRecorder) WrapDBQuery(_ context.Context, _ string, fn func() error) error  { return fn() }
+func (quietRecorder) RecordCustomMetrics(context.Context, []metrics.Metric) error     { return nil }
