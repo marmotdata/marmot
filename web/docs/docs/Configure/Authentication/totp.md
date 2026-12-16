@@ -58,9 +58,9 @@ Replacing the recovery codes or turning the second factor off asks for your pass
 
 ## Help a member who is locked out
 
-In **Settings → Members**, open the member's menu. Both actions need `users:manage`, and you cannot use them on your own account:
+In **Settings → Members**, open the member's menu. Both actions need `users:manage` and a signed-in session rather than an API key, and you cannot use them on your own account:
 
-- **Reset two-factor authentication** removes their authenticator and recovery codes. It needs a signed-in session rather than an API key.
+- **Reset two-factor authentication** removes their authenticator and recovery codes.
 - **Require password change** signs them out and asks for a new password at their next sign-in, without you choosing one.
 
 Five wrong codes in five minutes lock the second factor for five minutes, then longer each time, up to 24 hours. A reset clears the lock.

@@ -113,6 +113,7 @@
 			await redeemHandoff();
 		} catch (err) {
 			busy = '';
+			mfaToken = '';
 			error = ssoErrorWords(err instanceof StepUpError ? err.code : 'failed');
 			return;
 		}
@@ -240,7 +241,7 @@
 			<mm-callout tone="danger" compact urgent>{codeError}</mm-callout>
 		{/if}
 		<TOTPChallenge verify={submitCode} loading={busy === 'done'} />
-		<mm-button variant="ghost" disabled={busy === 'done'} onclick={cancel}
+		<mm-button variant="ghost" disabled={busy !== ''} onclick={cancel}
 			>{m.common_cancel()}</mm-button
 		>
 	{:else}

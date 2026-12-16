@@ -47,12 +47,12 @@ export async function lookupInvite(token: string): Promise<InviteInfo> {
 	return res.json();
 }
 
-/** Sets the password and returns a session token for the new member. */
+/** Sets the password and returns a session token for the new member, or a required 2FA enrollment challenge. */
 export async function acceptInvite(
 	token: string,
 	password: string,
 	name: string
-): Promise<{ access_token: string }> {
+): Promise<{ access_token?: string; requires_totp_enrollment?: boolean; mfa_token?: string }> {
 	const res = await fetchApi(`/invites/${encodeURIComponent(token)}/accept`, {
 		method: 'POST',
 		skipAuth: true,

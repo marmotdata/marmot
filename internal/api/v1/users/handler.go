@@ -209,7 +209,7 @@ func (h *Handler) Routes() []common.Route {
 		},
 		{
 			Path: "/api/v1/users/password/require-change/{id}", Method: http.MethodPost, Handler: h.requirePasswordChange,
-			Middleware: []func(http.HandlerFunc) http.HandlerFunc{common.WithAuth(h.userService, h.authService, h.config), common.RequirePermission(h.userService, "users", "manage"), apiauth.RefuseAppTokens(h.authService)},
+			Middleware: []func(http.HandlerFunc) http.HandlerFunc{common.WithAuth(h.userService, h.authService, h.config), common.RequireJWTSession(""), common.RequirePermission(h.userService, "users", "manage"), apiauth.RefuseAppTokens(h.authService)},
 		},
 	}...)
 	if h.config.Auth.TOTP.Enabled {

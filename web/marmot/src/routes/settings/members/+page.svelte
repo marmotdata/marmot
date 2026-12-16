@@ -333,7 +333,7 @@
 						u.active
 							? { value: 'deactivate', label: m.members_deactivate_member(), icon: 'block' }
 							: { value: 'reactivate', label: m.members_reactivate_member(), icon: 'check-circle' },
-						...(!u.identities?.length
+						...(u.active && u.id !== currentUserId && !u.identities?.length
 							? [
 									{
 										value: 'require-password',
@@ -342,7 +342,7 @@
 									}
 								]
 							: []),
-						...(totpUsers?.has(u.id)
+						...(u.id !== currentUserId && totpUsers?.has(u.id)
 							? [{ value: 'reset-totp', label: m.totp_reset(), icon: 'lock-open' }]
 							: []),
 						...(u.username !== 'admin'

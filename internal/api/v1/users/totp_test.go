@@ -211,6 +211,7 @@ func TestTOTPHTTPAuthenticationBoundary(t *testing.T) {
 	call("GET", "/api/v1/users/me", response.AccessToken, nil, 401)
 	call("GET", "/api/v1/users/me", newToken, nil, 200)
 	call("POST", "/api/v1/users/password/require-change/"+account.ID, newToken, nil, 403)
+	call("POST", "/api/v1/users/password/require-change/"+account.ID, adminKey.Key, nil, 403)
 	call("POST", "/api/v1/users/password/require-change/"+account.ID, adminToken, nil, 204)
 	call("GET", "/api/v1/users/me", newToken, nil, 401)
 	resetLogin := login("next-password")
