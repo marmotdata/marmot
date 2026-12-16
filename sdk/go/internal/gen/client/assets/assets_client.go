@@ -2928,7 +2928,7 @@ func (a *Client) PostAssetsTermsIDContext(ctx context.Context, params *PostAsset
 
 // PutAssetsByMRN creates or update an asset by m r n.
 //
-// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset..
+// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -2947,7 +2947,7 @@ func (a *Client) PutAssetsByMRN(params *PutAssetsByMRNParams, authInfo runtime.C
 
 // PutAssetsByMRNContext creates or update an asset by m r n.
 //
-// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset..
+// Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one..
 //
 // Do not use the deprecated [PutAssetsByMRNParams.Context] with this method: it would be ignored.
 func (a *Client) PutAssetsByMRNContext(ctx context.Context, params *PutAssetsByMRNParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsByMRNOK, *PutAssetsByMRNCreated, error) {

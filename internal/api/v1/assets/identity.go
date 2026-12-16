@@ -15,6 +15,7 @@ import (
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/auth"
+	"github.com/marmotdata/marmot/internal/core/team"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
 )
@@ -157,7 +158,7 @@ func (h *Handler) applyManualUpdate(r *http.Request, id string, req UpdateReques
 }
 
 // @Summary Create or update an asset by MRN
-// @Description Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset.
+// @Description Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one.
 // @Tags assets
 // @Accept json
 // @Produce json
@@ -200,6 +201,10 @@ func (h *Handler) upsertByMRN(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a := existing[req.MRN]; a != nil {
+		if msg := validateCreateExtras(req.CreateRequest); msg != "" {
+			common.RespondError(w, http.StatusBadRequest, msg)
+			return
+		}
 		updated, err := h.applyManualUpdate(r, a.ID, UpdateRequest{
 			Name: &req.Name, Description: req.Description, UserDescription: req.UserDescription, Metadata: req.Metadata,
 			Schema: req.Schema, Tags: req.Tags, Sources: req.Sources, Environments: req.Environments, ExternalLinks: req.ExternalLinks,
@@ -211,6 +216,18 @@ func (h *Handler) upsertByMRN(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			common.RespondError(w, http.StatusInternalServerError, "Internal server error")
 			return
+		}
+		// Owners are added, never removed: they are not recorded per writer, so replacing them would drop owners people added in the UI. Re-sending the same owners changes nothing.
+		for _, o := range req.Owners {
+			if err := h.teamService.AddAssetOwner(r.Context(), a.ID, o.Type, o.ID); err != nil {
+				if errors.Is(err, team.ErrTeamNotFound) {
+					common.RespondError(w, http.StatusBadRequest, "Owner team not found")
+					return
+				}
+				log.Error().Err(err).Str("id", a.ID).Str("owner_id", o.ID).Msg("Failed to add owner to existing asset")
+				common.RespondError(w, http.StatusBadRequest, "Owner could not be added; check the user or team exists")
+				return
+			}
 		}
 		common.RespondJSON(w, http.StatusOK, updated)
 		return

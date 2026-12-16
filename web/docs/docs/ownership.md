@@ -109,7 +109,7 @@ curl -X POST https://marmot.example.com/api/v1/assets/ \
   }'
 ```
 
-`PUT /api/v1/assets/by-mrn` takes the same `owners`, but applies them only when it creates the asset. See the [API](Populating/API.md).
+`PUT /api/v1/assets/by-mrn` takes the same `owners`. On an existing asset it adds them to the owners it already has and removes none; remove an owner with `DELETE /api/v1/assets/owners/`. See the [API](Populating/API.md).
 
 </Step>
 <Step title="Optional: assign owners with an assistant">
