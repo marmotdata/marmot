@@ -187,6 +187,15 @@ type GlossaryResult struct {
 	TermsUpdated   int `json:"terms_updated"`
 	TermsUnchanged int `json:"terms_unchanged"`
 	AssetsLinked   int `json:"assets_linked"`
+	TermsFailed    int `json:"terms_failed"`
+	// Failed are the terms the server could not create, such as those past the instance's limit, each with the reason.
+	Failed []GlossaryTermFailure `json:"failed,omitempty"`
+}
+
+// GlossaryTermFailure is a term the server could not create and why.
+type GlossaryTermFailure struct {
+	Name  string `json:"name"`
+	Error string `json:"error"`
 }
 
 type AssetResult struct {
@@ -860,6 +869,12 @@ func processGlossaryResult(result *GlossaryResult, runSummary *plugin.RunSummary
 	}
 	if result.TermsUpdated > 0 {
 		printChange(symbolUpdate, "glossary", "", fmt.Sprintf("%d terms", result.TermsUpdated), statusUpdated)
+	}
+	// A refused term is an error of the run, as a failed asset is.
+	for _, f := range result.Failed {
+		runSummary.ErrorsCount++
+		overallSummary.ErrorsEncountered++
+		printError(fmt.Sprintf("glossary.%s: %s", f.Name, f.Error))
 	}
 }
 

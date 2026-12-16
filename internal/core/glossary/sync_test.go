@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -452,4 +453,47 @@ func (r *fakeRepo) RemoveRelatedTerm(ctx context.Context, termID, relatedTermID 
 
 func (r *fakeRepo) SuggestAssets(ctx context.Context, termID string, words []string, limit int) ([]SuggestedAsset, error) {
 	return []SuggestedAsset{}, nil
+}
+
+// capGuard refuses a glossary term once the store holds cap live terms, as a guard that enforces a limit does.
+type capGuard struct {
+	repo *fakeRepo
+	cap  int64
+}
+
+func (g capGuard) CheckCreate(_ context.Context, resource limits.Resource) error {
+	live := int64(len(g.repo.live()))
+	if resource == limits.ResourceGlossaryTerms && live >= g.cap {
+		return &limits.ErrLimitExceeded{Resource: resource, Current: live, Limit: g.cap}
+	}
+	return nil
+}
+
+// A run that brings more terms than the limit allows creates terms up to the cap and refuses the rest, as the other create paths do; terms already stored still update.
+func TestSyncTerms_StopsCreatingAtTheCap(t *testing.T) {
+	repo := newFakeRepo()
+	svc := NewService(repo, WithGuard(capGuard{repo: repo, cap: 2}))
+
+	result, err := svc.SyncTerms(context.Background(), testSource, []TermInput{
+		{Name: "Customer", Definition: "Someone who buys."},
+		{Name: "Order", Definition: "A purchase."},
+		{Name: "Refund", Definition: "Money back."},
+		{Name: "Invoice", Definition: "A bill."},
+	})
+	require.NoError(t, err, "a refused term never fails the run")
+
+	assert.Equal(t, 2, result.Created)
+	assert.Len(t, repo.live(), 2)
+	_, refused := result.IDsByName["Refund"]
+	assert.False(t, refused, "a refused term has no id to link assets to")
+	require.Len(t, result.Failed, 2)
+	assert.Equal(t, "Refund", result.Failed[0].Name)
+	assert.Equal(t, "Invoice", result.Failed[1].Name)
+	assert.Equal(t, "You have reached the limit of 2 glossary_terms for this Marmot instance.", result.Failed[0].Error)
+
+	result, err = svc.SyncTerms(context.Background(), testSource, []TermInput{
+		{Name: "Customer", Definition: "Someone who pays."},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Updated, "an existing term is not a create and still updates at the cap")
 }

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/rs/zerolog/log"
 )
 
@@ -39,6 +40,14 @@ type SyncResult struct {
 	Created   int               `json:"created"`
 	Updated   int               `json:"updated"`
 	Unchanged int               `json:"unchanged"`
+	// Failed are the terms the sync could not create, such as those past the limit, each with the reason.
+	Failed []TermFailure `json:"failed,omitempty"`
+}
+
+// TermFailure is a term a sync could not create and why.
+type TermFailure struct {
+	Name  string `json:"name"`
+	Error string `json:"error"`
 }
 
 // SyncTerms upserts the terms a run discovered, keyed by name, and
@@ -85,9 +94,15 @@ func (s *service) SyncTerms(ctx context.Context, source string, inputs []TermInp
 				CreatedAt:   time.Now().UTC(),
 				UpdatedAt:   time.Now().UTC(),
 			}
+			// Checked per term, as a batch of assets is, so a run creates terms up to the cap and reports the rest.
+			if err := s.guard.CheckCreate(ctx, limits.ResourceGlossaryTerms); err != nil {
+				logTermFailure(err, source, name, "Could not check the glossary term limit")
+				result.Failed = append(result.Failed, TermFailure{Name: name, Error: failureMessage(err)})
+				continue
+			}
 			if err := s.repo.Create(ctx, term, nil); err != nil {
-				log.Error().Err(err).Str("source", source).Str("term", name).
-					Msg("Failed to create glossary term")
+				logTermFailure(err, source, name, "Failed to create glossary term")
+				result.Failed = append(result.Failed, TermFailure{Name: name, Error: failureMessage(err)})
 				continue
 			}
 			result.IDsByName[name] = term.ID
@@ -166,6 +181,23 @@ func (s *service) SyncTerms(ctx context.Context, source string, inputs []TermInp
 	}
 
 	return result, nil
+}
+
+// logTermFailure logs a term a sync could not create: a limit refusal at warn, anything else at error with msg.
+func logTermFailure(err error, source, name, msg string) {
+	if _, ok := limits.AsLimitExceeded(err); ok {
+		log.Warn().Err(err).Str("source", source).Str("term", name).Msg("Glossary term refused by the limit")
+		return
+	}
+	log.Error().Err(err).Str("source", source).Str("term", name).Msg(msg)
+}
+
+// failureMessage is what a run reports for a term it could not create: the limit message for a refused create, also when storage reports one through a registered mapper, and a generic one otherwise so storage detail stays in the logs.
+func failureMessage(err error) string {
+	if le, ok := limits.AsLimitExceeded(err); ok {
+		return le.Error()
+	}
+	return "failed to create glossary term"
 }
 
 // parentAssignments returns the parent name each term should end up

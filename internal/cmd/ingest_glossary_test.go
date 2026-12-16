@@ -93,3 +93,17 @@ func TestProcessGlossaryResult_ToleratesAServerThatSendsNothing(t *testing.T) {
 
 	assert.Equal(t, 0, runSummary.GlossaryTermsCreated)
 }
+
+// Terms the server refused, such as those past the instance's limit, are errors of the run as failed assets are, so the person running ingest sees them.
+func TestProcessGlossaryResult_CountsRefusedTermsAsErrors(t *testing.T) {
+	var result GlossaryResult
+	require.NoError(t, json.Unmarshal([]byte(`{"terms_created":2,"terms_failed":1,"failed":[{"name":"Refund","error":"You have reached the limit of 2 glossary_terms for this Marmot instance."}]}`), &result))
+	runSummary := &plugin.RunSummary{}
+	overall := &Summary{}
+
+	processGlossaryResult(&result, runSummary, overall)
+
+	assert.Equal(t, 2, runSummary.GlossaryTermsCreated)
+	assert.Equal(t, 1, runSummary.ErrorsCount)
+	assert.Equal(t, 1, overall.ErrorsEncountered)
+}

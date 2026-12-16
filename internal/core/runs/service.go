@@ -72,6 +72,15 @@ type GlossaryResult struct {
 	TermsUpdated   int `json:"terms_updated"`
 	TermsUnchanged int `json:"terms_unchanged"`
 	AssetsLinked   int `json:"assets_linked"`
+	TermsFailed    int `json:"terms_failed"`
+	// Failed are the terms the run could not create, such as those past the limit, each with the reason.
+	Failed []GlossaryTermFailure `json:"failed,omitempty"`
+}
+
+// GlossaryTermFailure is a term a run could not create and why.
+type GlossaryTermFailure struct {
+	Name  string `json:"name"`
+	Error string `json:"error"`
 }
 
 type ProcessAssetsResponse struct {
@@ -618,6 +627,10 @@ func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []G
 		TermsCreated:   result.Created,
 		TermsUpdated:   result.Updated,
 		TermsUnchanged: result.Unchanged,
+		TermsFailed:    len(result.Failed),
+	}
+	for _, f := range result.Failed {
+		response.Glossary.Failed = append(response.Glossary.Failed, GlossaryTermFailure{Name: f.Name, Error: f.Error})
 	}
 
 	return result.IDsByName
