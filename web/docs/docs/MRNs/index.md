@@ -144,6 +144,8 @@ The response gives the `kind`, the `id`, the current `mrn` and `moved`, which is
   </TabItem>
 </Tabs>
 
+An MRN contains slashes, so send it to the API as a query parameter, as `mrn/resolve` does above. Endpoints that take an MRN or asset name in the path are deprecated, and the [API reference](/api) lists the query-parameter form of each.
+
 ## Assets with several writers
 
 A PostgreSQL pipeline, a Trino pipeline, a dbt project and an OpenLineage producer can all name the same table. Marmot keeps what each of them says as a separate contribution and works out the asset from all of them, ranked by the writer's role:

@@ -1484,7 +1484,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Documentation that plugins and ` + "`" + `marmot ingest` + "`" + ` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/{mrn}/pages.",
+                "description": "Documentation that plugins and ` + "`" + `marmot ingest` + "`" + ` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.",
                 "produces": [
                     "application/json"
                 ],
@@ -1493,6 +1493,7 @@ const docTemplate = `{
                 ],
                 "summary": "Get plugin-sourced asset documentation",
                 "operationId": "getAssetsDocumentationMrn",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -1829,7 +1830,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Get an asset by its type, service (provider), and name",
+                "description": "Get an asset by its type, service (provider), and name. Deprecated: use GET /api/v1/assets/lookup?type=\u0026service=\u0026name= instead, which survives proxies that decode %2F or merge slashes in the path.",
                 "produces": [
                     "application/json"
                 ],
@@ -1838,6 +1839,7 @@ const docTemplate = `{
                 ],
                 "summary": "Lookup asset by type, service, and name",
                 "operationId": "getAssetsLookupTypeServiceName",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -2122,7 +2124,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Get detailed information about a specific asset using its qualified name",
+                "description": "Get detailed information about a specific asset using its qualified name. Deprecated: use GET /api/v1/assets/qualified-name?name= instead, which survives proxies that decode %2F or merge slashes in the path.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2134,6 +2136,7 @@ const docTemplate = `{
                 ],
                 "summary": "Get an asset by qualified name",
                 "operationId": "getAssetsQualifiedNameQualifiedName",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -3568,7 +3571,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "The documentation pages written for an asset or data product, as a tree, with the entity's storage use. This is the documentation the Docs tab shows; page bodies are Markdown.",
+                "description": "The documentation pages written for an asset or data product, as a tree, with the entity's storage use. This is the documentation the Docs tab shows; page bodies are Markdown. Deprecated: use GET /api/v1/docs/entity/{entityType}/pages?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path.",
                 "produces": [
                     "application/json"
                 ],
@@ -3577,6 +3580,7 @@ const docTemplate = `{
                 ],
                 "summary": "List documentation pages",
                 "operationId": "getDocsEntityPages",
+                "deprecated": true,
                 "parameters": [
                     {
                         "enum": [
@@ -3627,7 +3631,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Adds a page to an asset or data product, at the top level or under parent_id.",
+                "description": "Adds a page to an asset or data product, at the top level or under parent_id. Deprecated: use POST /api/v1/docs/entity/{entityType}/pages?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3639,6 +3643,7 @@ const docTemplate = `{
                 ],
                 "summary": "Create a documentation page",
                 "operationId": "postDocsEntityPages",
+                "deprecated": true,
                 "parameters": [
                     {
                         "enum": [
@@ -3700,7 +3705,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Full-text search across one asset's or data product's pages.",
+                "description": "Full-text search across one asset's or data product's pages. Deprecated: use GET /api/v1/docs/entity/{entityType}/search?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path.",
                 "produces": [
                     "application/json"
                 ],
@@ -3709,6 +3714,7 @@ const docTemplate = `{
                 ],
                 "summary": "Search documentation pages",
                 "operationId": "getDocsEntitySearch",
+                "deprecated": true,
                 "parameters": [
                     {
                         "enum": [
@@ -3781,7 +3787,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Page count, image count and bytes used against the limit for one asset or data product.",
+                "description": "Page count, image count and bytes used against the limit for one asset or data product. Deprecated: use GET /api/v1/docs/entity/{entityType}/stats?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path.",
                 "produces": [
                     "application/json"
                 ],
@@ -3790,6 +3796,7 @@ const docTemplate = `{
                 ],
                 "summary": "Get documentation storage use",
                 "operationId": "getDocsEntityStats",
+                "deprecated": true,
                 "parameters": [
                     {
                         "enum": [

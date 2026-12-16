@@ -70,7 +70,7 @@ func (h *Handler) createAssetDocumentation(w http.ResponseWriter, r *http.Reques
 }
 
 // @Summary Get plugin-sourced asset documentation
-// @Description Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/{mrn}/pages.
+// @Description Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path.
 // @Tags assets
 // @Produce json
 // @Param mrn path string true "Asset MRN" format(url)
@@ -80,6 +80,7 @@ func (h *Handler) createAssetDocumentation(w http.ResponseWriter, r *http.Reques
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getAssetsDocumentationMrn
+// @Deprecated
 // @Router /api/v1/assets/documentation/{mrn} [get]
 func (h *Handler) getAssetDocumentation(w http.ResponseWriter, r *http.Request) {
 	mrn := r.URL.Query().Get("mrn")

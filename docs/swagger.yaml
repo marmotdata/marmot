@@ -7196,9 +7196,12 @@ paths:
       - assets
   /api/v1/assets/documentation/{mrn}:
     get:
+      deprecated: true
       description: 'Documentation that plugins and `marmot ingest` attached to an
         asset, such as a dbt model''s description, keyed by source. Pages people write
-        on the asset''s Docs tab are separate: list them with GET /api/v1/docs/entity/asset/{mrn}/pages.'
+        on the asset''s Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}.
+        Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives
+        proxies that decode %2F or merge slashes in the path.'
       operationId: getAssetsDocumentationMrn
       parameters:
       - description: Asset MRN
@@ -7458,7 +7461,10 @@ paths:
       - assets
   /api/v1/assets/lookup/{type}/{service}/{name}:
     get:
-      description: Get an asset by its type, service (provider), and name
+      deprecated: true
+      description: 'Get an asset by its type, service (provider), and name. Deprecated:
+        use GET /api/v1/assets/lookup?type=&service=&name= instead, which survives
+        proxies that decode %2F or merge slashes in the path.'
       operationId: getAssetsLookupTypeServiceName
       parameters:
       - description: Asset type
@@ -7651,8 +7657,10 @@ paths:
     get:
       consumes:
       - application/json
-      description: Get detailed information about a specific asset using its qualified
-        name
+      deprecated: true
+      description: 'Get detailed information about a specific asset using its qualified
+        name. Deprecated: use GET /api/v1/assets/qualified-name?name= instead, which
+        survives proxies that decode %2F or merge slashes in the path.'
       operationId: getAssetsQualifiedNameQualifiedName
       parameters:
       - description: Asset qualified name
@@ -8300,9 +8308,11 @@ paths:
       - auth
   /api/v1/docs/entity/{entityType}/{entityId}/pages:
     get:
-      description: The documentation pages written for an asset or data product, as
-        a tree, with the entity's storage use. This is the documentation the Docs
-        tab shows; page bodies are Markdown.
+      deprecated: true
+      description: 'The documentation pages written for an asset or data product,
+        as a tree, with the entity''s storage use. This is the documentation the Docs
+        tab shows; page bodies are Markdown. Deprecated: use GET /api/v1/docs/entity/{entityType}/pages?entity_id=
+        instead, which survives proxies that decode %2F or merge slashes in the path.'
       operationId: getDocsEntityPages
       parameters:
       - description: Kind of entity the pages belong to
@@ -8342,8 +8352,10 @@ paths:
     post:
       consumes:
       - application/json
-      description: Adds a page to an asset or data product, at the top level or under
-        parent_id.
+      deprecated: true
+      description: 'Adds a page to an asset or data product, at the top level or under
+        parent_id. Deprecated: use POST /api/v1/docs/entity/{entityType}/pages?entity_id=
+        instead, which survives proxies that decode %2F or merge slashes in the path.'
       operationId: postDocsEntityPages
       parameters:
       - description: Kind of entity the pages belong to
@@ -8388,7 +8400,10 @@ paths:
       - docs
   /api/v1/docs/entity/{entityType}/{entityId}/search:
     get:
-      description: Full-text search across one asset's or data product's pages.
+      deprecated: true
+      description: 'Full-text search across one asset''s or data product''s pages.
+        Deprecated: use GET /api/v1/docs/entity/{entityType}/search?entity_id= instead,
+        which survives proxies that decode %2F or merge slashes in the path.'
       operationId: getDocsEntitySearch
       parameters:
       - description: Kind of entity the pages belong to
@@ -8441,8 +8456,10 @@ paths:
       - docs
   /api/v1/docs/entity/{entityType}/{entityId}/stats:
     get:
-      description: Page count, image count and bytes used against the limit for one
-        asset or data product.
+      deprecated: true
+      description: 'Page count, image count and bytes used against the limit for one
+        asset or data product. Deprecated: use GET /api/v1/docs/entity/{entityType}/stats?entity_id=
+        instead, which survives proxies that decode %2F or merge slashes in the path.'
       operationId: getDocsEntityStats
       parameters:
       - description: Kind of entity the pages belong to

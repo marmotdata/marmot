@@ -327,7 +327,7 @@ func (a *Client) DeleteDocsPageContext(ctx context.Context, params *DeleteDocsPa
 
 // GetDocsEntityPages lists documentation pages.
 //
-// The documentation pages written for an asset or data product, as a tree, with the entity's storage use. This is the documentation the Docs tab shows; page bodies are Markdown..
+// The documentation pages written for an asset or data product, as a tree, with the entity's storage use. This is the documentation the Docs tab shows; page bodies are Markdown. Deprecated: use GET /api/v1/docs/entity/{entityType}/pages?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -346,7 +346,7 @@ func (a *Client) GetDocsEntityPages(params *GetDocsEntityPagesParams, authInfo r
 
 // GetDocsEntityPagesContext lists documentation pages.
 //
-// The documentation pages written for an asset or data product, as a tree, with the entity's storage use. This is the documentation the Docs tab shows; page bodies are Markdown..
+// The documentation pages written for an asset or data product, as a tree, with the entity's storage use. This is the documentation the Docs tab shows; page bodies are Markdown. Deprecated: use GET /api/v1/docs/entity/{entityType}/pages?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // Do not use the deprecated [GetDocsEntityPagesParams.Context] with this method: it would be ignored.
 func (a *Client) GetDocsEntityPagesContext(ctx context.Context, params *GetDocsEntityPagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityPagesOK, error) {
@@ -394,7 +394,7 @@ func (a *Client) GetDocsEntityPagesContext(ctx context.Context, params *GetDocsE
 
 // GetDocsEntitySearch searches documentation pages.
 //
-// Full-text search across one asset's or data product's pages..
+// Full-text search across one asset's or data product's pages. Deprecated: use GET /api/v1/docs/entity/{entityType}/search?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -413,7 +413,7 @@ func (a *Client) GetDocsEntitySearch(params *GetDocsEntitySearchParams, authInfo
 
 // GetDocsEntitySearchContext searches documentation pages.
 //
-// Full-text search across one asset's or data product's pages..
+// Full-text search across one asset's or data product's pages. Deprecated: use GET /api/v1/docs/entity/{entityType}/search?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // Do not use the deprecated [GetDocsEntitySearchParams.Context] with this method: it would be ignored.
 func (a *Client) GetDocsEntitySearchContext(ctx context.Context, params *GetDocsEntitySearchParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntitySearchOK, error) {
@@ -461,7 +461,7 @@ func (a *Client) GetDocsEntitySearchContext(ctx context.Context, params *GetDocs
 
 // GetDocsEntityStats gets documentation storage use.
 //
-// Page count, image count and bytes used against the limit for one asset or data product..
+// Page count, image count and bytes used against the limit for one asset or data product. Deprecated: use GET /api/v1/docs/entity/{entityType}/stats?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -480,7 +480,7 @@ func (a *Client) GetDocsEntityStats(params *GetDocsEntityStatsParams, authInfo r
 
 // GetDocsEntityStatsContext gets documentation storage use.
 //
-// Page count, image count and bytes used against the limit for one asset or data product..
+// Page count, image count and bytes used against the limit for one asset or data product. Deprecated: use GET /api/v1/docs/entity/{entityType}/stats?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // Do not use the deprecated [GetDocsEntityStatsParams.Context] with this method: it would be ignored.
 func (a *Client) GetDocsEntityStatsContext(ctx context.Context, params *GetDocsEntityStatsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsEntityStatsOK, error) {
@@ -926,7 +926,7 @@ func (a *Client) GetDocsPageImagesContext(ctx context.Context, params *GetDocsPa
 
 // PostDocsEntityPages creates a documentation page.
 //
-// Adds a page to an asset or data product, at the top level or under parent_id..
+// Adds a page to an asset or data product, at the top level or under parent_id. Deprecated: use POST /api/v1/docs/entity/{entityType}/pages?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -945,7 +945,7 @@ func (a *Client) PostDocsEntityPages(params *PostDocsEntityPagesParams, authInfo
 
 // PostDocsEntityPagesContext creates a documentation page.
 //
-// Adds a page to an asset or data product, at the top level or under parent_id..
+// Adds a page to an asset or data product, at the top level or under parent_id. Deprecated: use POST /api/v1/docs/entity/{entityType}/pages?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // Do not use the deprecated [PostDocsEntityPagesParams.Context] with this method: it would be ignored.
 func (a *Client) PostDocsEntityPagesContext(ctx context.Context, params *PostDocsEntityPagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostDocsEntityPagesCreated, error) {

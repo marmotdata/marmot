@@ -11,9 +11,9 @@ import (
 func TestEntityIDOf_ReadsThePathOrTheQuery(t *testing.T) {
 	mrn := "mrn://table/postgres/db.orders"
 	cases := map[string]string{
-		"/api/v1/docs/entity/asset/mrn%3A%2F%2Ftable%2Fpostgres%2Fdb.orders/pages": mrn,
+		"/api/v1/docs/entity/asset/mrn%3A%2F%2Ftable%2Fpostgres%2Fdb.orders/pages":           mrn,
 		"/api/v1/docs/entity/asset/pages?entity_id=mrn%3A%2F%2Ftable%2Fpostgres%2Fdb.orders": mrn,
-		"/api/v1/docs/entity/asset/pages": "",
+		"/api/v1/docs/entity/asset/pages":                                                    "",
 	}
 	for target, want := range cases {
 		var got string

@@ -833,7 +833,7 @@ func (a *Client) GetAssetsDocumentationContext(ctx context.Context, params *GetA
 
 // GetAssetsDocumentationMrn gets plugin sourced asset documentation.
 //
-// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/{mrn}/pages..
+// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -852,7 +852,7 @@ func (a *Client) GetAssetsDocumentationMrn(params *GetAssetsDocumentationMrnPara
 
 // GetAssetsDocumentationMrnContext gets plugin sourced asset documentation.
 //
-// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/{mrn}/pages..
+// Documentation that plugins and `marmot ingest` attached to an asset, such as a dbt model's description, keyed by source. Pages people write on the asset's Docs tab are separate: list them with GET /api/v1/docs/entity/asset/pages?entity_id={mrn}. Deprecated: use GET /api/v1/assets/documentation?mrn= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // Do not use the deprecated [GetAssetsDocumentationMrnParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssetsDocumentationMrnContext(ctx context.Context, params *GetAssetsDocumentationMrnParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsDocumentationMrnOK, error) {
@@ -1302,7 +1302,7 @@ func (a *Client) GetAssetsLookupContext(ctx context.Context, params *GetAssetsLo
 
 // GetAssetsLookupTypeServiceName lookups asset by type service and name.
 //
-// Get an asset by its type, service (provider), and name.
+// Get an asset by its type, service (provider), and name. Deprecated: use GET /api/v1/assets/lookup?type=&service=&name= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1321,7 +1321,7 @@ func (a *Client) GetAssetsLookupTypeServiceName(params *GetAssetsLookupTypeServi
 
 // GetAssetsLookupTypeServiceNameContext lookups asset by type service and name.
 //
-// Get an asset by its type, service (provider), and name.
+// Get an asset by its type, service (provider), and name. Deprecated: use GET /api/v1/assets/lookup?type=&service=&name= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // Do not use the deprecated [GetAssetsLookupTypeServiceNameParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssetsLookupTypeServiceNameContext(ctx context.Context, params *GetAssetsLookupTypeServiceNameParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsLookupTypeServiceNameOK, error) {
@@ -1570,7 +1570,7 @@ func (a *Client) GetAssetsQualifiedNameContext(ctx context.Context, params *GetA
 
 // GetAssetsQualifiedNameQualifiedName gets an asset by qualified name.
 //
-// Get detailed information about a specific asset using its qualified name.
+// Get detailed information about a specific asset using its qualified name. Deprecated: use GET /api/v1/assets/qualified-name?name= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1589,7 +1589,7 @@ func (a *Client) GetAssetsQualifiedNameQualifiedName(params *GetAssetsQualifiedN
 
 // GetAssetsQualifiedNameQualifiedNameContext gets an asset by qualified name.
 //
-// Get detailed information about a specific asset using its qualified name.
+// Get detailed information about a specific asset using its qualified name. Deprecated: use GET /api/v1/assets/qualified-name?name= instead, which survives proxies that decode %2F or merge slashes in the path..
 //
 // Do not use the deprecated [GetAssetsQualifiedNameQualifiedNameParams.Context] with this method: it would be ignored.
 func (a *Client) GetAssetsQualifiedNameQualifiedNameContext(ctx context.Context, params *GetAssetsQualifiedNameQualifiedNameParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsQualifiedNameQualifiedNameOK, error) {

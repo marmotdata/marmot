@@ -47,7 +47,7 @@ type UploadImageRequest struct {
 } // @name DocsUploadImageRequest
 
 // @Summary List documentation pages
-// @Description The documentation pages written for an asset or data product, as a tree, with the entity's storage use. This is the documentation the Docs tab shows; page bodies are Markdown.
+// @Description The documentation pages written for an asset or data product, as a tree, with the entity's storage use. This is the documentation the Docs tab shows; page bodies are Markdown. Deprecated: use GET /api/v1/docs/entity/{entityType}/pages?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path.
 // @Tags docs
 // @Produce json
 // @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
@@ -58,6 +58,7 @@ type UploadImageRequest struct {
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getDocsEntityPages
+// @Deprecated
 // @Router /api/v1/docs/entity/{entityType}/{entityId}/pages [get]
 func (h *Handler) getPageTree(w http.ResponseWriter, r *http.Request) {
 	entityType := docs.EntityType(r.PathValue("entityType"))
@@ -83,7 +84,7 @@ func (h *Handler) getPageTree(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Create a documentation page
-// @Description Adds a page to an asset or data product, at the top level or under parent_id.
+// @Description Adds a page to an asset or data product, at the top level or under parent_id. Deprecated: use POST /api/v1/docs/entity/{entityType}/pages?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path.
 // @Tags docs
 // @Accept json
 // @Produce json
@@ -96,6 +97,7 @@ func (h *Handler) getPageTree(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID postDocsEntityPages
+// @Deprecated
 // @Router /api/v1/docs/entity/{entityType}/{entityId}/pages [post]
 func (h *Handler) createPage(w http.ResponseWriter, r *http.Request) {
 	entityType := docs.EntityType(r.PathValue("entityType"))
@@ -293,7 +295,7 @@ func (h *Handler) movePage(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Search documentation pages
-// @Description Full-text search across one asset's or data product's pages.
+// @Description Full-text search across one asset's or data product's pages. Deprecated: use GET /api/v1/docs/entity/{entityType}/search?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path.
 // @Tags docs
 // @Produce json
 // @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
@@ -307,6 +309,7 @@ func (h *Handler) movePage(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getDocsEntitySearch
+// @Deprecated
 // @Router /api/v1/docs/entity/{entityType}/{entityId}/search [get]
 func (h *Handler) searchPages(w http.ResponseWriter, r *http.Request) {
 	entityType := docs.EntityType(r.PathValue("entityType"))
@@ -343,7 +346,7 @@ func (h *Handler) searchPages(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Get documentation storage use
-// @Description Page count, image count and bytes used against the limit for one asset or data product.
+// @Description Page count, image count and bytes used against the limit for one asset or data product. Deprecated: use GET /api/v1/docs/entity/{entityType}/stats?entity_id= instead, which survives proxies that decode %2F or merge slashes in the path.
 // @Tags docs
 // @Produce json
 // @Param entityType path string true "Kind of entity the pages belong to" Enums(asset, data_product)
@@ -354,6 +357,7 @@ func (h *Handler) searchPages(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getDocsEntityStats
+// @Deprecated
 // @Router /api/v1/docs/entity/{entityType}/{entityId}/stats [get]
 func (h *Handler) getStorageStats(w http.ResponseWriter, r *http.Request) {
 	entityType := docs.EntityType(r.PathValue("entityType"))

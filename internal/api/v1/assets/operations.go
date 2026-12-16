@@ -400,7 +400,7 @@ func (h *Handler) deleteAsset(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Get an asset by qualified name
-// @Description Get detailed information about a specific asset using its qualified name
+// @Description Get detailed information about a specific asset using its qualified name. Deprecated: use GET /api/v1/assets/qualified-name?name= instead, which survives proxies that decode %2F or merge slashes in the path.
 // @Tags assets
 // @Accept json
 // @Produce json
@@ -411,6 +411,7 @@ func (h *Handler) deleteAsset(w http.ResponseWriter, r *http.Request) {
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getAssetsQualifiedNameQualifiedName
+// @Deprecated
 // @Router /api/v1/assets/qualified-name/{name} [get]
 func (h *Handler) getAssetByMRN(w http.ResponseWriter, r *http.Request) {
 	qualifiedName := r.URL.Query().Get("name")

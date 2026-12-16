@@ -200,7 +200,7 @@ func parseFilter(r *http.Request) (asset.Filter, error) {
 }
 
 // @Summary Lookup asset by type, service, and name
-// @Description Get an asset by its type, service (provider), and name
+// @Description Get an asset by its type, service (provider), and name. Deprecated: use GET /api/v1/assets/lookup?type=&service=&name= instead, which survives proxies that decode %2F or merge slashes in the path.
 // @Tags assets
 // @Produce json
 // @Param type path string true "Asset type"
@@ -212,6 +212,7 @@ func parseFilter(r *http.Request) (asset.Filter, error) {
 // @Failure 404 {object} common.ErrorResponse
 // @Failure 500 {object} common.ErrorResponse
 // @ID getAssetsLookupTypeServiceName
+// @Deprecated
 // @Router /api/v1/assets/lookup/{type}/{service}/{name} [get]
 func (h *Handler) lookupAsset(w http.ResponseWriter, r *http.Request) {
 	param := func(key string) string {
