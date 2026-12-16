@@ -5,8 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/pkg/config"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -133,4 +135,24 @@ func TestSimilarTitles(t *testing.T) {
 	assert.True(t, similarTitles("Force Flux to reconcile", "Make Flux reconcile now"))
 	assert.False(t, similarTitles("Test entry please ignore", "WAL archive stuck"))
 	assert.False(t, similarTitles("Update Logto's emails and sign-in page", "Test entry please ignore"))
+}
+
+// refusingAssets refuses every create as being over the instance's limit.
+type refusingAssets struct{ asset.Service }
+
+func (refusingAssets) Create(context.Context, asset.CreateInput) (*asset.Asset, error) {
+	return nil, &limits.ErrLimitExceeded{Resource: limits.ResourceAssets, Current: 20, Limit: 20}
+}
+
+// A create refused by the limit is not a passing failure, so the agent gets the limit's message and is told not to retry.
+func TestSaveKnowledgeOverTheLimitSaysNotToRetry(t *testing.T) {
+	tc := &ToolContext{principal: stubPrincipal{}, assetService: refusingAssets{}, knowledgeService: stubKnowledge{}, docsService: stubDocs{}}
+	res, _, err := tc.saveKnowledge(context.Background(), CreateKnowledgeInput{Kind: "runbook", Title: "Restart the loader", Summary: "x", Writeup: "x"}, knowledgePlan{mrn: "mrn://runbook/knowledge/restart-the-loader"})
+	require.NoError(t, err)
+	text := res.Content[0].(*mcpsdk.TextContent).Text
+	assert.True(t, res.IsError)
+	assert.Contains(t, text, "You have reached the limit of 20 assets for this Marmot instance.")
+	assert.NotContains(t, text, "Retry the same call")
+	assert.Contains(t, text, "do not retry")
+	assert.Contains(t, text, "limit_exceeded", "the code matches the REST answer")
 }

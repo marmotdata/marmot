@@ -94,6 +94,7 @@ const (
 	codeAmbiguous       = "ambiguous"
 	codePermission      = "permission_denied"
 	codeUnavailable     = "unavailable"
+	codeLimitExceeded   = "limit_exceeded"
 )
 
 // toolError is a failed call: a code, one line saying what went wrong and what to do, and real calls to try next.

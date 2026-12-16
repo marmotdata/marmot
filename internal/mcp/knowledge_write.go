@@ -18,6 +18,7 @@ import (
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/docs"
 	"github.com/marmotdata/marmot/internal/core/knowledge"
+	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -192,6 +193,9 @@ func (tc *ToolContext) saveKnowledge(ctx context.Context, args CreateKnowledgeIn
 	})
 	if errors.Is(err, asset.ErrAlreadyExists) {
 		return textResult("Nothing was saved: an entry with this title was created in the meantime. Read it with read_knowledge instead."), nil, nil
+	}
+	if le, ok := limits.AsLimitExceeded(err); ok {
+		return toolError(codeLimitExceeded, "Nothing was saved: "+le.Error()+" A retry fails the same way, so do not retry; tell the user."), nil, nil
 	}
 	if err != nil {
 		return textResult("Nothing was saved: Marmot couldn't create the entry just now. Retry the same call."), nil, nil
