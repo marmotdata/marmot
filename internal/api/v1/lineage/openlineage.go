@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/rs/zerolog/log"
 )
@@ -110,6 +111,11 @@ func (h *Handler) ingestOpenLineageEvent(w http.ResponseWriter, r *http.Request)
 			common.RespondError(w, http.StatusBadRequest, "Invalid OpenLineage event: "+err.Error())
 			return
 		}
+		// A create the limit refused fails the same way however often it is sent, so it answers as the other create paths do.
+		if le, ok := limits.AsLimitExceeded(err); ok {
+			common.RespondLimitExceeded(w, le)
+			return
+		}
 		common.RespondError(w, http.StatusInternalServerError, "Failed to process event")
 		return
 	}
@@ -199,6 +205,8 @@ func (h *Handler) ingestOpenLineageBatch(w http.ResponseWriter, r *http.Request,
 		if err := h.processOpenLineageEvent(r, event); err != nil {
 			if lineage.IsEventError(err) {
 				fail(i, "Invalid event: "+err.Error(), false)
+			} else if le, ok := limits.AsLimitExceeded(err); ok {
+				fail(i, le.Error(), false)
 			} else {
 				fail(i, "Server error", true)
 			}

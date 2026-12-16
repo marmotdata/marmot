@@ -6,12 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/marmotdata/marmot/internal/core/limits"
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -216,4 +218,25 @@ func TestOpenLineageEndpointHandlesConcurrentRequests(t *testing.T) {
 	}
 	wg.Wait()
 	assert.Len(t, svc.events, 32)
+}
+
+// An event refused because a create would pass the instance's limit fails the same way however often it is sent, so it answers 403 with the limit, as the other create paths do, and a batch marks it not retriable.
+func TestOpenLineageAnswersALimitRefusalLikeOtherCreates(t *testing.T) {
+	refuse := func(*lineage.RunEvent) error {
+		return fmt.Errorf("upserting dataset: %w", &limits.ErrLimitExceeded{Resource: limits.ResourceAssets, Current: 20, Limit: 20})
+	}
+	body := marshal(t, olEvent("START", "3f5e83fa-3480-44ff-99c5-ff943904e5e8"))
+
+	h := &Handler{lineageService: &eventRecorder{failFor: refuse}}
+	rec := post(t, h.ingestOpenLineageEvent, body, nil)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Contains(t, rec.Body.String(), `"code":"limit_exceeded"`)
+	assert.Contains(t, rec.Body.String(), "You have reached the limit of 20 assets for this Marmot instance.")
+
+	rec = post(t, h.batchCreateLineage, marshal(t, []any{olEvent("START", "run-1")}), nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var resp OpenLineageBatchResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	assert.Equal(t, []OpenLineageFailedEvent{{Index: 0, Reason: "You have reached the limit of 20 assets for this Marmot instance.", Retriable: false}}, resp.FailedEvents)
+	assert.Equal(t, OpenLineageBatchSummary{Received: 1, Failed: 1, NonRetriable: 1}, resp.Summary)
 }
