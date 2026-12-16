@@ -190,9 +190,7 @@ class MarmotCatalog:
 
     async def alookup_asset(self, *, asset_type: str, service: str, name: str) -> Asset | None:
         try:
-            return await self._assets.get_assets_lookup_type_service_name(
-                type=asset_type, service=service, name=name
-            )
+            return await self._assets.get_assets_lookup(type=asset_type, service=service, name=name)
         except NotFoundError:
             return None
 
@@ -201,7 +199,7 @@ class MarmotCatalog:
 
     async def aregister_agent(self, spec: AgentSpec) -> Asset:
         try:
-            existing = await self._assets.get_assets_lookup_type_service_name(
+            existing = await self._assets.get_assets_lookup(
                 type=AGENT_ASSET_TYPE, service=spec.service, name=spec.name
             )
         except NotFoundError:

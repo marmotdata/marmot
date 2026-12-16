@@ -152,12 +152,12 @@ func (s *AssetsService) Get(ctx context.Context, id string) (*Asset, error) {
 // Lookup fetches an asset by its natural key. Returns *NotFoundError if
 // no asset matches; see Find for a nil-on-miss variant.
 func (s *AssetsService) Lookup(ctx context.Context, in LookupInput) (*Asset, error) {
-	p := assets.NewGetAssetsLookupTypeServiceNameParams().
+	p := assets.NewGetAssetsLookupParams().
 		WithContext(ctx).
 		WithType(in.Type).
 		WithService(in.Service).
 		WithName(in.Name)
-	resp, err := s.gen.Assets.GetAssetsLookupTypeServiceName(p, nil)
+	resp, err := s.gen.Assets.GetAssetsLookup(p, nil)
 	if err != nil {
 		return nil, mapErr(err)
 	}

@@ -83,6 +83,42 @@ class TestDocsApi(unittest.IsolatedAsyncioTestCase):
         Get documentation storage use
         """
 
+    async def test_get_docs_entity_type_pages(self) -> None:
+        """Test case for get_docs_entity_type_pages
+
+        List documentation pages (query)
+        """
+
+    def test_get_docs_entity_type_pages_sync(self) -> None:
+        """Test case for get_docs_entity_type_pages (synchronous)
+
+        List documentation pages (query)
+        """
+
+    async def test_get_docs_entity_type_search(self) -> None:
+        """Test case for get_docs_entity_type_search
+
+        Search documentation pages (query)
+        """
+
+    def test_get_docs_entity_type_search_sync(self) -> None:
+        """Test case for get_docs_entity_type_search (synchronous)
+
+        Search documentation pages (query)
+        """
+
+    async def test_get_docs_entity_type_stats(self) -> None:
+        """Test case for get_docs_entity_type_stats
+
+        Get documentation storage use (query)
+        """
+
+    def test_get_docs_entity_type_stats_sync(self) -> None:
+        """Test case for get_docs_entity_type_stats (synchronous)
+
+        Get documentation storage use (query)
+        """
+
     async def test_get_docs_image(self) -> None:
         """Test case for get_docs_image
 
@@ -129,6 +165,18 @@ class TestDocsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for post_docs_entity_pages (synchronous)
 
         Create a documentation page
+        """
+
+    async def test_post_docs_entity_type_pages(self) -> None:
+        """Test case for post_docs_entity_type_pages
+
+        Create a documentation page (query)
+        """
+
+    def test_post_docs_entity_type_pages_sync(self) -> None:
+        """Test case for post_docs_entity_type_pages (synchronous)
+
+        Create a documentation page (query)
         """
 
     async def test_post_docs_page_images(self) -> None:

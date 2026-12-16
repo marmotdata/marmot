@@ -107,6 +107,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Get asset tab counts
         """
 
+    async def test_get_assets_documentation(self) -> None:
+        """Test case for get_assets_documentation
+
+        Get plugin-sourced asset documentation (query)
+        """
+
+    def test_get_assets_documentation_sync(self) -> None:
+        """Test case for get_assets_documentation (synchronous)
+
+        Get plugin-sourced asset documentation (query)
+        """
+
     async def test_get_assets_documentation_mrn(self) -> None:
         """Test case for get_assets_documentation_mrn
 
@@ -179,6 +191,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Get an asset's identity
         """
 
+    async def test_get_assets_lookup(self) -> None:
+        """Test case for get_assets_lookup
+
+        Lookup asset by type, service, and name (query)
+        """
+
+    def test_get_assets_lookup_sync(self) -> None:
+        """Test case for get_assets_lookup (synchronous)
+
+        Lookup asset by type, service, and name (query)
+        """
+
     async def test_get_assets_lookup_type_service_name(self) -> None:
         """Test case for get_assets_lookup_type_service_name
 
@@ -213,6 +237,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for get_assets_my_assets (synchronous)
 
         Get user's assets
+        """
+
+    async def test_get_assets_qualified_name(self) -> None:
+        """Test case for get_assets_qualified_name
+
+        Get an asset by qualified name (query)
+        """
+
+    def test_get_assets_qualified_name_sync(self) -> None:
+        """Test case for get_assets_qualified_name (synchronous)
+
+        Get an asset by qualified name (query)
         """
 
     async def test_get_assets_qualified_name_qualified_name(self) -> None:
