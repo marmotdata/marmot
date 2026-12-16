@@ -2725,8 +2725,7 @@
 		}
 	}
 
-	/* Marmot Tasks: the words beside a real run, its answer with the query behind one figure laid
-	   over its corner, then the three steps on one sheet. */
+	/* Marmot Tasks: the words and a call to try Cloud beside a drafted task, then its four parts on one sheet. */
 	.mkt-tasks__intro {
 		display: grid;
 		grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
@@ -2766,13 +2765,10 @@
 	.mkt-tasks__links {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
 		gap: var(--space-6);
 		margin-block-start: var(--space-6);
 		font: var(--text-dense);
-	}
-	.mkt-tasks__pics {
-		position: relative;
-		padding-block-end: var(--space-12);
 	}
 	.mkt-tasks__shot {
 		margin: 0;
@@ -2787,15 +2783,6 @@
 		inline-size: 100%;
 		block-size: auto;
 	}
-	.mkt-tasks__shot--result {
-		inline-size: 86%;
-	}
-	.mkt-tasks__shot--trace {
-		position: absolute;
-		inset-inline-end: 0;
-		inset-block-end: 0;
-		inline-size: 72%;
-	}
 	.mkt-tasks__dark,
 	html[data-theme="dark"] .mkt-tasks__light {
 		display: none !important;
@@ -2808,7 +2795,7 @@
 		margin: calc(var(--space-12) * 1.5) 0 0;
 		padding: 0;
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(4, minmax(0, 1fr));
 		background: var(--mm-surface, var(--mm-paper));
 		border: 1px solid var(--mm-rule);
 		border-radius: var(--radius-md);
@@ -2845,7 +2832,18 @@
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
-	@media (max-width: 880px) {
+	@media (max-width: 1080px) {
+		.mkt-tasks__steps {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.mkt-tasks__steps li:nth-child(odd) {
+			border-inline-start: 0;
+		}
+		.mkt-tasks__steps li:nth-child(n + 3) {
+			border-block-start: 1px solid var(--mm-rule);
+		}
+	}
+	@media (max-width: 640px) {
 		.mkt-tasks__steps {
 			grid-template-columns: minmax(0, 1fr);
 		}
@@ -2854,19 +2852,6 @@
 		}
 		.mkt-tasks__steps li + li {
 			border-block-start: 1px solid var(--mm-rule);
-		}
-	}
-	@media (max-width: 560px) {
-		.mkt-tasks__pics {
-			padding-block-end: 0;
-		}
-		.mkt-tasks__shot--result {
-			inline-size: 100%;
-		}
-		.mkt-tasks__shot--trace {
-			position: static;
-			inline-size: 100%;
-			margin-block-start: var(--space-4);
 		}
 	}
 }

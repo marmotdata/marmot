@@ -90,7 +90,7 @@ export default function Home(): JSX.Element {
   return (
     <Layout
       title="The knowledgehouse for your company"
-      description="Marmot is the knowledgehouse for your company: it knows what your data means, governs who may use it and runs every query your people and agents make, checked and recorded. Marmot Tasks puts an AI agent to work on those queries, on a schedule or when something changes. Open source, or hosted on Marmot Cloud."
+      description="Marmot is the knowledgehouse for your company: it knows what your data means, governs who may use it and runs every query your people and agents make, checked and recorded. Marmot Tasks puts an AI agent to work on your catalog, your data and the systems around them, on a schedule or when something happens. Open source, or hosted on Marmot Cloud."
     >
       <div className="mkt-site">
         <section className="mkt-hero mkt-hero--map">
