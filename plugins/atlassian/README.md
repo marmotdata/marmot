@@ -4,7 +4,7 @@ Each project contains its issues. A page hangs under its parent page, and a top-
 
 ## Connected (OAuth)
 
-On a Marmot with an Atlassian connection, click **Connect to Atlassian** and choose the site. Marmot sets `token` to an OAuth access token before each run. If the token reaches more than one site, set `site_url` to the one to catalogue. The scopes Marmot asks for, all read-only:
+On a Marmot with an Atlassian connection, select **Connect to Atlassian** and choose the site. Marmot sets `token` to an OAuth access token before each run. If the token reaches more than one site, set `site_url` to the one to catalogue. The scopes Marmot asks for, all read-only:
 
 | Scope | Needed for |
 | --- | --- |

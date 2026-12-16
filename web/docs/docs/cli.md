@@ -50,7 +50,7 @@ The CLI opens the Marmot sign-in page in your browser and waits on a local port 
 
 Login also makes the token available to `docker`, `crane` and `oras` for the Marmot host, so those tools can push to a registry served there without a `docker login`.
 
-This needs `docker-credential-marmot` on your `PATH`. It is just the marmot binary under another name, and the install script sets it up. If you installed marmot some other way:
+This needs `docker-credential-marmot` on your `PATH`. It is the marmot binary under another name, and the install script sets it up. If you installed marmot some other way:
 
 ```bash
 ln -s "$(command -v marmot)" "$(dirname "$(command -v marmot)")/docker-credential-marmot"
@@ -335,7 +335,7 @@ Manage which [zone](MRNs/zones.md) each host belongs to. Plugins report the host
 marmot users <me | list | get> [flags]
 ```
 
-View user information. `me` shows the currently authenticated user.
+View user information. `me` shows the signed-in user.
 
 ### marmot apikeys
 

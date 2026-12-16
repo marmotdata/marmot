@@ -29,13 +29,13 @@ Marmot supports Google as an OIDC provider for Single Sign-On authentication.
 ## Create OAuth 2.0 credentials
 
 1. Navigate to **APIs & Services** → **Credentials**
-2. Click **Create Credentials** → **OAuth client ID**
+2. Select **Create Credentials** → **OAuth client ID**
 3. Select **Web application** as the application type
 4. Configure your client:
    - **Name**: `Marmot Web Client`
    - **Authorised JavaScript origins**: `https://your-marmot-domain.com`
    - **Authorised redirect URIs**: `https://your-marmot-domain.com/auth/google/callback`
-5. Click **Create**
+5. Select **Create**
 
 Note the **Client ID** and **Client Secret** shown in the credentials dialogue.
 

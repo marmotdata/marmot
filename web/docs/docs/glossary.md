@@ -29,7 +29,7 @@ The same form places the term among others:
 
 ## Link terms to assets
 
-On a term, select **Link assets**. **Suggested** lists assets whose name, tags or description mention the term, so the obvious matches are a click away; search to find anything else:
+On a term, select **Link assets**. **Suggested** lists assets whose name, tags or description mention the term, so the obvious matches are quick to add; search to find anything else:
 
 <ThemedImg
   lightSrc="/img/glossary-suggested-light.png"
@@ -60,7 +60,7 @@ A term can also describe one column. On an asset's **Schema** tab, select a fiel
 
 ## Link terms automatically
 
-Linking by hand doesn't keep up with a growing catalog. An [asset rule](asset-rules.md) links a term to every asset that matches a query and keeps doing it as new assets arrive, so "every table in the revenue mart carries Net revenue" stays true without anyone maintaining it. Terms can also be declared in [Terraform](Populating/Terraform.md) with `marmot_glossary_term`, which suits a vocabulary a governance group reviews.
+Linking manually doesn't keep up with a growing catalog. An [asset rule](asset-rules.md) links a term to every asset that matches a query and keeps doing it as new assets arrive, so "every table in the revenue mart carries Net revenue" stays true without anyone maintaining it. Terms can also be declared in [Terraform](Populating/Terraform.md) with `marmot_glossary_term`, which suits a vocabulary a governance group reviews.
 
 ## Find terms
 

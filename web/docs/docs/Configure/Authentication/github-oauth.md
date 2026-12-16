@@ -13,16 +13,16 @@ Marmot supports GitHub as an OAuth provider for Single Sign-On authentication.
 2. Navigate to **Settings** → **Developer settings** → **OAuth Apps**
    - Personal accounts: [https://github.com/settings/developers](https://github.com/settings/developers)
    - Organisations: `https://github.com/organisations/YOUR-ORG/settings/applications`
-3. Click **New OAuth App**
+3. Select **New OAuth App**
 4. Fill in the application details:
    - **Application name**: `Marmot`
    - **Homepage URL**: `https://your-marmot-domain.com`
    - **Authorisation callback URL**: `https://your-marmot-domain.com/auth/github/callback`
-5. Click **Register application**
+5. Select **Register application**
 
 ## Generate a client secret
 
-1. On the application page, click **Generate a new client secret**
+1. On the application page, select **Generate a new client secret**
 2. Copy the client secret immediately
 
 Note the **Client ID** and **Client Secret** from the application page.

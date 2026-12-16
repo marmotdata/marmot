@@ -34,7 +34,7 @@ interface Gain<S> {
 const gain = <S,>(g: Gain<S>) => g as unknown as Gain<unknown>;
 
 const terms = gain<{ term: boolean; certified: boolean }>({
-  title: "Definitions.",
+  title: "Definitions",
   text: "Glossary terms and certified tables, read before every query.",
   width: 620,
   phoneWidth: 440,
@@ -88,7 +88,7 @@ const terms = gain<{ term: boolean; certified: boolean }>({
 const REFUSED_SQL =
   "select email, signup_date\nfrom analytics.marts.customers_dim\nwhere signup_date >= current_date - 7;";
 const checked = gain<{ refused: boolean }>({
-  title: "Access.",
+  title: "Access",
   text: "Every query checked against what that agent may read.",
   width: 520,
   phoneWidth: 380,
@@ -158,7 +158,7 @@ const rows = [
   },
 ];
 const record = gain<{ shown: number }>({
-  title: "Audit.",
+  title: "Audit",
   text: "Who asked, what ran and whether it was allowed.",
   width: 1040,
   minScale: 0.78,
@@ -194,7 +194,7 @@ const record = gain<{ shown: number }>({
 
 const agents = ["finance-agent", "support-triage-agent", "cli-agent"];
 const source = gain<{ wired: number }>({
-  title: "One source.",
+  title: "One source",
   text: "Agents from any vendor read the same facts over MCP.",
   width: 720,
   phoneWidth: 560,
@@ -397,9 +397,9 @@ export default function Problem(): JSX.Element {
         <div className="mkt-problem__top">
           <div className="mkt-problem__head">
             <h2 className="mkt-problem__title" id="problem">
-              Agents are only as good as what they know.{" "}
+              Agents are only as good as what they know,{" "}
               <span>
-                Marmot gives them what your company knows, under your rules.
+                and Marmot gives them what your company knows under your rules
               </span>
             </h2>
             <p className="mkt-problem__lede">

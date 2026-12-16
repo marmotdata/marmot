@@ -19,7 +19,7 @@ Avoid a classic token: its `repo` scope grants all of this and more, on every re
 
 ## Signing in
 
-**Connect to GitHub.** In the Marmot UI, click **Connect to GitHub** instead of pasting a token. Before each run Marmot swaps the connection for a one-hour token covering only the repositories you can reach yourself. Marmot Cloud connects through the Marmot GitHub App. Self-hosted Marmot connects through a GitHub App your organisation owns: create one from **Settings > Integrations** (Marmot fills in GitHub's form), or enter an existing App's ID, client ID, client secret and private key there. Marmot keeps the key encrypted, so `server.encryption_key` must be set. `marmot ingest` cannot use a connection.
+**Connect to GitHub.** In the Marmot UI, select **Connect to GitHub** instead of pasting a token. Before each run Marmot swaps the connection for a one-hour token covering only the repositories you can reach yourself. Marmot Cloud connects through the Marmot GitHub App. Self-hosted Marmot connects through a GitHub App your organisation owns: create one from **Settings > Integrations** (Marmot fills in GitHub's form), or enter an existing App's ID, client ID, client secret and private key there. Marmot keeps the key encrypted, so `server.encryption_key` must be set. `marmot ingest` cannot use a connection.
 
 **Sign in as your own GitHub App.** The plugin can mint its own installation tokens, so no long-lived token exists:
 

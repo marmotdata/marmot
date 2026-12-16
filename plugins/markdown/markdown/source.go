@@ -40,7 +40,7 @@ func Meta() pluginsdk.Meta {
 		// assets would be plain assets of an unfamiliar type.
 		MarmotVersion: ">=0.15.0",
 		Name:          "Markdown",
-		Description:   "Catalogue Markdown files from a folder, a Git repository or S3 as knowledge entries",
+		Description:   "Catalog Markdown files from a folder, a Git repository or S3 as knowledge entries",
 		Icon:          "markdown",
 		Category:      "catalog",
 		Status:        "experimental",

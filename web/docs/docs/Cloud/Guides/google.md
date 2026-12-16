@@ -392,7 +392,7 @@ resource "marmot_pipeline" "orders" {
 | The exchange succeeds but the API call is denied | The binding names a different subject, usually after a rename. Grant `pipeline:<pipeline-name>` again. |
 | Everything is denied right after you grant access | IAM changes take a few minutes to propagate. Wait and run the pipeline again. |
 | `Cloud SQL signs in a service account, so name the one to impersonate` | Enter the service account's email next to the provider. |
-| `password authentication failed`, or `Access denied` on MySQL | Cloud SQL refused the token. Check the IAM authentication flag is on, the user name matches the service account as the step above describes, and the service account has `roles/cloudsql.instanceUser`. |
+| `password authentication failed`, or `Access denied` on MySQL | Cloud SQL refused the token. Check the IAM authentication flag is on, the user name matches the service account as **Add the service account as a database user** describes, and the service account has `roles/cloudsql.instanceUser`. |
 
 ## Next steps
 

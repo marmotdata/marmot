@@ -26,7 +26,7 @@ Under **What is in it**, add assets now or later. **Tags** and **Metadata** are 
 
 A data product holds assets in two ways, and most use both:
 
-- **Pick assets** adds specific assets by hand. It suits a known set that doesn't change often.
+- **Pick assets** adds specific assets manually. It suits a known set that doesn't change often.
 - **Add rule** includes every asset that matches a [query](queries.md). Assets join when they start matching and leave when they stop, so the product keeps up as the catalog changes.
 
 A rule on the product's **Rules** tab, with the plain-language match above the query and the number of assets it adds:

@@ -145,7 +145,7 @@ const explicit = await connect({
 
 </Tabs>
 
-The following sections all assume `client` (and `ctx` for Go) is already constructed as shown above.
+The following sections all assume `client` (and `ctx` for Go) is already constructed as shown in [Authenticate](#authenticate).
 
 <TipBox>
 

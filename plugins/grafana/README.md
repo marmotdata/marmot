@@ -28,7 +28,7 @@ role_attribute_strict = true
 
 ## Sign in with a token file
 
-On a runner (`marmot ingest`) with an identity of its own, such as a Kubernetes service account, set `token_file` instead of `api_key`. The file is read on every request, so a projected service account token rotated in place is picked up at once. Mount the token with an audience of its own, such as `grafana`, and configure `[auth.jwt]` as above, but with the cluster's keys (`jwk_set_file`, or `jwk_set_url` pointing at the API server's `/openid/v1/jwks`) and `expect_claims` naming the cluster's issuer exactly (`kubectl get --raw /.well-known/openid-configuration`), the service account (`system:serviceaccount:<namespace>:<name>`) and that audience.
+On a runner (`marmot ingest`) with an identity of its own, such as a Kubernetes service account, set `token_file` instead of `api_key`. The file is read on every request, so a projected service account token rotated in place is picked up at once. Mount the token with an audience of its own, such as `grafana`, and configure `[auth.jwt]` as in [Sign in with Marmot's identity](#sign-in-with-marmots-identity), but with the cluster's keys (`jwk_set_file`, or `jwk_set_url` pointing at the API server's `/openid/v1/jwks`) and `expect_claims` naming the cluster's issuer exactly (`kubectl get --raw /.well-known/openid-configuration`), the service account (`system:serviceaccount:<namespace>:<name>`) and that audience.
 
 ## Tools
 

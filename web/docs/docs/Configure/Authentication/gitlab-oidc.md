@@ -13,13 +13,13 @@ Marmot supports GitLab (both gitlab.com and self-hosted) as an OIDC provider for
 2. Navigate to **User Settings** → **Applications** (or for groups: **Settings** → **Applications**)
    - GitLab.com: [https://gitlab.com/-/profile/applications](https://gitlab.com/-/profile/applications)
    - Self-hosted: `https://your-gitlab-instance.com/-/profile/applications`
-3. Click **Add new application**
+3. Select **Add new application**
 4. Fill in the application details:
    - **Name**: `Marmot`
    - **Redirect URI**: `https://your-marmot-domain.com/auth/gitlab/callback`
    - **Confidential**: Check this option
    - **Scopes**: Select `openid`, `profile` and `email`
-5. Click **Save application**
+5. Select **Save application**
 
 After creating the application, note:
 

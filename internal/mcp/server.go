@@ -234,7 +234,7 @@ const manageOwnersDescription = legacyNote + `Prefer update_entity. Adds or remo
 
 const listQueryableSourcesDescription = `List the data sources you may run SQL against through Marmot, with each one's name, plugin and how many catalogued tables it covers. Call it before query_data to learn the source names; give search to narrow the list.`
 
-const queryDataDescription = `Read the data itself, not just metadata: run one read-only SQL statement against a source through Marmot. The query runs as you, is checked table by table against what you may query and is recorded in Marmot's query log.
+const queryDataDescription = `Read the data itself as well as its metadata: run one read-only SQL statement against a source through Marmot. The query runs as you, is checked table by table against what you may query and is recorded in Marmot's query log.
 
 Give source (a name from list_queryable_sources), statement (one read-only statement in the source's own dialect; for Trino, qualify tables as catalog.schema.table) and optionally max_rows. Find the right tables with search first. If you may not query any one table, the whole query is refused with the reason; don't rewrite it to get around that. Prefer LIMIT on exploratory queries.`
 

@@ -11,7 +11,7 @@ Pulumi manages Marmot through the Marmot Terraform provider, so you can declare 
 First, add the Marmot Terraform provider to your Pulumi project:
 
 ```bash
-$ pulumi package add terraform-provider marmotdata/marmot
+pulumi package add terraform-provider marmotdata/marmot
 ```
 
 Follow the instructions provided to link the generated SDK into your project.

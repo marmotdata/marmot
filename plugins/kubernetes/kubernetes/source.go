@@ -564,8 +564,8 @@ type Config struct {
 	// Resources and Profiles live here rather than in DiscoveryConfig for
 	// the reason Tools does: the cloud plugins do not build a dynamic
 	// client, so they would silently ignore them.
-	Resources []ResourceType `json:"resources,omitempty" group:"Custom resources" description:"Extra resource types to catalogue, such as CRDs, read through the dynamic client"`
-	Profiles  []string       `json:"profiles,omitempty" group:"Custom resources" description:"Built-in profiles whose objects to catalogue and watch, such as flux, each adding resource types and lineage for one family of CRDs. Their tools are on whenever the cluster serves their types"`
+	Resources []ResourceType `json:"resources,omitempty" group:"Custom resources" description:"Extra resource types to catalog, such as CRDs, read through the dynamic client"`
+	Profiles  []string       `json:"profiles,omitempty" group:"Custom resources" description:"Built-in profiles whose objects to catalog and watch, such as flux, each adding resource types and lineage for one family of CRDs. Their tools are on whenever the cluster serves their types"`
 
 	// Tools lives here rather than in DiscoveryConfig so the cloud
 	// plugins, which embed that, gain no tool settings until they

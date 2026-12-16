@@ -32,7 +32,7 @@ People can also arrive through [single sign-on](Authentication/index.md), which 
   alt="Settings, Members, listing each member with their username, roles, status and when they were last seen"
 />
 
-A new member gets the base role, which is `user` unless you change **Default role** under **Settings → Authentication → New members**.
+A new member gets the default role, which is `user` unless you change **Default role** under **Settings → Authentication → New members**.
 
 ## Roles
 
@@ -150,7 +150,7 @@ Use a personal key for your own scripts. Anything that runs without you belongs 
 
 Roles apply to the whole instance, so the answer is always which roles someone holds and what those roles grant. **Settings → Members** and each service account's page show the roles, and opening a role under **Settings → Roles** shows its permissions.
 
-When something is refused, the server answers `403` and names the permission it wanted. Match it against the table above to find the role to grant.
+When something is refused, the server answers `403` and names the permission it wanted. Match it against [Permissions](#permissions) to find the role to grant.
 
 To see which identity a token or API key belongs to, ask the API:
 
@@ -167,7 +167,7 @@ Marmot's default is a catalog everyone signed in can read, which is usually righ
 
 1. Leave [anonymous access](anonymous-access.md) off, so every reader signs in.
 2. Keep `assets:query` out of the roles you hand out broadly, so only the people who need rows can read them.
-3. Lower the base role (**Default role** under **Settings → Authentication → New members**) and give wider roles through group mappings.
+3. Lower the default role (**Default role** under **Settings → Authentication → New members**) and give wider roles through group mappings.
 4. Don't catalog what must not be read. Marmot stores metadata, not data, but a column name can still be sensitive.
 
 If one team should see one set of assets and nothing else, that needs per-resource access, which is part of [Marmot Cloud](../Cloud/access-control.md).

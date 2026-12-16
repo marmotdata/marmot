@@ -11,7 +11,7 @@ Marmot supports Okta as an OIDC provider for Single Sign-On authentication.
 
 1. Log in to your Okta Admin Console
 2. Navigate to **Applications** → **Applications**
-3. Click **Create App Integration**
+3. Select **Create App Integration**
 4. Select **OIDC - OpenID Connect** as the sign-in method
 5. Select **Web Application** as the application type
 6. Configure your application:
@@ -19,7 +19,7 @@ Marmot supports Okta as an OIDC provider for Single Sign-On authentication.
    - **Grant type**: Check **Authorization Code**
    - **Sign-in redirect URIs**: `https://your-marmot-domain.com/auth/okta/callback`
    - **Sign-out redirect URIs**: `https://your-marmot-domain.com`
-7. Click **Save**
+7. Select **Save**
 
 After creating the application, note:
 
@@ -79,7 +79,7 @@ auth:
 To include groups in the ID token:
 
 1. In your Okta application, go to **Sign On** tab
-2. Click **Edit** next to **OpenID Connect ID Token**
+2. Select **Edit** next to **OpenID Connect ID Token**
 3. Under **Groups claim type**, select **Filter**
 4. Configure the filter with claim name `groups` and pattern `.*`
 

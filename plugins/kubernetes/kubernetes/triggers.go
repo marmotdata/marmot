@@ -165,7 +165,7 @@ func TriggerSpecs() []pluginsdk.TriggerSpec {
 			Targets:     append([]pluginsdk.TargetKind{kindCustomResource}, profileTargetKinds()...),
 			Conditions:  resourceConditions,
 			Params: []pluginsdk.ToolParam{
-				{Name: "kinds", Description: "Kinds to watch, such as Kustomization, each one the plugin's resources or profiles catalogue. Defaults to all of them", Type: pluginsdk.ParamStringList, MaxItems: 64, MaxLength: 63, Pattern: `[A-Z][A-Za-z0-9]{0,62}`},
+				{Name: "kinds", Description: "Kinds to watch, such as Kustomization, each one the plugin's resources or profiles catalog. Defaults to all of them", Type: pluginsdk.ParamStringList, MaxItems: 64, MaxLength: 63, Pattern: `[A-Z][A-Za-z0-9]{0,62}`},
 				namespacesTriggerParam, selectorTriggerParam,
 				{Name: "conditions", Description: "Conditions to report. Defaults to every condition", Type: pluginsdk.ParamEnumList, MaxItems: len(resourceConditions), Enum: resourceConditions},
 				{Name: "ignore_reasons", Description: "Condition reasons not to report, such as Flux's DependencyNotReady, whose cause fires on its own", Type: pluginsdk.ParamStringList, MaxItems: 32, MaxLength: 128, Pattern: `[A-Za-z][A-Za-z0-9_]{0,127}`},

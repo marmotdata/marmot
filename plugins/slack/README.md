@@ -19,6 +19,6 @@ Each tool is a bounded write: Marmot's default policy needs one person's approva
 
 - `send_message` posts markdown text to a channel, with an optional title and link.
 - `post_report` posts a report: a title, a markdown body and up to 25 `Name: value` fields.
-- `delete_message` deletes a message one of the two posted. It takes the receipt the post returned, so it cannot delete anyone else's message or Marmot's own notifications. After the app's token rotates, older posts must be deleted by hand.
+- `delete_message` deletes a message one of the two posted. It takes the receipt the post returned, so it cannot delete anyone else's message or Marmot's own notifications. After the app's token rotates, older posts must be deleted manually.
 
 A post goes only to an unarchived channel the pipeline's channel settings keep, never to a direct message. Nothing posted pings anyone: text cannot mention @channel, a person or a group, or hide a link. Every post carries a footer naming the task run that sent it. The body and each field of a report are capped at 1024 bytes.

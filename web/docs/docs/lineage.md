@@ -36,14 +36,14 @@ An edge that carries column-level lineage shows how many columns it maps. Select
   alt="The orders to gmv_daily edge traced to columns: placed_at feeds day, amount_gbp feeds gmv_gbp and fee_gbp feeds fees_gbp"
 />
 
-**Hide columns**, Escape or a click on the background ends the trace.
+**Hide columns**, Escape or selecting the background ends the trace.
 
 ## Where lineage comes from
 
 - **Plugins.** Plugins that see how data moves record it as they catalog: dbt models from their refs, Airflow DAGs from the datasets they produce and consume, and PostgreSQL views from their definitions, down to the column. See each plugin's page in the [plugin directory](Plugins/index.md).
 - **The API.** Send edges, with or without column mappings, from your own pipelines. This is the recommended way for new integrations.
 - **OpenLineage.** Tools that already emit [OpenLineage](open-lineage.md) events can send them to Marmot as they are.
-- **By hand.** With permission to manage assets, select an asset on the graph and choose **Add upstream** or **Add downstream**. Select an edge and press Delete to remove one.
+- **Manually.** With permission to manage assets, select an asset on the graph and choose **Add upstream** or **Add downstream**. Select an edge and press Delete to remove one.
 - **Data queries.** When an agent's service account [queries](data-queries.md) a table, Marmot records an observed edge from the table to the agent.
 
 ## Send lineage from your own pipelines

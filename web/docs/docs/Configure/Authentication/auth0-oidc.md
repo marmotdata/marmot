@@ -11,16 +11,16 @@ Marmot supports Auth0 as an OIDC provider for Single Sign-On authentication.
 
 1. Log in to your Auth0 Dashboard
 2. Navigate to **Applications** → **Applications**
-3. Click **Create Application**
+3. Select **Create Application**
 4. Choose a name for your application (e.g., `Marmot`)
 5. Select **Regular Web Applications** as the application type
-6. Click **Create**
+6. Select **Create**
 7. Navigate to the **Settings** tab
 8. Configure the following:
    - **Allowed Callback URLs**: `https://your-marmot-domain.com/auth/auth0/callback`
    - **Allowed Logout URLs**: `https://your-marmot-domain.com`
    - **Allowed Web Origins**: `https://your-marmot-domain.com`
-9. Click **Save Changes**
+9. Select **Save Changes**
 
 After creating the application, note:
 - **Client ID**: Found on the **Settings** tab
@@ -80,7 +80,7 @@ To include groups in the ID token:
 
 1. In your Auth0 application, navigate to **Actions** → **Flows**
 2. Select **Login**
-3. Click **Custom** and create a new action
+3. Select **Custom** and create a new action
 4. Add the following code:
 
 ```javascript

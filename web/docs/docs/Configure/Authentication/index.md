@@ -104,7 +104,7 @@ GitHub is not an OIDC provider, so Marmot never accepts its tokens this way.
 
 ### Change in behaviour
 
-Earlier versions accepted any access token the provider's userinfo endpoint accepted, whichever application it was issued to. Access tokens are now checked as above, so a tool that exchanges access tokens may need `allowed_audiences` or `accept_opaque_access_tokens` added to its provider. `allowed_audiences` used to replace `client_id` for ID tokens and now adds to it.
+Earlier versions accepted any access token the provider's userinfo endpoint accepted, whichever application it was issued to. Access tokens are now checked as [Tokens from your identity provider](#tokens-from-your-identity-provider) describes, so a tool that exchanges access tokens may need `allowed_audiences` or `accept_opaque_access_tokens` added to its provider. `allowed_audiences` used to replace `client_id` for ID tokens and now adds to it.
 
 ## Next steps
 

@@ -8,7 +8,7 @@ Owners can also be read from CODEOWNERS (`CODEOWNERS`, `docs/CODEOWNERS` or `.gi
 
 ## Signing in
 
-On a Marmot with a GitLab connection, click **Connect to GitLab**. It asks for the `read_api` scope, and for a self-managed instance the connection holds the instance URL.
+On a Marmot with a GitLab connection, select **Connect to GitLab**. It asks for the `read_api` scope, and for a self-managed instance the connection holds the instance URL.
 
 Otherwise, set `token` to a personal, group or project access token with the `read_api` scope. A group access token covers one group, which makes it the narrowest choice. The token is sent only to `instance_url` and never across a redirect, and plain `http` is refused except on a loopback address.
 

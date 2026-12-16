@@ -151,7 +151,7 @@ Use when the user asks what is out of date, stale or no longer updating in the c
 
 	recentDescription = `List what the user opened most recently in Marmot's UI: assets, glossary terms, data products and saved queries, newest first, each with a link back to it.
 
-Use when the user refers to something they were just looking at, such as "that table I had open" or "the term I was reading", or asks what they viewed recently.`
+Use when the user refers to something they were looking at a moment ago, such as "that table I had open" or "the term I was reading", or asks what they viewed recently.`
 
 	metricsDescription = `Read catalog metrics: how many assets there are, by type and by provider, how many have an owner, and the most viewed assets over the last days (default 30).
 

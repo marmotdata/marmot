@@ -41,8 +41,8 @@ type Config struct {
 
 	VerifySSL bool `json:"verify_ssl" group:"Authentication" description:"Whether to verify the server TLS certificate" default:"true"`
 
-	IncludeQueries     bool `json:"include_queries" group:"Discovery" description:"Whether to catalogue saved queries" default:"true"`
-	IncludeDataSources bool `json:"include_data_sources" group:"Discovery" description:"Whether to catalogue data sources" default:"true"`
+	IncludeQueries     bool `json:"include_queries" group:"Discovery" description:"Whether to catalog saved queries" default:"true"`
+	IncludeDataSources bool `json:"include_data_sources" group:"Discovery" description:"Whether to catalog data sources" default:"true"`
 	IncludeArchived    bool `json:"include_archived" group:"Discovery" description:"Whether to include archived dashboards and queries" default:"false"`
 	IncludeDrafts      bool `json:"include_drafts" group:"Discovery" description:"Whether to include unpublished dashboards and queries" default:"true"`
 
