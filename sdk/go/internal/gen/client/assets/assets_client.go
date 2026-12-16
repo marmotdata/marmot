@@ -68,6 +68,12 @@ type ClientService interface {
 	// DeleteAssetsIDContext delete an asset.
 	DeleteAssetsIDContext(ctx context.Context, params *DeleteAssetsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsIDNoContent, error)
 
+	// DeleteAssetsOwners remove an owner from an asset.
+	DeleteAssetsOwners(params *DeleteAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsOwnersOK, error)
+
+	// DeleteAssetsOwnersContext remove an owner from an asset.
+	DeleteAssetsOwnersContext(ctx context.Context, params *DeleteAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsOwnersOK, error)
+
 	// DeleteAssetsTagsID remove tag from asset.
 	DeleteAssetsTagsID(params *DeleteAssetsTagsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsTagsIDOK, error)
 
@@ -164,6 +170,12 @@ type ClientService interface {
 	// GetAssetsMyAssetsContext get user s assets.
 	GetAssetsMyAssetsContext(ctx context.Context, params *GetAssetsMyAssetsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsMyAssetsOK, error)
 
+	// GetAssetsOwners list an asset s owners.
+	GetAssetsOwners(params *GetAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsOwnersOK, error)
+
+	// GetAssetsOwnersContext list an asset s owners.
+	GetAssetsOwnersContext(ctx context.Context, params *GetAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsOwnersOK, error)
+
 	// GetAssetsQualifiedName get an asset by qualified name query.
 	GetAssetsQualifiedName(params *GetAssetsQualifiedNameParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsQualifiedNameOK, error)
 
@@ -259,6 +271,12 @@ type ClientService interface {
 
 	// PostAssetsMergeIDContext merge an asset into another.
 	PostAssetsMergeIDContext(ctx context.Context, params *PostAssetsMergeIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAssetsMergeIDOK, error)
+
+	// PostAssetsOwners add an owner to an asset.
+	PostAssetsOwners(params *PostAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAssetsOwnersCreated, error)
+
+	// PostAssetsOwnersContext add an owner to an asset.
+	PostAssetsOwnersContext(ctx context.Context, params *PostAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAssetsOwnersCreated, error)
 
 	// PostAssetsTagsID add tag to asset.
 	PostAssetsTagsID(params *PostAssetsTagsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAssetsTagsIDOK, error)
@@ -430,6 +448,73 @@ func (a *Client) DeleteAssetsIDContext(ctx context.Context, params *DeleteAssets
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for deleteAssetsID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// DeleteAssetsOwners removes an owner from an asset.
+//
+// Removes a user or team from the asset's owners..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.DeleteAssetsOwnersContext] instead.
+func (a *Client) DeleteAssetsOwners(params *DeleteAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsOwnersOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.DeleteAssetsOwnersContext(ctx, params, authInfo, opts...)
+}
+
+// DeleteAssetsOwnersContext removes an owner from an asset.
+//
+// Removes a user or team from the asset's owners..
+//
+// Do not use the deprecated [DeleteAssetsOwnersParams.Context] with this method: it would be ignored.
+func (a *Client) DeleteAssetsOwnersContext(ctx context.Context, params *DeleteAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteAssetsOwnersOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDeleteAssetsOwnersParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "deleteAssetsOwners",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/assets/owners/",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &DeleteAssetsOwnersReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DeleteAssetsOwnersOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for deleteAssetsOwners: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -1498,6 +1583,73 @@ func (a *Client) GetAssetsMyAssetsContext(ctx context.Context, params *GetAssets
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getAssetsMyAssets: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// GetAssetsOwners lists an asset s owners.
+//
+// The users and teams that own the asset..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.GetAssetsOwnersContext] instead.
+func (a *Client) GetAssetsOwners(params *GetAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsOwnersOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.GetAssetsOwnersContext(ctx, params, authInfo, opts...)
+}
+
+// GetAssetsOwnersContext lists an asset s owners.
+//
+// The users and teams that own the asset..
+//
+// Do not use the deprecated [GetAssetsOwnersParams.Context] with this method: it would be ignored.
+func (a *Client) GetAssetsOwnersContext(ctx context.Context, params *GetAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsOwnersOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewGetAssetsOwnersParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "getAssetsOwners",
+		Method:             "GET",
+		PathPattern:        "/api/v1/assets/owners/",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &GetAssetsOwnersReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*GetAssetsOwnersOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for getAssetsOwners: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -2570,6 +2722,73 @@ func (a *Client) PostAssetsMergeIDContext(ctx context.Context, params *PostAsset
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for postAssetsMergeID: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostAssetsOwners adds an owner to an asset.
+//
+// Adds a user or team as an owner of the asset. Adding an owner the asset already has changes nothing..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostAssetsOwnersContext] instead.
+func (a *Client) PostAssetsOwners(params *PostAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAssetsOwnersCreated, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostAssetsOwnersContext(ctx, params, authInfo, opts...)
+}
+
+// PostAssetsOwnersContext adds an owner to an asset.
+//
+// Adds a user or team as an owner of the asset. Adding an owner the asset already has changes nothing..
+//
+// Do not use the deprecated [PostAssetsOwnersParams.Context] with this method: it would be ignored.
+func (a *Client) PostAssetsOwnersContext(ctx context.Context, params *PostAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAssetsOwnersCreated, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostAssetsOwnersParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postAssetsOwners",
+		Method:             "POST",
+		PathPattern:        "/api/v1/assets/owners/",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostAssetsOwnersReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostAssetsOwnersCreated)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postAssetsOwners: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

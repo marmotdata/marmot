@@ -47,6 +47,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Delete an asset
         """
 
+    async def test_delete_assets_owners(self) -> None:
+        """Test case for delete_assets_owners
+
+        Remove an owner from an asset
+        """
+
+    def test_delete_assets_owners_sync(self) -> None:
+        """Test case for delete_assets_owners (synchronous)
+
+        Remove an owner from an asset
+        """
+
     async def test_delete_assets_tags_id(self) -> None:
         """Test case for delete_assets_tags_id
 
@@ -239,6 +251,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         Get user's assets
         """
 
+    async def test_get_assets_owners(self) -> None:
+        """Test case for get_assets_owners
+
+        List an asset's owners
+        """
+
+    def test_get_assets_owners_sync(self) -> None:
+        """Test case for get_assets_owners (synchronous)
+
+        List an asset's owners
+        """
+
     async def test_get_assets_qualified_name(self) -> None:
         """Test case for get_assets_qualified_name
 
@@ -429,6 +453,18 @@ class TestAssetsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for post_assets_merge_id (synchronous)
 
         Merge an asset into another
+        """
+
+    async def test_post_assets_owners(self) -> None:
+        """Test case for post_assets_owners
+
+        Add an owner to an asset
+        """
+
+    def test_post_assets_owners_sync(self) -> None:
+        """Test case for post_assets_owners (synchronous)
+
+        Add an owner to an asset
         """
 
     async def test_post_assets_tags_id(self) -> None:

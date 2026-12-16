@@ -18,6 +18,7 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.aws_credential_status import AWSCredentialStatus
     from marmot.generated.models.accept_invite_request import AcceptInviteRequest
     from marmot.generated.models.activity_response import ActivityResponse
+    from marmot.generated.models.add_asset_owner_request import AddAssetOwnerRequest
     from marmot.generated.models.add_data_product_assets_request import AddDataProductAssetsRequest
     from marmot.generated.models.add_member_request import AddMemberRequest
     from marmot.generated.models.add_related_term_request import AddRelatedTermRequest
@@ -30,6 +31,8 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.asset_count import AssetCount
     from marmot.generated.models.asset_external_link import AssetExternalLink
     from marmot.generated.models.asset_identity_response import AssetIdentityResponse
+    from marmot.generated.models.asset_owner_message_response import AssetOwnerMessageResponse
+    from marmot.generated.models.asset_owners_response import AssetOwnersResponse
     from marmot.generated.models.asset_rule import AssetRule
     from marmot.generated.models.asset_rule_asset import AssetRuleAsset
     from marmot.generated.models.asset_rule_assets_response import AssetRuleAssetsResponse
@@ -399,6 +402,7 @@ from marmot.generated.models.api_key import APIKey
 from marmot.generated.models.aws_credential_status import AWSCredentialStatus
 from marmot.generated.models.accept_invite_request import AcceptInviteRequest
 from marmot.generated.models.activity_response import ActivityResponse
+from marmot.generated.models.add_asset_owner_request import AddAssetOwnerRequest
 from marmot.generated.models.add_data_product_assets_request import AddDataProductAssetsRequest
 from marmot.generated.models.add_member_request import AddMemberRequest
 from marmot.generated.models.add_related_term_request import AddRelatedTermRequest
@@ -411,6 +415,8 @@ from marmot.generated.models.asset_contribution_fields import AssetContributionF
 from marmot.generated.models.asset_count import AssetCount
 from marmot.generated.models.asset_external_link import AssetExternalLink
 from marmot.generated.models.asset_identity_response import AssetIdentityResponse
+from marmot.generated.models.asset_owner_message_response import AssetOwnerMessageResponse
+from marmot.generated.models.asset_owners_response import AssetOwnersResponse
 from marmot.generated.models.asset_rule import AssetRule
 from marmot.generated.models.asset_rule_asset import AssetRuleAsset
 from marmot.generated.models.asset_rule_assets_response import AssetRuleAssetsResponse

@@ -46,6 +46,16 @@ definitions:
           $ref: '#/definitions/Bucket'
         type: array
     type: object
+  AddAssetOwnerRequest:
+    properties:
+      owner_id:
+        type: string
+      owner_type:
+        enum:
+        - user
+        - team
+        type: string
+    type: object
   AddDataProductAssetsRequest:
     properties:
       asset_ids:
@@ -271,6 +281,18 @@ definitions:
         type: string
       mrn_parts:
         $ref: '#/definitions/MRNParts'
+    type: object
+  AssetOwnerMessageResponse:
+    properties:
+      message:
+        type: string
+    type: object
+  AssetOwnersResponse:
+    properties:
+      owners:
+        items:
+          $ref: '#/definitions/TeamOwner'
+        type: array
     type: object
   AssetRule:
     properties:
@@ -7616,6 +7638,147 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Get user's assets
+      tags:
+      - assets
+  /api/v1/assets/owners/:
+    delete:
+      description: Removes a user or team from the asset's owners.
+      operationId: deleteAssetsOwners
+      parameters:
+      - description: Asset ID
+        in: query
+        name: asset_id
+        required: true
+        type: string
+      - description: Owner type
+        enum:
+        - user
+        - team
+        in: query
+        name: owner_type
+        required: true
+        type: string
+      - description: User or team ID
+        in: query
+        name: owner_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AssetOwnerMessageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Remove an owner from an asset
+      tags:
+      - assets
+    get:
+      description: The users and teams that own the asset.
+      operationId: getAssetsOwners
+      parameters:
+      - description: Asset ID
+        in: query
+        name: asset_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/AssetOwnersResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List an asset's owners
+      tags:
+      - assets
+    post:
+      consumes:
+      - application/json
+      description: Adds a user or team as an owner of the asset. Adding an owner the
+        asset already has changes nothing.
+      operationId: postAssetsOwners
+      parameters:
+      - description: Asset ID
+        in: query
+        name: asset_id
+        required: true
+        type: string
+      - description: Owner to add
+        in: body
+        name: owner
+        required: true
+        schema:
+          $ref: '#/definitions/AddAssetOwnerRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/AssetOwnerMessageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Add an owner to an asset
       tags:
       - assets
   /api/v1/assets/qualified-name:

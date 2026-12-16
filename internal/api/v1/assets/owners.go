@@ -8,6 +8,36 @@ import (
 	"github.com/marmotdata/marmot/internal/core/team"
 )
 
+// AssetOwnersResponse lists the users and teams that own an asset.
+type AssetOwnersResponse struct {
+	Owners []*team.Owner `json:"owners"`
+} // @name AssetOwnersResponse
+
+// AddAssetOwnerRequest names a user or team to add as an owner of an asset.
+type AddAssetOwnerRequest struct {
+	OwnerType string `json:"owner_type" enums:"user,team"`
+	OwnerID   string `json:"owner_id"`
+} // @name AddAssetOwnerRequest
+
+// AssetOwnerMessageResponse confirms an owner change.
+type AssetOwnerMessageResponse struct {
+	Message string `json:"message"`
+} // @name AssetOwnerMessageResponse
+
+// @Summary List an asset's owners
+// @Description The users and teams that own the asset.
+// @Tags assets
+// @Produce json
+// @Param asset_id query string true "Asset ID"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} AssetOwnersResponse
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID getAssetsOwners
+// @Router /api/v1/assets/owners/ [get]
 func (h *Handler) listAssetOwners(w http.ResponseWriter, r *http.Request) {
 	assetID := r.URL.Query().Get("asset_id")
 	if assetID == "" {
@@ -21,11 +51,26 @@ func (h *Handler) listAssetOwners(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.RespondJSON(w, http.StatusOK, map[string]interface{}{
-		"owners": owners,
-	})
+	common.RespondJSON(w, http.StatusOK, AssetOwnersResponse{Owners: owners})
 }
 
+// @Summary Add an owner to an asset
+// @Description Adds a user or team as an owner of the asset. Adding an owner the asset already has changes nothing.
+// @Tags assets
+// @Accept json
+// @Produce json
+// @Param asset_id query string true "Asset ID"
+// @Param owner body AddAssetOwnerRequest true "Owner to add"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 201 {object} AssetOwnerMessageResponse
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID postAssetsOwners
+// @Router /api/v1/assets/owners/ [post]
 func (h *Handler) addAssetOwner(w http.ResponseWriter, r *http.Request) {
 	assetID := r.URL.Query().Get("asset_id")
 	if assetID == "" {
@@ -33,10 +78,7 @@ func (h *Handler) addAssetOwner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req struct {
-		OwnerType string `json:"owner_type"`
-		OwnerID   string `json:"owner_id"`
-	}
+	var req AddAssetOwnerRequest
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
@@ -63,9 +105,25 @@ func (h *Handler) addAssetOwner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.RespondJSON(w, http.StatusCreated, map[string]string{"message": "Owner added"})
+	common.RespondJSON(w, http.StatusCreated, AssetOwnerMessageResponse{Message: "Owner added"})
 }
 
+// @Summary Remove an owner from an asset
+// @Description Removes a user or team from the asset's owners.
+// @Tags assets
+// @Produce json
+// @Param asset_id query string true "Asset ID"
+// @Param owner_type query string true "Owner type" Enums(user, team)
+// @Param owner_id query string true "User or team ID"
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Success 200 {object} AssetOwnerMessageResponse
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID deleteAssetsOwners
+// @Router /api/v1/assets/owners/ [delete]
 func (h *Handler) removeAssetOwner(w http.ResponseWriter, r *http.Request) {
 	assetID := r.URL.Query().Get("asset_id")
 	if assetID == "" {
@@ -87,5 +145,5 @@ func (h *Handler) removeAssetOwner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	common.RespondJSON(w, http.StatusOK, map[string]string{"message": "Owner removed"})
+	common.RespondJSON(w, http.StatusOK, AssetOwnerMessageResponse{Message: "Owner removed"})
 }
