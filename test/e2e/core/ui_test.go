@@ -66,6 +66,8 @@ func playwright(t *testing.T, spec string) {
 		"MARMOT_URL=" + c.T.URL, "MARMOT_API_KEY=" + c.T.APIKey,
 		"MARMOT_ADMIN_USER=" + c.T.AdminUser, "MARMOT_ADMIN_PASSWORD=" + c.T.AdminPassword,
 		"E2E_UI_REPORT=" + report, "CI=1",
+		// Always set, even empty, so the shell's own value never reaches the journeys; empty means the default home heading.
+		"MARMOT_E2E_HOME_HEADING=" + c.T.Var("MARMOT_E2E_HOME_HEADING"),
 	}
 	out, runErr := command(t, dir, env, 15*time.Minute, pnpm, "exec", "playwright", "test", spec)
 	raw, err := os.ReadFile(report)
