@@ -389,7 +389,7 @@ func (h *Handler) stepUpTOTP(w http.ResponseWriter, r *http.Request) {
 // issueStepUp ends a confirmation with a session for u: a login handoff when asked for, otherwise a token in the response.
 func (h *Handler) issueStepUp(w http.ResponseWriter, r *http.Request, authenticated *user.User, handoff bool) {
 	if handoff {
-		if err := h.issueLoginHandoff(w, r, authenticated.ID); err != nil {
+		if err := h.issueLoginHandoff(w, r, authenticated.ID, "local"); err != nil {
 			log.Error().Err(err).Str("user_id", authenticated.ID).Msg("Failed to issue the handoff after confirming it's them")
 			common.RespondError(w, http.StatusInternalServerError, "Could not confirm it's you")
 			return
@@ -399,7 +399,7 @@ func (h *Handler) issueStepUp(w http.ResponseWriter, r *http.Request, authentica
 		return
 	}
 
-	token, err := h.authService.GenerateToken(r.Context(), authenticated, sessionClaims(authenticated))
+	token, err := h.authService.GenerateToken(r.Context(), authenticated, sessionClaims(authenticated, "local"))
 	if err != nil {
 		log.Error().Err(err).Str("user_id", authenticated.ID).Msg("Failed to issue a token after confirming it's them")
 		common.RespondError(w, http.StatusInternalServerError, "Could not confirm it's you")
@@ -409,13 +409,13 @@ func (h *Handler) issueStepUp(w http.ResponseWriter, r *http.Request, authentica
 	common.RespondJSON(w, http.StatusOK, StepUpTokenResponse{AccessToken: token, TokenType: "Bearer", ExpiresIn: 24 * 60 * 60})
 }
 
-// sessionClaims are the extra claims a password sign-in puts in a session token.
-func sessionClaims(u *user.User) map[string]interface{} {
+// sessionClaims are the extra claims a Marmot sign-in puts in a session token.
+func sessionClaims(u *user.User, authMethod string) map[string]interface{} {
 	theme := ""
 	if u.Preferences != nil {
 		theme, _ = u.Preferences["theme"].(string)
 	}
-	return map[string]interface{}{"theme": theme}
+	return map[string]interface{}{"theme": theme, "auth_method": authMethod}
 }
 
 // @Summary Start confirming it's you at a single sign-on provider
@@ -586,7 +586,7 @@ func (h *Handler) finishStepUp(w http.ResponseWriter, r *http.Request, provider 
 		fail(stepUpStale)
 		return
 	}
-	if err := h.issueLoginHandoff(w, r, result.User.ID); err != nil {
+	if err := h.issueLoginHandoff(w, r, result.User.ID, "sso"); err != nil {
 		log.Error().Err(err).Msg("Failed to issue the handoff for a step-up")
 		fail(stepUpFailed)
 		return

@@ -85,15 +85,13 @@ func recordLastSeen(next http.HandlerFunc) http.HandlerFunc {
 // user with a pending change out of the only endpoint that can clear it.
 const UpdatePasswordPath = "/api/v1/users/update-password" //nolint:gosec // G101: a route path, not a credential
 
-type jwtSessionKey struct{}
-
 // RequireJWTSession keeps API keys and exchanged IdP tokens out of interactive account changes.
 // An empty method accepts any signed Marmot JWT; "local" requires a local login session.
 func RequireJWTSession(method string) func(http.HandlerFunc) http.HandlerFunc {
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			actual, ok := r.Context().Value(jwtSessionKey{}).(string)
-			if !ok || (method != "" && actual != method) {
+			cred, ok := CredentialFromContext(r.Context())
+			if !ok || cred.Type != auth.CredentialSession || (method != "" && cred.AuthMethod != method) {
 				RespondError(w, http.StatusForbidden, "Interactive session required")
 				return
 			}
@@ -192,8 +190,7 @@ func WithAuth(userService user.Service, authService auth.Service, cfg *config.Co
 						}
 					}
 					ctx := setPrincipalContext(r.Context(), p)
-					ctx = context.WithValue(ctx, jwtSessionKey{}, claims.AuthMethod)
-					ctx = withCredential(ctx, auth.Credential{Type: auth.CredentialSession})
+					ctx = withCredential(ctx, auth.Credential{Type: auth.CredentialSession, AuthMethod: claims.AuthMethod})
 					next(w, r.WithContext(ctx))
 					return
 				}

@@ -145,7 +145,7 @@ func TestStore_LoginHandoffTicketIsHashedAtRest(t *testing.T) {
 	s := NewStore(repo)
 	ctx := context.Background()
 
-	if err := s.PutLoginHandoff(ctx, "the-ticket", "user-9"); err != nil {
+	if err := s.PutLoginHandoff(ctx, "the-ticket", "user-9", "sso"); err != nil {
 		t.Fatalf("put: %v", err)
 	}
 	if _, err := repo.GetSession(ctx, KindLoginHandoff, "the-ticket"); err != ErrNoRecord {
@@ -155,9 +155,9 @@ func TestStore_LoginHandoffTicketIsHashedAtRest(t *testing.T) {
 		t.Fatalf("expected the row under the hashed key, got %v", err)
 	}
 
-	userID, err := s.TakeLoginHandoff(ctx, "the-ticket")
-	if err != nil || userID != "user-9" {
-		t.Fatalf("redeeming with the raw ticket failed: %q %v", userID, err)
+	userID, authMethod, err := s.TakeLoginHandoff(ctx, "the-ticket")
+	if err != nil || userID != "user-9" || authMethod != "sso" {
+		t.Fatalf("redeeming with the raw ticket failed: %q %q %v", userID, authMethod, err)
 	}
 }
 
@@ -438,19 +438,19 @@ func TestStore_LoginHandoff_SingleUse(t *testing.T) {
 	s := newTestStore()
 	ctx := context.Background()
 
-	if err := s.PutLoginHandoff(ctx, "ticket-1", "user-9"); err != nil {
+	if err := s.PutLoginHandoff(ctx, "ticket-1", "user-9", "local"); err != nil {
 		t.Fatalf("put: %v", err)
 	}
 
-	userID, err := s.TakeLoginHandoff(ctx, "ticket-1")
+	userID, authMethod, err := s.TakeLoginHandoff(ctx, "ticket-1")
 	if err != nil {
 		t.Fatalf("take: %v", err)
 	}
-	if userID != "user-9" {
-		t.Fatalf("expected user-9, got %q", userID)
+	if userID != "user-9" || authMethod != "local" {
+		t.Fatalf("expected user-9/local, got %q/%q", userID, authMethod)
 	}
 
-	if _, err := s.TakeLoginHandoff(ctx, "ticket-1"); err != ErrNoRecord {
+	if _, _, err := s.TakeLoginHandoff(ctx, "ticket-1"); err != ErrNoRecord {
 		t.Fatalf("expected ErrNoRecord on the second take, got %v", err)
 	}
 }

@@ -115,8 +115,18 @@ func TestStepUpPasswordAsksForTheSecondFactorLoginWould(t *testing.T) {
 	}
 
 	token = challenge()
-	if rec := second(session, token, recovery[2], true); rec.Code != http.StatusNoContent || !handoffCookie(rec) {
-		t.Fatalf("recovery code with handoff: %d %s", rec.Code, rec.Body.String())
+	handoffRec := second(session, token, recovery[2], true)
+	if handoffRec.Code != http.StatusNoContent || !handoffCookie(handoffRec) {
+		t.Fatalf("recovery code with handoff: %d %s", handoffRec.Code, handoffRec.Body.String())
+	}
+	exReq := httptest.NewRequest(http.MethodPost, "/auth/exchange", nil)
+	for _, c := range handoffRec.Result().Cookies() {
+		exReq.AddCookie(c)
+	}
+	exRec := httptest.NewRecorder()
+	rig.h.handleLoginExchange(exRec, exReq)
+	if exRec.Code != http.StatusOK || rig.lastMethod != "local" {
+		t.Fatalf("handoff exchange: %d method=%q", exRec.Code, rig.lastMethod)
 	}
 
 	token = challenge()
@@ -126,7 +136,7 @@ func TestStepUpPasswordAsksForTheSecondFactorLoginWould(t *testing.T) {
 	if rec := second(session, token, recovery[3], false); rec.Code != http.StatusForbidden || stepUpError(t, rec.Body.Bytes()) != CodeTOTPExpired {
 		t.Fatalf("expired challenge: %d %s", rec.Code, rec.Body.String())
 	}
-	if len(rig.minted) != minted+1 {
+	if len(rig.minted) != minted+2 {
 		t.Fatalf("minted %v", rig.minted)
 	}
 }

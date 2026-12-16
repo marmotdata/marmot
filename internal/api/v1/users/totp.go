@@ -453,12 +453,7 @@ func (h *Handler) respondTOTPRecovery(w http.ResponseWriter, r *http.Request, id
 		h.respondMFAError(w, err)
 		return
 	}
-	claims := map[string]interface{}{}
-	for key, value := range u.Preferences {
-		claims[key] = value
-	}
-	claims["auth_method"] = "local"
-	token, err := h.authService.GenerateToken(r.Context(), u, claims)
+	token, err := h.authService.GenerateToken(r.Context(), u, localClaims(u))
 	if err != nil {
 		h.respondMFAError(w, err)
 		return

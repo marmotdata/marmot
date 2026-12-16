@@ -191,14 +191,8 @@ func (s *Service) failed(ctx context.Context, tx pgx.Tx, id string) error {
 	var lockedUntil *time.Time
 	if attempts >= 5 {
 		durations := []time.Duration{5 * time.Minute, 15 * time.Minute, time.Hour, 24 * time.Hour}
-		index := level
-		if index >= len(durations) {
-			index = len(durations) - 1
-		}
-		if level < len(durations) {
-			level++
-		}
-		until := s.now().Add(durations[index])
+		until := s.now().Add(durations[min(level, len(durations)-1)])
+		level = min(level+1, len(durations))
 		lockedUntil = &until
 	}
 	_, err := tx.Exec(ctx, `UPDATE user_totp SET failed_attempts=$2,failure_window=$3,lockout_level=$4,locked_until=$5 WHERE user_id=$1`, id, attempts, windowStart, level, lockedUntil)
@@ -324,7 +318,7 @@ func (s *Service) Confirm(ctx context.Context, id, code string) ([]string, error
 }
 
 func (s *Service) ConfirmEnrollment(ctx context.Context, token, code string) (string, []string, error) {
-	id, err := s.enrollmentUser(ctx, token)
+	id, err := s.EnrollmentUser(ctx, token)
 	if err != nil {
 		return "", nil, err
 	}
@@ -441,7 +435,7 @@ func (s *Service) IssueChallenge(ctx context.Context, id, purpose string) (strin
 	return token, nil
 }
 
-func (s *Service) enrollmentUser(ctx context.Context, token string) (string, error) {
+func (s *Service) EnrollmentUser(ctx context.Context, token string) (string, error) {
 	if len(token) != 64 {
 		return "", ErrInvalidChallenge
 	}
@@ -457,10 +451,6 @@ func (s *Service) enrollmentUser(ctx context.Context, token string) (string, err
 		return s.checkChallenge(ctx, tx, a, token, PurposeEnrollment)
 	})
 	return id, err
-}
-
-func (s *Service) EnrollmentUser(ctx context.Context, token string) (string, error) {
-	return s.enrollmentUser(ctx, token)
 }
 
 func (s *Service) checkChallenge(ctx context.Context, tx pgx.Tx, a account, token, purpose string) error {

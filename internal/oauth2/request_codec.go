@@ -163,20 +163,21 @@ func decodeRequest(ctx context.Context, data []byte, lookup clientLookup) (fosit
 
 // storedLoginHandoff is what a login handoff ticket points at.
 type storedLoginHandoff struct {
-	UserID string `json:"user_id"`
+	UserID     string `json:"user_id"`
+	AuthMethod string `json:"auth_method,omitempty"`
 }
 
-func encodeLoginHandoff(userID string) ([]byte, error) {
-	return json.Marshal(storedLoginHandoff{UserID: userID})
+func encodeLoginHandoff(userID, authMethod string) ([]byte, error) {
+	return json.Marshal(storedLoginHandoff{UserID: userID, AuthMethod: authMethod})
 }
 
-func decodeLoginHandoff(data []byte) (string, error) {
+func decodeLoginHandoff(data []byte) (storedLoginHandoff, error) {
 	var h storedLoginHandoff
 	if err := json.Unmarshal(data, &h); err != nil {
-		return "", fmt.Errorf("decoding login handoff: %w", err)
+		return h, fmt.Errorf("decoding login handoff: %w", err)
 	}
 	if h.UserID == "" {
-		return "", errors.New("login handoff has no user")
+		return h, errors.New("login handoff has no user")
 	}
-	return h.UserID, nil
+	return h, nil
 }

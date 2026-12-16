@@ -95,14 +95,6 @@
 				mono
 				required
 				oninput={(event: Event) => (recoveryCode = (event.target as HTMLInputElement).value)}
-				onpaste={(event: ClipboardEvent) => {
-					const value = event.clipboardData?.getData('text').trim() ?? '';
-					if (/^[a-f\d]{32}$/i.test(value)) {
-						event.preventDefault();
-						recoveryCode = value;
-						void submit(value);
-					}
-				}}
 			></mm-text-field>
 			<mm-button class="block" variant="primary" type="submit" {loading}
 				>{m.totp_verify()}</mm-button

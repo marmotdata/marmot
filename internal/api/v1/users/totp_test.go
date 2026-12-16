@@ -39,7 +39,7 @@ func TestTOTPHTTPAuthenticationBoundary(t *testing.T) {
 	t.Cleanup(func() { common.SetTOTPService(nil) })
 	cfg := &config.Config{}
 	cfg.Auth.TOTP.Enabled = true
-	handler := NewHandler(users, tokens, cfg, factors)
+	handler := NewHandler(users, tokens, cfg).WithMFA(factors)
 	mux := http.NewServeMux()
 	serverMux := http.NewServeMux()
 	seen := map[string]bool{}

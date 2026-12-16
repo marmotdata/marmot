@@ -19,15 +19,16 @@ type Handler struct {
 	teams       TeamAdder
 }
 
-func NewHandler(userService user.Service, authService auth.Service, cfg *config.Config, factors ...*mfa.Service) *Handler {
-	h := &Handler{
+func NewHandler(userService user.Service, authService auth.Service, cfg *config.Config) *Handler {
+	return &Handler{
 		userService: userService,
 		authService: authService,
 		config:      cfg,
 	}
-	if len(factors) > 0 {
-		h.mfa = factors[0]
-	}
+}
+
+func (h *Handler) WithMFA(s *mfa.Service) *Handler {
+	h.mfa = s
 	return h
 }
 

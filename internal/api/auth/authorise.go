@@ -72,9 +72,7 @@ func (h *Handler) completePending(w http.ResponseWriter, r *http.Request, sessio
 	}
 
 	session := marmotOAuth2.NewMarmotSession(userID, username)
-	if authMethod == "sso" {
-		session.AuthMethod = "sso"
-	}
+	session.AuthMethod = authMethod
 
 	resp, err := h.oauthProvider.NewAuthorizeResponse(r.Context(), pending, session)
 	if err != nil {

@@ -46,7 +46,7 @@ func TestLoginHandoff_Issue_SetsCookie(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/auth/google/callback", nil)
 	rec := httptest.NewRecorder()
 
-	if err := h.issueLoginHandoff(rec, req, handoffUser.ID); err != nil {
+	if err := h.issueLoginHandoff(rec, req, handoffUser.ID, "sso"); err != nil {
 		t.Fatalf("issueLoginHandoff: %v", err)
 	}
 
@@ -85,7 +85,7 @@ func TestLoginHandoff_StoresNoToken(t *testing.T) {
 	h := newLoginHandoffHandlerOn(repo)
 
 	rec := httptest.NewRecorder()
-	if err := h.issueLoginHandoff(rec, httptest.NewRequest(http.MethodGet, "/", nil), handoffUser.ID); err != nil {
+	if err := h.issueLoginHandoff(rec, httptest.NewRequest(http.MethodGet, "/", nil), handoffUser.ID, "sso"); err != nil {
 		t.Fatalf("issue: %v", err)
 	}
 	ticket := rec.Result().Cookies()[0].Value
@@ -103,11 +103,8 @@ func TestLoginHandoff_StoresNoToken(t *testing.T) {
 	if err := json.Unmarshal(data, &stored); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	if stored["user_id"] != handoffUser.ID {
-		t.Fatalf("expected the user id to be stored, got %v", stored)
-	}
-	if len(stored) != 1 {
-		t.Fatalf("expected nothing but the user id in the row, got %v", stored)
+	if stored["user_id"] != handoffUser.ID || stored["auth_method"] != "sso" || len(stored) != 2 {
+		t.Fatalf("expected only user_id and auth_method in the row, got %v", stored)
 	}
 }
 
@@ -116,7 +113,7 @@ func TestLoginHandoff_Exchange_Success(t *testing.T) {
 
 	issueReq := httptest.NewRequest(http.MethodGet, "/", nil)
 	issueRec := httptest.NewRecorder()
-	if err := h.issueLoginHandoff(issueRec, issueReq, handoffUser.ID); err != nil {
+	if err := h.issueLoginHandoff(issueRec, issueReq, handoffUser.ID, "sso"); err != nil {
 		t.Fatalf("issue: %v", err)
 	}
 	cookies := issueRec.Result().Cookies()
@@ -151,7 +148,7 @@ func TestLoginHandoff_ExchangeOnAnotherReplica(t *testing.T) {
 	redeeming := newLoginHandoffHandlerOn(repo)
 
 	issueRec := httptest.NewRecorder()
-	if err := issuing.issueLoginHandoff(issueRec, httptest.NewRequest(http.MethodGet, "/", nil), handoffUser.ID); err != nil {
+	if err := issuing.issueLoginHandoff(issueRec, httptest.NewRequest(http.MethodGet, "/", nil), handoffUser.ID, "sso"); err != nil {
 		t.Fatalf("issue: %v", err)
 	}
 
@@ -196,7 +193,7 @@ func TestLoginHandoff_SingleUse(t *testing.T) {
 	h := newLoginHandoffHandler()
 
 	issueRec := httptest.NewRecorder()
-	if err := h.issueLoginHandoff(issueRec, httptest.NewRequest(http.MethodGet, "/", nil), handoffUser.ID); err != nil {
+	if err := h.issueLoginHandoff(issueRec, httptest.NewRequest(http.MethodGet, "/", nil), handoffUser.ID, "sso"); err != nil {
 		t.Fatalf("issue: %v", err)
 	}
 	cookies := issueRec.Result().Cookies()
@@ -245,5 +242,33 @@ func TestLoginHandoff_Expired(t *testing.T) {
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401 for an expired ticket, got %d", rec.Code)
+	}
+}
+
+func TestLoginHandoff_ExchangePreservesAuthMethod(t *testing.T) {
+	for _, want := range []string{"sso", "local"} {
+		t.Run(want, func(t *testing.T) {
+			var got string
+			h := newLoginHandoffHandler()
+			h.authService = &mockAuthService{
+				generateTokenFn: func(_ context.Context, u *user.User, prefs map[string]interface{}) (string, error) {
+					got, _ = prefs["auth_method"].(string)
+					return "jwt-" + u.ID, nil
+				},
+			}
+			issueRec := httptest.NewRecorder()
+			if err := h.issueLoginHandoff(issueRec, httptest.NewRequest(http.MethodGet, "/", nil), handoffUser.ID, want); err != nil {
+				t.Fatalf("issue: %v", err)
+			}
+			exReq := httptest.NewRequest(http.MethodPost, "/auth/exchange", nil)
+			for _, c := range issueRec.Result().Cookies() {
+				exReq.AddCookie(c)
+			}
+			exRec := httptest.NewRecorder()
+			h.handleLoginExchange(exRec, exReq)
+			if exRec.Code != http.StatusOK || got != want {
+				t.Fatalf("code=%d auth_method=%q, want %q", exRec.Code, got, want)
+			}
+		})
 	}
 }

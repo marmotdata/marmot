@@ -114,20 +114,16 @@ func (h *Handler) completeLocalLogin(w http.ResponseWriter, r *http.Request, u *
 	h.issueSession(w, r, u)
 }
 
-func (h *Handler) issueSession(w http.ResponseWriter, r *http.Request, authenticatedUser *user.User) {
+func localClaims(u *user.User) map[string]interface{} {
 	theme := ""
-	if authenticatedUser.Preferences != nil {
-		if themeVal, ok := authenticatedUser.Preferences["theme"].(string); ok {
-			theme = themeVal
-		}
+	if u.Preferences != nil {
+		theme, _ = u.Preferences["theme"].(string)
 	}
+	return map[string]interface{}{"theme": theme, "auth_method": "local"}
+}
 
-	extraClaims := map[string]interface{}{
-		"theme":       theme,
-		"auth_method": "local",
-	}
-
-	token, err := h.authService.GenerateToken(r.Context(), authenticatedUser, extraClaims)
+func (h *Handler) issueSession(w http.ResponseWriter, r *http.Request, authenticatedUser *user.User) {
+	token, err := h.authService.GenerateToken(r.Context(), authenticatedUser, localClaims(authenticatedUser))
 	if err != nil {
 		log.Error().Err(err).Str("user_id", authenticatedUser.ID).Msg("Failed to generate token")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to generate token")

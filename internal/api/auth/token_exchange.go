@@ -122,10 +122,7 @@ func (h *Handler) handleAuthorizationCodeGrant(w http.ResponseWriter, r *http.Re
 	}
 
 	// Only an authorization code bound to an SSO session may bypass local MFA.
-	claims := map[string]interface{}{}
-	if mSession.AuthMethod == "sso" {
-		claims["auth_method"] = "sso"
-	}
+	claims := map[string]interface{}{"auth_method": mSession.AuthMethod}
 	clientID := accessReq.GetClient().GetID()
 
 	// Revoking an app deletes its grant, and a code it was given before then would otherwise create the grant again

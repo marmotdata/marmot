@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { fetchApi } from '#lib/api.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -35,9 +36,7 @@
 			const flags = await config.json();
 			if (!flags.totp_enabled) return;
 			required = !!flags.totp_required;
-			const response = await fetch('/api/v1/users/totp', {
-				headers: { Authorization: `Bearer ${auth.getToken() || ''}` }
-			});
+			const response = await fetchApi('/users/totp');
 			if (!response.ok) throw new Error(m.totp_error());
 			status = await response.json();
 		} catch {
