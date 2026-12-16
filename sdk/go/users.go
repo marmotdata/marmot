@@ -37,7 +37,8 @@ type CreateUserInput struct {
 
 // UpdateUserInput is the input for UsersService.Update.
 type UpdateUserInput struct {
-	Name           string
+	Name string
+	// Deprecated: Marmot has no separate email field and ignores this; the username is the email.
 	Email          string
 	Password       string
 	RoleNames      []string
@@ -116,7 +117,6 @@ func (s *UsersService) Create(ctx context.Context, in CreateUserInput) (*User, e
 func (s *UsersService) Update(ctx context.Context, id string, in UpdateUserInput) (*User, error) {
 	body := &models.UpdateUserInput{
 		Name:           in.Name,
-		Email:          in.Email,
 		Password:       in.Password,
 		RoleNames:      in.RoleNames,
 		ProfilePicture: in.ProfilePicture,

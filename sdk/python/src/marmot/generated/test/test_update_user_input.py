@@ -34,7 +34,6 @@ class TestUpdateUserInput(unittest.TestCase):
         if include_optional:
             return UpdateUserInput(
                 active = True,
-                email = '',
                 name = '',
                 password = '01234567',
                 preferences = { },

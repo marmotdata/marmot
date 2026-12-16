@@ -27,7 +27,6 @@ class UpdateUserInput(BaseModel):
     """
 
     active: StrictBool | None = None
-    email: StrictStr | None = None
     name: StrictStr | None = None
     password: Annotated[str, Field(min_length=8, strict=True)] | None = None
     preferences: dict[str, Any] | None = None
@@ -35,7 +34,6 @@ class UpdateUserInput(BaseModel):
     role_names: Annotated[list[StrictStr], Field(min_length=1)] | None = None
     __properties: ClassVar[list[str]] = [
         "active",
-        "email",
         "name",
         "password",
         "preferences",
@@ -93,7 +91,6 @@ class UpdateUserInput(BaseModel):
         return cls.model_validate(
             {
                 "active": obj.get("active"),
-                "email": obj.get("email"),
                 "name": obj.get("name"),
                 "password": obj.get("password"),
                 "preferences": obj.get("preferences"),

@@ -130,11 +130,15 @@ func TestAuthenticate_UsernameNamesOneAccount_Postgres(t *testing.T) {
 		}
 	}
 
-	// Two accounts that differ only in case are both exact matches for themselves, and neither answers to a third spelling.
+	// Two accounts that differ only in case are both exact matches for themselves, and neither answers to a third spelling. Create refuses the second, so it is renamed in SQL, as on an install that predates that check.
 	if _, err := svc.Create(ctx, CreateUserInput{Username: "Bob@example.com", Name: "Bob", Password: "a-long-password", RoleNames: []string{"user"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Create(ctx, CreateUserInput{Username: "bob@example.com", Name: "bob", Password: "a-long-password", RoleNames: []string{"user"}}); err != nil {
+	other, err := svc.Create(ctx, CreateUserInput{Username: "other-bob@example.com", Name: "bob", Password: "a-long-password", RoleNames: []string{"user"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "UPDATE users SET username = 'bob@example.com' WHERE id = $1", other.ID); err != nil {
 		t.Fatal(err)
 	}
 	if u, err := svc.GetUserByUsername(ctx, "Bob@example.com"); err != nil || u.Username != "Bob@example.com" {

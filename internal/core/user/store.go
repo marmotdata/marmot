@@ -570,9 +570,7 @@ func (r *PostgresRepository) GetUserByUsername(ctx context.Context, username str
 			   COALESCE(ur.roles, '[]'::json)
 		FROM users u
 		LEFT JOIN user_roles ur ON ur.user_id = u.id
-		WHERE lower(u.username) = lower($1)
-		ORDER BY u.username = $1 DESC
-		LIMIT 1`
+		WHERE u.username = $1`
 
 	user, err := scanUser(r.db.QueryRow(ctx, query, username))
 	if err == nil {

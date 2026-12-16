@@ -20,9 +20,6 @@ type UpdateUserInput struct {
 	// active
 	Active bool `json:"active,omitempty"`
 
-	// email
-	Email string `json:"email,omitempty"`
-
 	// name
 	Name string `json:"name,omitempty"`
 
