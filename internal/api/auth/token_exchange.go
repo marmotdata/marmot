@@ -261,7 +261,7 @@ func (h *Handler) respondWithMarmotToken(w http.ResponseWriter, r *http.Request,
 		respondOAuthError(w, http.StatusBadRequest, "invalid_grant", "User account is inactive")
 		return
 	}
-	token, err := h.authService.GenerateTokenForClient(r.Context(), usr, tokenExchangeClientID, "", map[string]interface{}{"auth_method": "sso"})
+	token, err := h.authService.GenerateTokenForClient(r.Context(), usr, tokenExchangeClientID, "", map[string]interface{}{"auth_method": coreauth.AuthMethodSSO})
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to generate token")
 		respondOAuthError(w, http.StatusInternalServerError, "server_error", "Failed to generate token")

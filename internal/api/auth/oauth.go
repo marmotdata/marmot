@@ -131,7 +131,7 @@ func (h *Handler) handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.issueLoginHandoff(w, r, user.ID, "sso"); err != nil {
+	if err := h.issueLoginHandoff(w, r, user.ID, coreauth.AuthMethodSSO); err != nil {
 		log.Error().Err(err).Msg("Failed to issue login handoff")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to complete login")
 		return

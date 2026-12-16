@@ -389,7 +389,7 @@ func (h *Handler) stepUpTOTP(w http.ResponseWriter, r *http.Request) {
 // issueStepUp ends a confirmation with a session for u: a login handoff when asked for, otherwise a token in the response.
 func (h *Handler) issueStepUp(w http.ResponseWriter, r *http.Request, authenticated *user.User, handoff bool) {
 	if handoff {
-		if err := h.issueLoginHandoff(w, r, authenticated.ID, "local"); err != nil {
+		if err := h.issueLoginHandoff(w, r, authenticated.ID, coreauth.AuthMethodLocal); err != nil {
 			log.Error().Err(err).Str("user_id", authenticated.ID).Msg("Failed to issue the handoff after confirming it's them")
 			common.RespondError(w, http.StatusInternalServerError, "Could not confirm it's you")
 			return
@@ -399,7 +399,7 @@ func (h *Handler) issueStepUp(w http.ResponseWriter, r *http.Request, authentica
 		return
 	}
 
-	token, err := h.authService.GenerateToken(r.Context(), authenticated, sessionClaims(authenticated, "local"))
+	token, err := h.authService.GenerateToken(r.Context(), authenticated, sessionClaims(authenticated, coreauth.AuthMethodLocal))
 	if err != nil {
 		log.Error().Err(err).Str("user_id", authenticated.ID).Msg("Failed to issue a token after confirming it's them")
 		common.RespondError(w, http.StatusInternalServerError, "Could not confirm it's you")
@@ -586,7 +586,7 @@ func (h *Handler) finishStepUp(w http.ResponseWriter, r *http.Request, provider 
 		fail(stepUpStale)
 		return
 	}
-	if err := h.issueLoginHandoff(w, r, result.User.ID, "sso"); err != nil {
+	if err := h.issueLoginHandoff(w, r, result.User.ID, coreauth.AuthMethodSSO); err != nil {
 		log.Error().Err(err).Msg("Failed to issue the handoff for a step-up")
 		fail(stepUpFailed)
 		return

@@ -119,7 +119,7 @@ func localClaims(u *user.User) map[string]interface{} {
 	if u.Preferences != nil {
 		theme, _ = u.Preferences["theme"].(string)
 	}
-	return map[string]interface{}{"theme": theme, "auth_method": "local"}
+	return map[string]interface{}{"theme": theme, "auth_method": auth.AuthMethodLocal}
 }
 
 func (h *Handler) issueSession(w http.ResponseWriter, r *http.Request, authenticatedUser *user.User) {

@@ -16,6 +16,12 @@ const (
 	CredentialOIDC                 = "oidc"
 )
 
+// Session authentication methods.
+const (
+	AuthMethodLocal = "local"
+	AuthMethodSSO   = "sso"
+)
+
 // IsAPIKey reports whether the credential is a user or service account API key.
 func (c Credential) IsAPIKey() bool {
 	return c.Type == CredentialUserAPIKey || c.Type == CredentialServiceAccountAPIKey

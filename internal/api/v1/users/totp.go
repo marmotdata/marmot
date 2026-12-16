@@ -8,6 +8,7 @@ import (
 
 	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
+	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/mfa"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/rs/zerolog/log"
@@ -39,10 +40,10 @@ func (h *Handler) totpRoutes() []common.Route {
 		{Path: "/api/v1/users/login/totp/confirm", Method: http.MethodPost, Handler: h.confirmRequiredTOTP, Middleware: []func(http.HandlerFunc) http.HandlerFunc{limit}},
 		{Path: "/api/v1/users/totp", Method: http.MethodGet, Handler: h.totpStatus, Middleware: []func(http.HandlerFunc) http.HandlerFunc{protect}},
 		{Path: "/api/v1/users/totp/enrolled", Method: http.MethodGet, Handler: h.listTOTPEnrollment, Middleware: []func(http.HandlerFunc) http.HandlerFunc{protect, common.RequirePermission(h.userService, "users", "view")}},
-		{Path: "/api/v1/users/totp/setup", Method: http.MethodPost, Handler: h.setupTOTP, Middleware: []func(http.HandlerFunc) http.HandlerFunc{protect, common.RequireJWTSession("local"), noApp, limit}},
-		{Path: "/api/v1/users/totp/confirm", Method: http.MethodPost, Handler: h.confirmTOTP, Middleware: []func(http.HandlerFunc) http.HandlerFunc{protect, common.RequireJWTSession("local"), noApp, limit}},
-		{Path: "/api/v1/users/totp", Method: http.MethodDelete, Handler: h.disableTOTP, Middleware: []func(http.HandlerFunc) http.HandlerFunc{protect, common.RequireJWTSession("local"), noApp, limit}},
-		{Path: "/api/v1/users/totp/recovery", Method: http.MethodPost, Handler: h.regenerateRecovery, Middleware: []func(http.HandlerFunc) http.HandlerFunc{protect, common.RequireJWTSession("local"), noApp, limit}},
+		{Path: "/api/v1/users/totp/setup", Method: http.MethodPost, Handler: h.setupTOTP, Middleware: []func(http.HandlerFunc) http.HandlerFunc{protect, common.RequireJWTSession(auth.AuthMethodLocal), noApp, limit}},
+		{Path: "/api/v1/users/totp/confirm", Method: http.MethodPost, Handler: h.confirmTOTP, Middleware: []func(http.HandlerFunc) http.HandlerFunc{protect, common.RequireJWTSession(auth.AuthMethodLocal), noApp, limit}},
+		{Path: "/api/v1/users/totp", Method: http.MethodDelete, Handler: h.disableTOTP, Middleware: []func(http.HandlerFunc) http.HandlerFunc{protect, common.RequireJWTSession(auth.AuthMethodLocal), noApp, limit}},
+		{Path: "/api/v1/users/totp/recovery", Method: http.MethodPost, Handler: h.regenerateRecovery, Middleware: []func(http.HandlerFunc) http.HandlerFunc{protect, common.RequireJWTSession(auth.AuthMethodLocal), noApp, limit}},
 		{Path: "/api/v1/users/totp/reset/{id}", Method: http.MethodDelete, Handler: h.resetTOTP, Middleware: []func(http.HandlerFunc) http.HandlerFunc{protect, common.RequireJWTSession(""), noApp, common.RequirePermission(h.userService, "users", "manage"), limit}},
 	}
 }

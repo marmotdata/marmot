@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"cmp"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -80,9 +79,8 @@ func (h *Handler) handleLoginExchange(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Minted here rather than at the callback, so no token is ever written to
-	// the database. A ticket stored before an upgrade carried no auth_method
-	// and could only come from SSO.
-	token, err := h.authService.GenerateToken(r.Context(), usr, sessionClaims(usr, cmp.Or(authMethod, "sso")))
+	// the database.
+	token, err := h.authService.GenerateToken(r.Context(), usr, sessionClaims(usr, authMethod))
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to generate token for login handoff")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to complete login")

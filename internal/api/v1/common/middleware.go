@@ -41,7 +41,7 @@ func SetTOTPService(svc *mfa.Service) { globalTOTPService = svc }
 // TOTPEnrollmentPending checks the current server policy against the stored
 // factor. SSO sessions and API keys use their own authentication contracts.
 func TOTPEnrollmentPending(ctx context.Context, cfg *config.Config, id string, claims *auth.Claims) (bool, error) {
-	if !cfg.Auth.TOTP.Required || claims.AuthMethod == "sso" {
+	if !cfg.Auth.TOTP.Required || claims.AuthMethod == auth.AuthMethodSSO {
 		return false, nil
 	}
 	if globalTOTPService == nil {
