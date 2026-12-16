@@ -1,0 +1,11 @@
+# Realistic example names.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-19.yml
+  input: |
+    Name the table orders_daily in the warehouse database, owned by Jane Doe.
+  absent: Marmot.R-WRITE-19
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-19.yml
+  input: |
+    Name the table foo in the Acme Corp database.
+  contains: Marmot.R-WRITE-19

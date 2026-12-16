@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the files agents read and maintain: R-AGENT-1 (no personal paths or emails), R-AGENT-3 (skills layout), R-AGENT-4 (read-only reviewers) and R-AGENT-5 (length budgets). Pass file paths to check only those, as the pre-commit hook does.
+# Checks the files agents read and maintain: R-AGENT-1 (no personal paths or emails), R-AGENT-2 and D-17 (nothing personal or under .claude/ tracked), R-AGENT-3 (skills layout) and R-AGENT-5 (length budgets). Pass file paths to check only those, as the pre-commit hook does.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -7,7 +7,7 @@ cd "$(git rev-parse --show-toplevel)"
 fail=0
 err() { echo "check-agent-files: $*" >&2; fail=1; }
 
-scope='(^|/)(AGENTS|CLAUDE|RULES)\.md$|^\.agents/|^\.claude/|^\.githooks/|^\.github/pull_request_template\.md$'
+scope='(^|/)(AGENTS|CLAUDE|RULES)\.md$|^\.agents/|^scripts/githooks/|^\.github/pull_request_template\.md$'
 if [ "$#" -gt 0 ]; then
   files=$(printf '%s\n' "$@" | grep -E "$scope" || true)
 else
@@ -29,10 +29,10 @@ while IFS= read -r f; do
   done < <(grep -IoE "$email" "$f" || true)
 done <<<"$files"
 
-# R-AGENT-2: personal files are never tracked.
+# R-AGENT-2, D-17: personal files and anything under .claude/ are never tracked.
 while IFS= read -r f; do
-  [ -n "$f" ] && err "$f is personal and must not be tracked [R-AGENT-2]"
-done < <(git ls-files | grep -E '(^|/)CLAUDE\.local\.md$|^\.claude/settings\.local\.json$|^\.claude/worktrees/' || true)
+  [ -n "$f" ] && err "$f is personal and must not be tracked [R-AGENT-2, D-17]"
+done < <(git ls-files | grep -E '(^|/)CLAUDE\.local\.md$|^\.claude/' || true)
 
 # Every CLAUDE.md is exactly an import of the AGENTS.md beside it (D-1).
 while IFS= read -r f; do
@@ -42,10 +42,7 @@ while IFS= read -r f; do
 done <<<"$files"
 
 if [ "$#" -eq 0 ]; then
-  # R-AGENT-3: skills live only in .agents/skills (a local .claude/skills link from make agent-setup is never tracked), and each skill names its own directory.
-  if git ls-files --error-unmatch .claude/skills >/dev/null 2>&1 || [ -n "$(git ls-files .claude/skills)" ]; then
-    err ".claude/skills must not be committed; make agent-setup links it locally [R-AGENT-3]"
-  fi
+  # R-AGENT-3: each skill names its own directory and says when to use it.
   for dir in .agents/skills/*/; do
     [ -d "$dir" ] || continue
     dir=${dir%/}
@@ -54,17 +51,6 @@ if [ "$#" -eq 0 ]; then
     if [ ! -f "$skill" ]; then err "$dir has no SKILL.md [R-AGENT-3]"; continue; fi
     grep -qxE "name: $name" "$skill" || err "$skill: frontmatter name must be $name [R-AGENT-3]"
     grep -qE '^description: .{20,}' "$skill" || err "$skill: needs a description saying when to use it [R-AGENT-3]"
-  done
-
-  # R-AGENT-4: reviewers are read-only.
-  for agent in .claude/agents/*.md; do
-    [ -f "$agent" ] || continue
-    tools=$(grep -m1 -E '^tools:' "$agent" || true)
-    if [ -z "$tools" ]; then
-      err "$agent: needs a tools: line, since an agent without one inherits every tool [R-AGENT-4]"
-    elif grep -qE '\b(Edit|Write|Bash|NotebookEdit|MultiEdit)\b' <<<"$tools"; then
-      err "$agent: reviewers are read-only, so tools must not include $tools [R-AGENT-4]"
-    fi
   done
 
   # R-AGENT-5: length budgets.

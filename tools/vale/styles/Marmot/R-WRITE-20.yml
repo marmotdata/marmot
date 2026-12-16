@@ -1,0 +1,10 @@
+# Buttons and labels are a verb and an object with no arrow ("Run query", never "Continue →").
+extends: existence
+message: "Drop the arrow from '%s': a label is a verb and an object."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+nonword: true
+tokens:
+  # An arrow that opens or closes a label ("Continue →", "← Back"); an arrow inside a sentence naming a settings path is fine
+  - '^\s*(?:[←⟵«]|<-)'
+  - '(?:[→⟶➜➔»]|->)\s*$'

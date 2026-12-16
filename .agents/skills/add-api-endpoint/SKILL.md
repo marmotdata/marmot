@@ -9,8 +9,9 @@ description: Use when adding or changing a REST endpoint in the Marmot server. C
 
 ## 1. Domain logic
 
-Put the logic in the service under `internal/core/<concept>/` (service, store, Postgres repository), not in the
-handler. A schema change needs a migration first (`add-migration` skill).
+First check that no endpoint or store query already returns the data (`git grep` the route paths and the store);
+extend that instead of adding a near-duplicate. Put the logic in the service under `internal/core/<concept>/`
+(service, store, Postgres repository), not in the handler. A list endpoint takes a limit or pages its results. A schema change needs a migration first (`add-migration` skill).
 
 ## 2. Handler and route
 
@@ -46,13 +47,16 @@ matches case-insensitively like the search filters do, and tests use the real ca
 ## 5. Tests
 
 - Handler tests in the package with `pgtest.TempDB(t)` for a real database; see `internal/api/v1/users/*_test.go`.
+  Call the route through its middleware, as the `wire` helper in `internal/api/v1/users/oauth_authz_test.go` does,
+  so the auth and permission checks run in the test.
 - Cover the permission check: a caller without the permission gets 403.
 - MCP tools that expose the same data render catalog text with the `internal/mcp/render.go` helpers (R-MCP-1).
 
 ## 6. Docs
 
 Update the page in `web/docs/docs` that covers the feature, in the same change (R-DOC-3). Swagger feeds the API
-reference; describe the behaviour, not the parameters.
+reference; describe the behaviour, not the parameters. An endpoint with no feature page of its own (a new read of
+existing data) gets a short example under its resource in `web/docs/docs/SDK/index.md`.
 
 ## Done when
 

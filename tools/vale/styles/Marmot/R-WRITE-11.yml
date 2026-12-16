@@ -1,0 +1,10 @@
+# A page opens with what the thing does or what the page gets done, never by narrating itself ("This guide will walk you through", "In this page").
+extends: existence
+message: "'%s' narrates the page: open with what the thing does or what the page gets done."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+ignorecase: true
+tokens:
+  - 'this (?:guide|page|section|tutorial|document)(?: will)? (?:walks?|takes?|shows?|explains?|covers?|describes?) you'
+  - 'in this (?:guide|page|section|tutorial|document)\b'
+  - 'this (?:guide|page|section|tutorial) (?:will )?(?:show|explain|cover|describe)s?\b'

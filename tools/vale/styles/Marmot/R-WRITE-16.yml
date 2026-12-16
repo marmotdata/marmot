@@ -1,0 +1,17 @@
+# The plain, common word: "select" not "click", "manually" not "by hand", "remove" not "get rid of", and "you can" rather than "allows you to".
+extends: substitution
+message: "Use '%s' instead of '%s'."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+ignorecase: true
+swap:
+  click on: select
+  clicking: selecting
+  click: select
+  clicked: selected
+  by hand: manually
+  get rid of: remove
+  allows you to: you can
+  allow you to: you can
+  enables you to: you can
+  enable you to: you can

@@ -1,0 +1,11 @@
+# No page narration.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-11.yml
+  input: |
+    Serving plugins run discovery inside your network and send the results to Marmot.
+  absent: Marmot.R-WRITE-11
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-11.yml
+  input: |
+    This guide walks you through serving plugins from your network.
+  contains: Marmot.R-WRITE-11

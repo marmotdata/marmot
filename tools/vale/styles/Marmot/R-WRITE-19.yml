@@ -1,0 +1,12 @@
+# Examples use realistic names (warehouse, orders_daily, marmot.example.com, Jane Doe), never placeholders such as foo, Acme or lorem ipsum.
+extends: existence
+message: "Replace '%s' with a realistic example name."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: warning
+ignorecase: true
+tokens:
+  - foo
+  - foobar
+  - baz
+  - 'acme(?: corp)?'
+  - lorem ipsum

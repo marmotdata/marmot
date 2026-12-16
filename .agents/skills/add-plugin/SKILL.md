@@ -25,6 +25,8 @@ description: Use when adding a new Marmot plugin under plugins/<name>, including
 - Never write the scan time as a creation time, and keep values that drift between identical runs (sizes,
   timestamps) out of metadata, or the second run is not idempotent.
 - Read only what the config points at (R-PLUGIN-7).
+- When reading one object's details fails (no permission on a schema, a timeout), fail the run, never send the object
+  with those fields empty: an empty field wipes what the catalog already holds (R-PLUGIN-8).
 
 ## 3. Unit tests and checks
 
@@ -36,12 +38,17 @@ description: Use when adding a new Marmot plugin under plugins/<name>, including
 
 `plugins/<name>/README.md` is the plugin's documentation, published with each release (R-DOC-2). Follow
 `plugins/postgresql/README.md`: what it discovers, the MRN form, required permissions and anything a user must
-know about removal or metrics. Follow the writing rules (R-WRITE-*). Do not add pages under
+know about removal or metrics. `make verify-prose` checks the README and the plugin's `label`, `description` and
+`Meta` text against R-WRITE-*: labels in sentence case, descriptions one or two plain sentences. Do not add pages under
 `web/docs/docs/Plugins/`, and do not edit `internal/plugin/install/core_plugins.json` (D-5).
+
+Add an entry for the plugin to `web/docs/src/data/plugins.ts` (its id, a short display name, its
+`Meta.Description` and an icon), without a `docId`; `make verify-prose` fails until it is there.
 
 ## 5. End-to-end test
 
-Read `test/e2e/README.md` "Adding a plugin test". Then create `test/e2e/plugins/<name>/`:
+Read `test/e2e/README.md` "Adding a plugin test". Then create `test/e2e/plugins/<name>/` (a `README.md` there is
+optional, for a fixture that needs explaining, as in `test/e2e/plugins/elasticsearch`):
 
 1. `compose.yml`: the services the plugin reads, each image pinned by digest, with `mem_limit` and a health check;
    ports published as `127.0.0.1::<port>`.

@@ -1,0 +1,9 @@
+# The docs talk to the reader as "you" and speak as "we" only to recommend or admit something; "I" belongs in the blog. UI consent labels ("I have copied the key") are not checked.
+extends: existence
+message: "Write to the reader as 'you', or as 'we' for a recommendation, not '%s'."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: warning
+nonword: true
+tokens:
+  - '(?<![\w/-])I(?=\s(?:am|have|had|was|think|recommend|would|will|use|wrote|believe|prefer)\b)'
+  - "(?<![\\w/-])I'(?:m|ve|ll|d)\\b"
