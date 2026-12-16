@@ -38,7 +38,7 @@ export default function TasksShowcase(): JSX.Element {
         <div className="mkt-tasks__intro">
           <div className="mkt-trust__head">
             <h2 className="mkt-trust__title" id="tasks">
-              Hand recurring work to an AI agent
+              An AI agent that looks into problems and proposes the fix
             </h2>
             <p className="mkt-block__lede">Describe the job in a sentence and Marmot drafts the task.</p>
             <div className="mkt-tasks__actions">
