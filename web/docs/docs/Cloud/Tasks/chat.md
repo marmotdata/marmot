@@ -9,7 +9,7 @@ import { TipBox } from '@site/src/components/Steps';
 
 Marmot can post a team's Tasks events to a Discord or Slack channel: changes waiting for [approval](approve-changes.md), failed runs and [results](results.md). People who link their chat account also get the approval requests they can act on as direct messages. Marmot connects out to Discord and Slack, and neither connects into your instance.
 
-A chat button never approves anything. **Claim** tells the channel you'll review a change, and the link opens it in Marmot, where approving needs a recent sign-in and, when the task asks for it, a second person.
+A chat button never approves anything. **Claim** tells the channel you'll review a change, and the link opens it in Marmot. Approving happens there, with a recent sign-in for the riskiest changes and another person when the change needs one.
 
 ## Before you start
 

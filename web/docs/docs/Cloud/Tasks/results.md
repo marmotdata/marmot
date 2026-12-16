@@ -8,17 +8,17 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Read a task's results
 
-You need `task.reader` or above to read results. With `task.viewer` you see tasks and their runs, but not what they found.
+Reading results needs `task:read`, which the `task.reader` role and above hold. With only `task:view` you see tasks and their runs, but not what they found. See [Access, roles and limits](access-and-limits.md#roles).
 
 ## All your tasks
 
-The Tasks page lists every task with its latest answer and when it runs next. Beside it, Marmot shows what needs you: changes waiting for your approval, runs that need a look, what's running now and what's coming up.
+The Tasks page lists each task with its latest answer and when it runs next. Choose **Your tasks** or **Everyone's tasks** to see only yours or all of them. Above the list, **Needs you** shows changes waiting for your approval and tasks whose last run needs a look.
 
 ## A task and its runs
 
-A task's page leads with its latest result. Every number in it links to the query it came from: select one to open that query in [Query audit](../../query-audit.md). Below it is the history of every run.
+A task's page leads with its **Latest result**. Every number in it links to the query it came from: select one to open that query in [Query audit](../../query-audit.md). Under **Rests on**, the result lists the knowledge entries the agent read and used. Below it, **Runs** is the history of every run.
 
-Open a run to see how the agent got there. It lists each step in order: what it was thinking, each search and table it looked at, and each query with its SQL.
+Open a run to see how the agent got there. Under **What it did**, it lists each step in order: what it was thinking, each search and table it looked at, and each query with its SQL.
 
 <ThemedImg
   lightSrc="/img/tasks-run-trace-light.png"
@@ -27,7 +27,7 @@ Open a run to see how the agent got there. It lists each step in order: what it 
   size="panel"
 />
 
-To stop a run that's under way, select Cancel run.
+To stop a run that's under way, select **Cancel run**.
 
 ## Run statuses
 
@@ -44,4 +44,4 @@ A run that stops with an error ends Failed, with the reason beside it:
 
 ## Notifications
 
-Marmot doesn't notify you when a run finishes. It notifies you in the app when a change is waiting for your approval, or when something needs you on a task that runs as you.
+Marmot doesn't notify you in the app when a run finishes. It notifies you when a change is waiting for your approval, or when something needs you on a task that runs as you. To get results or failed runs in a team's channel, see [Get Tasks in Discord or Slack](chat.md).

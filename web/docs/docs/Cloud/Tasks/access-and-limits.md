@@ -10,7 +10,7 @@ description: Whose access a task uses, the roles for working with tasks, and how
 
 A task runs as the person who last saved it. It can search, read and query only what they can, under the same [query access](../query-access.md) rules, and Marmot checks their access again on every query. If a grant is revoked mid-run, the next query is refused.
 
-Saving a task hands it to whoever saves it. Renaming, pausing and resuming don't. Only the person a task runs as can start it with Run now, so to run someone else's task, save it first.
+Saving a task hands it to whoever saves it. Renaming, pausing and resuming don't. Only the person a task runs as can start it with **Run now**, so to run someone else's task, save it first.
 
 If that person leaves or is deactivated, the task pauses. Save it to make it run as you, then resume it.
 
@@ -20,14 +20,14 @@ Every query a task runs is in [Query audit](../../query-audit.md), recorded with
 
 Grant these across the whole catalog. Admins have all of them.
 
-| Role | Can |
-| --- | --- |
-| `task.viewer` | See tasks and their runs |
-| `task.reader` | Also read results and what the agent did |
-| `task.editor` | Also create, edit, run and delete tasks |
-| `task.approver` | Also approve the changes tasks propose |
+| Role | Adds the permission | Can |
+| --- | --- | --- |
+| `task.viewer` | `task:view` | See tasks and their runs |
+| `task.reader` | `task:read` | Also read results and what the agent did |
+| `task.editor` | `task:manage` | Also create, edit, run and delete tasks |
+| `task.approver` | `task:approve` | See tasks, read results and approve the changes tasks propose |
 
-Connecting an alert source also needs `iam.admin`, because an alert can start any task.
+Setting up an alert source also needs `iam:manage`, which the `iam.admin` role holds, because an alert can start any task. So does changing the tools a pipeline offers tasks, together with `ingestion:manage`.
 
 ## Limits on a run
 
@@ -41,7 +41,7 @@ Each run stops when it reaches one of these:
 | Tokens | 300,000 |
 | Time | 10 minutes |
 
-A task's page shows its limits under Details.
+
 
 ## Plan limits
 

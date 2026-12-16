@@ -40,7 +40,7 @@ The question typed into the new task:
 </Step>
 <Step title="Name it and check its steps">
 
-Select the pencil beside **Name this task** and enter `Failed pipelines this week`. The steps under the question say what the task will do when it runs:
+Select the pencil beside **Name this task** and enter `Failed pipelines this week`. The steps under the question say what the task does when it runs:
 
 - **Starts** says **Only when someone runs it**, so it won't run until you start it. You'll schedule it once you've seen a result.
 - **Looks at** includes **Recent pipeline runs**, which is where the answer comes from.
