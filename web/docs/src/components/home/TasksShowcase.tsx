@@ -1,30 +1,21 @@
 import React from "react";
 import Link from "@docusaurus/Link";
-import TaskAlt from "~icons/material-symbols/task-alt";
+import Schedule from "~icons/material-symbols/schedule-outline";
+import Visibility from "~icons/material-symbols/visibility-outline";
+import HowToReg from "~icons/material-symbols/how-to-reg-outline";
+import QueryStats from "~icons/material-symbols/query-stats";
 import { CONSOLE_URL, useCloudSignedIn } from "@site/src/hooks/useCloudSignedIn";
 
 /*
- * Marmot Tasks, a Marmot Cloud feature: the four parts of a task (what starts it, what it looks at, what it may change and how it tells
- * you) beside a real draft from the Kelp example, with a call to try it on Cloud. Facts here follow docs/Cloud/Tasks/; change them together.
+ * Marmot Tasks, a Marmot Cloud feature, in the trust section's treatment: a heading, one line and the way in beside a real drafted task,
+ * then four points on one sheet. Facts here follow docs/Cloud/Tasks/; change them together.
  */
 
-const steps = [
-  {
-    title: "Starts on a schedule, an event or an alert",
-    text: "Run it every Monday at 09:00, when an asset changes or a pipeline run finishes, when Alertmanager, Grafana or Datadog raises an alert, or whenever someone runs it.",
-  },
-  {
-    title: "Looks into it with your access",
-    text: "The agent searches the catalog, reads knowledge and pipeline runs, and runs read-only queries under your query access, each one recorded in the query audit. Add tools to read Kubernetes logs, Grafana metrics or GitHub pull requests.",
-  },
-  {
-    title: "Proposes changes for people to approve",
-    text: "A task can roll back a workload, reconcile a Flux object or open a pull request with a fix. You choose who approves each change, and a change that can destroy data needs two people.",
-  },
-  {
-    title: "Reports where your team works",
-    text: "Every result is kept on the task’s page, and each number in it links to the query it came from. Results, failed runs and approvals can also go to a Discord or Slack channel.",
-  },
+const points = [
+  { Icon: Schedule, title: "Runs when it should", text: "On a schedule, when an asset changes or an alert fires." },
+  { Icon: Visibility, title: "Works with your access", text: "Every query runs as you and is recorded in the audit." },
+  { Icon: HowToReg, title: "Asks before it acts", text: "Rollbacks and pull requests wait for the approvers you choose." },
+  { Icon: QueryStats, title: "Answers you can check", text: "Every figure links to the query it came from." },
 ];
 
 function TryCloud(): JSX.Element {
@@ -42,23 +33,15 @@ function TryCloud(): JSX.Element {
 
 export default function TasksShowcase(): JSX.Element {
   return (
-    <section className="mkt-block mkt-block--rule mkt-tasks" aria-labelledby="tasks">
+    <section className="mkt-block mkt-block--rule" aria-labelledby="tasks">
       <div className="mm-container">
         <div className="mkt-tasks__intro">
-          <div className="mkt-tasks__head">
-            <p className="mkt-tasks__eyebrow">
-              <TaskAlt aria-hidden="true" />
-              Marmot Tasks
-            </p>
-            <h2 className="mkt-tasks__title" id="tasks">
-              An AI agent for the jobs around your data, <span>on a schedule or when something happens</span>
+          <div className="mkt-trust__head">
+            <h2 className="mkt-trust__title" id="tasks">
+              Hand recurring work to an AI agent
             </h2>
-            <p className="mkt-tasks__lede">
-              Describe a job in a sentence, such as a weekly check on what drove a change in revenue, and Marmot drafts the task for you to
-              review. It investigates with the catalog, your data and the systems around them, and reports back with every figure linked to its
-              query. Tasks is part of Marmot Cloud, on every plan including Free.
-            </p>
-            <div className="mkt-tasks__links">
+            <p className="mkt-block__lede">Describe the job in a sentence and Marmot drafts the task.</p>
+            <div className="mkt-tasks__actions">
               <TryCloud />
               <Link className="mm-link" to="/docs/next/Cloud/Tasks">
                 How tasks work
@@ -68,25 +51,24 @@ export default function TasksShowcase(): JSX.Element {
           <figure className="mkt-tasks__shot">
             <img
               className="mkt-tasks__light"
-              src="/img/cloud-create-task-review-light.png"
-              alt="A drafted task named Weekly GMV check: it starts every Monday at 09:00 UTC, looks at the catalog, knowledge, recent pipeline runs and queries, changes nothing and keeps every run's result on the task page"
+              src="/img/home-task-parts-light.png"
+              alt="A drafted task that starts every Monday at 09:00 UTC, looks at the catalog, knowledge, recent pipeline runs and queries, changes nothing and keeps every run's result on the task page"
               loading="lazy"
             />
-            <img className="mkt-tasks__dark" src="/img/cloud-create-task-review-dark.png" alt="" aria-hidden="true" loading="lazy" />
+            <img className="mkt-tasks__dark" src="/img/home-task-parts-dark.png" alt="" aria-hidden="true" loading="lazy" />
           </figure>
         </div>
-
-        <ol className="mkt-tasks__steps">
-          {steps.map((s, i) => (
-            <li key={s.title}>
-              <span className="mkt-tasks__num" aria-hidden="true">
-                {i + 1}
-              </span>
-              <h3>{s.title}</h3>
-              <p>{s.text}</p>
+        <ul className="mkt-trust__points">
+          {points.map(({ Icon, title, text }) => (
+            <li key={title}>
+              <h3>
+                <Icon aria-hidden="true" />
+                {title}
+              </h3>
+              <p>{text}</p>
             </li>
           ))}
-        </ol>
+        </ul>
       </div>
     </section>
   );
