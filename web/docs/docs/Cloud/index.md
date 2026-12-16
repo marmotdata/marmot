@@ -42,6 +42,12 @@ Marmot Cloud runs Marmot for you on a hostname of its own, with the database, ba
     icon="mdi:database-lock"
   />
   <DocCard
+    title="Ask Marmot"
+    description="Ask about your catalog and data, and approve the changes Marmot makes for you"
+    docId="Cloud/ask-marmot"
+    icon="mdi:chat-question-outline"
+  />
+  <DocCard
     title="Tasks"
     description="Let an AI agent answer questions about your data on a schedule or when something changes"
     docId="Cloud/Tasks/index"
@@ -64,6 +70,12 @@ Marmot Cloud runs Marmot for you on a hostname of its own, with the database, ba
     description="Catalog Google Cloud, AWS or Azure with no credential"
     docId="Cloud/Guides/google"
     icon="mdi:cloud-sync"
+  />
+  <DocCard
+    title="Connections"
+    description="Sign in to GitHub, Notion, Google, Slack and more once, instead of using tokens"
+    docId="Cloud/connections"
+    icon="mdi:link-variant"
   />
   <DocCard
     title="Secret stores"

@@ -85,4 +85,5 @@ A team that writes pipelines usually needs `ingestion.admin` across the catalog 
 
 - [Connect your cloud](Guides/google.md): your first keyless pipeline on Google Cloud, AWS or Azure.
 - [Secret stores](secret-stores.md): passwords for everything else.
+- [Connections](connections.md): sign in to GitHub, Notion, Google, Slack and other SaaS sources instead of using a token.
 - [Plugin directory](https://plugins.marmotdata.io): configuration for every source Marmot can catalog.

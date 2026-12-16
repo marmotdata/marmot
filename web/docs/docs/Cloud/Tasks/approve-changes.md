@@ -33,3 +33,8 @@ If a change can be undone, select Undo change, then Propose undo. The undo is a 
 If the object changed after the plan was made, the change is marked Out of date. Select Plan again, check the new plan, then approve it.
 
 If you can't approve, the runner may only accept named approvers, or the change is of the highest risk and the task runs as you. Ask another approver.
+
+## Next steps
+
+- [Get Tasks in Discord or Slack](chat.md): get approval requests in a channel or a direct message.
+- [Let a task act](let-a-task-act.md): choose the tools a task may use and how many approvals each change needs.

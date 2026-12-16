@@ -33,6 +33,7 @@ const sidebars: SidebarsConfig = {
         doc('Cloud/single-sign-on'),
         doc('Cloud/pipelines'),
         doc('Cloud/identity'),
+        doc('Cloud/ask-marmot', 'Ask Marmot'),
         {
           type: 'category',
           label: 'Tasks',
@@ -45,6 +46,7 @@ const sidebars: SidebarsConfig = {
             doc('Cloud/Tasks/alert-sources', 'Start tasks from alerts'),
             doc('Cloud/Tasks/let-a-task-act', 'Let a task act'),
             doc('Cloud/Tasks/approve-changes', 'Approve changes'),
+            doc('Cloud/Tasks/chat', 'Discord and Slack'),
           ],
         },
         {
@@ -58,6 +60,7 @@ const sidebars: SidebarsConfig = {
             doc('Cloud/Guides/databricks', 'Databricks'),
           ],
         },
+        doc('Cloud/connections', 'Connections'),
         doc('Cloud/secret-stores'),
         doc('Cloud/plugin-registry'),
         doc('Cloud/security'),
