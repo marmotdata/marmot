@@ -142,7 +142,7 @@ func (tc *ToolContext) planKnowledge(ctx context.Context, args CreateKnowledgeIn
 		if items, _, err := tc.knowledgeService.List(ctx, knowledge.ListFilter{Kinds: []string{plan.kind.ID}, Query: title, AnyWord: true, Limit: 3}); err == nil {
 			for _, it := range items {
 				if !strings.EqualFold(it.Name, title) && similarTitles(it.Name, title) {
-					plan.notes = append(plan.notes, fmt.Sprintf("A similar entry exists: %s (id %s). Check it isn't the same thing.", it.Name, it.AssetID))
+					plan.notes = append(plan.notes, fmt.Sprintf("A similar entry exists: %s (id %s). Check it isn't the same thing.", oneLine(it.Name), it.AssetID))
 				}
 			}
 		}
@@ -156,15 +156,15 @@ func (tc *ToolContext) planKnowledge(ctx context.Context, args CreateKnowledgeIn
 func (tc *ToolContext) renderPreview(args CreateKnowledgeInput, plan knowledgePlan) string {
 	var b strings.Builder
 	b.WriteString("Preview only. Nothing has been saved.\n\n")
-	fmt.Fprintf(&b, "# %s\n\n%s · saved as %s, for someone to review and set live in Marmot\n\n%s\n", strings.TrimSpace(args.Title), plan.kind.Label, statusLabel(plan.kind, plan.status), strings.TrimSpace(args.Summary))
+	fmt.Fprintf(&b, "# %s\n\n%s · saved as %s, for someone to review and set live in Marmot\n\n%s\n", oneLine(args.Title), plan.kind.Label, oneLine(statusLabel(plan.kind, plan.status)), quoted(args.Summary))
 	writeFields(&b, plan.kind, plan.fields)
 	if len(plan.targets) > 0 {
 		b.WriteString("\n## Applies to\n\n")
 		for _, a := range plan.targets {
-			fmt.Fprintf(&b, "- %s (%s)\n", deref(a.Name), a.Type)
+			fmt.Fprintf(&b, "- %s (%s)\n", oneLine(deref(a.Name)), oneLine(a.Type))
 		}
 	}
-	fmt.Fprintf(&b, "\n## Write-up\n\n%s\n", strings.TrimSpace(args.Writeup))
+	fmt.Fprintf(&b, "\n## Write-up\n\n%s\n", quoted(args.Writeup))
 	if tc.principal.Type() == "user" {
 		fmt.Fprintf(&b, "\nOwner: %s. Everyone in the company can read it.\n", tc.principal.DisplayName())
 	} else {

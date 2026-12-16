@@ -553,6 +553,8 @@ func executeRun(ctx context.Context, run plugin.SourceRun, client *apiClient, ov
 		}
 
 		maskedConfig := plugin.MaskSensitiveFieldsFromSpec(rawConfig, entry.Meta.ConfigSpec)
+		// The server stores the error a run reports and shows it to everyone who can see the run, so the secrets this config holds are swept out of it first.
+		redactSecrets := plugin.SecretRedactor(plugin.SecretValues(rawConfig, entry.Meta.ConfigSpec))
 
 		printStep("Starting run...")
 		startTime := time.Now()
@@ -580,7 +582,7 @@ func executeRun(ctx context.Context, run plugin.SourceRun, client *apiClient, ov
 			_ = client.completeRun(ctx, CompleteRunRequest{
 				RunID:  ingestionRun.RunID,
 				Status: plugin.StatusFailed,
-				Error:  err.Error(),
+				Error:  redactSecrets(err.Error()),
 			})
 			return err
 		}
@@ -723,7 +725,7 @@ func executeRun(ctx context.Context, run plugin.SourceRun, client *apiClient, ov
 				_ = client.completeRun(ctx, CompleteRunRequest{
 					RunID:  ingestionRun.RunID,
 					Status: plugin.StatusFailed,
-					Error:  err.Error(),
+					Error:  redactSecrets(err.Error()),
 				})
 				return err
 			}

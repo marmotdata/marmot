@@ -7,10 +7,10 @@ RUN adduser -D -u 10001 marmot
 
 WORKDIR /app
 
-# Copy binary from the goreleaser build
+# Copy binary from the goreleaser build; it belongs to root so the marmot user that runs it cannot change it
 COPY marmot /usr/local/bin/
-RUN chmod +x /usr/local/bin/marmot && \
-    chown marmot:marmot /usr/local/bin/marmot
+RUN chown root:root /usr/local/bin/marmot && \
+    chmod 0755 /usr/local/bin/marmot
 
 USER marmot
 

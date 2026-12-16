@@ -1,0 +1,15 @@
+# Body text is full sentences.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-2.yml
+  input: |
+    Marmot keeps lineage current as runs report it. Select Save.
+
+    | Field | Notes |
+    |---|---|
+    | name | Required. |
+  absent: Marmot.R-WRITE-2
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-2.yml
+  input: |
+    Simple. Marmot keeps lineage current as runs report it.
+  contains: Marmot.R-WRITE-2

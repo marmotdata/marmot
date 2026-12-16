@@ -422,23 +422,28 @@ func (s *Source) discoverForeignKeys(ctx context.Context) ([]pluginsdk.LineageEd
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	// DuckDB's constraint_column_usage lists a foreign key's own referencing columns, so the referenced table comes from the unique key named in referential_constraints.
 	query := `
 		SELECT
 			kcu.table_schema AS source_schema,
 			kcu.table_name AS source_table,
 			kcu.column_name AS source_column,
-			ccu.table_schema AS target_schema,
-			ccu.table_name AS target_table,
-			ccu.column_name AS target_column,
+			ukcu.table_schema AS target_schema,
+			ukcu.table_name AS target_table,
+			ukcu.column_name AS target_column,
 			tc.constraint_name
 		FROM
 			information_schema.table_constraints AS tc
 			JOIN information_schema.key_column_usage AS kcu
 				ON tc.constraint_name = kcu.constraint_name
 				AND tc.table_schema = kcu.table_schema
-			JOIN information_schema.constraint_column_usage AS ccu
-				ON ccu.constraint_name = tc.constraint_name
-				AND ccu.table_schema = tc.table_schema
+			JOIN information_schema.referential_constraints AS rc
+				ON rc.constraint_name = tc.constraint_name
+				AND rc.constraint_schema = tc.table_schema
+			JOIN information_schema.key_column_usage AS ukcu
+				ON ukcu.constraint_name = rc.unique_constraint_name
+				AND ukcu.table_schema = rc.unique_constraint_schema
+				AND ukcu.ordinal_position = kcu.position_in_unique_constraint
 		WHERE
 			tc.constraint_type = 'FOREIGN KEY'
 	`

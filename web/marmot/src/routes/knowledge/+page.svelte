@@ -1,5 +1,6 @@
 <script lang="ts">
 	import '@marmotdata/elements/link-list.js';
+	import type { MmPageChangeDetail } from '@marmotdata/elements/classes/pagination.js';
 	import { onMount } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { goto } from '$app/navigation';
@@ -23,11 +24,18 @@
 
 	const canManage = auth.hasPermission('assets', 'manage');
 	const RESULTS = 8;
+	// Five at a time, like the other short lists on a summary page; the rest are a page away.
+	const ATTENTION_PAGE = 5;
 
 	let counts = $state<KnowledgeCounts | null>(null);
 	let recent = $state<KnowledgeSummary[]>([]);
 	let attention = $state<KnowledgeSummary[]>([]);
 	let attentionIsMine = $state(true);
+	let attentionTotal = $state(0);
+	let attentionDue = 0;
+	let attentionPage = $state(1);
+	let attentionLoading = $state(false);
+	let attentionSeq = 0;
 	let loadFailed = $state(false);
 
 	let query = $state('');
@@ -40,7 +48,7 @@
 	onMount(() => {
 		if (!browser) return;
 		loadKinds()
-			.then(loadAttention)
+			.then(() => loadAttention())
 			.catch(() => {});
 		getCounts()
 			.then((c) => (counts = c))
@@ -50,32 +58,66 @@
 			.catch(() => {});
 	});
 
-	// What needs looking at: overdue reviews first, then drafts and proposals, from the person's own entries when they own any and from everyone's otherwise.
-	async function loadAttention() {
-		const pending = [
+	// What needs looking at: overdue reviews first, then drafts and proposals, from the person's own entries when they own any and from everyone's otherwise. Both lists page on the server and read as one list, ATTENTION_PAGE at a time: a page takes reviews from its offset, then fills up with drafts.
+	async function loadAttention(page = 1) {
+		const statuses = (pending: boolean) => [
 			...new SvelteSet(
 				$knowledgeKinds.flatMap((k) =>
-					k.statuses.filter((s) => s.state === 'pending').map((s) => s.value)
+					k.statuses.filter((s) => (s.state === 'pending') === pending).map((s) => s.value)
 				)
 			)
 		];
-		const pick = async (mine: boolean) => {
+		const waiting = statuses(true);
+		// A draft whose review date has passed is listed with the drafts only, so no entry shows or counts twice.
+		const settled = statuses(false).filter((s) => !waiting.includes(s));
+		const start = (page - 1) * ATTENTION_PAGE;
+		const pick = async (mine: boolean, dueBefore: number) => {
 			const [due, drafts] = await Promise.all([
-				listEntries({ reviewDue: true, mine, sort: 'review', limit: 5 }),
-				listEntries({ statuses: pending, mine, sort: 'updated', limit: 5 })
+				listEntries({
+					reviewDue: true,
+					statuses: settled,
+					mine,
+					sort: 'review',
+					limit: ATTENTION_PAGE,
+					offset: start
+				}),
+				listEntries({
+					statuses: waiting,
+					mine,
+					sort: 'updated',
+					limit: ATTENTION_PAGE,
+					offset: Math.max(0, start - dueBefore)
+				})
 			]);
-			const seen = new SvelteSet<string>();
-			return [...due.entries, ...drafts.entries]
-				.filter((e) => !seen.has(e.asset_id) && seen.add(e.asset_id))
-				.slice(0, 6);
+			return {
+				entries: [...due.entries, ...drafts.entries].slice(0, ATTENTION_PAGE),
+				due: due.total,
+				total: due.total + drafts.total
+			};
 		};
+		const seq = ++attentionSeq;
+		attentionLoading = true;
 		try {
-			let list = await pick(true);
-			attentionIsMine = list.length > 0;
-			if (!list.length) list = await pick(false);
-			attention = list;
+			let list = await pick(page === 1 || attentionIsMine, page === 1 ? 0 : attentionDue);
+			const mine = page === 1 ? list.total > 0 : attentionIsMine;
+			if (page === 1 && !mine) list = await pick(false, 0);
+			if (seq !== attentionSeq) return;
+			attentionIsMine = mine;
+			attention = list.entries;
+			attentionTotal = list.total;
+			attentionDue = list.due;
+			attentionPage = page;
+			// The list shrank under this page, as when someone reviewed the last entries on it.
+			if (!list.entries.length && list.total && page > 1) {
+				void loadAttention(Math.ceil(list.total / ATTENTION_PAGE));
+			}
 		} catch {
+			// A failed page change keeps the page on screen; a failed first load hides the panel.
+			if (seq !== attentionSeq || page > 1) return;
 			attention = [];
+			attentionTotal = 0;
+		} finally {
+			if (seq === attentionSeq) attentionLoading = false;
 		}
 	}
 
@@ -357,11 +399,11 @@
 							heading={attentionIsMine ? m.knowledge_attention_mine() : m.knowledge_attention_all()}
 							icon="flag"
 							tone="attention"
-							count={attention.length}
+							count={attentionTotal}
 							link-href={resolve(browsePath({ show: 'review' }) as '/knowledge/browse')}
 							link-label={m.knowledge_attention_link()}
 						>
-							<mm-list aria-label={m.knowledge_attention_all()}>
+							<mm-list aria-label={m.knowledge_attention_all()} aria-busy={attentionLoading}>
 								{#each attention as e (e.asset_id)}
 									{@const k = kindById(e.kind, $knowledgeKinds)}
 									{@const late = e.review_due && isOverdue(e.review_by)}
@@ -390,6 +432,20 @@
 									</mm-list-item>
 								{/each}
 							</mm-list>
+							{#if attentionTotal > ATTENTION_PAGE}
+								<mm-pagination
+									slot="footer"
+									variant="compact"
+									label={m.knowledge_attention_pages()}
+									page={attentionPage}
+									page-size={ATTENTION_PAGE}
+									total={attentionTotal}
+									page-sizes=""
+									disabled={attentionLoading}
+									onmm-page-change={(e: CustomEvent<MmPageChangeDetail>) =>
+										loadAttention(e.detail.page)}
+								></mm-pagination>
+							{/if}
 						</mm-panel>
 					{:else if counts}
 						<mm-panel heading={m.knowledge_attention_all()} icon="flag" padding="default">

@@ -1,0 +1,9 @@
+[
+  {"method": "POST", "path": "/v1/projects/e2e-project/databases/(default)/documents/customers?documentId=c1", "body": {"fields": {"name": {"stringValue": "Ada"}, "age": {"integerValue": "36"}, "vip": {"booleanValue": true}, "address": {"mapValue": {"fields": {"city": {"stringValue": "London"}}}}, "tags": {"arrayValue": {"values": [{"stringValue": "early"}]}}}}},
+  {"method": "POST", "path": "/v1/projects/e2e-project/databases/(default)/documents/customers?documentId=c2", "body": {"fields": {"name": {"stringValue": "Grace"}, "age": {"integerValue": "41"}, "vip": {"nullValue": null}, "joined": {"timestampValue": "2026-01-02T03:04:05Z"}, "location": {"geoPointValue": {"latitude": 51.5, "longitude": -0.12}}, "favourite": {"referenceValue": "projects/e2e-project/databases/(default)/documents/products/p1"}}}},
+  {"method": "POST", "path": "/v1/projects/e2e-project/databases/(default)/documents/customers/c1/orders?documentId=o1", "body": {"fields": {"total": {"doubleValue": 9.99}, "status": {"stringValue": "paid"}}}},
+  {"method": "POST", "path": "/v1/projects/e2e-project/databases/(default)/documents/customers/c2/orders?documentId=o2", "body": {"fields": {"total": {"integerValue": "20"}, "status": {"stringValue": "open"}}}},
+  {"method": "POST", "path": "/v1/projects/e2e-project/databases/(default)/documents/products?documentId=p1", "body": {"fields": {"sku": {"stringValue": "A-1"}, "price": {"doubleValue": 9.99}}}},
+  {"method": "POST", "path": "/v1/projects/e2e-project/databases/(default)/documents/products?documentId=p2", "body": {"fields": {"sku": {"stringValue": "B-2"}, "price": {"doubleValue": 19.99}, "discontinued": {"booleanValue": true}}}},
+  {"method": "POST", "path": "/v1/projects/e2e-project/databases/(default)/documents/audit?documentId=a1", "body": {"fields": {"event": {"stringValue": "login"}}}}
+]

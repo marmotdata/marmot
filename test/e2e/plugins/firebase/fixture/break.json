@@ -1,0 +1,3 @@
+[
+  {"method": "PATCH", "path": "/v1/projects/e2e-project/databases/(default)/documents/products/p1?updateMask.fieldPaths=sku&updateMask.fieldPaths=price", "body": {"fields": {"sku": {"integerValue": "1"}, "price": {"doubleValue": 9.99}}}}
+]

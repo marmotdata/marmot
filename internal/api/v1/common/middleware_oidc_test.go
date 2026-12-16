@@ -90,6 +90,10 @@ func (m *mockUserService) GetUserByProviderID(_ context.Context, _, _ string) (*
 func (m *mockUserService) AuthenticateOAuth(_ context.Context, _, _ string, _ map[string]interface{}) (*user.User, error) {
 	return nil, nil
 }
+
+func (m *mockUserService) RefreshSSOProfile(_ context.Context, u *user.User, _, _ string, _ map[string]interface{}) (*user.User, error) {
+	return u, nil
+}
 func (m *mockUserService) LinkOAuthAccount(_ context.Context, _, _, _ string, _ map[string]interface{}) error {
 	return nil
 }
@@ -119,8 +123,8 @@ type mockOAuthProvider struct {
 	typ string
 }
 
-func (m *mockOAuthProvider) GetAuthURL(_ string) string { return "" }
-func (m *mockOAuthProvider) HandleCallback(_ context.Context, _ string) (*user.User, error) {
+func (m *mockOAuthProvider) GetAuthURL(string, auth.LoginBinding) string { return "" }
+func (m *mockOAuthProvider) HandleCallback(context.Context, string, auth.LoginBinding) (*user.User, error) {
 	return nil, nil
 }
 func (m *mockOAuthProvider) Name() string { return m.typ }

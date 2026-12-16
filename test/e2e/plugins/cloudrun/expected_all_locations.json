@@ -1,0 +1,32 @@
+{
+  "plugin": "cloudrun",
+  "trace": [
+    "source.go Locations: 'Regions to scan. Every region is scanned when this is empty'; the fake's project e2e-wild has one region (run v1 projects.locations.list: europe-west1) holding one service, checkout, and no jobs",
+    "source.go serviceAsset as in expected.json: name <location>/<id>; uid, generation, location, project_id, uri, container_image, container_images; no description; MRN mrn://asset/service/cloud-run@<zone>/europe-west1-checkout",
+    "The plugin lists services under projects/e2e-wild/locations/- (client.go:172 parents), which the v2 spec refuses for services, so the fake answers 400 INVALID_ARGUMENT"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/service/cloud-run@${ZONE}/europe-west1-checkout",
+      "type": "Service",
+      "name": "europe-west1/checkout",
+      "providers": [
+        "Cloud Run"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "uid": "5e5e-checkout",
+        "generation": 1,
+        "location": "europe-west1",
+        "project_id": "e2e-wild",
+        "uri": "https://checkout-abc123-ew.a.run.app",
+        "container_image": "europe-docker.pkg.dev/e2e-wild/apps/checkout:1.0.0",
+        "container_images": [
+          "europe-docker.pkg.dev/e2e-wild/apps/checkout:1.0.0"
+        ]
+      }
+    }
+  ],
+  "lineage": []
+}

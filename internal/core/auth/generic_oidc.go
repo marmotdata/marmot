@@ -91,25 +91,25 @@ func NewGenericOIDCProvider(cfg *config.Config, userService user.Service, authSe
 	return p, nil
 }
 
-func (p *GenericOIDCProvider) GetAuthURL(state string) string {
-	return p.oauthConfig.AuthCodeURL(state, oauth2.AccessTypeOnline)
+func (p *GenericOIDCProvider) GetAuthURL(state string, b LoginBinding) string {
+	return p.oauthConfig.AuthCodeURL(state, b.authOptions(true)...)
 }
 
-func (p *GenericOIDCProvider) HandleCallback(ctx context.Context, code string) (*user.User, error) {
+func (p *GenericOIDCProvider) HandleCallback(ctx context.Context, code string, b LoginBinding) (*user.User, error) {
 	if p.httpClient != nil {
 		ctx = oidc.ClientContext(ctx, p.httpClient)
 	}
 
 	log.Debug().Str("code_length", fmt.Sprintf("%d", len(code))).Msg("exchanging Generic OIDC code for token")
 
-	token, err := p.oauthConfig.Exchange(ctx, code)
+	token, err := b.exchange(ctx, p.oauthConfig, code)
 	if err != nil {
 		return nil, fmt.Errorf("failed to exchange token: %w", err)
 	}
 	log.Debug().Str("token_type", token.TokenType).Msg("token exchange successful")
 
 	log.Debug().Msg("fetching user info from Generic OIDC provider")
-	userInfo, err := p.getUserInfo(ctx, token)
+	userInfo, err := p.getUserInfo(ctx, token, b)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user info: %w", err)
 	}
@@ -132,6 +132,7 @@ func (p *GenericOIDCProvider) HandleCallback(ctx context.Context, code string) (
 				log.Warn().Err(err).Str("user_id", usr.ID).Msg("failed to update profile picture")
 			}
 		}
+		usr = refreshSSOProfile(ctx, p.userService, usr, "generic_oidc", providerUserID, userInfo)
 	case errors.Is(err, user.ErrUserNotFound):
 		email, ok := userInfo["email"].(string)
 		if !ok || email == "" {
@@ -139,8 +140,8 @@ func (p *GenericOIDCProvider) HandleCallback(ctx context.Context, code string) (
 		}
 		log.Debug().Str("email", email).Msg("got user email from Generic OIDC provider")
 
-		name, ok := userInfo["name"].(string)
-		if !ok || name == "" {
+		name := user.SSODisplayName(userInfo)
+		if name == "" {
 			name = email
 			log.Debug().Str("email", email).Msg("name not provided, using email as name")
 		} else {
@@ -192,7 +193,7 @@ func (p *GenericOIDCProvider) HandleCallback(ctx context.Context, code string) (
 	return usr, nil
 }
 
-func (p *GenericOIDCProvider) getUserInfo(ctx context.Context, token *oauth2.Token) (map[string]interface{}, error) {
+func (p *GenericOIDCProvider) getUserInfo(ctx context.Context, token *oauth2.Token, b LoginBinding) (map[string]interface{}, error) {
 	rawIDToken, ok := token.Extra("id_token").(string)
 	if !ok {
 		return nil, fmt.Errorf("no id_token field in oauth2 token")
@@ -201,6 +202,9 @@ func (p *GenericOIDCProvider) getUserInfo(ctx context.Context, token *oauth2.Tok
 	idToken, err := p.verifier.Verify(ctx, rawIDToken)
 	if err != nil {
 		return nil, fmt.Errorf("failed to verify ID token: %w", err)
+	}
+	if err := b.checkIDToken(idToken, p.oauthConfig.ClientID); err != nil {
+		return nil, err
 	}
 
 	var claims map[string]interface{}
@@ -244,20 +248,11 @@ func (p *GenericOIDCProvider) ExchangeToken(ctx context.Context, rawIDToken stri
 }
 
 func (p *GenericOIDCProvider) ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error) {
-	cfg := p.config.Auth.GenericOIDC
-	var teamSync config.TeamSyncConfig
-	if cfg != nil {
-		teamSync = cfg.TeamSync
-	}
-	return exchangeViaUserinfo(ctx, userinfoExchangeParams{
-		providerType: "generic_oidc",
-		providerName: "Generic OIDC",
-		oidcProvider: p.oidcProvider,
-		httpClient:   p.httpClient,
-		userService:  p.userService,
-		teamService:  p.teamService,
-		teamSync:     teamSync,
-	}, accessToken)
+	params := accessTokenParams("generic_oidc", "Generic OIDC", p.config.Auth.GenericOIDC, p.oidcProvider, p.exchangeVerifier)
+	params.httpClient = p.httpClient
+	params.userService = p.userService
+	params.teamService = p.teamService
+	return exchangeAccessToken(ctx, params, accessToken)
 }
 
 func (p *GenericOIDCProvider) IssuerURL() string {

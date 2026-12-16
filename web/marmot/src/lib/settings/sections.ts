@@ -2,7 +2,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { holdsAtRoot, type MyAccess } from '#lib/iam/myAccess.ts';
 import type { Crumb } from '#lib/mm/index.ts';
 
-// The single definition of what Settings contains and who sees each part. The sub-navigation, the gear in the top bar, the Overview and the command palette all read it, so a section can never be reachable from one and missing from another.
+// The single definition of what Settings contains and who may use each part. The sub-navigation, the gear in the top bar, the Overview and the command palette all read it and list every section to everyone, so a section can never be reachable from one and missing from another, and one the caller may not use says so when opened.
 
 /** Every Settings section route, spelled out so links type-check against the router. */
 export type SettingsHref =
@@ -25,7 +25,7 @@ export interface SettingsItem {
 	/** Words people search for that the label does not say, such as SSO for Sign-in. */
 	keywords: () => string;
 	icon: string;
-	/** Any one of these, held over the whole catalog, shows the item. Empty means admins only. */
+	/** Any one of these, held over the whole catalog, lets the caller use the item. Empty means admins only. */
 	anyOf: string[];
 }
 
@@ -148,20 +148,26 @@ export function sectionForPath(path: string): SettingsItem | undefined {
 		.find((item) => path === item.href || path.startsWith(item.href + '/'));
 }
 
-/** Whether the caller may see an item. */
+/** Whether the caller may use an item, which decides what its page shows rather than whether it is listed. */
 export function canSee(access: MyAccess, item: SettingsItem): boolean {
 	if (access.admin) return true;
 	return item.anyOf.some((p) => holdsAtRoot(access, p));
 }
 
-/** The groups and items the caller may see, with empty groups dropped. */
+/** A section's name as it reads mid-sentence, for the line that says the caller may not use it. */
+export function sectionNoun(item: SettingsItem): string {
+	const label = item.label();
+	return label.charAt(0).toLocaleLowerCase() + label.slice(1);
+}
+
+/** The groups and items the caller may use, with empty groups dropped. */
 export function visibleGroups(access: MyAccess): SettingsGroup[] {
 	return settingsGroups
 		.map((group) => ({ ...group, items: group.items.filter((item) => canSee(access, item)) }))
 		.filter((group) => group.items.length > 0);
 }
 
-/** Every item the caller may see, in navigation order. */
+/** Every item the caller may use, in navigation order. */
 export function visibleItems(access: MyAccess): SettingsItem[] {
 	return visibleGroups(access).flatMap((group) => group.items);
 }
@@ -206,9 +212,9 @@ const accountDestinations = (): SettingsDestination[] =>
 		haystack: `${d.label} ${d.description} ${d.keywords}`.toLowerCase()
 	}));
 
-/** Everything the caller may open from Settings search, in navigation order. */
-export function destinations(access: MyAccess): SettingsDestination[] {
-	const settings = visibleGroups(access).flatMap((group) =>
+/** Everything Settings search can open, in navigation order, including sections the caller may not use since those say so when opened. */
+export function destinations(): SettingsDestination[] {
+	const settings = settingsGroups.flatMap((group) =>
 		group.items.map((item) => ({
 			href: item.href,
 			label: item.label(),
@@ -223,10 +229,10 @@ export function destinations(access: MyAccess): SettingsDestination[] {
 }
 
 /** The destinations matching every word of the query, best match first: a label hit outranks a keyword hit. */
-export function searchSettings(access: MyAccess, query: string): SettingsDestination[] {
+export function searchSettings(query: string): SettingsDestination[] {
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
 	if (words.length === 0) return [];
-	return destinations(access)
+	return destinations()
 		.filter((d) => words.every((w) => d.haystack.includes(w)))
 		.map((d) => ({ d, score: words.filter((w) => d.label.toLowerCase().includes(w)).length }))
 		.sort((a, b) => b.score - a.score)

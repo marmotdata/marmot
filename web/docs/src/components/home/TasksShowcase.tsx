@@ -20,7 +20,7 @@ const steps = [
     text: "The agent searches the catalog, reads the schemas and runs read-only SQL through Marmot’s query engine, as you, checked on every call and recorded in the query audit.",
   },
   {
-    title: "Every number has a receipt",
+    title: "Every number links to its query",
     text: "The agent never types a figure. Marmot fills each one in from a stored query result and links it to the query, row and column it came from.",
   },
 ];
@@ -45,12 +45,12 @@ export default function TasksShowcase(): JSX.Element {
               Marmot Tasks
             </p>
             <h2 className="mkt-tasks__title" id="tasks">
-              Ask your data once. <span>Get the answer every Monday.</span>
+              Ask your data once <span>and get the answer every Monday</span>
             </h2>
             <p className="mkt-tasks__lede">
               Tasks puts an AI agent to work on the same governed queries your team already runs in Marmot. Give it a question and a
-              trigger, and it finds the tables, writes the SQL, runs it and answers in the background. No notebook, no cron job, no
-              “can someone pull the numbers”.
+              trigger, and it finds the tables, writes the SQL, runs it and answers in the background, so nobody has to keep a notebook, a cron job
+              or a colleague on hand to pull the numbers.
             </p>
             <div className="mkt-tasks__links">
               <Link className="mm-link" to="/docs/next/Cloud/Tasks">

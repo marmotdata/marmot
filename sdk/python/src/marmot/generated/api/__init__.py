@@ -28,6 +28,7 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.api.teams_api import TeamsApi
     from marmot.generated.api.ui_api import UiApi
     from marmot.generated.api.users_api import UsersApi
+    from marmot.generated.api.workload_identity_api import WorkloadIdentityApi
 
 else:
     from lazy_imports import LazyModule, as_package, load
@@ -62,6 +63,7 @@ from marmot.generated.api.sso_api import SsoApi
 from marmot.generated.api.teams_api import TeamsApi
 from marmot.generated.api.ui_api import UiApi
 from marmot.generated.api.users_api import UsersApi
+from marmot.generated.api.workload_identity_api import WorkloadIdentityApi
 
 """,
             name=__name__,

@@ -1,0 +1,16 @@
+# The Oracle Database 23ai Free the oracle plugin test seeds and discovers (gvenzl/oracle-free, Oracle Free licence, no account). Pinned by digest; the tag is a note.
+services:
+  oracle:
+    image: gvenzl/oracle-free@sha256:cebd977833411a42170777d8e9ccf616a028a2bb137ae96498354ab6c7510268 # gvenzl/oracle-free:23-slim-faststart
+    environment:
+      ORACLE_PASSWORD: E2eFixturePass1
+      APP_USER: shop
+      APP_USER_PASSWORD: shop
+    ports:
+      - "127.0.0.1::1521"
+    mem_limit: 2560m
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 5s
+      timeout: 10s
+      retries: 60

@@ -1,0 +1,8 @@
+# Roles are named by how they work: "default role" for the role a new member is given when no mapping applies, "base role" for one everyone keeps and grants add to. Which one applies needs a reviewer; "baseline role" is never right.
+extends: substitution
+message: "Use 'default role' or 'base role', whichever describes how the role works, instead of '%s'."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+ignorecase: true
+swap:
+  baseline roles?: default role

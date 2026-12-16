@@ -40,10 +40,12 @@ type fakeDiscord struct {
 	// limited answers the next n requests 429.
 	limited int
 	nextID  int
+	// everyone is the @everyone role's permissions, Discord's default set (which includes VIEW_CHANNEL) unless a test changes it.
+	everyone string
 }
 
 func newFake(t *testing.T) *fakeDiscord {
-	f := &fakeDiscord{t: t, messages: map[string]map[string]any{}, nextID: 900000000000000000}
+	f := &fakeDiscord{t: t, messages: map[string]map[string]any{}, nextID: 900000000000000000, everyone: "1071698660929"}
 	f.channels = []map[string]any{
 		{"id": "200000000000000001", "type": 4, "name": "Business", "position": 0},
 		{"id": "200000000000000002", "type": 0, "name": "sales", "topic": "Sales\nfigures", "position": 1, "parent_id": "200000000000000001"},
@@ -79,7 +81,8 @@ func (f *fakeDiscord) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == "GET" && len(parts) == 2 && parts[0] == "guilds":
 		assert.Equal(f.t, "true", r.URL.Query().Get("with_counts"))
-		reply(map[string]any{"id": guildID, "name": "Acme", "description": "Acme's server", "approximate_member_count": 42, "preferred_locale": "en-GB"})
+		reply(map[string]any{"id": guildID, "name": "Acme", "description": "Acme's server", "approximate_member_count": 42, "preferred_locale": "en-GB",
+			"roles": []any{map[string]any{"id": guildID, "name": "@everyone", "permissions": f.everyone}, map[string]any{"id": "100000000000000099", "name": "staff", "permissions": "1024"}}})
 	case r.Method == "GET" && len(parts) == 3 && parts[0] == "guilds" && parts[2] == "channels":
 		reply(f.channels)
 	case r.Method == "POST" && len(parts) == 3 && parts[2] == "messages":
@@ -178,6 +181,36 @@ func TestDiscoverAppliesChannelFiltersAndPrivateChannelsOnlyWhenAsked(t *testing
 	assert.Equal(t, true, assets["#leadership"].Metadata["private"])
 	assert.NotContains(t, assets, "#off-topic")
 	assert.NotContains(t, assets, "#ideas")
+}
+
+// TestDiscoverReadsTheEveryoneRolesPermissions follows Discord's permission order for a member with only @everyone: the role's own permissions, then the channel's @everyone overwrite deny, then its allow (https://docs.discord.com/developers/topics/permissions). On a server whose @everyone cannot view channels, only a channel whose overwrite allows it is public.
+func TestDiscoverReadsTheEveryoneRolesPermissions(t *testing.T) {
+	f := newFake(t)
+	f.everyone = "0"
+	f.channels = append(f.channels, map[string]any{"id": "200000000000000007", "type": 0, "name": "announcements", "position": 6, "permission_overwrites": []any{
+		map[string]any{"id": guildID, "type": 0, "allow": "1024", "deny": "0"},
+		map[string]any{"id": "100000000000000099", "type": 0, "allow": "0", "deny": "1024"},
+	}})
+	result, err := f.source().Discover(context.Background(), config(nil))
+	require.NoError(t, err)
+	assets := byName(result.Assets)
+	assert.Len(t, assets, 2, "the server and #announcements: every other channel is hidden from @everyone")
+	assert.Contains(t, assets, "#announcements")
+	assert.Equal(t, false, assets["#announcements"].Metadata["private"])
+
+	result, err = f.source().Discover(context.Background(), config(map[string]any{"include_private": true}))
+	require.NoError(t, err)
+	assets = byName(result.Assets)
+	assert.Equal(t, true, assets["#sales"].Metadata["private"])
+	assert.Equal(t, true, assets["#leadership"].Metadata["private"])
+
+	_, err = f.source().PlanTool(context.Background(), config(nil), request(toolSendMessage, map[string]any{"channel": "#sales", "text": "hi"}))
+	assert.Equal(t, codes.PermissionDenied, codeOf(err), "a channel hidden from @everyone is out of scope for the tools too: %v", err)
+
+	f.everyone = "8"
+	result, err = f.source().Discover(context.Background(), config(nil))
+	require.NoError(t, err)
+	assert.Contains(t, byName(result.Assets), "#leadership", "@everyone with Administrator sees every channel whatever its overwrites")
 }
 
 func TestDiscoverRetriesARateLimitedRequest(t *testing.T) {

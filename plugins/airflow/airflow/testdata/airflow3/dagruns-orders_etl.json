@@ -1,0 +1,47 @@
+{
+ "dag_runs": [
+  {
+   "dag_run_id": "e2e-run-2",
+   "dag_id": "orders_etl",
+   "logical_date": null,
+   "queued_at": "2026-12-08T14:16:31.518063Z",
+   "start_date": null,
+   "end_date": "2026-12-08T14:16:31.577130Z",
+   "duration": null,
+   "data_interval_start": null,
+   "data_interval_end": null,
+   "run_after": "2026-12-08T14:16:31.514189Z",
+   "last_scheduling_decision": null,
+   "run_type": "manual",
+   "state": "failed",
+   "triggered_by": "rest_api",
+   "triggering_user_name": "admin",
+   "conf": {},
+   "note": null,
+   "bundle_version": null,
+   "dag_display_name": "orders_etl"
+  },
+  {
+   "dag_run_id": "e2e-run-1",
+   "dag_id": "orders_etl",
+   "logical_date": "2026-01-02T00:00:00Z",
+   "queued_at": "2026-12-08T14:16:22.342220Z",
+   "start_date": null,
+   "end_date": "2026-12-08T14:16:22.391590Z",
+   "duration": null,
+   "data_interval_start": "2026-01-02T00:00:00Z",
+   "data_interval_end": "2026-01-02T00:00:00Z",
+   "run_after": "2026-01-02T00:00:00Z",
+   "last_scheduling_decision": null,
+   "run_type": "manual",
+   "state": "success",
+   "triggered_by": "rest_api",
+   "triggering_user_name": "admin",
+   "conf": {},
+   "note": null,
+   "bundle_version": null,
+   "dag_display_name": "orders_etl"
+  }
+ ],
+ "total_entries": 2
+}

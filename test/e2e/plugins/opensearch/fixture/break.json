@@ -1,0 +1,3 @@
+[
+  {"method": "POST", "path": "/products/_doc/4?refresh=true", "body": {"name": "Spoon", "sku": "S-1", "price": 1.0}}
+]

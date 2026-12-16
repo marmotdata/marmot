@@ -1,6 +1,6 @@
 The Cloud Run plugin catalogues the services and jobs in a Google Cloud project through the Cloud Run Admin API v2. It records each workload's deployed image, scaling, networking and volumes, and each job's recent executions as run history.
 
-Every region is scanned in one call unless you name regions. Regions Cloud Run reports as unreachable are logged and skipped rather than failing the run.
+Every region is scanned unless you name regions: the plugin asks for all of them in one call and, if Cloud Run refuses the `-` wildcard, lists the project's regions and reads each one. Regions Cloud Run reports as unreachable are logged and skipped rather than failing the run.
 
 ## Required permissions
 
@@ -9,6 +9,7 @@ Grant **Cloud Run Viewer** (`roles/run.viewer`) on the project, or a custom role
 - `run.services.list`
 - `run.jobs.list`
 - `run.executions.list`
+- `run.locations.list` (to list the regions when `locations` is empty)
 
 ## Sign in with Marmot's identity
 

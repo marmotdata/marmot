@@ -1,0 +1,264 @@
+{
+  "plugin": "presto",
+  "trace": [
+    "plugins/presto/presto/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (include_catalogs, include_views, include_columns true, exclude_catalogs system and jmx, secure true), so the test sets secure false (no TLS) and catalog memory to keep tpch and tpcds out",
+    "source.go discoverCatalogs (SHOW CATALOGS) and discoverSchemas: information_schema is always skipped, so the memory catalog has schemas default and shop; memory is an internal connector, which presto (unlike trino) still discovers under the Presto provider (connectors.go internalConnectors, targetFor)",
+    "source.go createCatalogAsset: metadata catalog_name, schema_count, table_count and view_count of what was found, host, port, connector_name from system.metadata.catalogs, presto_version from system.runtime.nodes; MRN mrn://asset/catalog/presto@<zone>/memory",
+    "source.go createTableAsset: metadata catalog, schema, table_name, table_type, connector_name; MRN mrn://asset/<type>/presto@<zone>/memory.shop.<name>; no description because PrestoDB has no system.metadata.table_comments",
+    "source.go attachColumns/newColumn: schema.columns with column_name, data_type, is_nullable (YES -> true), ordinal_position; no description or default when information_schema gives none",
+    "Values the server computes (data types, view definitions, the default schema, node_version 0.300-01f660f) were read from the seeded fixture before the first run",
+    "source.go Discover: a CONTAINS edge from the catalog to every table and view; views.go viewLineage: VIEW_OF from each table a view definition names after FROM or JOIN; view_lineage.go attachColumnLineage (presto dialect) sets column lineage and adds a VIEW_OF edge for any further source it finds (the stored customer_orders definition starts its FROM with '(', which the regex misses, so that edge comes from the parser); pass-through columns, empty transform, confidence 1",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; the catalog's table_count drops with it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/catalog/presto@${ZONE}/memory",
+      "type": "Catalog",
+      "name": "memory",
+      "providers": [
+        "Presto"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog_name": "memory",
+        "schema_count": 2,
+        "table_count": 2,
+        "view_count": 2,
+        "host": "${HOST}",
+        "port": ${PORT},
+        "connector_name": "memory",
+        "presto_version": "0.300-01f660f"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/presto@${ZONE}/memory.shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Presto"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "memory",
+        "schema": "shop",
+        "table_name": "orders",
+        "table_type": "BASE TABLE",
+        "connector_name": "memory"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "ordinal_position": 1
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "ordinal_position": 2
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal(10,2)",
+          "is_nullable": true,
+          "ordinal_position": 3
+        },
+        {
+          "column_name": "order_date",
+          "data_type": "date",
+          "is_nullable": true,
+          "ordinal_position": 4
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/presto@${ZONE}/memory.shop.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "Presto"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "memory",
+        "schema": "shop",
+        "table_name": "customers",
+        "table_type": "BASE TABLE",
+        "connector_name": "memory"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "ordinal_position": 1
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar",
+          "is_nullable": true,
+          "ordinal_position": 2
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/presto@${ZONE}/memory.shop.big_orders",
+      "type": "View",
+      "name": "big_orders",
+      "providers": [
+        "Presto"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "memory",
+        "schema": "shop",
+        "table_name": "big_orders",
+        "table_type": "VIEW",
+        "connector_name": "memory"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "ordinal_position": 1
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "ordinal_position": 2
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal(10,2)",
+          "is_nullable": true,
+          "ordinal_position": 3
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/presto@${ZONE}/memory.shop.customer_orders",
+      "type": "View",
+      "name": "customer_orders",
+      "providers": [
+        "Presto"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "memory",
+        "schema": "shop",
+        "table_name": "customer_orders",
+        "table_type": "VIEW",
+        "connector_name": "memory"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "ordinal_position": 1
+        },
+        {
+          "column_name": "name",
+          "data_type": "varchar",
+          "is_nullable": true,
+          "ordinal_position": 2
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/catalog/presto@${ZONE}/memory",
+      "target": "mrn://asset/table/presto@${ZONE}/memory.shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/presto@${ZONE}/memory",
+      "target": "mrn://asset/table/presto@${ZONE}/memory.shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/presto@${ZONE}/memory",
+      "target": "mrn://asset/view/presto@${ZONE}/memory.shop.big_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/presto@${ZONE}/memory",
+      "target": "mrn://asset/view/presto@${ZONE}/memory.shop.customer_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/presto@${ZONE}/memory.shop.orders",
+      "target": "mrn://asset/view/presto@${ZONE}/memory.shop.big_orders",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "amount",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/view/presto@${ZONE}/memory.shop.big_orders",
+      "target": "mrn://asset/view/presto@${ZONE}/memory.shop.customer_orders",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/presto@${ZONE}/memory.shop.customers",
+      "target": "mrn://asset/view/presto@${ZONE}/memory.shop.customer_orders",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "name"
+          ],
+          "to_column": "name",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 7
+  }
+}

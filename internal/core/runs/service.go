@@ -471,7 +471,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 
 		if status != StatusFailed {
-			if err := s.AddCheckpoint(ctx, runID, "asset", assetMRN, result.Status, []string{assetHash}); err != nil {
+			if err := s.addCheckpoint(ctx, run, "asset", assetMRN, result.Status, []string{assetHash}); err != nil {
 				log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", assetMRN).Msg("Failed to add checkpoint")
 			}
 		}
@@ -487,9 +487,11 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			return nil, fmt.Errorf("resolving lineage MRNs: %w", err)
 		}
 		lineageKey := lineageCheckpointKey(lin.Type, refs[0], refs[1])
+		edgeHash := hashLineage(lin)
 
 		status := StatusCreated
-		if checkpoint, exists := lastCheckpoints[lineageKey]; exists && checkpoint.Operation != StatusDeleted {
+		checkpoint, known := lastCheckpoints[lineageKey]
+		if known && checkpoint.Operation != StatusDeleted {
 			status = StatusUpdated
 		}
 
@@ -500,9 +502,14 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		// alone used to be taken as proof the edge was already there, so
 		// the edge was never written again under that pipeline name.
 		// Writing an edge that exists returns the existing one.
-		if _, err := s.lineageService.CreateDeclaredLineage(ctx, refs[0], refs[1], lin.Type, lin.JobMRN, pipelineName, lin.ColumnLineage); err != nil {
+		outcome, err := s.lineageService.DeclareLineage(ctx, refs[0], refs[1], lin.Type, lin.JobMRN, pipelineName, lin.ColumnLineage)
+		switch {
+		case err != nil:
 			log.Error().Err(err).Str("source", refs[0]).Str("target", refs[1]).Str("type", lin.Type).Msg("Failed to create lineage")
 			status = StatusFailed
+		case status == StatusUpdated && checkpoint.Operation != StatusFailed && len(checkpoint.SourceFields) > 0 && checkpoint.SourceFields[0] == edgeHash && outcome.Existed && !outcome.TookOver:
+			// The checkpoint records what the last run declared, not what the catalog holds, so an edge is unchanged only when it was still there and this pipeline was still the one that declared it.
+			status = StatusUnchanged
 		}
 
 		result := LineageResult{
@@ -526,7 +533,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", lineageKey).Msg("Failed to add lineage run entity")
 		}
 
-		if err := s.AddCheckpoint(ctx, runID, "lineage", lineageKey, result.Status, []string{"source", "target", "type"}); err != nil {
+		if err := s.addCheckpoint(ctx, run, "lineage", lineageKey, result.Status, []string{edgeHash}); err != nil {
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", lineageKey).Msg("Failed to add lineage checkpoint")
 		}
 	}
@@ -537,10 +544,14 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			docAsset = resolved
 		}
 		docKey := documentationCheckpointKey(doc.Type, docAsset)
+		docHash := hashDocumentation(doc)
 
 		status := StatusCreated
 		if checkpoint, exists := lastCheckpoints[docKey]; exists && checkpoint.Operation != StatusDeleted {
 			status = StatusUpdated
+			if checkpoint.Operation != StatusFailed && len(checkpoint.SourceFields) > 0 && checkpoint.SourceFields[0] == docHash {
+				status = StatusUnchanged
+			}
 		}
 
 		result := DocumentationResult{
@@ -563,7 +574,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", docKey).Msg("Failed to add documentation run entity")
 		}
 
-		if err := s.AddCheckpoint(ctx, runID, "documentation", docKey, result.Status, []string{"asset_mrn", "type"}); err != nil {
+		if err := s.addCheckpoint(ctx, run, "documentation", docKey, result.Status, []string{docHash}); err != nil {
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", docKey).Msg("Failed to add documentation checkpoint")
 		}
 	}
@@ -722,9 +733,18 @@ func (s *service) AddCheckpoint(ctx context.Context, runID, entityType, entityMR
 		return fmt.Errorf("getting run: %w", err)
 	}
 
+	return s.addCheckpoint(ctx, run, entityType, entityMRN, operation, sourceFields)
+}
+
+// addCheckpoint records a checkpoint against a run the caller has already loaded, which spares a lookup by run id for every entity of a batch.
+func (s *service) addCheckpoint(ctx context.Context, run *plugin.Run, entityType, entityMRN, operation string, sourceFields []string) error {
+	if entityType == "" || entityMRN == "" || operation == "" {
+		return fmt.Errorf("%w: entityType, entityMRN, and operation are required", ErrInvalidInput)
+	}
+
 	checkpoint := &plugin.RunCheckpoint{
 		ID:           uuid.New().String(),
-		RunID:        runID,
+		RunID:        run.RunID,
 		EntityType:   entityType,
 		EntityMRN:    entityMRN,
 		Operation:    operation,
@@ -1032,6 +1052,38 @@ func (s *service) hashAsset(asset CreateAssetInput) string {
 		Tags:          asset.Tags,
 		Sources:       sourceNames,
 		ExternalLinks: asset.ExternalLinks,
+	}
+
+	data, _ := json.Marshal(normalized)
+	hash := sha256.Sum256(data)
+	return fmt.Sprintf("%x", hash)
+}
+
+// hashLineage hashes what a run declares about an edge beyond its ends and type, which the checkpoint key already names, so a repeat run can tell an edge it declared the same way from one whose job or column lineage changed. Checkpoints from before this hash held field names instead, so each edge reads as updated once more and unchanged after that.
+func hashLineage(lin LineageInput) string {
+	normalized := struct {
+		Type          string               `json:"type"`
+		JobMRN        string               `json:"job_mrn"`
+		ColumnLineage []lineage.ColumnEdge `json:"column_lineage"`
+	}{
+		Type:          lin.Type,
+		JobMRN:        lin.JobMRN,
+		ColumnLineage: lin.ColumnLineage,
+	}
+
+	data, _ := json.Marshal(normalized)
+	hash := sha256.Sum256(data)
+	return fmt.Sprintf("%x", hash)
+}
+
+// hashDocumentation hashes a document's type and content, so a repeat run can tell documentation it sent the same way from documentation that changed. Checkpoints from before this hash held field names instead, so each document reads as updated once more and unchanged after that.
+func hashDocumentation(doc DocumentationInput) string {
+	normalized := struct {
+		Type    string `json:"type"`
+		Content string `json:"content"`
+	}{
+		Type:    doc.Type,
+		Content: doc.Content,
 	}
 
 	data, _ := json.Marshal(normalized)

@@ -37,7 +37,7 @@ type PrefectTaskFields struct {
 // event of a Pipeline asset.
 type PrefectRunFacetFields struct {
 	StateName      string  `json:"state_name" metadata:"state_name" description:"Prefect's display name for the run's state"`
-	Deployment     string  `json:"deployment" metadata:"deployment" description:"Deployment that started the run, when it was not started by hand"`
+	Deployment     string  `json:"deployment" metadata:"deployment" description:"Deployment that started the run, when it was not started manually"`
 	RunName        string  `json:"run_name" metadata:"run_name" description:"Name Prefect generated for the run"`
 	TotalRunTime   float64 `json:"total_run_time" metadata:"total_run_time" description:"Seconds the run spent running"`
 	ParameterCount int     `json:"parameter_count" metadata:"parameter_count" description:"Number of parameters the run was given"`

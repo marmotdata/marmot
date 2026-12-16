@@ -1,0 +1,6 @@
+Contact: mailto:security@marmotdata.io
+Contact: https://marmotdata.io/security
+Expires: 2027-12-08T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://marmotdata.io/.well-known/security.txt
+Policy: https://marmotdata.io/security

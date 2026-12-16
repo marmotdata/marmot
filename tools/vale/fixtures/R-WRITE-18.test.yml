@@ -1,0 +1,11 @@
+# Sentences of at most 35 words.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-18.yml
+  input: |
+    A serving plugin always connects out to Marmot, and Marmot never connects into your network. Use HTTPS, even on localhost, because the plugin sends its API key there.
+  absent: Marmot.R-WRITE-18
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-18.yml
+  input: |
+    A serving plugin always connects out to Marmot and Marmot never connects into your network which means that you do not need to open any inbound firewall ports or configure any load balancer or proxy in front of the plugin for this to work at all.
+  contains: Marmot.R-WRITE-18

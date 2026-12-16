@@ -1,0 +1,15 @@
+# Cliché slogan patterns: "Every X has a Y" taglines, "Not X." contrasts, short "X, not Y" titles and stock marketing phrases. A title names the thing or the task.
+extends: existence
+message: "'%s' is a slogan pattern: name the thing or describe the task in a plain sentence."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: warning
+nonword: true
+tokens:
+  # "Every number has a receipt" as a whole heading, card title or short sentence
+  - '^(?:Every|Each) \w+ (?:has|gets|deserves|needs|tells|earns) (?:a|an|its|their) (?:\w+ ){0,2}\w+[.!]?$'
+  # "Not seven." as a sentence of its own after another
+  - '(?<=[.!?]\s)Not (?:\w+ ){0,3}\w+[.!]'
+  # "Built for teams, not tickets" as a short title
+  - '^[A-Z]\w*(?: \w+){0,3}, not (?:\w+ ){0,2}\w+[.!]?$'
+  # Stock marketing phrases
+  - '\b(?:[Ss]ay goodbye to|[Nn]o more \w+ing|[Jj]ust works|[Ll]ook no further|[Ss]upercharge[sd]?|[Gg]ame[- ]chang(?:er|ing)|[Ss]eamless(?:ly)?|[Uu]nleash(?:es)?|[Ee]levate your)\b'

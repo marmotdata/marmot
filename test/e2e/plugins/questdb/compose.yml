@@ -1,0 +1,16 @@
+# The QuestDB server the questdb plugin test seeds (over its HTTP /exec endpoint) and discovers (over the PostgreSQL wire port). Pinned by digest; the tag is a note.
+services:
+  questdb:
+    image: questdb/questdb@sha256:bbf5b3cb0dfb08ad667a008dbcc48794bf942d18d1ad832cb6ecb7ff87314694 # questdb/questdb:latest
+    environment:
+      QDB_TELEMETRY_ENABLED: "false"
+      JAVA_OPTS: "-Xmx512m"
+    ports:
+      - "127.0.0.1::8812"
+      - "127.0.0.1::9000"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf 'http://127.0.0.1:9000/exec?query=SELECT%201' >/dev/null"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

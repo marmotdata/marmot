@@ -22,7 +22,7 @@ Marmot starts with one account, `admin` with password `admin`, which must change
 Under **Settings → Members**, select **Add member** and choose how to add people:
 
 - **Invite by email** gives you a link for each person, which works for 7 days. Send it to them yourself; they set a password, or sign in with single sign-on, to accept. A lost link can be replaced from the member's menu, and the old one stops working.
-- **Create an account** sets a username and password for them straight away.
+- **Create an account** sets a username and a first password for them straight away. They choose their own password when they first sign in, as they do after you reset it.
 
 People can also arrive through [single sign-on](Authentication/index.md), which creates their account at first sign-in.
 
@@ -32,7 +32,7 @@ People can also arrive through [single sign-on](Authentication/index.md), which 
   alt="Settings, Members, listing each member with their username, roles, status and when they were last seen"
 />
 
-A new member gets the base role, which is `user` unless you change **Default role** under **Settings → Authentication → New members**.
+A new member gets the default role, which is `user` unless you change **Default role** under **Settings → Authentication → New members**.
 
 ## Roles
 
@@ -73,6 +73,8 @@ Someone with several roles gets every permission in them. Nothing subtracts, so 
 | `sso:manage` | Manage single sign-on group mappings. |
 | `metrics:view` | See catalog metrics and usage in **Insights**. |
 | `agents:emit` | Record agent run telemetry. For AI agents, not people. |
+
+Searching members by name, as the owner, mention and team member pickers do, needs `users:view` or a permission to edit something people are assigned to: `assets:manage`, `glossary:manage`, `teams:manage` or `ingestion:manage`. Anonymous visitors get it only if the anonymous role holds one of these.
 
 Two of these carry more than their name suggests. `roles:manage` can grant itself every other permission, so it's effectively administrative. `service_accounts:manage` can issue a key for any account, including one more privileged than the holder.
 
@@ -148,7 +150,7 @@ Use a personal key for your own scripts. Anything that runs without you belongs 
 
 Roles apply to the whole instance, so the answer is always which roles someone holds and what those roles grant. **Settings → Members** and each service account's page show the roles, and opening a role under **Settings → Roles** shows its permissions.
 
-When something is refused, the server answers `403` and names the permission it wanted. Match it against the table above to find the role to grant.
+When something is refused, the server answers `403` and names the permission it wanted. Match it against [Permissions](#permissions) to find the role to grant.
 
 To see which identity a token or API key belongs to, ask the API:
 
@@ -165,7 +167,7 @@ Marmot's default is a catalog everyone signed in can read, which is usually righ
 
 1. Leave [anonymous access](anonymous-access.md) off, so every reader signs in.
 2. Keep `assets:query` out of the roles you hand out broadly, so only the people who need rows can read them.
-3. Lower the base role (**Default role** under **Settings → Authentication → New members**) and give wider roles through group mappings.
+3. Lower the default role (**Default role** under **Settings → Authentication → New members**) and give wider roles through group mappings.
 4. Don't catalog what must not be read. Marmot stores metadata, not data, but a column name can still be sensitive.
 
 If one team should see one set of assets and nothing else, that needs per-resource access, which is part of [Marmot Cloud](../Cloud/access-control.md).

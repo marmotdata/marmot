@@ -1,0 +1,163 @@
+{
+  "plugin": "pinot",
+  "trace": [
+    "plugins/pinot/pinot/source.go Validate: pluginsdk.ApplyDefaults applies the documented defaults (include_columns, include_row_counts, include_sizes, discover_lineage, exclude_system_tables, verify_ssl true), so the test sets only controller_url and zone",
+    "source.go Discover/discoverTable: one Table per logical table from GET /tables; metadata table_name, table_types (sorted config types), url (controller UI deep link to the first type's table), pinot_version (client.go Version prefers pinot-distribution), the addTableConfigMetadata fields when non-empty (time_column, time_type, replication or replicasPerPartition, broker_tenant, server_tenant, load_mode, retention as '<value> <unit>', is_dim_table always, sorted_column, inverted_index_columns), ingestion_type batch/stream/hybrid, stream_type, stream_topic and stream_brokers for realtime tables, <type>_segment_count per type and segment_count from GET /segments; MRN mrn://asset/table/pinot@<zone>/<table>; no description",
+    "Values the controller computes were read from the seeded fixture before the first run: Pinot drops segmentsConfig.schemaName (so no schema_name), defaults tenants to DefaultTenant, the realtime table opens one consuming segment, the offline table has none, version 1.7.0-SNAPSHOT-8e04f6e",
+    "source.go buildColumns (include_columns): schema.columns in dimension, metric, date-time order with column_name, data_type (+[] for multi-value), is_nullable (!notNull), is_primary_key, field_type (the plugin's own lowercase labels dimension, metric, datetime from source.go buildColumns; first written as Pinot's DIMENSION/METRIC/DATE_TIME and corrected after the first run), single_value, format and granularity for date-times; primary_key_columns in metadata",
+    "source.go streamAsset (discover_lineage): a Topic asset for the Kafka topic feeding the realtime table, provider Kafka, metadata stream_type and stream_brokers, MRN mrn.Asset(Topic, Kafka, topic).WithHost(first broker); the host hint kafka:9092 matches no zone, so Marmot stores it with no zone (plugin-sdk mrn WithHost) and the test gives the topic a unique name; a FEEDS edge from the topic to the table",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/table/pinot@${ZONE}/orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Pinot"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "table_name": "orders",
+        "table_types": [
+          "OFFLINE"
+        ],
+        "url": "${CONTROLLER}/#/tenants/table/orders_OFFLINE",
+        "pinot_version": "1.7.0-SNAPSHOT-8e04f6e4608d0c55c2a2547f21775d38efe74219",
+        "time_column": "ts",
+        "time_type": "MILLISECONDS",
+        "replication": "1",
+        "broker_tenant": "DefaultTenant",
+        "server_tenant": "DefaultTenant",
+        "load_mode": "MMAP",
+        "retention": "365 DAYS",
+        "is_dim_table": false,
+        "sorted_column": "id",
+        "inverted_index_columns": [
+          "customer"
+        ],
+        "ingestion_type": "batch",
+        "offline_segment_count": 0,
+        "segment_count": 0,
+        "primary_key_columns": [
+          "id"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "LONG",
+          "is_nullable": false,
+          "field_type": "dimension",
+          "single_value": true,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "customer",
+          "data_type": "STRING",
+          "is_nullable": true,
+          "field_type": "dimension",
+          "single_value": true
+        },
+        {
+          "column_name": "labels",
+          "data_type": "STRING[]",
+          "is_nullable": true,
+          "field_type": "dimension",
+          "single_value": false
+        },
+        {
+          "column_name": "amount",
+          "data_type": "DOUBLE",
+          "is_nullable": true,
+          "field_type": "metric",
+          "single_value": true
+        },
+        {
+          "column_name": "ts",
+          "data_type": "LONG",
+          "is_nullable": true,
+          "field_type": "datetime",
+          "single_value": true,
+          "format": "1:MILLISECONDS:EPOCH",
+          "granularity": "1:MILLISECONDS"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/pinot@${ZONE}/events",
+      "type": "Table",
+      "name": "events",
+      "providers": [
+        "Pinot"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "table_name": "events",
+        "table_types": [
+          "REALTIME"
+        ],
+        "url": "${CONTROLLER}/#/tenants/table/events_REALTIME",
+        "pinot_version": "1.7.0-SNAPSHOT-8e04f6e4608d0c55c2a2547f21775d38efe74219",
+        "time_column": "ts",
+        "time_type": "MILLISECONDS",
+        "replication": "1",
+        "broker_tenant": "DefaultTenant",
+        "server_tenant": "DefaultTenant",
+        "load_mode": "MMAP",
+        "is_dim_table": false,
+        "ingestion_type": "stream",
+        "stream_type": "kafka",
+        "stream_topic": "${TOPIC}",
+        "stream_brokers": "kafka:9092",
+        "realtime_segment_count": 1,
+        "segment_count": 1
+      },
+      "columns": [
+        {
+          "column_name": "kind",
+          "data_type": "STRING",
+          "is_nullable": true,
+          "field_type": "dimension",
+          "single_value": true
+        },
+        {
+          "column_name": "ts",
+          "data_type": "LONG",
+          "is_nullable": true,
+          "field_type": "datetime",
+          "single_value": true,
+          "format": "1:MILLISECONDS:EPOCH",
+          "granularity": "1:MILLISECONDS"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka/${TOPIC}",
+      "type": "Topic",
+      "name": "${TOPIC}",
+      "providers": [
+        "Kafka"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "stream_type": "kafka",
+        "stream_brokers": "kafka:9092"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/topic/kafka/${TOPIC}",
+      "target": "mrn://asset/table/pinot@${ZONE}/events",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 1
+  }
+}

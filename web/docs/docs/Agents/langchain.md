@@ -145,6 +145,8 @@ console.log("agent registered as:", handler.agentMrn);
 
 After the first run the agent appears in Marmot as `type=Agent`, `service=LangChain`, `name=catalog-explorer`, with lineage edges from every asset it touched.
 
+The key the agent runs with needs `agents:emit` to record its runs and `assets:manage` to register the agent and write lineage. A key with only `agents:emit` still records runs and their tool calls, but adds no lineage edges.
+
 ## Catalog tools
 
 `catalog_tools(client)` returns four tools wrapped around the SDK:

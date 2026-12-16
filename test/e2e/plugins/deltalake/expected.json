@@ -1,0 +1,72 @@
+{
+  "plugin": "deltalake",
+  "trace": [
+    "plugins/deltalake/deltalake/source.go Discover: one Table asset per configured table path whose _delta_log can be read; no lineage",
+    "deltalake/delta_log.go readDeltaLog/readLogFile: no _last_checkpoint, so every JSON commit is replayed in version order; the last metaData and protocol win, add puts a file in the active set and remove takes it out; current_version is the highest commit file number (orders: 2, customers: 0)",
+    "orders active files after commit 2 (OPTIMIZE removes part-00001 and part-00002, adds part-00004): part-00003 (1400) and part-00004 (2600), so num_files 2 and total_size 4000; customers: one file of 900",
+    "deltalake/table.go createTableAsset: name is the directory's base name; metadata location (the configured path), current_version, num_files, total_size always; table_id, format, created_time and schema_field_count from metaData; partition_columns joined with ', ' only when there are any; property.<key> per configuration entry; min_reader_version and min_writer_version from protocol",
+    "table.go: description is metaData.description when set (orders), otherwise none (customers)",
+    "table.go extractSchemaFields: schema.columns is a JSON array of name, type, nullable in schema order; a nested type (struct, array) is its JSON re-marshalled by encoding/json, so map keys come out sorted",
+    "table.go: MRN is config.AssetMRN(\"Table\", \"Delta Lake\", name) -> plugin-sdk mrn.Asset lowercases type and provider and turns the space into '-': mrn://asset/table/delta-lake@<zone>/<dir name>; providers [\"Delta Lake\"]; tags from config (none)",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; for this plugin a table stops being seen when its path leaves table_paths"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/table/delta-lake@${ZONE}/orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": ["Delta Lake"],
+      "description": "Customer orders, one row per order",
+      "tags": [],
+      "metadata": {
+        "location": "${DIR}/orders",
+        "current_version": 2,
+        "num_files": 2,
+        "total_size": 4000,
+        "table_id": "5b1e6f0a-3c2d-4e8f-9a1b-0c7d2e4f6a80",
+        "format": "parquet",
+        "partition_columns": "order_date",
+        "created_time": 1765000000000,
+        "schema_field_count": 4,
+        "property.delta.appendOnly": "false",
+        "property.owner": "sales",
+        "min_reader_version": 1,
+        "min_writer_version": 2
+      },
+      "columns": [
+        {"name": "order_id", "type": "long", "nullable": false},
+        {"name": "customer_id", "type": "long", "nullable": true},
+        {"name": "amount", "type": "decimal(10,2)", "nullable": true},
+        {"name": "order_date", "type": "date", "nullable": true}
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/delta-lake@${ZONE}/customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": ["Delta Lake"],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "location": "${DIR}/customers",
+        "current_version": 0,
+        "num_files": 1,
+        "total_size": 900,
+        "table_id": "c0ffee00-1111-4222-8333-444455556666",
+        "format": "parquet",
+        "created_time": 1765000300000,
+        "schema_field_count": 4,
+        "min_reader_version": 2,
+        "min_writer_version": 5
+      },
+      "columns": [
+        {"name": "id", "type": "long", "nullable": false},
+        {"name": "name", "type": "string", "nullable": true},
+        {"name": "address", "type": "{\"fields\":[{\"metadata\":{},\"name\":\"city\",\"nullable\":true,\"type\":\"string\"}],\"type\":\"struct\"}", "nullable": true},
+        {"name": "labels", "type": "{\"containsNull\":true,\"elementType\":\"string\",\"type\":\"array\"}", "nullable": true}
+      ]
+    }
+  ],
+  "lineage": [],
+  "run": {"assets_created": 2, "lineage_created": 0}
+}

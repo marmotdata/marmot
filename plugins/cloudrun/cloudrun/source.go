@@ -156,12 +156,13 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	result := &pluginsdk.DiscoveryResult{}
 
-	if err := s.discoverServices(ctx, c, result); err != nil {
+	parents, err := s.discoverServices(ctx, c, result)
+	if err != nil {
 		return nil, err
 	}
 
 	if s.config.IncludeJobs {
-		if err := s.discoverJobs(ctx, c, result); err != nil {
+		if err := s.discoverJobs(ctx, c, parents, result); err != nil {
 			return nil, err
 		}
 	}
@@ -177,18 +178,33 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	return result, nil
 }
 
-// discoverServices turns every Cloud Run service into an asset. A region that
-// fails on its own is a warning; only a project where no region could be read
-// at all is an error, because that means the API or the credentials are the
-// problem rather than one region.
-func (s *Source) discoverServices(ctx context.Context, c *client, result *pluginsdk.DiscoveryResult) error {
+// discoverServices turns every Cloud Run service into an asset and returns the parents it listed, so jobs are read from the same ones. A region that fails on its own is a warning; only a project where no region could be read at all is an error, because that means the API or the credentials are the problem rather than one region.
+func (s *Source) discoverServices(ctx context.Context, c *client, result *pluginsdk.DiscoveryResult) ([]string, error) {
 	var (
 		firstErr error
 		listed   int
 	)
 
-	for _, parent := range s.parents() {
+	parents := s.parents()
+	queue := parents
+	for len(queue) > 0 {
+		parent := queue[0]
+		queue = queue[1:]
+
 		services, unreachable, err := c.listServices(ctx, parent)
+		if err != nil && len(s.config.Locations) == 0 && isInvalidArgument(err) {
+			// The v2 spec says the services parent cannot be the "-" wildcard, so when Cloud Run refuses it every region the project can use is read on its own.
+			log.Debug().Err(err).Str("parent", parent).Msg("Cloud Run refused the wildcard location, listing each region instead")
+			regions, regionErr := c.listRegionParents(ctx, s.config.ProjectID)
+			if regionErr != nil {
+				return nil, fmt.Errorf("listing services: %w", regionErr)
+			}
+			if len(regions) == 0 {
+				return nil, fmt.Errorf("listing services: Cloud Run listed no regions for project %s", s.config.ProjectID)
+			}
+			parents, queue = regions, regions
+			continue
+		}
 		if err != nil {
 			log.Warn().Err(err).Str("parent", parent).Msg("Failed to list services")
 			if firstErr == nil {
@@ -213,20 +229,20 @@ func (s *Source) discoverServices(ctx context.Context, c *client, result *plugin
 	}
 
 	if listed == 0 && firstErr != nil {
-		return fmt.Errorf("listing services: %w", firstErr)
+		return nil, fmt.Errorf("listing services: %w", firstErr)
 	}
-	return nil
+	return parents, nil
 }
 
 // discoverJobs turns every Cloud Run job into an asset, an execution count
 // statistic and, when enabled, the run history of its recent executions.
-func (s *Source) discoverJobs(ctx context.Context, c *client, result *pluginsdk.DiscoveryResult) error {
+func (s *Source) discoverJobs(ctx context.Context, c *client, parents []string, result *pluginsdk.DiscoveryResult) error {
 	var (
 		firstErr error
 		listed   int
 	)
 
-	for _, parent := range s.parents() {
+	for _, parent := range parents {
 		jobs, err := c.listJobs(ctx, parent)
 		if err != nil {
 			log.Warn().Err(err).Str("parent", parent).Msg("Failed to list jobs")

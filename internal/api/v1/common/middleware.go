@@ -38,22 +38,6 @@ func SetServiceAccountService(svc serviceaccount.Service) {
 	globalServiceAccountService = svc
 }
 
-// OAuthAuthorizeCompleter completes a pending OAuth authorise flow (PKCE) from the login endpoint.
-type OAuthAuthorizeCompleter interface {
-	HasPendingAuthorize(r *http.Request) bool
-	CompleteAuthorize(w http.ResponseWriter, r *http.Request, userID, username string) (string, error)
-}
-
-var globalOAuthAuthorizeCompleter OAuthAuthorizeCompleter
-
-func SetOAuthAuthorizeCompleter(c OAuthAuthorizeCompleter) {
-	globalOAuthAuthorizeCompleter = c
-}
-
-func GetOAuthAuthorizeCompleter() OAuthAuthorizeCompleter {
-	return globalOAuthAuthorizeCompleter
-}
-
 // LastSeenToucher records that a member made a request; it throttles its own writes.
 type LastSeenToucher interface {
 	Touch(userID string)
@@ -69,7 +53,7 @@ func SetLastSeenTracker(t LastSeenToucher) {
 // recordLastSeen notes the activity of members signed in as themselves. The anonymous user is shared by everyone, so it is not anybody's activity.
 func recordLastSeen(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if t := globalLastSeen; t != nil {
+		if t := globalLastSeen; t != nil && !isNotActivity(r.Context()) {
 			if u, ok := r.Context().Value(UserContextKey).(*user.User); ok && u.ID != "" && u.Username != "anonymous" {
 				t.Touch(u.ID)
 			}
@@ -408,8 +392,7 @@ func setWWWAuthenticate(w http.ResponseWriter, cfg *config.Config) {
 	}
 }
 
-// tryOIDCExchange tries each registered OIDC provider: first via JWKS ID token
-// verification, then via UserInfo for access tokens.
+// tryOIDCExchange tries a JWT from each registered OIDC provider first as an ID token, then as an access token, and each provider accepts either only when it signed the token for Marmot's client ID or an allowed audience.
 func tryOIDCExchange(ctx context.Context, oauthMgr *auth.OAuthManager, tokenString string) *user.User {
 	if !looksLikeOIDCToken(tokenString) {
 		return nil
@@ -445,7 +428,7 @@ func tryOIDCExchange(ctx context.Context, oauthMgr *auth.OAuthManager, tokenStri
 		if err != nil {
 			log.Debug().Err(err).
 				Str("provider", provider.Type()).
-				Msg("OIDC access token exchange via userinfo failed")
+				Msg("OIDC access token exchange failed")
 			continue
 		}
 		return usr

@@ -2,11 +2,30 @@ package user
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/bcrypt"
 )
+
+// placeholderHash stands in for a stored password hash, made once at the cost real hashes use, so that a sign-in with no password to check still pays for one comparison.
+var placeholderHash = sync.OnceValue(func() []byte {
+	secret := make([]byte, 32)
+	_, _ = rand.Read(secret)
+	hash, err := bcrypt.GenerateFromPassword(secret, bcrypt.DefaultCost)
+	if err != nil {
+		panic(fmt.Sprintf("hashing placeholder password: %v", err))
+	}
+	return hash
+})
+
+// comparePlaceholder does the work of checking a password without anything to check it against, so a sign-in for an unknown, deactivated or password-less account takes as long as a wrong password does.
+func comparePlaceholder(password string) {
+	_ = bcrypt.CompareHashAndPassword(placeholderHash(), []byte(password))
+}
 
 // PasswordSignInAvailable reports whether the person can sign in with a password today: they are active, have a password, and password sign-in is on for them. It is what a confirm-it's-you prompt offers, so it follows Authenticate's rules exactly.
 func (s *service) PasswordSignInAvailable(ctx context.Context, userID string) (bool, error) {

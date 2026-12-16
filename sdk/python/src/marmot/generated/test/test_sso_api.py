@@ -35,6 +35,18 @@ class TestSsoApi(unittest.IsolatedAsyncioTestCase):
         Delete an SSO team mapping
         """
 
+    async def test_get_sso_seen_groups(self) -> None:
+        """Test case for get_sso_seen_groups
+
+        List groups seen at sign-in
+        """
+
+    def test_get_sso_seen_groups_sync(self) -> None:
+        """Test case for get_sso_seen_groups (synchronous)
+
+        List groups seen at sign-in
+        """
+
     async def test_get_sso_team_mappings(self) -> None:
         """Test case for get_sso_team_mappings
 

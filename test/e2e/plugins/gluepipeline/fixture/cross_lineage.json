@@ -1,0 +1,37 @@
+[
+  {
+    "source": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-start",
+    "target": "mrn://asset/job/glue@${ZONE}/e2e-extract",
+    "type": "DEPENDS_ON"
+  },
+  {
+    "source": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-after-extract",
+    "target": "mrn://asset/job/glue@${ZONE}/e2e-transform",
+    "type": "DEPENDS_ON"
+  },
+  {
+    "source": "mrn://asset/job/glue@${ZONE}/e2e-extract",
+    "target": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-after-extract",
+    "type": "DEPENDS_ON"
+  },
+  {
+    "source": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-after-transform",
+    "target": "mrn://asset/crawler/glue@${ZONE}/e2e-landing-crawler",
+    "type": "DEPENDS_ON"
+  },
+  {
+    "source": "mrn://asset/job/glue@${ZONE}/e2e-transform",
+    "target": "mrn://asset/task/glue@${ZONE}/e2e-nightly.e2e-after-transform",
+    "type": "DEPENDS_ON"
+  },
+  {
+    "source": "mrn://asset/bucket/s3/${P}-landing",
+    "target": "mrn://asset/crawler/glue@${ZONE}/e2e-landing-crawler",
+    "type": "FEEDS"
+  },
+  {
+    "source": "mrn://asset/crawler/glue@${ZONE}/e2e-landing-crawler",
+    "target": "mrn://asset/database/glue@${ZONE}/e2e_lake",
+    "type": "PRODUCES"
+  }
+]

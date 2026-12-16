@@ -34,6 +34,7 @@ class TestPluginsdkShowWhen(unittest.TestCase):
         if include_optional:
             return PluginsdkShowWhen(
                 var_field = '',
+                operator = '',
                 value = ''
             )
         else:

@@ -1,6 +1,6 @@
 The GitHub plugin catalogues the repositories of a GitHub organisation or user, with their topics as tags and README as documentation, and inside each its branches, open pull requests and open issues, linked by CONTAINS edges. Private, internal and archived repositories are left out unless asked. Owners can be read from CODEOWNERS: the owners of its catch-all `*` rule. Beyond containment the plugin draws no lineage; the plugins for dbt, Airflow or Kubernetes know what reads and writes what.
 
-By default only active branches are catalogued: the default branch, the head of each open pull request from the repository itself, and any branch with a commit in the last `branch_max_age_days`. Up to 1000 branches, pull requests and issues are read per repository, and a rate-limited read is retried after the wait GitHub asks for, up to a minute.
+By default only active branches are catalogued: the default branch, the head of each open pull request from the repository itself, and any branch with a commit in the last `branch_max_age_days`. Up to 1000 branches, pull requests and issues are read per repository, and a rate-limited read, or a GraphQL query GitHub answers with a rate-limit error, is retried after the wait GitHub asks for, up to a minute.
 
 ## Required permissions
 
@@ -19,7 +19,7 @@ Avoid a classic token: its `repo` scope grants all of this and more, on every re
 
 ## Signing in
 
-**Connect to GitHub.** In the Marmot UI, click **Connect to GitHub** instead of pasting a token. Before each run Marmot swaps the connection for a one-hour token covering only the repositories you can reach yourself. Marmot Cloud connects through the Marmot GitHub App. Self-hosted Marmot connects through a GitHub App your organisation owns: create one from **Settings > Integrations** (Marmot fills in GitHub's form), or enter an existing App's ID, client ID, client secret and private key there. Marmot keeps the key encrypted, so `server.encryption_key` must be set. `marmot ingest` cannot use a connection.
+**Connect to GitHub.** In the Marmot UI, select **Connect to GitHub** instead of pasting a token. Before each run Marmot swaps the connection for a one-hour token covering only the repositories you can reach yourself. Marmot Cloud connects through the Marmot GitHub App. Self-hosted Marmot connects through a GitHub App your organisation owns: create one from **Settings > Integrations** (Marmot fills in GitHub's form), or enter an existing App's ID, client ID, client secret and private key there. Marmot keeps the key encrypted, so `server.encryption_key` must be set. `marmot ingest` cannot use a connection.
 
 **Sign in as your own GitHub App.** The plugin can mint its own installation tokens, so no long-lived token exists:
 

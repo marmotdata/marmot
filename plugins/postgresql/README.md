@@ -2,6 +2,10 @@ The PostgreSQL plugin discovers databases, schemas, and tables from PostgreSQL i
 
 Tables and views are identified in their MRN by `database.schema.object`, for example `mrn://asset/table/postgresql/shop.public.orders`. Set `zone` to a short name such as `prod-eu` when you run two servers of the same kind, and it becomes part of every MRN. The name is one you choose, not a cloud availability zone.
 
+Assets carry no `created` time, because PostgreSQL does not record when a database, table or view was created. Earlier versions put the time of the scan there, which rewrote every asset on every run.
+
+Sizes are recorded as the `asset.size_bytes` statistic, for databases and tables, rather than as `size` metadata, because PostgreSQL's reported sizes move between runs even when nothing has changed. Statistics are collected while `enable_metrics` is on, the default.
+
 ## Required permissions
 
 The user needs read access to the information schema:

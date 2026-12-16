@@ -1,0 +1,13 @@
+# A Dagster webserver built from python:3.12-slim (pinned by digest) with Dagster 1.13.32 from PyPI, serving the checked-in code location fixture/defs.py.
+services:
+  dagster:
+    build: ./fixture
+    image: e2e-dagster-fixture:1.13.32
+    ports:
+      - "127.0.0.1::3000"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/server_info')"]
+      interval: 2s
+      timeout: 5s
+      retries: 120

@@ -1,6 +1,12 @@
 import { fetchApi } from '#lib/api.ts';
 import { handleApiError, parseApiError } from '#lib/stores/toast.ts';
-import type { GroupMapping, SignInSettings, SSOProvider, SSOProviderStatus } from './types';
+import type {
+	GroupMapping,
+	SeenGroup,
+	SignInSettings,
+	SSOProvider,
+	SSOProviderStatus
+} from './types';
 
 export async function listSSOProviders(): Promise<SSOProvider[]> {
 	const res = await fetchApi('/sso-providers');
@@ -67,4 +73,11 @@ export async function createGroupMapping(input: {
 export async function deleteGroupMapping(id: string): Promise<void> {
 	const res = await fetchApi(`/sso/team-mappings/${id}`, { method: 'DELETE' });
 	if (!res.ok) throw await failure(res);
+}
+
+/** The group names each provider has sent at sign-in in the last 90 days. Needs sso:manage. */
+export async function listSeenGroups(): Promise<SeenGroup[]> {
+	const res = await fetchApi('/sso/seen-groups');
+	if (!res.ok) throw await failure(res);
+	return (await res.json()).groups ?? [];
 }

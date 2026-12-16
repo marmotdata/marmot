@@ -1,0 +1,63 @@
+openapi: 3.0.3
+info:
+  title: Petstore E2E Renamed
+  description: Pets for the end-to-end suite
+  version: 1.2.0
+  termsOfService: https://petstore.example.test/terms
+  contact:
+    name: Pet Team
+    email: pets@example.test
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+externalDocs:
+  description: Pet docs
+  url: https://petstore.example.test/docs
+servers:
+  - url: https://petstore.example.test/v1
+paths:
+  /pets:
+    get:
+      operationId: listPets
+      summary: List pets
+      tags: [pets]
+      responses:
+        "200":
+          description: A list of pets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: {type: integer}
+                    name: {type: string}
+        "500":
+          description: Error
+    post:
+      operationId: createPet
+      summary: Create a pet
+      description: Adds a pet to the store
+      tags: [pets, admin]
+      responses:
+        "201":
+          description: Created
+  /pets/{petId}:
+    summary: A single pet
+    description: Operations on one pet
+    get:
+      operationId: showPetById
+      description: Info for a specific pet
+      responses:
+        "200":
+          description: The pet
+        "404":
+          description: Not found
+    delete:
+      operationId: deletePet
+      summary: Delete a pet
+      deprecated: true
+      responses:
+        "204":
+          description: Deleted

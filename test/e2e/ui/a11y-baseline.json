@@ -1,0 +1,9 @@
+{
+	"_about": "Serious and critical axe-core violations already present on each page the journeys visit, by rule id with the node count seen when recorded (2026-12-08, axe-core 4.14.1). tests/a11y.ts fails on a rule not listed for a page and logs a listed rule the page did not show this time. Burn entries down; never add one without recording why. Some entries show only in some states: the add tag popover's disabled submit, and the viewer home's mm-empty-state heading (seen once, in a full runner pass).",
+	"pages": {
+		"/discover/[type]/[service]/[name] add tag popover": { "color-contrast": 1 },
+		"/settings/teams": { "color-contrast": 1 },
+		"/settings/teams create team dialog": { "color-contrast": 1 },
+		"viewer /": { "aria-valid-attr-value": 1 }
+	}
+}

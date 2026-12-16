@@ -91,7 +91,7 @@ CREATE (vc1)-[:HAS_UPSTREAM]->(hc1)
 CREATE (hc1)-[:HAS_DOWNSTREAM]->(vc1)
 
 // A Superset dashboard with one query and two charts.
-CREATE (dbg:Dashboardgroup {key: 'superset_dashboard://prod.finance', name: 'finance', url: 'https://superset.marmot.test/dashboard/group/finance'})
+CREATE (dbg:Dashboardgroup {key: 'superset_dashboard://prod.finance', name: 'finance', dashboard_group_url: 'https://superset.marmot.test/dashboard/group/finance'})
 CREATE (dbg)-[:DASHBOARD_GROUP_OF]->(dbc)
 CREATE (dbgd:Description {key: 'superset_dashboard://prod.finance/_description', description: 'Finance reporting'})
 CREATE (dbg)-[:DESCRIPTION]->(dbgd)

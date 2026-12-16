@@ -1,0 +1,12 @@
+# The open-source Unity Catalog server the unitycatalog plugin test seeds through its REST API and discovers. Pinned by digest; the tag is a note.
+services:
+  uc:
+    image: unitycatalog/unitycatalog@sha256:cdacdc5e7624795e7b2a18ece0d7357c5a1ec640db17fccb4d0fb208dd0d335b # unitycatalog/unitycatalog:v0.7.0
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/2.1/unity-catalog/catalogs"]
+      interval: 2s
+      timeout: 5s
+      retries: 120

@@ -86,7 +86,7 @@ type Config struct {
 	// Off by default because Marmot's own S3, GCS and Azure Blob plugins
 	// stop at the bucket, so an imported prefix is an asset no later
 	// native run would ever touch again.
-	IncludeContainerPrefixes bool `json:"include_container_prefixes" group:"Discovery" description:"Also import the prefixes and folders inside a storage container. Marmot's own object storage plugins catalogue only the container itself" default:"false"`
+	IncludeContainerPrefixes bool `json:"include_container_prefixes" group:"Discovery" description:"Also import the prefixes and folders inside a storage container. Marmot's own object storage plugins catalog only the container itself" default:"false"`
 	IncludeDrives            bool `json:"include_drives" group:"Discovery" description:"Import drive directories, files, spreadsheets and worksheets" default:"true"`
 	IncludeDashboards        bool `json:"include_dashboards" group:"Discovery" description:"Import dashboards, charts and dashboard data models" default:"true"`
 	IncludePipelines         bool `json:"include_pipelines" group:"Discovery" description:"Import orchestration pipelines" default:"true"`

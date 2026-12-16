@@ -5,6 +5,7 @@
 	import AuthSheet from '#components/auth/AuthSheet.svelte';
 	import OAuthButtons from '#components/auth/OAuthButtons.svelte';
 	import { auth } from '#lib/stores/auth.ts';
+	import { safeReturnPath } from '#lib/auth/stepUpApi.ts';
 	import { userProfile } from '#lib/stores/user.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { MmTextField } from '@marmotdata/elements/text-field.js';
@@ -17,6 +18,8 @@
 	}
 
 	interface PendingConsent {
+		// Sent back with Allow so the server approves this request and not one started since
+		request_id: string;
 		redirect_uri: string;
 		client_id: string;
 		client_name?: string;
@@ -70,14 +73,17 @@
 		} catch {
 			return;
 		}
+		await fetchPendingConsent();
+		if (pendingConsent) userProfile.load();
+	}
+
+	async function fetchPendingConsent() {
 		try {
 			const response = await fetch('/oauth/authorize/pending', { credentials: 'same-origin' });
-			if (response.ok) {
-				pendingConsent = await response.json();
-				userProfile.load();
-			}
+			pendingConsent = response.ok ? await response.json() : null;
 		} catch {
-			/* pending consent fetch failed; remain on the sign-in screen */
+			// The fetch failed, so there is no request to show and the sign-in screen stays
+			pendingConsent = null;
 		}
 	}
 
@@ -88,9 +94,18 @@
 			const token = auth.getToken();
 			const response = await fetch('/oauth/authorize/complete', {
 				method: 'POST',
-				headers: { Authorization: `Bearer ${token}` },
-				credentials: 'same-origin'
+				headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+				credentials: 'same-origin',
+				body: JSON.stringify({ request_id: pendingConsent?.request_id ?? '' })
 			});
+			// Another sign-in started in this browser since the screen loaded, so show that request instead of approving it unseen
+			if (response.status === 409) {
+				await fetchPendingConsent();
+				if (!pendingConsent) throw new Error(m.login_error_complete_authorization());
+				error = m.login_consent_changed();
+				loading = false;
+				return;
+			}
 			if (!response.ok) throw new Error(m.login_error_complete_authorization());
 			const data = await response.json();
 			if (data.oauth_redirect) {
@@ -113,14 +128,11 @@
 		denied = true;
 	}
 
-	// Full document navigation so the account language preference in the token applies from the first render; only in-app paths are accepted so the redirect cannot leave Marmot
+	// Full document navigation so the account language preference in the token applies from the first render; only in-app pages are accepted, with the same check as the step-up return path, so no spelling of the parameter can leave Marmot
 	function finishSignIn(token: string) {
 		auth.setToken(token);
 		const redirectParam = page.url.searchParams.get('redirect');
-		const redirectTo =
-			redirectParam && redirectParam.startsWith('/') && !redirectParam.startsWith('//')
-				? redirectParam
-				: '/';
+		const redirectTo = safeReturnPath(redirectParam) ? redirectParam : '/';
 		window.location.assign(resolve(redirectTo as '/'));
 	}
 

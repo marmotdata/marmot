@@ -1,0 +1,13 @@
+# The Firestore emulator the firebase plugin test seeds and discovers, from the gcloud CLI emulators image. Pinned by digest; the tag is a note.
+services:
+  firestore:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:22167431fb4f50344a77bc0cf3b43355ff2d6d9410b127b9f39c2e1e9b53170a # gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    command: ["gcloud", "emulators", "firestore", "start", "--host-port=0.0.0.0:8080", "--project=e2e-project"]
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/"]
+      interval: 1s
+      timeout: 3s
+      retries: 120

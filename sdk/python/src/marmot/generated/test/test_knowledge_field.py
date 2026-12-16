@@ -37,6 +37,7 @@ class TestKnowledgeField(unittest.TestCase):
                     marmot.generated.models.knowledge_field.KnowledgeField(
                         columns = [
                             marmot.generated.models.knowledge_field.KnowledgeField(
+                                default_today = True,
                                 help = '',
                                 key = '',
                                 label = '',
@@ -53,6 +54,7 @@ class TestKnowledgeField(unittest.TestCase):
                                     ],
                                 type = 'text', )
                             ],
+                        default_today = True,
                         help = '',
                         key = '',
                         label = '',
@@ -69,6 +71,7 @@ class TestKnowledgeField(unittest.TestCase):
                             ],
                         type = 'text', )
                     ],
+                default_today = True,
                 help = '',
                 key = '',
                 label = '',

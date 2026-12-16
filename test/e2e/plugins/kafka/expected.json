@@ -1,0 +1,81 @@
+{
+  "plugin": "kafka",
+  "trace": [
+    "plugins/kafka/kafka/topic.go discoverTopics + kadm ListTopics (kadm@v1.20.0 topics.go:15-35): every non-internal topic, so the four fixture topics and nothing else",
+    "topic.go createTopicAsset: type Topic, provider Kafka, name the topic as written, no description, metadata topic_name plus partition_count (len of partitions) and replication_factor (replicas of partition 0)",
+    "source.go ApplyDefaults: include_partition_info and include_topic_config are always forced true, and tls defaults to enabled, so the pipeline sets tls.enabled false for the plaintext broker",
+    "topic.go getTopicConfig: every config whose source is not DEFAULT_CONFIG, so the topic-level overrides from fixture/seed.sh (compose.yml sets no log.* broker setting) plus min.insync.replicas=1, which Kafka 4.1 KRaft writes at bootstrap as a cluster-wide DYNAMIC_DEFAULT_BROKER_CONFIG (corrected after the first run, see the streaming-nosql log), mapped through kafkaConfigToMetadataMapping (retention.ms, retention.bytes, cleanup.policy, min.insync.replicas, max.message.bytes, segment.bytes, segment.ms, delete.retention.ms) and kept verbatim otherwise (compression.type); values are strings",
+    "topic.go: Schema is nil without a schema registry; tags come from pluginsdk.InterpolateTags over the metadata (sdk tags.go:16), so partitions-$${partition_count} becomes partitions-<n>",
+    "source.go topicMRN + sdk mrn.Asset: mrn://asset/topic/kafka@<zone>/<topic lowercased>, a single path part is never quoted so payments.v1 keeps its dot",
+    "No lineage: the plugin emits only zone bindings",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "run": {"assets_created": 4, "lineage_created": 0},
+  "assets": [
+    {
+      "mrn": "mrn://asset/topic/kafka@${ZONE}/orders",
+      "type": "Topic",
+      "name": "orders",
+      "providers": ["Kafka"],
+      "description": null,
+      "tags": ["e2e", "partitions-3"],
+      "metadata": {
+        "topic_name": "orders",
+        "partition_count": 3,
+        "replication_factor": 1,
+        "min_insync_replicas": "1",
+        "retention_ms": "86400000",
+        "max_message_bytes": "2097152"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka@${ZONE}/customers",
+      "type": "Topic",
+      "name": "customers",
+      "providers": ["Kafka"],
+      "description": null,
+      "tags": ["e2e", "partitions-1"],
+      "metadata": {
+        "topic_name": "customers",
+        "partition_count": 1,
+        "replication_factor": 1,
+        "cleanup_policy": "compact",
+        "min_insync_replicas": "1",
+        "compression.type": "lz4"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka@${ZONE}/payments.v1",
+      "type": "Topic",
+      "name": "payments.v1",
+      "providers": ["Kafka"],
+      "description": null,
+      "tags": ["e2e", "partitions-2"],
+      "metadata": {
+        "topic_name": "payments.v1",
+        "partition_count": 2,
+        "replication_factor": 1,
+        "min_insync_replicas": "1"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka@${ZONE}/audit_log",
+      "type": "Topic",
+      "name": "Audit_Log",
+      "providers": ["Kafka"],
+      "description": null,
+      "tags": ["e2e", "partitions-1"],
+      "metadata": {
+        "topic_name": "Audit_Log",
+        "partition_count": 1,
+        "replication_factor": 1,
+        "min_insync_replicas": "1",
+        "segment_ms": "3600000",
+        "delete_retention_ms": "60000",
+        "retention_bytes": "1048576",
+        "segment_bytes": "1048576"
+      }
+    }
+  ],
+  "lineage": []
+}

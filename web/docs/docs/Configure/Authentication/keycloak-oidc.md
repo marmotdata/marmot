@@ -11,17 +11,17 @@ Marmot supports Keycloak as an OIDC provider for Single Sign-On authentication.
 
 1. Log in to your Keycloak Admin Console
 2. Select the realm you want to use (or create a new one)
-3. Navigate to **Clients** and click **Create client**
+3. Navigate to **Clients** and select **Create client**
 4. Configure the client:
    - **Client type**: OpenID Connect
    - **Client ID**: `marmot` (or your preferred ID)
 5. On the next step, enable **Client authentication** (this makes it a confidential client)
 6. Ensure **Standard flow** is checked
-7. Click **Save**
+7. Select **Save**
 8. Configure the following under **Settings**:
    - **Valid redirect URIs**: `https://your-marmot-domain.com/auth/keycloak/callback`
    - **Web origins**: `https://your-marmot-domain.com`
-9. Click **Save**
+9. Select **Save**
 
 After creating the client, note:
 - **Client ID**: The client ID you chose
@@ -88,8 +88,8 @@ To include groups in the ID token:
 
 1. In your Keycloak Admin Console, navigate to **Clients** and select your Marmot client
 2. Go to the **Client scopes** tab
-3. Click on the `marmot-dedicated` scope (or your client's dedicated scope)
-4. Click **Add mapper** → **By configuration**
+3. Select the `marmot-dedicated` scope (or your client's dedicated scope)
+4. Select **Add mapper** → **By configuration**
 5. Select **Group Membership**
 6. Configure the mapper:
    - **Name**: `groups`
@@ -98,7 +98,7 @@ To include groups in the ID token:
    - **Add to ID token**: On
    - **Add to access token**: On
    - **Add to userinfo**: On
-7. Click **Save**
+7. Select **Save**
 
 ## Custom TLS configuration
 

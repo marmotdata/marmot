@@ -60,9 +60,39 @@ type RunSpec struct {
 	// +optional
 	Env []corev1.EnvVar `json:"env,omitempty"`
 
+	// Volumes mounts files from Secrets into the ingestion container, for example a client certificate, key and CA. Only Secrets in the Run's own namespace can be mounted, always read-only. The kubelet mounts them, so the operator needs no access to Secrets.
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:XValidation:rule="self.all(a, self.exists_one(b, b.name == a.name))",message="volume names must be unique"
+	// +kubebuilder:validation:XValidation:rule="self.all(a, self.exists_one(b, b.mountPath == a.mountPath))",message="volume mountPaths must be unique"
+	// +kubebuilder:validation:XValidation:rule="self.all(v, ['/config', '/var/run/secrets/marmot', '/var/run/secrets/kubernetes.io'].all(r, !(v.mountPath == r || v.mountPath.startsWith(r + '/') || r.startsWith(v.mountPath + '/'))))",message="volume mountPath must not overlap /config, /var/run/secrets/marmot or /var/run/secrets/kubernetes.io"
+	// +listType=map
+	// +listMapKey=name
+	// +optional
+	Volumes []SecretVolume `json:"volumes,omitempty"`
+
 	// Resources overrides the container resource requirements for the ingestion Job pod.
 	// +optional
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
+
+	// PodSecurityContext is merged over the operator's pod security defaults (runAsNonRoot, runAsUser and runAsGroup 10001, a RuntimeDefault seccomp profile and, when Secrets are mounted, fsGroup 10001). Each field set here replaces that field's default and unset fields keep theirs.
+	// +optional
+	PodSecurityContext *corev1.PodSecurityContext `json:"podSecurityContext,omitempty"`
+
+	// SecurityContext is merged over the operator's defaults for every container in the pod (allowPrivilegeEscalation false and capabilities dropping ALL). Each field set here replaces that field's default, so setting capabilities replaces the whole default capabilities.
+	// +optional
+	SecurityContext *corev1.SecurityContext `json:"securityContext,omitempty"`
+
+	// NodeSelector constrains the nodes the ingestion pod can run on, for example to match the architectures the image is built for.
+	// +optional
+	NodeSelector map[string]string `json:"nodeSelector,omitempty"`
+
+	// Tolerations lets the ingestion pod schedule onto tainted nodes.
+	// +optional
+	Tolerations []corev1.Toleration `json:"tolerations,omitempty"`
+
+	// Affinity sets node affinity, pod affinity and pod anti-affinity rules for the ingestion pod.
+	// +optional
+	Affinity *corev1.Affinity `json:"affinity,omitempty"`
 
 	// PodLabels are additional labels applied to the pod template of the Job or CronJob.
 	// +optional
@@ -77,6 +107,53 @@ type RunSpec struct {
 	// +kubebuilder:default=true
 	// +optional
 	TeardownOnDelete *bool `json:"teardownOnDelete,omitempty"`
+}
+
+// SecretVolume mounts a Secret from the Run's namespace into the ingestion container, read-only.
+// +kubebuilder:validation:XValidation:rule="self.mountPath.matches('^(/[A-Za-z0-9._-]+)+$')",message="mountPath must be an absolute path below /"
+// +kubebuilder:validation:XValidation:rule="self.name.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')",message="name must be a lowercase DNS label"
+// +kubebuilder:validation:XValidation:rule="!self.mountPath.split('/').exists(s, s == '.' || s == '..')",message="mountPath must not contain . or .. segments"
+type SecretVolume struct {
+	// Name identifies the volume within the Run. It is prefixed with secret- on the pod, so it cannot collide with the operator's own volumes.
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=56
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
+	Name string `json:"name"`
+
+	// SecretName is the Secret to mount, in the Run's namespace.
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	SecretName string `json:"secretName"`
+
+	// Items selects keys of the Secret and the file each one is written to. When empty, every key becomes a file named after it.
+	// +kubebuilder:validation:MaxItems=32
+	// +optional
+	Items []SecretKeyPath `json:"items,omitempty"`
+
+	// MountPath is the absolute directory the files appear in. It must not overlap the operator's own mounts (/config, /var/run/secrets/marmot) or /var/run/secrets/kubernetes.io.
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern=`^(/[A-Za-z0-9._-]+)+$`
+	MountPath string `json:"mountPath"`
+}
+
+// SecretKeyPath maps one key of a Secret to a file path inside the mount.
+// +kubebuilder:validation:XValidation:rule="self.path.matches('^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$')",message="path must be relative"
+// +kubebuilder:validation:XValidation:rule="!self.path.split('/').exists(s, s == '.' || s == '..')",message="path must not contain . or .. segments"
+type SecretKeyPath struct {
+	// Key is the key in the Secret.
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	Key string `json:"key"`
+
+	// Path is the file path relative to the mount.
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MaxLength=255
+	// +kubebuilder:validation:Pattern=`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`
+	Path string `json:"path"`
 }
 
 // RunPhase describes the high-level state of a Run.

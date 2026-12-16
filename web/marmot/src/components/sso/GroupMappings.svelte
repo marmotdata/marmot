@@ -1,15 +1,21 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { html } from 'lit';
+	import '@marmotdata/elements/combobox.js';
 	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table';
 	import type { MmValueDetail } from '@marmotdata/elements/classes/form-field.js';
 	import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 	import type { MmDialog } from '@marmotdata/elements/dialog.js';
-	import { createGroupMapping, deleteGroupMapping, listGroupMappings } from '#lib/sso/api.ts';
+	import {
+		createGroupMapping,
+		deleteGroupMapping,
+		listGroupMappings,
+		listSeenGroups
+	} from '#lib/sso/api.ts';
 	import { toasts } from '#lib/stores/toast.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { providerName } from '#lib/users/format.ts';
-	import type { GroupMapping, SSOProviderStatus } from '#lib/sso/types.ts';
+	import type { GroupMapping, SeenGroup, SSOProviderStatus } from '#lib/sso/types.ts';
 	import type { Role } from '#lib/roles/types.ts';
 	import type { Team } from '#lib/teams/types.ts';
 
@@ -37,8 +43,18 @@
 	let formError = $state('');
 	let groupError = $state('');
 	let saving = $state(false);
+	// The groups each provider has sent at sign-in, offered as suggestions when adding a mapping so the name is typed exactly as sent.
+	let seen = $state<SeenGroup[]>([]);
 
 	let multipleProviders = $derived(providers.length > 1);
+
+	let suggestions = $derived(
+		seen.filter(
+			(g) =>
+				g.provider === provider &&
+				!mappings.some((x) => x.provider === provider && x.sso_group_name === g.group_name)
+		)
+	);
 
 	async function load() {
 		loading = true;
@@ -50,6 +66,15 @@
 			error = err instanceof Error ? err.message : m.sso_mappings_load_error();
 		} finally {
 			loading = false;
+		}
+	}
+
+	// Suggestions are a convenience, so the group field still works as plain text when they cannot load.
+	async function loadSeen() {
+		try {
+			seen = await listSeenGroups();
+		} catch {
+			seen = [];
 		}
 	}
 
@@ -144,9 +169,10 @@
 		}
 	]);
 
-	onMount(load);
-
-	const val = (e: Event) => (e.currentTarget as unknown as { value: string }).value;
+	onMount(() => {
+		load();
+		loadSeen();
+	});
 </script>
 
 <mm-section heading={m.sso_mappings_heading()} description={m.sso_mappings_description()}>
@@ -184,14 +210,20 @@
 				{/each}
 			</mm-select>
 		{/if}
-		<mm-text-field
+		<mm-combobox
 			label={m.sso_mapping_col_group()}
 			required
+			allow-custom
 			value={group}
 			error={groupError}
 			help={m.sso_mapping_group_help()}
-			oninput={(e: Event) => (group = val(e))}
-		></mm-text-field>
+			onmm-input={(e: CustomEvent<{ query: string }>) => (group = e.detail.query)}
+			onmm-change={(e: CustomEvent<{ value: string }>) => (group = e.detail.value)}
+		>
+			{#each suggestions as g (g.group_name)}
+				<mm-option value={g.group_name} label={g.group_name}></mm-option>
+			{/each}
+		</mm-combobox>
 		<mm-select
 			label={m.sso_mapping_col_role()}
 			value={roleId}

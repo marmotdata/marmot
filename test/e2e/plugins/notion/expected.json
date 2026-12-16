@@ -1,0 +1,142 @@
+{
+  "plugin": "notion",
+  "trace": [
+    "plugins/notion/notion/client.go: base https://api.notion.com with no setting to change it, Bearer token and Notion-Version 2026-12-01; the test reaches the fake through the stack's HTTPS proxy",
+    "workspace.go read: POST /v1/search filtered to data_source, then to page, page_size 100, following next_cursor while has_more; in_trash results dropped (Old page); then GET /v1/users for owners (include_owners defaults to true, source.go loadConfig applies defaults)",
+    "workspace.go build: a database row (parent data_source_id) is skipped because include_database_rows defaults to false; a block parent is resolved through GET /v1/blocks/{id} until a non-block parent (In a column -> column blocks -> Team Home)",
+    "workspace.go pageAsset: Page named its title property, metadata page_id, url, parent_type, created_time, last_edited_time, public_url when set, owners from created_by/last_edited_by via the users list (a person with a null name is shown by email, a bot is never a name); MRN AssetMRN(Page, Notion, page id)",
+    "workspace.go databaseAsset: one Database per data source named its title, description its description, metadata data_source_id, created/last_edited_time, database_id, url https://www.notion.so/<database id without dashes>, properties sorted 'Name (type)', owners; MRN AssetMRN(Database, Notion, data source id)",
+    "workspace.go build: CONTAINS from the parent page to a data source (database_parent) and to each child page",
+    "workspace.go contents: GET /v1/pages/{id}/markdown per kept page for documentation, which the harness does not compare",
+    "Fixture shapes follow the Notion reference: a data source's title property schema is {\"title\": {}} (https://developers.notion.com/reference/property-object), the same as the real API returns",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/notion@${ZONE}/1e2e0000-0000-4000-8000-0000000000e1",
+      "type": "Database",
+      "name": "Customers",
+      "providers": [
+        "Notion"
+      ],
+      "description": "All customers",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "data_source_id": "1e2e0000-0000-4000-8000-0000000000e1",
+        "created_time": "2026-01-02T09:00:00.000Z",
+        "last_edited_time": "2026-02-01T10:00:00.000Z",
+        "database_id": "1e2e0000-0000-4000-8000-0000000000d1",
+        "url": "https://www.notion.so/1e2e00000000400080000000000000d1",
+        "properties": [
+          "Email (email)",
+          "Name (title)",
+          "Tier (select)"
+        ],
+        "created_by": "grace@example.test",
+        "owner": "grace@example.test",
+        "owners": [
+          "grace@example.test"
+        ],
+        "last_edited_by": "Ada Lovelace"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/notion@${ZONE}/1e2e0000-0000-4000-8000-0000000000a1",
+      "type": "Page",
+      "name": "Team Home",
+      "providers": [
+        "Notion"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "1e2e0000-0000-4000-8000-0000000000a1",
+        "url": "https://www.notion.so/Team-Home-1e2e00000000400080000000000000a1",
+        "parent_type": "workspace",
+        "created_time": "2026-01-01T09:00:00.000Z",
+        "last_edited_time": "2026-03-01T12:00:00.000Z",
+        "public_url": "https://e2e.notion.site/Team-Home",
+        "created_by": "Ada Lovelace",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ],
+        "last_edited_by": "grace@example.test"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/notion@${ZONE}/1e2e0000-0000-4000-8000-0000000000a2",
+      "type": "Page",
+      "name": "Onboarding",
+      "providers": [
+        "Notion"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "1e2e0000-0000-4000-8000-0000000000a2",
+        "url": "https://www.notion.so/Onboarding-1e2e00000000400080000000000000a2",
+        "parent_type": "page_id",
+        "created_time": "2026-01-03T09:00:00.000Z",
+        "last_edited_time": "2026-03-02T12:00:00.000Z",
+        "created_by": "grace@example.test",
+        "owner": "grace@example.test",
+        "owners": [
+          "grace@example.test"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/notion@${ZONE}/1e2e0000-0000-4000-8000-0000000000a4",
+      "type": "Page",
+      "name": "In a column",
+      "providers": [
+        "Notion"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "1e2e0000-0000-4000-8000-0000000000a4",
+        "url": "https://www.notion.so/In-a-column-1e2e00000000400080000000000000a4",
+        "parent_type": "block_id",
+        "created_time": "2026-01-05T09:00:00.000Z",
+        "last_edited_time": "2026-01-05T10:00:00.000Z",
+        "created_by": "Ada Lovelace",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ],
+        "last_edited_by": "grace@example.test"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/page/notion@${ZONE}/1e2e0000-0000-4000-8000-0000000000a1",
+      "target": "mrn://asset/database/notion@${ZONE}/1e2e0000-0000-4000-8000-0000000000e1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/page/notion@${ZONE}/1e2e0000-0000-4000-8000-0000000000a1",
+      "target": "mrn://asset/page/notion@${ZONE}/1e2e0000-0000-4000-8000-0000000000a2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/page/notion@${ZONE}/1e2e0000-0000-4000-8000-0000000000a1",
+      "target": "mrn://asset/page/notion@${ZONE}/1e2e0000-0000-4000-8000-0000000000a4",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 4,
+    "lineage_created": 3
+  }
+}

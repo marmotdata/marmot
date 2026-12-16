@@ -88,6 +88,26 @@ func (p *pgRepository) TouchClient(ctx context.Context, clientID string, ttl tim
 	return err
 }
 
+// TrimUnclaimedClients deletes the oldest rows whose expiry is still the one registration gave them, keeping the newest keep: a sign-in moves a client's expiry to a day after that sign-in, well past created_at plus the registration lease, so it is never deleted here, and neither is a client with a sign-in waiting on the consent screen.
+func (p *pgRepository) TrimUnclaimedClients(ctx context.Context, registrationTTL time.Duration, keep int) error {
+	const q = `
+		DELETE FROM oauth_clients
+		WHERE client_id IN (
+			SELECT c.client_id
+			FROM oauth_clients c
+			WHERE c.expires_at > NOW() AND c.expires_at <= c.created_at + make_interval(secs => $1)
+			  AND NOT EXISTS (
+				SELECT 1 FROM oauth_sessions s
+				WHERE s.kind = $3 AND s.expires_at > NOW() AND s.data->>'client_id' = c.client_id
+			  )
+			ORDER BY c.created_at DESC, c.client_id DESC
+			OFFSET $2
+		)
+	`
+	_, err := p.db.Exec(ctx, q, (registrationTTL + time.Second).Seconds(), keep, KindPendingAuth)
+	return err
+}
+
 func (p *pgRepository) PutSession(ctx context.Context, kind, id string, data []byte, ttl time.Duration) error {
 	const q = `
 		INSERT INTO oauth_sessions (kind, session_id, data, expires_at)

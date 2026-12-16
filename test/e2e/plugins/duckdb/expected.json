@@ -1,0 +1,192 @@
+{
+  "plugin": "duckdb",
+  "trace": [
+    "plugins/duckdb/duckdb/source.go discoverTablesAndViews: one asset per information_schema.tables row outside information_schema and pg_catalog, BASE TABLE -> Table, VIEW -> View; metadata exactly path (the local path, the same as the configured one for a local file), schema, table_name and object_type (the information_schema table_type); no description; providers DuckDB; tags from config (none)",
+    "source.go getBulkColumnInfo: schema.columns from information_schema.columns in ordinal order: column_name, data_type (DuckDB's type name, DECIMAL keeps its precision, VARCHAR drops nothing), is_nullable (is_nullable = 'YES'; a PRIMARY KEY column is NOT NULL), column_default only when set; no is_primary_key key; view columns included",
+    "source.go discoverForeignKeys: one FOREIGN_KEY edge per (referencing table, referenced table) pair from table_constraints/key_column_usage/constraint_column_usage joined on constraint name and schema; both fixture keys stay in one schema; the Meta comment's CONTAINS edges are not emitted anywhere",
+    "source.go collectTableStatistics: size and column counts go to statistics, not metadata; no row_count metadata despite DuckDBFields documenting one",
+    "source.go assetMRN + plugin-sdk@v0.0.0-20261109181633-c7fd293ab06a config.go AssetMRN, mrn/mrn.go: mrn://asset/<type lowercased>/duckdb@<zone>/<file name without extension>.<schema>.<table>, lowercased",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/table/duckdb@${ZONE}/shop.inventory.products",
+      "type": "Table",
+      "name": "products",
+      "providers": [
+        "DuckDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "${DBPATH}",
+        "schema": "inventory",
+        "table_name": "products",
+        "object_type": "BASE TABLE"
+      },
+      "columns": [
+        {
+          "column_name": "sku",
+          "data_type": "VARCHAR",
+          "is_nullable": false
+        },
+        {
+          "column_name": "unit_price",
+          "data_type": "DECIMAL(10,2)",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/duckdb@${ZONE}/shop.inventory.stock",
+      "type": "Table",
+      "name": "stock",
+      "providers": [
+        "DuckDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "${DBPATH}",
+        "schema": "inventory",
+        "table_name": "stock",
+        "object_type": "BASE TABLE"
+      },
+      "columns": [
+        {
+          "column_name": "sku",
+          "data_type": "VARCHAR",
+          "is_nullable": false
+        },
+        {
+          "column_name": "warehouse",
+          "data_type": "VARCHAR",
+          "is_nullable": false
+        },
+        {
+          "column_name": "on_hand",
+          "data_type": "INTEGER",
+          "is_nullable": false,
+          "column_default": "0"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/duckdb@${ZONE}/shop.main.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "DuckDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "${DBPATH}",
+        "schema": "main",
+        "table_name": "customers",
+        "object_type": "BASE TABLE"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INTEGER",
+          "is_nullable": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "VARCHAR",
+          "is_nullable": false
+        },
+        {
+          "column_name": "name",
+          "data_type": "VARCHAR",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/duckdb@${ZONE}/shop.main.order_emails",
+      "type": "View",
+      "name": "order_emails",
+      "providers": [
+        "DuckDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "${DBPATH}",
+        "schema": "main",
+        "table_name": "order_emails",
+        "object_type": "VIEW"
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "INTEGER",
+          "is_nullable": true
+        },
+        {
+          "column_name": "email",
+          "data_type": "VARCHAR",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/duckdb@${ZONE}/shop.main.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "DuckDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "${DBPATH}",
+        "schema": "main",
+        "table_name": "orders",
+        "object_type": "BASE TABLE"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INTEGER",
+          "is_nullable": false
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "INTEGER",
+          "is_nullable": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "VARCHAR",
+          "is_nullable": false,
+          "column_default": "'new'"
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "INTEGER",
+          "is_nullable": true,
+          "column_default": "1"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/table/duckdb@${ZONE}/shop.main.orders",
+      "target": "mrn://asset/table/duckdb@${ZONE}/shop.main.customers",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/duckdb@${ZONE}/shop.inventory.stock",
+      "target": "mrn://asset/table/duckdb@${ZONE}/shop.inventory.products",
+      "type": "FOREIGN_KEY"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 2
+  }
+}

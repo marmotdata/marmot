@@ -96,7 +96,7 @@ export default function Home(): JSX.Element {
         <section className="mkt-hero mkt-hero--map">
           <div className="mm-container mkt-hero__grid">
             <div>
-              <h1 className="mkt-hero__title">Let every person and every agent know your company as well as your best people do.</h1>
+              <h1 className="mkt-hero__title">Let every person and every agent know your company as well as your best people do</h1>
               <p className="mkt-hero__lede">
                 Marmot is the knowledgehouse for your company. It knows what your data means, governs who may use it and runs every query your
                 people and agents make, checked and recorded. With Marmot Tasks, it answers your questions on a schedule, or whenever something
@@ -194,8 +194,8 @@ export default function Home(): JSX.Element {
           <div className="mm-container">
             <div className="mkt-trust__head">
               <h2 className="mkt-trust__title" id="trust">
-                Ready for your security review.{" "}
-                <span>Your data stays where it lives.</span>
+                Ready for your security review,{" "}
+                <span>with your data kept where it lives</span>
               </h2>
               <Link className="mm-link" to="/docs/Cloud/security">
                 How Marmot Cloud keeps your knowledge safe

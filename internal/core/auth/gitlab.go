@@ -83,18 +83,18 @@ func NewGitLabProvider(cfg *config.Config, userService user.Service) (*GitLabPro
 	return p, nil
 }
 
-func (p *GitLabProvider) GetAuthURL(state string) string {
-	return p.oauthConfig.AuthCodeURL(state, oauth2.AccessTypeOnline)
+func (p *GitLabProvider) GetAuthURL(state string, b LoginBinding) string {
+	return p.oauthConfig.AuthCodeURL(state, b.authOptions(true)...)
 }
 
-func (p *GitLabProvider) HandleCallback(ctx context.Context, code string) (*user.User, error) {
+func (p *GitLabProvider) HandleCallback(ctx context.Context, code string, b LoginBinding) (*user.User, error) {
 	if p.httpClient != nil {
 		ctx = oidc.ClientContext(ctx, p.httpClient)
 	}
 
 	log.Debug().Str("code_length", fmt.Sprintf("%d", len(code))).Msg("exchanging GitLab code for token")
 
-	token, err := p.oauthConfig.Exchange(ctx, code)
+	token, err := b.exchange(ctx, p.oauthConfig, code)
 	if err != nil {
 		return nil, fmt.Errorf("failed to exchange token: %w", err)
 	}
@@ -107,6 +107,9 @@ func (p *GitLabProvider) HandleCallback(ctx context.Context, code string) (*user
 	idToken, err := p.verifier.Verify(ctx, rawIDToken)
 	if err != nil {
 		return nil, fmt.Errorf("failed to verify ID token: %w", err)
+	}
+	if err := b.checkIDToken(idToken, p.oauthConfig.ClientID); err != nil {
+		return nil, err
 	}
 
 	var claims map[string]interface{}
@@ -144,6 +147,7 @@ func (p *GitLabProvider) HandleCallback(ctx context.Context, code string) (*user
 				log.Warn().Err(err).Str("user_id", usr.ID).Msg("failed to update profile picture")
 			}
 		}
+		usr = refreshSSOProfile(ctx, p.userService, usr, "gitlab", providerUserID, userInfoClaims)
 		return usr, nil
 	}
 
@@ -156,8 +160,8 @@ func (p *GitLabProvider) HandleCallback(ctx context.Context, code string) (*user
 		return nil, fmt.Errorf("email not provided by GitLab")
 	}
 
-	name, ok := userInfoClaims["name"].(string)
-	if !ok || name == "" {
+	name := user.SSODisplayName(userInfoClaims)
+	if name == "" {
 		name = email
 	}
 
@@ -195,13 +199,10 @@ func (p *GitLabProvider) ExchangeToken(ctx context.Context, rawIDToken string) (
 }
 
 func (p *GitLabProvider) ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error) {
-	return exchangeViaUserinfo(ctx, userinfoExchangeParams{
-		providerType: "gitlab",
-		providerName: "GitLab",
-		oidcProvider: p.oidcProvider,
-		httpClient:   p.httpClient,
-		userService:  p.userService,
-	}, accessToken)
+	params := accessTokenParams("gitlab", "GitLab", p.config.Auth.GitLab, p.oidcProvider, p.exchangeVerifier)
+	params.httpClient = p.httpClient
+	params.userService = p.userService
+	return exchangeAccessToken(ctx, params, accessToken)
 }
 
 func (p *GitLabProvider) IssuerURL() string {

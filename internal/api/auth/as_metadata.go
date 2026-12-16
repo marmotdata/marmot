@@ -18,6 +18,8 @@ type asMetadata struct {
 	CodeChallengeMethodsSupported     []string `json:"code_challenge_methods_supported"`
 	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported"`
 	ScopesSupported                   []string `json:"scopes_supported"`
+	// AuthorizationResponseIssParameterSupported says authorization responses carry iss (RFC 9207).
+	AuthorizationResponseIssParameterSupported bool `json:"authorization_response_iss_parameter_supported"`
 }
 
 func (h *Handler) handleASMetadata(w http.ResponseWriter, r *http.Request) {
@@ -40,9 +42,10 @@ func (h *Handler) handleASMetadata(w http.ResponseWriter, r *http.Request) {
 			tokenTypeIDToken,
 			tokenTypeAccessToken,
 		},
-		CodeChallengeMethodsSupported:     []string{"S256"},
-		TokenEndpointAuthMethodsSupported: []string{"none"},
-		ScopesSupported:                   []string{"openid"},
+		CodeChallengeMethodsSupported:              []string{"S256"},
+		TokenEndpointAuthMethodsSupported:          []string{"none"},
+		ScopesSupported:                            []string{"openid"},
+		AuthorizationResponseIssParameterSupported: true,
 	}
 
 	w.Header().Set("Content-Type", "application/json")

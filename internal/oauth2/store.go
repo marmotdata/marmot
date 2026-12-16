@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -92,9 +93,15 @@ func (s *Store) ClientName(ctx context.Context, id string) string {
 	return rec.Name
 }
 
-// RegisterClient stores a dynamically registered client on a short lease.
+// maxUnclaimedClients caps the clients registered and not yet signed in with. Registration is unauthenticated and rate limiting is off by default, so a new registration makes room by deleting the oldest unclaimed clients rather than being refused: a flood of registrations then cannot stop a real client registering, and what it costs is that a client registered and then left alone may have to register again. An unclaimed client has no grants or tokens, and neither a client someone signed in with nor one with a sign-in waiting on the consent screen is deleted, so those are bounded by their own leases and by rate limiting rather than by this cap. A var so tests can lower it.
+var maxUnclaimedClients = 1000
+
+// RegisterClient stores a dynamically registered client on a short lease, first trimming the oldest clients nobody has signed in with so it fits under maxUnclaimedClients.
 // KeepClientAlive extends it once someone actually signs in.
 func (s *Store) RegisterClient(ctx context.Context, client *ClientRecord) error {
+	if err := s.repo.TrimUnclaimedClients(ctx, registrationTTL, maxUnclaimedClients-1); err != nil {
+		return err
+	}
 	return s.repo.PutClient(ctx, client, registrationTTL)
 }
 
@@ -201,7 +208,11 @@ func (s *Store) GetPendingAuthorize(ctx context.Context, sessionID string) (fosi
 	if err != nil {
 		return nil, err
 	}
-	req, err := decodeRequest(ctx, data, s.GetClient)
+	return decodePendingAuthorize(ctx, data, s.GetClient)
+}
+
+func decodePendingAuthorize(ctx context.Context, data []byte, getClient clientLookup) (fosite.AuthorizeRequester, error) {
+	req, err := decodeRequest(ctx, data, getClient)
 	if err != nil {
 		return nil, err
 	}
@@ -212,8 +223,48 @@ func (s *Store) GetPendingAuthorize(ctx context.Context, sessionID string) (fosi
 	return ar, nil
 }
 
+// TakePendingAuthorize reads and removes the pending request in one step, so approving it twice at once issues one code. It returns ErrNoRecord when it is already gone.
+func (s *Store) TakePendingAuthorize(ctx context.Context, sessionID string) (fosite.AuthorizeRequester, error) {
+	data, err := s.repo.TakeSession(ctx, KindPendingAuth, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	return decodePendingAuthorize(ctx, data, s.GetClient)
+}
+
 func (s *Store) DeletePendingAuthorize(ctx context.Context, sessionID string) error {
 	return s.repo.DeleteSession(ctx, KindPendingAuth, sessionID)
+}
+
+// MarkAppRevoked records that the person revoked the client at the given time. It is kept for as long as an authorization code lives, so a code the client was given before the revoke cannot be redeemed for a new grant afterwards.
+func (s *Store) MarkAppRevoked(ctx context.Context, userID, clientID string, at time.Time) error {
+	// The column is JSONB, so the time is stored as a JSON string
+	data, err := json.Marshal(at.UTC())
+	if err != nil {
+		return err
+	}
+	return s.repo.PutSession(ctx, KindAppRevoked, appRevokedKey(userID, clientID), data, authorizeCodeLifespan)
+}
+
+// AppRevokedSince reports whether the person revoked the client at or after approvedAt, which means a code approved then must not be redeemed.
+func (s *Store) AppRevokedSince(ctx context.Context, userID, clientID string, approvedAt time.Time) (bool, error) {
+	data, err := s.repo.GetSession(ctx, KindAppRevoked, appRevokedKey(userID, clientID))
+	if errors.Is(err, ErrNoRecord) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var revokedAt time.Time
+	if err := json.Unmarshal(data, &revokedAt); err != nil {
+		return false, err
+	}
+	return !revokedAt.Before(approvedAt), nil
+}
+
+func appRevokedKey(userID, clientID string) string {
+	sum := sha256.Sum256([]byte(userID + "\x00" + clientID))
+	return hex.EncodeToString(sum[:])
 }
 
 // PutLoginHandoff parks the user an SSO callback just authenticated, so the

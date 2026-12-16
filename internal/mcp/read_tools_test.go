@@ -24,11 +24,14 @@ var updateSnapshot = flag.Bool("update", false, "rewrite testdata/tools.json fro
 
 // TestToolListSnapshot pins every tool's name, title, description, annotations and input schema, for a reader and for a writer, so a change to what agents see shows up as a reviewed diff.
 func TestToolListSnapshot(t *testing.T) {
-	s := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{})
+	s := NewServer(&ownedAssets{}, nil, nil, nil, nil, nil, nil, nil, &config.Config{}, nil, stubKnowledge{}, stubDocs{}).
+		WithSignals(stubStale{}).
+		WithActivity(Activity{Runs: &stubRuns{}, Schedules: stubSchedules{}, Recent: &stubRecent{}, Metrics: stubMetrics{}})
 	got := map[string]any{}
 	for name, p := range map[string]stubPrincipal{
-		"reader": {permissions: map[string]bool{"assets:view": true}},
-		"writer": {permissions: map[string]bool{"assets:manage": true}},
+		"reader":   {permissions: map[string]bool{"assets:view": true}},
+		"writer":   {permissions: map[string]bool{"assets:manage": true}},
+		"operator": {permissions: map[string]bool{"assets:view": true, "ingestion:view": true, "metrics:view": true}},
 	} {
 		session := connect(t, s, p)
 		res, err := session.ListTools(context.Background(), nil)

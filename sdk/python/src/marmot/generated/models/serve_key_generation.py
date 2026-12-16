@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,10 +28,26 @@ class ServeKeyGeneration(BaseModel):
 
     activates_at: StrictStr | None = None
     active: StrictBool | None = None
+    approval_key_fingerprint: StrictStr | None = Field(
+        default=None,
+        description="ApprovalKeyFingerprint is the SHA-256 of the generation's approval public key, to give a serving process as approvals.key_fingerprint. Empty when it has no approval key.",
+    )
+    ca_fingerprint: StrictStr | None = Field(
+        default=None,
+        description="CAFingerprint is the SHA-256 of the generation's CA certificate, as sha256:<hex>, to give a serving process with --ca-fingerprint so it checks the CA before it first trusts it.",
+    )
     id: StrictStr | None = None
     retires_at: StrictStr | None = None
     storage: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["activates_at", "active", "id", "retires_at", "storage"]
+    __properties: ClassVar[list[str]] = [
+        "activates_at",
+        "active",
+        "approval_key_fingerprint",
+        "ca_fingerprint",
+        "id",
+        "retires_at",
+        "storage",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -84,6 +100,8 @@ class ServeKeyGeneration(BaseModel):
             {
                 "activates_at": obj.get("activates_at"),
                 "active": obj.get("active"),
+                "approval_key_fingerprint": obj.get("approval_key_fingerprint"),
+                "ca_fingerprint": obj.get("ca_fingerprint"),
                 "id": obj.get("id"),
                 "retires_at": obj.get("retires_at"),
                 "storage": obj.get("storage"),

@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/questdb
 
-go 1.26.5
+go 1.27
 
 require (
 	github.com/jackc/pgx/v5 v5.12.0

@@ -2,7 +2,10 @@ package common
 
 import (
 	"fmt"
+	"net"
 	"net/http"
+	"path"
+	"strings"
 	"sync"
 	"time"
 
@@ -51,8 +54,8 @@ func (s *RateLimitStore) cleanup() {
 	}
 }
 
-// allow checks if a request should be allowed with custom limit/window
-func (s *RateLimitStore) allow(key string, limit int, window int) (bool, *bucket) {
+// allow checks if a request should be allowed with custom limit/window, and returns the count and reset time as they stood under the lock so the caller never reads a bucket another request is changing.
+func (s *RateLimitStore) allow(key string, limit int, window int) (allowed bool, count int, resetTime time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -67,16 +70,51 @@ func (s *RateLimitStore) allow(key string, limit int, window int) (bool, *bucket
 			windowSize: windowSize,
 		}
 		s.buckets[key] = b
-		return true, b
+		return true, b.count, b.resetTime
 	}
 
 	// Check if limit exceeded
 	if b.count >= limit {
-		return false, b
+		return false, b.count, b.resetTime
 	}
 
 	b.count++
-	return true, b
+	return true, b.count, b.resetTime
+}
+
+// clientAddress is the address a request came from without its source port, which changes with every connection and so cannot identify a client.
+func clientAddress(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// endpointKey names the route a request matched, without the trailing-slash variant the server also registers, so a trailing slash or a different path parameter value is the same endpoint; a request that reached the handler without the router falls back to its cleaned path.
+func endpointKey(r *http.Request) string {
+	if r.Pattern != "" {
+		p := strings.TrimSuffix(r.Pattern, "/{$}")
+		if p != "/" {
+			p = strings.TrimSuffix(p, "/")
+		}
+		return p
+	}
+	return path.Clean("/" + r.URL.Path)
+}
+
+// callerKey is who a request counts against: a signed-in member or other credential by its identity, and a request without credentials by the address it came from.
+func callerKey(r *http.Request) string {
+	if u, ok := GetAuthenticatedUser(r.Context()); ok {
+		if u.Username != "anonymous" {
+			return "user:" + u.ID
+		}
+		return "ip:" + clientAddress(r)
+	}
+	if p, ok := PrincipalFromContext(r.Context()); ok {
+		return fmt.Sprintf("%s:%s", p.Type(), p.ID())
+	}
+	return "ip:" + clientAddress(r)
 }
 
 var (
@@ -92,7 +130,7 @@ func initRateLimitStore() *RateLimitStore {
 	return globalRateLimitStore
 }
 
-// WithRateLimit middleware enforces rate limiting per user/IP with per-endpoint limits
+// WithRateLimit enforces a limit per caller and route: members and service accounts are counted by identity, requests without credentials by client address, and a route counts once whatever its path parameters or trailing slash
 func WithRateLimit(cfg *config.Config, limit int, window int) func(http.HandlerFunc) http.HandlerFunc {
 	if !cfg.RateLimit.Enabled {
 		return func(next http.HandlerFunc) http.HandlerFunc {
@@ -100,35 +138,36 @@ func WithRateLimit(cfg *config.Config, limit int, window int) func(http.HandlerF
 		}
 	}
 
-	store := initRateLimitStore()
+	return withRateLimitStore(cfg, limit, window, initRateLimitStore())
+}
+
+// withRateLimitStore is WithRateLimit counting in the given store, so tests can start from an empty one.
+func withRateLimitStore(cfg *config.Config, limit int, window int, store *RateLimitStore) func(http.HandlerFunc) http.HandlerFunc {
+	if !cfg.RateLimit.Enabled {
+		return func(next http.HandlerFunc) http.HandlerFunc {
+			return next
+		}
+	}
 
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			var rateLimitID string
-			user, ok := GetAuthenticatedUser(r.Context())
+			rateLimitID := callerKey(r)
+			key := fmt.Sprintf("%s:endpoint:%s", rateLimitID, endpointKey(r))
+			allowed, count, resetTime := store.allow(key, limit, window)
 
-			if ok && user.Username != "anonymous" {
-				rateLimitID = fmt.Sprintf("user:%s", user.ID)
-			} else {
-				rateLimitID = fmt.Sprintf("ip:%s", r.RemoteAddr)
-			}
-
-			key := fmt.Sprintf("%s:endpoint:%s", rateLimitID, r.URL.Path)
-			allowed, bucket := store.allow(key, limit, window)
-
-			remaining := limit - bucket.count
+			remaining := limit - count
 			if remaining < 0 {
 				remaining = 0
 			}
 
-			retryAfter := int(time.Until(bucket.resetTime).Seconds())
+			retryAfter := int(time.Until(resetTime).Seconds())
 			if retryAfter < 0 {
 				retryAfter = 0
 			}
 
 			w.Header().Set("RateLimit-Limit", fmt.Sprintf("%d", limit))
 			w.Header().Set("RateLimit-Remaining", fmt.Sprintf("%d", remaining))
-			w.Header().Set("RateLimit-Reset", fmt.Sprintf("%d", bucket.resetTime.Unix()))
+			w.Header().Set("RateLimit-Reset", fmt.Sprintf("%d", resetTime.Unix()))
 
 			if !allowed {
 				w.Header().Set("Retry-After", fmt.Sprintf("%d", retryAfter))

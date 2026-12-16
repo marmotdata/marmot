@@ -1,0 +1,19 @@
+# A single Cassandra node the cassandra plugin test seeds and discovers. Pinned by digest; the tag is a note. Materialized views are off by default in Cassandra 5, so the entrypoint turns them on first.
+services:
+  cassandra:
+    image: cassandra@sha256:2f273c245a9252da83fae68a926036c4ed7988c69a847c7b6e73e8f802eada31 # cassandra:5 (5.0.9)
+    entrypoint: ["sh", "-c", "sed -i 's/^materialized_views_enabled: false/materialized_views_enabled: true/' /etc/cassandra/cassandra.yaml && exec docker-entrypoint.sh cassandra -f"]
+    environment:
+      CASSANDRA_CLUSTER_NAME: e2e
+      MAX_HEAP_SIZE: 512M
+      HEAP_NEWSIZE: 128M
+    ports:
+      - "127.0.0.1::9042"
+    mem_limit: 1536m
+    healthcheck:
+      # Cassandra takes a minute or more to accept CQL; compose up waits on this with its own deadline.
+      test: ["CMD-SHELL", "cqlsh -e 'SELECT release_version FROM system.local' >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 20s
+      retries: 60
+      start_period: 30s

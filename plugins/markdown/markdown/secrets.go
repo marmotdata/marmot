@@ -122,18 +122,3 @@ func looksGenerated(s string) bool {
 	}
 	return hasLetter && hasDigit
 }
-
-// newCredentials returns the credentials in s that do not already occur
-// in existing. propose_edit refuses to write any: an edit may move or keep
-// text already in the file, which its undo needs, but never add a secret.
-func newCredentials(s, existing string) int {
-	n := 0
-	for _, p := range credentialPatterns {
-		for _, m := range p.re.FindAllString(s, -1) {
-			if _, c := redact(m); c > 0 && !strings.Contains(existing, m) {
-				n++
-			}
-		}
-	}
-	return n
-}

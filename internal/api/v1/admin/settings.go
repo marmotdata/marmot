@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	apiauth "github.com/marmotdata/marmot/internal/api/auth"
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/auth"
 	"github.com/marmotdata/marmot/internal/core/role"
@@ -55,12 +56,14 @@ func (h *Handler) extraRoutes() []common.Route {
 		common.WithAuth(h.userService, h.authService, h.config),
 		common.RequirePermission(h.userService, "sso", "manage"),
 	}
+	// Changing how people sign in outlives the access of whoever changed it, so an app connected by an admin cannot do it.
+	ssoChange := append(append([]func(http.HandlerFunc) http.HandlerFunc{}, sso...), apiauth.RefuseAppTokens(h.authService))
 	return []common.Route{
 		{Path: "/api/v1/admin/system", Method: http.MethodGet, Handler: h.getSystem, Middleware: admin},
 		{Path: "/api/v1/admin/auth/providers", Method: http.MethodGet, Handler: h.listProviders, Middleware: sso},
-		{Path: "/api/v1/admin/auth/providers/{type}", Method: http.MethodPut, Handler: h.updateProvider, Middleware: sso},
+		{Path: "/api/v1/admin/auth/providers/{type}", Method: http.MethodPut, Handler: h.updateProvider, Middleware: ssoChange},
 		{Path: "/api/v1/admin/auth/settings", Method: http.MethodGet, Handler: h.getSignInSettings, Middleware: sso},
-		{Path: "/api/v1/admin/auth/settings", Method: http.MethodPut, Handler: h.updateSignInSettings, Middleware: sso},
+		{Path: "/api/v1/admin/auth/settings", Method: http.MethodPut, Handler: h.updateSignInSettings, Middleware: ssoChange},
 	}
 }
 

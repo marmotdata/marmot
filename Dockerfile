@@ -28,9 +28,10 @@ RUN adduser -D -u 10001 marmot
 
 WORKDIR /app
 
+# The binary belongs to root so the marmot user that runs it cannot change it.
 COPY --from=builder /app/marmot /usr/local/bin/
-RUN chmod +x /usr/local/bin/marmot && \
-    chown marmot:marmot /usr/local/bin/marmot
+RUN chown root:root /usr/local/bin/marmot && \
+    chmod 0755 /usr/local/bin/marmot
 
 USER marmot
 

@@ -1,0 +1,41 @@
+{
+  "mappings": [
+    {
+      "name": "api issues after #5 is closed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "gitlab.com"
+        },
+        "urlPath": "/api/v4/projects/200/issues",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer glpat-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "state": {
+            "equalTo": "opened"
+          },
+          "order_by": {
+            "equalTo": "updated_at"
+          },
+          "sort": {
+            "equalTo": "desc"
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": []
+      }
+    }
+  ]
+}

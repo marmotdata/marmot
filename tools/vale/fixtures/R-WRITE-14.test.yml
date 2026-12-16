@@ -1,0 +1,17 @@
+# Headings in sentence case.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-14.yml
+  format: md
+  input: |
+    # Serve queries from your network
+
+    ## Connect Databricks with the Claude Agent SDK
+  absent: Marmot.R-WRITE-14
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-14.yml
+  format: md
+  input: |
+    # Serving Queries from Your Network
+
+    ## CLI Reference
+  contains: Marmot.R-WRITE-14

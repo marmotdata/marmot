@@ -1,0 +1,88 @@
+{
+  "buckets": [
+    "raw",
+    "ref",
+    "curated",
+    "archive"
+  ],
+  "edges": [
+    {
+      "source": "mrn://asset/bucket/s3/${P}-raw",
+      "target": "mrn://asset/pipeline/spline@${ZONE}/orders-etl",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/bucket/s3/${P}-ref",
+      "target": "mrn://asset/pipeline/spline@${ZONE}/orders-etl",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/spline@${ZONE}/orders-etl",
+      "target": "mrn://asset/bucket/s3/${P}-curated",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/bucket/s3/${P}-raw",
+      "target": "mrn://asset/bucket/s3/${P}-curated",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 0
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "total",
+          "transform": "expression",
+          "confidence": 0
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/bucket/s3/${P}-ref",
+      "target": "mrn://asset/bucket/s3/${P}-curated",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "name"
+          ],
+          "to_column": "customer_name",
+          "transform": "expression",
+          "confidence": 0
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/bucket/s3/${P}-curated",
+      "target": "mrn://asset/pipeline/spline@${ZONE}/archive-job",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/spline@${ZONE}/archive-job",
+      "target": "mrn://asset/bucket/s3/${P}-archive",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/bucket/s3/${P}-curated",
+      "target": "mrn://asset/bucket/s3/${P}-archive",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 0
+        }
+      ]
+    }
+  ]
+}

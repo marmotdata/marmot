@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 	"github.com/ory/fosite"
 )
 
@@ -555,4 +556,112 @@ func TestStore_Concurrent(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+}
+
+// The revoke marker is stored in the same table as the rest of the flow state, so it has to round-trip through Postgres.
+func TestAppRevokedMarkerOnPostgres(t *testing.T) {
+	store := NewStore(NewPostgresRepository(pgtest.TempDB(t)))
+	ctx := context.Background()
+	revokedAt := time.Now()
+
+	if err := store.MarkAppRevoked(ctx, "u1", "c1", revokedAt); err != nil {
+		t.Fatalf("MarkAppRevoked: %v", err)
+	}
+	for _, tc := range []struct {
+		name       string
+		user       string
+		client     string
+		approvedAt time.Time
+		want       bool
+	}{
+		{"approved before the revoke", "u1", "c1", revokedAt.Add(-time.Minute), true},
+		{"approved at the revoke", "u1", "c1", revokedAt, true},
+		{"approved after the revoke", "u1", "c1", revokedAt.Add(time.Second), false},
+		{"another client", "u1", "c2", revokedAt.Add(-time.Minute), false},
+		{"another person", "u2", "c1", revokedAt.Add(-time.Minute), false},
+	} {
+		got, err := store.AppRevokedSince(ctx, tc.user, tc.client, tc.approvedAt)
+		if err != nil {
+			t.Fatalf("%s: AppRevokedSince: %v", tc.name, err)
+		}
+		if got != tc.want {
+			t.Fatalf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// Registration keeps at most maxUnclaimedClients clients nobody has signed in with, counted the same way in Postgres and in memory: a new registration always succeeds and the oldest unclaimed client makes room, while a client someone signed in with is never removed.
+func TestRegisterClientMakesRoomByDroppingTheOldestUnclaimed(t *testing.T) {
+	saved := maxUnclaimedClients
+	maxUnclaimedClients = 3
+	t.Cleanup(func() { maxUnclaimedClients = saved })
+
+	for name, repo := range map[string]Repository{"postgres": NewPostgresRepository(pgtest.TempDB(t)), "memory": NewMemoryRepository()} {
+		t.Run(name, func(t *testing.T) {
+			store := NewStore(repo)
+			ctx := context.Background()
+			register := func(id string) {
+				t.Helper()
+				if err := store.RegisterClient(ctx, &ClientRecord{ID: id, RedirectURIs: []string{"http://127.0.0.1/cb"}, GrantTypes: []string{"authorization_code"}, ResponseTypes: []string{"code"}, Scopes: []string{"openid"}}); err != nil {
+					t.Fatalf("register %s: %v", id, err)
+				}
+				// Registrations a moment apart, so which is oldest is clear.
+				time.Sleep(5 * time.Millisecond)
+			}
+			exists := func(id string) bool {
+				_, err := repo.GetClient(ctx, id)
+				return err == nil
+			}
+
+			register("c0")
+			register("c1")
+			register("c2")
+			if err := store.KeepClientAlive(ctx, "c0"); err != nil {
+				t.Fatalf("KeepClientAlive: %v", err)
+			}
+			register("c3")
+			register("c4")
+			register("c5")
+
+			for id, want := range map[string]bool{"c0": true, "c1": false, "c2": false, "c3": true, "c4": true, "c5": true} {
+				if exists(id) != want {
+					t.Errorf("%s exists = %v, want %v", id, !want, want)
+				}
+			}
+		})
+	}
+}
+
+// A client with a sign-in waiting on the consent screen is not removed to make room, in Postgres or in memory.
+func TestRegisterClientKeepsAClientWithASignInWaiting(t *testing.T) {
+	saved := maxUnclaimedClients
+	maxUnclaimedClients = 2
+	t.Cleanup(func() { maxUnclaimedClients = saved })
+
+	for name, repo := range map[string]Repository{"postgres": NewPostgresRepository(pgtest.TempDB(t)), "memory": NewMemoryRepository()} {
+		t.Run(name, func(t *testing.T) {
+			store := NewStore(repo)
+			ctx := context.Background()
+			register := func(id string) {
+				t.Helper()
+				if err := store.RegisterClient(ctx, &ClientRecord{ID: id, RedirectURIs: []string{"http://127.0.0.1/cb"}, GrantTypes: []string{"authorization_code"}, ResponseTypes: []string{"code"}, Scopes: []string{"openid"}}); err != nil {
+					t.Fatalf("register %s: %v", id, err)
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			register("waiting")
+			if err := repo.PutSession(ctx, KindPendingAuth, "session-1", []byte(`{"authorize":true,"client_id":"waiting"}`), PendingAuthorizeTTL); err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range []string{"a", "b", "c", "d"} {
+				register(id)
+			}
+			if _, err := repo.GetClient(ctx, "waiting"); err != nil {
+				t.Fatalf("the client with a sign-in waiting was removed: %v", err)
+			}
+			if _, err := repo.GetClient(ctx, "a"); err == nil {
+				t.Fatal("the oldest client nobody was signing in with was kept beyond the cap")
+			}
+		})
+	}
 }

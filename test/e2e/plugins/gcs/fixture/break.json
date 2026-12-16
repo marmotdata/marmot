@@ -1,0 +1,3 @@
+[
+  {"method": "POST", "path": "/upload/storage/v1/b/e2e-curated/o?uploadType=media&name=stray.txt", "text": "not in expected.json\n"}
+]

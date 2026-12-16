@@ -1,0 +1,17 @@
+# The SQL Server 2022 Developer edition the mssql plugin test seeds and discovers. Developer edition is free for development and test and needs only ACCEPT_EULA. Pinned by digest; the tag is a note.
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server@sha256:11927f5edc5122658e90b3a80ee36e8aef779310bf771415c1d89271859c73fd # mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: "E2e-Fixture-Pass1"
+      MSSQL_MEMORY_LIMIT_MB: "1536"
+    ports:
+      - "127.0.0.1::1433"
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-C", "-S", "localhost", "-U", "sa", "-P", "E2e-Fixture-Pass1", "-Q", "SELECT 1", "-b"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

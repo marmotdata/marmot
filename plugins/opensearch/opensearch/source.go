@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -238,7 +239,10 @@ func (s *Source) getClusterName(ctx context.Context) (string, error) {
 }
 
 func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]pluginsdk.Asset, []pluginsdk.Statistic, error) {
-	resp, err := s.client.Cat.Indices(ctx, nil)
+	// _cat/indices answers only its default columns unless h names them, and creation.date.string is not one of the defaults.
+	resp, err := s.client.Cat.Indices(ctx, &opensearchapi.CatIndicesReq{Params: opensearchapi.CatIndicesParams{
+		H: []string{"health", "status", "index", "uuid", "pri", "rep", "docs.count", "store.size", "creation.date.string"},
+	}})
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing indices: %w", err)
 	}
@@ -391,7 +395,15 @@ func (s *Source) getMappings(ctx context.Context, indexNames []string) (map[stri
 func flattenMappingProperties(prefix string, properties map[string]interface{}) []map[string]interface{} {
 	var columns []map[string]interface{}
 
-	for fieldName, fieldDef := range properties {
+	// Fields go in name order, as the mapping API lists them, rather than Go's random map order, so an unchanged mapping gives the same schema on every run.
+	names := make([]string, 0, len(properties))
+	for name := range properties {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, fieldName := range names {
+		fieldDef := properties[fieldName]
 		fullName := fieldName
 		if prefix != "" {
 			fullName = prefix + "." + fieldName

@@ -2,7 +2,7 @@ The GCS plugin catalogues the buckets in a Google Cloud project, with their loca
 
 ## Required permissions
 
-Grant **Storage Bucket Viewer** (`roles/storage.bucketViewer`), or a custom role with `storage.buckets.list` and `storage.buckets.get`. Counting objects (`include_object_count`) also needs `storage.objects.list`, and can be slow on large buckets.
+Grant **Storage Bucket Viewer** (`roles/storage.bucketViewer`), or a custom role with `storage.buckets.list` and `storage.buckets.get`. Counting objects (`include_object_count`) also needs `storage.objects.list`, and can be slow on large buckets. An unreachable endpoint fails the run within 30 seconds, and a count that fails fails the run rather than writing buckets without it.
 
 ## Sign in with Marmot's identity
 

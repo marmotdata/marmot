@@ -73,6 +73,7 @@ import (
 	teamService "github.com/marmotdata/marmot/internal/core/team"
 	userService "github.com/marmotdata/marmot/internal/core/user"
 	webhookService "github.com/marmotdata/marmot/internal/core/webhook"
+	"github.com/marmotdata/marmot/internal/mcp"
 	"github.com/marmotdata/marmot/internal/metrics"
 	marmotOAuth2 "github.com/marmotdata/marmot/internal/oauth2"
 	operatorSync "github.com/marmotdata/marmot/internal/operator/sync"
@@ -176,10 +177,22 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	assetDocsSvc := assetdocs.NewService(assetDocsRepo)
 	// Grants tie OAuth client tokens to the person's consent, so revoking a connected app ends its tokens before they expire
 	oauthGrants := marmotOAuth2.NewPostgresGrantRepository(db, authService.TokenTTL)
+	// The session signing key is kept encrypted with the server encryption key, so reading the database alone cannot mint sign-ins
+	var signingKeyEnc *crypto.Encryptor
+	if config.Server.EncryptionKey != "" {
+		var err error
+		if signingKeyEnc, err = runService.GetEncryptor(config); err != nil {
+			log.Fatal().Err(err).Msg("Failed to initialize encryption - invalid encryption key")
+		}
+	}
+	if err := authService.PrepareSigningKey(context.Background(), authRepo, signingKeyEnc); err != nil {
+		log.Fatal().Err(err).Msg("Failed to prepare the session signing key")
+	}
 	// Signed-out tokens are refused before they expire rather than only being forgotten by the browser
 	authSvc := authService.NewService(authRepo, userSvc,
 		authService.WithGrantChecker(oauthGrants),
-		authService.WithRevocationStore(authService.NewPostgresRevocationStore(db)))
+		authService.WithRevocationStore(authService.NewPostgresRevocationStore(db)),
+		authService.WithSigningKeyEncryptor(signingKeyEnc))
 	glossarySvc := glossaryService.NewService(glossaryRepo)
 	runsSvc := runService.NewService(runRepo, assetSvc, lineageSvc, glossarySvc, recorder)
 	teamRepo := teamService.NewPostgresRepository(db)
@@ -296,6 +309,8 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 			log.Fatal().Err(err).Msg("Failed to initialize encryption - invalid encryption key")
 		}
 		log.Info().Msg("Encryption enabled for pipeline credentials")
+		// Before anything can switch a plugin's version, so no switch goes without its pass over the plugin's stored secrets.
+		scheduleSvc.WatchPluginVersions(scheduleEncryptor)
 	} else {
 		if !config.Server.AllowUnencrypted {
 			fmt.Fprintln(os.Stderr, "═══════════════════════════════════════════════════════════════")
@@ -667,7 +682,6 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	schedulesHandler.SetConnections(githubConnections)
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider)
-	common.SetOAuthAuthorizeCompleter(authHandler)
 
 	knowledgeSvc := knowledgeService.NewService(knowledgeService.NewPostgresRepository(db))
 
@@ -677,7 +691,8 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		users.NewHandler(userSvc, authSvc, config).WithTeams(teamSvc),
 		authHandler,
 		lineage.NewHandler(lineageSvc, userSvc, authSvc, config, lookupsRecorder),
-		mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithSignals(assetsignal.New(db)),
+		mcpAPI.NewHandler(assetSvc, glossarySvc, userSvc, teamSvc, dataProductSvc, lineageSvc, finalSearchSvc, querySvc, authSvc, config, lookupsRecorder, knowledgeSvc, docsSvc).WithSignals(assetsignal.New(db)).
+			WithActivity(mcp.Activity{Runs: runsSvc, Schedules: scheduleSvc, Recent: recentService.NewStore(db), Metrics: metricsService}),
 		metricsAPI.NewHandler(metricsService, userSvc, authSvc, config),
 		runs.NewHandler(runsSvc, userSvc, authSvc, scheduleSvc, config),
 		glossary.NewHandler(glossarySvc, userSvc, authSvc, config, lookupsRecorder),
@@ -1067,10 +1082,12 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 		return
 	}
 
-	// Look up the user who triggered the run
-	user, err := n.userSvc.GetUserByUsername(ctx, run.CreatedBy)
+	user, err := n.recipient(ctx, run)
 	if err != nil {
-		log.Warn().Err(err).Str("username", run.CreatedBy).Msg("Failed to find user for run completion notification")
+		log.Warn().Err(err).Str("created_by", run.CreatedBy).Str("owner", run.Owner).Msg("Failed to find user for run completion notification")
+		return
+	}
+	if user == nil {
 		return
 	}
 
@@ -1120,6 +1137,20 @@ func (n *runCompletionNotifier) OnRunCompleted(ctx context.Context, run *plugin.
 
 	if err := n.notificationSvc.Create(ctx, input); err != nil {
 		log.Warn().Err(err).Str("user_id", user.ID).Msg("Failed to send run completion notification")
+	}
+}
+
+// recipient finds the user who started the run, or nil when another kind of principal did. A CLI or API run records its caller's display name in CreatedBy, so the user is found by the id in Owner ("user:<id>", with "/<zone>" after it when the run names a zone); a pipeline run records the username of whoever triggered it, or a system name the caller has already skipped.
+func (n *runCompletionNotifier) recipient(ctx context.Context, run *plugin.Run) (*userService.User, error) {
+	kind, rest, _ := strings.Cut(run.Owner, ":")
+	switch kind {
+	case string(authService.PrincipalTypeUser):
+		id, _, _ := strings.Cut(rest, "/")
+		return n.userSvc.Get(ctx, id)
+	case "", "schedule":
+		return n.userSvc.GetUserByUsername(ctx, run.CreatedBy)
+	default:
+		return nil, nil
 	}
 }
 

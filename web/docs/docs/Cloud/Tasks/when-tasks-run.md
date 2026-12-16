@@ -1,16 +1,16 @@
 ---
 sidebar_position: 3
 title: When a task runs
-description: Run a task by hand, on a schedule, or when the catalog, a pipeline, an alert or a runner reports something.
+description: Run a task manually, on a schedule, or when the catalog, a pipeline, an alert or a runner reports something.
 ---
 
 # When a task runs
 
-Every task has one trigger, which you choose when you create it. Whatever the trigger, you can also start a task by hand with Run now.
+Every task has one trigger, which you choose when you create it. Whatever the trigger, you can also start a task manually with Run now.
 
-## By hand
+## Manually
 
-For a question you only ask now and then, let it run by hand: start it with Run now on its page whenever you want an answer.
+For a question you only ask now and then, run it manually: start it with Run now on its page whenever you want an answer.
 
 ## On a schedule
 

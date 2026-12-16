@@ -21,19 +21,16 @@ type MySQLFields struct {
 	Version     string `json:"version" metadata:"version" description:"MySQL version"`
 }
 
-// MySQLColumnFields represents MySQL column-specific metadata fields
+// MySQLColumnFields are the keys of each entry in a table's or view's schema columns
 // +marmot:metadata
 type MySQLColumnFields struct {
-	ColumnName      string `json:"column_name" metadata:"column_name" description:"Column name"`
-	DataType        string `json:"data_type" metadata:"data_type" description:"Data type"`
-	ColumnType      string `json:"column_type" metadata:"column_type" description:"Full column type definition"`
-	IsNullable      bool   `json:"is_nullable" metadata:"is_nullable" description:"Whether null values are allowed"`
-	ColumnDefault   string `json:"column_default" metadata:"column_default" description:"Default value"`
-	IsPrimaryKey    bool   `json:"is_primary_key" metadata:"is_primary_key" description:"Whether column is part of primary key"`
-	IsAutoIncrement bool   `json:"is_auto_increment" metadata:"is_auto_increment" description:"Whether column auto-increments"`
-	CharacterSet    string `json:"character_set" metadata:"character_set" description:"Character set"`
-	Collation       string `json:"collation" metadata:"collation" description:"Collation"`
-	Comment         string `json:"comment" metadata:"comment" description:"Column comment/description"`
+	ColumnName    string `json:"column_name" metadata:"column_name" description:"Column name"`
+	DataType      string `json:"data_type" metadata:"data_type" description:"Full column type, such as varchar(255) or decimal(10,2)"`
+	IsNullable    bool   `json:"is_nullable" metadata:"is_nullable" description:"Whether null values are allowed"`
+	IsPrimaryKey  bool   `json:"is_primary_key" metadata:"is_primary_key" description:"Whether the column is part of the primary key"`
+	ColumnDefault string `json:"column_default,omitempty" metadata:"column_default" description:"Default value or expression, only when the column has one"`
+	Comment       string `json:"comment,omitempty" metadata:"comment" description:"Column comment, only when set"`
+	Generated     string `json:"generated,omitempty" metadata:"generated" description:"virtual or stored, only on a generated column"`
 }
 
 // MySQLForeignKeyFields represents MySQL foreign key relationship fields

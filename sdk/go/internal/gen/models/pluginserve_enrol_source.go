@@ -5,8 +5,10 @@ package models
 import (
 	"context"
 
+	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
+	"github.com/go-openapi/swag/typeutils"
 )
 
 // PluginserveEnrolSource pluginserve enrol source
@@ -22,15 +24,51 @@ type PluginserveEnrolSource struct {
 
 	// plugin id
 	PluginID string `json:"plugin_id,omitempty"`
+
+	// Tools is the process's report of the source's tools and triggers, when it serves any. Informative only: see ServedTools.
+	Tools struct {
+		PluginserveServedTools
+	} `json:"tools,omitempty"`
 }
 
 // Validate validates this pluginserve enrol source
-func (m *PluginserveEnrolSource) Validate(_ strfmt.Registry) error {
+func (m *PluginserveEnrolSource) Validate(formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.validateTools(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
 	return nil
 }
 
-// ContextValidate validates this pluginserve enrol source based on context it is used
-func (m *PluginserveEnrolSource) ContextValidate(_ context.Context, _ strfmt.Registry) error {
+func (m *PluginserveEnrolSource) validateTools(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Tools) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+// ContextValidate validate this pluginserve enrol source based on the context it is used
+func (m *PluginserveEnrolSource) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
+	var res []error
+
+	if err := m.contextValidateTools(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if len(res) > 0 {
+		return errors.CompositeValidationError(res...)
+	}
+	return nil
+}
+
+func (m *PluginserveEnrolSource) contextValidateTools(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

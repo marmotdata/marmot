@@ -30,6 +30,10 @@ class PluginserveEnrolResult(BaseModel):
         default=None,
         description="Address is the host:port to dial; when empty the serving process uses its Marmot host name with Port.",
     )
+    approval_keys: list[StrictStr] | None = Field(
+        default=None,
+        description="ApprovalKeys are the keys Marmot signs approvals of tools with, pinned like SigningKeys and never used for anything else.",
+    )
     ca_bundle: StrictStr | None = None
     certificate: StrictStr | None = None
     enrolment_id: StrictStr | None = None
@@ -39,6 +43,7 @@ class PluginserveEnrolResult(BaseModel):
     signing_keys: list[StrictStr] | None = None
     __properties: ClassVar[list[str]] = [
         "address",
+        "approval_keys",
         "ca_bundle",
         "certificate",
         "enrolment_id",
@@ -98,6 +103,7 @@ class PluginserveEnrolResult(BaseModel):
         return cls.model_validate(
             {
                 "address": obj.get("address"),
+                "approval_keys": obj.get("approval_keys"),
                 "ca_bundle": obj.get("ca_bundle"),
                 "certificate": obj.get("certificate"),
                 "enrolment_id": obj.get("enrolment_id"),

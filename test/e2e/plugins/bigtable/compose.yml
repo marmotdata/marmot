@@ -1,0 +1,13 @@
+# The Bigtable emulator the bigtable plugin test seeds and discovers, from the gcloud CLI emulators image. It serves the table admin and data APIs only, so the plugin is given the instance id. Pinned by digest; the tag is a note.
+services:
+  bigtable:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:22167431fb4f50344a77bc0cf3b43355ff2d6d9410b127b9f39c2e1e9b53170a # gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    command: ["gcloud", "beta", "emulators", "bigtable", "start", "--host-port=0.0.0.0:8086"]
+    ports:
+      - "127.0.0.1::8086"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8086"]
+      interval: 1s
+      timeout: 3s
+      retries: 120

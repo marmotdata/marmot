@@ -323,7 +323,7 @@ resource "marmot_pipeline" "orders" {
 
 ### Service accounts and access
 
-Machine principals, their API keys and per-resource access grants are all resources too, so an agent's reach into the catalog is a diff in a pull request rather than a setting somebody clicked:
+Machine principals, their API keys and per-resource access grants are all resources too, so an agent's reach into the catalog is a diff in a pull request rather than a setting somebody changed in the UI:
 
 ```hcl
 resource "marmot_service_account" "copilot" {

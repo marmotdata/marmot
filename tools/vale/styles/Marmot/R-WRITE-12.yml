@@ -1,0 +1,10 @@
+# Sections are read on their own by people who scan and by agents, so refer to things by name and link, never by position ("see above", "the former"); "on the left" describing a screen layout is fine.
+extends: existence
+message: "'%s' points by position: name the thing or link to it."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+ignorecase: true
+tokens:
+  - '(?:see|shown|listed|described|mentioned|explained|as|example|steps?|table|section) (?:above|below)'
+  - '(?:above|below)[.:]'
+  - 'the (?:former|latter)'

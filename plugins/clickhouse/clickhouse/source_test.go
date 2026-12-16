@@ -102,9 +102,10 @@ func TestSource_ValidateDefaults(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, s.config)
 
-	assert.Equal(t, 9000, s.config.Port)
+	// secure is documented as on and defaults to true when absent, and the absent port follows it to native TLS on 9440; plaintext needs secure false.
+	assert.Equal(t, 9440, s.config.Port)
 	assert.Equal(t, "default", s.config.Database)
-	assert.False(t, s.config.Secure)
+	assert.True(t, s.config.Secure)
 }
 
 func TestConfig_Defaults(t *testing.T) {

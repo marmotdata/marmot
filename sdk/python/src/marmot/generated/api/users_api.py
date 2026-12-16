@@ -34,6 +34,9 @@ from marmot.generated.models.update_password_request import UpdatePasswordReques
 from marmot.generated.models.update_profile_request import UpdateProfileRequest
 from marmot.generated.models.update_user_input import UpdateUserInput
 from marmot.generated.models.user import User
+from marmot.generated.models.v1_users_update_preferences_request import (
+    V1UsersUpdatePreferencesRequest,
+)
 from marmot.generated.rest import RESTResponseType
 from marmot.generated.sync_helper import run_sync
 
@@ -7079,7 +7082,7 @@ class UsersApi:
     ) -> TokenResponse:
         """Update user password
 
-        Update current user's password. current_password is required unless the account is waiting on a forced password change.
+        Update current user's password. current_password is required unless the account is waiting on a forced password change or the session token was issued by a sign-in within the last hour, such as one from POST /api/v1/auth/step-up/password. A recent sign-in does not apply to API keys.
 
         :param update_password_request: Password update request (required)
         :type update_password_request: UpdatePasswordRequest
@@ -7141,7 +7144,7 @@ class UsersApi:
     ) -> ApiResponse[TokenResponse]:
         """Update user password
 
-        Update current user's password. current_password is required unless the account is waiting on a forced password change.
+        Update current user's password. current_password is required unless the account is waiting on a forced password change or the session token was issued by a sign-in within the last hour, such as one from POST /api/v1/auth/step-up/password. A recent sign-in does not apply to API keys.
 
         :param update_password_request: Password update request (required)
         :type update_password_request: UpdatePasswordRequest
@@ -7203,7 +7206,7 @@ class UsersApi:
     ) -> RESTResponseType:
         """Update user password
 
-        Update current user's password. current_password is required unless the account is waiting on a forced password change.
+        Update current user's password. current_password is required unless the account is waiting on a forced password change or the session token was issued by a sign-in within the last hour, such as one from POST /api/v1/auth/step-up/password. A recent sign-in does not apply to API keys.
 
         :param update_password_request: Password update request (required)
         :type update_password_request: UpdatePasswordRequest
@@ -8068,7 +8071,9 @@ class UsersApi:
     @validate_call
     async def put_users_preferences(
         self,
-        request_body: Annotated[dict[str, Any], Field(description="User preferences")],
+        v1_users_update_preferences_request: Annotated[
+            V1UsersUpdatePreferencesRequest, Field(description="The settings to change")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -8079,10 +8084,10 @@ class UsersApi:
     ) -> None:
         """Update user preferences
 
-        Update preferences for the current user
+        Update preferences for the current user. Only the settings named change. theme is light, dark or auto; language is a tag such as en; notifications maps each kind to true or false.
 
-        :param request_body: User preferences (required)
-        :type request_body: Dict[str, object]
+        :param v1_users_update_preferences_request: The settings to change (required)
+        :type v1_users_update_preferences_request: V1UsersUpdatePreferencesRequest
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -8106,7 +8111,7 @@ class UsersApi:
         """
 
         _param = self._put_users_preferences_serialize(
-            request_body=request_body,
+            v1_users_update_preferences_request=v1_users_update_preferences_request,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -8127,7 +8132,9 @@ class UsersApi:
     @validate_call
     async def put_users_preferences_with_http_info(
         self,
-        request_body: Annotated[dict[str, Any], Field(description="User preferences")],
+        v1_users_update_preferences_request: Annotated[
+            V1UsersUpdatePreferencesRequest, Field(description="The settings to change")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -8138,10 +8145,10 @@ class UsersApi:
     ) -> ApiResponse[None]:
         """Update user preferences
 
-        Update preferences for the current user
+        Update preferences for the current user. Only the settings named change. theme is light, dark or auto; language is a tag such as en; notifications maps each kind to true or false.
 
-        :param request_body: User preferences (required)
-        :type request_body: Dict[str, object]
+        :param v1_users_update_preferences_request: The settings to change (required)
+        :type v1_users_update_preferences_request: V1UsersUpdatePreferencesRequest
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -8165,7 +8172,7 @@ class UsersApi:
         """
 
         _param = self._put_users_preferences_serialize(
-            request_body=request_body,
+            v1_users_update_preferences_request=v1_users_update_preferences_request,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -8186,7 +8193,9 @@ class UsersApi:
     @validate_call
     async def put_users_preferences_without_preload_content(
         self,
-        request_body: Annotated[dict[str, Any], Field(description="User preferences")],
+        v1_users_update_preferences_request: Annotated[
+            V1UsersUpdatePreferencesRequest, Field(description="The settings to change")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -8197,10 +8206,10 @@ class UsersApi:
     ) -> RESTResponseType:
         """Update user preferences
 
-        Update preferences for the current user
+        Update preferences for the current user. Only the settings named change. theme is light, dark or auto; language is a tag such as en; notifications maps each kind to true or false.
 
-        :param request_body: User preferences (required)
-        :type request_body: Dict[str, object]
+        :param v1_users_update_preferences_request: The settings to change (required)
+        :type v1_users_update_preferences_request: V1UsersUpdatePreferencesRequest
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
                                  timeout. It can also be a pair (tuple) of
@@ -8224,7 +8233,7 @@ class UsersApi:
         """
 
         _param = self._put_users_preferences_serialize(
-            request_body=request_body,
+            v1_users_update_preferences_request=v1_users_update_preferences_request,
             _request_auth=_request_auth,
             _content_type=_content_type,
             _headers=_headers,
@@ -8241,7 +8250,9 @@ class UsersApi:
     @validate_call
     def put_users_preferences_sync(
         self,
-        request_body: Annotated[dict[str, Any], Field(description="User preferences")],
+        v1_users_update_preferences_request: Annotated[
+            V1UsersUpdatePreferencesRequest, Field(description="The settings to change")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -8257,7 +8268,7 @@ class UsersApi:
         """
         return run_sync(
             self.put_users_preferences(
-                request_body=request_body,
+                v1_users_update_preferences_request=v1_users_update_preferences_request,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -8269,7 +8280,9 @@ class UsersApi:
     @validate_call
     def put_users_preferences_sync_with_http_info(
         self,
-        request_body: Annotated[dict[str, Any], Field(description="User preferences")],
+        v1_users_update_preferences_request: Annotated[
+            V1UsersUpdatePreferencesRequest, Field(description="The settings to change")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -8285,7 +8298,7 @@ class UsersApi:
         """
         return run_sync(
             self.put_users_preferences_with_http_info(
-                request_body=request_body,
+                v1_users_update_preferences_request=v1_users_update_preferences_request,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -8297,7 +8310,9 @@ class UsersApi:
     @validate_call
     def put_users_preferences_sync_without_preload_content(
         self,
-        request_body: Annotated[dict[str, Any], Field(description="User preferences")],
+        v1_users_update_preferences_request: Annotated[
+            V1UsersUpdatePreferencesRequest, Field(description="The settings to change")
+        ],
         _request_timeout: None
         | Annotated[StrictFloat, Field(gt=0)]
         | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
@@ -8313,7 +8328,7 @@ class UsersApi:
         """
         return run_sync(
             self.put_users_preferences_without_preload_content(
-                request_body=request_body,
+                v1_users_update_preferences_request=v1_users_update_preferences_request,
                 _request_timeout=_request_timeout,
                 _request_auth=_request_auth,
                 _content_type=_content_type,
@@ -8324,7 +8339,7 @@ class UsersApi:
 
     def _put_users_preferences_serialize(
         self,
-        request_body,
+        v1_users_update_preferences_request,
         _request_auth,
         _content_type,
         _headers,
@@ -8347,8 +8362,8 @@ class UsersApi:
         # process the header parameters
         # process the form parameters
         # process the body parameter
-        if request_body is not None:
-            _body_params = request_body
+        if v1_users_update_preferences_request is not None:
+            _body_params = v1_users_update_preferences_request
 
         # set the HTTP header `Accept`
         if "Accept" not in _header_params:

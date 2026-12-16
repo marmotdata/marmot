@@ -1,0 +1,78 @@
+{
+  "mappings": [
+    {
+      "name": "files page 2 without notes.txt",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "www.googleapis.com"
+        },
+        "urlPath": "/drive/v3/files",
+        "queryParameters": {
+          "q": {
+            "equalTo": "trashed = false"
+          },
+          "pageSize": {
+            "equalTo": "1000"
+          },
+          "supportsAllDrives": {
+            "equalTo": "true"
+          },
+          "includeItemsFromAllDrives": {
+            "equalTo": "true"
+          },
+          "fields": {
+            "equalTo": "nextPageToken, files(id, name, mimeType, description, parents, size, fileExtension, md5Checksum, version, shared, trashed, webViewLink, modifiedTime, owners(displayName, emailAddress))"
+          },
+          "pageToken": {
+            "equalTo": "page-2-token"
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "drive#fileList",
+          "incompleteSearch": false,
+          "files": [
+            {
+              "kind": "drive#file",
+              "id": "1BudgetPdf",
+              "name": "budget.pdf",
+              "mimeType": "application/pdf",
+              "parents": [
+                "1ReportsFolder"
+              ],
+              "modifiedTime": "2026-02-02T09:00:00.000Z",
+              "trashed": false,
+              "shared": false,
+              "webViewLink": "https://drive.google.com/file/d/1BudgetPdf/view",
+              "owners": [
+                {
+                  "kind": "drive#user",
+                  "emailAddress": "grace@example.test",
+                  "me": false,
+                  "permissionId": "02"
+                }
+              ],
+              "size": "2048",
+              "fileExtension": "pdf",
+              "md5Checksum": "0cc175b9c0f1b6a831c399e269772661",
+              "version": "7",
+              "description": "Annual budget"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

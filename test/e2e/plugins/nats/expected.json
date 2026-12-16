@@ -1,0 +1,109 @@
+{
+  "plugin": "nats",
+  "trace": [
+    "plugins/nats/nats/source.go Discover: jetstream ListStreams, one Stream asset per stream, provider NATS, no description",
+    "source.go createStreamAsset: metadata from StreamInfo.Config (subjects joined with ', ', Retention/Storage/Discard via nats.go jetstream stream_config.go String(): Limits|Interest|WorkQueue, File|Memory, DiscardOld|DiscardNew; MaxAge and Duplicates as time.Duration.String()) and StreamInfo.State (messages, bytes, consumer_count, first_seq, last_seq), plus host and port from the config",
+    "nats-server defaults for fields fixture/seed.json leaves unset: max_bytes, max_msgs and max_msg_size -1, max_age 0, duplicate_window 2m when max_age is 0 or longer than 2m, an empty stream has first_seq and last_seq 0",
+    "Stored bytes: nats-server file store counts 22 + len(subject) + len(data) + 8 (record hash) per message without headers (14+7+30 = 51 x 3 for ORDERS, 11+2+30 = 43 x 2 for AUDIT; the hash was missed before the first run and added with the reason in the streaming-nosql log); AUDIT keeps both messages because its durable consumer has not acked them",
+    "sdk mrn.Asset: mrn://asset/stream/nats@<zone>/<stream lowercased>",
+    "No lineage",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 0
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/stream/nats@${ZONE}/orders",
+      "type": "Stream",
+      "name": "ORDERS",
+      "providers": [
+        "NATS"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "stream_name": "ORDERS",
+        "subjects": "orders.>",
+        "retention_policy": "Limits",
+        "max_bytes": -1,
+        "max_msgs": 1000,
+        "max_age": "24h0m0s",
+        "max_msg_size": -1,
+        "storage_type": "File",
+        "num_replicas": 1,
+        "duplicate_window": "2m0s",
+        "discard_policy": "DiscardOld",
+        "messages": 3,
+        "bytes": 153,
+        "consumer_count": 0,
+        "first_seq": 1,
+        "last_seq": 3,
+        "host": "127.0.0.1",
+        "port": ${PORT}
+      }
+    },
+    {
+      "mrn": "mrn://asset/stream/nats@${ZONE}/events",
+      "type": "Stream",
+      "name": "EVENTS",
+      "providers": [
+        "NATS"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "stream_name": "EVENTS",
+        "subjects": "events.created, events.deleted",
+        "retention_policy": "WorkQueue",
+        "max_bytes": 1048576,
+        "max_msgs": -1,
+        "max_age": "0s",
+        "max_msg_size": 1024,
+        "storage_type": "Memory",
+        "num_replicas": 1,
+        "duplicate_window": "2m0s",
+        "discard_policy": "DiscardNew",
+        "messages": 0,
+        "bytes": 0,
+        "consumer_count": 0,
+        "first_seq": 0,
+        "last_seq": 0,
+        "host": "127.0.0.1",
+        "port": ${PORT}
+      }
+    },
+    {
+      "mrn": "mrn://asset/stream/nats@${ZONE}/audit",
+      "type": "Stream",
+      "name": "AUDIT",
+      "providers": [
+        "NATS"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "stream_name": "AUDIT",
+        "subjects": "audit.>",
+        "retention_policy": "Interest",
+        "max_bytes": -1,
+        "max_msgs": -1,
+        "max_age": "1h0m0s",
+        "max_msg_size": -1,
+        "storage_type": "File",
+        "num_replicas": 1,
+        "duplicate_window": "2m0s",
+        "discard_policy": "DiscardOld",
+        "messages": 2,
+        "bytes": 86,
+        "consumer_count": 1,
+        "first_seq": 1,
+        "last_seq": 2,
+        "host": "127.0.0.1",
+        "port": ${PORT}
+      }
+    }
+  ],
+  "lineage": []
+}

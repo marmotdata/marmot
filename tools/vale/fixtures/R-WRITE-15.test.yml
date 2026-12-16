@@ -1,0 +1,11 @@
+# No exclamation marks.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-15.yml
+  input: |
+    Copied. The catalog updates within a minute.
+  absent: Marmot.R-WRITE-15
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-15.yml
+  input: |
+    You're all caught up!
+  contains: Marmot.R-WRITE-15

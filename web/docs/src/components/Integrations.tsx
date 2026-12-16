@@ -37,7 +37,7 @@ const options: DeployOption[] = [
   },
   {
     title: "API",
-    description: "REST API for every operation — integrate with anything",
+    description: "REST API for every operation, so you can integrate with anything",
     href: "/docs/populating/api",
     icon: <IconAPI className="w-8 h-8" />,
   },

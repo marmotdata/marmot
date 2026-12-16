@@ -1,0 +1,130 @@
+{
+  "mappings": [
+    {
+      "name": "DOCS pages 1 without Guide",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/wiki/api/v2/spaces/98301/pages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        },
+        "queryParameters": {
+          "status": {
+            "equalTo": "current"
+          },
+          "limit": {
+            "equalTo": "50"
+          },
+          "body-format": {
+            "equalTo": "atlas_doc_format"
+          },
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "results": [
+            {
+              "id": "100",
+              "status": "current",
+              "title": "Docs Home",
+              "spaceId": "98301",
+              "parentId": null,
+              "parentType": null,
+              "position": 0,
+              "authorId": "acc-ada",
+              "ownerId": "acc-ada",
+              "lastOwnerId": null,
+              "createdAt": "2025-06-01T10:00:00.000Z",
+              "version": {
+                "createdAt": "2026-02-01T10:00:00.000Z",
+                "message": "",
+                "number": 3,
+                "minorEdit": false,
+                "authorId": "acc-ada"
+              },
+              "body": {
+                "atlas_doc_format": {
+                  "value": "{\"type\": \"doc\", \"version\": 1, \"content\": [{\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"Docs Home body\"}]}]}",
+                  "representation": "atlas_doc_format"
+                }
+              },
+              "_links": {
+                "webui": "/spaces/DOCS/pages/100/Docs+Home",
+                "editui": "",
+                "tinyui": ""
+              }
+            }
+          ],
+          "_links": {
+            "next": "/wiki/api/v2/spaces/98301/pages?cursor=cur-2&limit=50",
+            "base": "https://e2e-test.atlassian.net/wiki"
+          }
+        }
+      }
+    },
+    {
+      "name": "users-bulk without Guide's author",
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/wiki/api/v2/users-bulk",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "accountIds": [
+                "acc-ada",
+                "acc-unknown"
+              ]
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "results": [
+            {
+              "accountId": "acc-ada",
+              "accountType": "atlassian",
+              "displayName": "Ada Lovelace",
+              "publicName": "ada",
+              "accountStatus": "active"
+            },
+            {
+              "accountId": "acc-grace",
+              "accountType": "atlassian",
+              "displayName": "",
+              "publicName": "Grace H",
+              "accountStatus": "active"
+            }
+          ],
+          "_links": {}
+        }
+      },
+      "priority": 1
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+[
+  {"planId": "6f1c3b8e-1a2b-4c3d-8e9f-000000000001", "timestamp": ${T1}, "durationNs": 1500000000, "extra": {"appId": "app-20261208-0001"}},
+  {"planId": "6f1c3b8e-1a2b-4c3d-8e9f-000000000001", "timestamp": ${T2}, "durationNs": 2500000000, "extra": {"appId": "app-20261208-0002"}},
+  {"planId": "6f1c3b8e-1a2b-4c3d-8e9f-000000000002", "timestamp": ${T3}, "durationNs": 500000000, "error": "disk full", "extra": {"appId": "app-20261208-0003"}}
+]

@@ -2,12 +2,16 @@ package cloudrun
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/rs/zerolog/log"
+	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
+	runv1 "google.golang.org/api/run/v1"
 	run "google.golang.org/api/run/v2"
 )
 
@@ -28,6 +32,8 @@ const requestTimeout = 30 * time.Second
 // every list call in this plugin needs.
 type client struct {
 	svc *run.Service
+	// v1 lists the project's regions, which the v2 API has no method for.
+	v1 *runv1.APIService
 }
 
 // newClient builds a Cloud Run Admin API client. The credential options are
@@ -61,8 +67,42 @@ func newClient(ctx context.Context, config *Config) (*client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating Cloud Run client: %w", err)
 	}
+	v1, err := runv1.NewService(ctx, opts...)
+	if err != nil {
+		return nil, fmt.Errorf("creating Cloud Run v1 client: %w", err)
+	}
 
-	return &client{svc: svc}, nil
+	return &client{svc: svc, v1: v1}, nil
+}
+
+// listRegionParents returns one list parent per region the project can use, from the v1 projects.locations.list method.
+func (c *client) listRegionParents(ctx context.Context, project string) ([]string, error) {
+	var parents []string
+
+	listCtx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+	err := c.v1.Projects.Locations.List("projects/"+project).Pages(listCtx, func(resp *runv1.ListLocationsResponse) error {
+		for _, location := range resp.Locations {
+			id := location.LocationId
+			if id == "" {
+				id = resourceID(location.Name)
+			}
+			if id != "" {
+				parents = append(parents, fmt.Sprintf("projects/%s/locations/%s", project, id))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("listing the regions of project %s: %w", project, err)
+	}
+	return parents, nil
+}
+
+// isInvalidArgument reports whether Cloud Run refused a request as malformed, which is how it answers a parent it does not accept.
+func isInvalidArgument(err error) bool {
+	var apiErr *googleapi.Error
+	return errors.As(err, &apiErr) && apiErr.Code == http.StatusBadRequest
 }
 
 // listServices returns every service under parent, following page tokens to
@@ -167,8 +207,7 @@ func (c *client) listExecutions(ctx context.Context, jobName string, limit int) 
 	return executions, nil
 }
 
-// parents returns the list parents to scan: one per configured region, or the
-// single "-" wildcard parent that Cloud Run expands to every region.
+// parents returns the list parents to scan: one per configured region, or the single "-" wildcard parent. The Cloud Run Admin API v2 says the services parent cannot be the wildcard, so discoverServices falls back to one parent per region when Cloud Run refuses it.
 func (s *Source) parents() []string {
 	if len(s.config.Locations) == 0 {
 		return []string{fmt.Sprintf("projects/%s/locations/-", s.config.ProjectID)}

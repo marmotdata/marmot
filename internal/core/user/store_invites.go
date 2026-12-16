@@ -48,7 +48,7 @@ func (r *PostgresRepository) GetInviteByTokenHash(ctx context.Context, tokenHash
 	return scanInvite(r.db.QueryRow(ctx, `SELECT `+inviteColumns+` WHERE i.token_hash = $1`, tokenHash))
 }
 
-// FindInviteByEmail ignores expiry on purpose: an administrator who invited an address has vouched for it, and single sign-on proves the person holds it, so a late arrival through their identity provider is still welcome.
+// FindInviteByEmail finds the pending invitation for an address whatever its expiry, so the caller can tell an expired invitation from none and refuse it with the right reason.
 func (r *PostgresRepository) FindInviteByEmail(ctx context.Context, email string) (*Invite, error) {
 	return scanInvite(r.db.QueryRow(ctx, `SELECT `+inviteColumns+` WHERE lower(i.email) = lower($1) LIMIT 1`, email))
 }

@@ -152,6 +152,17 @@
 							>
 						</div>
 						<p class="mm-caption m-0">{m.github_app_install_hint()}</p>
+						<p class="mm-caption m-0">
+							{m.github_app_permissions_hint()}
+							{#if app.settings_url}
+								<a
+									class="mm-link"
+									href={app.settings_url}
+									target="_blank"
+									rel="external noopener noreferrer">{m.github_app_permissions_link()}</a
+								>
+							{/if}
+						</p>
 					{/if}
 				</div>
 			{:else}

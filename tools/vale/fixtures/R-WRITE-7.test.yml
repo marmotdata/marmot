@@ -1,0 +1,11 @@
+# No Oxford comma.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-7.yml
+  input: |
+    Marmot catalogs assets, lineage and glossary terms.
+  absent: Marmot.R-WRITE-7
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-7.yml
+  input: |
+    Marmot catalogs assets, lineage, and glossary terms.
+  contains: Marmot.R-WRITE-7

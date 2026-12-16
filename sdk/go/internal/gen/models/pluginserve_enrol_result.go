@@ -17,6 +17,9 @@ type PluginserveEnrolResult struct {
 	// Address is the host:port to dial; when empty the serving process uses its Marmot host name with Port.
 	Address string `json:"address,omitempty"`
 
+	// ApprovalKeys are the keys Marmot signs approvals of tools with, pinned like SigningKeys and never used for anything else.
+	ApprovalKeys []string `json:"approval_keys"`
+
 	// ca bundle
 	CaBundle string `json:"ca_bundle,omitempty"`
 

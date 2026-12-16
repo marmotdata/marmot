@@ -1,0 +1,8 @@
+# An en dash or a spaced hyphen used as a dash reads as an em dash: use a comma, colon, brackets or a new sentence. The " - Marmot" suffix of a page title is a separator, not a dash.
+extends: existence
+message: "Use a comma, colon, brackets or a new sentence instead of a dash."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: warning
+nonword: true
+tokens:
+  - '(?<=\w) [–-] (?=\w)(?! ?Marmot$)'

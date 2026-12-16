@@ -94,6 +94,8 @@ type Source struct {
 	config *Config
 	// newClient is swapped in tests to run discovery against a fake project.
 	newClient func(ctx context.Context, config *Config) (client, error)
+	// connectTimeout bounds the connection check before discovery. Zero means defaultConnectTimeout; tests shorten it.
+	connectTimeout time.Duration
 }
 
 // Validate validates and normalises the plugin configuration.
@@ -547,8 +549,24 @@ func (s *Source) connect(ctx context.Context) (client, error) {
 	if s.newClient != nil {
 		return s.newClient(ctx, s.config)
 	}
-	return newGoogleClient(ctx, s.config)
+	c, err := newGoogleClient(ctx, s.config)
+	if err != nil {
+		return nil, err
+	}
+
+	timeout := s.connectTimeout
+	if timeout <= 0 {
+		timeout = defaultConnectTimeout
+	}
+	if err := c.ping(ctx, timeout); err != nil {
+		_ = c.Close()
+		return nil, err
+	}
+	return c, nil
 }
+
+// defaultConnectTimeout bounds the connection check, so an unreachable Pub/Sub fails the run in seconds rather than after the discovery deadline.
+const defaultConnectTimeout = 30 * time.Second
 
 // topicURL deep links into the Google Cloud console. An emulator has no
 // console, so linking there would be a dead end.

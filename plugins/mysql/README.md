@@ -1,5 +1,7 @@
 The MySQL plugin catalogues the databases and tables of a MySQL server, with columns, row counts and lineage from foreign keys.
 
+Each table and view lists its columns in order with `column_name`, `data_type` (the full type), `is_nullable` and `is_primary_key`, plus `column_default`, `comment` and `generated` (`virtual` or `stored`) when they apply; set `include_columns: false` to leave them out.
+
 Tables and views are identified in their MRN by `database.table`, for example `mrn://asset/table/mysql/shop.orders`. Set `zone` to a short name such as `prod-eu` when you run two servers of the same kind, and it becomes part of every MRN. The name is one you choose, not a cloud availability zone.
 
 ## Required permissions

@@ -130,9 +130,7 @@
 						? m.home_setup_skipped()
 						: s.allowed
 							? s.todo
-							: s.id === 'query'
-								? m.home_needs_query()
-								: m.home_needs_admin()}
+							: m.common_no_access_body()}
 			>
 				<mm-icon
 					slot="start"
@@ -157,6 +155,12 @@
 									onclick={onConnectAgent}>{s.action}</mm-button
 								>
 							{/if}
+						{:else if !isSkipped}
+							<!-- A step the viewer may not do keeps its button, disabled, so they can see what an admin would do -->
+							<span id="setup-step-{s.id}">
+								<mm-button size="sm" variant="secondary" disabled>{s.action}</mm-button>
+							</span>
+							<mm-tooltip for="setup-step-{s.id}">{m.common_no_access_tooltip()}</mm-tooltip>
 						{/if}
 						<mm-menu-button
 							variant="ghost"

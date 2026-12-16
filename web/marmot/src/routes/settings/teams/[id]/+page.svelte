@@ -27,6 +27,7 @@
 	import WebhookDrawer from '#components/team/WebhookDrawer.svelte';
 	import EditTeamDrawer from '#components/team/EditTeamDrawer.svelte';
 	import AssetMark from '#components/asset/AssetMark.svelte';
+	import NoAccess from '#components/ui/NoAccess.svelte';
 
 	type Tab = 'overview' | 'integrations';
 
@@ -63,7 +64,7 @@
 
 	// The tab lives in the query string so a link can open a team on its integrations
 	let activeTab = $derived<Tab>(
-		page.url.searchParams.get('tab') === 'integrations' && canEditTeam ? 'integrations' : 'overview'
+		page.url.searchParams.get('tab') === 'integrations' ? 'integrations' : 'overview'
 	);
 
 	let pagedMembers = $derived(
@@ -410,11 +411,9 @@
 			onmm-tab-change={(e: CustomEvent<MmTabChangeDetail>) => setTab(e.detail.value)}
 		>
 			<mm-tab value="overview" icon="groups">{m.common_overview()}</mm-tab>
-			{#if canEditTeam}
-				<mm-tab value="integrations" icon="webhook" count={webhooks.length || undefined}>
-					{m.teams_integrations_heading()}
-				</mm-tab>
-			{/if}
+			<mm-tab value="integrations" icon="webhook" count={webhooks.length || undefined}>
+				{m.teams_integrations_heading()}
+			</mm-tab>
 
 			<mm-tab-panel value="overview">
 				<div class="mm-split">
@@ -589,8 +588,8 @@
 				</div>
 			</mm-tab-panel>
 
-			{#if canEditTeam}
-				<mm-tab-panel value="integrations">
+			<mm-tab-panel value="integrations">
+				{#if canEditTeam}
 					<mm-section heading={m.teams_webhooks_heading()}>
 						{#if webhooks.length}
 							<mm-button
@@ -699,8 +698,10 @@
 							</div>
 						{/if}
 					</mm-section>
-				</mm-tab-panel>
-			{/if}
+				{:else}
+					<NoAccess compact thing={m.teams_integrations_no_access_thing()} />
+				{/if}
+			</mm-tab-panel>
 		</mm-tabs>
 	</div>
 {/if}

@@ -120,7 +120,7 @@ export default function Security(): JSX.Element {
                 <p>
                   We are a small team, so your report is read by an engineer, not a
                   triage vendor. We aim to acknowledge within two business days and
-                  to tell you within a week whether we can reproduce it. Please do
+                  to tell you within a week whether we can reproduce it. Do
                   not report security issues through Discord, GitHub issues or the
                   support inbox; those are public or read by more people than need to
                   see a vulnerability.
@@ -207,7 +207,7 @@ export default function Security(): JSX.Element {
                   <li>Username or email enumeration, and password policy opinions</li>
                   <li>
                     Denial of service and rate-limit testing. Do not do this at all;
-                    it is against the rules below, not just non-qualifying.
+                    it is against the rules below, not only non-qualifying.
                   </li>
                   <li>
                     Vulnerable dependency reports without a reachable path through
@@ -236,7 +236,7 @@ export default function Security(): JSX.Element {
                     not keep copies.
                   </li>
                   <li>
-                    No denial of service, no volumetric scanning, no spam, and no
+                    Don't run denial-of-service attacks, volumetric scans, spam or
                     automated tooling that generates significant traffic.
                   </li>
                   <li>
@@ -313,7 +313,7 @@ export default function Security(): JSX.Element {
           <div className="mm-container mkt-tour-action">
             <div>
               <h2 className="mkt-tour-action__title" id="report-band">
-                Found something? Tell us first.
+                Tell us first when you find something
               </h2>
               <p className="mkt-tour-action__lede">An engineer reads every report, and we reply within two business days.</p>
             </div>

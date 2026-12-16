@@ -1,6 +1,9 @@
 package gcs
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/marmotdata/plugin-sdk"
@@ -101,4 +104,27 @@ func TestSource_ValidateDefaults(t *testing.T) {
 	assert.NotNil(t, s.config)
 	assert.Equal(t, "test-project", s.config.ProjectID)
 	assert.Equal(t, "/path/to/creds.json", s.config.CredentialsFile)
+}
+
+// TestDiscoverIncludeMetadataDefault checks Discover applies the documented include_metadata default of true when the key is absent, so bucket labels land as metadata, and keeps an explicit false.
+func TestDiscoverIncludeMetadataDefault(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"kind":"storage#buckets","items":[{"name":"landing","location":"EU","timeCreated":"2026-01-01T00:00:00Z","labels":{"team":"data"}}]}`))
+	}))
+	defer srv.Close()
+
+	discover := func(extra map[string]interface{}) map[string]interface{} {
+		raw := pluginsdk.RawConfig{"project_id": "test-project", "disable_auth": true, "endpoint": srv.URL + "/storage/v1/"}
+		for k, v := range extra {
+			raw[k] = v
+		}
+		result, err := (&Source{}).Discover(context.Background(), raw)
+		require.NoError(t, err)
+		require.Len(t, result.Assets, 1)
+		return result.Assets[0].Metadata
+	}
+
+	assert.Equal(t, "data", discover(nil)["label_team"], "include_metadata should default to true")
+	assert.NotContains(t, discover(map[string]interface{}{"include_metadata": false}), "label_team", "an explicit false should be kept")
 }

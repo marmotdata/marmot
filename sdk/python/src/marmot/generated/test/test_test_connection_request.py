@@ -34,6 +34,7 @@ class TestTestConnectionRequest(unittest.TestCase):
         if include_optional:
             return TestConnectionRequest(
                 config = { },
+                name = '',
                 plugin_id = '',
                 schedule_id = ''
             )

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -59,7 +60,7 @@ func (tc *ToolContext) listQueryableSources(
 	var b strings.Builder
 	b.WriteString("# Queryable sources\n\n")
 	for _, s := range sources {
-		fmt.Fprintf(&b, "- **%s** (%s, %d catalogued tables)\n", s.Name, s.PluginID, s.TableCount)
+		fmt.Fprintf(&b, "- **%s** (%s, %d catalogued tables)\n", oneLine(s.Name), oneLine(s.PluginID), s.TableCount)
 	}
 	if total > len(sources) {
 		fmt.Fprintf(&b, "\nShowing %d of %d sources. Pass \"search\" with part of a name or plugin to narrow the list.\n", len(sources), total)
@@ -122,7 +123,7 @@ func (tc *ToolContext) queryData(
 	}
 
 	tc.recordLookup(ctx, lookups.CategoryAssetDetail)
-	return textResult(renderQueryResult(result)), nil, nil
+	return textResult(renderQueryResult(result, tc.queryPageURL(args.Source, args.Statement))), nil, nil
 }
 
 // queryBudget and maxCell keep a result table under the size clients warn about; a wide text column can't push one row past maxCell runes.
@@ -131,10 +132,23 @@ const (
 	maxCell     = 500
 )
 
-// renderQueryResult formats rows as a markdown table followed by the
-// catalog's description of every table the query read, so the agent gets
-// meaning alongside the data.
-func renderQueryResult(result *dataquery.QueryResult) string {
+// maxQueryLink bounds the Open in Query link; a longer statement is left for the user to paste.
+const maxQueryLink = 6000
+
+// queryPageURL is the Query page with this source and statement filled in and run, as Ask Marmot's query card opens it, or empty when the root URL is unknown or the statement too long for a link.
+func (tc *ToolContext) queryPageURL(source, statement string) string {
+	if tc.rootURL == "" {
+		return ""
+	}
+	u := tc.rootURL + "/query?" + url.Values{"source": {source}, "q": {statement}, "run": {"1"}}.Encode()
+	if len(u) > maxQueryLink {
+		return ""
+	}
+	return u
+}
+
+// renderQueryResult formats rows as a markdown table, with a single value also given on its own with its column's name, then the catalog's description of every table the query read, so the agent gets meaning alongside the data, and a link to open the query in Marmot. The heading and table come first in that shape, as Ask Marmot's query card reads them.
+func renderQueryResult(result *dataquery.QueryResult, openURL string) string {
 	var b strings.Builder
 
 	fmt.Fprintf(&b, "# Query result: %d row(s)", result.RowCount)
@@ -142,6 +156,9 @@ func renderQueryResult(result *dataquery.QueryResult) string {
 		b.WriteString(", truncated at the row limit")
 	}
 	b.WriteString("\n\n")
+	if len(result.Columns) == 1 && len(result.Rows) == 1 && len(result.Rows[0]) == 1 {
+		fmt.Fprintf(&b, "**%s**: %s\n\n", formatCell(result.Columns[0].Name), formatCell(result.Rows[0][0]))
+	}
 
 	if len(result.Columns) > 0 {
 		header := make([]string, len(result.Columns))
@@ -169,20 +186,23 @@ func renderQueryResult(result *dataquery.QueryResult) string {
 	if len(result.Context) > 0 {
 		b.WriteString("\n## What the catalog says about the tables read\n\n")
 		for _, c := range result.Context {
-			fmt.Fprintf(&b, "- **%s**", c.Name)
+			fmt.Fprintf(&b, "- **%s**", oneLine(c.Name))
 			if c.Type != "" {
-				fmt.Fprintf(&b, " (%s)", c.Type)
+				fmt.Fprintf(&b, " (%s)", oneLine(c.Type))
 			}
 			if c.Description != "" {
-				fmt.Fprintf(&b, ": %s", c.Description)
+				fmt.Fprintf(&b, ": %s", oneLine(c.Description))
 			}
 			if len(c.Tags) > 0 {
-				fmt.Fprintf(&b, " · tags: %s", strings.Join(c.Tags, ", "))
+				fmt.Fprintf(&b, " · tags: %s", oneLine(strings.Join(c.Tags, ", ")))
 			}
-			fmt.Fprintf(&b, " · `%s`\n", c.MRN)
+			fmt.Fprintf(&b, " · `%s`\n", oneLine(c.MRN))
 		}
 	}
 
+	if openURL != "" {
+		fmt.Fprintf(&b, "\n[Open in Query](%s)\n", openURL)
+	}
 	fmt.Fprintf(&b, "\n_Recorded in Marmot's query log as %s._", result.QueryID)
 	return b.String()
 }
@@ -191,16 +211,19 @@ func formatCell(v any) string {
 	if v == nil {
 		return ""
 	}
-	s := truncate(fmt.Sprintf("%v", v), maxCell)
 	// Keep each row on one line.
-	s = strings.ReplaceAll(s, "\r", " ")
-	s = strings.ReplaceAll(s, "\n", " ")
+	s := truncate(strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return ' '
+		}
+		return r
+	}, scrubAnswer(fmt.Sprintf("%v", v))), maxCell)
 	return strings.ReplaceAll(s, "|", "\\|")
 }
 
 func textResult(text string) *mcpsdk.CallToolResult {
 	return &mcpsdk.CallToolResult{
-		Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: text}},
+		Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: scrubAnswer(text)}},
 	}
 }
 

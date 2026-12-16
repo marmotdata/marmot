@@ -1,0 +1,8 @@
+# No em dash: use a comma, colon, brackets or a new sentence.
+extends: existence
+message: "Use a comma, colon, brackets or a new sentence instead of an em dash."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+nonword: true
+tokens:
+  - '—'

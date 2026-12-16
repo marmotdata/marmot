@@ -180,6 +180,8 @@ func NewJsonSchemaFromOpenAPISchema(schemaProxy *base.SchemaProxy) (*JsonSchema,
 		jSchema.MinProperties = schema.MinProperties
 		jSchema.Deprecated = schema.Deprecated
 
+		// Reseeding before each schema makes its example depend only on the schema itself, so an unchanged spec gives the same examples on every run whatever was rendered before it.
+		mg.SetSeed(mockSeed)
 		mock, err := mg.GenerateMock(schema, "")
 		if err != nil {
 			if err.Error() != "unable to render schema for mock, it's empty" {
@@ -204,9 +206,12 @@ func NewJsonSchemaFromOpenAPISchema(schemaProxy *base.SchemaProxy) (*JsonSchema,
 	return jsonSchema, nil
 }
 
+// mockSeed fixes the generator's random stream, so invented examples are the same on every run.
+const mockSeed = 1
+
+// mockGenerator invents examples for schemas that have none. Its dictionary path is empty so words come from the seeded generator, not from whatever /usr/share/dict/words the host happens to have.
 func mockGenerator() *renderer.MockGenerator {
-	mg := renderer.NewMockGenerator(renderer.JSON)
-	return mg
+	return renderer.NewMockGeneratorWithDictionary("", renderer.JSON)
 }
 
 func (js JsonSchema) MarshalJSON() ([]byte, error) {

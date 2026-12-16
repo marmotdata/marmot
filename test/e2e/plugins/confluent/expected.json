@@ -1,0 +1,49 @@
+{
+  "plugin": "confluent",
+  "trace": [
+    "plugins/confluent/confluent/confluent.go: the kafka Source under Confluent Cloud's metadata; DeriveSpec hides tls, consumer_config, authentication.type and authentication.mechanism from the form but sets no value for them (plugin-sdk spec_derive.go Hide only removes fields)",
+    "plugins/kafka/kafka/source.go ApplyDefaults: tls absent becomes enabled with the system roots, so the broker's certificate must chain to a trusted CA (stack.env SSL_CERT_DIR)",
+    "plugins/kafka/kafka/auth.go configureAuthentication: SASL is used only when authentication.type is sasl_plaintext or sasl_ssl; PLAIN with the username and password as Confluent Cloud API key and secret",
+    "plugins/kafka/kafka/topic.go: every non-internal topic (no schema registry runs here, so no _schemas), partition_count, replication_factor and every non-DEFAULT_CONFIG config mapped to snake_case: the overrides from fixture/seed.sh",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "run": {
+    "assets_created": 2,
+    "lineage_created": 0
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/topic/kafka@${ZONE}/orders",
+      "type": "Topic",
+      "name": "orders",
+      "providers": [
+        "Kafka"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "topic_name": "orders",
+        "partition_count": 3,
+        "replication_factor": 1,
+        "retention_ms": "86400000"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka@${ZONE}/customers",
+      "type": "Topic",
+      "name": "customers",
+      "providers": [
+        "Kafka"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "topic_name": "customers",
+        "partition_count": 1,
+        "replication_factor": 1,
+        "cleanup_policy": "compact"
+      }
+    }
+  ],
+  "lineage": []
+}

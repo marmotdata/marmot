@@ -71,6 +71,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         Get AWS credential detection status
         """
 
+    async def test_list_host_identities(self) -> None:
+        """Test case for list_host_identities
+
+        List the identities Marmot can sign in to sources with
+        """
+
+    def test_list_host_identities_sync(self) -> None:
+        """Test case for list_host_identities (synchronous)
+
+        List the identities Marmot can sign in to sources with
+        """
+
     async def test_pin_plugin_version(self) -> None:
         """Test case for pin_plugin_version
 

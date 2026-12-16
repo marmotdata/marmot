@@ -1161,6 +1161,8 @@ func (a *Client) GetAPIV1QueryStatusContext(ctx context.Context, params *GetAPIV
 
 // GetQueryServeKeys lists serving key generations.
 //
+// Lists the trusted generations of the serving CA and query signing key, with each CA's SHA-256 fingerprint. Pass a fingerprint to a serving plugin with --ca-fingerprint so it checks Marmot's CA before it first trusts it..
+//
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
 //
@@ -1177,6 +1179,8 @@ func (a *Client) GetQueryServeKeys(params *GetQueryServeKeysParams, authInfo run
 }
 
 // GetQueryServeKeysContext lists serving key generations.
+//
+// Lists the trusted generations of the serving CA and query signing key, with each CA's SHA-256 fingerprint. Pass a fingerprint to a serving plugin with --ca-fingerprint so it checks Marmot's CA before it first trusts it..
 //
 // Do not use the deprecated [GetQueryServeKeysParams.Context] with this method: it would be ignored.
 func (a *Client) GetQueryServeKeysContext(ctx context.Context, params *GetQueryServeKeysParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetQueryServeKeysOK, error) {

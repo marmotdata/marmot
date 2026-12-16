@@ -58,8 +58,8 @@ type mockOAuthProvider struct {
 	typ  string
 }
 
-func (m *mockOAuthProvider) GetAuthURL(state string) string { return "" }
-func (m *mockOAuthProvider) HandleCallback(ctx context.Context, code string) (*user.User, error) {
+func (m *mockOAuthProvider) GetAuthURL(string, coreauth.LoginBinding) string { return "" }
+func (m *mockOAuthProvider) HandleCallback(context.Context, string, coreauth.LoginBinding) (*user.User, error) {
 	return nil, nil
 }
 func (m *mockOAuthProvider) Name() string { return m.name }
@@ -215,7 +215,7 @@ func TestTokenExchange_UnsupportedSubjectTokenType(t *testing.T) {
 }
 
 func TestTokenExchange_Success(t *testing.T) {
-	testUser := &user.User{ID: "u1", Name: "Test"}
+	testUser := &user.User{ID: "u1", Name: "Test", Active: true}
 	provider := &mockTokenExchangerProvider{
 		mockOAuthProvider: mockOAuthProvider{name: "Okta", typ: "okta"},
 		exchangeFn:        func(_ context.Context, _ string) (*user.User, error) { return testUser, nil },
@@ -272,7 +272,7 @@ func TestTokenExchange_AllProvidersFail(t *testing.T) {
 }
 
 func TestTokenExchange_GenerateTokenFailure(t *testing.T) {
-	testUser := &user.User{ID: "u1", Name: "Test"}
+	testUser := &user.User{ID: "u1", Name: "Test", Active: true}
 	provider := &mockTokenExchangerProvider{
 		mockOAuthProvider: mockOAuthProvider{name: "Okta", typ: "okta"},
 		exchangeFn:        func(_ context.Context, _ string) (*user.User, error) { return testUser, nil },
@@ -315,7 +315,7 @@ func TestTokenExchange_NoOIDCProviders(t *testing.T) {
 }
 
 func TestTokenExchange_AccessTokenSuccess(t *testing.T) {
-	testUser := &user.User{ID: "u1", Name: "Test"}
+	testUser := &user.User{ID: "u1", Name: "Test", Active: true}
 	provider := &mockAccessTokenExchangerProvider{
 		mockOAuthProvider: mockOAuthProvider{name: "Okta", typ: "okta"},
 		exchangeFn:        func(_ context.Context, _ string) (*user.User, error) { return testUser, nil },
@@ -371,7 +371,7 @@ func TestTokenExchange_AccessToken_AllProvidersFail(t *testing.T) {
 func TestTokenExchange_AccessToken_ProviderDoesNotImplement(t *testing.T) {
 	idOnlyProvider := &mockTokenExchangerProvider{
 		mockOAuthProvider: mockOAuthProvider{name: "Okta", typ: "okta"},
-		exchangeFn:        func(_ context.Context, _ string) (*user.User, error) { return &user.User{ID: "u1"}, nil },
+		exchangeFn:        func(_ context.Context, _ string) (*user.User, error) { return &user.User{ID: "u1", Active: true}, nil },
 	}
 	h := newTestHandler(map[string]coreauth.OAuthProvider{"okta": idOnlyProvider}, nil)
 
@@ -387,7 +387,7 @@ func TestTokenExchange_AccessToken_ProviderDoesNotImplement(t *testing.T) {
 }
 
 func TestTokenExchange_TriesMultipleProviders(t *testing.T) {
-	testUser := &user.User{ID: "u2", Name: "Test"}
+	testUser := &user.User{ID: "u2", Name: "Test", Active: true}
 	failProvider := &mockTokenExchangerProvider{
 		mockOAuthProvider: mockOAuthProvider{name: "Okta", typ: "okta"},
 		exchangeFn: func(_ context.Context, _ string) (*user.User, error) {

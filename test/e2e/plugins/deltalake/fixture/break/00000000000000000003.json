@@ -1,0 +1,2 @@
+{"commitInfo":{"timestamp":1765000400000,"operation":"DELETE","operationParameters":{"predicate":"[\"(order_date = '2026-12-03')\"]"},"isBlindAppend":false}}
+{"remove":{"path":"order_date=2026-12-03/part-00003.snappy.parquet","deletionTimestamp":1765000400000,"dataChange":true}}

@@ -1,0 +1,11 @@
+# Talk to the reader as you.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-21.yml
+  input: |
+    We recommend a TCP load balancer, and you can change it later. Use the I/O metrics to size the disk.
+  absent: Marmot.R-WRITE-21
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-21.yml
+  input: |
+    I recommend a TCP load balancer, and I've tested it.
+  contains: Marmot.R-WRITE-21

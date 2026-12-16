@@ -1,0 +1,13 @@
+# The goccy BigQuery emulator the bigquery plugin test seeds and discovers. Pinned by digest; the tag is a note. The REST port is published on a fixed host port, 19145, because the plugin reaches the emulator only through BIGQUERY_EMULATOR_HOST in Marmot's environment, which is set when the stack starts (stack.env in this directory).
+services:
+  bigquery:
+    image: ghcr.io/goccy/bigquery-emulator@sha256:f4e428d265a93dc5ce36c294e1c584c7c9b384117d47ab8ddbb63d8d50b7f393 # ghcr.io/goccy/bigquery-emulator:0.8.1
+    command: ["--project=e2e-project", "--port=9050", "--grpc-port=9060", "--log-level=warn"]
+    ports:
+      - "127.0.0.1:19145:9050"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9050"]
+      interval: 1s
+      timeout: 3s
+      retries: 120

@@ -1,0 +1,18 @@
+# Filler and hype words that add nothing and cost trust when the task is not easy for the reader. "Seamless" and "supercharge" are caught by R-WRITE-5.
+extends: existence
+message: "Cut '%s': it adds nothing, and the reader may not find it easy."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+ignorecase: true
+tokens:
+  - simply
+  - 'just(?! now| eat)'
+  - easy
+  - easily
+  - straightforward
+  - obviously
+  - merely
+  - please
+  - powerful
+  - robust
+  - 'unlock(?:s|ing)?'

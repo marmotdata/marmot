@@ -1,0 +1,23 @@
+# No slogan patterns.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-5.yml
+  input: |
+    ## Trace each number to its source query
+
+    Every asset has an MRN that identifies it across sources and stays the same when the asset is renamed.
+  absent: Marmot.R-WRITE-5
+- name: fail homepage card title
+  rule: ../styles/Marmot/R-WRITE-5.yml
+  input: |
+    ### Every number has a receipt
+  contains: Marmot.R-WRITE-5
+- name: fail contrast title
+  rule: ../styles/Marmot/R-WRITE-5.yml
+  input: |
+    ## Built for teams, not tickets
+  contains: Marmot.R-WRITE-5
+- name: fail stock phrase
+  rule: ../styles/Marmot/R-WRITE-5.yml
+  input: |
+    Say goodbye to stale documentation.
+  contains: Marmot.R-WRITE-5

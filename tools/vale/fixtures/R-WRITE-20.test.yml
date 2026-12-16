@@ -1,0 +1,15 @@
+# Labels have no arrows.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-20.yml
+  format: json
+  view: Messages
+  input: |
+    {"run": "Run query", "path": "Settings → Authentication is described in the docs"}
+  absent: Marmot.R-WRITE-20
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-20.yml
+  format: json
+  view: Messages
+  input: |
+    {"next": "Continue →"}
+  contains: Marmot.R-WRITE-20

@@ -1,0 +1,10 @@
+{
+  "connector.class": "org.apache.kafka.connect.file.FileStreamSourceConnector",
+  "tasks.max": "1",
+  "file": "/fixture/events.txt",
+  "topic": "raw-events",
+  "transforms": "route",
+  "transforms.route.type": "org.apache.kafka.connect.transforms.RegexRouter",
+  "transforms.route.regex": "raw-(.*)",
+  "transforms.route.replacement": "clean-$1"
+}

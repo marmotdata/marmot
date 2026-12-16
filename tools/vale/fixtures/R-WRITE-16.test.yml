@@ -1,0 +1,11 @@
+# The plain, common word.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-16.yml
+  input: |
+    Select **Save**, then add the assets manually.
+  absent: Marmot.R-WRITE-16
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-16.yml
+  input: |
+    Click Save, then add the assets by hand. The rule allows you to filter.
+  contains: Marmot.R-WRITE-16

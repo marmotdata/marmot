@@ -92,6 +92,12 @@ type ClientService interface {
 	// GetIngestionSchedulesIDContext get an ingestion schedule by ID.
 	GetIngestionSchedulesIDContext(ctx context.Context, params *GetIngestionSchedulesIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetIngestionSchedulesIDOK, error)
 
+	// PostIngestionIdentity show the identity a pipeline would sign in with.
+	PostIngestionIdentity(params *PostIngestionIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionIdentityOK, error)
+
+	// PostIngestionIdentityContext show the identity a pipeline would sign in with.
+	PostIngestionIdentityContext(ctx context.Context, params *PostIngestionIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionIdentityOK, error)
+
 	// PostIngestionRunsIDCancel cancel a running job.
 	PostIngestionRunsIDCancel(params *PostIngestionRunsIDCancelParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionRunsIDCancelNoContent, error)
 
@@ -133,6 +139,8 @@ type ClientService interface {
 
 // DeleteIngestionSchedulesID deletes an ingestion schedule.
 //
+// Cancels the pipeline's pending and running job runs, then deletes it. A run still discovering stops without writing to the catalog; a run that already began writing finishes its write. Without teardown the request does not wait for it. With teardown=true the request waits up to a minute for such a write to finish before deleting the pipeline's assets and lineage, and answers 409 if it has not, with the pipeline kept and its runs cancelled so the delete can be retried..
+//
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
 //
@@ -149,6 +157,8 @@ func (a *Client) DeleteIngestionSchedulesID(params *DeleteIngestionSchedulesIDPa
 }
 
 // DeleteIngestionSchedulesIDContext deletes an ingestion schedule.
+//
+// Cancels the pipeline's pending and running job runs, then deletes it. A run still discovering stops without writing to the catalog; a run that already began writing finishes its write. Without teardown the request does not wait for it. With teardown=true the request waits up to a minute for such a write to finish before deleting the pipeline's assets and lineage, and answers 409 if it has not, with the pipeline kept and its runs cancelled so the delete can be retried..
 //
 // Do not use the deprecated [DeleteIngestionSchedulesIDParams.Context] with this method: it would be ignored.
 func (a *Client) DeleteIngestionSchedulesIDContext(ctx context.Context, params *DeleteIngestionSchedulesIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteIngestionSchedulesIDNoContent, error) {
@@ -509,7 +519,76 @@ func (a *Client) GetIngestionSchedulesIDContext(ctx context.Context, params *Get
 	panic(msg)
 }
 
+// PostIngestionIdentity shows the identity a pipeline would sign in with.
+//
+// What a system must trust to accept the tokens of a pipeline with these settings: Marmot's issuer, its key set URL, the pipeline's subject and the audience Marmot derives from the settings, so trust can be set up before the pipeline is saved. Never returns a token..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostIngestionIdentityContext] instead.
+func (a *Client) PostIngestionIdentity(params *PostIngestionIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionIdentityOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostIngestionIdentityContext(ctx, params, authInfo, opts...)
+}
+
+// PostIngestionIdentityContext shows the identity a pipeline would sign in with.
+//
+// What a system must trust to accept the tokens of a pipeline with these settings: Marmot's issuer, its key set URL, the pipeline's subject and the audience Marmot derives from the settings, so trust can be set up before the pipeline is saved. Never returns a token..
+//
+// Do not use the deprecated [PostIngestionIdentityParams.Context] with this method: it would be ignored.
+func (a *Client) PostIngestionIdentityContext(ctx context.Context, params *PostIngestionIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionIdentityOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostIngestionIdentityParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postIngestionIdentity",
+		Method:             "POST",
+		PathPattern:        "/api/v1/ingestion/identity",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostIngestionIdentityReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*PostIngestionIdentityOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for postIngestionIdentity: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // PostIngestionRunsIDCancel cancels a running job.
+//
+// Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -527,6 +606,8 @@ func (a *Client) PostIngestionRunsIDCancel(params *PostIngestionRunsIDCancelPara
 }
 
 // PostIngestionRunsIDCancelContext cancels a running job.
+//
+// Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it..
 //
 // Do not use the deprecated [PostIngestionRunsIDCancelParams.Context] with this method: it would be ignored.
 func (a *Client) PostIngestionRunsIDCancelContext(ctx context.Context, params *PostIngestionRunsIDCancelParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostIngestionRunsIDCancelNoContent, error) {

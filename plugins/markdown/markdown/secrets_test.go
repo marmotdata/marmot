@@ -53,13 +53,6 @@ func TestRedact(t *testing.T) {
 	assert.Zero(t, n, "redacting twice changes nothing")
 }
 
-func TestNewCredentials(t *testing.T) {
-	key := "AKIA" + "ABCDEFGHIJKLMNOP"
-	assert.Equal(t, 1, newCredentials("key "+key, "nothing here"))
-	assert.Zero(t, newCredentials("key "+key, "already "+key+" in the file"), "an undo may put back what was there")
-	assert.Zero(t, newCredentials("plain words", ""))
-}
-
 func TestIsEncrypted(t *testing.T) {
 	assert.True(t, isEncrypted("data: ENC[AES256_GCM,data:x]"))
 	assert.False(t, isEncrypted("We encrypt data with AES256."))

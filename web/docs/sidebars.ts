@@ -90,6 +90,7 @@ const sidebars: SidebarsConfig = {
             doc('Configure/banner', 'Banner'),
             doc('Configure/plugin-updates', 'Plugin updates'),
             doc('Configure/workload-identity', 'Workload identity'),
+            doc('Configure/github-app', 'GitHub App'),
             doc('metrics', 'Monitoring and metrics'),
             doc('Configure/telemetry', 'Telemetry'),
           ],

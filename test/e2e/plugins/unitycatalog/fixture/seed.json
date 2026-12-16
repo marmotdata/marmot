@@ -1,0 +1,223 @@
+[
+  {
+    "method": "POST",
+    "path": "/catalogs",
+    "body": {
+      "name": "shop",
+      "comment": "Shop catalog",
+      "properties": {
+        "team": "data"
+      },
+      "storage_root": "file:///tmp/uc-shop"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/schemas",
+    "body": {
+      "name": "sales",
+      "catalog_name": "shop",
+      "comment": "Sales schema"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/tables",
+    "body": {
+      "name": "orders",
+      "catalog_name": "shop",
+      "schema_name": "sales",
+      "table_type": "EXTERNAL",
+      "data_source_format": "DELTA",
+      "storage_location": "s3://shop-lake/sales/orders",
+      "comment": "One row per order",
+      "properties": {
+        "owner_team": "sales"
+      },
+      "columns": [
+        {
+          "name": "id",
+          "type_text": "bigint",
+          "type_json": "{\"name\":\"id\",\"type\":\"long\",\"nullable\":false,\"metadata\":{}}",
+          "type_name": "LONG",
+          "position": 0,
+          "nullable": false,
+          "comment": "Order key"
+        },
+        {
+          "name": "customer_id",
+          "type_text": "bigint",
+          "type_json": "{\"name\":\"customer_id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}}",
+          "type_name": "LONG",
+          "position": 1,
+          "nullable": true
+        },
+        {
+          "name": "amount",
+          "type_text": "decimal(10,2)",
+          "type_json": "{\"name\":\"amount\",\"type\":\"decimal(10,2)\",\"nullable\":true,\"metadata\":{}}",
+          "type_name": "DECIMAL",
+          "position": 2,
+          "nullable": true
+        },
+        {
+          "name": "order_date",
+          "type_text": "date",
+          "type_json": "{\"name\":\"order_date\",\"type\":\"date\",\"nullable\":true,\"metadata\":{}}",
+          "type_name": "DATE",
+          "position": 3,
+          "nullable": true,
+          "partition_index": 0
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/tables",
+    "body": {
+      "name": "customers",
+      "catalog_name": "shop",
+      "schema_name": "sales",
+      "table_type": "EXTERNAL",
+      "data_source_format": "PARQUET",
+      "storage_location": "gs://shop-lake-gcs/customers",
+      "columns": [
+        {
+          "name": "id",
+          "type_text": "bigint",
+          "type_json": "{\"name\":\"id\",\"type\":\"long\",\"nullable\":false,\"metadata\":{}}",
+          "type_name": "LONG",
+          "position": 0,
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type_text": "string",
+          "type_json": "{\"name\":\"name\",\"type\":\"string\",\"nullable\":true,\"metadata\":{}}",
+          "type_name": "STRING",
+          "position": 1,
+          "nullable": true
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/tables",
+    "body": {
+      "name": "customer_orders",
+      "catalog_name": "shop",
+      "schema_name": "sales",
+      "table_type": "VIEW",
+      "comment": "Orders with customer names",
+      "view_definition": "SELECT o.id, c.name FROM shop.sales.orders o JOIN customers c ON o.customer_id = c.id",
+      "columns": [
+        {
+          "name": "id",
+          "type_text": "bigint",
+          "type_json": "{\"name\":\"id\",\"type\":\"long\",\"nullable\":true,\"metadata\":{}}",
+          "type_name": "LONG",
+          "position": 0,
+          "nullable": true
+        },
+        {
+          "name": "name",
+          "type_text": "string",
+          "type_json": "{\"name\":\"name\",\"type\":\"string\",\"nullable\":true,\"metadata\":{}}",
+          "type_name": "STRING",
+          "position": 1,
+          "nullable": true
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/volumes",
+    "body": {
+      "name": "raw_files",
+      "catalog_name": "shop",
+      "schema_name": "sales",
+      "volume_type": "EXTERNAL",
+      "storage_location": "s3://shop-lake/sales/raw",
+      "comment": "Raw drops"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/functions",
+    "body": {
+      "function_info": {
+        "name": "to_pence",
+        "catalog_name": "shop",
+        "schema_name": "sales",
+        "input_params": {
+          "parameters": [
+            {
+              "name": "amount",
+              "type_text": "double",
+              "type_json": "{\"name\":\"amount\",\"type\":\"double\",\"nullable\":true,\"metadata\":{}}",
+              "type_name": "DOUBLE",
+              "position": 0
+            }
+          ]
+        },
+        "data_type": "LONG",
+        "full_data_type": "bigint",
+        "routine_body": "EXTERNAL",
+        "routine_definition": "return int(amount * 100)",
+        "external_language": "python",
+        "parameter_style": "S",
+        "is_deterministic": true,
+        "sql_data_access": "NO_SQL",
+        "is_null_call": false,
+        "security_type": "DEFINER",
+        "specific_name": "to_pence",
+        "comment": "Pounds to pence"
+      }
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/models",
+    "body": {
+      "name": "churn",
+      "catalog_name": "shop",
+      "schema_name": "sales",
+      "comment": "Churn model"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/models/versions",
+    "body": {
+      "model_name": "churn",
+      "catalog_name": "shop",
+      "schema_name": "sales",
+      "source": "file:///tmp/uc-shop/src/churn-1",
+      "run_id": "run-1",
+      "comment": "first cut"
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/models/versions",
+    "body": {
+      "model_name": "churn",
+      "catalog_name": "shop",
+      "schema_name": "sales",
+      "source": "file:///tmp/uc-shop/src/churn-2",
+      "run_id": "run-2",
+      "comment": "second cut"
+    }
+  },
+  {
+    "method": "PATCH",
+    "path": "/models/shop.sales.churn/versions/2/finalize",
+    "body": {
+      "full_name": "shop.sales.churn",
+      "version": 2
+    }
+  }
+]

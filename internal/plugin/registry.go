@@ -2,15 +2,25 @@ package plugin
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+
+	"github.com/marmotdata/marmot/internal/crypto"
 )
 
 type Registry struct {
 	mu      sync.RWMutex
 	plugins map[string]*RegistryEntry
 	sources map[string]Source
+	// unsettled holds, for each plugin replaced while Marmot runs, the sensitive fields its versions since startup added, which stored configs may still hold in plaintext until Settle is called
+	unsettled map[string][]string
+	observers []*replaceObserver
+}
+
+type replaceObserver struct {
+	observe func(*RegistryEntry)
 }
 
 // RegistryEntry pairs a plugin's metadata with the runtime source that
@@ -46,16 +56,80 @@ func (r *Registry) Register(meta pluginsdk.Meta, source Source) error {
 	return nil
 }
 
-// Replace registers a plugin, swapping out whatever was registered under its ID. It is how a plugin moves to another version while Marmot runs: callers that already hold the old source finish on the old binary, and every later lookup gets the new one.
+// Replace registers a plugin, swapping out whatever was registered under its ID. It is how a plugin moves to another version while Marmot runs: callers that already hold the old source finish on the old binary, and every later lookup gets the new one. A field the new version marks sensitive that the old one did not is read as plaintext where it is not yet ciphertext until Settle is called for the new entry, and every observer added with OnReplace is told about the new entry once it is in place.
 func (r *Registry) Replace(meta pluginsdk.Meta, source Source) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	r.plugins[meta.ID] = &RegistryEntry{
+	entry := &RegistryEntry{
 		Meta:   meta,
 		Source: source,
 	}
+	sensitive := extractSensitiveFieldsFromSpec(meta.ConfigSpec, "")
+	var unsettled []string
+	if old, ok := r.plugins[meta.ID]; ok {
+		wasSensitive := extractSensitiveFieldsFromSpec(old.Meta.ConfigSpec, "")
+		for _, path := range sensitive {
+			if !slices.Contains(wasSensitive, path) || slices.Contains(r.unsettled[meta.ID], path) {
+				unsettled = append(unsettled, path)
+			}
+		}
+	}
+	if r.unsettled == nil {
+		r.unsettled = make(map[string][]string)
+	}
+	if len(unsettled) > 0 {
+		r.unsettled[meta.ID] = unsettled
+	} else {
+		delete(r.unsettled, meta.ID)
+	}
+	r.plugins[meta.ID] = entry
 	r.sources[meta.ID] = source
+	observers := slices.Clone(r.observers)
+	r.mu.Unlock()
+
+	for _, o := range observers {
+		o.observe(entry)
+	}
+}
+
+// OnReplace adds a function Replace calls with each entry it puts in place, after the swap, so stored configs can be brought in line with the new version, and returns a function that removes it again.
+func (r *Registry) OnReplace(observe func(*RegistryEntry)) func() {
+	o := &replaceObserver{observe: observe}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.observers = append(r.observers, o)
+	return func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.observers = slices.DeleteFunc(r.observers, func(x *replaceObserver) bool { return x == o })
+	}
+}
+
+// Current reports whether entry is still what is registered under its plugin's ID.
+func (r *Registry) Current(entry *RegistryEntry) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.plugins[entry.Meta.ID] == entry
+}
+
+// Settle records that every stored config of entry's plugin has its sensitive fields encrypted, so plaintext in them fails closed again; it does nothing once entry has itself been replaced, since the newer version may have added fields of its own.
+func (r *Registry) Settle(entry *RegistryEntry) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.plugins[entry.Meta.ID] == entry {
+		delete(r.unsettled, entry.Meta.ID)
+	}
+}
+
+// DecryptConfig decrypts the sensitive fields of a config for the plugin with this ID, passing through plaintext only in fields a version replaced while Marmot runs has just made sensitive.
+func (r *Registry) DecryptConfig(id string, config map[string]interface{}, encryptor *crypto.Encryptor) error {
+	r.mu.RLock()
+	entry, exists := r.plugins[id]
+	unsettled := slices.Clone(r.unsettled[id])
+	r.mu.RUnlock()
+	if !exists {
+		return fmt.Errorf("getting plugin: plugin %s not found", id)
+	}
+	return decryptConfig(config, entry.Meta.ConfigSpec, encryptor, unsettled)
 }
 
 func (r *Registry) Get(id string) (*RegistryEntry, error) {

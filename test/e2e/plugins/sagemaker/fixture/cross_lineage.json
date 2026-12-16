@@ -1,0 +1,17 @@
+[
+  {
+    "source": "mrn://asset/bucket/s3/${P}-models",
+    "target": "mrn://asset/model/sagemaker@${ZONE}/e2e-churn-xgb",
+    "type": "FEEDS"
+  },
+  {
+    "source": "mrn://asset/bucket/s3/${P}-models",
+    "target": "mrn://asset/model/sagemaker@${ZONE}/e2e-churn-registry",
+    "type": "FEEDS"
+  },
+  {
+    "source": "mrn://asset/bucket/s3/${P}-training",
+    "target": "mrn://asset/job/sagemaker@${ZONE}/e2e-churn-train",
+    "type": "FEEDS"
+  }
+]

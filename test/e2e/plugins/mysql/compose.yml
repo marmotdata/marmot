@@ -1,0 +1,18 @@
+# The MySQL server the mysql plugin test seeds and discovers. Pinned by digest; the tag is a note.
+services:
+  mysql:
+    image: mysql@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378 # mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: shop
+      MYSQL_USER: shop
+      MYSQL_PASSWORD: shop
+    ports:
+      - "127.0.0.1::3306"
+    mem_limit: 768m
+    # The image's init runs a temporary server without networking, so a TCP query only answers once the real server is up.
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h127.0.0.1 -ushop -pshop -e 'SELECT 1' shop >/dev/null 2>&1"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

@@ -79,9 +79,12 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		config.Port = 6379
 	}
 
-	// Default discover_all_databases to true unless explicitly set to false
+	// Bools documented as true default to true only when their key is absent, since Go's zero value cannot tell unset from false.
 	if _, ok := rawConfig["discover_all_databases"]; !ok {
 		config.DiscoverAllDatabases = true
+	}
+	if _, ok := rawConfig["tls"]; !ok {
+		config.TLS = true
 	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
@@ -93,14 +96,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 }
 
 func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
-	config, err := pluginsdk.UnmarshalConfig[Config](pluginConfig)
-	if err != nil {
-		return nil, fmt.Errorf("unmarshaling config: %w", err)
-	}
-	s.config = config
-
-	if s.config.Port == 0 {
-		s.config.Port = 6379
+	// Discover takes its config from Validate so the documented defaults apply here too.
+	if _, err := s.Validate(pluginConfig); err != nil {
+		return nil, err
 	}
 
 	client, err := s.createClient()
@@ -122,7 +120,6 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	serverInfo := parseInfoSection(infoResult, "Server")
 	memoryInfo := parseInfoSection(infoResult, "Memory")
-	clientsInfo := parseInfoSection(infoResult, "Clients")
 	replicationInfo := parseInfoSection(infoResult, "Replication")
 	keyspaceInfo := parseInfoSection(infoResult, "Keyspace")
 
@@ -140,7 +137,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			}
 
 			keyspace := parseKeyspaceEntry(dbStats)
-			a := s.createDatabaseAsset(host, port, dbName, keyspace, serverInfo, memoryInfo, clientsInfo, replicationInfo)
+			a := s.createDatabaseAsset(host, port, dbName, keyspace, serverInfo, memoryInfo, replicationInfo)
 			assets = append(assets, a)
 		}
 	} else {
@@ -151,7 +148,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		if exists {
 			keyspace = parseKeyspaceEntry(dbStats)
 		}
-		a := s.createDatabaseAsset(host, port, dbName, keyspace, serverInfo, memoryInfo, clientsInfo, replicationInfo)
+		a := s.createDatabaseAsset(host, port, dbName, keyspace, serverInfo, memoryInfo, replicationInfo)
 		assets = append(assets, a)
 	}
 
@@ -227,7 +224,8 @@ func parseKeyspaceEntry(entry string) map[string]string {
 	return result
 }
 
-func (s *Source) createDatabaseAsset(host string, port int, dbName string, keyspace map[string]string, serverInfo, memoryInfo, clientsInfo, replicationInfo map[string]string) pluginsdk.Asset {
+// createDatabaseAsset describes one logical database with facts that change only when the server's configuration or data does; live figures such as uptime, connected clients, used memory and the average TTL, which counts down between runs, are left out so an unchanged server is not rewritten on every run.
+func (s *Source) createDatabaseAsset(host string, port int, dbName string, keyspace map[string]string, serverInfo, memoryInfo, replicationInfo map[string]string) pluginsdk.Asset {
 	metadata := make(map[string]interface{})
 	metadata["host"] = host
 	metadata["port"] = port
@@ -236,17 +234,8 @@ func (s *Source) createDatabaseAsset(host string, port int, dbName string, keysp
 	if v, ok := serverInfo["redis_version"]; ok {
 		metadata["redis_version"] = v
 	}
-	if v, ok := serverInfo["uptime_in_seconds"]; ok {
-		metadata["uptime_seconds"] = v
-	}
 	if v, ok := replicationInfo["role"]; ok {
 		metadata["role"] = v
-	}
-	if v, ok := clientsInfo["connected_clients"]; ok {
-		metadata["connected_clients"] = v
-	}
-	if v, ok := memoryInfo["used_memory_human"]; ok {
-		metadata["used_memory_human"] = v
 	}
 	if v, ok := memoryInfo["maxmemory_policy"]; ok {
 		metadata["maxmemory_policy"] = v
@@ -260,11 +249,6 @@ func (s *Source) createDatabaseAsset(host string, port int, dbName string, keysp
 	if v, ok := keyspace["expires"]; ok {
 		if count, err := strconv.ParseInt(v, 10, 64); err == nil {
 			metadata["expires_count"] = count
-		}
-	}
-	if v, ok := keyspace["avg_ttl"]; ok {
-		if ttl, err := strconv.ParseInt(v, 10, 64); err == nil {
-			metadata["avg_ttl_ms"] = ttl
 		}
 	}
 

@@ -1,0 +1,128 @@
+{
+  "tasks": [
+    {
+      "class_ref": {
+        "class_name": "EmptyOperator",
+        "module_path": "airflow.operators.empty"
+      },
+      "depends_on_past": false,
+      "doc_md": null,
+      "downstream_task_ids": [
+        "transform"
+      ],
+      "end_date": null,
+      "execution_timeout": null,
+      "extra_links": [],
+      "is_mapped": false,
+      "operator_name": "EmptyOperator",
+      "owner": "data-eng",
+      "params": {},
+      "pool": "default_pool",
+      "pool_slots": 1.0,
+      "priority_weight": 1.0,
+      "queue": "default",
+      "retries": 0.0,
+      "retry_delay": {
+        "__type": "TimeDelta",
+        "days": 0,
+        "microseconds": 0,
+        "seconds": 300
+      },
+      "retry_exponential_backoff": false,
+      "start_date": "2026-01-01T00:00:00+00:00",
+      "task_display_name": "extract",
+      "task_id": "extract",
+      "template_fields": [],
+      "trigger_rule": "all_success",
+      "ui_color": "#e8f7e4",
+      "ui_fgcolor": "#000",
+      "wait_for_downstream": false,
+      "weight_rule": "downstream"
+    },
+    {
+      "class_ref": {
+        "class_name": "BashOperator",
+        "module_path": "airflow.operators.bash"
+      },
+      "depends_on_past": false,
+      "doc_md": null,
+      "downstream_task_ids": [],
+      "end_date": null,
+      "execution_timeout": null,
+      "extra_links": [],
+      "is_mapped": false,
+      "operator_name": "BashOperator",
+      "owner": "data-eng",
+      "params": {},
+      "pool": "default_pool",
+      "pool_slots": 1.0,
+      "priority_weight": 1.0,
+      "queue": "default",
+      "retries": 0.0,
+      "retry_delay": {
+        "__type": "TimeDelta",
+        "days": 0,
+        "microseconds": 0,
+        "seconds": 300
+      },
+      "retry_exponential_backoff": false,
+      "start_date": "2026-01-01T00:00:00+00:00",
+      "task_display_name": "load",
+      "task_id": "load",
+      "template_fields": [
+        "bash_command",
+        "env",
+        "cwd"
+      ],
+      "trigger_rule": "all_success",
+      "ui_color": "#f0ede4",
+      "ui_fgcolor": "#000",
+      "wait_for_downstream": false,
+      "weight_rule": "downstream"
+    },
+    {
+      "class_ref": {
+        "class_name": "BashOperator",
+        "module_path": "airflow.operators.bash"
+      },
+      "depends_on_past": false,
+      "doc_md": null,
+      "downstream_task_ids": [
+        "load"
+      ],
+      "end_date": null,
+      "execution_timeout": null,
+      "extra_links": [],
+      "is_mapped": false,
+      "operator_name": "BashOperator",
+      "owner": "data-eng",
+      "params": {},
+      "pool": "default_pool",
+      "pool_slots": 1.0,
+      "priority_weight": 1.0,
+      "queue": "default",
+      "retries": 2.0,
+      "retry_delay": {
+        "__type": "TimeDelta",
+        "days": 0,
+        "microseconds": 0,
+        "seconds": 300
+      },
+      "retry_exponential_backoff": false,
+      "start_date": "2026-01-01T00:00:00+00:00",
+      "task_display_name": "transform",
+      "task_id": "transform",
+      "template_fields": [
+        "bash_command",
+        "env",
+        "cwd"
+      ],
+      "trigger_rule": "all_success",
+      "ui_color": "#f0ede4",
+      "ui_fgcolor": "#000",
+      "wait_for_downstream": false,
+      "weight_rule": "downstream"
+    }
+  ],
+  "total_entries": 3
+}

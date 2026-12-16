@@ -4,7 +4,7 @@ Only open issues are read by default, most recently updated first, up to `max_is
 
 ## Signing in
 
-On a Marmot with a Linear connection, click **Connect to Linear**: Marmot asks for the `read` scope only.
+On a Marmot with a Linear connection, select **Connect to Linear**: Marmot asks for the `read` scope only.
 
 Otherwise, create a personal API key under **Settings > Security & access** in Linear, limit it to reading, and set it as `token`. The plugin needs only read access.
 

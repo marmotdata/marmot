@@ -586,6 +586,10 @@ func (r *PostgresRepository) GetRuleManagedLinks(ctx context.Context, assetID st
 		rID := ruleID
 		rName := ruleName
 		for _, link := range links {
+			// Links saved before rule writes were checked can use other schemes, so they are left out.
+			if !asset.IsWebURL(link.URL) {
+				continue
+			}
 			result = append(result, EnrichedExternalLink{
 				ExternalLink: asset.ExternalLink{
 					Name: link.Name,
@@ -627,6 +631,7 @@ func (r *PostgresRepository) scanRule(row pgx.Row) (*AssetRule, error) {
 	if err := json.Unmarshal(linksJSON, &rule.Links); err != nil {
 		return nil, fmt.Errorf("unmarshaling links: %w", err)
 	}
+	rule.Links = webLinksOnly(rule.Links)
 
 	return &rule, nil
 }
@@ -650,6 +655,18 @@ func (r *PostgresRepository) scanRuleFromRows(rows pgx.Rows) (*AssetRule, error)
 	if err := json.Unmarshal(linksJSON, &rule.Links); err != nil {
 		return nil, fmt.Errorf("unmarshaling links: %w", err)
 	}
+	rule.Links = webLinksOnly(rule.Links)
 
 	return &rule, nil
+}
+
+// webLinksOnly leaves out rule links saved before rule writes were checked that are not http or https URLs.
+func webLinksOnly(links []ExternalLink) []ExternalLink {
+	kept := make([]ExternalLink, 0, len(links))
+	for _, l := range links {
+		if asset.IsWebURL(l.URL) {
+			kept = append(kept, l)
+		}
+	}
+	return kept
 }

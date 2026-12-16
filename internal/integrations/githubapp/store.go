@@ -19,6 +19,7 @@ type record struct {
 	Slug         string    `json:"slug"`
 	Name         string    `json:"name"`
 	Owner        string    `json:"owner"`
+	OwnerType    string    `json:"owner_type,omitempty"`
 	HTMLURL      string    `json:"html_url"`
 	ClientID     string    `json:"client_id"`
 	ClientSecret string    `json:"client_secret"`

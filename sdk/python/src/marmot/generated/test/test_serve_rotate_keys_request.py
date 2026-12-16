@@ -33,6 +33,7 @@ class TestServeRotateKeysRequest(unittest.TestCase):
         model = ServeRotateKeysRequest()
         if include_optional:
             return ServeRotateKeysRequest(
+                approval_key_uri = '',
                 ca_key_uri = '',
                 immediate = True,
                 signing_key_uri = ''

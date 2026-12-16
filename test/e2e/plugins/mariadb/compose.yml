@@ -1,0 +1,17 @@
+# The MariaDB server the mariadb plugin test seeds and discovers. Pinned by digest; the tag is a note.
+services:
+  mariadb:
+    image: mariadb@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24 # mariadb:11.8
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: shop
+      MARIADB_USER: shop
+      MARIADB_PASSWORD: shop
+    ports:
+      - "127.0.0.1::3306"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

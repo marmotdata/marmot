@@ -34,7 +34,8 @@ describe("langchain integration", () => {
   test("search_catalog tool calls /search", async () => {
     const fetchImpl = vi.fn(async (url: URL | string) => {
       expect(url.toString()).toContain("/api/v1/search");
-      expect(url.toString()).toContain("query=orders");
+      // The server reads the text from q (docs/swagger.yaml getSearch), so this once asserted query=orders, which the server ignores
+      expect(url.toString()).toContain("q=orders");
       return ok({
         results: [{ id: "a1", metadata: { mrn: "postgres://p/s/orders", type: "Table" } }],
       });

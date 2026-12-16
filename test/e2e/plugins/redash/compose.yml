@@ -1,0 +1,45 @@
+# Redash 8.0.0 (the image's latest tag) with its PostgreSQL and Redis, seeded by the redash plugin test through the REST API. Only the web server runs: the plugin reads metadata and never runs queries, so no Celery worker is needed. Pinned by digest; tags are notes.
+services:
+  postgres:
+    image: postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 # postgres:17
+    environment:
+      POSTGRES_USER: redash
+      POSTGRES_PASSWORD: redash
+      POSTGRES_DB: redash
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U redash -d redash -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  redis:
+    image: redis@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96 # redis:8
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  redash:
+    image: redash/redash@sha256:55cedc91a09107e894a0ce872d138ec8c708ec537f6df282207bdf14eec72491 # redash/redash:latest (8.0.0+b32245)
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c", "/app/manage.py database create_tables && /app/manage.py users create_root admin@example.com Admin --password adminadmin --org e2e && exec /app/bin/docker-entrypoint server"]
+    environment:
+      REDASH_DATABASE_URL: postgresql://redash:redash@postgres/redash
+      REDASH_REDIS_URL: redis://redis:6379/0
+      REDASH_COOKIE_SECRET: e2e-only-cookie-secret
+      REDASH_SECRET_KEY: e2e-only-secret-key
+      REDASH_WEB_WORKERS: "1"
+      REDASH_LOG_LEVEL: WARNING
+    ports:
+      - "127.0.0.1::5000"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5000/ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

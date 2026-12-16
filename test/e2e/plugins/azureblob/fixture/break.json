@@ -1,0 +1,3 @@
+[
+  {"method": "PUT", "path": "/public/stray.txt", "headers": {"x-ms-blob-type": "BlockBlob", "Content-Type": "text/plain"}, "text": "not in expected.json\n"}
+]

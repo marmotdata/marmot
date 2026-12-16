@@ -17,11 +17,13 @@ type mockIssuerProvider struct {
 	issuerURL string
 }
 
-func (m *mockIssuerProvider) GetAuthURL(_ string) string                                     { return "" }
-func (m *mockIssuerProvider) HandleCallback(_ context.Context, _ string) (*user.User, error) { return nil, nil }
-func (m *mockIssuerProvider) Name() string                                                   { return m.typ }
-func (m *mockIssuerProvider) Type() string                                                   { return m.typ }
-func (m *mockIssuerProvider) IssuerURL() string                                              { return m.issuerURL }
+func (m *mockIssuerProvider) GetAuthURL(string, coreauth.LoginBinding) string { return "" }
+func (m *mockIssuerProvider) HandleCallback(context.Context, string, coreauth.LoginBinding) (*user.User, error) {
+	return nil, nil
+}
+func (m *mockIssuerProvider) Name() string      { return m.typ }
+func (m *mockIssuerProvider) Type() string      { return m.typ }
+func (m *mockIssuerProvider) IssuerURL() string { return m.issuerURL }
 
 func TestHandleProtectedResourceMetadata_NoProviders(t *testing.T) {
 	cfg := &config.Config{}

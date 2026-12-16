@@ -1,0 +1,7 @@
+{
+  "streams": [],
+  "consumers": [],
+  "messages": [
+    {"subject": "orders.created", "data": "order-4"}
+  ]
+}

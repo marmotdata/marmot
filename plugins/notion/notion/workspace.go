@@ -1,7 +1,9 @@
 package notion
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -41,10 +43,27 @@ type partialUser struct {
 }
 
 type property struct {
-	ID    string     `json:"id"`
-	Name  string     `json:"name"`
-	Type  string     `json:"type"`
-	Title []richText `json:"title"`
+	ID    string        `json:"id"`
+	Name  string        `json:"name"`
+	Type  string        `json:"type"`
+	Title propertyTitle `json:"title"`
+}
+
+// propertyTitle is a page's title value, an array of rich text, or in a data source's property schema the empty object Notion documents there, which carries no text.
+type propertyTitle []richText
+
+func (t *propertyTitle) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && trimmed[0] == '{' {
+		*t = nil
+		return nil
+	}
+	var parts []richText
+	if err := json.Unmarshal(data, &parts); err != nil {
+		return err
+	}
+	*t = parts
+	return nil
 }
 
 // object is a page or a data source as search returns it.

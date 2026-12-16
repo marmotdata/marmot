@@ -1,0 +1,21 @@
+[
+  {
+    "uid": "shop-pg",
+    "name": "Shop Postgres",
+    "type": "grafana-postgresql-datasource",
+    "access": "proxy",
+    "url": "pg.internal:5432",
+    "user": "grafana",
+    "isDefault": true,
+    "jsonData": {"database": "shop", "sslmode": "disable"}
+  },
+  {
+    "uid": "metrics",
+    "name": "Metrics",
+    "type": "prometheus",
+    "access": "proxy",
+    "url": "http://prom.internal:9090",
+    "isDefault": false,
+    "jsonData": {}
+  }
+]

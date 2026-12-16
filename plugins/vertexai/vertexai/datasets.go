@@ -152,14 +152,22 @@ func datasetSources(metadata any) datasetInput {
 	// the two separately. Every value is classified by its scheme rather
 	// than by the config's own type field, so an unexpected combination
 	// cannot produce an edge to the wrong technology.
+	var uris []string
 	for _, key := range []string{"uri", "gcs_uri", "bigquery_uri"} {
-		for _, uri := range stringsAt(config, key) {
-			switch {
-			case strings.HasPrefix(uri, "bq://"):
-				input.bigQueryURIs = append(input.bigQueryURIs, uri)
-			case strings.HasPrefix(uri, "gs://"):
-				input.gcsURIs = append(input.gcsURIs, uri)
-			}
+		uris = append(uris, stringsAt(config, key)...)
+	}
+	// Google's SDK writes the source nested, as gcsSource.uri (a list) or bigquerySource.uri (one string), which is the shape real datasets carry.
+	for _, key := range []string{"gcsSource", "bigquerySource"} {
+		if source, ok := config[key].(map[string]any); ok {
+			uris = append(uris, stringsAt(source, "uri")...)
+		}
+	}
+	for _, uri := range uris {
+		switch {
+		case strings.HasPrefix(uri, "bq://"):
+			input.bigQueryURIs = append(input.bigQueryURIs, uri)
+		case strings.HasPrefix(uri, "gs://"):
+			input.gcsURIs = append(input.gcsURIs, uri)
 		}
 	}
 

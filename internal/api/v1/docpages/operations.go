@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/docs"
+	"github.com/marmotdata/marmot/internal/core/imageproc"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/rs/zerolog/log"
 )
@@ -462,6 +463,14 @@ func (h *Handler) uploadImage(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, docs.ErrInvalidImageType) {
 			common.RespondError(w, http.StatusBadRequest, "Invalid image type. Allowed: JPEG, PNG, GIF, WebP")
+			return
+		}
+		if errors.Is(err, imageproc.ErrDimensionsTooLarge) {
+			common.RespondError(w, http.StatusBadRequest, "Image dimensions are too large")
+			return
+		}
+		if errors.Is(err, imageproc.ErrDecodeFailed) || errors.Is(err, imageproc.ErrUnsupportedFormat) {
+			common.RespondError(w, http.StatusBadRequest, "Image could not be read")
 			return
 		}
 		if errors.Is(err, docs.ErrStorageLimitExceeded) {

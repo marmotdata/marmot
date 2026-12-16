@@ -391,6 +391,8 @@ func (r *PostgresRepository) scanAsset(ctx context.Context, row pgx.Row) (*Asset
 			r.recorder.RecordDBQuery(ctx, "asset_scan", time.Since(start), false)
 			return nil, fmt.Errorf("unmarshaling external links: %w", err)
 		}
+		// Links stored before writes were checked can use other schemes, so they are left out of what is read.
+		asset.ExternalLinks, _ = WebLinksOnly(asset.ExternalLinks)
 	}
 
 	if asset.MRN != nil {
@@ -962,6 +964,9 @@ func (r *PostgresRepository) Search(ctx context.Context, filter SearchFilter, ca
 	if err != nil {
 		return nil, 0, AvailableFilters{}, fmt.Errorf("building query: %w", err)
 	}
+
+	// BuildSQL reserves $1 for the ranking expressions in baseQuery and leaves it empty, so the free text is bound here.
+	params[0] = searchQuery.FreeText
 
 	query = strings.TrimPrefix(query, "WITH search_results AS (")
 	query = strings.TrimSuffix(query, ") SELECT * FROM search_results ORDER BY search_rank DESC")

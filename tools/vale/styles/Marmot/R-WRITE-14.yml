@@ -1,0 +1,10 @@
+# Headings and titles are in sentence case. Product and proper names keep their capitals, so this flags only Title Case: a capitalised function word or common noun after the first word ("Serving Queries from Your Network", "CLI Reference").
+extends: existence
+message: "Write the heading in sentence case: '%s' should be lower case."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: warning
+scope: heading
+ignorecase: false
+tokens:
+  - '(?<=\S\s)(?:And|Or|To|For|With|From|Your|Our|The|A|An|In|On|Of|By|Using|Into|About|Via)\b'
+  - '(?<=\S\s)(?:Reference|Guide|Overview|Setup|Configuration|Settings|Updates|Started|Start|Queries|Query|Operator|Access|Control|Development|Deployment|Install|Installation|Plugins?|Pipelines?|Assets?|Lineage|Glossary|Terms?|Rules?|Products?|Notifications?|Roles?|Users?|Teams?|Accounts?|Keys?|Tokens?|Sign-[Oo]n|Metrics|Monitoring|Troubleshooting|Steps|Prerequisites)\b'

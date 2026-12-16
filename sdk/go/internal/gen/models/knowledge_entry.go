@@ -38,6 +38,11 @@ type KnowledgeEntry struct {
 	// last reviewed by
 	LastReviewedBy string `json:"last_reviewed_by,omitempty"`
 
+	// LastStatusChange is the latest status change made with Publish, Approve, Request changes or Reject, so a note sent with it reaches the author.
+	LastStatusChange struct {
+		KnowledgeStatusChange
+	} `json:"last_status_change,omitempty"`
+
 	// link count
 	LinkCount int64 `json:"link_count,omitempty"`
 
@@ -79,6 +84,10 @@ type KnowledgeEntry struct {
 func (m *KnowledgeEntry) Validate(formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.validateLastStatusChange(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validateLinks(formats); err != nil {
 		res = append(res, err)
 	}
@@ -102,6 +111,14 @@ func (m *KnowledgeEntry) Validate(formats strfmt.Registry) error {
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *KnowledgeEntry) validateLastStatusChange(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.LastStatusChange) { // not required
+		return nil
+	}
+
 	return nil
 }
 
@@ -252,6 +269,10 @@ func (m *KnowledgeEntry) validateSupersedes(formats strfmt.Registry) error {
 func (m *KnowledgeEntry) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
+	if err := m.contextValidateLastStatusChange(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateLinks(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -271,6 +292,11 @@ func (m *KnowledgeEntry) ContextValidate(ctx context.Context, formats strfmt.Reg
 	if len(res) > 0 {
 		return errors.CompositeValidationError(res...)
 	}
+	return nil
+}
+
+func (m *KnowledgeEntry) contextValidateLastStatusChange(ctx context.Context, formats strfmt.Registry) error {
+
 	return nil
 }
 

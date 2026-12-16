@@ -51,8 +51,8 @@ func TestHandleASMetadata(t *testing.T) {
 		t.Fatalf("expected response_types_supported=[code], got %v", meta.ResponseTypesSupported)
 	}
 	wantGrants := map[string]bool{
-		"authorization_code":                                true,
-		"urn:ietf:params:oauth:grant-type:token-exchange":   true,
+		"authorization_code":                              true,
+		"urn:ietf:params:oauth:grant-type:token-exchange": true,
 	}
 	if len(meta.GrantTypesSupported) != len(wantGrants) {
 		t.Fatalf("expected %d grant types, got %v", len(wantGrants), meta.GrantTypesSupported)

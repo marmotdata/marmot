@@ -43,8 +43,30 @@ All configuration options can be set via environment variables using the `MARMOT
 | `server.tls.cert_path`           | Path to server TLS certificate                                                      | -         |
 | `server.tls.key_path`            | Path to server TLS private key                                                      | -         |
 | `server.tls.ca_cert_path`        | Path to CA cert for client verification (mTLS)                                      | -         |
+| `server.max_request_body_bytes`  | Largest request body Marmot accepts, in bytes                                       | `10485760` (10 MiB) |
+| `server.max_ingest_body_bytes`   | Largest request body for an ingestion run's batch (`POST /api/v1/runs/assets/batch`), in bytes | `268435456` (256 MiB) |
+| `server.request_body_timeout`    | Seconds a request body may take to arrive                                           | `60`      |
+| `server.ingest_body_timeout`     | Seconds an ingestion run's batch may take to arrive                                 | `600`     |
+
+Marmot answers a request whose body is over its limit with `413 Request Entity Too Large` before reading the rest of it. An ingestion run sends every asset it discovered in one request, so its batch has the larger `server.max_ingest_body_bytes`. Raise that if a run with a very large catalog is refused, and keep any reverse proxy in front of Marmot at least as generous on that path. Setting either to `0` uses its default, and there is no setting that removes the limit.
+
+A request whose body has not fully arrived within `server.request_body_timeout` seconds, or `server.ingest_body_timeout` for an ingestion run's batch, is answered with `408 Request Timeout`. The time runs from when Marmot has the request's headers until the handler has read the whole body, so a request that takes long to process is not cut off once its body has been read. If runs from a slow network are refused, raise `server.ingest_body_timeout`. Setting either to `0` uses its default, and there is no setting that turns the timeout off.
 
 See [TLS](./tls.md) to set up TLS and the [Helm deployment guide](../Deploy/Helm.md#encryption-key) for managing the encryption key in Kubernetes.
+
+### Session signing key
+
+Marmot signs the tokens behind sign-in sessions, `marmot login` and OAuth apps with a key it generates on first start and keeps in the database. With `server.encryption_key` set, that key is stored encrypted. A key stored unencrypted by an earlier release is encrypted the first time the new release starts, keeping the same key, so nobody is signed out. Without an encryption key the signing key stays unencrypted and Marmot logs a warning at startup, because anyone who can read the database, including a backup, could sign tokens for any user.
+
+If `server.encryption_key` changes or is lost, Marmot can't read the stored signing key. It never replaces the key on its own, so a replica with the wrong encryption key can't sign everyone out: Marmot won't start and logs an error about the JWT signing key. Either put the previous encryption key back, or delete the stored key and restart, after which Marmot generates a new one and everyone signs in again:
+
+```sql
+DELETE FROM system_secrets WHERE key = 'jwt_signing_key';
+```
+
+API keys keep working either way. Pipeline credentials stored with the previous encryption key can't be read with a new one either, so enter them again.
+
+A release from before signing keys were encrypted uses the encrypted value as its key, so after a downgrade everyone signs in again, and again after upgrading back. The same applies to upgrading: once the first replica on the new release starts, replicas still on the earlier release reject every existing session, and sessions they start are rejected by the new release. Upgrade all replicas together rather than one at a time: stop every replica on the earlier release before the first one on the new release starts.
 
 Set `server.root_url` to the address people use, such as `https://marmot.example.com`, before you turn on single sign-on or use `marmot login`. Marmot builds its sign-in callback URLs from it:
 
@@ -120,6 +142,9 @@ The optional Elasticsearch backend is configured under `search.elasticsearch`. S
 | --------------------------------------- | ------------------------------------------------------------------ | -------------------------------- |
 | `metrics.enabled`                       | Serve Prometheus metrics on a separate port at `/metrics`          | `false`                          |
 | `metrics.port`                          | Port for the metrics server                                        | `9090`                           |
+| `metrics.pprof.enabled`                 | Serve Go pprof profiles at `/debug/pprof/` on the metrics port      | `false`                          |
+| `metrics.pprof.mutex_profile_fraction`  | Sample one in this many mutex contention events while pprof is on   | `10`                             |
+| `metrics.pprof.block_profile_rate`      | Sample one blocking event per this many nanoseconds while pprof is on | `10000`                        |
 | `metrics.owner_metadata_fields`         | Metadata fields used to attribute asset ownership in catalog metrics | `owner, ownedBy, owningTeam`     |
 | `metrics.schemas.excluded_asset_types`  | Asset types excluded from schema coverage metrics                   | `Service`                        |
 | `metrics.schemas.excluded_providers`    | Providers excluded from schema coverage metrics                     | -                                |
@@ -177,6 +202,8 @@ See [serve queries from your network](./serving-plugins.md).
 | Key                  | Description                        | Default |
 | -------------------- | ----------------------------------- | ------- |
 | `rate_limit.enabled` | Enable in-memory API rate limiting  | `false` |
+
+Limits are counted per caller and per route. A signed-in member, service account or other credential is counted by its identity, and a request without credentials by its client IP address, so a new connection does not start a fresh allowance. A route counts once whatever its trailing slash or path parameters, so `/invites/<token>` is one route for every token. Behind a reverse proxy every request without credentials shares the proxy's address.
 
 ## Banner
 

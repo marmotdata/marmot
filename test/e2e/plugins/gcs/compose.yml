@@ -1,0 +1,13 @@
+# fake-gcs-server, the Cloud Storage JSON API fake the gcs plugin test seeds and discovers. Pinned by digest; the tag is a note.
+services:
+  gcs:
+    image: fsouza/fake-gcs-server@sha256:797ce226d62f947c009dc40246b30cfb456b8473d8241407f9d6f2c04e4d69ef # fsouza/fake-gcs-server:1.56.1
+    command: ["-backend", "memory", "-scheme", "http", "-port", "4443", "-location", "EUROPE-WEST2", "-log-level", "warn"]
+    ports:
+      - "127.0.0.1::4443"
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:4443/storage/v1/b"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

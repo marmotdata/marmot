@@ -1,0 +1,13 @@
+# Words that date the page and statements about the future: the docs describe what the product does today.
+extends: existence
+message: "'%s' dates the page: describe what the product does today."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+ignorecase: true
+tokens:
+  - currently
+  - coming soon
+  - 'at (?:the moment|present|this time)'
+  - in the future
+  - in a future release
+  - 'will be (?:added|supported)'

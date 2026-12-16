@@ -3,6 +3,8 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,6 +14,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -447,4 +450,298 @@ func TestReconcile_ServingRunReplacesItsJob(t *testing.T) {
 	_, err = reconciler.Reconcile(ctx, req)
 	require.NoError(t, err)
 	assert.True(t, apierrors.IsNotFound(k8sClient.Get(ctx, req.NamespacedName, &appsv1.Deployment{})), "the Deployment is removed once the Run stops serving")
+}
+
+func volumeRun() *runsv1alpha1.Run {
+	run := newTestRun("certs", "test-ns", "")
+	run.Spec.Volumes = []runsv1alpha1.SecretVolume{{
+		Name: "clickhouse", SecretName: "ch-tls", MountPath: "/etc/clickhouse",
+		Items: []runsv1alpha1.SecretKeyPath{{Key: "tls.crt", Path: "client.crt"}},
+	}}
+	return run
+}
+
+func TestSecretVolumesOnAllWorkloads(t *testing.T) {
+	run := volumeRun()
+	cron := newTestRun("certs", "test-ns", "0 * * * *")
+	cron.Spec.Volumes = run.Spec.Volumes
+	for name, spec := range map[string]corev1.PodSpec{
+		"job":        buildJob(run, testConfig()).Spec.Template.Spec,
+		"cronjob":    buildCronJob(cron, testConfig()).Spec.JobTemplate.Spec.Template.Spec,
+		"deployment": buildDeployment(run, testConfig()).Spec.Template.Spec,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var found *corev1.Volume
+			for i, v := range spec.Volumes {
+				if v.Name == "secret-clickhouse" {
+					found = &spec.Volumes[i]
+				}
+			}
+			require.NotNil(t, found)
+			require.NotNil(t, found.Secret)
+			assert.Equal(t, "ch-tls", found.Secret.SecretName)
+			assert.Equal(t, int32(0o440), *found.Secret.DefaultMode)
+			assert.Equal(t, []corev1.KeyToPath{{Key: "tls.crt", Path: "client.crt"}}, found.Secret.Items)
+			assert.Contains(t, spec.Containers[0].VolumeMounts, corev1.VolumeMount{Name: "secret-clickhouse", MountPath: "/etc/clickhouse", ReadOnly: true})
+			assert.Contains(t, spec.Containers[0].VolumeMounts, corev1.VolumeMount{Name: "config", MountPath: "/config", ReadOnly: true})
+			assert.Equal(t, int64(10001), *spec.SecurityContext.FSGroup)
+		})
+	}
+}
+
+func TestInvalidVolumesMountNothing(t *testing.T) {
+	run := volumeRun()
+	run.Spec.Volumes[0].MountPath = "/config"
+	require.Error(t, validateVolumes(run.Spec.Volumes))
+	spec := buildJob(run, testConfig()).Spec.Template.Spec
+	assert.Len(t, spec.Volumes, 2)
+	assert.Nil(t, spec.SecurityContext.FSGroup)
+
+	for _, p := range []string{"/var/run/secrets/kubernetes.io/x", "/var/run", "/config/a", "/a/../config", "rel", "/a/"} {
+		assert.Error(t, validateMountPath(p), p)
+	}
+	dup := []runsv1alpha1.SecretVolume{{Name: "a", SecretName: "s", MountPath: "/a"}, {Name: "b", SecretName: "s", MountPath: "/a"}}
+	assert.Error(t, validateVolumes(dup))
+}
+
+// The controller repeats the CRD's rules, so a Run that reached the API without them still gets no pod.
+func TestValidateVolumesMatchesCRD(t *testing.T) {
+	vol := func(name, mountPath string) runsv1alpha1.SecretVolume {
+		return runsv1alpha1.SecretVolume{Name: name, SecretName: "s", MountPath: mountPath}
+	}
+	require.NoError(t, validateVolumes(volumeRun().Spec.Volumes))
+	require.NoError(t, validateVolumes(nil))
+
+	many := make([]runsv1alpha1.SecretVolume, 17)
+	for i := range many {
+		many[i] = vol(fmt.Sprintf("v%d", i), fmt.Sprintf("/certs/v%d", i))
+	}
+	require.NoError(t, validateVolumes(many[:16]))
+
+	items := make([]runsv1alpha1.SecretKeyPath, 33)
+	for i := range items {
+		items[i] = runsv1alpha1.SecretKeyPath{Key: "k", Path: fmt.Sprintf("f%d", i)}
+	}
+	withItems := func(it ...runsv1alpha1.SecretKeyPath) []runsv1alpha1.SecretVolume {
+		v := vol("a", "/certs")
+		v.Items = it
+		return []runsv1alpha1.SecretVolume{v}
+	}
+
+	for name, vols := range map[string][]runsv1alpha1.SecretVolume{
+		"too many":         many,
+		"duplicate name":   {vol("a", "/x"), vol("a", "/y")},
+		"duplicate path":   {vol("a", "/x"), vol("b", "/x")},
+		"upper case name":  {vol("Certs", "/x")},
+		"underscore name":  {vol("a_b", "/x")},
+		"long name":        {vol(strings.Repeat("a", 57), "/x")},
+		"no secret":        {{Name: "a", MountPath: "/x"}},
+		"relative":         {vol("a", "certs")},
+		"dotdot":           {vol("a", "/certs/../config")},
+		"root":             {vol("a", "/")},
+		"token":            {vol("a", "/var/run/secrets/marmot")},
+		"inside token":     {vol("a", "/var/run/secrets/marmot/x")},
+		"contains token":   {vol("a", "/var/run/secrets")},
+		"config":           {vol("a", "/config")},
+		"too many items":   withItems(items...),
+		"absolute item":    withItems(runsv1alpha1.SecretKeyPath{Key: "k", Path: "/etc/passwd"}),
+		"dotdot item":      withItems(runsv1alpha1.SecretKeyPath{Key: "k", Path: "a/../../b"}),
+		"item without key": withItems(runsv1alpha1.SecretKeyPath{Path: "f"}),
+	} {
+		assert.Error(t, validateVolumes(vols), name)
+	}
+}
+
+// With CEL bypassed, an invalid volume reaches the controller, which reports it on the Run and builds no workload.
+func TestReconcile_RefusesInvalidVolumes(t *testing.T) {
+	scheme := testScheme()
+	run := volumeRun()
+	run.Name = "bad-volumes"
+	run.Spec.Volumes[0].MountPath = "/var/run/secrets/marmot"
+	run.SetResourceVersion("1")
+	k8sClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(run).WithStatusSubresource(run).Build()
+	reconciler := &RunReconciler{Client: k8sClient, Scheme: scheme, Config: testConfig()}
+	req := ctrl.Request{NamespacedName: types.NamespacedName{Name: run.Name, Namespace: run.Namespace}}
+	ctx := context.Background()
+
+	_, err := reconciler.Reconcile(ctx, req)
+	require.NoError(t, err)
+
+	require.NoError(t, k8sClient.Get(ctx, req.NamespacedName, run))
+	assert.Equal(t, runsv1alpha1.RunPhaseFailed, run.Status.Phase)
+	cond := meta.FindStatusCondition(run.Status.Conditions, "Ready")
+	require.NotNil(t, cond)
+	assert.Equal(t, metav1.ConditionFalse, cond.Status)
+	assert.Equal(t, "InvalidVolumes", cond.Reason)
+	assert.Contains(t, cond.Message, "/var/run/secrets/marmot")
+
+	assert.True(t, apierrors.IsNotFound(k8sClient.Get(ctx, req.NamespacedName, &batchv1.Job{})), "no Job is built")
+	assert.True(t, apierrors.IsNotFound(k8sClient.Get(ctx, types.NamespacedName{Name: "bad-volumes-config", Namespace: run.Namespace}, &corev1.ConfigMap{})), "nothing is built")
+}
+
+// allWorkloadPods returns the pod spec of every workload the operator builds for run, each built for the kind of Run that produces it.
+func allWorkloadPods(run *runsv1alpha1.Run) map[string]corev1.PodSpec {
+	cron := run.DeepCopy()
+	cron.Spec.Schedule = "0 * * * *"
+	return map[string]corev1.PodSpec{
+		"job":        buildJob(run, testConfig()).Spec.Template.Spec,
+		"cronjob":    buildCronJob(cron, testConfig()).Spec.JobTemplate.Spec.Template.Spec,
+		"trigger":    buildTriggerJob(cron, testConfig()).Spec.Template.Spec,
+		"teardown":   buildTeardownJob(run, testConfig()).Spec.Template.Spec,
+		"deployment": buildDeployment(run, testConfig()).Spec.Template.Spec,
+	}
+}
+
+// assertRestricted checks spec field by field against every control of the restricted Pod Security Standard, so the pod is admitted to a namespace that enforces it. See https://kubernetes.io/docs/concepts/security/pod-security-standards/.
+func assertRestricted(t *testing.T, spec corev1.PodSpec) {
+	t.Helper()
+	// Baseline: host namespaces.
+	assert.False(t, spec.HostNetwork, "hostNetwork")
+	assert.False(t, spec.HostPID, "hostPID")
+	assert.False(t, spec.HostIPC, "hostIPC")
+
+	// Restricted: only these volume types, which also rules out hostPath.
+	for _, v := range spec.Volumes {
+		vs := v.VolumeSource
+		allowed := vs.ConfigMap != nil || vs.CSI != nil || vs.DownwardAPI != nil || vs.EmptyDir != nil || vs.Ephemeral != nil || vs.PersistentVolumeClaim != nil || vs.Projected != nil || vs.Secret != nil
+		assert.True(t, allowed, "volume %s has a type restricted forbids", v.Name)
+		assert.Nil(t, vs.HostPath, "hostPath volume %s", v.Name)
+	}
+
+	psc := spec.SecurityContext
+	require.NotNil(t, psc, "pod securityContext")
+	// Restricted: runAsNonRoot true at pod level, so containers need not repeat it.
+	require.NotNil(t, psc.RunAsNonRoot)
+	assert.True(t, *psc.RunAsNonRoot, "pod runAsNonRoot")
+	// Restricted: runAsUser is never 0.
+	if psc.RunAsUser != nil {
+		assert.NotZero(t, *psc.RunAsUser, "pod runAsUser")
+	}
+	// Restricted: seccomp RuntimeDefault or Localhost at pod level.
+	require.NotNil(t, psc.SeccompProfile, "pod seccompProfile")
+	assert.Contains(t, []corev1.SeccompProfileType{corev1.SeccompProfileTypeRuntimeDefault, corev1.SeccompProfileTypeLocalhost}, psc.SeccompProfile.Type)
+	// Baseline: SELinux user and role unset, type from the allowed set.
+	if psc.SELinuxOptions != nil {
+		assert.Empty(t, psc.SELinuxOptions.User)
+		assert.Empty(t, psc.SELinuxOptions.Role)
+		assert.Contains(t, []string{"", "container_t", "container_init_t", "container_kvm_t", "container_engine_t"}, psc.SELinuxOptions.Type)
+	}
+	// Baseline: AppArmor unset, RuntimeDefault or Localhost.
+	if psc.AppArmorProfile != nil {
+		assert.NotEqual(t, corev1.AppArmorProfileTypeUnconfined, psc.AppArmorProfile.Type)
+	}
+	// Baseline: only the safe sysctls.
+	safe := []string{"kernel.shm_rmid_forced", "net.ipv4.ip_local_port_range", "net.ipv4.ip_unprivileged_port_start", "net.ipv4.tcp_syncookies", "net.ipv4.ping_group_range", "net.ipv4.ip_local_reserved_ports", "net.ipv4.tcp_keepalive_time", "net.ipv4.tcp_fin_timeout", "net.ipv4.tcp_keepalive_intvl", "net.ipv4.tcp_keepalive_probes"}
+	for _, s := range psc.Sysctls {
+		assert.Contains(t, safe, s.Name)
+	}
+
+	containers := append(append([]corev1.Container{}, spec.InitContainers...), spec.Containers...)
+	require.NotEmpty(t, containers)
+	for _, c := range containers {
+		sc := c.SecurityContext
+		require.NotNil(t, sc, "container %s securityContext", c.Name)
+		// Baseline: not privileged, default /proc mount, no host ports.
+		assert.True(t, sc.Privileged == nil || !*sc.Privileged, "container %s privileged", c.Name)
+		assert.True(t, sc.ProcMount == nil || *sc.ProcMount == corev1.DefaultProcMount, "container %s procMount", c.Name)
+		for _, p := range c.Ports {
+			assert.Zero(t, p.HostPort, "container %s hostPort", c.Name)
+		}
+		// Restricted: allowPrivilegeEscalation explicitly false.
+		require.NotNil(t, sc.AllowPrivilegeEscalation, "container %s allowPrivilegeEscalation", c.Name)
+		assert.False(t, *sc.AllowPrivilegeEscalation, "container %s allowPrivilegeEscalation", c.Name)
+		// Restricted: drop ALL and add nothing but NET_BIND_SERVICE.
+		require.NotNil(t, sc.Capabilities, "container %s capabilities", c.Name)
+		assert.Contains(t, sc.Capabilities.Drop, corev1.Capability("ALL"), "container %s drops ALL", c.Name)
+		for _, a := range sc.Capabilities.Add {
+			assert.Equal(t, corev1.Capability("NET_BIND_SERVICE"), a, "container %s adds a capability", c.Name)
+		}
+		// Restricted: a container may not turn runAsNonRoot off or run as UID 0.
+		assert.True(t, sc.RunAsNonRoot == nil || *sc.RunAsNonRoot, "container %s runAsNonRoot", c.Name)
+		assert.True(t, sc.RunAsUser == nil || *sc.RunAsUser != 0, "container %s runAsUser", c.Name)
+		// Restricted: a container seccomp profile, when set, is not Unconfined.
+		assert.True(t, sc.SeccompProfile == nil || sc.SeccompProfile.Type != corev1.SeccompProfileTypeUnconfined, "container %s seccomp", c.Name)
+		if sc.SELinuxOptions != nil {
+			assert.Empty(t, sc.SELinuxOptions.User)
+			assert.Empty(t, sc.SELinuxOptions.Role)
+		}
+		assert.True(t, sc.AppArmorProfile == nil || sc.AppArmorProfile.Type != corev1.AppArmorProfileTypeUnconfined, "container %s appArmor", c.Name)
+	}
+}
+
+func TestPodMeetsRestrictedSecurityStandard(t *testing.T) {
+	for _, run := range []*runsv1alpha1.Run{newTestRun("psa", "test-ns", ""), volumeRun()} {
+		for name, spec := range allWorkloadPods(run) {
+			t.Run(run.Name+"/"+name, func(t *testing.T) {
+				assertRestricted(t, spec)
+				// The Marmot image names its user rather than giving a number, so the pod states the number for the kubelet to check.
+				assert.Equal(t, int64(10001), *spec.SecurityContext.RunAsUser)
+				assert.Equal(t, int64(10001), *spec.SecurityContext.RunAsGroup)
+			})
+		}
+	}
+	spec := buildJob(newTestRun("psa", "test-ns", ""), testConfig()).Spec.Template.Spec
+	assert.Nil(t, spec.SecurityContext.FSGroup, "no fsGroup without Secrets, so the kubelet changes no volume ownership")
+	assert.Nil(t, spec.Containers[0].SecurityContext.ReadOnlyRootFilesystem, "plugins are downloaded into the home directory, so the root filesystem stays writable")
+	assert.Equal(t, []string{"marmot", "ingest", "-c", "/config/pipeline.yaml", "--host", "$(MARMOT_HOST)"}, spec.Containers[0].Command)
+}
+
+func TestContainerSecurityCoversInitContainers(t *testing.T) {
+	spec := corev1.PodSpec{
+		InitContainers: []corev1.Container{{Name: "init"}},
+		Containers:     []corev1.Container{{Name: "main"}, {Name: "sidecar"}},
+	}
+	applyContainerSecurity(&spec, newTestRun("psa", "test-ns", ""))
+	for _, c := range append(spec.InitContainers, spec.Containers...) {
+		assert.Equal(t, defaultContainerSecurityContext(), c.SecurityContext, c.Name)
+	}
+}
+
+func TestSecurityContextOverridesMerge(t *testing.T) {
+	run := volumeRun()
+	run.Spec.PodSecurityContext = &corev1.PodSecurityContext{RunAsUser: ptr(int64(65532)), RunAsGroup: ptr(int64(65532)), SupplementalGroups: []int64{2000}}
+	run.Spec.SecurityContext = &corev1.SecurityContext{ReadOnlyRootFilesystem: ptr(true), Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}, Add: []corev1.Capability{"NET_BIND_SERVICE"}}}
+	for name, spec := range allWorkloadPods(run) {
+		t.Run(name, func(t *testing.T) {
+			assertRestricted(t, spec)
+			psc := spec.SecurityContext
+			assert.Equal(t, int64(65532), *psc.RunAsUser)
+			assert.Equal(t, int64(65532), *psc.RunAsGroup)
+			assert.Equal(t, []int64{2000}, psc.SupplementalGroups)
+			assert.True(t, *psc.RunAsNonRoot, "unset fields keep their defaults")
+			assert.Equal(t, corev1.SeccompProfileTypeRuntimeDefault, psc.SeccompProfile.Type)
+			assert.Equal(t, int64(10001), *psc.FSGroup)
+
+			sc := spec.Containers[0].SecurityContext
+			assert.True(t, *sc.ReadOnlyRootFilesystem)
+			assert.False(t, *sc.AllowPrivilegeEscalation, "unset fields keep their defaults")
+			assert.Equal(t, []corev1.Capability{"NET_BIND_SERVICE"}, sc.Capabilities.Add)
+		})
+	}
+
+	// A field set to false counts as set and replaces the default; a namespace enforcing restricted refuses such a pod, as it should.
+	run.Spec.PodSecurityContext = &corev1.PodSecurityContext{RunAsNonRoot: ptr(false)}
+	assert.False(t, *buildJob(run, testConfig()).Spec.Template.Spec.SecurityContext.RunAsNonRoot)
+}
+
+func TestNodePlacementOnAllWorkloads(t *testing.T) {
+	sel := map[string]string{"kubernetes.io/arch": "arm64"}
+	tol := []corev1.Toleration{{Key: "arch", Operator: corev1.TolerationOpEqual, Value: "arm64", Effect: corev1.TaintEffectNoSchedule}}
+	aff := &corev1.Affinity{NodeAffinity: &corev1.NodeAffinity{
+		RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{NodeSelectorTerms: []corev1.NodeSelectorTerm{{
+			MatchExpressions: []corev1.NodeSelectorRequirement{{Key: "topology.kubernetes.io/zone", Operator: corev1.NodeSelectorOpIn, Values: []string{"eu-a", "eu-b"}}},
+		}}},
+	}}
+	run := newTestRun("place", "test-ns", "")
+	run.Spec.NodeSelector, run.Spec.Tolerations, run.Spec.Affinity = sel, tol, aff
+	for name, spec := range allWorkloadPods(run) {
+		assert.Equal(t, sel, spec.NodeSelector, name)
+		assert.Equal(t, tol, spec.Tolerations, name)
+		assert.Equal(t, aff, spec.Affinity, name)
+	}
+
+	spec := buildJob(newTestRun("anywhere", "test-ns", ""), testConfig()).Spec.Template.Spec
+	assert.Nil(t, spec.NodeSelector)
+	assert.Nil(t, spec.Tolerations)
+	assert.Nil(t, spec.Affinity)
 }

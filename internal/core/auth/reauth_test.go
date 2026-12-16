@@ -50,6 +50,14 @@ type reauthIdP struct {
 	key      *rsa.PrivateKey
 	clientID string
 	authTime time.Time
+	// binding is the sign-in attempt the tests redeem codes for, and nonce is what the ID token says, which matches it unless a test changes it.
+	binding LoginBinding
+	nonce   string
+	// gotVerifier is the code_verifier the last token request sent.
+	gotVerifier string
+	// azp and extraAudiences go into the ID token when set.
+	azp            string
+	extraAudiences []string
 }
 
 func newReauthIdP(t *testing.T) *reauthIdP {
@@ -58,7 +66,8 @@ func newReauthIdP(t *testing.T) *reauthIdP {
 	if err != nil {
 		t.Fatalf("generate key: %v", err)
 	}
-	idp := &reauthIdP{key: key, clientID: "client-1"}
+	idp := &reauthIdP{key: key, clientID: "client-1", binding: NewLoginBinding()}
+	idp.nonce = idp.binding.Nonce
 	mux := http.NewServeMux()
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
@@ -73,7 +82,8 @@ func newReauthIdP(t *testing.T) *reauthIdP {
 			Key: &key.PublicKey, KeyID: "k1", Algorithm: string(jose.RS256), Use: "sig",
 		}}})
 	})
-	mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		idp.gotVerifier = r.FormValue("code_verifier")
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at-1", "token_type": "Bearer", "id_token": idp.idToken(t)})
 	})
@@ -95,11 +105,17 @@ func (idp *reauthIdP) idToken(t *testing.T) string {
 	if !idp.authTime.IsZero() {
 		extra["auth_time"] = idp.authTime.Unix()
 	}
+	if idp.nonce != "" {
+		extra["nonce"] = idp.nonce
+	}
+	if idp.azp != "" {
+		extra["azp"] = idp.azp
+	}
 	now := time.Now()
 	raw, err := jwt.Signed(sig).Claims(jwt.Claims{
 		Issuer:   idp.server.URL,
 		Subject:  "user-1",
-		Audience: jwt.Audience{idp.clientID},
+		Audience: append(jwt.Audience{idp.clientID}, idp.extraAudiences...),
 		IssuedAt: jwt.NewNumericDate(now),
 		Expiry:   jwt.NewNumericDate(now.Add(time.Hour)),
 	}).Claims(extra).Serialize()
@@ -131,7 +147,7 @@ func (idp *reauthIdP) reauth(t *testing.T, users user.Service) oidcReauth {
 
 // A step-up must make the provider authenticate the person now, not answer from a session it already holds.
 func TestOIDCReauthURLDemandsAFreshSignIn(t *testing.T) {
-	raw := newReauthIdP(t).reauth(t, nil).url("state-abc")
+	raw := newReauthIdP(t).reauth(t, nil).url("state-abc", LoginBinding{})
 	u, err := url.Parse(raw)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -158,7 +174,7 @@ func TestOIDCReauthReadsAuthTime(t *testing.T) {
 			return &user.User{ID: "u1", Active: true}, nil
 		},
 	}
-	got, err := idp.reauth(t, users).complete(context.Background(), "code")
+	got, err := idp.reauth(t, users).complete(context.Background(), "code", idp.binding)
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
@@ -176,7 +192,8 @@ func TestOIDCReauthWithoutAuthTime(t *testing.T) {
 			return &user.User{ID: "u1", Active: true}, nil
 		},
 	}
-	got, err := newReauthIdP(t).reauth(t, users).complete(context.Background(), "code")
+	idp := newReauthIdP(t)
+	got, err := idp.reauth(t, users).complete(context.Background(), "code", idp.binding)
 	if err != nil {
 		t.Fatalf("complete: %v", err)
 	}
@@ -196,7 +213,8 @@ func TestOIDCReauthNeverCreatesAUser(t *testing.T) {
 			return nil, nil
 		},
 	}
-	if _, err := newReauthIdP(t).reauth(t, users).complete(context.Background(), "code"); !errors.Is(err, ErrNotLinked) {
+	idp := newReauthIdP(t)
+	if _, err := idp.reauth(t, users).complete(context.Background(), "code", idp.binding); !errors.Is(err, ErrNotLinked) {
 		t.Fatalf("err = %v, want ErrNotLinked", err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,10 +28,14 @@ const (
 )
 
 var (
-	ErrScheduleNotFound      = errors.New("schedule not found")
-	ErrScheduleNameExists    = errors.New("schedule name already exists")
-	ErrJobRunNotFound        = errors.New("job run not found")
-	ErrJobRunNotClaimable    = errors.New("job run not claimable")
+	ErrScheduleNotFound   = errors.New("schedule not found")
+	ErrScheduleNameExists = errors.New("schedule name already exists")
+	ErrJobRunNotFound     = errors.New("job run not found")
+	ErrJobRunNotClaimable = errors.New("job run not claimable")
+	// ErrInvalidScheduleID is returned when a filter names a schedule by an id that is not a UUID.
+	ErrInvalidScheduleID = errors.New("invalid schedule id")
+	// ErrJobRunNotActive is returned when a job run cannot move on because it was cancelled or has already finished.
+	ErrJobRunNotActive       = errors.New("job run is no longer active")
 	ErrInvalidJobStatus      = errors.New("invalid job status")
 	ErrInvalidCronExpression = errors.New("invalid cron expression")
 	// ErrSourceOwned is returned when a source name is already taken by a pipeline Marmot runs or by another principal's served plugin.
@@ -179,6 +184,9 @@ type ScheduleRepository interface {
 	UpdateJobRunProgress(ctx context.Context, id string, assetsCreated, assetsUpdated, assetsDeleted, lineageCreated, documentationAdded int) error
 	SetJobRunPluginRunID(ctx context.Context, jobRunID, pluginRunID string) error
 	GetJobRunByPluginRunID(ctx context.Context, pluginRunID string) (*JobRun, error)
+	StartJobRun(ctx context.Context, id string) error
+	BeginJobRunWrite(ctx context.Context, id string) error
+	CountJobRunsWriting(ctx context.Context, scheduleID string) (int, error)
 	CompleteJobRun(ctx context.Context, id string, status string, errorMessage *string, assetsCreated, assetsUpdated, assetsDeleted, lineageCreated, documentationAdded int) error
 	ReleaseExpiredClaims(ctx context.Context, expiry time.Duration) (int, error)
 	CancelJobRun(ctx context.Context, id string) error
@@ -256,7 +264,15 @@ func (r *SchedulePostgresRepository) CreateSchedule(ctx context.Context, schedul
 	return nil
 }
 
+// isUUID reports whether id can name a schedule or job run, whose ids are UUIDs, so a malformed id is reported as not found instead of reaching Postgres and failing there.
+func isUUID(id string) bool {
+	return uuid.Validate(id) == nil
+}
+
 func (r *SchedulePostgresRepository) GetSchedule(ctx context.Context, id string) (*Schedule, error) {
+	if !isUUID(id) {
+		return nil, ErrScheduleNotFound
+	}
 	schedule, err := scanSchedule(r.db.QueryRow(ctx, scheduleSelect+` WHERE s.id = $1`, id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -446,6 +462,9 @@ func (r *SchedulePostgresRepository) UpdateSchedule(ctx context.Context, schedul
 }
 
 func (r *SchedulePostgresRepository) DeleteSchedule(ctx context.Context, id string) error {
+	if !isUUID(id) {
+		return ErrScheduleNotFound
+	}
 	query := `DELETE FROM ingestion_schedules WHERE id = $1 RETURNING id`
 
 	var returnedID string
@@ -826,6 +845,9 @@ func (r *SchedulePostgresRepository) CreateJobRun(ctx context.Context, run *JobR
 }
 
 func (r *SchedulePostgresRepository) GetJobRun(ctx context.Context, id string) (*JobRun, error) {
+	if !isUUID(id) {
+		return nil, ErrJobRunNotFound
+	}
 	query := `
 		SELECT
 			jr.id, jr.schedule_id, jr.plugin_run_id, jr.status, jr.claimed_by, jr.claimed_at, jr.started_at, jr.finished_at,
@@ -937,6 +959,10 @@ func (r *SchedulePostgresRepository) ListJobRuns(ctx context.Context, scheduleID
 	var countArgs []interface{}
 	var listArgs []interface{}
 	argPos := 1
+
+	if scheduleID != nil && !isUUID(*scheduleID) {
+		return nil, 0, ErrInvalidScheduleID
+	}
 
 	whereConditions := []string{}
 	if scheduleID != nil {
@@ -1070,6 +1096,73 @@ func (r *SchedulePostgresRepository) ClaimJobRun(ctx context.Context, id, worker
 
 	// Now fetch the full run with joined data
 	return r.GetJobRun(ctx, runID)
+}
+
+// StartJobRun moves a pending or claimed run to running, and returns ErrJobRunNotActive when it was cancelled or finished first, so a cancel is never overwritten.
+func (r *SchedulePostgresRepository) StartJobRun(ctx context.Context, id string) error {
+	if !isUUID(id) {
+		return ErrJobRunNotFound
+	}
+	tag, err := r.db.Exec(ctx, `
+		UPDATE ingestion_job_runs
+		SET status = $1, started_at = NOW(), updated_at = NOW()
+		WHERE id = $2 AND status IN ($3, $4)`,
+		JobStatusRunning, id, JobStatusPending, JobStatusClaimed)
+	if err != nil {
+		return fmt.Errorf("failed to start job run: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return r.inactiveOrMissing(ctx, id)
+	}
+	return nil
+}
+
+// BeginJobRunWrite records that a running run is writing to the catalog, and returns ErrJobRunNotActive when it was cancelled first; the status check and the timestamp are one statement, so a cancel either stops the write or sees it.
+func (r *SchedulePostgresRepository) BeginJobRunWrite(ctx context.Context, id string) error {
+	if !isUUID(id) {
+		return ErrJobRunNotFound
+	}
+	tag, err := r.db.Exec(ctx, `
+		UPDATE ingestion_job_runs
+		SET writing_at = COALESCE(writing_at, NOW()), updated_at = NOW()
+		WHERE id = $1 AND status = $2`, id, JobStatusRunning)
+	if err != nil {
+		return fmt.Errorf("marking job run writing: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return r.inactiveOrMissing(ctx, id)
+	}
+	return nil
+}
+
+// CountJobRunsWriting counts the schedule's runs that began writing to the catalog and whose plugin run has not finished, which the worker finishes only after its last write.
+func (r *SchedulePostgresRepository) CountJobRunsWriting(ctx context.Context, scheduleID string) (int, error) {
+	if !isUUID(scheduleID) {
+		return 0, nil
+	}
+	var n int
+	err := r.db.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM ingestion_job_runs jr
+		JOIN runs pr ON pr.id = jr.plugin_run_id
+		WHERE jr.schedule_id = $1 AND jr.writing_at IS NOT NULL AND pr.status = $2`,
+		scheduleID, string(plugin.StatusRunning)).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("counting job runs writing: %w", err)
+	}
+	return n, nil
+}
+
+// inactiveOrMissing explains why a conditional transition changed no row: ErrJobRunNotFound when the run is gone, ErrJobRunNotActive when it was cancelled or finished.
+func (r *SchedulePostgresRepository) inactiveOrMissing(ctx context.Context, id string) error {
+	var exists bool
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ingestion_job_runs WHERE id = $1)`, id).Scan(&exists); err != nil {
+		return fmt.Errorf("checking job run: %w", err)
+	}
+	if !exists {
+		return ErrJobRunNotFound
+	}
+	return ErrJobRunNotActive
 }
 
 func (r *SchedulePostgresRepository) UpdateJobRunStatus(ctx context.Context, id, status string) error {
@@ -1213,7 +1306,7 @@ func (r *SchedulePostgresRepository) CompleteJobRun(ctx context.Context, id stri
 		SET status = $1, finished_at = NOW(), error_message = $2,
 			assets_created = $3, assets_updated = $4, assets_deleted = $5,
 			lineage_created = $6, documentation_added = $7, updated_at = NOW()
-		WHERE id = $8
+		WHERE id = $8 AND status IN ($9, $10, $11)
 		RETURNING id, schedule_id`
 
 	var returnedID string
@@ -1227,11 +1320,13 @@ func (r *SchedulePostgresRepository) CompleteJobRun(ctx context.Context, id stri
 		lineageCreated,
 		documentationAdded,
 		id,
+		JobStatusPending, JobStatusClaimed, JobStatusRunning,
 	).Scan(&returnedID, &scheduleID)
 
 	if err != nil {
+		// Only an unfinished run can finish, so a cancel that landed first stands.
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrJobRunNotFound
+			return r.inactiveOrMissing(ctx, id)
 		}
 		return fmt.Errorf("failed to complete job run: %w", err)
 	}
@@ -1267,6 +1362,9 @@ func (r *SchedulePostgresRepository) ReleaseExpiredClaims(ctx context.Context, e
 }
 
 func (r *SchedulePostgresRepository) CancelJobRun(ctx context.Context, id string) error {
+	if !isUUID(id) {
+		return ErrJobRunNotFound
+	}
 	query := `
 		UPDATE ingestion_job_runs
 		SET status = $1, finished_at = NOW(), updated_at = NOW()

@@ -14,7 +14,10 @@ import (
 // swagger:model ServeRotateKeysRequest
 type ServeRotateKeysRequest struct {
 
-	// CAKeyURI and SigningKeyURI name new KMS keys. Leave both empty to have Marmot generate keys it stores encrypted, which is refused when the current keys are in a KMS.
+	// approval key uri
+	ApprovalKeyURI string `json:"approval_key_uri,omitempty"`
+
+	// CAKeyURI, SigningKeyURI and ApprovalKeyURI name new KMS keys, all three or none; the approval key must be a key of its own. Leave them empty to have Marmot generate keys it stores encrypted, which is refused when the current keys are in a KMS.
 	CaKeyURI string `json:"ca_key_uri,omitempty"`
 
 	// Immediate switches to the new keys at once and stops trusting the old ones, for a suspected compromise; serving plugins must then be restarted.

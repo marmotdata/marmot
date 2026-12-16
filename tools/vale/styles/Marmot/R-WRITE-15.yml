@@ -1,0 +1,8 @@
+# A calm voice with no exclamation marks, in docs and in UI strings.
+extends: existence
+message: "Drop the exclamation mark in '%s': keep the voice calm."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+nonword: true
+tokens:
+  - '\w!(?=\s|$)'

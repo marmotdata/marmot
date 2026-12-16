@@ -1,0 +1,2 @@
+{"commitInfo":{"timestamp":1765000100000,"operation":"WRITE","operationParameters":{"mode":"Append","partitionBy":"[]"},"isBlindAppend":true}}
+{"add":{"path":"order_date=2026-12-03/part-00003.snappy.parquet","partitionValues":{"order_date":"2026-12-03"},"size":1400,"modificationTime":1765000100000,"dataChange":true}}

@@ -34,9 +34,13 @@ class PluginsdkConfigField(BaseModel):
     default: Any | None = None
     description: StrictStr | None = None
     fields: list[PluginsdkConfigField] | None = None
+    file: StrictBool | None = Field(
+        default=None,
+        description="File marks a setting whose value is a path the plugin reads from the machine it runs on, such as a token, key or certificate file. A host that runs plugins for other people uses it to refuse paths it has not allowed, since the plugin would otherwise read any file the host can.",
+    )
     group: StrictStr | None = Field(
         default=None,
-        description='Group names the section a field belongs to in the UI, such as "Authentication" or "Advanced"; fields without one are shown first and each group renders as its own collapsed section',
+        description='Group names the section a field belongs to in the UI. Fields without one are shown first; other groups follow as expanded sections in the order they first appear, except "Advanced", which is collapsed at the bottom. A group of only booleans renders as a checklist.',
     )
     hidden: StrictBool | None = None
     is_array: StrictBool | None = None
@@ -53,6 +57,7 @@ class PluginsdkConfigField(BaseModel):
         "default",
         "description",
         "fields",
+        "file",
         "group",
         "hidden",
         "is_array",
@@ -147,6 +152,7 @@ class PluginsdkConfigField(BaseModel):
                 "fields": [PluginsdkConfigField.from_dict(_item) for _item in obj["fields"]]
                 if obj.get("fields") is not None
                 else None,
+                "file": obj.get("file"),
                 "group": obj.get("group"),
                 "hidden": obj.get("hidden"),
                 "is_array": obj.get("is_array"),

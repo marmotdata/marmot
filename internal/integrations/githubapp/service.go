@@ -32,9 +32,11 @@ const (
 )
 
 var (
+	// readPermissions are what a read token holds and what an App created from Marmot's manifest asks for.
 	readPermissions = map[string]string{
 		"metadata": "read", "contents": "read", "pull_requests": "read", "issues": "read",
 	}
+	// writePermissions are what a write token holds. An App only has them when an owner grants them on GitHub and each installation accepts.
 	writePermissions = map[string]string{
 		"metadata": "read", "issues": "read", "contents": "write", "pull_requests": "write",
 	}
@@ -46,6 +48,7 @@ type gitHub interface {
 	exchange(ctx context.Context, code, verifier, redirectURI string) (string, error)
 	userInstallations(ctx context.Context, userToken string) ([]Installation, error)
 	app(ctx context.Context) (*appInfo, error)
+	installation(ctx context.Context, id int64) (*installationInfo, error)
 }
 
 // Service is the instance's GitHub App: a githubconnect.Provider, the routes of its browser flow and the settings that set it up.
@@ -242,6 +245,12 @@ func (s *Service) Token(ctx context.Context, grant string, write bool) (*githubc
 	tok, err := gh.mint(ctx, g.Installation, repos, perms)
 	if err != nil {
 		var ae *apiError
+		// GitHub refuses a token asking for more than the installation holds, so a refused write token may be an App that was only given read.
+		if write && errors.As(err, &ae) && (ae.Status == http.StatusUnprocessableEntity || ae.Status == http.StatusForbidden) {
+			if why := s.checkWrite(ctx, gh, rec, g.Installation); why != nil {
+				return nil, why.err()
+			}
+		}
 		switch {
 		case errors.As(err, &ae) && (ae.Status == http.StatusNotFound || ae.Status == http.StatusUnauthorized || ae.Status == http.StatusForbidden):
 			return nil, &githubconnect.Error{Op: "mint token", Status: http.StatusForbidden, Message: "the GitHub App is no longer installed or no longer grants access; connect to GitHub again"}

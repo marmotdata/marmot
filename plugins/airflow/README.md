@@ -1,8 +1,17 @@
-The Airflow plugin reads DAGs, their tasks and recent runs from Airflow's stable REST API (`/api/v1`), and turns Airflow Datasets into lineage between each DAG and the tables, buckets and topics it reads and writes.
+The Airflow plugin reads DAGs, their tasks and recent runs from Airflow's stable REST API, and turns Airflow Datasets (Assets in Airflow 3) into lineage between each DAG and the tables, buckets and topics it reads and writes.
+
+## Supported versions
+
+| Airflow | API | Sign-in |
+|---|---|---|
+| 2.0 to 2.x (2.4+ for Dataset lineage) | `/api/v1` | basic auth or an API token |
+| 3.x (tested on 3.1) | `/api/v2` | a JWT from `/auth/token` for the username and password, or an API token |
+
+The plugin picks the API by itself: it asks `/api/v2/version`, which only Airflow 3 serves, and falls back to `/api/v1`. On Airflow 3 the plugin signs in once per run and sends the token it gets back; an `api_token` is sent as it is. Airflow 3's timetable summary (a cron expression, or `Asset` for an asset-scheduled DAG) is recorded as `schedule_interval`, and a DAG is active while Airflow does not mark it stale.
 
 ## Before you start
 
-You need Airflow 2.0 or later, and 2.4 or later for Dataset lineage. The REST API must accept the sign-in you choose. For a username and password, enable basic auth in `airflow.cfg`:
+The REST API must accept the sign-in you choose. On Airflow 2, for a username and password, enable basic auth in `airflow.cfg`:
 
 ```ini
 [api]

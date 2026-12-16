@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/athena
 
-go 1.26.5
+go 1.27
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.48.0

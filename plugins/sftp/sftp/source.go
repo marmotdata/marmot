@@ -70,7 +70,7 @@ type Config struct {
 	MaxDepth        int      `json:"max_depth" group:"Advanced" description:"Levels below each root to walk" default:"10" validate:"min=1,max=100"`
 	MaxFiles        int      `json:"max_files" group:"Advanced" description:"Stop after this many files" default:"20000" validate:"min=1"`
 	FollowSymlinks  bool     `json:"follow_symlinks" group:"Discovery" description:"Walk into symlinks instead of skipping them" default:"false"`
-	StructuredOnly  bool     `json:"structured_only" group:"Discovery" description:"Only catalogue csv, tsv, json, jsonl, parquet and avro files" default:"false"`
+	StructuredOnly  bool     `json:"structured_only" group:"Discovery" description:"Only catalog csv, tsv, json, jsonl, parquet and avro files" default:"false"`
 
 	// What to read from each file
 	IncludeColumns    bool  `json:"include_columns" group:"Discovery" description:"Infer columns for delimited and JSON files" default:"true"`

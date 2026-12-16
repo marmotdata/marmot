@@ -1,0 +1,52 @@
+{
+  "src/components/asset/AgentRunsView.svelte": {
+    "marmot/design-inline-colour": {
+      "count": 2
+    }
+  },
+  "src/components/runs/PluginSummary.svelte": {
+    "marmot/design-raw-length": {
+      "count": 1
+    }
+  },
+  "src/components/shared/MetadataView.svelte": {
+    "better-tailwindcss/no-restricted-classes": {
+      "count": 1
+    }
+  },
+  "src/components/shared/Tags.svelte": {
+    "better-tailwindcss/no-restricted-classes": {
+      "count": 1
+    }
+  },
+  "src/components/ui/DatePicker.svelte": {
+    "better-tailwindcss/no-restricted-classes": {
+      "count": 2
+    }
+  },
+  "src/components/ui/DocumentEditor.svelte": {
+    "better-tailwindcss/no-restricted-classes": {
+      "count": 2
+    }
+  },
+  "src/components/ui/MarkdownRenderer.svelte": {
+    "marmot/design-raw-length": {
+      "count": 2
+    }
+  },
+  "src/lib/document/codemirror/editor.ts": {
+    "marmot/design-raw-length": {
+      "count": 1
+    }
+  },
+  "src/routes/+page.svelte": {
+    "better-tailwindcss/no-restricted-classes": {
+      "count": 1
+    }
+  },
+  "src/routes/knowledge/[id]/+page.svelte": {
+    "marmot/design-raw-length": {
+      "count": 1
+    }
+  }
+}

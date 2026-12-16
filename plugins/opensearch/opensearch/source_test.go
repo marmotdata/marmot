@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	opensearchgo "github.com/opensearch-project/opensearch-go/v4"
@@ -452,4 +453,55 @@ func TestZoneBindings_HostPortFromAddresses(t *testing.T) {
 		{Provider: "OpenSearch", Host: "os.internal:9200", Zone: "prod"},
 		{Provider: "OpenSearch", Host: "other:80", Zone: "prod"},
 	}, (&Source{config: cfg}).zoneBindings())
+}
+
+// TestDiscover_ReadsIndexCreationDate answers _cat/indices as OpenSearch does: only the default columns, which leave out creation.date.string, unless the h parameter names the columns wanted.
+func TestDiscover_ReadsIndexCreationDate(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"cluster_name": "test-cluster", "version": map[string]interface{}{"number": "2.12.0"}})
+		case "/_cat/indices":
+			row := map[string]interface{}{"health": "green", "status": "open", "index": "orders", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "5", "docs.deleted": "0", "store.size": "1kb", "pri.store.size": "1kb"}
+			if h := r.URL.Query().Get("h"); h != "" {
+				row = map[string]interface{}{}
+				full := map[string]interface{}{"health": "green", "status": "open", "index": "orders", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "5", "store.size": "1kb", "creation.date.string": "2026-01-02T03:04:05.678Z"}
+				for _, col := range strings.Split(h, ",") {
+					if v, ok := full[col]; ok {
+						row[col] = v
+					}
+				}
+			}
+			_ = json.NewEncoder(w).Encode([]map[string]interface{}{row})
+		case "/_data_stream":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"data_streams": []interface{}{}})
+		case "/_cat/aliases":
+			_ = json.NewEncoder(w).Encode([]interface{}{})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	s := &Source{}
+	raw := pluginsdk.RawConfig{"addresses": []interface{}{server.URL}}
+	_, err := s.Validate(raw)
+	require.NoError(t, err)
+	s.client, err = opensearchapi.NewClient(opensearchapi.Config{Client: opensearchgo.Config{Addresses: []string{server.URL}}})
+	require.NoError(t, err)
+
+	result, err := s.Discover(context.Background(), raw)
+	require.NoError(t, err)
+	var found bool
+	for _, a := range result.Assets {
+		if a.Type == "Table" {
+			found = true
+			assert.Equal(t, "2026-01-02T03:04:05.678Z", a.Metadata["creation_date"])
+			assert.Equal(t, int64(5), a.Metadata["docs_count"])
+			assert.Equal(t, "1kb", a.Metadata["store_size"])
+			assert.Equal(t, "green", a.Metadata["health"])
+		}
+	}
+	assert.True(t, found, "the index is catalogued")
 }

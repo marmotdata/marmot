@@ -10,19 +10,19 @@ Marmot supports Slack as an OIDC provider for Single Sign-On authentication, all
 ## Create a Slack app
 
 1. Go to [https://api.slack.com/apps](https://api.slack.com/apps)
-2. Click **Create New App**
+2. Select **Create New App**
 3. Select **From scratch**
 4. Enter the following details:
    - **App Name**: `Marmot`
    - **Pick a workspace to develop your app in**: Select your workspace
-5. Click **Create App**
+5. Select **Create App**
 
 ## Configure OAuth and permissions
 
 1. In your app's settings, navigate to **OAuth & Permissions**
-2. Under **Redirect URLs**, click **Add New Redirect URL**
+2. Under **Redirect URLs**, select **Add New Redirect URL**
 3. Add: `https://your-marmot-domain.com/auth/slack/callback`
-4. Click **Save URLs**
+4. Select **Save URLs**
 
 ## Add OAuth scopes
 
@@ -37,7 +37,7 @@ Marmot supports Slack as an OIDC provider for Single Sign-On authentication, all
 1. Navigate to **Basic Information** in the sidebar
 2. Under **App Credentials**, you'll find:
    - **Client ID**: Your application's client ID
-   - **Client Secret**: Click **Show** to reveal your client secret
+   - **Client Secret**: Select **Show** to reveal your client secret
 
 ## Configure Marmot
 

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 )
 
@@ -60,15 +61,15 @@ type Task struct {
 	TaskID              string                 `json:"task_id"`
 	TaskDisplayName     string                 `json:"task_display_name,omitempty"`
 	OperatorName        string                 `json:"operator_name"`
-	ClassName           string                 `json:"class_ref,omitempty"`
+	ClassRef            *ClassRef              `json:"class_ref,omitempty"`
 	Pool                string                 `json:"pool"`
-	PoolSlots           int                    `json:"pool_slots"`
-	ExecutionTimeout    *string                `json:"execution_timeout"`
+	PoolSlots           float64                `json:"pool_slots"`        // a decimal such as 1.0 from Airflow 2
+	ExecutionTimeout    *RetryDelay            `json:"execution_timeout"` // a TimeDelta object like retry_delay
 	TriggerRule         string                 `json:"trigger_rule"`
-	Retries             int                    `json:"retries"`
+	Retries             float64                `json:"retries"` // Airflow 2 sends a decimal such as 2.0, which an int refuses
 	RetryDelay          *RetryDelay            `json:"retry_delay"`
 	RetryExponentialBac bool                   `json:"retry_exponential_backoff"`
-	PriorityWeight      int                    `json:"priority_weight"`
+	PriorityWeight      float64                `json:"priority_weight"` // a decimal such as 1.0 from Airflow 2
 	Weight              string                 `json:"weight_rule"`
 	Queue               string                 `json:"queue"`
 	DownstreamTaskIDs   []string               `json:"downstream_task_ids"`
@@ -85,7 +86,13 @@ type Task struct {
 	Params              map[string]interface{} `json:"params,omitempty"`
 }
 
-// RetryDelay represents a task's retry delay configuration
+// ClassRef is the operator class Airflow 2 reports for a task.
+type ClassRef struct {
+	ClassName  string `json:"class_name"`
+	ModulePath string `json:"module_path"`
+}
+
+// RetryDelay is an Airflow TimeDelta object, used for a task's retry delay and execution timeout
 type RetryDelay struct {
 	Type    string `json:"__type"`
 	Days    int    `json:"days"`
@@ -205,6 +212,15 @@ type Client struct {
 	username   string
 	password   string
 	apiToken   string
+
+	// versionOnce guards version, the REST API the server speaks, found on first use.
+	versionOnce sync.Once
+	version     string
+	versionErr  error
+
+	// tokenMu guards jwt, the token Airflow 3 issued for the username and password.
+	tokenMu sync.Mutex
+	jwt     string
 }
 
 // NewClient creates a new Airflow API client
@@ -237,10 +253,21 @@ func (c *Client) doRequest(ctx context.Context, method, path string, query url.V
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
 
-	// Set authentication
-	if c.apiToken != "" {
+	// Airflow 3 takes only bearer tokens; Airflow 2 takes an API token or basic auth.
+	version, err := c.apiVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case version == apiV2:
+		token, err := c.bearerToken(ctx)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+	case c.apiToken != "":
 		req.Header.Set("Authorization", fmt.Sprintf("Bearer %s", c.apiToken))
-	} else if c.username != "" {
+	case c.username != "":
 		req.SetBasicAuth(c.username, c.password)
 	}
 
@@ -271,6 +298,11 @@ func (c *Client) doRequest(ctx context.Context, method, path string, query url.V
 
 // ListDAGs returns all DAGs from Airflow
 func (c *Client) ListDAGs(ctx context.Context, onlyActive bool) ([]DAG, error) {
+	if v, err := c.apiVersion(ctx); err != nil {
+		return nil, err
+	} else if v == apiV2 {
+		return c.listDAGsV2(ctx, onlyActive)
+	}
 	var allDAGs []DAG
 	limit := 100
 	offset := 0
@@ -308,6 +340,11 @@ func (c *Client) ListDAGs(ctx context.Context, onlyActive bool) ([]DAG, error) {
 
 // GetDAG returns a specific DAG by ID
 func (c *Client) GetDAG(ctx context.Context, dagID string) (*DAG, error) {
+	if v, err := c.apiVersion(ctx); err != nil {
+		return nil, err
+	} else if v == apiV2 {
+		return c.getDAGV2(ctx, dagID)
+	}
 	path := fmt.Sprintf("/api/v1/dags/%s", url.PathEscape(dagID))
 
 	body, err := c.doRequest(ctx, http.MethodGet, path, nil)
@@ -325,7 +362,12 @@ func (c *Client) GetDAG(ctx context.Context, dagID string) (*DAG, error) {
 
 // ListTasks returns all tasks for a specific DAG
 func (c *Client) ListTasks(ctx context.Context, dagID string) ([]Task, error) {
-	path := fmt.Sprintf("/api/v1/dags/%s/tasks", url.PathEscape(dagID))
+	version, err := c.apiVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// Airflow 3 serves tasks in the same shape under /api/v2.
+	path := fmt.Sprintf("/api/%s/dags/%s/tasks", version, url.PathEscape(dagID))
 
 	body, err := c.doRequest(ctx, http.MethodGet, path, nil)
 	if err != nil {
@@ -342,6 +384,11 @@ func (c *Client) ListTasks(ctx context.Context, dagID string) ([]Task, error) {
 
 // ListDAGRuns returns DAG runs for a specific DAG within the specified number of days
 func (c *Client) ListDAGRuns(ctx context.Context, dagID string, days int) ([]DAGRun, error) {
+	if v, err := c.apiVersion(ctx); err != nil {
+		return nil, err
+	} else if v == apiV2 {
+		return c.listDAGRunsV2(ctx, dagID, days)
+	}
 	path := fmt.Sprintf("/api/v1/dags/%s/dagRuns", url.PathEscape(dagID))
 
 	query := url.Values{}
@@ -369,6 +416,11 @@ func (c *Client) ListDAGRuns(ctx context.Context, dagID string, days int) ([]DAG
 
 // ListDatasets returns all datasets from Airflow (requires Airflow 2.4+)
 func (c *Client) ListDatasets(ctx context.Context) ([]Dataset, error) {
+	if v, err := c.apiVersion(ctx); err != nil {
+		return nil, err
+	} else if v == apiV2 {
+		return c.listAssetsV2(ctx)
+	}
 	var allDatasets []Dataset
 	limit := 100
 	offset := 0

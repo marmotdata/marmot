@@ -1,0 +1,33 @@
+# Local Pyroscope and Grafana for profiling runs. Profiles come from scrape.sh on the host, which reads Marmot's pprof endpoint and pushes each capture labelled with the k6 scenario; nothing leaves this machine. Images are pinned by digest; the tag is a note.
+name: marmot-load-observability
+services:
+  pyroscope:
+    image: grafana/pyroscope@sha256:ffa320ec820b7d0b3c4f043d50c322172a7efad3c66a2eb3e2b3d18b9f58ecbd # grafana/pyroscope:2.5.1
+    # A single local instance: no ready-wait for a cluster to settle.
+    command: ["-config.file=/etc/pyroscope/config.yaml", "-ingester.min-ready-duration=0s", "-metastore.min-ready-duration=0s"]
+    ports:
+      - "127.0.0.1:${PYROSCOPE_PORT:-4240}:4040"
+    volumes:
+      - pyroscope-data:/data
+    mem_limit: 768m
+  grafana:
+    image: grafana/grafana@sha256:2175aaa91c96733d86d31cf270d5310b278654b03f5718c59de12a865380a31f # grafana/grafana:12.3.1
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3240}:3000"
+    volumes:
+      - ./grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+    mem_limit: 384m
+    # The Pyroscope image has no shell or HTTP client for a health check; up.sh waits for its /ready from the host instead.
+    depends_on:
+      - pyroscope
+volumes:
+  pyroscope-data:

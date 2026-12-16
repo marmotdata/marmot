@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/cassandra
 
-go 1.26.5
+go 1.27
 
 require (
 	github.com/gocql/gocql v1.7.0

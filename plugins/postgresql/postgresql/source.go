@@ -187,7 +187,7 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 
 	log.Debug().Msg("Starting database discovery")
 
-	databaseAssets, err := s.discoverDatabases(ctx)
+	databaseAssets, databaseStats, err := s.discoverDatabases(ctx)
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to discover databases")
 		return &pluginsdk.DiscoveryResult{
@@ -199,6 +199,9 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		}, fmt.Errorf("failed to discover databases: %w", err)
 	} else {
 		assets = append(assets, databaseAssets...)
+		if s.config.EnableMetrics {
+			statistics = append(statistics, databaseStats...)
+		}
 		log.Debug().Int("count", len(databaseAssets)).Msg("Discovered databases")
 	}
 	for _, dbAsset := range databaseAssets {
@@ -324,7 +327,8 @@ func (s *Source) closeConnection() {
 	}
 }
 
-func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, error) {
+// discoverDatabases returns one asset per database and each database's size as an asset.size_bytes statistic. Size is a statistic, not metadata, because pg_database_size moves between identical runs and would rewrite the asset every time.
+func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, []pluginsdk.Statistic, error) {
 	log.Debug().
 		Str("host", s.config.Host).
 		Int("port", s.config.Port).
@@ -341,8 +345,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 			datctype AS ctype,
 			datistemplate AS is_template,
 			datallowconn AS allow_connections,
-			datconnlimit AS connection_limit,
-			to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS') AS current_time
+			datconnlimit AS connection_limit
 		FROM
 			pg_catalog.pg_database d
 		WHERE
@@ -353,11 +356,12 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 
 	rows, err := s.pool.Query(ctx, query)
 	if err != nil {
-		return nil, fmt.Errorf("querying databases: %w", err)
+		return nil, nil, fmt.Errorf("querying databases: %w", err)
 	}
 	defer rows.Close()
 
 	var assets []pluginsdk.Asset
+	var statistics []pluginsdk.Statistic
 
 	for rows.Next() {
 		var (
@@ -371,13 +375,11 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 			isTemplate      bool
 			allowConn       bool
 			connectionLimit int
-			currentTime     string
 		)
 
 		if err := rows.Scan(
 			&name, &owner, &size, &description, &encoding,
 			&collate, &ctype, &isTemplate, &allowConn, &connectionLimit,
-			&currentTime,
 		); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan database row")
 			continue
@@ -394,14 +396,12 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 		metadata["port"] = s.config.Port
 		metadata["database"] = name
 		metadata["owner"] = owner
-		metadata["size"] = size
 		metadata["encoding"] = encoding
 		metadata["collate"] = collate
 		metadata["ctype"] = ctype
 		metadata["is_template"] = isTemplate
 		metadata["allow_connections"] = allowConn
 		metadata["connection_limit"] = connectionLimit
-		metadata["created"] = currentTime
 
 		if description.Valid {
 			metadata["comment"] = description.String
@@ -411,6 +411,7 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 
 		processedTags := pluginsdk.InterpolateTags(s.config.Tags, metadata)
 
+		statistics = append(statistics, pluginsdk.Statistic{AssetMRN: mrnValue, MetricName: "asset.size_bytes", Value: float64(size)})
 		assets = append(assets, pluginsdk.Asset{
 			Name:      &name,
 			MRN:       &mrnValue,
@@ -428,11 +429,11 @@ func (s *Source) discoverDatabases(ctx context.Context) ([]pluginsdk.Asset, erro
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterating database rows: %w", err)
+		return nil, nil, fmt.Errorf("iterating database rows: %w", err)
 	}
 
 	log.Debug().Int("count", len(assets)).Msg("Discovered databases")
-	return assets, nil
+	return assets, statistics, nil
 }
 
 func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]pluginsdk.Asset, error) {
@@ -450,9 +451,7 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
             END AS object_type,
             pg_catalog.pg_get_userbyid(c.relowner) AS owner,
             c.reltuples AS estimated_row_count,
-            pg_catalog.obj_description(c.oid, 'pg_class') AS description,
-            pg_catalog.pg_table_size(c.oid) AS size,
-            to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS') AS current_time
+            pg_catalog.obj_description(c.oid, 'pg_class') AS description
         FROM
             pg_catalog.pg_class c
             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
@@ -484,13 +483,11 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 			owner         string
 			estimatedRows sql.NullFloat64
 			description   sql.NullString
-			size          sql.NullInt64
-			currentTime   string
 		)
 
 		if err := rows.Scan(
 			&schemaName, &objectName, &objectType, &owner, &estimatedRows,
-			&description, &size, &currentTime,
+			&description,
 		); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan row")
 			continue
@@ -510,7 +507,6 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 		metadata["schema"] = schemaName
 		metadata["table_name"] = objectName
 		metadata["owner"] = owner
-		metadata["created"] = currentTime
 		metadata["object_type"] = objectType
 
 		if estimatedRows.Valid && s.config.EnableMetrics {
@@ -519,10 +515,6 @@ func (s *Source) discoverTablesAndViews(ctx context.Context, dbName string) ([]p
 
 		if description.Valid {
 			metadata["comment"] = description.String
-		}
-
-		if size.Valid {
-			metadata["size"] = size.Int64
 		}
 
 		if s.config.IncludeColumns {
@@ -713,28 +705,24 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 	queryCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
+	// pg_constraint rather than information_schema: the information_schema views only show constraints on tables the role owns or holds a privilege other than SELECT on, so a read-only catalog role saw none, and joining them by constraint name and schema mixed up two tables whose foreign keys share a name. One row per pair of tables, however many columns or constraints link them.
 	query := `
-    SELECT
-        kcu.table_schema AS source_schema,
-        kcu.table_name AS source_table,
-        kcu.column_name AS source_column,
-        ccu.table_schema AS target_schema,
-        ccu.table_name AS target_table,
-        ccu.column_name AS target_column,
-        tc.constraint_name
+    SELECT DISTINCT
+        sn.nspname AS source_schema,
+        sc.relname AS source_table,
+        tn.nspname AS target_schema,
+        tc.relname AS target_table
     FROM
-        information_schema.table_constraints AS tc
-        JOIN information_schema.key_column_usage AS kcu
-            ON tc.constraint_name = kcu.constraint_name
-            AND tc.table_schema = kcu.table_schema
-        JOIN information_schema.constraint_column_usage AS ccu
-            ON ccu.constraint_name = tc.constraint_name
-            AND ccu.table_schema = tc.table_schema
+        pg_catalog.pg_constraint con
+        JOIN pg_catalog.pg_class sc ON sc.oid = con.conrelid
+        JOIN pg_catalog.pg_namespace sn ON sn.oid = sc.relnamespace
+        JOIN pg_catalog.pg_class tc ON tc.oid = con.confrelid
+        JOIN pg_catalog.pg_namespace tn ON tn.oid = tc.relnamespace
     WHERE
-        tc.constraint_type = 'FOREIGN KEY'
-        AND (kcu.table_schema NOT LIKE 'pg\\_%' OR NOT $1)
-        AND kcu.table_schema NOT IN ('information_schema')
-    LIMIT 1000
+        con.contype = 'f'
+        AND (sn.nspname !~ '^pg_' OR NOT $1)
+        AND sn.nspname != 'information_schema'
+    ORDER BY 1, 2, 3, 4
 `
 
 	rows, err := s.pool.Query(queryCtx, query, s.config.ExcludeSystemSchemas)
@@ -744,48 +732,23 @@ func (s *Source) discoverForeignKeys(ctx context.Context, dbName string) ([]plug
 	defer rows.Close()
 
 	var lineages []pluginsdk.LineageEdge
-	uniqueRelations := make(map[string]struct{})
-
 	for rows.Next() {
-		var (
-			sourceSchema   string
-			sourceTable    string
-			sourceColumn   string
-			targetSchema   string
-			targetTable    string
-			targetColumn   string
-			constraintName string
-		)
-
-		if err := rows.Scan(
-			&sourceSchema, &sourceTable, &sourceColumn,
-			&targetSchema, &targetTable, &targetColumn,
-			&constraintName,
-		); err != nil {
+		var sourceSchema, sourceTable, targetSchema, targetTable string
+		if err := rows.Scan(&sourceSchema, &sourceTable, &targetSchema, &targetTable); err != nil {
 			log.Warn().Err(err).Msg("Failed to scan foreign key row")
 			continue
 		}
 
 		log.Debug().
-			Str("source", fmt.Sprintf("%s.%s.%s", sourceSchema, sourceTable, sourceColumn)).
-			Str("target", fmt.Sprintf("%s.%s.%s", targetSchema, targetTable, targetColumn)).
-			Str("constraint", constraintName).
+			Str("source", sourceSchema+"."+sourceTable).
+			Str("target", targetSchema+"."+targetTable).
 			Msg("Found foreign key relationship")
 
 		// Must match the identity the table assets were given above, or the
 		// edge points at an MRN that is never created.
-		sourceMRN := assetMRN(s.config, "Table", dbName, sourceSchema, sourceTable)
-		targetMRN := assetMRN(s.config, "Table", dbName, targetSchema, targetTable)
-
-		relationKey := fmt.Sprintf("%s:%s", sourceMRN, targetMRN)
-		if _, exists := uniqueRelations[relationKey]; exists {
-			continue
-		}
-		uniqueRelations[relationKey] = struct{}{}
-
 		lineages = append(lineages, pluginsdk.LineageEdge{
-			Source: sourceMRN,
-			Target: targetMRN,
+			Source: assetMRN(s.config, "Table", dbName, sourceSchema, sourceTable),
+			Target: assetMRN(s.config, "Table", dbName, targetSchema, targetTable),
 			Type:   "FOREIGN_KEY",
 		})
 	}

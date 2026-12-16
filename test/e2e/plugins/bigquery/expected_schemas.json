@@ -1,0 +1,86 @@
+{
+  "trace": [
+    "source.go generateJSONSchema/convertFieldToProperty/convertBigQueryTypeToJSONType: draft-07 object titled with the table id; INTEGER integer, NUMERIC string with a precision note, TIMESTAMP string date-time, BOOLEAN boolean, STRING string, REPEATED array of the item type, RECORD nested object with its own required list; required lists REQUIRED fields and is null when none; a field's description belongs on its property (convertFieldToProperty sets property['description'] first)"
+  ],
+  "main": {
+    "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.orders": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "title": "orders",
+      "properties": {
+        "order_id": {
+          "type": "integer"
+        },
+        "amount": {
+          "type": "string",
+          "description": "Numeric value as string to preserve precision"
+        },
+        "created": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "customer": {
+          "type": "object",
+          "properties": {
+            "email": {
+              "type": "string"
+            },
+            "vip": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "email"
+          ]
+        }
+      },
+      "required": [
+        "order_id"
+      ]
+    },
+    "mrn://asset/view/bigquery@${ZONE}/e2e-project.sales.big_orders": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "title": "big_orders",
+      "properties": {
+        "order_id": {
+          "type": "integer"
+        },
+        "double_amount": {
+          "type": "string",
+          "description": "Numeric value as string to preserve precision"
+        }
+      },
+      "required": null
+    }
+  },
+  "field_descriptions": {
+    "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.customers": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "title": "customers",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Login email"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Other emails"
+        }
+      },
+      "required": [
+        "email"
+      ]
+    }
+  }
+}

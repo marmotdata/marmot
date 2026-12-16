@@ -34,6 +34,9 @@ type OAuthProviderConfig struct {
 	GroupMapping     []GroupMapConfig `mapstructure:"group_mapping"`
 	TeamSync         TeamSyncConfig   `mapstructure:"team_sync"`
 	TLS              *TLSConfig       `mapstructure:"tls"`
+
+	// AcceptOpaqueAccessTokens lets an access token that is not a JWT sign in through the provider's userinfo endpoint; such a token cannot be tied to Marmot, so this trusts every application the provider issues tokens to.
+	AcceptOpaqueAccessTokens bool `mapstructure:"accept_opaque_access_tokens"`
 }
 
 type GroupMapConfig struct {
@@ -57,6 +60,18 @@ type TeamGroupFilter struct {
 	Pattern string `mapstructure:"pattern"`
 }
 
+// DefaultMaxRequestBodyBytes matches the largest body any route takes on its own, the 10 MiB OpenLineage and product image limits.
+const DefaultMaxRequestBodyBytes int64 = 10 << 20
+
+// DefaultMaxIngestBodyBytes leaves room for an ingestion run of tens of thousands of assets with their schemas in its one batch.
+const DefaultMaxIngestBodyBytes int64 = 256 << 20
+
+// DefaultRequestBodyTimeout is how many seconds a request body may take to arrive, enough for the 10 MiB default body over a link of under 2 Mbit/s.
+const DefaultRequestBodyTimeout = 60
+
+// DefaultIngestBodyTimeout is how many seconds an ingestion run's batch may take to arrive, enough for the 256 MiB default batch at about 4 Mbit/s.
+const DefaultIngestBodyTimeout = 600
+
 // Config holds all configuration for the application
 type Config struct {
 	Server struct {
@@ -67,6 +82,14 @@ type Config struct {
 		EncryptionKey         string            `mapstructure:"encryption_key"`
 		AllowUnencrypted      bool              `mapstructure:"allow_unencrypted"`
 		TLS                   *ServerTLSConfig  `mapstructure:"tls"`
+		// MaxRequestBodyBytes is the most a request body may carry on any route without a limit of its own; zero means DefaultMaxRequestBodyBytes.
+		MaxRequestBodyBytes int64 `mapstructure:"max_request_body_bytes"`
+		// MaxIngestBodyBytes is the most an ingestion run's batch may carry, which is larger because a run sends every asset it found in one request; zero means DefaultMaxIngestBodyBytes.
+		MaxIngestBodyBytes int64 `mapstructure:"max_ingest_body_bytes"`
+		// RequestBodyTimeout is how many seconds a request body may take to arrive on any route without a timeout of its own; zero means DefaultRequestBodyTimeout.
+		RequestBodyTimeout int `mapstructure:"request_body_timeout"`
+		// IngestBodyTimeout is how many seconds an ingestion run's batch may take to arrive, which is longer because the batch is larger; zero means DefaultIngestBodyTimeout.
+		IngestBodyTimeout int `mapstructure:"ingest_body_timeout"`
 	} `mapstructure:"server"`
 
 	Metrics struct {
@@ -77,6 +100,14 @@ type Config struct {
 			ExcludedAssetTypes []string `mapstructure:"excluded_asset_types"`
 			ExcludedProviders  []string `mapstructure:"excluded_providers"`
 		} `mapstructure:"schemas"`
+		// Pprof serves Go's net/http/pprof profiles on the metrics port for profiling a running server; it is off by default and never served on the main port.
+		Pprof struct {
+			Enabled bool `mapstructure:"enabled"`
+			// MutexProfileFraction samples one in this many mutex contention events while pprof is on; 0 leaves mutex profiling off.
+			MutexProfileFraction int `mapstructure:"mutex_profile_fraction"`
+			// BlockProfileRate samples blocking events at one per this many nanoseconds blocked while pprof is on; 0 leaves block profiling off.
+			BlockProfileRate int `mapstructure:"block_profile_rate"`
+		} `mapstructure:"pprof"`
 	} `mapstructure:"metrics"`
 
 	Database struct {
@@ -309,6 +340,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.okta.type")
 	v.BindEnv("auth.okta.name")
 	v.BindEnv("auth.okta.allow_signup")
+	v.BindEnv("auth.okta.allowed_audiences")
+	v.BindEnv("auth.okta.accept_opaque_access_tokens")
 	v.BindEnv("auth.okta.team_sync.enabled")
 	v.BindEnv("auth.okta.team_sync.group_claim")
 	v.BindEnv("auth.okta.tls.insecure_skip_verify")
@@ -323,6 +356,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.google.type")
 	v.BindEnv("auth.google.name")
 	v.BindEnv("auth.google.allow_signup")
+	v.BindEnv("auth.google.allowed_audiences")
+	v.BindEnv("auth.google.accept_opaque_access_tokens")
 
 	v.BindEnv("auth.generic_oidc.client_id")
 	v.BindEnv("auth.generic_oidc.client_secret")
@@ -332,6 +367,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.generic_oidc.type")
 	v.BindEnv("auth.generic_oidc.name")
 	v.BindEnv("auth.generic_oidc.allow_signup")
+	v.BindEnv("auth.generic_oidc.allowed_audiences")
+	v.BindEnv("auth.generic_oidc.accept_opaque_access_tokens")
 	v.BindEnv("auth.generic_oidc.team_sync.enabled")
 	v.BindEnv("auth.generic_oidc.team_sync.group_claim")
 	v.BindEnv("auth.generic_oidc.tls.insecure_skip_verify")
@@ -355,6 +392,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.gitlab.type")
 	v.BindEnv("auth.gitlab.name")
 	v.BindEnv("auth.gitlab.allow_signup")
+	v.BindEnv("auth.gitlab.allowed_audiences")
+	v.BindEnv("auth.gitlab.accept_opaque_access_tokens")
 	v.BindEnv("auth.gitlab.tls.insecure_skip_verify")
 	v.BindEnv("auth.gitlab.tls.ca_cert_path")
 	v.BindEnv("auth.gitlab.tls.cert_path")
@@ -369,6 +408,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.keycloak.type")
 	v.BindEnv("auth.keycloak.name")
 	v.BindEnv("auth.keycloak.allow_signup")
+	v.BindEnv("auth.keycloak.allowed_audiences")
+	v.BindEnv("auth.keycloak.accept_opaque_access_tokens")
 	v.BindEnv("auth.keycloak.team_sync.enabled")
 	v.BindEnv("auth.keycloak.team_sync.group_claim")
 	v.BindEnv("auth.keycloak.tls.insecure_skip_verify")
@@ -383,6 +424,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.slack.type")
 	v.BindEnv("auth.slack.name")
 	v.BindEnv("auth.slack.allow_signup")
+	v.BindEnv("auth.slack.allowed_audiences")
+	v.BindEnv("auth.slack.accept_opaque_access_tokens")
 
 	v.BindEnv("auth.auth0.client_id")
 	v.BindEnv("auth.auth0.client_secret")
@@ -392,6 +435,8 @@ func loadConfig(configPath string) error {
 	v.BindEnv("auth.auth0.type")
 	v.BindEnv("auth.auth0.name")
 	v.BindEnv("auth.auth0.allow_signup")
+	v.BindEnv("auth.auth0.allowed_audiences")
+	v.BindEnv("auth.auth0.accept_opaque_access_tokens")
 	v.BindEnv("auth.auth0.team_sync.enabled")
 	v.BindEnv("auth.auth0.team_sync.group_claim")
 	v.BindEnv("auth.auth0.tls.insecure_skip_verify")
@@ -492,6 +537,10 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("server.port", 8080)
 	v.SetDefault("server.host", "0.0.0.0")
 	v.SetDefault("server.allow_unencrypted", false)
+	v.SetDefault("server.max_request_body_bytes", DefaultMaxRequestBodyBytes)
+	v.SetDefault("server.max_ingest_body_bytes", DefaultMaxIngestBodyBytes)
+	v.SetDefault("server.request_body_timeout", DefaultRequestBodyTimeout)
+	v.SetDefault("server.ingest_body_timeout", DefaultIngestBodyTimeout)
 
 	// Metrics defaults
 	v.SetDefault("metrics.enabled", false)
@@ -499,6 +548,9 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("metrics.owner_metadata_fields", []string{"owner", "ownedBy", "owningTeam"})
 	v.SetDefault("metrics.schemas.excluded_asset_types", []string{"Service"})
 	v.SetDefault("metrics.schemas.excluded_providers", []string{})
+	v.SetDefault("metrics.pprof.enabled", false)
+	v.SetDefault("metrics.pprof.mutex_profile_fraction", 10)
+	v.SetDefault("metrics.pprof.block_profile_rate", 10000)
 
 	// Database defaults
 	v.SetDefault("database.host", "localhost")
@@ -641,6 +693,19 @@ func (c *Config) BuildDSN() string {
 func validate(cfg *Config) error {
 	if cfg.Server.Port < 1 || cfg.Server.Port > 65535 {
 		return fmt.Errorf("invalid server port: %d", cfg.Server.Port)
+	}
+
+	if cfg.Server.MaxRequestBodyBytes < 0 {
+		return fmt.Errorf("invalid server.max_request_body_bytes: %d", cfg.Server.MaxRequestBodyBytes)
+	}
+	if cfg.Server.MaxIngestBodyBytes < 0 {
+		return fmt.Errorf("invalid server.max_ingest_body_bytes: %d", cfg.Server.MaxIngestBodyBytes)
+	}
+	if cfg.Server.RequestBodyTimeout < 0 {
+		return fmt.Errorf("invalid server.request_body_timeout: %d", cfg.Server.RequestBodyTimeout)
+	}
+	if cfg.Server.IngestBodyTimeout < 0 {
+		return fmt.Errorf("invalid server.ingest_body_timeout: %d", cfg.Server.IngestBodyTimeout)
 	}
 
 	if cfg.Database.Port < 1 || cfg.Database.Port > 65535 {

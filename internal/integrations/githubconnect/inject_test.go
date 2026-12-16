@@ -61,6 +61,15 @@ func TestInjectWriteRefusedByBroker(t *testing.T) {
 	assert.NotContains(t, err.Error(), testGrant)
 }
 
+func TestInjectExplainsAMissingPermission(t *testing.T) {
+	m := &fakeMinter{err: &Error{Op: "mint token", Status: http.StatusForbidden, Missing: []string{"contents"}, Message: "The GitHub App has read-only access. Grant it under Permissions & events."}}
+	i := &Injector{minter: m}
+	_, err := i.Inject(context.Background(), "github", map[string]any{"connection": testGrant}, true)
+	require.Error(t, err)
+	assert.Equal(t, "The GitHub App has read-only access. Grant it under Permissions & events.", err.Error())
+	assert.NotContains(t, err.Error(), testGrant)
+}
+
 func TestInjectLeavesOthersAlone(t *testing.T) {
 	m := &fakeMinter{}
 	i := &Injector{minter: m}

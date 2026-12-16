@@ -92,6 +92,10 @@ func (i *Injector) Inject(ctx context.Context, pluginID string, config map[strin
 			return nil, err
 		}
 		var ce *Error
+		if errors.As(err, &ce) && len(ce.Missing) > 0 {
+			// The App itself lacks the permission, so connecting again would not help; the message says how to grant it.
+			return nil, errors.New(ce.Message)
+		}
 		if errors.As(err, &ce) && ce.Status == 403 && write {
 			return nil, fmt.Errorf("the GitHub connection does not allow changes; connect to GitHub again and allow write access: %w", err)
 		}

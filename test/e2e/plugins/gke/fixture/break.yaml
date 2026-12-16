@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stray
+  namespace: e2e-shop
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: stray
+  template:
+    metadata:
+      labels:
+        app: stray
+    spec:
+      containers:
+        - name: stray
+          image: nginx:1.27

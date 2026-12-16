@@ -4663,6 +4663,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/ListJobRunsResponse"
                         }
                     },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
@@ -4743,6 +4749,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Cancels a pending or running job run. A run still discovering stops and writes nothing; a run that already began writing to the catalog finishes its write and stays cancelled. Only runs a Marmot server executes for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator or plugin --serve executes elsewhere and has no pipeline, so cancelling it only marks it cancelled, and deleting a pipeline never finds it.",
                 "tags": [
                     "ingestion"
                 ],
@@ -5114,6 +5121,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Cancels the pipeline's pending and running job runs, then deletes it. A run still discovering stops without writing to the catalog; a run that already began writing finishes its write. Without teardown the request does not wait for it. With teardown=true the request waits up to a minute for such a write to finish before deleting the pipeline's assets and lineage, and answers 409 if it has not, with the pipeline kept and its runs cancelled so the delete can be retried.",
                 "tags": [
                     "ingestion"
                 ],
@@ -5140,6 +5148,12 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -6129,7 +6143,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.",
+                "description": "Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges, answered with one result per edge in the order sent, where an edge that could not be written has the status \"failed\" and an error while the request still answers 200. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11245,6 +11259,49 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/sso/seen-groups": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "List the group names each single sign-on provider has sent at sign-in in the last 90 days, with when each was last sent",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso"
+                ],
+                "summary": "List groups seen at sign-in",
+                "operationId": "getSsoSeenGroups",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by SSO provider",
+                        "name": "provider",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ListSSOSeenGroupsResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/sso/team-mappings": {
             "get": {
                 "security": [
@@ -13032,7 +13089,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Update preferences for the current user",
+                "description": "Update preferences for the current user. Only the settings named change. theme is light, dark or auto; language is a tag such as en; notifications maps each kind to true or false.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13046,13 +13103,12 @@ const docTemplate = `{
                 "operationId": "putUsersPreferences",
                 "parameters": [
                     {
-                        "description": "User preferences",
+                        "description": "The settings to change",
                         "name": "preferences",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/v1_users.UpdatePreferencesRequest"
                         }
                     }
                 ],
@@ -15021,8 +15077,12 @@ const docTemplate = `{
                 "edge": {
                     "$ref": "#/definitions/LineageEdge"
                 },
+                "error": {
+                    "description": "Error says why a failed edge was not written.",
+                    "type": "string"
+                },
                 "status": {
-                    "description": "\"created\", \"duplicate\", or \"existing\"",
+                    "description": "Status is \"created\", \"existing\", \"duplicate\" (sent earlier in the same batch) or \"failed\".",
                     "type": "string"
                 }
             }
@@ -17797,6 +17857,17 @@ const docTemplate = `{
                 }
             }
         },
+        "ListSSOSeenGroupsResponse": {
+            "type": "object",
+            "properties": {
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SSOSeenGroup"
+                    }
+                }
+            }
+        },
         "ListSavedQueriesResponse": {
             "type": "object",
             "properties": {
@@ -20069,6 +20140,20 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/SSOProvider"
                     }
+                }
+            }
+        },
+        "SSOSeenGroup": {
+            "type": "object",
+            "properties": {
+                "group_name": {
+                    "type": "string"
+                },
+                "last_seen_at": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
                 }
             }
         },
@@ -22599,6 +22684,44 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                }
+            }
+        },
+        "v1_users.PreferencesUpdate": {
+            "type": "object",
+            "properties": {
+                "language": {
+                    "description": "Language is a BCP 47 language tag such as en or pt-BR",
+                    "type": "string",
+                    "example": "en"
+                },
+                "notifications": {
+                    "description": "Notifications turns each kind of notification on or off; kinds left out keep their setting",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    }
+                },
+                "theme": {
+                    "description": "Theme is the colour theme: light or dark, or auto to follow the device",
+                    "type": "string",
+                    "enum": [
+                        "light",
+                        "dark",
+                        "auto"
+                    ],
+                    "example": "dark"
+                }
+            }
+        },
+        "v1_users.UpdatePreferencesRequest": {
+            "type": "object",
+            "required": [
+                "preferences"
+            ],
+            "properties": {
+                "preferences": {
+                    "$ref": "#/definitions/v1_users.PreferencesUpdate"
                 }
             }
         },

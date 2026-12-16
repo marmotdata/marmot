@@ -1,0 +1,24 @@
+# The k3s API server (no agent: the kubelet cannot open /dev/kmsg under a user-namespaced Docker, and the test needs no pods) the gke plugin test discovers once the GKE management API fake, served through the stack's HTTPS proxy (README.md), hands the plugin its endpoint and CA. The API server accepts the fake Google access token through a static token file. Pinned by digest; the tag is a note.
+services:
+  k3s:
+    image: rancher/k3s@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c # rancher/k3s:v1.34.1-k3s1
+    privileged: true
+    command:
+      - server
+      - --disable-agent
+      - --disable=traefik,servicelb,metrics-server,local-storage
+      - --tls-san=127.0.0.1
+      - --kube-apiserver-arg=token-auth-file=/e2e/tokens.csv
+    volumes:
+      - ./fixture/tokens.csv:/e2e/tokens.csv:ro
+    tmpfs:
+      - /run
+      - /var/run
+    ports:
+      - "127.0.0.1::6443"
+    mem_limit: 1024m
+    healthcheck:
+      test: ["CMD", "kubectl", "get", "--raw", "/readyz"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

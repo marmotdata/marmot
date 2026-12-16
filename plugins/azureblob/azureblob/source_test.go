@@ -1,6 +1,10 @@
 package azureblob
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -102,4 +106,32 @@ func TestSource_ValidateDefaults(t *testing.T) {
 
 	assert.NotNil(t, s.config)
 	assert.Equal(t, "DefaultEndpointsProtocol=https;AccountName=test;AccountKey=key123;EndpointSuffix=core.windows.net", s.config.ConnectionString)
+}
+
+// TestDiscoverIncludeMetadataDefault checks Discover applies the documented include_metadata default of true when the key is absent, so it asks for and keeps container metadata, and keeps an explicit false.
+func TestDiscoverIncludeMetadataDefault(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		meta := ""
+		if strings.Contains(r.URL.Query().Get("include"), "metadata") {
+			meta = "<Metadata><team>data</team></Metadata>"
+		}
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="utf-8"?><EnumerationResults ServiceEndpoint="http://` + r.Host + `/"><Containers><Container><Name>landing</Name><Properties><Last-Modified>Thu, 01 Jan 2026 00:00:00 GMT</Last-Modified><Etag>"0x1"</Etag></Properties>` + meta + `</Container></Containers><NextMarker /></EnumerationResults>`))
+	}))
+	defer srv.Close()
+
+	conn := "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;BlobEndpoint=" + srv.URL + "/devstoreaccount1;"
+	discover := func(extra map[string]interface{}) map[string]interface{} {
+		raw := pluginsdk.RawConfig{"connection_string": conn}
+		for k, v := range extra {
+			raw[k] = v
+		}
+		result, err := (&Source{}).Discover(context.Background(), raw)
+		require.NoError(t, err)
+		require.Len(t, result.Assets, 1)
+		return result.Assets[0].Metadata
+	}
+
+	assert.Equal(t, "data", discover(nil)["custom_team"], "include_metadata should default to true")
+	assert.NotContains(t, discover(map[string]interface{}{"include_metadata": false}), "custom_team", "an explicit false should be kept")
 }

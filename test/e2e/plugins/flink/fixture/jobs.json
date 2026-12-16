@@ -1,0 +1,8 @@
+{
+  "comment": "Jobs the flink plugin test submits through POST /jars/upload and /jars/{id}/run, in order, waiting for each to reach its final state. Jars are the examples shipped in the flink image.",
+  "jobs": [
+    {"key": "JID_WC_OLD", "jar": "/opt/flink/examples/streaming/WordCount.jar", "args": [], "final": "FINISHED"},
+    {"key": "JID_WC", "jar": "/opt/flink/examples/streaming/WordCount.jar", "args": [], "final": "FINISHED"},
+    {"key": "JID_SOCKET", "jar": "/opt/flink/examples/streaming/SocketWindowWordCount.jar", "args": ["--hostname", "127.0.0.1", "--port", "9"], "final": "FAILED"}
+  ]
+}

@@ -1,0 +1,12 @@
+# A heading names its section in one phrase: no closing full stop and never two sentences ("Ask your data once. Get the answer every Monday.").
+extends: existence
+message: "Write the heading as one phrase without a closing full stop, not as sentences."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+scope: heading
+nonword: true
+tokens:
+  # Two sentences: a full stop, question or exclamation mark followed by a capitalised word, ignoring step numbers ("1. Create") and common abbreviations
+  - '(?<!^\d+|\b(?:e\.g|i\.e|etc|vs|v\d+(?:\.\d+)*))[.!?]\s+[A-Z]\w*'
+  # A closing full stop, but not an ellipsis or an abbreviation
+  - '(?<!\.|\b(?:etc|e\.g|i\.e|vs|Inc|Ltd))\.$'

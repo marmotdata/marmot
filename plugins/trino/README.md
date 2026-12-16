@@ -1,5 +1,7 @@
 The Trino plugin catalogues the catalogs of a Trino cluster, with their schemas, tables and views.
 
+The plugin connects over HTTPS unless the config sets `secure: false`; plain HTTP is that explicit opt-out. Without a `port` it connects to 8443 while `secure` is on and to 8080 when it is off; an explicit `port` is always used as given.
+
 Trino sits in front of other systems, and a catalog name says nothing about which server is behind it, so the plugin never guesses. Tables of a catalog not listed in `catalog_map` are Trino's own assets, named `<catalog>.<schema>.<table>`, for example `mrn://asset/table/trino/warehouse_pg.public.orders`, and the run log names each such catalog because its tables won't merge with the native plugin's.
 
 To make a catalog's tables the same assets the native plugin discovers, map it in `catalog_map` to that plugin's zone and, for connectors whose native names start with a database, to the database:

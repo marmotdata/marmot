@@ -17,10 +17,22 @@ import (
 // Reauthenticator is a provider that can make a signed-in person prove who they are again, rather than let a session they already hold at the provider answer for them. Confirming it's you before a sensitive action goes through it.
 type Reauthenticator interface {
 	// ReauthURL is the authorization URL for a fresh authentication.
-	ReauthURL(state string) string
+	ReauthURL(state string, b LoginBinding) string
 	// Reauthenticate redeems the code and returns the Marmot user already linked to the account. It never creates a user or changes one: confirming is not signing up.
-	Reauthenticate(ctx context.Context, code string) (*Reauthentication, error)
+	Reauthenticate(ctx context.Context, code string, b LoginBinding) (*Reauthentication, error)
 }
+
+// Every provider that can sign people in can also confirm it's them, and these fail the build if a signature drifts so one silently stops being a Reauthenticator.
+var (
+	_ Reauthenticator = (*GenericOIDCProvider)(nil)
+	_ Reauthenticator = (*OktaProvider)(nil)
+	_ Reauthenticator = (*KeycloakProvider)(nil)
+	_ Reauthenticator = (*Auth0Provider)(nil)
+	_ Reauthenticator = (*GoogleProvider)(nil)
+	_ Reauthenticator = (*GitLabProvider)(nil)
+	_ Reauthenticator = (*SlackProvider)(nil)
+	_ Reauthenticator = (*GitHubProvider)(nil)
+)
 
 // Reauthentication is who just authenticated at a provider, and when.
 type Reauthentication struct {
@@ -59,20 +71,18 @@ type oidcReauth struct {
 	users        user.Service
 }
 
-func (o oidcReauth) url(state string) string {
-	opts := []oauth2.AuthCodeOption{
-		oauth2.AccessTypeOnline,
+func (o oidcReauth) url(state string, b LoginBinding) string {
+	return o.oauthConfig.AuthCodeURL(state, b.authOptions(true,
 		oauth2.SetAuthURLParam("prompt", "login"),
 		oauth2.SetAuthURLParam("max_age", "0"),
-	}
-	return o.oauthConfig.AuthCodeURL(state, opts...)
+	)...)
 }
 
-func (o oidcReauth) complete(ctx context.Context, code string) (*Reauthentication, error) {
+func (o oidcReauth) complete(ctx context.Context, code string, b LoginBinding) (*Reauthentication, error) {
 	if o.httpClient != nil {
 		ctx = oidc.ClientContext(ctx, o.httpClient)
 	}
-	token, err := o.oauthConfig.Exchange(ctx, code)
+	token, err := b.exchange(ctx, o.oauthConfig, code)
 	if err != nil {
 		return nil, fmt.Errorf("exchanging code: %w", err)
 	}
@@ -83,6 +93,9 @@ func (o oidcReauth) complete(ctx context.Context, code string) (*Reauthenticatio
 	idToken, err := o.verifier.Verify(ctx, rawIDToken)
 	if err != nil {
 		return nil, fmt.Errorf("verifying ID token: %w", err)
+	}
+	if err := b.checkIDToken(idToken, o.oauthConfig.ClientID); err != nil {
+		return nil, err
 	}
 	// Only the signed ID token says when the person authenticated: UserInfo is unsigned.
 	var claims struct {
@@ -145,11 +158,13 @@ func (p *Auth0Provider) reauth() oidcReauth {
 }
 
 // ReauthURL implements Reauthenticator.
-func (p *Auth0Provider) ReauthURL(state string) string { return p.reauth().url(state) }
+func (p *Auth0Provider) ReauthURL(state string, b LoginBinding) string {
+	return p.reauth().url(state, b)
+}
 
 // Reauthenticate implements Reauthenticator.
-func (p *Auth0Provider) Reauthenticate(ctx context.Context, code string) (*Reauthentication, error) {
-	return p.reauth().complete(ctx, code)
+func (p *Auth0Provider) Reauthenticate(ctx context.Context, code string, b LoginBinding) (*Reauthentication, error) {
+	return p.reauth().complete(ctx, code, b)
 }
 
 func (p *KeycloakProvider) reauth() oidcReauth {
@@ -157,11 +172,13 @@ func (p *KeycloakProvider) reauth() oidcReauth {
 }
 
 // ReauthURL implements Reauthenticator.
-func (p *KeycloakProvider) ReauthURL(state string) string { return p.reauth().url(state) }
+func (p *KeycloakProvider) ReauthURL(state string, b LoginBinding) string {
+	return p.reauth().url(state, b)
+}
 
 // Reauthenticate implements Reauthenticator.
-func (p *KeycloakProvider) Reauthenticate(ctx context.Context, code string) (*Reauthentication, error) {
-	return p.reauth().complete(ctx, code)
+func (p *KeycloakProvider) Reauthenticate(ctx context.Context, code string, b LoginBinding) (*Reauthentication, error) {
+	return p.reauth().complete(ctx, code, b)
 }
 
 func (p *OktaProvider) reauth() oidcReauth {
@@ -169,11 +186,13 @@ func (p *OktaProvider) reauth() oidcReauth {
 }
 
 // ReauthURL implements Reauthenticator.
-func (p *OktaProvider) ReauthURL(state string) string { return p.reauth().url(state) }
+func (p *OktaProvider) ReauthURL(state string, b LoginBinding) string {
+	return p.reauth().url(state, b)
+}
 
 // Reauthenticate implements Reauthenticator.
-func (p *OktaProvider) Reauthenticate(ctx context.Context, code string) (*Reauthentication, error) {
-	return p.reauth().complete(ctx, code)
+func (p *OktaProvider) Reauthenticate(ctx context.Context, code string, b LoginBinding) (*Reauthentication, error) {
+	return p.reauth().complete(ctx, code, b)
 }
 
 func (p *GenericOIDCProvider) reauth() oidcReauth {
@@ -181,11 +200,13 @@ func (p *GenericOIDCProvider) reauth() oidcReauth {
 }
 
 // ReauthURL implements Reauthenticator.
-func (p *GenericOIDCProvider) ReauthURL(state string) string { return p.reauth().url(state) }
+func (p *GenericOIDCProvider) ReauthURL(state string, b LoginBinding) string {
+	return p.reauth().url(state, b)
+}
 
 // Reauthenticate implements Reauthenticator.
-func (p *GenericOIDCProvider) Reauthenticate(ctx context.Context, code string) (*Reauthentication, error) {
-	return p.reauth().complete(ctx, code)
+func (p *GenericOIDCProvider) Reauthenticate(ctx context.Context, code string, b LoginBinding) (*Reauthentication, error) {
+	return p.reauth().complete(ctx, code, b)
 }
 
 func (p *GoogleProvider) reauth() oidcReauth {
@@ -193,11 +214,13 @@ func (p *GoogleProvider) reauth() oidcReauth {
 }
 
 // ReauthURL implements Reauthenticator.
-func (p *GoogleProvider) ReauthURL(state string) string { return p.reauth().url(state) }
+func (p *GoogleProvider) ReauthURL(state string, b LoginBinding) string {
+	return p.reauth().url(state, b)
+}
 
 // Reauthenticate implements Reauthenticator.
-func (p *GoogleProvider) Reauthenticate(ctx context.Context, code string) (*Reauthentication, error) {
-	return p.reauth().complete(ctx, code)
+func (p *GoogleProvider) Reauthenticate(ctx context.Context, code string, b LoginBinding) (*Reauthentication, error) {
+	return p.reauth().complete(ctx, code, b)
 }
 
 func (p *GitLabProvider) reauth() oidcReauth {
@@ -205,11 +228,13 @@ func (p *GitLabProvider) reauth() oidcReauth {
 }
 
 // ReauthURL implements Reauthenticator.
-func (p *GitLabProvider) ReauthURL(state string) string { return p.reauth().url(state) }
+func (p *GitLabProvider) ReauthURL(state string, b LoginBinding) string {
+	return p.reauth().url(state, b)
+}
 
 // Reauthenticate implements Reauthenticator.
-func (p *GitLabProvider) Reauthenticate(ctx context.Context, code string) (*Reauthentication, error) {
-	return p.reauth().complete(ctx, code)
+func (p *GitLabProvider) Reauthenticate(ctx context.Context, code string, b LoginBinding) (*Reauthentication, error) {
+	return p.reauth().complete(ctx, code, b)
 }
 
 func (p *SlackProvider) reauth() oidcReauth {
@@ -217,21 +242,23 @@ func (p *SlackProvider) reauth() oidcReauth {
 }
 
 // ReauthURL implements Reauthenticator.
-func (p *SlackProvider) ReauthURL(state string) string { return p.reauth().url(state) }
+func (p *SlackProvider) ReauthURL(state string, b LoginBinding) string {
+	return p.reauth().url(state, b)
+}
 
 // Reauthenticate implements Reauthenticator.
-func (p *SlackProvider) Reauthenticate(ctx context.Context, code string) (*Reauthentication, error) {
-	return p.reauth().complete(ctx, code)
+func (p *SlackProvider) Reauthenticate(ctx context.Context, code string, b LoginBinding) (*Reauthentication, error) {
+	return p.reauth().complete(ctx, code, b)
 }
 
 // ReauthURL implements Reauthenticator. GitHub has no way to demand a fresh sign-in, so the account picker is the most it can be asked for; this is as strong as signing in to Marmot with GitHub.
-func (p *GitHubProvider) ReauthURL(state string) string {
-	return p.oauthConfig.AuthCodeURL(state, oauth2.AccessTypeOnline, oauth2.SetAuthURLParam("prompt", "select_account"))
+func (p *GitHubProvider) ReauthURL(state string, b LoginBinding) string {
+	return p.oauthConfig.AuthCodeURL(state, b.authOptions(false, oauth2.SetAuthURLParam("prompt", "select_account"))...)
 }
 
 // Reauthenticate implements Reauthenticator. GitHub reports no authentication time.
-func (p *GitHubProvider) Reauthenticate(ctx context.Context, code string) (*Reauthentication, error) {
-	token, err := p.oauthConfig.Exchange(ctx, code)
+func (p *GitHubProvider) Reauthenticate(ctx context.Context, code string, b LoginBinding) (*Reauthentication, error) {
+	token, err := b.exchange(ctx, p.oauthConfig, code)
 	if err != nil {
 		return nil, fmt.Errorf("exchanging code: %w", err)
 	}

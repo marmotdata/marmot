@@ -1,0 +1,11 @@
+# Roles are named by how they work.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-17.yml
+  input: |
+    New members get the default role. On Marmot Cloud the base role is a grant to everyone signed in.
+  absent: Marmot.R-WRITE-17
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-17.yml
+  input: |
+    New members get the baseline role.
+  contains: Marmot.R-WRITE-17

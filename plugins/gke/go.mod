@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/gke
 
-go 1.26.5
+go 1.27
 
 require (
 	github.com/marmotdata/marmot/plugins/kubernetes v0.0.0-00010101000000-000000000000

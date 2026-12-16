@@ -2,6 +2,7 @@ package auth
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	marmotOAuth2 "github.com/marmotdata/marmot/internal/oauth2"
@@ -80,6 +81,12 @@ func (h *Handler) revokeConnectedApp(w http.ResponseWriter, r *http.Request) {
 	}
 
 	clientID := r.PathValue("client_id")
+	// Recorded before the grant goes, so a code the app already holds cannot recreate the grant in between
+	if err := h.oauthProvider.Store.MarkAppRevoked(r.Context(), usr.ID, clientID, time.Now()); err != nil {
+		log.Error().Err(err).Str("user_id", usr.ID).Str("client_id", clientID).Msg("Failed to record connected app revoke")
+		common.RespondError(w, http.StatusInternalServerError, "Failed to revoke connected app")
+		return
+	}
 	found, err := h.oauthProvider.Grants.RevokeGrant(r.Context(), usr.ID, clientID)
 	if err != nil {
 		log.Error().Err(err).Str("user_id", usr.ID).Str("client_id", clientID).Msg("Failed to revoke connected app")

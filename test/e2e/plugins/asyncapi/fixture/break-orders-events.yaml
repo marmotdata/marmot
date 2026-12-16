@@ -1,0 +1,48 @@
+asyncapi: 3.0.0
+info:
+  title: Orders Events E2E
+  version: 1.0.0
+  description: Order events for the end-to-end suite
+  contact:
+    name: Orders Team
+    email: orders@example.test
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+servers:
+  production:
+    host: kafka.e2e.test:9092
+    protocol: kafka
+channels:
+  orderCreated:
+    address: orders.created
+    description: Every order placed
+    messages:
+      OrderCreated:
+        payload:
+          type: object
+          properties:
+            orderId:
+              type: string
+    bindings:
+      kafka:
+        topic: e2e-${RUN}-orders-placed
+        partitions: 3
+        replicas: 2
+        topicConfiguration:
+          cleanup.policy: [delete]
+          retention.ms: 604800000
+        bindingVersion: 0.5.0
+  orderAudit:
+    address: audit.v1
+    title: Audit
+    description: Audit trail of order changes
+operations:
+  publishOrderCreated:
+    action: send
+    channel:
+      $ref: '#/channels/orderCreated'
+  consumeAudit:
+    action: receive
+    channel:
+      $ref: '#/channels/orderAudit'

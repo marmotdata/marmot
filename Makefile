@@ -1,4 +1,5 @@
-.PHONY: swagger build run test clean dev release docker-build openlineage-it dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+.PHONY: swagger build run test clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+	verify verify-go verify-web verify-swagger verify-plugin verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
 	sdk-py sdk-py-deps sdk-py-install sdk-py-generate sdk-py-lint sdk-py-test sdk-py-build sdk-py-clean \
@@ -47,8 +48,93 @@ release: clean swagger frontend-build
 test:
 	go test -v ./...
 
-e2e-test: build test sdk-go-generate
-	cd test/e2e && go test -v -timeout 1h ./...
+# Every check a change must pass before it is handed back. GOWORK=off matches CI, which has no go.work.
+# Use make -k verify to see every failing check rather than only the first.
+verify: verify-go verify-web verify-swagger verify-agent-files verify-rule-ids verify-prose
+	@echo "verify: all checks passed"
+
+verify-go:
+	@if [ -z "$$MARMOT_TEST_POSTGRES_DSN" ]; then \
+		echo "MARMOT_TEST_POSTGRES_DSN is not set, so database tests would skip. See AGENTS.md."; \
+		exit 1; \
+	fi
+	GOWORK=off go build ./...
+	GOWORK=off go vet ./...
+	GOWORK=off $(MAKE) server-lint
+	GOWORK=off go test ./...
+
+verify-web: frontend-typecheck frontend-lint frontend-i18n-check
+
+# Fails when the checked-in swagger in docs/ differs from what the annotations generate.
+# Compares a fresh generation with docs/ as it is in the working tree, so an uncommitted but current docs/ passes.
+verify-swagger:
+	@tmp=$$(mktemp -d) && cp -r docs "$$tmp/before" && $(MAKE) --no-print-directory swagger >/dev/null && \
+	  if diff -r -q -x .openapi3.yaml "$$tmp/before" docs; then rm -rf "$$tmp"; else rm -rf "$$tmp"; echo "docs/ is out of date: run make swagger"; exit 1; fi
+
+# Agent-maintained files hold nothing personal, skills and reviewers are laid out as RULES.md says (R-AGENT-1 to R-AGENT-5).
+verify-agent-files:
+	scripts/check-agent-files.sh
+
+# Every rule id is well formed and unique, and every id cited in the repository exists in RULES.md (R-AGENT-6).
+verify-rule-ids:
+	scripts/check-rule-ids.sh
+
+# Prose lint (R-WRITE-*) with a pinned Vale over user docs, the UI message catalog, plugin READMEs, agent guidance and the text tools/vale/extract copies out of plugins, CLI help, MCP tools and the docs site's pages: the rule cases in tools/vale/fixtures first, then the files, then the structural docs checks (R-DOC-7, R-DOC-9). Errors fail; make verify-prose VALE_LEVEL=warning also lists the heuristic warnings.
+VALE_VERSION := 3.28.1
+VALE ?= bin/tools/vale-$(VALE_VERSION)
+VALE_LEVEL ?= error
+VALE_CONFIG := tools/vale/vale.ini
+PROSE_PATHS = web/docs/docs web/marmot/messages/en.json $(wildcard plugins/*/README.md) \
+	$(wildcard AGENTS.md RULES.md CLAUDE.md CONTRIBUTING.md */AGENTS.md */CLAUDE.md .agents/skills)
+
+bin/tools/vale-$(VALE_VERSION):
+	scripts/install-vale.sh $(VALE_VERSION) bin/tools
+
+verify-prose: $(VALE)
+	$(VALE) --config=$(VALE_CONFIG) test --coverage tools/vale/fixtures
+	go run ./tools/vale/extract bin/prose
+	$(VALE) --config=$(VALE_CONFIG) --minAlertLevel=$(VALE_LEVEL) $(PROSE_PATHS) bin/prose
+	scripts/check-docs.sh
+
+# Opt-in pre-commit hook (gofmt and the agent-file check on staged files). Undo with git config --unset core.hooksPath.
+install-hooks:
+	git config core.hooksPath scripts/githooks
+	@echo "pre-commit hook installed from scripts/githooks"
+
+# Claude Code reads project skills only from .claude/skills, so link it to .agents/skills locally; the link is gitignored.
+agent-setup:
+	@mkdir -p .claude
+	@if [ -e .claude/skills ] && [ ! -L .claude/skills ]; then echo ".claude/skills exists and is not a link; remove it first"; exit 1; fi
+	ln -sfn ../.agents/skills .claude/skills
+	@echo "linked .claude/skills to .agents/skills"
+
+# Build, vet and test one plugin as CI does, such as make verify-plugin P=kafka.
+verify-plugin:
+	@if [ -z "$(P)" ] || [ ! -f plugins/$(P)/go.mod ]; then echo "Set P to a plugin directory under plugins/, such as make verify-plugin P=kafka"; exit 1; fi
+	cd plugins/$(P) && GOWORK=off go build ./... && GOWORK=off go vet ./... && GOWORK=off go test ./...
+
+# End-to-end suite (test/e2e): a throwaway Marmot built from this checkout, core journeys and plugin tests against real services, emulators and fakes. Run by hand before a release; never a PR check.
+E2E_RUN = cd test/e2e && GOWORK=off go run ./cmd/e2e
+
+e2e: ## Release gate: core journeys, gate suites and every gate plugin, then the k6 load smoke (error-rate ceiling; latency is reported, not gated)
+	$(E2E_RUN) -mode gate
+	test/load/run.sh smoke
+
+e2e-plugins: ## Plugin tests only, such as make e2e-plugins GROUP=rdbms or PLUGIN=postgresql
+	$(E2E_RUN) -mode periodic $(if $(GROUP),-group $(GROUP)) $(if $(PLUGIN),-plugin $(PLUGIN)) -core=false
+
+e2e-stack-up: ## Start the e2e stack and leave it running; E2E_PLUGINS=a,b builds those plugins into it
+	test/e2e/stack/stack.sh up
+
+e2e-stack-down:
+	test/e2e/stack/stack.sh down
+
+# Load and profiling (test/load): k6 scenarios against a throwaway Marmot seeded with a synthetic catalog. Needs k6. Run by hand; never a PR check.
+load: ## Load smoke: fresh stack, seed scale S, k6 smoke profile with an error-rate ceiling
+	test/load/run.sh smoke
+
+profile: ## Profiling run: fresh stack, seed scale M, an A/A pair, then every scenario with pprof and Postgres statistics per phase into test/load/.results/<time>/
+	test/load/run.sh profile
 
 clean:
 	rm -rf bin/ internal/static/build/
@@ -68,8 +154,9 @@ server-lint:
 frontend-lint:
 	cd web/marmot && pnpm install && pnpm run lint
 
+# The icon bundle is generated and untracked, so a fresh checkout needs it before the type check.
 frontend-typecheck:
-	cd web/marmot && pnpm install && pnpm run check
+	cd web/marmot && pnpm install && node scripts/generate-icon-bundle.mjs && pnpm run check
 
 frontend-i18n-check:
 	cd web/marmot && pnpm install && pnpm run i18n:check
@@ -80,10 +167,8 @@ fix:
 actionlint:
 	actionlint
 
-openlineage-it: ## Run real OpenLineage producers against a throwaway Marmot built from this checkout
-	test/integration/openlineage/stack.sh up
-	go test -tags openlineage_it -count=1 -v ./test/integration/openlineage/
-	@echo "Marmot is still running for a look; stop it with test/integration/openlineage/stack.sh down"
+openlineage-it: ## Run real OpenLineage producers (duck_lineage, dbt-ol, Spark) against a throwaway Marmot: the e2e suites openlineage and openlineage-spark
+	$(E2E_RUN) -suite openlineage,openlineage-spark
 
 docker-build:
 	docker build -t marmot -f deployments/docker/Dockerfile.backend .
@@ -104,6 +189,8 @@ sdk-clean: sdk-go-clean sdk-py-clean sdk-ts-clean
 SDK_GO_DIR := sdk/go
 SDK_PY_DIR := sdk/python
 SDK_TS_DIR := sdk/ts
+# orjson advisories with no fixed release yet; orjson arrives only through langsmith in the langchain extra. Remove each id once a fixed orjson is out.
+PIP_AUDIT_IGNORE := PYSEC-2026-4403 PYSEC-2026-4405 PYSEC-2026-4406
 SDK_OPENAPI3 := docs/.openapi3.yaml
 
 sdk-go-generate: swagger $(GO_SWAGGER)
@@ -159,7 +246,7 @@ sdk-py-lint: sdk-py-install
 	cd $(SDK_PY_DIR) && uv run mypy src/marmot
 	cd $(SDK_PY_DIR) && uv run mypy examples
 	@cd $(SDK_PY_DIR) && for attempt in 1 2 3; do \
-		if uv run pip-audit --skip-editable; then exit 0; fi; \
+		if uv run pip-audit --skip-editable $(addprefix --ignore-vuln ,$(PIP_AUDIT_IGNORE)); then exit 0; fi; \
 		if [ "$$attempt" -lt 3 ]; then \
 			echo "pip-audit attempt $$attempt failed, retrying in $$((attempt * 10))s"; \
 			sleep $$((attempt * 10)); \

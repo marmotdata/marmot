@@ -1,0 +1,61 @@
+{
+  "plugin": "discord",
+  "trace": [
+    "TestDiscordEveryoneCannotView: fixture/everyone-hidden overrides the guild and its channels: @everyone's role permissions are the default without VIEW_CHANNEL (2222085186636352), and only #general has an @everyone overwrite, allow 1024 (VIEW_CHANNEL)",
+    "Discord's permission algorithm (https://docs.discord.com/developers/topics/permissions, 'Permission Overwrites'): start from @everyone's role permissions, then apply the channel's @everyone overwrite deny and allow; so only #general is visible to @everyone and every other channel is hidden from it",
+    "source.go IncludePrivate (default false): 'Catalogue channels hidden from @everyone as well'; with it off only the server and #general (with its CONTAINS edge) are catalogued; #general's metadata is as in expected.json (private false)",
+    "The plugin decides privacy from the channel overwrite's deny alone (source.go:201-209 private) and never reads the role, so it catalogues data-eng, announcements and questions too: finding B5"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/server/discord@${ZONE}/900000000000000001",
+      "type": "Server",
+      "name": "E2E Guild",
+      "providers": [
+        "Discord"
+      ],
+      "description": "Guild for e2e",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "guild_id": "900000000000000001",
+        "url": "https://discord.com/channels/900000000000000001",
+        "member_count": 120,
+        "locale": "en-GB"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/discord@${ZONE}/900000000000000001.900000000000000011",
+      "type": "Channel",
+      "name": "#general",
+      "providers": [
+        "Discord"
+      ],
+      "description": "Say hello",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": "900000000000000011",
+        "server": "E2E Guild",
+        "channel_type": "text",
+        "private": false,
+        "nsfw": false,
+        "url": "https://discord.com/channels/900000000000000001/900000000000000011",
+        "topic": "Say hello"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/server/discord@${ZONE}/900000000000000001",
+      "target": "mrn://asset/channel/discord@${ZONE}/900000000000000001.900000000000000011",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 2,
+    "lineage_created": 1
+  }
+}

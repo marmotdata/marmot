@@ -1,0 +1,15 @@
+# "catalog" is the product term in UI strings.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-9.yml
+  format: json
+  view: Messages
+  input: |
+    {"roles_summary_load_error": "Could not load the permission catalog."}
+  absent: Marmot.R-WRITE-9
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-9.yml
+  format: json
+  view: Messages
+  input: |
+    {"roles_summary_load_error": "Could not load the permission catalogue."}
+  contains: Marmot.R-WRITE-9

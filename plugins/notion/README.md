@@ -8,7 +8,7 @@ Notion's API calls a database's table a *data source*; a database with several d
 
 The plugin sees exactly what the integration has been given: in Notion, a page or database is shared with an integration from its **Connections** menu, and everything under it comes along.
 
-On a Marmot with a Notion connection, click **Connect to Notion** and choose the pages to share. Marmot sets `token` before each run; the plugin never sees the refresh token or the app's secret.
+On a Marmot with a Notion connection, select **Connect to Notion** and choose the pages to share. Marmot sets `token` before each run; the plugin never sees the refresh token or the app's secret.
 
 Without a connection, create an [internal integration](https://developers.notion.com/docs/create-a-notion-integration), give it the capabilities below, share the pages to catalogue with it, and set `token` to its secret.
 

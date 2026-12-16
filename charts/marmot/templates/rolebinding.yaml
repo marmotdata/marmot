@@ -16,7 +16,7 @@ roleRef:
   name: {{ include "marmot.fullname" . }}-encryption-key-manager
 subjects:
 - kind: ServiceAccount
-  name: {{ include "marmot.serviceAccountName" . }}
+  name: {{ include "marmot.fullname" . }}-encryption-key-generator
   namespace: {{ .Release.Namespace }}
 {{- end }}
 {{- if .Values.operator.enabled }}

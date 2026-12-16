@@ -11,6 +11,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/api/v1/common"
 	"github.com/marmotdata/marmot/internal/core/dataproduct"
+	"github.com/marmotdata/marmot/internal/core/imageproc"
 	"github.com/marmotdata/marmot/internal/core/user"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/rs/zerolog/log"
@@ -902,6 +903,10 @@ func (h *Handler) uploadImage(w http.ResponseWriter, r *http.Request) {
 			common.RespondError(w, http.StatusBadRequest, err.Error())
 		case errors.Is(err, dataproduct.ErrImageTooLarge):
 			common.RespondError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, imageproc.ErrDimensionsTooLarge):
+			common.RespondError(w, http.StatusBadRequest, "Image dimensions are too large")
+		case errors.Is(err, imageproc.ErrDecodeFailed), errors.Is(err, imageproc.ErrUnsupportedFormat):
+			common.RespondError(w, http.StatusBadRequest, "Image could not be read")
 		case errors.Is(err, dataproduct.ErrInvalidInput):
 			common.RespondError(w, http.StatusBadRequest, err.Error())
 		default:

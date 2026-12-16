@@ -26,16 +26,22 @@ class ServeRotateKeysRequest(BaseModel):
     ServeRotateKeysRequest
     """
 
+    approval_key_uri: StrictStr | None = None
     ca_key_uri: StrictStr | None = Field(
         default=None,
-        description="CAKeyURI and SigningKeyURI name new KMS keys. Leave both empty to have Marmot generate keys it stores encrypted, which is refused when the current keys are in a KMS.",
+        description="CAKeyURI, SigningKeyURI and ApprovalKeyURI name new KMS keys, all three or none; the approval key must be a key of its own. Leave them empty to have Marmot generate keys it stores encrypted, which is refused when the current keys are in a KMS.",
     )
     immediate: StrictBool | None = Field(
         default=None,
         description="Immediate switches to the new keys at once and stops trusting the old ones, for a suspected compromise; serving plugins must then be restarted.",
     )
     signing_key_uri: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["ca_key_uri", "immediate", "signing_key_uri"]
+    __properties: ClassVar[list[str]] = [
+        "approval_key_uri",
+        "ca_key_uri",
+        "immediate",
+        "signing_key_uri",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -86,6 +92,7 @@ class ServeRotateKeysRequest(BaseModel):
 
         return cls.model_validate(
             {
+                "approval_key_uri": obj.get("approval_key_uri"),
                 "ca_key_uri": obj.get("ca_key_uri"),
                 "immediate": obj.get("immediate"),
                 "signing_key_uri": obj.get("signing_key_uri"),

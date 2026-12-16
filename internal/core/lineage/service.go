@@ -23,6 +23,8 @@ type Service interface {
 	CreateDirectLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string) (string, error)
 	// CreateDeclaredLineage is CreateDirectLineage that also records who declared the edge and any column-level mappings.
 	CreateDeclaredLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (string, error)
+	// DeclareLineage is CreateDeclaredLineage that also says whether the edge was already there and whether this declarer took it over from another.
+	DeclareLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (DeclareOutcome, error)
 	BatchObservedLineage(ctx context.Context, edges []ObservedEdge) error
 	EdgeExists(ctx context.Context, source, target string) (bool, error)
 	DeleteDirectLineage(ctx context.Context, edgeID string) error
@@ -98,34 +100,34 @@ func (s *service) resolve(ctx context.Context, mrns ...string) ([]string, error)
 }
 
 func (s *service) CreateDeclaredLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (string, error) {
+	outcome, err := s.DeclareLineage(ctx, sourceMRN, targetMRN, lineageType, jobMRN, declaredBy, columnLineage)
+	return outcome.EdgeID, err
+}
+
+func (s *service) DeclareLineage(ctx context.Context, sourceMRN string, targetMRN string, lineageType string, jobMRN string, declaredBy string, columnLineage []ColumnEdge) (DeclareOutcome, error) {
 	refs := []string{sourceMRN, targetMRN}
 	if jobMRN != "" {
 		refs = append(refs, jobMRN)
 	}
 	resolved, err := s.resolve(ctx, refs...)
 	if err != nil {
-		return "", err
+		return DeclareOutcome{}, err
 	}
 	sourceMRN, targetMRN = resolved[0], resolved[1]
 	if jobMRN != "" {
 		jobMRN = resolved[2]
 	}
 
-	existed, err := s.repo.EdgeExists(ctx, sourceMRN, targetMRN)
+	outcome, err := s.repo.CreateDeclaredLineage(ctx, sourceMRN, targetMRN, lineageType, jobMRN, declaredBy, columnLineage)
 	if err != nil {
-		return "", err
+		return DeclareOutcome{}, err
 	}
 
-	edgeID, err := s.repo.CreateDeclaredLineage(ctx, sourceMRN, targetMRN, lineageType, jobMRN, declaredBy, columnLineage)
-	if err != nil {
-		return "", err
-	}
-
-	if !existed && s.lineageObserver != nil {
+	if !outcome.Existed && s.lineageObserver != nil {
 		s.lineageObserver.OnEdgeCreated(ctx, sourceMRN, targetMRN, lineageType)
 	}
 
-	return edgeID, nil
+	return outcome, nil
 }
 
 func (s *service) DeleteDirectLineage(ctx context.Context, edgeID string) error {

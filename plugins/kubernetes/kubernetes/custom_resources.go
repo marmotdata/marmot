@@ -34,7 +34,7 @@ type ResourceType struct {
 	Version   string `json:"version,omitempty" description:"API version. Defaults to the version the API server prefers"`
 	Kind      string `json:"kind,omitempty" description:"Kind, such as Kustomization. Give this or resource"`
 	Resource  string `json:"resource,omitempty" description:"Plural resource name, such as kustomizations. Give this or kind"`
-	AssetType string `json:"asset_type,omitempty" description:"Asset type to catalogue objects as. Defaults to the kind"`
+	AssetType string `json:"asset_type,omitempty" description:"Asset type to catalog objects as. Defaults to the kind"`
 }
 
 func (t ResourceType) String() string {

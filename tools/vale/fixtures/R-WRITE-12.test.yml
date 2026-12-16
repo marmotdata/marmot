@@ -1,0 +1,11 @@
+# No directional references.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-12.yml
+  input: |
+    Set the values from the configuration table. Requests below 10 MB are accepted. Upstream assets are on the left.
+  absent: Marmot.R-WRITE-12
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-12.yml
+  input: |
+    Set the values as shown above, then repeat the steps for the former.
+  contains: Marmot.R-WRITE-12

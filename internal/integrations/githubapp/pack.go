@@ -15,7 +15,7 @@ func packIDs(ids []int64) []byte {
 	out := make([]byte, 0, len(s)*4)
 	var prev int64
 	for _, id := range s {
-		out = binary.AppendUvarint(out, uint64(id-prev))
+		out = binary.AppendUvarint(out, uint64(id-prev)) //nolint:gosec // G115: ids are sorted so the delta is never negative
 		prev = id
 	}
 	return out

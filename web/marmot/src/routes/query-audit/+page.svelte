@@ -31,6 +31,7 @@
 		QuerySource
 	} from '#lib/dataquery/types.ts';
 	import QueryDetail from '#components/dataquery/QueryDetail.svelte';
+	import NoAccess from '#components/ui/NoAccess.svelte';
 
 	// The record of every data query, for whoever answers for how data is used: stewards and auditors as much as engineers, so it lives with governance rather than system settings. Every filter lives in the URL so other pages can link to a filtered audit, and ?id= opens one query's details.
 	type Range = '24h' | '7d' | '30d' | '90d';
@@ -398,10 +399,7 @@
 			></mm-pagination>
 		{/if}
 	{:else if $myAccess.checked}
-		<mm-empty-state
-			heading={m.queryaudit_no_access_title()}
-			description={m.queryaudit_no_access_description()}
-		></mm-empty-state>
+		<NoAccess thing={m.queryaudit_no_access_thing()} />
 	{/if}
 </div>
 

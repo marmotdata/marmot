@@ -749,8 +749,12 @@ definitions:
     properties:
       edge:
         $ref: '#/definitions/LineageEdge'
+      error:
+        description: Error says why a failed edge was not written.
+        type: string
       status:
-        description: '"created", "duplicate", or "existing"'
+        description: Status is "created", "existing", "duplicate" (sent earlier in
+          the same batch) or "failed".
         type: string
     type: object
   Bucket:
@@ -2651,6 +2655,13 @@ definitions:
           $ref: '#/definitions/SSOTeamMapping'
         type: array
     type: object
+  ListSSOSeenGroupsResponse:
+    properties:
+      groups:
+        items:
+          $ref: '#/definitions/SSOSeenGroup'
+        type: array
+    type: object
   ListSavedQueriesResponse:
     properties:
       queries:
@@ -4228,6 +4239,15 @@ definitions:
         items:
           $ref: '#/definitions/SSOProvider'
         type: array
+    type: object
+  SSOSeenGroup:
+    properties:
+      group_name:
+        type: string
+      last_seen_at:
+        type: string
+      provider:
+        type: string
     type: object
   SSOTeamMapping:
     properties:
@@ -6072,6 +6092,35 @@ definitions:
         type: string
       name:
         type: string
+    type: object
+  v1_users.PreferencesUpdate:
+    properties:
+      language:
+        description: Language is a BCP 47 language tag such as en or pt-BR
+        example: en
+        type: string
+      notifications:
+        additionalProperties:
+          type: boolean
+        description: Notifications turns each kind of notification on or off; kinds
+          left out keep their setting
+        type: object
+      theme:
+        description: 'Theme is the colour theme: light or dark, or auto to follow
+          the device'
+        enum:
+        - light
+        - dark
+        - auto
+        example: dark
+        type: string
+    type: object
+  v1_users.UpdatePreferencesRequest:
+    properties:
+      preferences:
+        $ref: '#/definitions/v1_users.PreferencesUpdate'
+    required:
+    - preferences
     type: object
   workloadidentity.Discovery:
     properties:
@@ -9127,6 +9176,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/ListJobRunsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
         "401":
           description: Unauthorized
           schema:
@@ -9177,6 +9230,12 @@ paths:
       - ingestion
   /api/v1/ingestion/runs/{id}/cancel:
     post:
+      description: 'Cancels a pending or running job run. A run still discovering
+        stops and writes nothing; a run that already began writing to the catalog
+        finishes its write and stays cancelled. Only runs a Marmot server executes
+        for a pipeline can be stopped: a run started by the CLI, the Kubernetes operator
+        or plugin --serve executes elsewhere and has no pipeline, so cancelling it
+        only marks it cancelled, and deleting a pipeline never finds it.'
       operationId: postIngestionRunsIDCancel
       parameters:
       - description: Job run ID
@@ -9332,6 +9391,13 @@ paths:
       - ingestion
   /api/v1/ingestion/schedules/{id}:
     delete:
+      description: Cancels the pipeline's pending and running job runs, then deletes
+        it. A run still discovering stops without writing to the catalog; a run that
+        already began writing finishes its write. Without teardown the request does
+        not wait for it. With teardown=true the request waits up to a minute for such
+        a write to finish before deleting the pipeline's assets and lineage, and answers
+        409 if it has not, with the pipeline kept and its runs cancelled so the delete
+        can be retried.
       operationId: deleteIngestionSchedulesID
       parameters:
       - description: Schedule ID
@@ -9348,6 +9414,10 @@ paths:
             $ref: '#/definitions/ErrorResponse'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
           schema:
             $ref: '#/definitions/ErrorResponse'
         "500":
@@ -10063,9 +10133,11 @@ paths:
       description: Takes an array of lineage edges, or an array of OpenLineage events
         as the OpenLineage batch endpoint does. An array whose first element has an
         eventTime is read as OpenLineage events, processed in order and answered with
-        an OpenLineageBatchResponse; anything else is read as edges. The body may
-        be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires
-        an API key.
+        an OpenLineageBatchResponse; anything else is read as edges, answered with
+        one result per edge in the order sent, where an edge that could not be written
+        has the status "failed" and an error while the request still answers 200.
+        The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint
+        always requires an API key.
       operationId: postLineageBatch
       parameters:
       - description: Array of lineage edges to create, or of OpenLineage events
@@ -13339,6 +13411,33 @@ paths:
       summary: List configured SSO providers (admin)
       tags:
       - auth
+  /api/v1/sso/seen-groups:
+    get:
+      description: List the group names each single sign-on provider has sent at sign-in
+        in the last 90 days, with when each was last sent
+      operationId: getSsoSeenGroups
+      parameters:
+      - description: Filter by SSO provider
+        in: query
+        name: provider
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ListSSOSeenGroupsResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List groups seen at sign-in
+      tags:
+      - sso
   /api/v1/sso/team-mappings:
     get:
       consumes:
@@ -14581,16 +14680,17 @@ paths:
     put:
       consumes:
       - application/json
-      description: Update preferences for the current user
+      description: Update preferences for the current user. Only the settings named
+        change. theme is light, dark or auto; language is a tag such as en; notifications
+        maps each kind to true or false.
       operationId: putUsersPreferences
       parameters:
-      - description: User preferences
+      - description: The settings to change
         in: body
         name: preferences
         required: true
         schema:
-          additionalProperties: true
-          type: object
+          $ref: '#/definitions/v1_users.UpdatePreferencesRequest'
       produces:
       - application/json
       responses:

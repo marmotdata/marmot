@@ -177,9 +177,11 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 		podLabels[k] = v
 	}
 
+	secretVols, secretMounts := secretVolumes(run)
+
 	automount := false
 	tokenLifetime := int64(marmotTokenLifetime.Seconds())
-	return corev1.PodTemplateSpec{
+	tmpl := corev1.PodTemplateSpec{
 		ObjectMeta: metav1.ObjectMeta{
 			Labels:      podLabels,
 			Annotations: run.Spec.PodAnnotations,
@@ -187,6 +189,10 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 		Spec: corev1.PodSpec{
 			ServiceAccountName:           cfg.IngestServiceAccount,
 			AutomountServiceAccountToken: &automount,
+			SecurityContext:              podSecurityContext(run, len(secretVols) > 0),
+			NodeSelector:                 run.Spec.NodeSelector,
+			Tolerations:                  run.Spec.Tolerations,
+			Affinity:                     run.Spec.Affinity,
 			RestartPolicy:                restart,
 			Containers: []corev1.Container{
 				{
@@ -195,13 +201,13 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 					Command:   command,
 					Env:       jobEnv(run, cfg),
 					Resources: resources,
-					VolumeMounts: []corev1.VolumeMount{
-						{Name: "config", MountPath: "/config", ReadOnly: true},
+					VolumeMounts: append([]corev1.VolumeMount{
+						{Name: "config", MountPath: configMountPath, ReadOnly: true},
 						{Name: "marmot-token", MountPath: marmotTokenDir, ReadOnly: true},
-					},
+					}, secretMounts...),
 				},
 			},
-			Volumes: []corev1.Volume{
+			Volumes: append([]corev1.Volume{
 				{
 					Name: "config",
 					VolumeSource: corev1.VolumeSource{
@@ -224,9 +230,11 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 						},
 					},
 				},
-			},
+			}, secretVols...),
 		},
 	}
+	applyContainerSecurity(&tmpl.Spec, run)
+	return tmpl
 }
 
 // jobEnv returns the Run's env followed by the operator's own variables, so a later duplicate can never redirect the Job (and its ServiceAccount token) away from Marmot even if admission validation was bypassed
@@ -279,3 +287,5 @@ func commonLabels(run *runsv1alpha1.Run) map[string]string {
 		"runs.marmotdata.io/run":       run.Name,
 	}
 }
+
+func ptr[T any](v T) *T { return &v }

@@ -111,12 +111,21 @@ func runInvitationChecks(t *testing.T, db *pgxpool.Pool) {
 		t.Fatalf("withdrawing an accepted invitation: err = %v", err)
 	}
 
-	// Single sign-on claims an invitation for the same address, even after the link expired.
+	// Single sign-on claims an invitation for the same address, but not once it has expired: renewing it lets the person in again.
 	sso, err := svc.Invite(ctx, InviteInput{Email: "Sam@Example.com", RoleNames: []string{"user"}}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(ctx, `UPDATE user_invites SET expires_at = NOW() - interval '1 day' WHERE user_id = $1`, sso.User.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.ProvisionSSO(ctx, CreateUserInput{
+		Username: "sam@example.com", Name: "Sam", OAuthProvider: "okta", OAuthProviderID: "sub-1",
+		OAuthProviderData: map[string]interface{}{"email_verified": true},
+	}); !errors.Is(err, ErrInviteExpired) {
+		t.Fatalf("ProvisionSSO for an expired invitation: err = %v, want ErrInviteExpired", err)
+	}
+	if _, err := svc.RenewInvite(ctx, sso.User.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	linked, created, err := svc.ProvisionSSO(ctx, CreateUserInput{

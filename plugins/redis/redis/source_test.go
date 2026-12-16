@@ -152,7 +152,7 @@ db1:keys=50,expires=5,avg_ttl=2000
 func TestDatabaseAsset_MRNIsTheDatabaseNumberUnderTheZone(t *testing.T) {
 	s := &Source{config: &Config{Host: "Cache.internal", Port: 6379}}
 
-	a := s.createDatabaseAsset("Cache.internal", 6379, "db0", nil, nil, nil, nil, nil)
+	a := s.createDatabaseAsset("Cache.internal", 6379, "db0", nil, nil, nil, nil)
 
 	require.NotNil(t, a.MRN)
 	assert.Equal(t, "db0", *a.Name)
@@ -163,7 +163,21 @@ func TestDatabaseAsset_MRNIsTheDatabaseNumberUnderTheZone(t *testing.T) {
 func TestDatabaseAsset_MRNCarriesTheZone(t *testing.T) {
 	s := &Source{config: &Config{BaseConfig: pluginsdk.BaseConfig{Zone: "sessions"}, Host: "cache.internal", Port: 6379}}
 
-	a := s.createDatabaseAsset("cache.internal", 6379, "db1", nil, nil, nil, nil, nil)
+	a := s.createDatabaseAsset("cache.internal", 6379, "db1", nil, nil, nil, nil)
 
 	assert.Equal(t, "mrn://asset/database/redis@sessions/db1", *a.MRN)
+}
+
+func TestDatabaseAsset_MetadataHoldsNoLiveServerStats(t *testing.T) {
+	s := &Source{config: &Config{Host: "cache.internal", Port: 6379}}
+	replication := map[string]string{"role": "master"}
+
+	first := s.createDatabaseAsset("cache.internal", 6379, "db0", map[string]string{"keys": "3", "expires": "1", "avg_ttl": "59000"}, map[string]string{"redis_version": "8.0.0", "uptime_in_seconds": "10"}, map[string]string{"used_memory_human": "1.00M", "maxmemory_policy": "noeviction"}, replication)
+	later := s.createDatabaseAsset("cache.internal", 6379, "db0", map[string]string{"keys": "3", "expires": "1", "avg_ttl": "41000"}, map[string]string{"redis_version": "8.0.0", "uptime_in_seconds": "70"}, map[string]string{"used_memory_human": "1.20M", "maxmemory_policy": "noeviction"}, replication)
+
+	assert.Equal(t, first.Metadata, later.Metadata, "a server whose data has not changed must describe each database the same way on every run")
+	assert.Equal(t, map[string]interface{}{
+		"host": "cache.internal", "port": 6379, "database": "db0", "redis_version": "8.0.0", "role": "master",
+		"maxmemory_policy": "noeviction", "key_count": int64(3), "expires_count": int64(1),
+	}, first.Metadata)
 }

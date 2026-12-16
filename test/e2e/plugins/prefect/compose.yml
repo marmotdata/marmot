@@ -1,0 +1,19 @@
+# A self-hosted Prefect server (SQLite backend) the prefect plugin test seeds by running the checked-in flows in fixture/ against it. Pinned by digest; the tag is a note.
+services:
+  prefect:
+    image: prefecthq/prefect@sha256:816066a3b3820b208daf9709b7084b0164128b1231c0942ebd1ee5369fb05468 # prefecthq/prefect:3-latest (3.9.6)
+    command: ["prefect", "server", "start", "--host", "0.0.0.0", "--port", "4200"]
+    environment:
+      PREFECT_API_URL: http://127.0.0.1:4200/api
+      PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+      PREFECT_UI_ENABLED: "false"
+    volumes:
+      - ./fixture:/fixture:ro
+    ports:
+      - "127.0.0.1::4200"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4200/api/health')"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

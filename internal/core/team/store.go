@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -50,6 +51,9 @@ type Repository interface {
 	GetMappingsForGroups(ctx context.Context, provider string, groups []string) ([]*SSOTeamMapping, error)
 	UpdateGroupMapping(ctx context.Context, id, teamID, roleID, memberRole string) error
 	SummariseTeams(ctx context.Context, teams []*Team) ([]*TeamSummary, error)
+
+	RecordSeenGroups(ctx context.Context, provider string, groups []string, retention time.Duration) error
+	ListSeenGroups(ctx context.Context, provider string, since time.Time) ([]*SeenGroup, error)
 
 	AddAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error
 	RemoveAssetOwner(ctx context.Context, assetID, ownerType, ownerID string) error
@@ -956,12 +960,13 @@ func (r *PostgresRepository) ListAssetsByOwner(ctx context.Context, ownerType, o
 func (r *PostgresRepository) SearchOwners(ctx context.Context, query string, limit int) ([]*Owner, error) {
 	owners := []*Owner{}
 
-	// Search users
+	// Deactivated members cannot take ownership, so only active members and those with an invitation still open are offered; both inactive states share active = false and only the invitation row tells them apart.
 	usersQuery := `
 		SELECT 'user' as type, u.id, u.name, u.username, ui.provider_email, u.profile_picture
 		FROM users u
 		LEFT JOIN user_identities ui ON u.id = ui.user_id
-		WHERE u.name ILIKE '%' || $1 || '%' OR u.username ILIKE '%' || $1 || '%'
+		WHERE (u.name ILIKE '%' || $1 || '%' OR u.username ILIKE '%' || $1 || '%')
+		  AND (u.active OR EXISTS (SELECT 1 FROM user_invites inv WHERE inv.user_id = u.id))
 		ORDER BY u.name
 		LIMIT $2`
 

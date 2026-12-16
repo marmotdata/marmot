@@ -16,7 +16,7 @@ import (
 // swagger:model UpdatePasswordRequest
 type UpdatePasswordRequest struct {
 
-	// Required unless the account is waiting on a forced password change.
+	// Required unless the account is waiting on a forced password change or the session was signed in within the last hour.
 	CurrentPassword string `json:"current_password,omitempty"`
 
 	// new password

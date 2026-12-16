@@ -1,0 +1,452 @@
+{
+  "plugin": "cockroachdb",
+  "trace": [
+    "plugins/cockroachdb/cockroachdb/source.go parseConfig: pluginsdk.ApplyDefaults, so exclude_databases is [system] and every default-true option is on; with no database set every other database is discovered (defaultdb, postgres, shop)",
+    "source.go databaseAsset: metadata host, port, database, owner (pg_database datdba) and server_version (version()); no description; CONTAINS edge to every relation in it",
+    "discover.go listRelations + source.go relationAsset: pg_class relkind r/p/f/v/m outside pg_catalog, information_schema, crdb_internal and pg_extension; metadata database, schema, table_name, object_type (table, view, materialized_view), owner, comment when set, materialized for m, estimated_row_count for anything but a plain view; no host or port; description = comment",
+    "discover.go listRowCounts: estimated_row_count from crdb_internal.table_row_statistics (exact after ANALYZE; a materialized view cannot be analysed and reads 0)",
+    "discover.go listColumns + buildColumns: pluginsdk.Column JSON from information_schema.columns: column_name, data_type (crdb_sql_type), is_nullable, is_primary_key (omitted when false), description (column comment), default_expression, generation_expression for computed columns; hidden columns (the implicit rowid) dropped",
+    "discover.go listForeignKeys: FOREIGN_KEY per referencing/referenced pair from pg_constraint, including the cross-schema order_items -> inventory.products",
+    "discover.go viewLineage + views.go: VIEW_OF from each relation named after FROM/JOIN in pg_views/pg_matviews definitions, with column lineage from plugin-sdk@v0.0.0-20261113105736-7bb09ec63903 lineage/sql (postgres parser, cockroachdb dialect); the postgres parser marks any renamed column non-plain, so a rename is 'expression' (corrected after the first run, see the agent log)",
+    "Vendor facts (crdb_sql_type strings, version string, owners, hidden rowid) read from the seeded fixture's catalog before the plugin's first run",
+    "plugin-sdk mrn: mrn://asset/<type>/cockroachdb@<zone>/<db>.<schema>.<name>, database .../<db>",
+    "Removal is documented in web/docs/docs/MRNs/index.md"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/cockroachdb@${ZONE}/defaultdb",
+      "type": "Database",
+      "name": "defaultdb",
+      "providers": [
+        "CockroachDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "defaultdb",
+        "owner": "root",
+        "server_version": "CockroachDB CCL v25.4.23 (x86_64-pc-linux-gnu, built 2026/12/04 05:32:40, go1.23.12 X:nocoverageredesign)"
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/cockroachdb@${ZONE}/postgres",
+      "type": "Database",
+      "name": "postgres",
+      "providers": [
+        "CockroachDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "postgres",
+        "owner": "root",
+        "server_version": "CockroachDB CCL v25.4.23 (x86_64-pc-linux-gnu, built 2026/12/04 05:32:40, go1.23.12 X:nocoverageredesign)"
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/cockroachdb@${ZONE}/shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "CockroachDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "shop",
+        "owner": "root",
+        "server_version": "CockroachDB CCL v25.4.23 (x86_64-pc-linux-gnu, built 2026/12/04 05:32:40, go1.23.12 X:nocoverageredesign)"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/cockroachdb@${ZONE}/shop.inventory.products",
+      "type": "Table",
+      "name": "products",
+      "providers": [
+        "CockroachDB"
+      ],
+      "description": "Things we sell",
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "inventory",
+        "table_name": "products",
+        "object_type": "table",
+        "owner": "root",
+        "comment": "Things we sell",
+        "estimated_row_count": 3
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INT8",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "sku",
+          "data_type": "STRING",
+          "is_nullable": false
+        },
+        {
+          "column_name": "unit_price",
+          "data_type": "DECIMAL(10,2)",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/cockroachdb@${ZONE}/shop.inventory.stock_levels",
+      "type": "Table",
+      "name": "stock_levels",
+      "providers": [
+        "CockroachDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "inventory",
+        "table_name": "stock_levels",
+        "object_type": "table",
+        "owner": "root",
+        "estimated_row_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "product_id",
+          "data_type": "INT8",
+          "is_nullable": false
+        },
+        {
+          "column_name": "warehouse",
+          "data_type": "STRING",
+          "is_nullable": false
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "INT8",
+          "is_nullable": false,
+          "default_expression": "0"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/cockroachdb@${ZONE}/shop.public.customer_emails",
+      "type": "View",
+      "name": "customer_emails",
+      "providers": [
+        "CockroachDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "customer_emails",
+        "object_type": "materialized_view",
+        "owner": "root",
+        "materialized": true,
+        "estimated_row_count": 0
+      },
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "INT8",
+          "is_nullable": true
+        },
+        {
+          "column_name": "email",
+          "data_type": "STRING",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "CockroachDB"
+      ],
+      "description": "People who place orders",
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "customers",
+        "object_type": "table",
+        "owner": "root",
+        "comment": "People who place orders",
+        "estimated_row_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INT8",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "email",
+          "data_type": "STRING",
+          "is_nullable": false,
+          "description": "Login email"
+        },
+        {
+          "column_name": "name",
+          "data_type": "STRING",
+          "is_nullable": true
+        },
+        {
+          "column_name": "email_domain",
+          "data_type": "STRING",
+          "is_nullable": true,
+          "generation_expression": "split_part(email, '@', 2)"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.order_items",
+      "type": "Table",
+      "name": "order_items",
+      "providers": [
+        "CockroachDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "order_items",
+        "object_type": "table",
+        "owner": "root",
+        "estimated_row_count": 4
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "INT8",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "product_id",
+          "data_type": "INT8",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "INT8",
+          "is_nullable": false
+        },
+        {
+          "column_name": "unit_price",
+          "data_type": "DECIMAL(10,2)",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/cockroachdb@${ZONE}/shop.public.order_totals",
+      "type": "View",
+      "name": "order_totals",
+      "providers": [
+        "CockroachDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "order_totals",
+        "object_type": "view",
+        "owner": "root"
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "INT8",
+          "is_nullable": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "INT8",
+          "is_nullable": true
+        },
+        {
+          "column_name": "total",
+          "data_type": "DECIMAL",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "CockroachDB"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "shop",
+        "schema": "public",
+        "table_name": "orders",
+        "object_type": "table",
+        "owner": "root",
+        "estimated_row_count": 3
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INT8",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "INT8",
+          "is_nullable": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "STRING",
+          "is_nullable": false,
+          "default_expression": "'new'"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/cockroachdb@${ZONE}/shop",
+      "target": "mrn://asset/table/cockroachdb@${ZONE}/shop.inventory.products",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/cockroachdb@${ZONE}/shop",
+      "target": "mrn://asset/table/cockroachdb@${ZONE}/shop.inventory.stock_levels",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/cockroachdb@${ZONE}/shop",
+      "target": "mrn://asset/view/cockroachdb@${ZONE}/shop.public.customer_emails",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/cockroachdb@${ZONE}/shop",
+      "target": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/cockroachdb@${ZONE}/shop",
+      "target": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.order_items",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/cockroachdb@${ZONE}/shop",
+      "target": "mrn://asset/view/cockroachdb@${ZONE}/shop.public.order_totals",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/cockroachdb@${ZONE}/shop",
+      "target": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/cockroachdb@${ZONE}/shop.inventory.stock_levels",
+      "target": "mrn://asset/table/cockroachdb@${ZONE}/shop.inventory.products",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.orders",
+      "target": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.customers",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.order_items",
+      "target": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.orders",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.order_items",
+      "target": "mrn://asset/table/cockroachdb@${ZONE}/shop.inventory.products",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.orders",
+      "target": "mrn://asset/view/cockroachdb@${ZONE}/shop.public.order_totals",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "order_id",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.order_items",
+      "target": "mrn://asset/view/cockroachdb@${ZONE}/shop.public.order_totals",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "quantity",
+            "unit_price"
+          ],
+          "to_column": "total",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/cockroachdb@${ZONE}/shop.public.customers",
+      "target": "mrn://asset/view/cockroachdb@${ZONE}/shop.public.customer_emails",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "customer_id",
+          "transform": "expression",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "email"
+          ],
+          "to_column": "email",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 10,
+    "lineage_created": 14
+  }
+}

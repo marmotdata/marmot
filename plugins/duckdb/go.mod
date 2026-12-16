@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/duckdb
 
-go 1.26.5
+go 1.27
 
 require (
 	github.com/duckdb/duckdb-go/v2 v2.20000.0

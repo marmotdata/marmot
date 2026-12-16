@@ -1,0 +1,17 @@
+# Metabase with its default H2 application database and bundled Sample Database, seeded by the metabase plugin test through the REST API. Pinned by digest; the tag is a note.
+services:
+  metabase:
+    image: metabase/metabase@sha256:e3452160d3985c27e45ef4b0894dcae165d0d0f82a227cd7dd4c2afe4cb4f13a # metabase/metabase:latest
+    environment:
+      JAVA_OPTS: "-Xmx1g"
+      MB_LOAD_SAMPLE_CONTENT: "false"
+      MB_ANON_TRACKING_ENABLED: "false"
+      MB_CHECK_FOR_UPDATES: "false"
+    ports:
+      - "127.0.0.1::3000"
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/health | grep -q ok"]
+      interval: 3s
+      timeout: 5s
+      retries: 100

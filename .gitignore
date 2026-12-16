@@ -83,3 +83,7 @@ go.work.sum
 !/plugins/*/*.*
 !/plugins/*/*/
 !/plugins/*/Makefile
+
+# Personal agent configuration (R-AGENT-2, D-17): nothing under .claude/ is committed
+CLAUDE.local.md
+.claude/

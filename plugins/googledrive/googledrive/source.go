@@ -53,7 +53,7 @@ type Config struct {
 	FolderID        string `json:"folder_id,omitempty" group:"Discovery" label:"Folder ID" description:"Only discover this folder and everything under it"`
 
 	// What to discover
-	IncludeFiles        bool     `json:"include_files" group:"Discovery" description:"Discover files, not just folders" default:"true"`
+	IncludeFiles        bool     `json:"include_files" group:"Discovery" description:"Discover files as well as folders" default:"true"`
 	IncludeSpreadsheets bool     `json:"include_spreadsheets" group:"Discovery" description:"Discover Google Sheets, including each of their sheets" default:"true"`
 	IncludeWorksheets   bool     `json:"include_worksheets" group:"Discovery" description:"Discover each sheet of a spreadsheet as a table, with its columns. Needs the Sheets read scope" default:"true"`
 	IncludeTrashed      bool     `json:"include_trashed" group:"Discovery" description:"Discover files in the trash" default:"false"`

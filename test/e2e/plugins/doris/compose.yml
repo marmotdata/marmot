@@ -1,0 +1,14 @@
+# The Apache Doris all-in-one image (frontend and backend in one container) that the doris plugin test seeds over the MySQL protocol and discovers. Pinned by digest; the tag is a note. It needs about 4 GiB, so run it alone.
+services:
+  doris:
+    image: apache/doris@sha256:83538f071c8ea22134b8151d8b751cdf36da9e1a5da315443ba461909ee11835 # apache/doris:doris-all-in-one-2.1.0
+    ports:
+      - "127.0.0.1::9030"
+    mem_limit: 4g
+    healthcheck:
+      # Alive is not enough: until the backend has reported its disk (TotalCapacity 0.000), CREATE TABLE fails with "Failed to find enough backend".
+      test: ["CMD-SHELL", "mysql -h127.0.0.1 -P9030 -uroot -e 'SHOW BACKENDS\\G' | grep -q 'Alive: true' && mysql -h127.0.0.1 -P9030 -uroot -e 'SHOW BACKENDS\\G' | grep 'TotalCapacity:' | grep -qv ' 0.000'"]
+      interval: 5s
+      timeout: 10s
+      retries: 60
+      start_period: 30s

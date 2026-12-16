@@ -1,0 +1,218 @@
+{
+  "plugin": "sqlite",
+  "trace": [
+    "plugins/sqlite/sqlite/source.go discoverTablesAndViews: one asset per sqlite_master row of type table (Table) or view (View), sqlite_* excluded by default; metadata exactly path (the configured path), table_name and object_type ('table' or 'view'); no description; providers SQLite; tags from config (none)",
+    "source.go getBulkColumnInfo: schema.columns from pragma_table_info in cid order: column_name, data_type (declared type as written, empty for a view column computed by an expression), is_nullable (notnull = 0, so an INTEGER PRIMARY KEY without NOT NULL reads nullable), is_primary_key (pk > 0, both columns of a composite key), column_default (dflt_value text) only when set",
+    "source.go discoverForeignKeys: one FOREIGN_KEY edge per (referencing table, referenced table) pair from pragma_foreign_key_list, deduplicated, so order_items' two keys to products give one edge",
+    "source.go collectTableStatistics: row and column counts go to statistics, not asset metadata",
+    "source.go assetMRN + plugin-sdk@v0.0.0-20261109181633-c7fd293ab06a config.go AssetMRN, mrn/mrn.go Asset/JoinPath: mrn://asset/<type lowercased>/sqlite@<zone>/<file name without extension>.<table>, all lowercased",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/table/sqlite@${ZONE}/shop.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "SQLite"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "${DBPATH}",
+        "table_name": "customers",
+        "object_type": "table"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INTEGER",
+          "is_nullable": true,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "email",
+          "data_type": "TEXT",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "name",
+          "data_type": "TEXT",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/sqlite@${ZONE}/shop.order_items",
+      "type": "Table",
+      "name": "order_items",
+      "providers": [
+        "SQLite"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "${DBPATH}",
+        "table_name": "order_items",
+        "object_type": "table"
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "INTEGER",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "sku",
+          "data_type": "TEXT",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "INTEGER",
+          "is_nullable": false,
+          "is_primary_key": false,
+          "column_default": "1"
+        },
+        {
+          "column_name": "replaced_sku",
+          "data_type": "TEXT",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/sqlite@${ZONE}/shop.order_totals",
+      "type": "View",
+      "name": "order_totals",
+      "providers": [
+        "SQLite"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "${DBPATH}",
+        "table_name": "order_totals",
+        "object_type": "view"
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "INTEGER",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "INTEGER",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "items",
+          "data_type": "",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/sqlite@${ZONE}/shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "SQLite"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "${DBPATH}",
+        "table_name": "orders",
+        "object_type": "table"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INTEGER",
+          "is_nullable": true,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "INTEGER",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "placed_at",
+          "data_type": "TEXT",
+          "is_nullable": false,
+          "is_primary_key": false,
+          "column_default": "CURRENT_TIMESTAMP"
+        },
+        {
+          "column_name": "status",
+          "data_type": "VARCHAR(20)",
+          "is_nullable": false,
+          "is_primary_key": false,
+          "column_default": "'new'"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/sqlite@${ZONE}/shop.products",
+      "type": "Table",
+      "name": "products",
+      "providers": [
+        "SQLite"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "${DBPATH}",
+        "table_name": "products",
+        "object_type": "table"
+      },
+      "columns": [
+        {
+          "column_name": "sku",
+          "data_type": "TEXT",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "unit_price",
+          "data_type": "NUMERIC(10,2)",
+          "is_nullable": false,
+          "is_primary_key": false
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/table/sqlite@${ZONE}/shop.orders",
+      "target": "mrn://asset/table/sqlite@${ZONE}/shop.customers",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/sqlite@${ZONE}/shop.order_items",
+      "target": "mrn://asset/table/sqlite@${ZONE}/shop.orders",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/sqlite@${ZONE}/shop.order_items",
+      "target": "mrn://asset/table/sqlite@${ZONE}/shop.products",
+      "type": "FOREIGN_KEY"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 3
+  }
+}

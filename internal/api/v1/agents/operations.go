@@ -114,6 +114,7 @@ func (h *Handler) recordRun(w http.ResponseWriter, r *http.Request) {
 		ObservedAssets: req.ObservedAssets,
 
 		ServiceAccountID: serviceAccountID,
+		MayWriteLineage:  common.HasPermission(r.Context(), "assets", "manage"),
 	})
 	if errors.Is(err, agent.ErrAgentNotFound) {
 		common.RespondError(w, http.StatusNotFound, "agent not found")

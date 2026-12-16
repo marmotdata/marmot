@@ -8,9 +8,12 @@ import noUntranslatedStrings from './eslint-rules/no-untranslated-strings.js';
 import {
 	buttonCaptionRule,
 	iconNamesRule,
+	inlineColourRule,
 	onePrimaryRule,
-	rawColourRule
+	rawColourRule,
+	rawLengthRule
 } from './eslint-rules/design-system.js';
+import betterTailwind from 'eslint-plugin-better-tailwindcss';
 import plainTextParser from './eslint-rules/plain-text-parser.js';
 
 // Local plugin housing Marmot-specific rules from ./eslint-rules.
@@ -19,6 +22,8 @@ const marmot = {
 		'no-untranslated-strings': noUntranslatedStrings,
 		'design-icon-names': iconNamesRule,
 		'design-raw-colour': rawColourRule,
+		'design-raw-length': rawLengthRule,
+		'design-inline-colour': inlineColourRule,
 		'design-one-primary': onePrimaryRule,
 		'design-button-caption': buttonCaptionRule
 	}
@@ -89,8 +94,66 @@ export default ts.config(
 		rules: {
 			'marmot/design-icon-names': 'error',
 			'marmot/design-raw-colour': 'error',
+			'marmot/design-raw-length': 'error',
+			'marmot/design-inline-colour': 'error',
 			'marmot/design-one-primary': 'warn',
 			'marmot/design-button-caption': 'warn'
+		}
+	},
+	{
+		// R-DS-2: Tailwind classes come from the token preset, so arbitrary values (`bg-[#fff]`, `p-[13px]`) are refused. Existing ones are in eslint-suppressions.json, which can only shrink.
+		files: ['src/**/*.svelte', 'src/**/*.ts'],
+		ignores: ['src/lib/paraglide/**', 'src/lib/icon-*', 'src/lib/schema/generated/**', '**/*.d.ts'],
+		plugins: { 'better-tailwindcss': betterTailwind },
+		settings: { 'better-tailwindcss': { tailwindConfig: 'tailwind.config.js' } },
+		rules: {
+			'better-tailwindcss/no-restricted-classes': [
+				'error',
+				{
+					restrict: [
+						{
+							pattern: '^(?:[\\w-]+:)*!?-?[\\w-]+-\\[[^\\]]+\\]$',
+							message:
+								'Arbitrary Tailwind value "$0": use a class from the token preset or a component from the library.'
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		// R-DS-1: the console builds on the published component library, so a native control or table in a page or component is a re-implementation. Each library element named here is already used across the console.
+		files: ['src/**/*.svelte'],
+		rules: {
+			'svelte/no-restricted-html-elements': [
+				'warn',
+				{
+					elements: ['button'],
+					message: 'Use <mm-button> from the component library, not a native <button>.'
+				},
+				{
+					elements: ['input'],
+					message:
+						'Use <mm-text-field>, <mm-search-field>, <mm-checkbox> or <mm-switch> from the component library, not a native <input>.'
+				},
+				{
+					elements: ['select'],
+					message: 'Use <mm-select> from the component library, not a native <select>.'
+				},
+				{
+					elements: ['textarea'],
+					message: 'Use <mm-textarea> from the component library, not a native <textarea>.'
+				},
+				{
+					elements: ['dialog'],
+					message:
+						'Use <mm-dialog> or <mm-confirm-dialog> from the component library, not a native <dialog>.'
+				},
+				{
+					elements: ['table'],
+					message: 'Use <mm-data-table> from the component library, not a native <table>.'
+				}
+			]
 		}
 	},
 	{
@@ -107,6 +170,7 @@ export default ts.config(
 		}
 	},
 	{
-		ignores: ['build/', '.svelte-kit/', 'dist/', 'src/lib/paraglide/']
+		// eslint-rules/fixtures hold deliberate violations; scripts/test-lint-rules.mjs lints them
+		ignores: ['build/', '.svelte-kit/', 'dist/', 'src/lib/paraglide/', 'eslint-rules/fixtures/']
 	}
 );

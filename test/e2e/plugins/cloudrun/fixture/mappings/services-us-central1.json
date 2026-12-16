@@ -1,0 +1,36 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v2/projects/e2e-project/locations/us-central1/services",
+    "queryParameters": {
+      "pageSize": {
+        "equalTo": "1000"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "services": [
+        {
+          "name": "projects/e2e-project/locations/us-central1/services/hello",
+          "uid": "9b1d-hello",
+          "generation": "1",
+          "uri": "https://hello-abc123-uc.a.run.app",
+          "reconciling": true,
+          "template": {
+            "containers": [
+              {
+                "image": "us-docker.pkg.dev/cloudrun/container/hello"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

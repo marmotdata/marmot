@@ -82,13 +82,36 @@ func TestTestConnection(t *testing.T) {
 		rec, resp := doTestConnection(h, TestConnectionRequest{
 			PluginID:   "schedtest-probe",
 			ScheduleID: stored.ID,
-			Config:     map[string]interface{}{"host": "db", "password": plugin.SensitiveMask},
+			Config:     map[string]interface{}{"host": "db.internal", "password": plugin.SensitiveMask, "tags": []interface{}{"finance"}},
 		})
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		require.NotNil(t, resp.Result)
 		assert.True(t, resp.Result.Succeeded)
 		assert.Equal(t, 1, resp.Result.Tables)
 		assert.NotContains(t, rec.Body.String(), "hunter2")
+	})
+
+	t.Run("an edited pipeline pointed somewhere else needs its secret typed again", func(t *testing.T) {
+		rec, resp := doTestConnection(h, TestConnectionRequest{
+			PluginID:   "schedtest-probe",
+			ScheduleID: stored.ID,
+			Config:     map[string]interface{}{"host": "db.example.com", "password": plugin.SensitiveMask},
+		})
+		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+		assert.Nil(t, resp.Result, "the plugin never runs")
+		assert.Contains(t, rec.Body.String(), "again")
+		assert.NotContains(t, rec.Body.String(), "hunter2")
+	})
+
+	t.Run("an edited pipeline pointed somewhere else is tested with a secret typed again", func(t *testing.T) {
+		rec, resp := doTestConnection(h, TestConnectionRequest{
+			PluginID:   "schedtest-probe",
+			ScheduleID: stored.ID,
+			Config:     map[string]interface{}{"host": "db.example.com", "password": "hunter2"},
+		})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.NotNil(t, resp.Result)
+		assert.True(t, resp.Result.Succeeded)
 	})
 
 	t.Run("unknown plugin", func(t *testing.T) {

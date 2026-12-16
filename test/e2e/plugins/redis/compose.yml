@@ -1,0 +1,13 @@
+# A Redis server the redis plugin test seeds and discovers. Pinned by digest; the tag is a note. No persistence, so the fixture starts empty.
+services:
+  redis:
+    image: redis@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96 # redis:8
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1::6379"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

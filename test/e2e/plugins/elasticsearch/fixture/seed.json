@@ -1,0 +1,31 @@
+[
+  {"method": "PUT", "path": "/products", "body": {
+    "settings": {"number_of_shards": 1, "number_of_replicas": 0},
+    "mappings": {"properties": {
+      "name": {"type": "text", "analyzer": "english"},
+      "sku": {"type": "keyword"},
+      "price": {"type": "float"},
+      "details": {"properties": {"colour": {"type": "keyword"}, "weight": {"type": "integer"}}},
+      "internal_note": {"type": "keyword", "index": false}
+    }},
+    "aliases": {"catalog": {"is_write_index": true}, "cheap": {"filter": {"range": {"price": {"lt": 10}}}}}
+  }},
+  {"method": "PUT", "path": "/products-archive", "body": {
+    "settings": {"number_of_shards": 2, "number_of_replicas": 0},
+    "mappings": {"properties": {"sku": {"type": "keyword"}}}
+  }},
+  {"method": "PUT", "path": "/orders", "body": {
+    "settings": {"number_of_shards": 1, "number_of_replicas": 0},
+    "mappings": {"properties": {"order_id": {"type": "keyword"}, "total": {"type": "double"}}}
+  }},
+  {"method": "PUT", "path": "/_index_template/e2e-events", "body": {
+    "index_patterns": ["events-stream*"], "data_stream": {}, "priority": 500,
+    "template": {"settings": {"number_of_shards": 1, "number_of_replicas": 0}}
+  }},
+  {"method": "POST", "path": "/products/_doc/1?refresh=true", "body": {"name": "Kettle", "sku": "K-1", "price": 25.0, "details": {"colour": "red", "weight": 900}}},
+  {"method": "POST", "path": "/products/_doc/2?refresh=true", "body": {"name": "Mug", "sku": "M-1", "price": 6.5}},
+  {"method": "POST", "path": "/products/_doc/3?refresh=true", "body": {"name": "Toaster", "sku": "T-1", "price": 40.0}},
+  {"method": "POST", "path": "/orders/_doc/1?refresh=true", "body": {"order_id": "o-1", "total": 25.0}},
+  {"method": "POST", "path": "/orders/_doc/2?refresh=true", "body": {"order_id": "o-2", "total": 6.5}},
+  {"method": "POST", "path": "/events-stream/_doc?refresh=true", "body": {"@timestamp": "2026-12-01T00:00:00Z", "event": "login"}}
+]

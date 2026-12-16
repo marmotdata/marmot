@@ -50,8 +50,11 @@ var catalogued = map[int]string{
 // forums and media channels take posts only inside threads.
 var postable = []int{chanText, chanAnnouncement}
 
-// viewChannel is the VIEW_CHANNEL permission bit.
-const viewChannel = 1 << 10
+// viewChannel is the VIEW_CHANNEL permission bit and administrator the ADMINISTRATOR bit, which grants every permission whatever a channel's overwrites say.
+const (
+	viewChannel   = 1 << 10
+	administrator = 1 << 3
+)
 
 var snowflakePattern = regexp.MustCompile(`^[0-9]{15,21}$`)
 
@@ -176,12 +179,31 @@ type guild struct {
 	Description            string `json:"description"`
 	ApproximateMemberCount int    `json:"approximate_member_count"`
 	PreferredLocale        string `json:"preferred_locale"`
+	Roles                  []role `json:"roles"`
+}
+
+type role struct {
+	ID          string `json:"id"`
+	Permissions string `json:"permissions"`
+}
+
+// everyone is the permission set of the @everyone role, whose id is the server's own. A server that does not list the role, or lists it with unreadable permissions, is taken to let everyone view channels, which leaves privacy to each channel's overwrite.
+func (g *guild) everyone() uint64 {
+	for _, r := range g.Roles {
+		if r.ID == g.ID {
+			if p, err := strconv.ParseUint(r.Permissions, 10, 64); err == nil {
+				return p
+			}
+		}
+	}
+	return viewChannel
 }
 
 type overwrite struct {
-	ID   string `json:"id"`
-	Type int    `json:"type"`
-	Deny string `json:"deny"`
+	ID    string `json:"id"`
+	Type  int    `json:"type"`
+	Allow string `json:"allow"`
+	Deny  string `json:"deny"`
 }
 
 type channel struct {
@@ -194,18 +216,24 @@ type channel struct {
 	ParentID   string      `json:"parent_id"`
 	NSFW       bool        `json:"nsfw"`
 	Overwrites []overwrite `json:"permission_overwrites"`
+	// hidden is whether the channel is private to @everyone, which resolve works out from the server's roles.
+	hidden bool
 }
 
-// private reports whether the channel is hidden from @everyone, whose role
-// id is the server's own.
-func (ch *channel) private(guildID string) bool {
+// private reports whether the channel is hidden from a member who holds only @everyone, following Discord's order: the role's own permissions (everyone), then the channel's @everyone overwrite, whose role id is the server's own, removing its deny and adding its allow (https://docs.discord.com/developers/topics/permissions).
+func (ch *channel) private(guildID string, everyone uint64) bool {
+	if everyone&administrator != 0 {
+		return false
+	}
+	perms := everyone
 	for _, o := range ch.Overwrites {
 		if o.Type == 0 && o.ID == guildID {
-			deny, _ := strconv.ParseUint(o.Deny, 10, 64) // an unreadable deny denies nothing
-			return deny&viewChannel != 0
+			deny, _ := strconv.ParseUint(o.Deny, 10, 64)   // an unreadable deny denies nothing
+			allow, _ := strconv.ParseUint(o.Allow, 10, 64) // an unreadable allow allows nothing
+			perms = perms&^deny | allow
 		}
 	}
-	return false
+	return perms&viewChannel == 0
 }
 
 func getGuild(ctx context.Context, c *client, id string) (*guild, error) {
@@ -271,7 +299,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		if !ok || !config.keep(ch.Name) {
 			continue
 		}
-		private := ch.private(g.ID)
+		private := ch.private(g.ID, g.everyone())
 		if private && !config.IncludePrivate {
 			continue
 		}

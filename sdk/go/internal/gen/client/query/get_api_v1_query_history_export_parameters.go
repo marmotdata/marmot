@@ -95,6 +95,11 @@ type GetAPIV1QueryHistoryExportParams struct {
 	// Only the caller's own queries
 	Mine *bool
 
+	// Origin.
+	//
+	// Only queries with this origin
+	Origin *string
+
 	// Outcome.
 	//
 	// allowed, denied, failed, cancelled or running
@@ -252,6 +257,17 @@ func (o *GetAPIV1QueryHistoryExportParams) WithMine(mine *bool) *GetAPIV1QueryHi
 // SetMine adds the mine to the get API v1 query history export params.
 func (o *GetAPIV1QueryHistoryExportParams) SetMine(mine *bool) {
 	o.Mine = mine
+}
+
+// WithOrigin adds the origin to the get API v1 query history export params.
+func (o *GetAPIV1QueryHistoryExportParams) WithOrigin(origin *string) *GetAPIV1QueryHistoryExportParams {
+	o.SetOrigin(origin)
+	return o
+}
+
+// SetOrigin adds the origin to the get API v1 query history export params.
+func (o *GetAPIV1QueryHistoryExportParams) SetOrigin(origin *string) {
+	o.Origin = origin
 }
 
 // WithOutcome adds the outcome to the get API v1 query history export params.
@@ -413,6 +429,23 @@ func (o *GetAPIV1QueryHistoryExportParams) WriteToRequest(r runtime.ClientReques
 		if qMine != "" {
 
 			if err := r.SetQueryParam("mine", qMine); err != nil {
+				return err
+			}
+		}
+	}
+
+	if o.Origin != nil {
+
+		// query param origin
+		var qrOrigin string
+
+		if o.Origin != nil {
+			qrOrigin = *o.Origin
+		}
+		qOrigin := qrOrigin
+		if qOrigin != "" {
+
+			if err := r.SetQueryParam("origin", qOrigin); err != nil {
 				return err
 			}
 		}

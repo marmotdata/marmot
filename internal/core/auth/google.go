@@ -64,14 +64,14 @@ func NewGoogleProvider(cfg *config.Config, userService user.Service) (*GooglePro
 	return p, nil
 }
 
-func (p *GoogleProvider) GetAuthURL(state string) string {
-	return p.oauthConfig.AuthCodeURL(state, oauth2.AccessTypeOnline)
+func (p *GoogleProvider) GetAuthURL(state string, b LoginBinding) string {
+	return p.oauthConfig.AuthCodeURL(state, b.authOptions(true)...)
 }
 
-func (p *GoogleProvider) HandleCallback(ctx context.Context, code string) (*user.User, error) {
+func (p *GoogleProvider) HandleCallback(ctx context.Context, code string, b LoginBinding) (*user.User, error) {
 	log.Debug().Str("code_length", fmt.Sprintf("%d", len(code))).Msg("exchanging Google code for token")
 
-	token, err := p.oauthConfig.Exchange(ctx, code)
+	token, err := b.exchange(ctx, p.oauthConfig, code)
 	if err != nil {
 		return nil, fmt.Errorf("failed to exchange token: %w", err)
 	}
@@ -84,6 +84,9 @@ func (p *GoogleProvider) HandleCallback(ctx context.Context, code string) (*user
 	idToken, err := p.verifier.Verify(ctx, rawIDToken)
 	if err != nil {
 		return nil, fmt.Errorf("failed to verify ID token: %w", err)
+	}
+	if err := b.checkIDToken(idToken, p.oauthConfig.ClientID); err != nil {
+		return nil, err
 	}
 
 	var claims map[string]interface{}
@@ -121,6 +124,7 @@ func (p *GoogleProvider) HandleCallback(ctx context.Context, code string) (*user
 				log.Warn().Err(err).Str("user_id", usr.ID).Msg("failed to update profile picture")
 			}
 		}
+		usr = refreshSSOProfile(ctx, p.userService, usr, "google", providerUserID, userInfoClaims)
 		return usr, nil
 	}
 
@@ -133,8 +137,8 @@ func (p *GoogleProvider) HandleCallback(ctx context.Context, code string) (*user
 		return nil, fmt.Errorf("email not provided by Google")
 	}
 
-	name, ok := userInfoClaims["name"].(string)
-	if !ok || name == "" {
+	name := user.SSODisplayName(userInfoClaims)
+	if name == "" {
 		name = email
 	}
 
@@ -171,12 +175,9 @@ func (p *GoogleProvider) ExchangeToken(ctx context.Context, rawIDToken string) (
 }
 
 func (p *GoogleProvider) ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error) {
-	return exchangeViaUserinfo(ctx, userinfoExchangeParams{
-		providerType: "google",
-		providerName: "Google",
-		oidcProvider: p.oidcProvider,
-		userService:  p.userService,
-	}, accessToken)
+	params := accessTokenParams("google", "Google", p.config.Auth.Google, p.oidcProvider, p.exchangeVerifier)
+	params.userService = p.userService
+	return exchangeAccessToken(ctx, params, accessToken)
 }
 
 func (p *GoogleProvider) IssuerURL() string {

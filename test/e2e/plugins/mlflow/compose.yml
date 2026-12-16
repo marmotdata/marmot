@@ -1,0 +1,19 @@
+# An MLflow tracking server with a SQLite backend that the mlflow plugin test seeds through the MLflow client (fixture/seed.py). Pinned by digest; the tag is a note.
+services:
+  mlflow:
+    image: ghcr.io/mlflow/mlflow@sha256:257204c77980b0f3450a26eb6089e487603fcdd4509529eadaf88f90669f5c13 # ghcr.io/mlflow/mlflow:latest (3.18.0)
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--backend-store-uri", "sqlite:////tmp/mlflow.db", "--artifacts-destination", "/tmp/artifacts", "--workers", "1"]
+    environment:
+      MLFLOW_TRACKING_URI: http://127.0.0.1:5000
+      # The background job runner starts a dozen consumers (about 2 GiB); the plugin needs none of it.
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    volumes:
+      - ./fixture:/fixture:ro
+    ports:
+      - "127.0.0.1::5000"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health')"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

@@ -1,0 +1,21 @@
+[
+ {
+  "method": "POST",
+  "path": "/bigquery/v2/projects/e2e-project/datasets/staging/tables",
+  "body": {
+   "tableReference": {
+    "projectId": "e2e-project",
+    "datasetId": "staging",
+    "tableId": "stray"
+   },
+   "schema": {
+    "fields": [
+     {
+      "name": "id",
+      "type": "STRING"
+     }
+    ]
+   }
+  }
+ }
+]

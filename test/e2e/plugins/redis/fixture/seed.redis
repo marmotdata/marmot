@@ -1,0 +1,7 @@
+SELECT 0
+SET session:1 alice
+SET session:2 bob EX 3600
+HSET user:1 name Ada role admin
+SELECT 3
+RPUSH queue:jobs a b c
+SADD tags red green

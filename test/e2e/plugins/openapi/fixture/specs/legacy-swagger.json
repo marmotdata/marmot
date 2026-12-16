@@ -1,0 +1,1 @@
+{"swagger": "2.0", "info": {"title": "Legacy Swagger E2E", "version": "1"}, "paths": {"/old": {"get": {"responses": {"200": {"description": "ok"}}}}}}

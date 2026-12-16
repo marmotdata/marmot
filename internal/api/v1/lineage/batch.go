@@ -10,12 +10,18 @@ import (
 )
 
 type BatchLineageResult struct {
-	Edge   lineage.LineageEdge `json:"edge"`
-	Status string              `json:"status"` // "created", "duplicate", or "existing"
+	Edge lineage.LineageEdge `json:"edge"`
+	// Status is "created", "existing", "duplicate" (sent earlier in the same batch) or "failed".
+	Status string `json:"status"`
+	// Error says why a failed edge was not written.
+	Error string `json:"error,omitempty"`
 } // @name BatchLineageResult
 
+// batchStatusFailed marks an edge the batch could not write; the request still answers 200 so the edges that were written are reported alongside it.
+const batchStatusFailed = "failed"
+
 // @Summary Batch create lineage edges or ingest OpenLineage events
-// @Description Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.
+// @Description Takes an array of lineage edges, or an array of OpenLineage events as the OpenLineage batch endpoint does. An array whose first element has an eventTime is read as OpenLineage events, processed in order and answered with an OpenLineageBatchResponse; anything else is read as edges, answered with one result per edge in the order sent, where an edge that could not be written has the status "failed" and an error while the request still answers 200. The body may be gzip-compressed. Unlike POST /api/v1/lineage, this endpoint always requires an API key.
 // @Tags lineage
 // @Accept json
 // @Produce json
@@ -69,6 +75,7 @@ func (h *Handler) batchCreateLineage(w http.ResponseWriter, r *http.Request) {
 				Str("source", edge.Source).
 				Str("target", edge.Target).
 				Msg("Failed to check lineage edge")
+			results = append(results, BatchLineageResult{Edge: edge, Status: batchStatusFailed, Error: "Failed to check lineage edge"})
 			continue
 		}
 
@@ -78,6 +85,7 @@ func (h *Handler) batchCreateLineage(w http.ResponseWriter, r *http.Request) {
 				Str("source", edge.Source).
 				Str("target", edge.Target).
 				Msg("Failed to create lineage edge")
+			results = append(results, BatchLineageResult{Edge: edge, Status: batchStatusFailed, Error: "Failed to create lineage edge"})
 			continue
 		}
 

@@ -1,0 +1,623 @@
+{
+  "mappings": [
+    {
+      "name": "projects page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/rest/api/3/project/search",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        },
+        "queryParameters": {
+          "startAt": {
+            "equalTo": "0"
+          },
+          "maxResults": {
+            "equalTo": "100"
+          },
+          "expand": {
+            "equalTo": "description,lead,url"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "self": "",
+          "maxResults": 100,
+          "startAt": 0,
+          "total": 2,
+          "isLast": false,
+          "values": [
+            {
+              "expand": "description,lead,url",
+              "self": "https://e2e-test.atlassian.net/rest/api/3/project/10000",
+              "id": "10000",
+              "key": "ENG",
+              "description": "Engineering work",
+              "lead": {
+                "self": "https://e2e-test.atlassian.net/rest/api/3/user?accountId=acc-ada",
+                "accountId": "acc-ada",
+                "accountType": "atlassian",
+                "displayName": "Ada Lovelace",
+                "active": true
+              },
+              "name": "Engineering",
+              "projectTypeKey": "software",
+              "simplified": false,
+              "style": "classic",
+              "isPrivate": false,
+              "properties": {},
+              "url": "https://eng.example.test",
+              "projectCategory": {
+                "self": "https://e2e-test.atlassian.net/rest/api/3/projectCategory/1",
+                "id": "1",
+                "name": "Product",
+                "description": ""
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "projects page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/rest/api/3/project/search",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        },
+        "queryParameters": {
+          "startAt": {
+            "equalTo": "1"
+          },
+          "maxResults": {
+            "equalTo": "100"
+          },
+          "expand": {
+            "equalTo": "description,lead,url"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "self": "",
+          "maxResults": 100,
+          "startAt": 1,
+          "total": 2,
+          "isLast": true,
+          "values": [
+            {
+              "expand": "description,lead,url",
+              "self": "https://e2e-test.atlassian.net/rest/api/3/project/10001",
+              "id": "10001",
+              "key": "OPS",
+              "description": "",
+              "lead": null,
+              "name": "Operations",
+              "projectTypeKey": "service_desk",
+              "simplified": true,
+              "style": "next-gen",
+              "isPrivate": true,
+              "properties": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ENG open issues",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/rest/api/3/search/jql",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        },
+        "queryParameters": {
+          "jql": {
+            "equalTo": "project = \"ENG\" AND statusCategory != Done ORDER BY updated DESC"
+          },
+          "maxResults": {
+            "equalTo": "100"
+          },
+          "fields": {
+            "equalTo": "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "issues": [
+            {
+              "expand": "",
+              "id": "20001",
+              "self": "https://e2e-test.atlassian.net/rest/api/3/issue/20001",
+              "key": "ENG-1",
+              "fields": {
+                "summary": "Build ingestion",
+                "description": {
+                  "type": "doc",
+                  "version": 1,
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Ship the thing."
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "status": {
+                  "self": "",
+                  "description": "",
+                  "name": "In Progress",
+                  "id": "3",
+                  "statusCategory": {
+                    "self": "",
+                    "id": 4,
+                    "key": "indeterminate",
+                    "colorName": "yellow",
+                    "name": "In Progress"
+                  }
+                },
+                "issuetype": {
+                  "id": "10001",
+                  "name": "Story",
+                  "subtask": false
+                },
+                "priority": {
+                  "id": "2",
+                  "name": "High"
+                },
+                "assignee": {
+                  "self": "https://e2e-test.atlassian.net/rest/api/3/user?accountId=acc-grace",
+                  "accountId": "acc-grace",
+                  "accountType": "atlassian",
+                  "displayName": "Grace Hopper",
+                  "active": true
+                },
+                "reporter": {
+                  "self": "https://e2e-test.atlassian.net/rest/api/3/user?accountId=acc-ada",
+                  "accountId": "acc-ada",
+                  "accountType": "atlassian",
+                  "displayName": "Ada Lovelace",
+                  "active": true
+                },
+                "labels": [
+                  "data",
+                  "data",
+                  "backend"
+                ],
+                "created": "2026-01-05T10:00:00.000+0000",
+                "updated": "2026-03-05T10:00:00.000+0000"
+              }
+            },
+            {
+              "expand": "",
+              "id": "20002",
+              "self": "https://e2e-test.atlassian.net/rest/api/3/issue/20002",
+              "key": "ENG-2",
+              "fields": {
+                "summary": "Write tests",
+                "description": null,
+                "status": {
+                  "self": "",
+                  "description": "",
+                  "name": "To Do",
+                  "id": "3",
+                  "statusCategory": {
+                    "self": "",
+                    "id": 4,
+                    "key": "new",
+                    "colorName": "yellow",
+                    "name": "To Do"
+                  }
+                },
+                "issuetype": {
+                  "id": "10002",
+                  "name": "Subtask",
+                  "subtask": true
+                },
+                "priority": null,
+                "assignee": null,
+                "reporter": {
+                  "self": "https://e2e-test.atlassian.net/rest/api/3/user?accountId=acc-ada",
+                  "accountId": "acc-ada",
+                  "accountType": "atlassian",
+                  "displayName": "Ada Lovelace",
+                  "active": true
+                },
+                "labels": [],
+                "created": "2026-01-06T10:00:00.000+0000",
+                "updated": "2026-03-04T10:00:00.000+0000",
+                "parent": {
+                  "id": "20001",
+                  "key": "ENG-1",
+                  "fields": {
+                    "summary": "Build ingestion"
+                  }
+                }
+              }
+            }
+          ],
+          "isLast": true
+        }
+      }
+    },
+    {
+      "name": "OPS open issues",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/rest/api/3/search/jql",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        },
+        "queryParameters": {
+          "jql": {
+            "equalTo": "project = \"OPS\" AND statusCategory != Done ORDER BY updated DESC"
+          },
+          "maxResults": {
+            "equalTo": "100"
+          },
+          "fields": {
+            "equalTo": "summary,description,status,issuetype,priority,assignee,reporter,labels,created,updated,parent"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "issues": [],
+          "isLast": true
+        }
+      }
+    },
+    {
+      "name": "spaces",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/wiki/api/v2/spaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "250"
+          },
+          "status": {
+            "equalTo": "current"
+          },
+          "description-format": {
+            "equalTo": "plain"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "results": [
+            {
+              "id": "98301",
+              "key": "DOCS",
+              "name": "Documentation",
+              "type": "global",
+              "status": "current",
+              "authorId": "acc-grace",
+              "spaceOwnerId": "acc-ada",
+              "createdAt": "2025-06-01T10:00:00.000Z",
+              "homepageId": "100",
+              "description": {
+                "plain": {
+                  "value": "All the docs",
+                  "representation": "plain"
+                }
+              },
+              "_links": {
+                "webui": "/spaces/DOCS"
+              }
+            },
+            {
+              "id": "98302",
+              "key": "~ada",
+              "name": "Ada Lovelace",
+              "type": "personal",
+              "status": "current",
+              "authorId": "acc-ada",
+              "createdAt": "2025-06-02T10:00:00.000Z",
+              "homepageId": "200",
+              "description": null,
+              "_links": {
+                "webui": "/spaces/~ada"
+              }
+            }
+          ],
+          "_links": {
+            "base": "https://e2e-test.atlassian.net/wiki"
+          }
+        }
+      }
+    },
+    {
+      "name": "DOCS pages 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/wiki/api/v2/spaces/98301/pages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        },
+        "queryParameters": {
+          "status": {
+            "equalTo": "current"
+          },
+          "limit": {
+            "equalTo": "50"
+          },
+          "body-format": {
+            "equalTo": "atlas_doc_format"
+          },
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "results": [
+            {
+              "id": "100",
+              "status": "current",
+              "title": "Docs Home",
+              "spaceId": "98301",
+              "parentId": null,
+              "parentType": null,
+              "position": 0,
+              "authorId": "acc-ada",
+              "ownerId": "acc-ada",
+              "lastOwnerId": null,
+              "createdAt": "2025-06-01T10:00:00.000Z",
+              "version": {
+                "createdAt": "2026-02-01T10:00:00.000Z",
+                "message": "",
+                "number": 3,
+                "minorEdit": false,
+                "authorId": "acc-ada"
+              },
+              "body": {
+                "atlas_doc_format": {
+                  "value": "{\"type\": \"doc\", \"version\": 1, \"content\": [{\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"Docs Home body\"}]}]}",
+                  "representation": "atlas_doc_format"
+                }
+              },
+              "_links": {
+                "webui": "/spaces/DOCS/pages/100/Docs+Home",
+                "editui": "",
+                "tinyui": ""
+              }
+            },
+            {
+              "id": "101",
+              "status": "current",
+              "title": "Guide",
+              "spaceId": "98301",
+              "parentId": "100",
+              "parentType": "page",
+              "position": 0,
+              "authorId": "acc-grace",
+              "ownerId": "",
+              "lastOwnerId": null,
+              "createdAt": "2025-07-01T10:00:00.000Z",
+              "version": {
+                "createdAt": "2025-07-01T10:00:00.000Z",
+                "message": "",
+                "number": 1,
+                "minorEdit": false,
+                "authorId": "acc-grace"
+              },
+              "body": {
+                "atlas_doc_format": {
+                  "value": "{\"type\": \"doc\", \"version\": 1, \"content\": [{\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"Guide body\"}]}]}",
+                  "representation": "atlas_doc_format"
+                }
+              },
+              "_links": {
+                "webui": "/spaces/DOCS/pages/101/Guide",
+                "editui": "",
+                "tinyui": ""
+              }
+            }
+          ],
+          "_links": {
+            "next": "/wiki/api/v2/spaces/98301/pages?cursor=cur-2&limit=50",
+            "base": "https://e2e-test.atlassian.net/wiki"
+          }
+        }
+      }
+    },
+    {
+      "name": "DOCS pages 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/wiki/api/v2/spaces/98301/pages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        },
+        "queryParameters": {
+          "status": {
+            "equalTo": "current"
+          },
+          "limit": {
+            "equalTo": "50"
+          },
+          "body-format": {
+            "equalTo": "atlas_doc_format"
+          },
+          "cursor": {
+            "equalTo": "cur-2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "results": [
+            {
+              "id": "102",
+              "status": "current",
+              "title": "In a folder",
+              "spaceId": "98301",
+              "parentId": "300",
+              "parentType": "folder",
+              "position": 0,
+              "authorId": "acc-unknown",
+              "ownerId": "acc-unknown",
+              "lastOwnerId": null,
+              "createdAt": "2025-08-01T10:00:00.000Z",
+              "version": {
+                "createdAt": "2025-09-01T10:00:00.000Z",
+                "message": "",
+                "number": 2,
+                "minorEdit": false,
+                "authorId": "acc-unknown"
+              },
+              "body": {
+                "atlas_doc_format": {
+                  "value": "{\"type\": \"doc\", \"version\": 1, \"content\": [{\"type\": \"paragraph\", \"content\": [{\"type\": \"text\", \"text\": \"In a folder body\"}]}]}",
+                  "representation": "atlas_doc_format"
+                }
+              },
+              "_links": {
+                "webui": "/spaces/DOCS/pages/102/In+a+folder",
+                "editui": "",
+                "tinyui": ""
+              }
+            }
+          ],
+          "_links": {
+            "base": "https://e2e-test.atlassian.net/wiki"
+          }
+        }
+      }
+    },
+    {
+      "name": "users-bulk",
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "e2e-test.atlassian.net"
+        },
+        "urlPath": "/wiki/api/v2/users-bulk",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlQGV4YW1wbGUudGVzdDphdGwtZTJlLXRva2Vu"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "accountIds": [
+                "acc-ada",
+                "acc-grace",
+                "acc-unknown"
+              ]
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "results": [
+            {
+              "accountId": "acc-ada",
+              "accountType": "atlassian",
+              "displayName": "Ada Lovelace",
+              "publicName": "ada",
+              "accountStatus": "active"
+            },
+            {
+              "accountId": "acc-grace",
+              "accountType": "atlassian",
+              "displayName": "",
+              "publicName": "Grace H",
+              "accountStatus": "active"
+            }
+          ],
+          "_links": {}
+        }
+      }
+    }
+  ]
+}

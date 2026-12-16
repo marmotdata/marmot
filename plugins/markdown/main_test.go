@@ -26,7 +26,7 @@ func TestOverTheWire(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "markdown", meta.ID)
 	assert.True(t, meta.SupportsTools)
-	require.Len(t, meta.Tools, 2)
+	require.Len(t, meta.Tools, 1)
 	assert.Equal(t, pluginsdk.ManifestDigest(meta.Tools), meta.ToolsDigest)
 
 	handbook, err := filepath.Abs(filepath.Join("markdown", "testdata", "handbook"))
@@ -48,5 +48,4 @@ func TestOverTheWire(t *testing.T) {
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(res.Output, &out))
 	assert.Equal(t, "local", out["backend"])
-	assert.Equal(t, false, out["editable"], "a local folder is never written")
 }

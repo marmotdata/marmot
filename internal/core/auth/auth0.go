@@ -79,25 +79,25 @@ func NewAuth0Provider(cfg *config.Config, userService user.Service, authService 
 	return p, nil
 }
 
-func (p *Auth0Provider) GetAuthURL(state string) string {
-	return p.oauthConfig.AuthCodeURL(state, oauth2.AccessTypeOnline)
+func (p *Auth0Provider) GetAuthURL(state string, b LoginBinding) string {
+	return p.oauthConfig.AuthCodeURL(state, b.authOptions(true)...)
 }
 
-func (p *Auth0Provider) HandleCallback(ctx context.Context, code string) (*user.User, error) {
+func (p *Auth0Provider) HandleCallback(ctx context.Context, code string, b LoginBinding) (*user.User, error) {
 	if p.httpClient != nil {
 		ctx = oidc.ClientContext(ctx, p.httpClient)
 	}
 
 	log.Debug().Str("code_length", fmt.Sprintf("%d", len(code))).Msg("exchanging Auth0 code for token")
 
-	token, err := p.oauthConfig.Exchange(ctx, code)
+	token, err := b.exchange(ctx, p.oauthConfig, code)
 	if err != nil {
 		return nil, fmt.Errorf("failed to exchange token: %w", err)
 	}
 	log.Debug().Str("token_type", token.TokenType).Msg("token exchange successful")
 
 	log.Debug().Msg("fetching user info from Auth0")
-	userInfo, err := p.getUserInfo(ctx, token)
+	userInfo, err := p.getUserInfo(ctx, token, b)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user info: %w", err)
 	}
@@ -120,6 +120,7 @@ func (p *Auth0Provider) HandleCallback(ctx context.Context, code string) (*user.
 				log.Warn().Err(err).Str("user_id", usr.ID).Msg("failed to update profile picture")
 			}
 		}
+		usr = refreshSSOProfile(ctx, p.userService, usr, "auth0", providerUserID, userInfo)
 	case errors.Is(err, user.ErrUserNotFound):
 		email, ok := userInfo["email"].(string)
 		if !ok || email == "" {
@@ -127,8 +128,8 @@ func (p *Auth0Provider) HandleCallback(ctx context.Context, code string) (*user.
 		}
 		log.Debug().Str("email", email).Msg("got user email from Auth0")
 
-		name, ok := userInfo["name"].(string)
-		if !ok || name == "" {
+		name := user.SSODisplayName(userInfo)
+		if name == "" {
 			name = email
 			log.Debug().Str("email", email).Msg("name not provided, using email as name")
 		} else {
@@ -180,7 +181,7 @@ func (p *Auth0Provider) HandleCallback(ctx context.Context, code string) (*user.
 	return usr, nil
 }
 
-func (p *Auth0Provider) getUserInfo(ctx context.Context, token *oauth2.Token) (map[string]interface{}, error) {
+func (p *Auth0Provider) getUserInfo(ctx context.Context, token *oauth2.Token, b LoginBinding) (map[string]interface{}, error) {
 	rawIDToken, ok := token.Extra("id_token").(string)
 	if !ok {
 		return nil, fmt.Errorf("no id_token field in oauth2 token")
@@ -189,6 +190,9 @@ func (p *Auth0Provider) getUserInfo(ctx context.Context, token *oauth2.Token) (m
 	idToken, err := p.verifier.Verify(ctx, rawIDToken)
 	if err != nil {
 		return nil, fmt.Errorf("failed to verify ID token: %w", err)
+	}
+	if err := b.checkIDToken(idToken, p.oauthConfig.ClientID); err != nil {
+		return nil, err
 	}
 
 	var claims map[string]interface{}
@@ -232,20 +236,11 @@ func (p *Auth0Provider) ExchangeToken(ctx context.Context, rawIDToken string) (*
 }
 
 func (p *Auth0Provider) ExchangeAccessToken(ctx context.Context, accessToken string) (*user.User, error) {
-	cfg := p.config.Auth.Auth0
-	var teamSync config.TeamSyncConfig
-	if cfg != nil {
-		teamSync = cfg.TeamSync
-	}
-	return exchangeViaUserinfo(ctx, userinfoExchangeParams{
-		providerType: "auth0",
-		providerName: "Auth0",
-		oidcProvider: p.oidcProvider,
-		httpClient:   p.httpClient,
-		userService:  p.userService,
-		teamService:  p.teamService,
-		teamSync:     teamSync,
-	}, accessToken)
+	params := accessTokenParams("auth0", "Auth0", p.config.Auth.Auth0, p.oidcProvider, p.exchangeVerifier)
+	params.httpClient = p.httpClient
+	params.userService = p.userService
+	params.teamService = p.teamService
+	return exchangeAccessToken(ctx, params, accessToken)
 }
 
 func (p *Auth0Provider) IssuerURL() string {

@@ -1,0 +1,8 @@
+[
+  {"method": "PUT", "path": "/landing?restype=container", "headers": {"x-ms-meta-owner": "data-eng", "x-ms-meta-tier": "bronze"}},
+  {"method": "PUT", "path": "/public?restype=container", "headers": {"x-ms-blob-public-access": "blob"}},
+  {"method": "PUT", "path": "/locked?restype=container"},
+  {"method": "PUT", "path": "/locked?restype=container&comp=lease", "headers": {"x-ms-lease-action": "acquire", "x-ms-lease-duration": "-1"}},
+  {"method": "PUT", "path": "/landing/orders/2026-12-01.csv", "headers": {"x-ms-blob-type": "BlockBlob", "Content-Type": "text/csv"}, "text": "id,amount\n1,9.99\n"},
+  {"method": "PUT", "path": "/landing/orders/2026-12-02.csv", "headers": {"x-ms-blob-type": "BlockBlob", "Content-Type": "text/csv"}, "text": "id,amount\n2,19.99\n"}
+]

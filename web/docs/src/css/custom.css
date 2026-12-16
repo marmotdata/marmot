@@ -185,7 +185,7 @@ html .DocSearch-Button-Placeholder {
    Odds and ends still used by docs components
    ============================================ */
 
-/* The Kafka logo is drawn in black; give it ink in Peat (src/components/PluginCards.tsx). */
+/* The Kafka logo is drawn in black; give it ink in Peat (src/data/plugins.ts). */
 html[data-theme="dark"] .kafka-icon {
   filter: brightness(0) invert(1);
 }

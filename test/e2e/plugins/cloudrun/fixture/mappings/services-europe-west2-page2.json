@@ -1,0 +1,38 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v2/projects/e2e-project/locations/europe-west2/services",
+    "queryParameters": {
+      "pageSize": {
+        "equalTo": "1000"
+      },
+      "pageToken": {
+        "equalTo": "ew2-services-page-2"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "services": [
+        {
+          "name": "projects/e2e-project/locations/europe-west2/services/billing-api",
+          "uid": "7a2e-billing",
+          "generation": "1",
+          "uri": "https://billing-api-abc123-nw.a.run.app",
+          "template": {
+            "containers": [
+              {
+                "image": "europe-docker.pkg.dev/e2e-project/apps/billing:0.3.0"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

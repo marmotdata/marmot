@@ -17,6 +17,9 @@ type TestConnectionRequest struct {
 	// config
 	Config any `json:"config,omitempty"`
 
+	// name
+	Name string `json:"name,omitempty"`
+
 	// plugin id
 	PluginID string `json:"plugin_id,omitempty"`
 

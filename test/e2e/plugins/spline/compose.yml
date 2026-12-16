@@ -1,0 +1,40 @@
+# The Spline REST gateway and the ArangoDB it stores lineage in. The spline-admin image (same release as the gateway) initialises the database once and then idles, so the gateway can depend on its health. The spline plugin test posts execution plans and events through the gateway's producer API. Pinned by digest; tags are notes.
+services:
+  arangodb:
+    image: arangodb@sha256:e83f37055170f647ebca1a09dd65ec850a578d8d4c9b90904de3359b909c1f16 # arangodb:3.11
+    environment:
+      ARANGO_NO_AUTH: "1"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "arangosh --server.endpoint tcp://127.0.0.1:8529 --server.authentication false --javascript.execute-string 'db._version()' >/dev/null 2>&1"]
+      interval: 2s
+      timeout: 10s
+      retries: 60
+  admin:
+    image: absaoss/spline-admin@sha256:9e5c2411ec274462352629c4a2d9b1b6fa033b8b60bc24c42d41bdfc522c8e91 # absaoss/spline-admin:latest (2026-06-02, same build as the gateway)
+    depends_on:
+      arangodb:
+        condition: service_healthy
+    entrypoint: ["sh", "-c", "java -Xmx256m -jar /admin.jar db-init arangodb://arangodb/spline -s && touch /tmp/initialised && exec sleep infinity"]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/initialised"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+  spline:
+    image: absaoss/spline-rest-server@sha256:60a6c58d35641093a6ae81b34a087f625306c0e852bea88d9fa587adf1595de6 # absaoss/spline-rest-server:latest (1.0.0-RC3)
+    depends_on:
+      admin:
+        condition: service_healthy
+    environment:
+      SPLINE_DATABASE_CONNECTION_URL: arangodb://arangodb/spline
+      CATALINA_OPTS: "-Xmx384m"
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/consumer/execution-events?pageSize=1 >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 100

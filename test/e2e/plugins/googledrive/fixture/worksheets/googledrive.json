@@ -1,0 +1,258 @@
+{
+  "mappings": [
+    {
+      "name": "two sheets, ranges=1:1: only the first visible sheet intersects",
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "sheets.googleapis.com"
+        },
+        "urlPath": "/v4/spreadsheets/1ForecastSheet",
+        "queryParameters": {
+          "includeGridData": {
+            "equalTo": "true"
+          },
+          "ranges": {
+            "equalTo": "1:1"
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "spreadsheetId": "1ForecastSheet",
+          "properties": {
+            "title": "Forecast",
+            "locale": "en_GB",
+            "timeZone": "Europe/London"
+          },
+          "sheets": [
+            {
+              "properties": {
+                "sheetId": 0,
+                "title": "Q1",
+                "index": 0,
+                "sheetType": "GRID",
+                "gridProperties": {
+                  "rowCount": 100,
+                  "columnCount": 26
+                }
+              },
+              "data": [
+                {
+                  "startRow": 0,
+                  "rowData": [
+                    {
+                      "values": [
+                        {
+                          "formattedValue": "Region",
+                          "userEnteredValue": {
+                            "stringValue": "Region"
+                          },
+                          "effectiveValue": {
+                            "stringValue": "Region"
+                          }
+                        },
+                        {
+                          "formattedValue": "Revenue",
+                          "userEnteredValue": {
+                            "stringValue": "Revenue"
+                          },
+                          "effectiveValue": {
+                            "stringValue": "Revenue"
+                          }
+                        },
+                        {}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/1ForecastSheet/edit"
+        }
+      },
+      "priority": 1
+    },
+    {
+      "name": "two sheets, properties only",
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "sheets.googleapis.com"
+        },
+        "urlPath": "/v4/spreadsheets/1ForecastSheet",
+        "queryParameters": {
+          "fields": {
+            "contains": "sheets.properties"
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "spreadsheetId": "1ForecastSheet",
+          "properties": {
+            "title": "Forecast",
+            "locale": "en_GB",
+            "timeZone": "Europe/London"
+          },
+          "sheets": [
+            {
+              "properties": {
+                "sheetId": 0,
+                "title": "Q1",
+                "index": 0,
+                "sheetType": "GRID",
+                "gridProperties": {
+                  "rowCount": 100,
+                  "columnCount": 26
+                }
+              }
+            },
+            {
+              "properties": {
+                "sheetId": 1,
+                "title": "Scratch",
+                "index": 1,
+                "sheetType": "GRID",
+                "hidden": true,
+                "gridProperties": {
+                  "rowCount": 10,
+                  "columnCount": 5
+                }
+              }
+            }
+          ],
+          "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/1ForecastSheet/edit"
+        }
+      },
+      "priority": 1
+    },
+    {
+      "name": "two sheets, one header-row range per sheet",
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "sheets.googleapis.com"
+        },
+        "urlPath": "/v4/spreadsheets/1ForecastSheet",
+        "queryParameters": {
+          "includeGridData": {
+            "equalTo": "true"
+          },
+          "ranges": {
+            "hasExactly": [
+              {
+                "equalTo": "'Q1'!1:1"
+              },
+              {
+                "equalTo": "'Scratch'!1:1"
+              }
+            ]
+          }
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "spreadsheetId": "1ForecastSheet",
+          "properties": {
+            "title": "Forecast",
+            "locale": "en_GB",
+            "timeZone": "Europe/London"
+          },
+          "sheets": [
+            {
+              "properties": {
+                "sheetId": 0,
+                "title": "Q1",
+                "index": 0,
+                "sheetType": "GRID",
+                "gridProperties": {
+                  "rowCount": 100,
+                  "columnCount": 26
+                }
+              },
+              "data": [
+                {
+                  "startRow": 0,
+                  "rowData": [
+                    {
+                      "values": [
+                        {
+                          "formattedValue": "Region",
+                          "userEnteredValue": {
+                            "stringValue": "Region"
+                          },
+                          "effectiveValue": {
+                            "stringValue": "Region"
+                          }
+                        },
+                        {
+                          "formattedValue": "Revenue",
+                          "userEnteredValue": {
+                            "stringValue": "Revenue"
+                          },
+                          "effectiveValue": {
+                            "stringValue": "Revenue"
+                          }
+                        },
+                        {}
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "properties": {
+                "sheetId": 1,
+                "title": "Scratch",
+                "index": 1,
+                "sheetType": "GRID",
+                "hidden": true,
+                "gridProperties": {
+                  "rowCount": 10,
+                  "columnCount": 5
+                }
+              },
+              "data": [
+                {
+                  "startRow": 0
+                }
+              ]
+            }
+          ],
+          "spreadsheetUrl": "https://docs.google.com/spreadsheets/d/1ForecastSheet/edit"
+        }
+      },
+      "priority": 1
+    }
+  ]
+}

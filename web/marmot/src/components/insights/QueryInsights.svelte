@@ -7,6 +7,7 @@
 	import { getQueryStats, listQueryHistory } from '#lib/dataquery/api.ts';
 	import { assetRouteParams, subjectParts } from '#lib/dataquery/format.ts';
 	import type { QueryRecord, QueryStats } from '#lib/dataquery/types.ts';
+	import { halfChange, trendOf } from '#lib/kpiTrend.ts';
 	import RankedPanel, { type RankedItem } from './RankedPanel.svelte';
 	import { percent, rangeStart, type InsightsRange } from './range';
 
@@ -24,7 +25,40 @@
 	let recentError = $state('');
 
 	let totals = $derived(stats?.totals);
-	let spark = $derived((stats?.series ?? []).map((p) => p.succeeded + p.failed + p.denied));
+	function trendTile(values: number[], rise: 'good' | 'bad', context = '') {
+		const delta = halfChange(values);
+		return {
+			spark: values.length > 1 ? values : [],
+			delta,
+			'delta-unit': '%',
+			trend: trendOf(delta, rise),
+			context: delta
+				? [m.insights_kpi_half_context(), context].filter(Boolean).join(' · ')
+				: context
+		};
+	}
+
+	let series = $derived(stats?.series ?? []);
+	let queriesTile = $derived(
+		trendTile(
+			series.map((p) => p.succeeded + p.failed + p.denied),
+			'good'
+		)
+	);
+	let deniedTile = $derived(
+		trendTile(
+			series.map((p) => p.denied),
+			'bad',
+			m.insights_kpi_denied_context()
+		)
+	);
+	let failedTile = $derived(
+		trendTile(
+			series.map((p) => p.failed),
+			'bad',
+			m.insights_kpi_failed_context()
+		)
+	);
 
 	function providerOf(mrn: string): string | undefined {
 		return mrnProvider(mrn) || undefined;
@@ -139,7 +173,7 @@
 	<mm-kpi-tile
 		label={m.insights_kpi_queries()}
 		value={totals?.queries ?? 0}
-		spark={spark.length > 1 ? spark : []}
+		{...queriesTile}
 		loading={statsLoading}
 	></mm-kpi-tile>
 	<mm-kpi-tile
@@ -150,13 +184,13 @@
 	<mm-kpi-tile
 		label={m.dataquery_decision_denied()}
 		value={totals?.denied ?? 0}
-		context={m.insights_kpi_denied_context()}
+		{...deniedTile}
 		loading={statsLoading}
 	></mm-kpi-tile>
 	<mm-kpi-tile
 		label={m.dataquery_status_failed()}
 		value={totals?.failed ?? 0}
-		context={m.insights_kpi_failed_context()}
+		{...failedTile}
 		loading={statsLoading}
 	></mm-kpi-tile>
 </mm-kpi-row>

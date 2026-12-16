@@ -152,3 +152,17 @@ func TestUserInstallationsKeepsOnlyReachableRepos(t *testing.T) {
 	assert.True(t, got[1].TooMany)
 	assert.Empty(t, got[1].Repos)
 }
+
+func TestInstallationReadsAcceptedPermissionsAsApp(t *testing.T) {
+	c, _ := newTestGitHub(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodGet, r.Method)
+		assert.Equal(t, "/app/installations/77", r.URL.Path)
+		assert.True(t, strings.HasPrefix(r.Header.Get("Authorization"), "Bearer "))
+		_, _ = w.Write([]byte(`{"id":77,"html_url":"https://github.com/organizations/acme/settings/installations/77","account":{"login":"acme","type":"Organization"},"permissions":{"contents":"read","metadata":"read"}}`))
+	}))
+	inst, err := c.installation(context.Background(), 77)
+	require.NoError(t, err)
+	assert.Equal(t, "acme", inst.Account.Login)
+	assert.Equal(t, "https://github.com/organizations/acme/settings/installations/77", inst.HTMLURL)
+	assert.Equal(t, map[string]string{"contents": "read", "metadata": "read"}, inst.Permissions)
+}

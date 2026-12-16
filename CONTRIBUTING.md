@@ -42,6 +42,14 @@ Have an idea for a new feature?
 - Wait for feedback before investing significant time
 - Fork the repository and set up your [development environment](https://marmotdata.io/docs/Develop/local-development)
 
+#### Rules and checks
+
+- [RULES.md](RULES.md) lists the conventions every change follows, each with an id and the check that enforces it. Reviews cite these ids.
+- [AGENTS.md](AGENTS.md) is the short guide to commands and non-obvious facts, for people and coding agents alike.
+- `make verify` runs every check a change must pass. Run it before opening a pull request.
+- `make install-hooks` adds an optional pre-commit hook that runs gofmt and the agent-file check on staged files.
+- `make agent-setup` links the shared skills in `.agents/skills` into `.claude/skills` for Claude Code; the link stays out of git.
+
 ### Building Plugins
 
 Want to add support for a new data source? Check out the [plugin development guide](https://marmotdata.io/docs/Develop/creating-plugins) to learn how to build custom plugins.

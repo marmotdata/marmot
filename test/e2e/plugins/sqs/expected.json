@@ -1,0 +1,82 @@
+{
+  "plugin": "sqs",
+  "trace": [
+    "plugins/sqs/sqs/source.go Discover: one Queue asset per ListQueues URL, provider SQS, no description",
+    "source.go createQueueAsset + plugin-sdk AssetMRN: mrn://asset/queue/sqs@<zone>/<queue name>, the name being the last URL segment, so e2e-ledger.fifo keeps its dot",
+    "source.go createQueueAsset: tags_to_metadata runs first, so tag_<key> entries sit beside the attribute keys; queue_arn, visibility_timeout, message_retention_period, maximum_message_size, delay_seconds and receive_message_wait_time_seconds are the raw attribute strings",
+    "source.go: fifo_queue, content_based_deduplication, deduplication_scope and fifo_throughput_limit only when FifoQueue is returned (Moto returns it only for FIFO queues, with DeduplicationScope queue and FifoThroughputLimit perQueue by default)",
+    "source.go: redrive_policy is the attribute string as the server returns it; Moto 5.2.7 serialises it with Python's json.dumps (spaces after separators, maxReceiveCount as a number)",
+    "source.go discoverDLQLineage + dlqEdge (discover_dlq on): one DLQ edge from the queue to the dead letter queue named by deadLetterTargetArn, both discovered in this run",
+    "Moto 5.2.7 implements ListQueues, GetQueueAttributes and ListQueueTags; Moto's defaults are AWS's: retention 345600, max size 1048576, visibility 30",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/queue/sqs@${ZONE}/e2e-orders",
+      "type": "Queue",
+      "name": "e2e-orders",
+      "providers": ["SQS"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "queue_arn": "arn:aws:sqs:us-east-1:123456789012:e2e-orders",
+        "visibility_timeout": "45",
+        "message_retention_period": "345600",
+        "maximum_message_size": "65536",
+        "delay_seconds": "5",
+        "receive_message_wait_time_seconds": "10",
+        "redrive_policy": "{\"deadLetterTargetArn\": \"arn:aws:sqs:us-east-1:123456789012:e2e-orders-dlq\", \"maxReceiveCount\": 3}",
+        "tag_team": "payments",
+        "tag_env": "e2e"
+      }
+    },
+    {
+      "mrn": "mrn://asset/queue/sqs@${ZONE}/e2e-orders-dlq",
+      "type": "Queue",
+      "name": "e2e-orders-dlq",
+      "providers": ["SQS"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "queue_arn": "arn:aws:sqs:us-east-1:123456789012:e2e-orders-dlq",
+        "visibility_timeout": "30",
+        "message_retention_period": "1209600",
+        "maximum_message_size": "1048576",
+        "delay_seconds": "0",
+        "receive_message_wait_time_seconds": "0",
+        "tag_team": "payments"
+      }
+    },
+    {
+      "mrn": "mrn://asset/queue/sqs@${ZONE}/e2e-ledger.fifo",
+      "type": "Queue",
+      "name": "e2e-ledger.fifo",
+      "providers": ["SQS"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "queue_arn": "arn:aws:sqs:us-east-1:123456789012:e2e-ledger.fifo",
+        "visibility_timeout": "30",
+        "message_retention_period": "345600",
+        "maximum_message_size": "1048576",
+        "delay_seconds": "0",
+        "receive_message_wait_time_seconds": "0",
+        "fifo_queue": "true",
+        "content_based_deduplication": "true",
+        "deduplication_scope": "queue",
+        "fifo_throughput_limit": "perQueue"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/queue/sqs@${ZONE}/e2e-orders",
+      "target": "mrn://asset/queue/sqs@${ZONE}/e2e-orders-dlq",
+      "type": "DLQ"
+    }
+  ],
+  "run": {
+    "assets_created": 3,
+    "lineage_created": 1
+  }
+}

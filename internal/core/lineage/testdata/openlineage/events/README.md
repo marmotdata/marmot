@@ -8,7 +8,7 @@ Events real producers sent, kept exactly as they arrived so the tests run agains
 | `dbt` | openlineage-dbt 1.55.0 with dbt-core 1.12.7 and dbt-duckdb 1.11.1 |
 | `spark` | openlineage-spark 1.55.0 on Spark 4.0.5 |
 
-To capture them again, run the producer's `run.sh` in `test/integration/openlineage` with `OPENLINEAGE_URL` pointing at a listener that writes each request body to a file. The duck_lineage events had the scratch directory path replaced with `/data`; nothing else was changed.
+To capture them again, run the producer's `run.sh` in `test/e2e/suites/openlineage` with `OPENLINEAGE_URL` pointing at a listener that writes each request body to a file. The duck_lineage events had the scratch directory path replaced with `/data`; nothing else was changed.
 
 ## Where producers break the spec
 
