@@ -565,6 +565,16 @@
 			<mm-button slot="actions" variant="secondary" icon="add" href={resolve('/assets/new')}
 				>{m.discover_new_asset_button()}</mm-button
 			>
+		{:else}
+			<!-- Shown disabled rather than hidden, so people without access can see the action exists (R-UI-3) -->
+			<span slot="actions">
+				<span id="discover-new-asset">
+					<mm-button variant="secondary" icon="add" disabled
+						>{m.discover_new_asset_button()}</mm-button
+					>
+				</span>
+				<mm-tooltip for="discover-new-asset">{m.common_no_access_tooltip()}</mm-tooltip>
+			</span>
 		{/if}
 	</mm-page-header>
 
