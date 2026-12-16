@@ -1,0 +1,23 @@
+# Hedges, intensifiers and phrases that only announce what follows weaken a sentence without adding a fact.
+extends: existence
+message: "Cut '%s': state the fact."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+ignorecase: true
+tokens:
+  - '\bvery\b'
+  - '\breally\b'
+  - '\bactually\b'
+  - '\bbasically\b'
+  - '\bessentially\b'
+  - '\bquite\b'
+  - '\bfairly\b'
+  - '\bextremely\b'
+  - '\bincredibly\b'
+  - '\btruly\b'
+  - '\bliterally\b'
+  - '\bof course\b'
+  - '\bin other words\b'
+  - '\b(?:it is|it''s) (?:worth noting|important to note) that\b'
+  - '\bnote that\b'
+  - '\b(?:keep|bear) in mind that\b'

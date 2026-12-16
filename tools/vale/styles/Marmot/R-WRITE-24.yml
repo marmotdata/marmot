@@ -1,0 +1,19 @@
+# Docs name the people and the work plainly: "start with one team", not project-management jargon.
+extends: existence
+message: "'%s' is jargon: name the people or the work plainly, such as 'one team' or 'start with'."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+ignorecase: true
+tokens:
+  - '\bpilot(?:s|ing)?\b'
+  - '\bstakeholders?\b'
+  - '\bchampions?\b'
+  - '\badoption\b'
+  - '\bjourneys?\b'
+  - '\bleverag(?:e|es|ing)\b'
+  - '\bempower(?:s|ing)?\b'
+  - '\bbuy-in\b'
+  - '\bquick wins?\b'
+  - '\bholistic\b'
+  - '\bsynerg(?:y|ies)\b'
+  - '\bbest practices?\b'

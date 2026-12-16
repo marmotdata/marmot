@@ -1,0 +1,19 @@
+# Wordy phrases have a short form that says the same thing.
+extends: substitution
+message: "Use '%s' instead of '%s'."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+ignorecase: true
+swap:
+  in order to: to
+  so as to: to
+  (?:is|are|be) able to: can
+  a number of: some
+  the majority of: most
+  prior to: before
+  in the event that: if
+  due to the fact that: because
+  for the purpose of: to
+  with regard to: about
+  at this point in time: now
+  make sure that: make sure

@@ -1,0 +1,11 @@
+# No hedges, intensifiers or announcing phrases.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-26.yml
+  input: |
+    The run stops after 15 minutes.
+  absent: Marmot.R-WRITE-26
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-26.yml
+  input: |
+    Note that the run actually stops after a very long time.
+  contains: Marmot.R-WRITE-26

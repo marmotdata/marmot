@@ -85,7 +85,15 @@ sentence-case label. Move pages in the sidebar, not on disk; when a page must mo
 - Capabilities the product does not offer today, plans and "coming soon" (R-DOC-11, R-WRITE-13).
 - Edge cases that do not change what the reader does next; put them in troubleshooting if they matter.
 - Lines that narrate the page or restate a heading, and captions describing what a screenshot plainly shows.
+- A closing section that repeats the page ("What you built", "Summary"); end with "Next steps" (R-WRITE-25).
+- Project jargon ("pilot team", "stakeholders", "adoption"): say "one team", "the people who use it" (R-WRITE-24).
+- Hedges and announcing phrases ("note that", "keep in mind", "actually", "very") and wordy forms ("in order
+  to", "be able to") (R-WRITE-23, R-WRITE-26).
+- A second clause that restates the first, and a "why" the reader didn't need. One fact per sentence.
 - Marketing.
+
+Write it straight to the point: lead each sentence with the action or the fact, prefer the shortest word that
+is exact, and cut any sentence the reader could lose without missing something they do or decide.
 
 ## 7. Check
 

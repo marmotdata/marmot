@@ -1,0 +1,9 @@
+# What the product does is said in the present tense: "Marmot sends", not "Marmot will send".
+extends: existence
+message: "Use the present tense: '%s' describes what already happens."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: warning
+ignorecase: true
+tokens:
+  - '\b(?:marmot|it|this|that|the (?:run|task|pipeline|plugin|server|page)) will\b'
+  - '\b(?:marmot|it|this|that)''ll\b'

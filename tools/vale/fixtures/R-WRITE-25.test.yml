@@ -1,0 +1,15 @@
+# No recap sections.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-25.yml
+  input: |
+    ## Next steps
+
+    Schedule the pipeline.
+  absent: Marmot.R-WRITE-25
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-25.yml
+  input: |
+    ## What you built
+
+    A catalog of one database.
+  contains: Marmot.R-WRITE-25

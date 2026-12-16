@@ -21,4 +21,4 @@ Without the user capability the plugin still runs and leaves owners out. Leave *
 
 ## Limits
 
-Notion allows about three requests a second on most plans (ten on Business and Enterprise), and each page's content is one request, so a workspace of 2,000 pages takes around ten minutes. A rate-limited or overloaded request (429 or 529) is retried after Notion's `Retry-After`, up to a minute. Search is Notion's own and may stop early on a very large workspace, which the run logs. Page content is kept up to 128 KiB per page.
+Notion allows about three requests a second on most plans (ten on Business and Enterprise), and each page's content is one request, so a workspace of 2,000 pages takes around ten minutes. A rate-limited or overloaded request (429 or 529) is retried after Notion's `Retry-After`, up to a minute. Search is Notion's own and may stop early on a large workspace, which the run logs. Page content is kept up to 128 KiB per page.

@@ -1,0 +1,14 @@
+# A page ends with what to do next, not a section that repeats what it said.
+extends: existence
+message: "'%s' recaps the page: cut it, and end with Next steps."
+link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
+level: error
+ignorecase: true
+scope: heading
+tokens:
+  - '^summary$'
+  - '^conclusion$'
+  - '^wrapping up$'
+  - '^recap$'
+  - '^in summary$'
+  - '^what you(?:.ve)? (?:built|learned|learnt|did)$'

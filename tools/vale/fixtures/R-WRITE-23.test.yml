@@ -1,0 +1,11 @@
+# Short forms of wordy phrases.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-23.yml
+  input: |
+    To run it before the upgrade, you can use the CLI.
+  absent: Marmot.R-WRITE-23
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-23.yml
+  input: |
+    In order to run it prior to the upgrade, you are able to use the CLI.
+  contains: Marmot.R-WRITE-23

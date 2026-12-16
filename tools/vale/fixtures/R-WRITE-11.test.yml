@@ -9,3 +9,8 @@
   input: |
     This guide walks you through serving plugins from your network.
   contains: Marmot.R-WRITE-11
+- name: fail-by-the-end
+  rule: ../styles/Marmot/R-WRITE-11.yml
+  input: |
+    By the end of this page you'll have Marmot running.
+  contains: Marmot.R-WRITE-11

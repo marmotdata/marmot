@@ -8,3 +8,6 @@ tokens:
   - 'this (?:guide|page|section|tutorial|document)(?: will)? (?:walks?|takes?|shows?|explains?|covers?|describes?) you'
   - 'in this (?:guide|page|section|tutorial|document)\b'
   - 'this (?:guide|page|section|tutorial) (?:will )?(?:show|explain|cover|describe)s?\b'
+  - 'by the end of this (?:guide|page|section|tutorial)'
+  - "\\blet's\\b"
+  - "\\bhere's how\\b"

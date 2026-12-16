@@ -1,0 +1,11 @@
+# Present tense for product behaviour.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-27.yml
+  input: |
+    Marmot sends a notification when the run fails.
+  absent: Marmot.R-WRITE-27
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-27.yml
+  input: |
+    Marmot will send a notification when the run fails.
+  contains: Marmot.R-WRITE-27

@@ -2,7 +2,7 @@ The Couchbase plugin catalogues the buckets, scopes and collections of a Couchba
 
 ## Required permissions
 
-The user must be able to list buckets, scopes and collections, run read-only queries (`SELECT`, `INFER`, `system:indexes`) and read bucket statistics from the management API on port 8091 (18091 for `couchbases://`).
+The user needs to list buckets, scopes and collections, run read-only queries (`SELECT`, `INFER`, `system:indexes`) and read bucket statistics from the management API on port 8091 (18091 for `couchbases://`).
 
 On Community Edition, `bucket_full_access` on the buckets to catalogue is enough:
 

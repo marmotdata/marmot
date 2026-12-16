@@ -1,0 +1,11 @@
+# No project-management jargon.
+- name: pass
+  rule: ../styles/Marmot/R-WRITE-24.yml
+  input: |
+    Start with one team's sources, then invite the people who use them.
+  absent: Marmot.R-WRITE-24
+- name: fail
+  rule: ../styles/Marmot/R-WRITE-24.yml
+  input: |
+    Start with a pilot team and find champions among your stakeholders to drive adoption.
+  contains: Marmot.R-WRITE-24

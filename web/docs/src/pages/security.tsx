@@ -268,7 +268,7 @@ export default function Security(): JSX.Element {
                   answer, whether something is intended behaviour, how a component
                   fits together, ask us at{" "}
                   <a href="mailto:security@marmotdata.io">security@marmotdata.io</a>{" "}
-                  and we will actually answer.
+                  and we will answer.
                 </p>
 
                 <h2 id="safe-harbor">Safe harbour</h2>

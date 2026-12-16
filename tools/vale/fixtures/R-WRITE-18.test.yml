@@ -1,4 +1,4 @@
-# Sentences of at most 35 words.
+# Sentences of at most 30 words.
 - name: pass
   rule: ../styles/Marmot/R-WRITE-18.yml
   input: |

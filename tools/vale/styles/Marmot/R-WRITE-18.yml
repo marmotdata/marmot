@@ -1,8 +1,8 @@
-# Sentences stay under about 25 words; this flags those over 35, which are almost always two sentences.
+# Sentences stay under about 25 words; this flags those over 30, which are almost always two sentences.
 extends: occurrence
-message: "This sentence has more than 35 words: split it."
+message: "This sentence has more than 30 words: split it."
 link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
 level: warning
 scope: sentence
-max: 35
+max: 30
 token: '\b[\w''’-]+\b'
