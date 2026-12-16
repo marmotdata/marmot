@@ -8,7 +8,7 @@ import { CONSOLE_URL, useCloudSignedIn } from "@site/src/hooks/useCloudSignedIn"
 
 /*
  * Marmot Tasks, a Marmot Cloud feature, in the trust section's treatment: a heading, one line and the way in beside a real drafted task,
- * then four points on one sheet. Facts here follow docs/Cloud/Tasks/; change them together.
+ * then four points on one sheet. The task is a raised sheet in a sunken well over a contour field, like the problem section's picture. Facts here follow docs/Cloud/Tasks/; change them together.
  */
 
 const points = [
@@ -38,9 +38,9 @@ export default function TasksShowcase(): JSX.Element {
         <div className="mkt-tasks__intro">
           <div className="mkt-trust__head">
             <h2 className="mkt-trust__title" id="tasks">
-              An AI agent that looks into problems and proposes the fix
+              Give Marmot a job in one sentence and it keeps doing it
             </h2>
-            <p className="mkt-block__lede">Describe the job in a sentence and Marmot drafts the task.</p>
+            <p className="mkt-block__lede">An AI agent runs it on a schedule or when something breaks, and reports back where your team works.</p>
             <div className="mkt-tasks__actions">
               <TryCloud />
               <Link className="mm-link" to="/docs/next/Cloud/Tasks">
@@ -48,15 +48,18 @@ export default function TasksShowcase(): JSX.Element {
               </Link>
             </div>
           </div>
-          <figure className="mkt-tasks__shot">
-            <img
-              className="mkt-tasks__light"
-              src="/img/home-task-parts-light.png"
-              alt="A drafted task that starts every Monday at 09:00 UTC, looks at the catalog, knowledge, recent pipeline runs and queries, changes nothing and keeps every run's result on the task page"
-              loading="lazy"
-            />
-            <img className="mkt-tasks__dark" src="/img/home-task-parts-dark.png" alt="" aria-hidden="true" loading="lazy" />
-          </figure>
+          <div className="mkt-pics mkt-tasks__well">
+            <mm-topography seed="11" density="sparse" fade="edges"></mm-topography>
+            <figure className="mkt-pic__fit mkt-tasks__shot">
+              <img
+                className="mkt-tasks__light"
+                src="/img/home-task-parts-light.png"
+                alt="A drafted task asking which listing categories drove last week's change in GMV: it starts every Monday at 09:00 UTC, looks at the catalog, knowledge, recent pipeline runs and queries, changes nothing and keeps every run's result on the task page"
+                loading="lazy"
+              />
+              <img className="mkt-tasks__dark" src="/img/home-task-parts-dark.png" alt="" aria-hidden="true" loading="lazy" />
+            </figure>
+          </div>
         </div>
         <ul className="mkt-trust__points">
           {points.map(({ Icon, title, text }) => (

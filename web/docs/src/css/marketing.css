@@ -2739,11 +2739,19 @@
 		gap: var(--space-6);
 		margin-block-start: var(--space-2);
 	}
-	.mkt-tasks__shot {
-		margin: 0;
-		border: 1px solid var(--mm-rule);
+	.mkt-tasks__well {
+		display: grid;
+		place-items: center;
+		padding: var(--space-12) var(--space-8);
 		border-radius: var(--radius-md);
+	}
+	.mkt-tasks__shot {
+		position: relative;
+		margin: 0;
 		overflow: hidden;
+		padding: var(--space-4);
+		outline: none;
+		border: 1px solid var(--mm-rule);
 	}
 	.mkt-tasks__shot img {
 		display: block;
