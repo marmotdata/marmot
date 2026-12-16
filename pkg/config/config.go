@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -677,17 +678,16 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("search.elasticsearch.reindex_on_start", false)
 }
 
-// BuildDSN builds a PostgreSQL connection string from config
+// BuildDSN builds a PostgreSQL connection string from config, escaping the user, password and database name so characters such as @, /, :, ? and # survive
 func (c *Config) BuildDSN() string {
-	return fmt.Sprintf(
-		"postgres://%s:%s@%s:%d/%s?sslmode=%s",
-		c.Database.User,
-		c.Database.Password,
-		c.Database.Host,
-		c.Database.Port,
-		c.Database.Name,
-		c.Database.SSLMode,
-	)
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(c.Database.User, c.Database.Password),
+		Host:     net.JoinHostPort(c.Database.Host, strconv.Itoa(c.Database.Port)),
+		Path:     "/" + c.Database.Name,
+		RawQuery: url.Values{"sslmode": {c.Database.SSLMode}}.Encode(),
+	}
+	return u.String()
 }
 
 func validate(cfg *Config) error {

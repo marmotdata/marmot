@@ -3,6 +3,8 @@ package config
 import (
 	"os"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Load runs once per process, so this must stay the only test calling it.
@@ -207,5 +209,41 @@ func TestValidate_RequestBodyTimeoutsNotNegative(t *testing.T) {
 	cfg.Server.IngestBodyTimeout = -1
 	if err := validate(cfg); err == nil {
 		t.Fatal("a negative server.ingest_body_timeout was accepted")
+	}
+}
+
+func TestBuildDSN_EscapesCredentials(t *testing.T) {
+	cfg := &Config{}
+	cfg.Database.Host = "db.example.com"
+	cfg.Database.Port = 5432
+	cfg.Database.User = "app@corp"
+	cfg.Database.Password = "p@ss/w:rd?#%"
+	cfg.Database.Name = "marmot"
+	cfg.Database.SSLMode = "require"
+
+	parsed, err := pgx.ParseConfig(cfg.BuildDSN())
+	if err != nil {
+		t.Fatalf("parse dsn: %v", err)
+	}
+	if parsed.User != "app@corp" || parsed.Password != "p@ss/w:rd?#%" {
+		t.Fatalf("credentials not preserved: user %q password %q", parsed.User, parsed.Password)
+	}
+	if parsed.Host != "db.example.com" || parsed.Port != 5432 || parsed.Database != "marmot" {
+		t.Fatalf("unexpected target: host %q port %d database %q", parsed.Host, parsed.Port, parsed.Database)
+	}
+}
+
+func TestBuildDSN_PlainValuesKeepTheirShape(t *testing.T) {
+	cfg := &Config{}
+	cfg.Database.Host = "localhost"
+	cfg.Database.Port = 5432
+	cfg.Database.User = "marmot"
+	cfg.Database.Password = "secret"
+	cfg.Database.Name = "marmot"
+	cfg.Database.SSLMode = "disable"
+
+	want := "postgres://marmot:secret@localhost:5432/marmot?sslmode=disable"
+	if got := cfg.BuildDSN(); got != want {
+		t.Fatalf("BuildDSN() = %q, want %q", got, want)
 	}
 }
