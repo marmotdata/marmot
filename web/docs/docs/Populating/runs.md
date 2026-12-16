@@ -1,0 +1,76 @@
+---
+title: Read pipeline runs
+description: See how a pipeline is doing, open a run to find out why it failed and what it changed, and download its log.
+---
+
+import { ThemedImg } from '@site/src/components/ThemedImg';
+
+# Read pipeline runs
+
+Every time a [pipeline](Pipelines.md) runs, Marmot records the outcome, how long it took, what it changed in the catalog and the plugin's log. Use them to check a new pipeline worked and to find out why one failed.
+
+## Before you start
+
+- The pipeline exists, created [in the UI](UI.md), with [Terraform](Terraform.md) or by the [Kubernetes operator](Operator.md).
+- Your role can see pipelines. Seeing a failed run's full error needs `ingestion:manage`.
+
+## Open a pipeline
+
+On **Plugins**, each pipeline's row shows its last run and a square for each recent run, red where one failed. Select the pipeline's name to open its page:
+
+<ThemedImg
+  lightSrc="/img/pipeline-page-light.png"
+  darkSrc="/img/pipeline-page-dark.png"
+  alt="The caches pipeline page: an 86% success rate over 7 runs in the last 30 days, the average duration, last successful run and next run, then the runs table with one failed run on Dec 13, and the pipeline's settings"
+  size="window"
+/>
+
+The figures at the top cover the last 30 days. **Next run** appears only while the pipeline has a schedule that isn't paused. The **Runs** table lists every run, newest first, and the status filter narrows it to failed, running or cancelled runs.
+
+**Run now** starts a run straight away, and **Edit pipeline** changes its settings or schedule. To stop it running for a while, pause the schedule rather than deleting the pipeline, so its run history stays.
+
+## Open a run
+
+Select a run in the **Runs** table to open it:
+
+<ThemedImg
+  lightSrc="/img/run-drawer-light.png"
+  darkSrc="/img/run-drawer-dark.png"
+  alt="A failed scheduled run of caches on Dec 13, with the error dial tcp 10.0.4.12:6379: i/o timeout, the phases from Queued to Finished and the counts of assets added, changed and removed"
+  size="panel"
+/>
+
+A run shows:
+
+- **The outcome and error**: a failed run shows the error the plugin reported, such as a timeout reaching the source.
+- **Phases**: when the run was queued, picked up, started, connecting, extracting, writing and finished, and how long each took. A failed or cancelled run marks the phase it stopped in. Runs from the CLI and older runs record only when they started and finished.
+- **Assets added, changed and removed**: how the run changed the catalog. **What it changed** lists the assets themselves.
+- **The log**: the end of the plugin's log. **Download full log** saves all of it.
+- **More details**: the run ID, the plugin's own run ID, the worker that ran it and the settings it ran with.
+
+A run that changed nothing reports 0 for each count. Marmot compares what the plugin found with what the catalog already holds, so an unchanged asset, lineage edge or documentation page doesn't count as changed.
+
+## Find runs from the terminal
+
+The CLI lists runs with the same filters:
+
+```bash
+marmot runs list --pipelines caches --statuses failed
+```
+
+`marmot runs get <run-id>` shows one run, and `marmot runs entities <run-id>` lists what it changed. See the [CLI reference](../cli.md#marmot-runs).
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| Host names and addresses in an error read `[redacted]` | The pipeline's settings are hidden from your role. Someone with `ingestion:manage` sees the full error. |
+| A timeout or refused connection | The Marmot server can't reach the source. Check the host, port and firewall, or run the plugin [from the CLI](CLI.md) or the [operator](Operator.md) on a network that can reach it. |
+| The run succeeded but assets are missing | The plugin's include and exclude filters leave them out, or its credentials can't see them. **Test connection** under **Edit pipeline** lists what it can see. |
+| No **Next run** on the pipeline page | The schedule is paused or the pipeline has none. Turn on **Run on a schedule** under **Edit pipeline**. |
+
+## Next steps
+
+- [Pipelines](Pipelines.md): how pipelines run, their credentials and schedules.
+- [Notifications](../Notifications/index.md): hear when a pipeline you started finishes or fails.
+- [Plugin registry](https://plugins.marmotdata.io): the options for each plugin.

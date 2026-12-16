@@ -65,7 +65,7 @@ The provider uses your `marmot login` session on your own machine and an API key
 
 ## Check that it worked
 
-The pipeline runs on its next scheduled run, or straight away with **Run now** on **Plugins**. Its row shows the last run and recent runs, and **View runs** shows the log of each one. From a terminal:
+The pipeline runs on its next scheduled run, or straight away with **Run now** on **Plugins**. Its row shows the last run and recent runs, and **View runs** shows the log of each one; see [read pipeline runs](runs.md). From a terminal:
 
 ```bash
 marmot runs list --pipelines marketplace-postgres

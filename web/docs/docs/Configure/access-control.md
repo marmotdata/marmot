@@ -134,17 +134,7 @@ A few habits keep this manageable:
 
 ## Your own API keys and apps
 
-Under **Account → API keys**, anyone can create keys that act as them and stop working if their account is deactivated:
-
-<ThemedImg
-  lightSrc="/img/oss-profile-light.png"
-  darkSrc="/img/oss-profile-dark.png"
-  alt="Account, API keys, with a personal key named laptop-scripts"
-/>
-
-Use a personal key for your own scripts. Anything that runs without you belongs on a service account, so it survives your leaving and can be revoked without locking you out. For the terminal, `marmot login` is better than a key: it signs in through your browser and keeps a 24-hour token per [context](../cli.md#contexts).
-
-**Account → Connected apps** lists the MCP clients and other apps you've allowed to sign in as you. **Revoke** signs one out straight away.
+Anyone can create personal API keys that act as them, and see the apps they've allowed to sign in as them, on their [account page](account.md). Use a personal key for your own scripts; anything that runs without you belongs on a service account, so it survives your leaving and can be revoked without locking you out.
 
 ## Check what someone can do
 
@@ -174,6 +164,7 @@ If one team should see one set of assets and nothing else, that needs per-resour
 
 ## Next steps
 
+- [Your account](account.md): your profile, personal API keys and connected apps.
 - [Single sign-on](Authentication/index.md): sign people in with Google, GitHub, Okta, Auth0, Keycloak or any OIDC provider.
 - [Anonymous access](anonymous-access.md): let people browse the catalog without signing in.
 - [MCP server](../MCP/index.md): give an AI agent its own service account.

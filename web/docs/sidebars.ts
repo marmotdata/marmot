@@ -106,6 +106,7 @@ const sidebars: SidebarsConfig = {
         doc('workload-identity', 'Workload identity'),
         doc('workload-identity-reference', 'Workload identity reference'),
         doc('Populating/UI', 'From the UI'),
+        doc('Populating/runs', 'Pipeline runs'),
         doc('Populating/CLI', 'From the CLI'),
         doc('Populating/Terraform', 'Terraform'),
         doc('Populating/Pulumi', 'Pulumi'),
@@ -143,6 +144,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Use the catalog',
       items: [
+        doc('assets', 'Assets'),
         doc('queries', 'Search and the query language'),
         doc('lineage', 'Lineage'),
         {
@@ -155,6 +157,7 @@ const sidebars: SidebarsConfig = {
         doc('glossary', 'Glossary'),
         doc('data-products', 'Data products'),
         doc('asset-rules', 'Asset rules'),
+        doc('insights', 'Insights'),
         {
           type: 'category',
           label: 'Notifications',
@@ -179,6 +182,7 @@ const sidebars: SidebarsConfig = {
       label: 'Users and access',
       items: [
         doc('Configure/access-control', 'Access control'),
+        doc('Configure/account', 'Your account'),
         {
           type: 'category',
           label: 'Single sign-on',

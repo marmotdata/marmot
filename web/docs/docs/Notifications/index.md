@@ -55,4 +55,5 @@ Marmot groups changes so a bulk update doesn't flood your inbox. Changes to the 
 
 ## Next steps
 
+- [Assets](../assets.md): follow, own and describe the assets you hear about.
 - [Webhooks](webhooks.md): send a team's notifications to Slack, Discord or any web address.
