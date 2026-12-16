@@ -1380,7 +1380,7 @@
 	"home_connect_cli_intro": "The CLI covers search, lineage, queries, access grants and ingestion, and every command has JSON output and stable exit codes for scripts and agents.",
 	"home_connect_cli_try": "Try a few commands",
 	"home_connect_client": "Agent client",
-	"home_connect_cursor_signin": "Cursor asks you to sign in to Marmot the first time it connects.",
+	"home_connect_cursor_signin": "Some versions of Cursor sign in through a cursor:// address, which Marmot refuses. If sign-in fails, create a personal API key under Account and add it to the server entry under \"headers\" as \"X-API-Key\".",
 	"home_connect_mcp_endpoint": "MCP endpoint",
 	"home_connect_mcp_guide": "Read the MCP guide",
 	"home_connect_mcp_url": "MCP server URL",
