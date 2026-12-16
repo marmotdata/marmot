@@ -294,3 +294,20 @@ tests:
           path: spec.template.spec.containers[0].resources.requests.memory
           value: 256Mi
         template: deployment.yaml
+
+  - it: should leave the update strategy to Kubernetes by default
+    asserts:
+      - notExists:
+          path: spec.strategy
+        template: deployment.yaml
+
+  - it: should set the update strategy from values
+    set:
+      strategy:
+        type: Recreate
+    asserts:
+      - equal:
+          path: spec.strategy
+          value:
+            type: Recreate
+        template: deployment.yaml

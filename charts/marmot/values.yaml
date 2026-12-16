@@ -94,6 +94,15 @@ autoscaling:
   targetCPUUtilizationPercentage: 70
   targetMemoryUtilizationPercentage: 80
 
+# Deployment update strategy (spec.strategy). Empty keeps the Kubernetes default, a rolling update, which Marmot supports
+# because each release still runs against the previous release's schema.
+# One upgrade is the exception: the first release that encrypts the session signing key with server.encryption_key.
+# While replicas of the earlier and the new release run together they reject each other's sessions, so for that upgrade
+# set the strategy below to stop every old replica before a new one starts, then remove it again.
+#   strategy:
+#     type: Recreate
+strategy: {}
+
 nodeSelector: {}
 tolerations: []
 affinity: {}

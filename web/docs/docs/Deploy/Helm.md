@@ -251,6 +251,15 @@ serveService:
 
 The chart opens port 8443, creates a separate `<release>-serve` Service for it and tells each replica the address its peers forward queries to. Expose the Service with a TCP load balancer or TLS passthrough, never one that terminates TLS. See [Serve queries from your network](../Populating/serve-queries.md#networking).
 
+## Upgrades
+
+The chart upgrades replicas one at a time, the Kubernetes default. Upgrading to the first release that encrypts the [session signing key](../Configure/index.md#session-signing-key) is the exception: replicas of the earlier and the new release reject each other's sessions. For that upgrade, stop every old replica before a new one starts, then remove the setting:
+
+```yaml
+strategy:
+  type: Recreate
+```
+
 ## Chart values
 
 Every value the chart takes, with its default:

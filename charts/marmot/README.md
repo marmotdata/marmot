@@ -180,6 +180,15 @@ config:
       key: encryption-key
 ```
 
+## Upgrades
+
+The Deployment uses the Kubernetes default rolling update, and `strategy` sets its `spec.strategy`. Upgrading to the first release that encrypts the session signing key is the exception: replicas of the earlier and the new release reject each other's sessions, so stop every old replica before a new one starts. Set the strategy for that upgrade and remove it afterwards:
+
+```yaml
+strategy:
+  type: Recreate
+```
+
 ## Reference
 
 For all available configuration options, view the chart's defaults:

@@ -222,6 +222,13 @@
         "targetMemoryUtilizationPercentage": { "type": "integer", "minimum": 0, "maximum": 100 }
       }
     },
+    "strategy": {
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["RollingUpdate", "Recreate"] },
+        "rollingUpdate": { "type": "object" }
+      }
+    },
     "nodeSelector": { "type": "object" },
     "tolerations": { "type": "array" },
     "affinity": { "type": "object" },
