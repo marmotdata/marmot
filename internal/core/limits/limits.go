@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 )
 
 // Resource identifies a countable kind that a Guard gates on create.
@@ -49,12 +50,36 @@ func (e *ErrLimitExceeded) Error() string {
 	return fmt.Sprintf("You have reached the limit of %d %s for this Marmot instance.", e.Limit, e.Resource)
 }
 
-// AsLimitExceeded returns the wrapped *ErrLimitExceeded and true if err
-// (or any error it wraps) is one; otherwise nil, false.
+// ErrorMapper turns an error the storage layer raises when it refuses a create into an *ErrLimitExceeded, so a limit enforced there reaches callers as the same error a Guard returns.
+type ErrorMapper func(err error) (*ErrLimitExceeded, bool)
+
+var (
+	mappersMu sync.RWMutex
+	mappers   []ErrorMapper
+)
+
+// RegisterErrorMapper adds m to the mappers AsLimitExceeded consults. Call it from an init function.
+func RegisterErrorMapper(m ErrorMapper) {
+	mappersMu.Lock()
+	defer mappersMu.Unlock()
+	mappers = append(mappers, m)
+}
+
+// AsLimitExceeded returns the *ErrLimitExceeded err is or wraps, or the one a registered ErrorMapper makes from it, and true; otherwise nil and false.
 func AsLimitExceeded(err error) (*ErrLimitExceeded, bool) {
+	if err == nil {
+		return nil, false
+	}
 	var target *ErrLimitExceeded
 	if errors.As(err, &target) {
 		return target, true
+	}
+	mappersMu.RLock()
+	defer mappersMu.RUnlock()
+	for _, m := range mappers {
+		if mapped, ok := m(err); ok {
+			return mapped, true
+		}
 	}
 	return nil, false
 }
