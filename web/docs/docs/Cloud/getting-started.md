@@ -10,7 +10,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Get started
 
-By the end of this page you'll have a Marmot Cloud instance with your first source cataloged and searchable in **Discover**.
+Launch a Marmot Cloud instance and catalog your first source, so you can search it in **Discover**.
 
 <Steps>
 <Step title="Create your account">

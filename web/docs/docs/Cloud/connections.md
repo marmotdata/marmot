@@ -8,7 +8,7 @@ import { TipBox } from '@site/src/components/Steps';
 
 # Connections
 
-A connection is an account Marmot signs in to once, through the provider's own sign-in, and then uses in any [pipeline](pipelines.md) for that provider. Nobody pastes or renews an access token: Marmot keeps the connection's tokens fresh and gives each run a current one. Marmot asks each provider for read access only, apart from Slack and Discord, where it can also post the [Tasks notifications](Tasks/chat.md) you choose to send there.
+A connection is an account Marmot signs in to once, through the provider's own sign-in, and then uses in any [pipeline](pipelines.md) for that provider. Nobody pastes or renews an access token: Marmot renews the connection's tokens and gives each run a current one. Marmot asks each provider for read access only, apart from Slack and Discord, where it can also post the [Tasks notifications](Tasks/chat.md) you choose to send there.
 
 Connections are available for GitHub, Notion, Google (Drive), Slack, Discord, Linear, Atlassian and GitLab. Marmot always makes the connection: it calls the provider, and the provider never calls into your instance apart from returning you after sign-in.
 
@@ -24,13 +24,13 @@ Connections are available for GitHub, Notion, Google (Drive), Slack, Discord, Li
 3. Select **Connect account** and sign in at the provider, choosing the workspace or organisation Marmot should read.
 4. Approve the access Marmot asks for. The provider returns you to Marmot, which lists the new connection.
 
-You can also connect while creating a pipeline: on the **Connect** step, choose **Sign in with** the provider instead of **Access token**. Either way, the account is then offered to every pipeline for that provider.
+You can also connect while creating a pipeline: on the **Connect** step, choose **Sign in with** the provider instead of **Access token**. Either way, every pipeline for that provider can then use the account.
 
 Marmot's own app for a provider is the default way to sign in. When a provider shows **Set up your own app first**, or your organisation wants to hold its own keys, set up your own app.
 
 ## Use your own app
 
-Your own app replaces Marmot's for that provider, so the keys are yours and appear in your provider's admin console under your name. Once it's set up, Marmot's app is no longer used for that provider.
+Your own app replaces Marmot's for that provider, so the keys are yours and appear in your provider's admin console under your name.
 
 1. Open **Settings → Connections** and select the provider.
 2. Under **Use your own app**, select the **Open** link, such as **Open Slack**, and create an OAuth app there.

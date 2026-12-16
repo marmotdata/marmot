@@ -21,7 +21,7 @@ Open an asset and select its **Lineage** tab, or **Open lineage** from **Where i
 
 - Upstream assets are on the left and downstream on the right.
 - **Depth** sets how many steps out the graph reaches. An asset with more beyond the depth shows a handle such as "+3 upstream".
-- **Observed** shows edges Marmot saw happen, such as a pipeline run or an agent's query, as well as the ones declared for it. **Structure** adds containment, such as the database a table sits in.
+- **Observed** adds edges Marmot saw happen, from an agent's recorded runs or its data queries, to the ones declared for it. **Structure** adds containment, such as the database a table sits in.
 - Selecting an asset opens its details beside the graph, with its owners and how it connects to the asset you started from.
 
 Declared edges are solid and observed edges dashed; **Legend** explains the rest.
@@ -40,10 +40,11 @@ An edge that carries column-level lineage shows how many columns it maps. Select
 
 ## Where lineage comes from
 
-- **Plugins.** Plugins that see how data moves record it as they catalog: dbt models from their refs, Airflow DAGs from the datasets they produce and consume, and PostgreSQL views from their definitions, down to the column. See each plugin's page in the [plugin directory](Plugins/index.md).
+- **Plugins.** Plugins that see how data moves record it as they catalog. dbt records models from their refs, Airflow records DAGs from the datasets they produce and consume, and PostgreSQL records views from their definitions, down to the column. See each plugin's page in the [plugin directory](Plugins/index.md).
 - **The API.** Send edges, with or without column mappings, from your own pipelines. This is the recommended way for new integrations.
 - **OpenLineage.** Tools that already emit [OpenLineage](open-lineage.md) events can send them to Marmot as they are.
 - **Manually.** With permission to manage assets, select an asset on the graph and choose **Add upstream** or **Add downstream**. Select an edge and press Delete to remove one.
+- **Agent runs.** When an agent records a run, such as through the [Claude Agent SDK](Agents/claude-agent.md) or [LangChain](Agents/langchain.md) integrations, Marmot records an observed edge from each asset it looked up to the agent. The key needs `assets:manage` as well as `agents:emit` for these edges.
 - **Data queries.** When an agent's service account [queries](data-queries.md) a table, Marmot records an observed edge from the table to the agent.
 
 ## Send lineage from your own pipelines

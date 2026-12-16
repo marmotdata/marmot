@@ -626,7 +626,7 @@ const downstream = await client.lineage.downstream(assetId, { depth: 2 });
 
 ### Write edges
 
-Prefer `/lineage/direct` and `/lineage/batch` for new integrations. They accept simple `(source, target)` pairs and de-duplicate server-side.
+Prefer `/lineage/direct` and `/lineage/batch` for new integrations. Each edge is a source and a target named by [MRN](../MRNs/index.md), such as `mrn://asset/table/postgresql/orders`, and both assets must already be in the catalog. Marmot removes duplicate edges.
 
 <Tabs items={[
 { label: "Python", value: "py", icon: "mdi:language-python" },
@@ -645,8 +645,8 @@ lineage = LineageApi(AuthenticatedApiClient.connect())
 # Single edge
 lineage.post_lineage_direct_sync(
     lineage_edge=LineageEdge(
-        source="postgres://prod/sales/orders",
-        target="kafka://prod/orders.events",
+        source="mrn://asset/table/postgresql/orders",
+        target="mrn://asset/topic/kafka/orders.events",
     )
 )
 
@@ -654,12 +654,12 @@ lineage.post_lineage_direct_sync(
 lineage.post_lineage_batch_sync(
     lineage_edge=[
         LineageEdge(
-            source="postgres://prod/sales/orders",
-            target="kafka://prod/orders.events",
+            source="mrn://asset/table/postgresql/orders",
+            target="mrn://asset/topic/kafka/orders.events",
         ),
         LineageEdge(
-            source="kafka://prod/orders.events",
-            target="s3://prod/orders-archive",
+            source="mrn://asset/topic/kafka/orders.events",
+            target="mrn://asset/bucket/s3/orders-archive",
         ),
     ]
 )
@@ -674,8 +674,8 @@ import marmot "github.com/marmotdata/marmot/sdk/go"
 
 // Single edge
 _, err := client.Lineage.Write(ctx, marmot.WriteEdgeInput{
-    Source: "postgres://prod/sales/orders",
-    Target: "kafka://prod/orders.events",
+    Source: "mrn://asset/table/postgresql/orders",
+    Target: "mrn://asset/topic/kafka/orders.events",
 })
 if err != nil {
     return err
@@ -683,8 +683,14 @@ if err != nil {
 
 // Batched: one HTTP call, many edges
 _, err = client.Lineage.Batch(ctx, []marmot.WriteEdgeInput{
-    {Source: "postgres://prod/sales/orders", Target: "kafka://prod/orders.events"},
-    {Source: "kafka://prod/orders.events", Target: "s3://prod/orders-archive"},
+    {
+        Source: "mrn://asset/table/postgresql/orders",
+        Target: "mrn://asset/topic/kafka/orders.events",
+    },
+    {
+        Source: "mrn://asset/topic/kafka/orders.events",
+        Target: "mrn://asset/bucket/s3/orders-archive",
+    },
 })
 ```
 
@@ -698,13 +704,19 @@ import { connect } from "@marmotdata/sdk";
 const client = await connect();
 
 await client.lineage.write({
-  source: "postgres://prod/sales/orders",
-  target: "kafka://prod/orders.events",
+  source: "mrn://asset/table/postgresql/orders",
+  target: "mrn://asset/topic/kafka/orders.events",
 });
 
 await client.lineage.batch([
-  ["postgres://prod/sales/orders", "kafka://prod/orders.events"],
-  ["kafka://prod/orders.events", "s3://prod/orders-archive"],
+  [
+    "mrn://asset/table/postgresql/orders",
+    "mrn://asset/topic/kafka/orders.events",
+  ],
+  [
+    "mrn://asset/topic/kafka/orders.events",
+    "mrn://asset/bucket/s3/orders-archive",
+  ],
 ]);
 ```
 
@@ -1169,7 +1181,7 @@ const hits = await client.owners.search("alice", { limit: 10 });
 
 ## Admin
 
-Trigger or poll a full search reindex. Requires admin permissions.
+Trigger or poll a full search reindex. This needs admin permissions.
 
 <Tabs items={[
 { label: "Python", value: "py", icon: "mdi:language-python" },

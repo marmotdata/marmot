@@ -1,4 +1,5 @@
 ---
+title: Terraform
 sidebar_position: 4
 toc_max_heading_level: 4
 ---
@@ -21,8 +22,8 @@ terraform {
 }
 
 provider "marmot" {
-  host    = "http://localhost:8080" # or the MARMOT_HOST environment variable
-  api_key = var.marmot_api_key      # or the MARMOT_API_KEY environment variable
+  host    = "https://marmot.example.com" # or MARMOT_HOST
+  api_key = var.marmot_api_key           # or MARMOT_API_KEY
 }
 ```
 
@@ -68,7 +69,7 @@ resource "marmot_asset" "customer_orders" {
 }
 ```
 
-Reference a resource's own attributes instead of hardcoding names and IDs. The asset updates in the same `terraform apply` as the resource it describes, so its metadata never drifts from what's actually deployed.
+Reference a resource's own attributes instead of hardcoding names and IDs. The asset updates in the same `terraform apply` as the resource it describes, so its metadata never drifts from what's deployed.
 
 #### Google Cloud
 
@@ -200,7 +201,7 @@ See the [`marmot_lineage` documentation](https://registry.terraform.io/providers
 
 ### Zone bindings
 
-Pin the host a provider is reached at to a [zone](../MRNs/zones.md#pin-a-binding), so lineage from a Kafka Connect sink or an OpenLineage event that only names the host lands on that zone's assets:
+Pin a provider's host to a [zone](../MRNs/zones.md#pin-a-binding). Lineage from a Kafka Connect sink or an OpenLineage event that names only the host then lands on that zone's assets:
 
 ```hcl
 resource "marmot_zone_binding" "orders_eu" {
@@ -214,7 +215,7 @@ Import an existing binding with `terraform import marmot_zone_binding.orders_eu 
 
 ### Glossary terms
 
-Define shared business terminology and organize it hierarchically:
+Define shared business terms and organise them in a hierarchy:
 
 ```hcl
 resource "marmot_glossary_term" "active_customer" {
@@ -323,7 +324,7 @@ resource "marmot_pipeline" "orders" {
 
 ### Service accounts and access
 
-Machine principals, their API keys and per-resource access grants are all resources too, so an agent's reach into the catalog is a diff in a pull request rather than a setting somebody changed in the UI:
+Service accounts, their API keys and per-resource access grants are resources too. An agent's reach into the catalog is then a diff in a pull request, not a setting changed in the UI:
 
 ```hcl
 resource "marmot_service_account" "copilot" {

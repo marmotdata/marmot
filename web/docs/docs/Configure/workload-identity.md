@@ -7,12 +7,12 @@ import { Steps, Step, TipBox } from '@site/src/components/Steps';
 
 # Set up workload identity
 
-Make your Marmot server an OIDC issuer, so pipelines sign in with [workload identity](../workload-identity.md) instead of a stored password or key. The systems that trust Marmot fetch its public keys from your server, so they must be able to reach it.
+Make your Marmot server an OIDC issuer, so pipelines sign in with [workload identity](../workload-identity.md) instead of a stored password or key. The systems that trust Marmot fetch its public keys from your server, so your server must be reachable from them.
 
 ## Before you start
 
 - Marmot is served over https at a stable address, the one systems will trust. A path after the host isn't supported.
-- You can set `server.encryption_key`. Marmot keeps its signing keys encrypted with it.
+- You can set `server.encryption_key`, which Marmot encrypts its signing keys with. Pass it in the `MARMOT_SERVER_ENCRYPTION_KEY` environment variable rather than the config file, because Marmot doesn't expand variables such as `${...}` in the file.
 - Every system you want to trust Marmot can reach that address. AWS and Azure fetch keys from the internet; Grafana, Kubernetes and Vault need network reach only.
 
 <Steps>
@@ -23,7 +23,6 @@ The issuer is `server.root_url` unless you set `workload_identity.issuer`. Set i
 ```yaml
 server:
   root_url: https://marmot.example.com
-  encryption_key: ${MARMOT_SERVER_ENCRYPTION_KEY}
 workload_identity:
   issuer: https://marmot.example.com
 ```
@@ -77,7 +76,7 @@ curl -X POST https://marmot.example.com/api/v1/workload-identity/keys/rotate \
   -d '{"immediate": true}'
 ```
 
-Rotating needs `users:manage`. A system you gave the keys as a file, such as Grafana with `jwk_set_file` or a Google Cloud provider with an uploaded key set, needs the new file before the overlap ends.
+Rotating needs `users:manage`. Some systems take the keys as a file, such as Grafana with `jwk_set_file` or a Google Cloud provider with an uploaded key set. Give them the new file before the overlap ends.
 
 <TipBox variant="warning" title="The issuer is permanent">
 Every system that trusts Marmot names its issuer. If your server's address changes, set `workload_identity.issuer` to the old address while you move each trust to the new one, or tokens stop working everywhere at once.

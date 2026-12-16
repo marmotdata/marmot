@@ -7,7 +7,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Glossary
 
-The glossary defines your organisation's business terms, such as GMV or Active buyer, so everyone means the same thing by them. Terms link to the assets and columns that hold them, which tells people and agents what a table actually means.
+The glossary defines your organisation's business terms, such as GMV or Active buyer, so everyone means the same thing by them. Terms link to the assets and columns that hold them, which tells people and agents what a table means.
 
 Open **Glossary** in the sidebar. Terms are listed on the left; each opens with its definition, the assets linked to it and where it sits among other terms:
 

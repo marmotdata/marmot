@@ -68,14 +68,14 @@ Select **Save single sign-on**. The instance restarts with the new configuration
 </Step>
 </Steps>
 
-<TipBox variant="warning" title="Check the base role before you allow sign-up">
-Someone new who matches none of your mappings gets the base role. Unless you've changed it, that's `user`, which reads the whole catalog. [Lower the base role to `catalog.none`](grant-access.md#set-the-base-role) first if not everyone in your directory should read it.
+<TipBox variant="warning" title="Check the default role before you allow sign-up">
+Someone new who matches none of your mappings gets the default role. Unless you've changed it, that's `user`, which reads the whole catalog. [Lower the default role to `catalog.none`](grant-access.md#set-the-default-role) first if not everyone in your directory should read it.
 </TipBox>
 
 ## How role mapping behaves
 
 - Mapped roles replace a person's roles at every sign-in. Someone in several mapped groups gets all their roles.
-- Someone in no mapped group keeps their roles, or gets the base role if they're new.
+- Someone in no mapped group keeps their roles, or gets the default role if they're new.
 - Any [role](access-control.md#roles) can be mapped, and it applies across the whole catalog.
 
 Your instance's **Settings → Authentication** has 2 more controls. **Group mappings** map a group to a team, a role or both, and their roles only apply when the console's mapping matches none of a person's groups. To admit only people invited from **Settings → Members**, turn off **Create members on their first single sign-on**:
@@ -103,7 +103,7 @@ Sign in as an ordinary user in a private window, then find them under **Settings
 | --- | --- |
 | Sign-in fails as soon as the provider redirects back | Register the **Redirect URI** exactly as the console shows it. |
 | "No Marmot account exists for this user and your administrator has not enabled sign-up." | Turn on **Allow sign-up**. |
-| New users get the base role and no teams | The group claim isn't in the token. Request the scope and set up the claim in your provider. |
+| New users get the default role and no teams | The group claim isn't in the token. Request the scope and set up the claim in your provider. |
 | The claim is there but no mapping matches | If the claim holds objects, set **Group field**. Otherwise enter the group name exactly as the token carries it, including any leading `/`. |
 
 ## Next steps

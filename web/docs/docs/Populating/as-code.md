@@ -7,7 +7,7 @@ import { Steps, Step } from '@site/src/components/Steps';
 
 # Manage Marmot as code
 
-Keep the decisions people make about your catalog in a repository: which pipelines run, who owns what, what terms mean and which machines can call Marmot. Every change is then a pull request that someone reviews, CI shows the plan and merging applies it. This guide uses the [Terraform provider](Terraform.md); [Pulumi](Pulumi.md) uses the same provider and the same workflow.
+Keep your catalog's decisions in a repository: which pipelines run, who owns what, what terms mean and which machines can call Marmot. Each change is a reviewed pull request, CI shows the plan and merging applies it. The examples use the [Terraform provider](Terraform.md); [Pulumi](Pulumi.md) uses the same provider and workflow.
 
 ## Before you start
 
@@ -17,7 +17,7 @@ Keep the decisions people make about your catalog in a repository: which pipelin
 
 ## How it works
 
-The provider talks to Marmot's API with an API key, so CI runs Terraform as a service account. The configuration becomes the source of truth for what it declares: a change made in the UI to a declared resource shows up as a diff on the next plan.
+The provider talks to Marmot's API with an API key, so CI runs Terraform as a service account. The configuration is the source of truth for what it declares: a UI change to a declared resource shows up as a diff on the next plan.
 
 ## What to declare
 
@@ -37,7 +37,7 @@ The access resources (`*_iam_member`, `*_iam_binding` and `*_iam_policy`) and se
 <Steps>
 <Step title="Lay out the repository">
 
-Split the configuration by what changes together, and keep each kind of decision in one file so a reviewer knows where to look:
+Keep each kind of decision in one file, so a reviewer knows where to look:
 
 ```text
 catalog/
@@ -77,7 +77,7 @@ Terraform 1.11 or later supports the ephemeral resources and write-only argument
 </Step>
 <Step title="Create a service account for CI">
 
-CI has no `marmot login` session, so it needs a service account of its own. Give it a role with only what the repository manages, rather than `admin`:
+CI has no `marmot login` session, so it needs its own service account. Give it a role with only what the repository manages, not `admin`:
 
 | The repository declares | The role needs |
 | --- | --- |
@@ -143,7 +143,7 @@ jobs:
         run: terraform apply -input=false -auto-approve
 ```
 
-The `concurrency` group stops two applies from running at once. Add the credentials your state backend needs to the same job. Protect `main` so a change lands only after review, as merging is what applies it.
+The `concurrency` group stops two applies from running at once. Add the credentials your state backend needs to the same job. Protect `main` so a change lands only after review, because merging applies it.
 
 Pass pipeline credentials the same way, as variables set from CI secrets, so they never appear in the repository:
 
@@ -159,7 +159,7 @@ Set it in the workflow's `env` as `TF_VAR_warehouse_db_password`. With Pulumi, r
 </Step>
 <Step title="Import what people already made">
 
-Teams, glossary terms, pipelines and data products made in the UI can move into the repository without being recreated. Write the resource, then import it by ID with an `import` block:
+Teams, glossary terms, pipelines and data products made in the UI move into the repository without being recreated. Write the resource, then import it by ID with an `import` block:
 
 ```hcl
 import {
@@ -190,10 +190,10 @@ Open a pull request that changes one resource, such as a team's description. The
 
 ## What to leave out
 
-Declare decisions, and leave discovery and daily editing to the places built for them:
+Declare the decisions people make, and leave discovery to plugins and daily editing to the UI:
 
-- **What plugins discover.** Schemas, columns and the lineage a plugin finds come from the source on every run. Declaring them would only go stale.
-- **What people edit in the UI.** Asset documentation, descriptions and tags that people refine as they use the catalog belong in the UI. If you declare a resource, every edit in the UI to it shows up as drift and the next apply reverts it.
+- **What plugins discover.** Schemas, columns and the lineage a plugin finds come from the source on every run, so declared copies go stale.
+- **What people edit in the UI.** Asset documentation, descriptions and tags belong in the UI. A UI edit to a declared resource shows up as drift, and the next apply reverts it.
 - **One-off changes.** Merging two assets or rerunning a pipeline is an action, not a state to keep.
 
 ## Troubleshooting

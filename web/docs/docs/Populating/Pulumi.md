@@ -1,8 +1,9 @@
 ---
+title: Pulumi
 sidebar_position: 5
 ---
 
-Pulumi manages Marmot through the Marmot Terraform provider, so you can declare assets, lineage, glossary terms and data products in the language your infrastructure already uses and put every change through review.
+Pulumi manages Marmot through the Marmot Terraform provider. Declare assets, lineage, glossary terms and data products in the language your infrastructure already uses, and review every change.
 
 ## Getting started
 
@@ -39,7 +40,7 @@ func main() {
 
 		// Configure the Marmot provider
 		provider, err := marmot.NewProvider(ctx, "marmot-provider", &marmot.ProviderArgs{
-			Host:   pulumi.String("http://localhost:8080"),
+			Host:   pulumi.String("https://marmot.example.com"),
 			ApiKey: apiKey,
 		})
 		if err != nil {
@@ -83,7 +84,7 @@ const apiKey = config.requireSecret("marmotApiKey");
 
 // Configure the Marmot provider
 const provider = new marmot.Provider("marmot-provider", {
-  host: "http://localhost:8080",
+  host: "https://marmot.example.com",
   apiKey: apiKey,
 });
 

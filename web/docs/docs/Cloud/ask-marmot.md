@@ -7,9 +7,9 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Ask Marmot
 
-Ask Marmot is an assistant on every page of a Marmot Cloud instance. Ask it about your catalog and your data, or ask it to do something, such as tag an asset or write its documentation. It acts only as you: every lookup and every change goes through Marmot's API with your own sign-in, so it can see and do exactly what you can. Every change waits for you to approve it.
+Ask Marmot is an assistant on every page of a Marmot Cloud instance. Ask it about your catalog and your data, or ask it to do something, such as tag an asset or write its documentation. It acts as you: every lookup and change goes through Marmot's API with your sign-in, so it sees and does exactly what you can. Every change waits for your approval.
 
-For work that should happen without you, such as a nightly check, use [Tasks](Tasks/index.md) instead. Ask Marmot only runs while you're there.
+Ask Marmot runs only while you're there. For work without you, such as a nightly check, use [Tasks](Tasks/index.md).
 
 ## Ask a question
 
@@ -22,7 +22,7 @@ Open Ask Marmot in any of these ways:
 
 Ask Marmot starts with the page you're on, shown as **Using this page** under the message box, so "who owns this?" on an asset's page means that asset. Select **Don't use this page** to ask without it.
 
-While it works, Ask Marmot lists what it looked up, such as "Searched the catalog 3 times" or "Traced lineage". Expand the list to see each step, and follow the links in the answer to check it on the asset's own page.
+While it works, Ask Marmot lists what it looked up, such as "Searched the catalog 3 times" or "Traced lineage". Expand the list to see each step, and follow the answer's links to check it on the asset's page.
 
 ## What it can look at
 
@@ -32,11 +32,11 @@ Ask Marmot reads what you can read: assets and their schemas, lineage, owners, t
 
 When you ask for a change, Ask Marmot proposes it and waits:
 
-1. Read the proposed change. **Details** shows the exact request it will send.
+1. Read the proposed change. **Details** shows the exact request it sends.
 2. Select **Apply** to make it, or **Decline**.
 3. Optional: select **Undo** on a change you applied, for changes that can be reversed.
 
-It can change what you can change, such as descriptions, tags, glossary terms, column annotations, documentation pages, knowledge entries, data products, lineage edges and saved queries, and it can run, pause and resume tasks. A proposed change you don't decide expires after 15 minutes. A change that removes something asks you to confirm it's you first.
+It can change what you can change, such as descriptions, tags, glossary terms, column annotations, documentation pages, knowledge entries, data products, lineage edges and saved queries. It can also run, pause and resume tasks. A proposed change you don't decide expires after 15 minutes. A change that removes something asks you to confirm it's you first.
 
 ## Conversations
 

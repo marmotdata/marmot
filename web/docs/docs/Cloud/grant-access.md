@@ -1,7 +1,7 @@
 ---
 sidebar_position: 4.3
 title: Grant and check access
-description: Grant roles on Marmot Cloud from the UI or Terraform, set the base role and check what a person, team or agent can reach.
+description: Grant roles on Marmot Cloud from the UI or Terraform, set the default role and check what a person, team or agent can reach.
 ---
 
 import Tabs from '@theme/Tabs';
@@ -60,9 +60,9 @@ The `_binding` and `_policy` resources own a whole role or policy instead, as th
   </TabItem>
 </Tabs>
 
-## Set the base role
+## Set the default role
 
-The base role is what everyone gets before you grant them anything. It starts as `user`, which reads the whole catalog. If the catalog holds something not everyone should read, lower it. Do it early, because a new base role only applies to people who haven't signed in yet.
+The default role is what a new member gets on first sign-in when no group mapping gives them a role. It starts as `user`, which reads the whole catalog. If not everyone should read everything, lower it early, because a change applies only to people who haven't signed in yet.
 
 <Steps>
 <Step title="Give new people no access by default">
@@ -146,7 +146,7 @@ curl -s -X POST -H "Authorization: Bearer $MARMOT_API_KEY" \
 
 | What you see | What to do |
 | --- | --- |
-| **Check access** says access comes "through a grant to everyone signed in" | The base role is too wide. [Set the base role](#set-the-base-role). |
+| **Check access** says access comes "through a grant to everyone signed in" | The **Everyone signed in** grant is too wide. [Set the default role](#set-the-default-role) and remove that grant. |
 | The role you want isn't in the **Role** list | It only takes effect catalog-wide. Grant it under **Settings → Catalog-wide access**. |
 | "Testing another member's access requires iam:view" | Ask for `iam.viewer` across the whole catalog. |
 | "Someone else changed this policy while you were editing. Reloaded; try again." | Make the grant again on the reloaded policy. |

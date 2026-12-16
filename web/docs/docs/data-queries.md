@@ -17,7 +17,7 @@ Data queries let people and agents run read-only SQL against a catalogued source
 
 Marmot doesn't keep the rows. The query audit records the statement, who ran it, the tables it read, how many rows came back and the outcome.
 
-The source's own permissions are still the hard boundary. Give the pipeline a database user that can only read what people should be able to query.
+The source's own permissions are still the hard boundary. Give the pipeline a database user that can only read what people may query.
 
 ## Which sources can answer
 

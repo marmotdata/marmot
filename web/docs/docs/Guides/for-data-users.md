@@ -8,7 +8,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Get started as a data user
 
-Find the right table, topic or dashboard for a question, check what it means and where it comes from, and know who to ask. Everything here works with the built-in `user` role, which can read the whole catalog. Each step links the page with the details.
+Find the table, topic or dashboard for a question, check what it means and where it comes from, and see who to ask. Everything here works with the built-in `user` role, which reads the whole catalog.
 
 ## Before you start
 
@@ -31,12 +31,12 @@ Free text such as `orders` finds most things. To narrow a search, select **Build
   </Step>
   <Step title="Read an asset's page">
 
-Open a result, such as `orders`. The page shows its owners and tags, and **About this asset** at the side holds the description, its glossary terms under **What it means** and its nearest assets under **Where it flows**. The **Schema** tab lists columns and **Documentation** holds pages its owners wrote. See [read an asset page](../assets.md#read-an-asset-page).
+Open a result, such as `orders`. The page shows its owners and tags. **About this asset** at the side holds the description, its glossary terms under **What it means** and its nearest assets under **Where it flows**. The **Schema** tab lists columns and **Documentation** holds pages its owners wrote. See [read an asset page](../assets.md#read-an-asset-page).
 
   </Step>
   <Step title="Trace its lineage">
 
-Select the **Lineage** tab, or **Open lineage** from **Where it flows**, to see what feeds the asset and what's built from it, upstream on the left and downstream on the right. Check it before you rely on a table, and before you change one. See [lineage](../lineage.md).
+Select the **Lineage** tab, or **Open lineage** from **Where it flows**, to see what feeds the asset and what's built from it. Upstream is on the left and downstream on the right. Check it before you rely on a table or change one. See [lineage](../lineage.md).
 
   </Step>
   <Step title="Look up what a term means">

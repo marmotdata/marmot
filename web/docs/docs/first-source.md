@@ -8,7 +8,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Catalog your first data source
 
-By the end of this page you'll have cataloged a small marketplace database in PostgreSQL. You'll also have done what a team does with a catalog every day: found a table, said what it means and who owns it, seen what's built from it and asked an agent about it. It takes the Marmot from the [quick start](quick-start.md) and adds a sample database next to it, so nothing touches your own systems.
+Catalog a small marketplace database in PostgreSQL, then find a table, say what it means and who owns it, see what's built from it and ask an agent about it. The sample database runs next to the Marmot from the [quick start](quick-start.md), so nothing touches your own systems.
 
 Marmot connects to the database to read its tables, columns and foreign keys. The database never connects to Marmot.
 
@@ -97,7 +97,7 @@ The **Configure** step, filled in:
   size="panel"
 />
 
-The host is `marketplace` because that's the service's name on the network Docker Compose creates. **Answer queries** is on, so agents and people can also query the sample database through Marmot, read only. See [Query your data](query-data.md).
+The host is `marketplace` because that's the service's name on the Docker Compose network. **Answer queries** is on, so agents and people can also query the sample database through Marmot, read only. See [Query your data](query-data.md).
 
   </Step>
   <Step title="Run it">
@@ -121,7 +121,7 @@ Type `orders` in the search box, or narrow to tables with `@type: "table"`. The 
   </Step>
   <Step title="Say what it means and who owns it">
 
-The plugin recorded the table's columns, row count and size. What it can't know is what a row means or who to ask about it.
+The plugin recorded the table's columns, row count and size, but not what a row means or who to ask about it.
 
 1. Open the menu beside the name, select **Edit notes**, enter "One row per order a buyer places. Refunds stay as the original order." and save.
 2. Select **Add owner** and choose yourself, or a team.
@@ -150,7 +150,7 @@ Open **gmv_daily** and its **Lineage** tab. Marmot drew the view from the tables
   size="panel"
 />
 
-This is how you'd answer "what breaks if I change `orders`?": everything downstream of it. Lineage from other tools, such as dbt models or Airflow jobs, joins the same graph. See [Lineage](lineage.md).
+Everything downstream of `orders` is what breaks if you change it. Lineage from other tools, such as dbt models or Airflow jobs, joins the same graph. See [Lineage](lineage.md).
 
   </Step>
   <Step title="Ask an agent about it">
@@ -164,11 +164,12 @@ Who owns the orders table, and what is built from it?
 The agent searches Marmot and answers from what you added: the owner, the notes and the `gmv_daily` view downstream.
 
   </Step>
+  <Step title="Keep it current">
+
+Open the pipeline, select **Edit pipeline** and turn on **Run on a schedule**. New tables and columns then appear without anyone running it.
+
+  </Step>
 </Steps>
-
-## What you built
-
-You have a catalog of one database that says what its main table means, who owns it and what depends on it, and that an agent can search. To keep it current, open the pipeline, select **Edit pipeline** and turn on **Run on a schedule**, so new tables and columns appear without anyone running it.
 
 ## Next steps
 

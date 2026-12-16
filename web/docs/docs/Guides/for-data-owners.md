@@ -8,12 +8,12 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Get started as a data owner
 
-Help people find and understand the assets you own: give them owners, a description, documentation, tags and glossary terms, and hear when something changes. Pipelines catalog the assets; you add the context they can't know. Each step links the page with the details.
+Give the assets you own owners, a description, documentation, tags and glossary terms, and hear when something changes. Pipelines catalog the assets; you add the context they can't know.
 
 ## Before you start
 
 - Your sources are in the catalog. If not, ask an admin to [connect them](for-admins.md).
-- Your role has `assets:manage`, which describing assets needs. The built-in `user` role is read-only, so ask an admin for a role with it; see [users, roles and access](../Configure/access-control.md).
+- Your role has `assets:manage`. The built-in `user` role is read-only, so ask an admin for a role with it; see [users, roles and access](../Configure/access-control.md).
 
 <Steps>
   <Step title="Find your assets">
@@ -23,7 +23,7 @@ On **Discover**, search for a table or topic by name, or narrow the results with
   </Step>
   <Step title="Add owners and tags">
 
-Open an asset, such as `orders`. Select **Add owner** and pick yourself or your team, then select **Add tag** for the words people search by. Owners are who people ask about the asset, and they hear about changes to it:
+Open an asset, such as `orders`. Select **Add owner** and pick yourself or your team, then select **Add tag** for the words people search by. People ask owners about the asset, and owners hear about changes to it:
 
 <ThemedImg
   lightSrc="/img/guide-asset-page-light.png"
@@ -40,12 +40,12 @@ Open the menu beside the asset's name and select **Edit notes** for a short line
   </Step>
   <Step title="Link glossary terms">
 
-Select the plus beside **What it means** and find a term, such as GMV, so people and agents know what the asset holds. Terms on single columns are set on the **Schema** tab. If the term doesn't exist yet, create it in the [glossary](../glossary.md). To link a term to every asset that matches a query, use an [asset rule](../asset-rules.md).
+Select the plus beside **What it means** and find a term, such as GMV. Terms on single columns are set on the **Schema** tab. If the term doesn't exist yet, create it in the [glossary](../glossary.md). To link a term to every asset that matches a query, use an [asset rule](../asset-rules.md).
 
   </Step>
   <Step title="Follow what you depend on">
 
-You hear about assets your teams own without doing anything. To hear about an asset you don't own, such as an upstream table, select the bell beside its name and choose the changes to hear about. See [notifications](../Notifications/index.md).
+You already hear about assets your teams own. To hear about an asset you don't own, such as an upstream table, select the bell beside its name and choose the changes to hear about. See [notifications](../Notifications/index.md).
 
   </Step>
   <Step title="Watch the pipelines">

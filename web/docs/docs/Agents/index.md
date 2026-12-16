@@ -14,7 +14,7 @@ import { DocCard, DocCardGrid } from '@site/src/components/DocCard';
 <DocCardGrid>
   <DocCard
     title="MCP server"
-    description="Point Claude Code, Claude Desktop, Cursor, Cline or LibreChat at Marmot and start asking."
+    description="Connect Claude Code, Claude Desktop, claude.ai, Cursor, VS Code, Codex, Cline or LibreChat to Marmot."
     docId="MCP/index"
     icon="mdi:protocol"
   />

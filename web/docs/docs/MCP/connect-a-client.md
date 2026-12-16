@@ -9,7 +9,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Connect an AI client
 
-Add Marmot to an AI client so it can search your catalog, trace lineage and look up owners and glossary terms while you work. The client always connects to Marmot's [MCP server](index.md) over HTTPS, and Marmot never connects to the client. A client on your own machine connects from there; a hosted client such as claude.ai connects from its provider's cloud, so Marmot must be reachable from the internet.
+Add Marmot to an AI client so it can search your catalog, trace lineage and look up owners and glossary terms. The client always connects to Marmot's [MCP server](index.md) over HTTPS, and Marmot never connects to the client. A client on your own machine connects from there; a hosted client such as claude.ai connects from its provider's cloud, so Marmot must be reachable from the internet.
 
 ## Before you start
 
@@ -202,7 +202,7 @@ Each person sees the clients they've signed in under **Account → Connected app
 
 ## Allow a hosted client
 
-A client on your machine signs in through a loopback address such as `http://127.0.0.1:33418/callback`, which Marmot accepts without any setup. A hosted client such as claude.ai returns to an `https` address on its own host, so an admin adds that host to the server configuration:
+A client on your machine signs in through a loopback address such as `http://127.0.0.1:33418/callback`, which Marmot accepts without setup. A hosted client such as claude.ai returns to an `https` address on its own host, so an admin adds that host to the server configuration:
 
 ```yaml
 auth:
@@ -215,7 +215,7 @@ auth:
 
 ## Use a service account for a shared agent
 
-An agent that signs in with your key or your sign-in has your permissions. A shared or headless agent should have its own identity, so you can limit what it reaches and see what it did:
+An agent that uses your key or your sign-in has your permissions. Give a shared or headless agent its own identity, so you can limit what it reaches and see what it did:
 
 1. Under **Settings → Service accounts**, select **Create service account**, such as `support-triage-agent`.
 2. Give it a role with `assets:view`, `glossary:view` and `teams:view`. Add `assets:manage` only if the agent should change the catalog.

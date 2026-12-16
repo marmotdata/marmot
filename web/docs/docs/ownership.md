@@ -10,7 +10,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Assign ownership across the catalog
 
-Give every asset an owner, so anyone who finds it in the catalog knows who to ask and the right people hear when it changes. An owner is a person or a [team](Configure/access-control.md#teams), and a team is the better choice for most assets because it outlasts any one person.
+Give every asset an owner, so people know who to ask and the right people hear when it changes. An owner is a person or a [team](Configure/access-control.md#teams). Prefer a team for most assets, because it outlasts any one person.
 
 ## Before you start
 
@@ -88,7 +88,7 @@ Adding the Payments team to the `payouts` table:
   size="panel"
 />
 
-Owners are set one asset at a time. Start with the assets people use most: the most viewed assets on [Insights](insights.md) and the tables at the end of your lineage, such as the models dashboards read from.
+Owners are set one asset at a time. Start with the most viewed assets on [Insights](insights.md) and the tables at the end of your lineage, such as the models dashboards read from.
 
 </Step>
 <Step title="Set owners on assets you create">
@@ -114,7 +114,7 @@ curl -X POST https://marmot.example.com/api/v1/assets/ \
 </Step>
 <Step title="Optional: assign owners with an assistant">
 
-An assistant connected to the [MCP server](MCP/index.md) with `assets:manage` can change an asset's owners with `update_entity`, naming the team. It shows a preview of each change and makes it only when you approve, which helps when you're working through a list of assets.
+An assistant connected to the [MCP server](MCP/index.md) with `assets:manage` can change an asset's owners with `update_entity`, naming the team. It previews each change and makes it only when you approve.
 
 </Step>
 </Steps>

@@ -7,7 +7,7 @@ import { Tabs, TabPanel, TipBox } from '@site/src/components/Steps';
 
 # Run Marmot in production
 
-Work through this checklist before people start to rely on a self-hosted Marmot. Each item says why it matters and links to the page with the detail. The settings are the same on every install method, as YAML keys or `MARMOT_` environment variables; where Helm or Docker Compose differ, the item shows both.
+Work through this checklist before people rely on a self-hosted Marmot. Every install method takes the same settings, as YAML keys or `MARMOT_` environment variables; where Helm or Docker Compose differ, the item shows both.
 
 ## Before you start
 
@@ -21,7 +21,7 @@ Run a release tag, not `latest`, so a restart never upgrades Marmot behind your 
 
 ## Set and back up the encryption key
 
-Marmot uses `server.encryption_key` to encrypt what it stores that would let someone act on your behalf: pipeline credentials, webhook URLs, the session signing key, the GitHub App's credentials and the [workload identity](../Configure/workload-identity.md) signing keys. Without a key, Marmot refuses to create or edit pipelines, unless you set `server.allow_unencrypted`, which you should never do in production.
+Marmot encrypts what would let someone act on your behalf with `server.encryption_key`. That covers pipeline credentials, webhook URLs, the session signing key, the GitHub App's credentials and the [workload identity](../Configure/workload-identity.md) signing keys. Without a key, Marmot refuses to create or edit pipelines unless you set `server.allow_unencrypted`. Never set it in production.
 
 Generate a key:
 
@@ -37,7 +37,7 @@ Then give it to the server from a secret:
 ]}>
 <TabPanel>
 
-The chart generates a key into the Secret `<release>-encryption-key` unless you bring your own. For production, create the Secret yourself so it lives wherever your other secrets do:
+The chart generates a key into the Secret `<release>-encryption-key` unless you bring your own. For production, create the Secret yourself, next to your other secrets:
 
 ```yaml
 config:
@@ -71,7 +71,7 @@ If the key is lost or changes, Marmot won't start, because it can't read the ses
 
 ## Use a managed PostgreSQL
 
-Marmot keeps everything in PostgreSQL 14 or later, so the database is what you protect. A managed database, or [CloudNativePG](Helm.md#database) on Kubernetes, gives you failover and snapshots without running them yourself. The embedded PostgreSQL in the Helm chart and the `postgres` container in the Compose file are for trials only.
+Marmot keeps everything in PostgreSQL 14 or later. A managed database, or [CloudNativePG](Helm.md#database) on Kubernetes, gives you failover and snapshots. The embedded PostgreSQL in the Helm chart and the `postgres` container in the Compose file are for trials only.
 
 Point Marmot at the database with TLS, and keep the password in the environment:
 
@@ -132,7 +132,7 @@ Then:
 
 ## Choose a search backend
 
-PostgreSQL search works out of the box and needs nothing else to run. Add [Elasticsearch](../Configure/elasticsearch.md) only when people need fuzzy matching across metadata, documentation and schemas, as it's one more system to keep running.
+PostgreSQL search needs nothing else to run. Add [Elasticsearch](../Configure/elasticsearch.md) only when people need fuzzy matching across metadata, documentation and schemas, because it's one more system to run.
 
 ## Monitor health and metrics
 
@@ -164,13 +164,13 @@ The Helm chart requests 500m CPU and 512 MiB of memory for each replica, with li
 
 ## Plan upgrades
 
-Marmot runs its database migrations when it starts, so upgrading is replacing the binary or image. Before each upgrade:
+Marmot runs its database migrations when it starts, so to upgrade, replace the binary or image. Before each upgrade:
 
 1. Read the release notes, and any upgrade page such as [Upgrade to 0.13](upgrade-0.13.md).
 2. Take a backup, because some upgrades rewrite data that an older release can't read.
-3. Stop every replica on the old release before the first one on the new release starts, so old and new replicas never share sessions; see [Session signing key](../Configure/index.md#session-signing-key).
+3. If the release is the first to encrypt the [session signing key](../Configure/index.md#session-signing-key), stop every old replica before a new one starts, because the two reject each other's sessions. With Helm, set `strategy.type: Recreate` for that upgrade; see [Helm](Helm.md#upgrades).
 
-Migrations only add to the schema, so the previous release still runs against an upgraded database. That makes rolling back the image possible without a restore, unless the release notes say otherwise.
+Migrations only add to the schema, so the previous release still runs against an upgraded database. You can roll back the image without a restore, unless the release notes say otherwise.
 
 ## Keep plugins up to date
 

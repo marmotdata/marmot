@@ -1,6 +1,6 @@
 ---
 title: Set up Marmot Cloud for your company
-description: The order to set up a new Marmot Cloud instance in, from single sign-on and the base role to connected sources, teams, invitations and agents.
+description: The order to set up a new Marmot Cloud instance in, from single sign-on and the default role to connected sources, teams, invitations and agents.
 ---
 
 import { Steps, Step } from '@site/src/components/Steps';
@@ -8,7 +8,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Set up Marmot Cloud for your company
 
-Take a Marmot Cloud instance from one cataloged source to a catalog your whole company signs in to, in an order where each step builds on the one before. Each step links the page that covers it in full. [Get started](getting-started.md) covers launching the instance and cataloging the first source.
+Take a Marmot Cloud instance from one cataloged source to a catalog your whole company signs in to. Each step builds on the one before. [Get started](getting-started.md) covers launching the instance and cataloging the first source.
 
 ## Before you start
 
@@ -17,12 +17,12 @@ Take a Marmot Cloud instance from one cataloged source to a catalog your whole c
 
 ## How it works
 
-Decide who can sign in and what they get before anyone arrives, then connect your sources, then invite people. Doing it in that order means nobody lands in an empty catalog or gets more access than you meant.
+Decide who can sign in and what they get, then connect your sources, then invite people. In that order, nobody lands in an empty catalog or gets more access than you meant.
 
 <Steps>
-<Step title="Set the base role">
+<Step title="Set the default role">
 
-The base role is what everyone gets before you grant them anything, and it starts as `user`, which reads the whole catalog. If not everyone should read everything, lower it to `catalog.none` under **Settings → Authentication → New user defaults** before anyone else signs in, because a new base role only applies to people who haven't signed in yet. See [Set the base role](grant-access.md#set-the-base-role).
+The default role is what a new member gets on first sign-in when no group mapping gives them a role. It starts as `user`, which reads the whole catalog. If not everyone should read everything, set **Role assigned on first sign-in** to `catalog.none` under **Settings → Authentication → New user defaults**. Do it before anyone else signs in, because a change applies only to people who haven't signed in yet. See [Set the default role](grant-access.md#set-the-default-role).
 
 </Step>
 <Step title="Connect single sign-on">
@@ -32,22 +32,22 @@ In the console, turn on **Use single sign-on** for your instance, connect your i
 </Step>
 <Step title="Connect your cloud">
 
-For BigQuery, Glue, S3, Blob Storage and other sources in Google Cloud, AWS or Azure, let pipelines sign in as themselves, so there's no key to create or rotate. Follow the guide for [Google Cloud](Guides/google.md), [AWS](Guides/aws.md) or [Azure](Guides/azure.md); [Grafana](Guides/grafana.md) and [Databricks](Guides/databricks.md) have guides of their own.
+For BigQuery, Glue, S3, Blob Storage and other sources in Google Cloud, AWS or Azure, let pipelines sign in as themselves, with no key to create or rotate. Follow the guide for [Google Cloud](Guides/google.md), [AWS](Guides/aws.md) or [Azure](Guides/azure.md); [Grafana](Guides/grafana.md) and [Databricks](Guides/databricks.md) have guides of their own.
 
 </Step>
 <Step title="Connect SaaS sources">
 
-For GitHub, Notion, Google Drive, Linear, Atlassian, GitLab, Slack and Discord, sign Marmot in once under **Settings → Connections** (`ingestion:manage`), and every pipeline for that provider uses the account instead of an access token. See [Connections](connections.md).
+For GitHub, Notion, Google Drive, Linear, Atlassian, GitLab, Slack and Discord, sign Marmot in once under **Settings → Connections** (`ingestion:manage`). Every pipeline for that provider then uses the account instead of an access token. See [Connections](connections.md).
 
 </Step>
 <Step title="Add a secret store for the rest">
 
-A source that still needs a password, such as a database, reads it from your own secret manager shortly before each run, so the password stays out of Marmot. Register the store under **Settings → Secret stores**. See [Secret stores](secret-stores.md).
+A source that still needs a password, such as a database, reads it from your own secret manager before each run, so the password stays out of Marmot. Register the store under **Settings → Secret stores**. See [Secret stores](secret-stores.md).
 
 </Step>
 <Step title="Create teams and set owners">
 
-Create a team for each group that owns data under **Settings → Teams**, unless single sign-on already creates them. Then add each team as an owner of the assets and [data products](../data-products.md) it answers for, with **Add owner** on the asset's page. Owners are who people ask, and they hear about changes. See [Assets](../assets.md#describe-an-asset).
+Create a team for each group that owns data under **Settings → Teams**, unless single sign-on already creates them. Then add each team as an owner of the assets and [data products](../data-products.md) it answers for, with **Add owner** on the asset's page. People ask owners about an asset, and owners hear about its changes. See [Assets](../assets.md#describe-an-asset).
 
 </Step>
 <Step title="Invite people">
@@ -63,7 +63,7 @@ Invitations for two people, joining the Analytics Engineering team:
   size="dialog"
 />
 
-Being in your organisation in the console is a separate thing: it lets someone manage instances and billing. See [Invite your team](members.md).
+Membership of your organisation in the console is separate: it lets someone manage instances and billing. See [Invite your team](members.md).
 
 </Step>
 <Step title="Connect agents">
@@ -81,7 +81,7 @@ On Scale or Enterprise, serve the instance on a hostname of your own, such as `m
 ## Check that it worked
 
 1. In a private window, sign in through single sign-on as someone who isn't an administrator.
-2. As an administrator, find them under **Settings → Members**. Their roles and teams are what your mappings and base role produced.
+2. As an administrator, find them under **Settings → Members**. Their roles and teams are what your mappings and default role produced.
 3. As that person, open **Discover** and search for an asset from each source you connected. They should find exactly what their roles allow.
 
 Testing as `admin` proves nothing, because it holds every role.
@@ -90,14 +90,14 @@ Testing as `admin` proves nothing, because it holds every role.
 
 | What you see | What to do |
 | --- | --- |
-| A new member can read the whole catalog | They signed in before you lowered the base role. Change their roles under **Settings → Members**. |
-| New members get the base role and no teams | The group claim isn't in the ID token. See [single sign-on troubleshooting](single-sign-on.md#troubleshooting). |
+| A new member can read the whole catalog | They signed in before you lowered the default role. Change their roles under **Settings → Members**. |
+| New members get the default role and no teams | The group claim isn't in the ID token. See [single sign-on troubleshooting](single-sign-on.md#troubleshooting). |
 | A pipeline in your cloud fails to sign in | Check the trust you set up in your cloud against the guide's values, such as the issuer URL and the pipeline's subject. |
 | A provider shows **Set up your own app first** under **Connections** | Set up your own app for that provider. See [Connections](connections.md). |
 
 ## Next steps
 
-- [Roll out Marmot to your team](../rollout.md): start with one team and widen from there.
+- [Roll out Marmot to your team](../rollout.md): start with one team, then add the next.
 - [Grant and check access](grant-access.md): give a team or an agent a role on one data product or source.
 - [Control who can query data](query-access.md): choose which sources answer queries and who can run them.
 - [Tasks](Tasks/index.md): have Marmot answer a question on a schedule.

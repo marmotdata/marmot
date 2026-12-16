@@ -8,7 +8,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Access control
 
-On Marmot Cloud you grant a role to a person, team or service account on one resource, so an agent's service account can be granted the 3 assets it should see and reach nothing else.
+On Marmot Cloud you grant a role to a person, team or service account on one resource. An agent's service account can then see the 3 assets you grant it and nothing else.
 
 
 ## How it works
@@ -41,10 +41,10 @@ A grant reaches the resource it's made on and everything under it. A source is a
 </figure>
 
 - **Grants inherit downwards.** A grant on the whole catalog covers everything. A grant on a data product covers its assets, including ones that match its [rules](/docs/data-products) later. A grant on a glossary term covers the terms under it, and a grant on a source covers every table it serves.
-- **Grants add up.** There are no deny rules, so keep catalog-wide grants narrow and [lower the base role](grant-access.md#set-the-base-role) to keep something from most people.
+- **Grants add up.** There are no deny rules, so keep catalog-wide grants narrow and [lower the default role](grant-access.md#set-the-default-role) to keep something from most people.
 - **Grants can end.** A grant with an end date stops working then. Marmot warns the holder and the people who manage access on the resource 7 days before, and removes the ended grant 30 days later.
 
-Roles assigned under **Settings → Members** or on a service account, including the base role a new user gets, are catalog-wide grants.
+Roles assigned under **Settings → Members** or on a service account, including the default role a new user gets, are catalog-wide grants.
 
 ## Members
 
@@ -67,7 +67,16 @@ Write permissions are checked across the whole catalog, so editing and administr
 | `secretStore.user` | `secretStore.viewer`, plus attaching secrets to pipelines. | Secret store |
 | `secretStore.reader` | `secretStore.viewer`, plus reading values. | Secret store |
 
-Every role can be granted across the whole catalog, including `admin`, `editor` (create and edit catalog content and pipelines), `user` (read the catalog, the base role for new users), `access.viewer` (the query log and query insights), `access.admin` (also choosing which sources answer queries) and `catalog.none` (nothing). [Control who can query data](query-access.md) covers the query roles.
+You can grant every role across the whole catalog, including these catalog-wide roles:
+
+- `admin`: everything.
+- `editor`: create and edit catalog content and pipelines.
+- `user`: read the catalog. It's the default role for new users.
+- `access.viewer`: the query log and query insights.
+- `access.admin`: `access.viewer`, plus choosing which sources answer queries.
+- `catalog.none`: nothing.
+
+[Control who can query data](query-access.md) covers the query roles.
 
 Grant `asset.viewer` widely and `asset.dataQuerier` narrowly. Pipeline authors need `secretStore.user`, and almost nobody needs `secretStore.reader` or `secretStore.admin`, which can both read values.
 

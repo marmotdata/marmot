@@ -7,7 +7,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Fill the gaps in lineage
 
-Add the edges that plugins and OpenLineage can't see, so an asset's [lineage](lineage.md) shows everything that feeds it. You can add an edge on the lineage graph, or from code with the direct lineage API or Terraform.
+Add the edges that plugins and OpenLineage can't see, so an asset's [lineage](lineage.md) shows everything that feeds it. Add them on the lineage graph, or from code with the direct lineage API or Terraform.
 
 ## Before you start
 
@@ -17,14 +17,14 @@ Add the edges that plugins and OpenLineage can't see, so an asset's [lineage](li
 
 ## Find the gaps
 
-Plugins record the lineage they can see inside one system, such as dbt models from their refs or PostgreSQL views from their definitions; each plugin's page in the [plugin directory](Plugins/index.md) says what it records. Tools that emit [OpenLineage](open-lineage.md) events add the jobs they run. What's usually missing is anything between those systems:
+Plugins record the lineage they can see inside one system, such as dbt models from their refs or PostgreSQL views from their definitions. Each plugin's page in the [plugin directory](Plugins/index.md) says what it records. Tools that emit [OpenLineage](open-lineage.md) events add the jobs they run. What's usually missing is what happens between systems:
 
 - Edges that cross tools, such as a custom consumer that loads a Kafka topic into a table.
 - Scripts and notebooks that read one dataset and write another.
 - Spreadsheets and exports that people feed in or take out.
 - Jobs run manually or on a schedule outside your orchestrator.
 
-To find them, open the **Lineage** tab of an asset people rely on and walk upstream. A table with nothing upstream that you know is loaded from somewhere is a gap.
+Open the **Lineage** tab of an asset people rely on and walk upstream. A table with nothing upstream that you know is loaded from somewhere is a gap.
 
 ## Add an edge on the graph
 
@@ -46,7 +46,7 @@ To remove an edge, hover over it and select its **Delete edge** button, or focus
 
 ## Add edges from code
 
-Use the direct lineage API from scripts and pipelines, so the edge is sent again on every run and stays current. It's the recommended path for new integrations over [OpenLineage](open-lineage.md). Edges name assets by [MRN](MRNs/index.md), which each asset shows under its name.
+Call the direct lineage API from scripts and pipelines, so each run sends the edge again and keeps it current. For new integrations, use it rather than [OpenLineage](open-lineage.md). Edges name assets by [MRN](MRNs/index.md), which each asset shows under its name.
 
 `POST /api/v1/lineage/batch` records a list of edges in one call. This records that the `sellers` table feeds the `fct_payouts` model:
 

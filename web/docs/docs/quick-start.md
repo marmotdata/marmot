@@ -9,7 +9,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Quick start
 
-By the end of this page you'll have Marmot running on your machine with your first source cataloged and searchable in **Discover**. To skip running it yourself, [Marmot Cloud](Cloud/getting-started.md) launches a managed instance instead.
+Run Marmot on your machine with Docker Compose and catalog your first source, so you can search it in **Discover**. To skip running it yourself, [Marmot Cloud](Cloud/getting-started.md) launches a managed instance instead.
 
 ## Before you start
 

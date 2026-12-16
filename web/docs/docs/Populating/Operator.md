@@ -38,7 +38,7 @@ operator:
   watchNamespace: pipelines
 ```
 
-Left empty, the operator watches every namespace through a ClusterRole, which lets it create workloads in any namespace. Anyone who can run a pod as the operator's ServiceAccount gets the same reach, so in that mode only cluster administrators should be able to create pods in the release namespace.
+Left empty, the operator watches every namespace through a ClusterRole, which lets it create workloads in any namespace. Anyone who can run a pod as the operator's ServiceAccount gets the same reach, so in that mode only cluster administrators should create pods in the release namespace.
 
 ## Creating a Run
 
