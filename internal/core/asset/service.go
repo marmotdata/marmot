@@ -547,6 +547,10 @@ func (s *service) Create(ctx context.Context, input CreateInput) (*Asset, error)
 			}
 			return nil, ErrAlreadyExists
 		}
+		// A limit the storage enforces is returned as the limit error itself, so callers show its message and not the storage detail.
+		if le, ok := limits.AsLimitExceeded(err); ok {
+			return nil, le
+		}
 		return nil, fmt.Errorf("failed to create asset: %w", err)
 	}
 	asset.MRNParts = PartsOf(canonical)
