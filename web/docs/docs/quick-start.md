@@ -102,6 +102,7 @@ When the run finishes, open **Discover**. Your source's tables, topics or files 
 
 ## Next steps
 
+- [Catalog your first data source](first-source.md): a sample database to describe, trace and ask an agent about.
 - [Self-host](Deploy/index.md): run Marmot for your team, with an encryption key for stored credentials.
 - [Plugins](Plugins/index.md): every system Marmot can catalog.
 - [Search and the query language](queries.md): find assets precisely.

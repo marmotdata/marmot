@@ -89,5 +89,5 @@ Open the menu beside the asset's name and select **Delete asset**. The asset lea
 ## Next steps
 
 - [Glossary](glossary.md): define the terms you link to assets and columns.
-- [Asset rules](asset-rules.md): add tags, terms and owners to every asset that matches a query.
+- [Asset rules](asset-rules.md): add links and glossary terms to every asset that matches a query.
 - [Data products](data-products.md): group assets that are used together.

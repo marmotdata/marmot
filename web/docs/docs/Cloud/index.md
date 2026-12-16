@@ -18,6 +18,12 @@ Marmot Cloud runs Marmot for you on a hostname of its own, with the database, ba
     icon="mdi:flag-checkered"
   />
   <DocCard
+    title="Set up for your company"
+    description="Sign-in, your cloud, SaaS sources, teams and agents, in the order to do them"
+    docId="Cloud/set-up"
+    icon="mdi:format-list-checks"
+  />
+  <DocCard
     title="Instances"
     description="The console, compute units, plans and the lifecycle of an instance"
     docId="Cloud/instances"

@@ -1,141 +1,16 @@
 ---
 sidebar_position: 3
 title: MCP server
-description: Connect Claude Code, Claude Desktop, Cursor, Cline or LibreChat to Marmot's built-in MCP server so an assistant can search the catalog, trace lineage, look up owners and glossary terms and read your company's knowledge.
+description: How Marmot's built-in MCP server lets an assistant search the catalog, trace lineage, look up owners and glossary terms and read your company's knowledge.
 ---
-
-import Tabs from '@theme/Tabs';
-import TabItem from '@theme/TabItem';
 
 # MCP server
 
 Marmot has a built-in [Model Context Protocol](https://modelcontextprotocol.io) server at `https://<your-marmot-server>/api/v1/mcp`. Point an AI assistant at it and the assistant can search your catalog, trace lineage, look up owners and glossary terms and read the [knowledge](../knowledge.md) your company has written down, with the same permissions as the identity it signs in with.
 
-## Before you start
-
-- You have a Marmot API key. Create one under **Account → API keys**, or use a [service account's key](#use-a-service-account) for an agent that runs on its own.
-- You know your Marmot server's address. On [Marmot Cloud](../Cloud/instances.md) it's `https://<instance>.marmotdata.cloud`.
-
 ## Connect a client
 
-Add Marmot to your client's MCP configuration:
-
-<Tabs groupId="mcp-client" queryString="client">
-<TabItem value="claude-code" label="Claude Code" default>
-
-Add this to `~/.claude.json` for every project, or to `.mcp.json` in a project's root for that project only:
-
-```json
-{
-  "mcpServers": {
-    "marmot": {
-      "type": "http",
-      "url": "https://<your-marmot-server>/api/v1/mcp",
-      "headers": {
-        "X-API-Key": "<api-key>"
-      }
-    }
-  }
-}
-```
-
-If you've signed in with `marmot login`, you can send `"Authorization": "Bearer <token>"` instead of `X-API-Key`. Claude Code asks you to approve a project's servers the first time it uses them.
-
-</TabItem>
-<TabItem value="claude-desktop" label="Claude Desktop">
-
-Edit the configuration file for your platform:
-
-- **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
-- **Linux**: `~/.config/Claude/claude_desktop_config.json`
-
-```json
-{
-  "mcpServers": {
-    "marmot": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "mcp-remote",
-        "https://<your-marmot-server>/api/v1/mcp",
-        "--header",
-        "X-API-Key:<api-key>"
-      ]
-    }
-  }
-}
-```
-
-For a server on plain HTTP, such as a local one, add `--allow-http` to `args`.
-
-</TabItem>
-<TabItem value="cursor" label="Cursor">
-
-Add this to `~/.cursor/mcp.json` for every project, or to `.cursor/mcp.json` in a project's root for that project only:
-
-```json
-{
-  "mcpServers": {
-    "marmot": {
-      "url": "https://<your-marmot-server>/api/v1/mcp",
-      "headers": {
-        "X-API-Key": "<api-key>"
-      }
-    }
-  }
-}
-```
-
-To keep the key out of the file, use `${env:MARMOT_API_KEY}` in its place.
-
-</TabItem>
-<TabItem value="cline" label="Cline">
-
-In VS Code, open Cline, select the **MCP Servers** icon, then **Configure MCP Servers**, and add Marmot to `cline_mcp_settings.json`:
-
-```json
-{
-  "mcpServers": {
-    "marmot": {
-      "url": "https://<your-marmot-server>/api/v1/mcp",
-      "headers": {
-        "X-API-Key": "<api-key>"
-      }
-    }
-  }
-}
-```
-
-</TabItem>
-<TabItem value="librechat" label="LibreChat">
-
-Add Marmot to `librechat.yaml`:
-
-```yaml
-mcpServers:
-  marmot:
-    type: streamable-http
-    url: https://<your-marmot-server>/api/v1/mcp
-    headers:
-      X-API-Key: <api-key>
-    timeout: 30000
-```
-
-To keep the key out of the file, use `${MARMOT_API_KEY}` in its place.
-
-</TabItem>
-</Tabs>
-
-Then ask the assistant something only your catalog knows, such as "who owns the orders table?". It should answer with a real owner and the asset it found.
-
-## Use a service account
-
-An assistant that signs in with your API key has your permissions. An agent that runs on its own should have its own identity instead, so you can limit what it reaches and see what it did:
-
-1. Under **Settings → Service accounts**, select **Create service account**.
-2. Give it a role with `assets:view`, `glossary:view` and `teams:view`.
-3. Create an API key for it and put that key in the client configuration.
+[Connect an AI client](connect-a-client.md) has the setup for Claude Code, Claude Desktop, claude.ai, Cursor, VS Code, Codex, Cline and LibreChat, signing in or using a service account's API key, and troubleshooting.
 
 ## Hosted clients
 
@@ -143,16 +18,7 @@ Clients can also sign in with OAuth instead of an API key. The client registers 
 
 A client running on your machine must register a plain loopback redirect URI, such as `http://127.0.0.1:33418/callback`, with no user name or fragment in it. Registration is limited per address only when `rate_limit` is enabled; with it off, the default, registrations are unlimited. What they leave behind is bounded instead: Marmot keeps at most 1,000 registered clients that nobody has signed in with or is signing in with, and a new registration removes the oldest of those to make room. A client someone has signed in with, or whose sign-in is waiting on the consent screen, is never removed. A client registered and then left alone may have to register again.
 
-A hosted client such as claude.ai calls back to an `https` address, so add its host to the server configuration:
-
-```yaml
-auth:
-  dcr:
-    allowed_redirect_hosts:
-      - claude.ai
-```
-
-The environment variable `MARMOT_AUTH_DCR_ALLOWED_REDIRECT_HOSTS` takes the same list, separated by commas. Hosts on this list receive sign-in codes for your Marmot server, so only add hosts you trust.
+A hosted client such as claude.ai calls back to an `https` address, so its host must be listed in `auth.dcr.allowed_redirect_hosts` (`MARMOT_AUTH_DCR_ALLOWED_REDIRECT_HOSTS`); see [allow a hosted client](connect-a-client.md#allow-a-hosted-client). Hosts on this list receive sign-in codes for your Marmot server, so only add hosts you trust.
 
 Allowing a client is done by a person signed in to Marmot, on the consent screen. A token Marmot issued to a client, including one from the token exchange at `/oauth/token`, can't be used to allow another client, or to create API keys, service account keys, users, invites or passwords. Allow approves exactly the request the screen shows: if another sign-in starts in the same browser while the screen is open, Marmot shows that request instead and waits for you to decide again.
 
@@ -194,6 +60,7 @@ The server also sends connected clients short instructions on which tool fits wh
 
 ## Next steps
 
+- [Connect an AI client](connect-a-client.md): add Marmot to Claude, Cursor, VS Code or Codex.
 - [Knowledge](../knowledge.md): write down the policies and styles an assistant should follow.
 - [Skills](skills.md): teach an agent the Marmot CLI and API as well.
 - [Marmot for agents](../Agents/index.md): build your own agent on the catalog with LangChain or the Claude Agent SDK.

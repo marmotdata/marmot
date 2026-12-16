@@ -13,8 +13,19 @@ const sidebars: SidebarsConfig = {
       collapsed: false,
       items: [
         doc('quick-start', 'Run it yourself'),
+        doc('first-source', 'Catalog your first source'),
         // A ref points at the Cloud getting-started page without moving it out of the Cloud section.
         {type: 'ref', id: 'Cloud/getting-started', label: 'Use Marmot Cloud'},
+        {
+          type: 'category',
+          label: 'Guides by role',
+          items: [
+            doc('Guides/for-admins', 'For admins'),
+            doc('Guides/for-data-owners', 'For data owners'),
+            doc('Guides/for-data-users', 'For data users'),
+          ],
+        },
+        doc('rollout', 'Roll out to your team'),
       ],
     },
     {
@@ -23,6 +34,7 @@ const sidebars: SidebarsConfig = {
       link: {type: 'doc', id: 'Cloud/index'},
       items: [
         doc('Cloud/getting-started'),
+        doc('Cloud/set-up', 'Set up for your company'),
         doc('Cloud/instances'),
         doc('Cloud/members'),
         doc('Cloud/custom-domains'),
@@ -39,6 +51,7 @@ const sidebars: SidebarsConfig = {
           label: 'Tasks',
           link: {type: 'doc', id: 'Cloud/Tasks/index'},
           items: [
+            doc('Cloud/Tasks/first-task', 'Your first task'),
             doc('Cloud/Tasks/create-a-task', 'Create a task'),
             doc('Cloud/Tasks/when-tasks-run', 'When a task runs'),
             doc('Cloud/Tasks/results', 'Read results'),
@@ -82,6 +95,7 @@ const sidebars: SidebarsConfig = {
             doc('Deploy/CLI', 'Binary'),
           ],
         },
+        doc('Deploy/production', 'Production checklist'),
         doc('Deploy/upgrade-0.13', 'Upgrade to 0.13'),
         {
           type: 'category',
@@ -111,6 +125,7 @@ const sidebars: SidebarsConfig = {
         doc('Populating/UI', 'From the UI'),
         doc('Populating/runs', 'Pipeline runs'),
         doc('Populating/CLI', 'From the CLI'),
+        doc('Populating/as-code', 'Manage as code'),
         doc('Populating/Terraform', 'Terraform'),
         doc('Populating/Pulumi', 'Pulumi'),
         doc('Populating/Operator', 'Kubernetes operator'),
@@ -148,8 +163,10 @@ const sidebars: SidebarsConfig = {
       label: 'Use the catalog',
       items: [
         doc('assets', 'Assets'),
+        doc('ownership', 'Ownership'),
         doc('queries', 'Search and the query language'),
         doc('lineage', 'Lineage'),
+        doc('lineage-gaps', 'Fill lineage gaps'),
         {
           type: 'category',
           label: 'Query data',
@@ -175,6 +192,7 @@ const sidebars: SidebarsConfig = {
       link: {type: 'doc', id: 'Agents/index'},
       items: [
         doc('MCP/index', 'MCP server'),
+        doc('MCP/connect-a-client', 'Connect an AI client'),
         doc('MCP/skills', 'Skills'),
         doc('Agents/langchain', 'LangChain'),
         doc('Agents/claude-agent', 'Claude Agent SDK'),

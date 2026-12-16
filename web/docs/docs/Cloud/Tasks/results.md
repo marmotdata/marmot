@@ -31,7 +31,7 @@ To stop a run that's under way, select Cancel run.
 
 ## Run statuses
 
-Most runs end Completed. A run that answers only part of the question ends Partial, and one that can't answer it ends Not completed or Declined. Each says why in its result, so open the run, then edit the question to sharpen it.
+Most runs end Done. A run that answers only part of the question ends Partly done, and one that can't answer it ends Not completed or Declined. Each says why in its result, so open the run, then edit the question to sharpen it.
 
 A run that stops with an error ends Failed, with the reason beside it:
 
