@@ -38,9 +38,9 @@ export default function TasksShowcase(): JSX.Element {
         <div className="mkt-tasks__intro">
           <div className="mkt-trust__head">
             <h2 className="mkt-trust__title" id="tasks">
-              Give Marmot a job in one sentence and it keeps doing it
+              From one sentence to a pull request your team approves
             </h2>
-            <p className="mkt-block__lede">An AI agent runs it on a schedule or when something breaks, and reports back where your team works.</p>
+            <p className="mkt-block__lede">An AI agent investigates with your data and plugins, on demand, on a schedule or when something breaks.</p>
             <div className="mkt-tasks__actions">
               <TryCloud />
               <Link className="mm-link" to="/docs/next/Cloud/Tasks">
