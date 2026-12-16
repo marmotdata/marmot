@@ -59,7 +59,7 @@ describe("langchain integration", () => {
         url: u,
         body: init?.body ? JSON.parse(init.body as string) : undefined,
       });
-      if (u.includes("/lookup/Agent/LangChain/explorer")) {
+      if (u.includes("/lookup?type=Agent&service=LangChain&name=explorer")) {
         return ok({ error: "nf" }, 404);
       }
       if (u.endsWith("/api/v1/assets") && init?.method === "POST") {
@@ -91,7 +91,7 @@ describe("langchain integration", () => {
     const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
       const u = url.toString();
       calls.push({ method: init?.method, url: u });
-      if (u.includes("/lookup/Agent/LangChain/explorer")) {
+      if (u.includes("/lookup?type=Agent&service=LangChain&name=explorer")) {
         return ok({ id: "agent-1", mrn: "marmot://langchain/agent/explorer" });
       }
       if (u.endsWith("/api/v1/assets/agent-1") && init?.method === "PUT") {
@@ -112,7 +112,7 @@ describe("langchain integration", () => {
     let batchBody: unknown = null;
     const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
       const u = url.toString();
-      if (u.includes("/lookup/Agent/LangChain/explorer")) {
+      if (u.includes("/lookup?type=Agent&service=LangChain&name=explorer")) {
         return ok({ id: "agent-1", mrn: "marmot://langchain/agent/explorer" });
       }
       if (u.endsWith("/api/v1/assets/agent-1") && init?.method === "PUT") return ok({});
@@ -150,7 +150,7 @@ describe("langchain integration", () => {
     let batchBody: unknown = null;
     const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
       const u = url.toString();
-      if (u.includes("/lookup/Agent/")) {
+      if (u.includes("/lookup?type=Agent&")) {
         return ok({ id: "agent-1", mrn: "marmot://langchain/agent/explorer" });
       }
       if (init?.method === "PUT") return ok({});

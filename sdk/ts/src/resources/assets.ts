@@ -32,9 +32,11 @@ export class AssetsResource {
   }
 
   async lookup(args: LookupArgs): Promise<Asset> {
-    return this.transport.get<Asset>(
-      `${API_PREFIX}/assets/lookup/${args.type}/${args.service}/${args.name}`,
-    );
+    return this.transport.get<Asset>(`${API_PREFIX}/assets/lookup`, {
+      type: args.type,
+      service: args.service,
+      name: args.name,
+    });
   }
 
   async find(args: LookupArgs): Promise<Asset | null> {

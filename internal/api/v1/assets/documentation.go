@@ -82,15 +82,17 @@ func (h *Handler) createAssetDocumentation(w http.ResponseWriter, r *http.Reques
 // @ID getAssetsDocumentationMrn
 // @Router /api/v1/assets/documentation/{mrn} [get]
 func (h *Handler) getAssetDocumentation(w http.ResponseWriter, r *http.Request) {
-	encodedMRN := strings.TrimPrefix(r.URL.Path, "/api/v1/assets/documentation/")
-	if encodedMRN == "" {
-		common.RespondError(w, http.StatusBadRequest, "MRN required")
-		return
+	mrn := r.URL.Query().Get("mrn")
+	if r.PathValue("mrn") != "" {
+		var err error
+		mrn, err = url.QueryUnescape(strings.TrimPrefix(r.URL.Path, "/api/v1/assets/documentation/"))
+		if err != nil {
+			common.RespondError(w, http.StatusBadRequest, "Invalid MRN format")
+			return
+		}
 	}
-
-	mrn, err := url.QueryUnescape(encodedMRN)
-	if err != nil {
-		common.RespondError(w, http.StatusBadRequest, "Invalid MRN format")
+	if mrn == "" {
+		common.RespondError(w, http.StatusBadRequest, "MRN required")
 		return
 	}
 
@@ -156,4 +158,21 @@ func (h *Handler) batchCreateDocumentation(w http.ResponseWriter, r *http.Reques
 	}
 
 	common.RespondJSON(w, http.StatusOK, BatchDocumentationResponse{Results: results})
+}
+
+// @Summary Get plugin-sourced asset documentation (query)
+// @Description Same as GET /api/v1/assets/documentation/{mrn}. Takes the identifier as a query parameter, so it survives proxies that decode %2F or merge slashes in the path.
+// @Tags assets
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param mrn query string true "Asset MRN"
+// @Success 200 {array} assetdocs.Documentation
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @Failure 500 {object} common.ErrorResponse
+// @ID getAssetsDocumentation
+// @Router /api/v1/assets/documentation [get]
+func (h *Handler) getAssetDocumentationQuery(w http.ResponseWriter, r *http.Request) {
+	h.getAssetDocumentation(w, r)
 }

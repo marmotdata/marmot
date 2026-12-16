@@ -243,7 +243,7 @@
 			loading = true;
 			error = null;
 			const response = await fetchApi(
-				`/assets/lookup/${encodeURIComponent(assetType)}/${encodeURIComponent(assetService)}/${encodeURIComponent(assetName)}`
+				`/assets/lookup?${new URLSearchParams({ type: assetType, service: assetService, name: assetName })}`
 			);
 			if (!response.ok) {
 				throw new Error(m.discover_asset_fetch_error());

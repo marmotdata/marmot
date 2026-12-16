@@ -153,7 +153,7 @@
 
 			if (kind.template && created.mrn) {
 				const outlineRes = await fetchApi(
-					`/docs/entity/asset/${encodeURIComponent(created.mrn)}/pages`,
+					`/docs/entity/asset/pages?entity_id=${encodeURIComponent(created.mrn)}`,
 					{
 						method: 'POST',
 						body: JSON.stringify({ parent_id: null, title: title.trim(), content: kind.template })
