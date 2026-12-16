@@ -92,3 +92,14 @@ func TestPeopleAreFoundByNameOnlyWithDirectoryAccess(t *testing.T) {
 		assert.Contains(t, resultText(t, r), "Alice Example", "%s opens the member directory", perm)
 	}
 }
+
+func TestDirectoryRefusalNamesEveryPermissionThatOpensIt(t *testing.T) {
+	tc, _ := directoryContext(readerPerms)
+	r, _, err := tc.exploreTeams(context.Background(), nil, ExploreTeamsInput{Username: "alice"})
+	require.NoError(t, err)
+	out := resultText(t, r)
+	require.Contains(t, out, "Error ("+codePermission+")", "the refusal is the permission error")
+	for _, p := range directoryPermissions {
+		assert.Contains(t, out, p[0]+":"+p[1], "the refusal names %s:%s, which would open the member directory", p[0], p[1])
+	}
+}
