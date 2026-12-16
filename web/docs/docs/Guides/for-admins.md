@@ -38,7 +38,7 @@ Two roles ship with Marmot: `admin` has every permission and `user` is read-only
   </Step>
   <Step title="Connect the first source">
 
-Open **Plugins**, pick your system under **Add a source** and run the pipeline. The [quick start](../quick-start.md#catalog-your-first-source) covers the form, and [pipelines](../Populating/Pipelines.md) covers schedules and other ways to create one.
+Open **Plugins**, pick your system under **Add a source** and run the pipeline. [Catalog your first data source](../first-source.md) walks through the form, and [pipelines](../Populating/Pipelines.md) covers schedules and other ways to create one.
 
   </Step>
   <Step title="Check Home">
