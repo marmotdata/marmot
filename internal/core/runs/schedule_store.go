@@ -75,10 +75,12 @@ type Schedule struct {
 	OwnerID   *string `json:"owner_id,omitempty"`
 	OwnerName *string `json:"owner_name,omitempty"`
 	// AssetCount counts the assets the pipeline's latest successful run cataloged that are still in the catalog; it is only filled in when schedules are read one at a time or listed.
-	AssetCount int       `json:"asset_count"`
-	CreatedBy  *string   `json:"created_by,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	AssetCount int     `json:"asset_count"`
+	CreatedBy  *string `json:"created_by,omitempty"`
+	// CreatedByName is the creator's display name, empty once that user is deleted; it is only filled in when schedules are read one at a time or listed.
+	CreatedByName string    `json:"created_by_name,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 } // @name Schedule
 
 // Owner types a schedule can name.
@@ -294,7 +296,7 @@ func (r *SchedulePostgresRepository) GetScheduleByName(ctx context.Context, name
 	return schedule, nil
 }
 
-// scheduleSelect reads a schedule with what the pipeline pages show beside it: its owner's name, its latest run's status, how many assets it currently catalogs and, for a served source, whether its plugin is connected now. The asset count reads the checkpoints of the same baseline run staleness uses, so it agrees with what a run would remove. A served source's plugin ingests through the CLI rather than as a job Marmot schedules, so its last run is read from those runs instead.
+// scheduleSelect reads a schedule with what the pipeline pages show beside it: its owner's and creator's names, its latest run's status, how many assets it currently catalogs and, for a served source, whether its plugin is connected now. The asset count reads the checkpoints of the same baseline run staleness uses, so it agrees with what a run would remove. A served source's plugin ingests through the CLI rather than as a job Marmot schedules, so its last run is read from those runs instead.
 const scheduleSelect = `
 	SELECT
 		s.id, s.name, s.plugin_id, s.config, s.cron_expression, s.enabled, s.queryable, s.ingest_on_query,
@@ -305,7 +307,8 @@ const scheduleSelect = `
 		COALESCE(owner_user.name, owner_team.name),
 		COALESCE(lr.status, cli.status),
 		COALESCE(ac.n, 0),
-		COALESCE(sv.connected, false)
+		COALESCE(sv.connected, false),
+		(SELECT COALESCE(NULLIF(cu.name, ''), cu.username, '') FROM users cu WHERE cu.id::text = s.created_by)
 	FROM ingestion_schedules s
 	LEFT JOIN users owner_user ON owner_user.id = s.owner_user_id
 	LEFT JOIN teams owner_team ON owner_team.id = s.owner_team_id
@@ -352,6 +355,7 @@ const scheduleSelect = `
 func scanSchedule(row pgx.Row) (*Schedule, error) {
 	schedule := &Schedule{}
 	var configJSON []byte
+	var createdByName *string
 	if err := row.Scan(
 		&schedule.ID,
 		&schedule.Name,
@@ -376,8 +380,12 @@ func scanSchedule(row pgx.Row) (*Schedule, error) {
 		&schedule.LastRunStatus,
 		&schedule.AssetCount,
 		&schedule.ServingConnected,
+		&createdByName,
 	); err != nil {
 		return nil, err
+	}
+	if createdByName != nil {
+		schedule.CreatedByName = *createdByName
 	}
 	if err := json.Unmarshal(configJSON, &schedule.Config); err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)

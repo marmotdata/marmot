@@ -35,6 +35,10 @@ class Schedule(BaseModel):
     config: dict[str, Any] | None = None
     created_at: StrictStr | None = None
     created_by: StrictStr | None = None
+    created_by_name: StrictStr | None = Field(
+        default=None,
+        description="CreatedByName is the creator's display name, empty once that user is deleted; it is only filled in when schedules are read one at a time or listed.",
+    )
     cron_expression: StrictStr | None = None
     description: StrictStr | None = Field(
         default=None,
@@ -78,6 +82,7 @@ class Schedule(BaseModel):
         "config",
         "created_at",
         "created_by",
+        "created_by_name",
         "cron_expression",
         "description",
         "enabled",
@@ -158,6 +163,7 @@ class Schedule(BaseModel):
                 "config": obj.get("config"),
                 "created_at": obj.get("created_at"),
                 "created_by": obj.get("created_by"),
+                "created_by_name": obj.get("created_by_name"),
                 "cron_expression": obj.get("cron_expression"),
                 "description": obj.get("description"),
                 "enabled": obj.get("enabled"),

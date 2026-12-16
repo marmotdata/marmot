@@ -86,6 +86,8 @@ export interface Pipeline {
 	owner_name?: string;
 	asset_count?: number;
 	created_by?: string;
+	/** The creator's display name, empty once that user is deleted. */
+	created_by_name?: string;
 	created_at: string;
 	updated_at: string;
 }

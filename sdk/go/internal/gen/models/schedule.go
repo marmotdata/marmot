@@ -28,6 +28,9 @@ type Schedule struct {
 	// created by
 	CreatedBy string `json:"created_by,omitempty"`
 
+	// CreatedByName is the creator's display name, empty once that user is deleted; it is only filled in when schedules are read one at a time or listed.
+	CreatedByName string `json:"created_by_name,omitempty"`
+
 	// cron expression
 	CronExpression string `json:"cron_expression,omitempty"`
 

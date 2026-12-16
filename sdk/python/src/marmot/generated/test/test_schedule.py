@@ -37,6 +37,7 @@ class TestSchedule(unittest.TestCase):
                 config = { },
                 created_at = '',
                 created_by = '',
+                created_by_name = '',
                 cron_expression = '',
                 description = '',
                 enabled = True,

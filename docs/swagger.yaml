@@ -4337,6 +4337,11 @@ definitions:
         type: string
       created_by:
         type: string
+      created_by_name:
+        description: CreatedByName is the creator's display name, empty once that
+          user is deleted; it is only filled in when schedules are read one at a time
+          or listed.
+        type: string
       cron_expression:
         type: string
       description:

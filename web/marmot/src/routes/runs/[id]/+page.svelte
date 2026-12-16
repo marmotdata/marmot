@@ -573,8 +573,9 @@
 							></mm-owner-chip></mm-description
 						>
 					{/if}
-					{#if pipeline.created_by}
-						<mm-description term={m.plugins_created_by()}>{pipeline.created_by}</mm-description>
+					{#if pipeline.created_by_name}
+						<mm-description term={m.plugins_created_by()}>{pipeline.created_by_name}</mm-description
+						>
 					{/if}
 					<mm-description term={m.plugins_created_label()}
 						>{formatDateTime(pipeline.created_at)}</mm-description

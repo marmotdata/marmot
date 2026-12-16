@@ -148,3 +148,24 @@ func TestJobRunPhasesAndClaim(t *testing.T) {
 	assert.Error(t, svc.MarkJobRunPhase(ctx, run.ID, "dancing"))
 	assert.ErrorIs(t, svc.MarkJobRunPhase(ctx, uuid.NewString(), JobPhaseWriting), ErrJobRunNotFound)
 }
+
+func TestScheduleCarriesItsCreatorsName(t *testing.T) {
+	repo, ctx := newPostgresRepo(t)
+	svc := NewScheduleService(repo)
+
+	var userID string
+	require.NoError(t, repo.db.QueryRow(ctx, `INSERT INTO users (username, name) VALUES ('jane', 'Jane Doe') RETURNING id::text`).Scan(&userID))
+
+	created, err := svc.CreateSchedule(ctx, "postgres-orders", "postgresql", map[string]interface{}{}, "", true, false, false, &userID)
+	require.NoError(t, err)
+
+	got, err := svc.GetSchedule(ctx, created.ID)
+	require.NoError(t, err)
+	assert.Equal(t, userID, *got.CreatedBy)
+	assert.Equal(t, "Jane Doe", got.CreatedByName)
+
+	list, _, err := svc.SearchSchedules(ctx, ScheduleFilter{Limit: 10})
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, "Jane Doe", list[0].CreatedByName)
+}
