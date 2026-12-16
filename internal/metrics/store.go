@@ -10,7 +10,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/marmotdata/marmot/internal/query"
 )
 
 type MetricType string
@@ -93,7 +92,7 @@ type Store interface {
 	GetAssetsByType(ctx context.Context) (map[string]int64, error)
 	GetAssetsByProvider(ctx context.Context) (map[string]int64, error)
 	GetAssetsWithSchemas(ctx context.Context) (int64, error)
-	GetAssetsByOwner(ctx context.Context, ownerFields []string) (map[string]int64, error)
+	GetAssetsByOwner(ctx context.Context) (map[string]int64, error)
 	GetAssetBreakdown(ctx context.Context) ([]AssetBreakdown, error)
 	GetAssetsOwned(ctx context.Context) (owned int64, total int64, err error)
 
@@ -635,45 +634,18 @@ func (s *PostgresStore) GetAssetsWithSchemas(ctx context.Context) (int64, error)
 	return count, err
 }
 
-func (s *PostgresStore) GetAssetsByOwner(ctx context.Context, ownerFields []string) (map[string]int64, error) {
-	var byOwnerJSON []byte
-	err := s.db.QueryRow(ctx, `SELECT COALESCE(by_owner, '{}'::jsonb) FROM asset_statistics WHERE id = 1`).Scan(&byOwnerJSON)
+// GetAssetsByOwner counts catalogued assets per owning user or team, by the owner's name, so it agrees with GetAssetsOwned. Like GetAssetsOwned it reads asset owners directly, because the statistics snapshot tracks metadata owner fields.
+func (s *PostgresStore) GetAssetsByOwner(ctx context.Context) (map[string]int64, error) {
+	rows, err := s.db.Query(ctx, `
+		SELECT COALESCE(NULLIF(t.name, ''), NULLIF(u.name, ''), u.username) AS owner, COUNT(DISTINCT a.id)
+		FROM asset_owners o
+		JOIN assets a ON a.id = o.asset_id AND a.is_stub = FALSE
+		LEFT JOIN users u ON u.id = o.user_id
+		LEFT JOIN teams t ON t.id = o.team_id
+		WHERE u.id IS NOT NULL OR t.id IS NOT NULL
+		GROUP BY 1`)
 	if err != nil {
-		// Fallback to querying assets directly
-		return s.getAssetsByOwnerFromSource(ctx, ownerFields)
-	}
-
-	result := make(map[string]int64)
-	if len(byOwnerJSON) == 0 {
-		return result, nil
-	}
-	if err := json.Unmarshal(byOwnerJSON, &result); err != nil {
-		return nil, fmt.Errorf("unmarshaling by_owner: %w", err)
-	}
-	return result, nil
-}
-
-func (s *PostgresStore) getAssetsByOwnerFromSource(ctx context.Context, ownerFields []string) (map[string]int64, error) {
-	if len(ownerFields) == 0 {
-		return make(map[string]int64), nil
-	}
-
-	coalesceFields := make([]string, len(ownerFields))
-	for i, field := range ownerFields {
-		coalesceFields[i] = query.MetadataColumnRef(field)
-	}
-
-	query := fmt.Sprintf(`
-		SELECT COALESCE(%s) as owner, COUNT(*)
-		FROM assets
-		WHERE COALESCE(%s) IS NOT NULL
-		GROUP BY 1`,
-		strings.Join(coalesceFields, ", "),
-		strings.Join(coalesceFields, ", "))
-
-	rows, err := s.db.Query(ctx, query)
-	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("counting assets by owner: %w", err)
 	}
 	defer rows.Close()
 
@@ -682,9 +654,9 @@ func (s *PostgresStore) getAssetsByOwnerFromSource(ctx context.Context, ownerFie
 		var owner string
 		var count int64
 		if err := rows.Scan(&owner, &count); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("scanning assets by owner: %w", err)
 		}
-		result[owner] = count
+		result[owner] += count
 	}
 	return result, rows.Err()
 }

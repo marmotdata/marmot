@@ -256,10 +256,6 @@ config:
   metrics:
     enabled: false
     port: 9090
-    owner_metadata_fields:
-      - "owner"
-      - "ownedBy"
-      - "owningTeam"
     schemas:
       excluded_asset_types:
         - "Service"

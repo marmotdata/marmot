@@ -466,7 +466,7 @@ class MetricsApi:
     ) -> AssetsByOwnerResponse:
         """Get assets by owner
 
-        Get asset counts grouped by owner
+        Counts catalogued assets per owning user or team, keyed by the owner's name. These are the owners added to assets, the same ones the owned assets count uses.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -520,7 +520,7 @@ class MetricsApi:
     ) -> ApiResponse[AssetsByOwnerResponse]:
         """Get assets by owner
 
-        Get asset counts grouped by owner
+        Counts catalogued assets per owning user or team, keyed by the owner's name. These are the owners added to assets, the same ones the owned assets count uses.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -574,7 +574,7 @@ class MetricsApi:
     ) -> RESTResponseType:
         """Get assets by owner
 
-        Get asset counts grouped by owner
+        Counts catalogued assets per owning user or team, keyed by the owner's name. These are the owners added to assets, the same ones the owned assets count uses.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request

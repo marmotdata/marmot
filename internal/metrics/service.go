@@ -96,8 +96,8 @@ func (s *Service) GetTotalAssetsFiltered(ctx context.Context, excludedTypes []st
 	return s.store.GetTotalAssetsFiltered(ctx, excludedTypes, excludedProviders)
 }
 
-func (s *Service) GetAssetsByOwner(ctx context.Context, ownerFields []string) (map[string]int64, error) {
-	return s.store.GetAssetsByOwner(ctx, ownerFields)
+func (s *Service) GetAssetsByOwner(ctx context.Context) (map[string]int64, error) {
+	return s.store.GetAssetsByOwner(ctx)
 }
 
 func (s *Service) Start(ctx context.Context) {

@@ -378,7 +378,7 @@ type AssetsByOwnerResponse struct {
 } // @name AssetsByOwnerResponse
 
 // @Summary Get assets by owner
-// @Description Get asset counts grouped by owner
+// @Description Counts catalogued assets per owning user or team, keyed by the owner's name. These are the owners added to assets, the same ones the owned assets count uses.
 // @Tags metrics
 // @Produce json
 // @Security ApiKeyAuth
@@ -387,7 +387,7 @@ type AssetsByOwnerResponse struct {
 // @ID getMetricsAssetsByOwner
 // @Router /api/v1/metrics/assets/by-owner [get]
 func (h *Handler) getAssetsByOwner(w http.ResponseWriter, r *http.Request) {
-	assets, err := h.metricsService.GetAssetsByOwner(r.Context(), h.config.Metrics.OwnerMetadataFields)
+	assets, err := h.metricsService.GetAssetsByOwner(r.Context())
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to get assets by owner")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to retrieve assets by owner")

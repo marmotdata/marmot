@@ -131,7 +131,6 @@ To see what one team owns, filter **Discover** by that team under **Owner**.
 | --- | --- |
 | No **Add owner** on an asset | Your role lacks `assets:manage`. Ask an admin; see [users, roles and access](Configure/access-control.md). |
 | A person or team doesn't appear in **Add owner** | Check the spelling. A person appears once they've signed in, and a team once it's created. |
-| **Top owners by assets** on **Insights** doesn't match the owners you added | That panel counts the owner names plugins record in asset metadata, in the fields set by `metrics.owner_metadata_fields`. **Owned** counts the owners you add. |
 | `Owner team not found` or `Owner ID must be a valid ID` from the API | Use the team's ID, not its name. `marmot teams list` shows it. |
 | A team member gets no notifications for an owned asset | Check their choices under **Account → Notifications**; see [notifications](Notifications/index.md). |
 

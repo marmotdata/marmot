@@ -132,6 +132,9 @@ func runMarmot(_ *cobra.Command) error {
 	} else if cfg.Metrics.Pprof.Enabled {
 		log.Warn().Msg("metrics.pprof.enabled has no effect while metrics.enabled is false, because pprof is only served on the metrics port")
 	}
+	if len(cfg.Metrics.OwnerMetadataFields) > 0 {
+		log.Warn().Msg("metrics.owner_metadata_fields is deprecated and has no effect: Insights counts the users and teams added as asset owners; remove the setting")
+	}
 
 	handler, err := newMainHandler(mux, cfg)
 	if err != nil {

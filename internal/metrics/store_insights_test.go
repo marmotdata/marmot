@@ -65,3 +65,26 @@ func TestAssetsOwned(t *testing.T) {
 	assert.EqualValues(t, 1, owned)
 	assert.EqualValues(t, 2, total, "stubs are not catalogued assets")
 }
+
+func TestAssetsByOwnerCountsAssetOwners(t *testing.T) {
+	db := pgtest.TempDB(t)
+	ctx := context.Background()
+	store := NewPostgresStore(db)
+
+	var userID, teamID string
+	require.NoError(t, db.QueryRow(ctx, `INSERT INTO users (username, name) VALUES ('jane', 'Jane Doe') RETURNING id`).Scan(&userID))
+	require.NoError(t, db.QueryRow(ctx, `INSERT INTO teams (name) VALUES ('Data platform') RETURNING id`).Scan(&teamID))
+	_, err := db.Exec(ctx, `INSERT INTO assets (id, name, mrn, type, providers, created_by, is_stub, metadata) VALUES
+		('a1', 'orders', 'mrn://table/postgres/orders', 'Table', '{postgres}', 'test', false, '{"owner": "legacy-owner"}'),
+		('a2', 'refunds', 'mrn://table/postgres/refunds', 'Table', '{postgres}', 'test', false, '{"owner": "legacy-owner"}'),
+		('a3', 'stub', 'mrn://table/postgres/stub', 'Table', '{postgres}', 'test', true, '{}')`)
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, `INSERT INTO asset_owners (asset_id, user_id) VALUES ('a1', $1), ('a3', $1)`, userID)
+	require.NoError(t, err)
+	_, err = db.Exec(ctx, `INSERT INTO asset_owners (asset_id, team_id) VALUES ('a1', $1), ('a2', $1)`, teamID)
+	require.NoError(t, err)
+
+	byOwner, err := store.GetAssetsByOwner(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int64{"Jane Doe": 1, "Data platform": 2}, byOwner, "owners are the users and teams added to assets, not metadata fields, and stubs are not counted")
+}

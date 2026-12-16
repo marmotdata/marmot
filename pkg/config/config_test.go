@@ -247,3 +247,28 @@ func TestBuildDSN_PlainValuesKeepTheirShape(t *testing.T) {
 		t.Fatalf("BuildDSN() = %q, want %q", got, want)
 	}
 }
+
+func TestLoadConfig_OwnerMetadataFieldsIsDeprecated(t *testing.T) {
+	saved := config
+	t.Cleanup(func() { config = saved })
+
+	dir := t.TempDir()
+	unset := dir + "/unset.yaml"
+	if err := os.WriteFile(unset, []byte("metrics:\n  enabled: false\n"), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	if err := loadConfig(unset); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(config.Metrics.OwnerMetadataFields) != 0 {
+		t.Fatalf("deprecated owner_metadata_fields has a default, so every install would be warned: %v", config.Metrics.OwnerMetadataFields)
+	}
+
+	set := dir + "/set.yaml"
+	if err := os.WriteFile(set, []byte("metrics:\n  owner_metadata_fields: [owner]\n"), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	if err := loadConfig(set); err != nil {
+		t.Fatalf("a config that still sets owner_metadata_fields must load: %v", err)
+	}
+}
