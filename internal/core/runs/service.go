@@ -16,6 +16,8 @@ import (
 	"github.com/marmotdata/marmot/internal/core/lineage"
 	"github.com/marmotdata/marmot/internal/metrics"
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/safetext"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 )
 
@@ -164,11 +166,11 @@ type Service interface {
 	StartRun(ctx context.Context, pipelineName, sourceName, createdBy string, config plugin.RawPluginConfig) (*plugin.Run, error)
 	// StartRunAs starts a run that belongs to owner: "schedule:<id>" for a scheduled run, "<principal type>:<id>" for a CLI or API run.
 	StartRunAs(ctx context.Context, pipelineName, sourceName, createdBy, owner string, config plugin.RawPluginConfig) (*plugin.Run, error)
-	RecordZoneBindings(ctx context.Context, bindings []asset.ZoneBinding) error
+	RecordZoneBindings(ctx context.Context, runID string, bindings []asset.ZoneBinding) error
 	CompleteRun(ctx context.Context, runID string, status plugin.RunStatus, summary *plugin.RunSummary, errorMessage string) error
 	ProcessAssets(ctx context.Context, runID string, assets []CreateAssetInput, pipelineName, sourceName string) (*ProcessAssetsResponse, error)
 	ProcessEntities(ctx context.Context, runID string, assets []CreateAssetInput, lineage []LineageInput, docs []DocumentationInput, stats []StatisticInput, terms []GlossaryTermInput, pipelineName, sourceName string) (*ProcessAssetsResponse, error)
-	ProcessRunHistory(ctx context.Context, runHistory []RunHistoryInput) (int, error)
+	ProcessRunHistory(ctx context.Context, runID string, runHistory []RunHistoryInput) (int, error)
 	AddCheckpoint(ctx context.Context, runID, entityType, entityMRN, operation string, sourceFields []string) error
 	GetLastRunCheckpoints(ctx context.Context, pipelineName, sourceName string) (map[string]*plugin.RunCheckpoint, error)
 	GetStaleEntities(ctx context.Context, lastCheckpoints map[string]*plugin.RunCheckpoint, currentEntityMRNs []string) []string
@@ -191,6 +193,7 @@ type RunCompletionObserver interface {
 // they landed. It is the glossary service narrowed to what a run needs.
 type GlossarySyncer interface {
 	SyncTerms(ctx context.Context, source string, inputs []glossary.TermInput) (*glossary.SyncResult, error)
+	SyncOwnedTerms(ctx context.Context, source string, inputs []glossary.TermInput) (*glossary.SyncResult, error)
 }
 
 type service struct {
@@ -201,6 +204,7 @@ type service struct {
 	metricsRecorder    metrics.Recorder
 	validator          *validator.Validate
 	completionObserver RunCompletionObserver
+	communityApprovals CommunityApprovals
 }
 
 func NewService(repo Repository, assetService asset.Service, lineageService lineage.Service, glossaryService GlossarySyncer, metricsRecorder metrics.Recorder) Service {
@@ -303,6 +307,25 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 	if err != nil {
 		return nil, fmt.Errorf("getting run: %w", err)
 	}
+	community, err := s.communityPolicy(ctx, run, pipelineName, sourceName)
+	if err != nil {
+		return nil, err
+	}
+	if community != nil {
+		for _, section := range []struct {
+			capability pluginsdk.Capability
+			count      int
+		}{
+			{pluginsdk.CapabilityDocumentation, len(docs)},
+			{pluginsdk.CapabilityStatistics, len(stats)},
+			{pluginsdk.CapabilityGlossary, len(terms)},
+		} {
+			if err := community.requireCapability(section.capability, section.count); err != nil {
+				return nil, err
+			}
+		}
+		cleanCommunityInputs(assets, lineage, docs, stats, terms)
+	}
 
 	// This error must not be dropped. An empty checkpoint map reads as
 	// "this pipeline has never created anything", which switches off
@@ -327,9 +350,13 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 
 	// The glossary is synced before the assets so that an asset can be
 	// linked to its terms the moment it is written.
-	termIDsByName := s.syncGlossary(ctx, sourceName, terms, response)
+	termIDsByName := s.syncGlossary(ctx, sourceName, terms, response, community != nil)
 
-	identities, unresolved, err := s.resolveAssetIdentities(ctx, assets, response)
+	var claimable func(*asset.Asset) bool
+	if community != nil {
+		claimable = func(a *asset.Asset) bool { return s.claimable(ctx, community, a) }
+	}
+	identities, unresolved, err := s.resolveAssetIdentities(ctx, assets, response, claimable)
 	if err != nil {
 		return nil, err
 	}
@@ -359,6 +386,12 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			}
 		} else if existingAsset != nil {
 			status = StatusUpdated
+		}
+
+		if community != nil && existingAsset != nil && assetError == "" {
+			if refusal := s.communityRefusal(ctx, community, existingAsset.ID); refusal != "" {
+				assetError, status = refusal, StatusFailed
+			}
 		}
 
 		// The asset's own id, needed to attach glossary terms. Each
@@ -413,6 +446,11 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 				assetID = existingAsset.ID
 				status = StatusUpdated
 				err = nil
+				if community != nil {
+					if refusal := s.communityRefusal(ctx, community, assetID); refusal != "" {
+						err = errors.New(refusal)
+					}
+				}
 			}
 
 			if err != nil {
@@ -490,10 +528,17 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		s.removeStale(ctx, run, runID, writer, assetCheckpoints, currentMRNs, unresolved, response)
 	}
 
+	owned := map[string]bool{}
 	for _, lin := range lineage {
 		refs, err := s.assetService.ResolveMRNs(ctx, []string{lin.Source, lin.Target})
 		if err != nil {
 			return nil, fmt.Errorf("resolving lineage MRNs: %w", err)
+		}
+		if community != nil && !s.ownsMRN(ctx, community, owned, refs[0]) && !s.ownsMRN(ctx, community, owned, refs[1]) {
+			// An edge between two assets the plugin does not own would rewire another system's lineage, so one end must be the plugin's own.
+			response.Lineage = append(response.Lineage, LineageResult{Source: refs[0], Target: refs[1], Type: lin.Type, Status: StatusFailed,
+				Error: fmt.Sprintf("community plugin %s may only add lineage to or from an asset its own pipeline describes", community.source)})
+			continue
 		}
 		lineageKey := lineageCheckpointKey(lin.Type, refs[0], refs[1])
 		edgeHash := hashLineage(lin)
@@ -552,6 +597,11 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		if resolved, err := s.assetService.ResolveMRN(ctx, doc.AssetMRN); err == nil && resolved != "" {
 			docAsset = resolved
 		}
+		if community != nil && !s.ownsMRN(ctx, community, owned, docAsset) {
+			response.Documentation = append(response.Documentation, DocumentationResult{AssetMRN: docAsset, Type: doc.Type, Status: StatusFailed,
+				Error: fmt.Sprintf("community plugin %s may only document assets its own pipeline describes", community.source)})
+			continue
+		}
 		docKey := documentationCheckpointKey(doc.Type, docAsset)
 		docHash := hashDocumentation(doc)
 
@@ -588,6 +638,9 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		}
 	}
 
+	if community != nil {
+		stats = s.ownedStatistics(ctx, community, owned, stats, response)
+	}
 	if len(stats) > 0 {
 		s.processStatistics(ctx, stats)
 	}
@@ -599,7 +652,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 // by name, ready for the assets that reference them. A glossary is
 // supporting detail: failing to write it is reported but never fails the
 // run, so an ingestion still lands its assets.
-func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []GlossaryTermInput, response *ProcessAssetsResponse) map[string]string {
+func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []GlossaryTermInput, response *ProcessAssetsResponse, owned bool) map[string]string {
 	if len(terms) == 0 || s.glossaryService == nil {
 		return nil
 	}
@@ -617,7 +670,12 @@ func (s *service) syncGlossary(ctx context.Context, sourceName string, terms []G
 		})
 	}
 
-	result, err := s.glossaryService.SyncTerms(ctx, sourceName, inputs)
+	sync := s.glossaryService.SyncTerms
+	if owned {
+		// A community plugin writes only the terms it created, and only those can be linked to its assets.
+		sync = s.glossaryService.SyncOwnedTerms
+	}
+	result, err := sync(ctx, sourceName, inputs)
 	if err != nil {
 		log.Error().Err(err).Str("source", sourceName).Msg("Failed to sync glossary terms")
 		return nil
@@ -1109,7 +1167,42 @@ func hashDocumentation(doc DocumentationInput) string {
 	return fmt.Sprintf("%x", hash)
 }
 
-func (s *service) ProcessRunHistory(ctx context.Context, runHistory []RunHistoryInput) (int, error) {
+// ProcessRunHistory stores the run history a run of a pipeline reported. A community plugin's run stores it only when the plugin was approved for run history, and only for assets its own pipeline describes.
+func (s *service) ProcessRunHistory(ctx context.Context, runID string, runHistory []RunHistoryInput) (int, error) {
+	if len(runHistory) == 0 {
+		return 0, nil
+	}
+	run, err := s.repo.GetByRunID(ctx, runID)
+	if err != nil {
+		return 0, fmt.Errorf("getting run: %w", err)
+	}
+	community, err := s.communityPolicy(ctx, run, run.PipelineName, run.SourceName)
+	if err != nil {
+		return 0, err
+	}
+	if community != nil {
+		if err := community.requireCapability(pluginsdk.CapabilityRunHistory, len(runHistory)); err != nil {
+			return 0, err
+		}
+		owned := map[string]bool{}
+		kept := runHistory[:0:0]
+		for _, rh := range runHistory {
+			rh.AssetMRN = safetext.Line(rh.AssetMRN)
+			rh.RunID, rh.JobNamespace, rh.JobName, rh.EventType = safetext.Line(rh.RunID), safetext.Line(rh.JobNamespace), safetext.Line(rh.JobName), safetext.Line(rh.EventType)
+			rh.RunFacets, rh.JobFacets = cleanAnyMap(rh.RunFacets), cleanAnyMap(rh.JobFacets)
+			ref := rh.AssetMRN
+			if resolved, err := s.assetService.ResolveMRN(ctx, ref); err == nil && resolved != "" {
+				ref = resolved
+			}
+			if !s.ownsMRN(ctx, community, owned, ref) {
+				log.Warn().Str("source", community.source).Str("asset_mrn", ref).Msg("Refused run history for an asset the community plugin does not own")
+				continue
+			}
+			kept = append(kept, rh)
+		}
+		runHistory = kept
+	}
+
 	stored := 0
 	for _, rh := range runHistory {
 		// Get the asset by MRN to get its ID

@@ -63,6 +63,18 @@ type TermFailure struct {
 // cannot write is reported but does not fail the run: a glossary is
 // supporting detail, not a reason to lose an ingestion.
 func (s *service) SyncTerms(ctx context.Context, source string, inputs []TermInput) (*SyncResult, error) {
+	return s.syncTerms(ctx, source, inputs, false)
+}
+
+// ownedTermRefusal is what a run is told about a term it may not write.
+const ownedTermRefusal = "a glossary term with this name already exists and was not created by this plugin, so the plugin may not change it"
+
+// SyncOwnedTerms upserts the terms of a source that may only write what it created. The source is recorded on each term it creates, and a term with any other origin is never rewritten, linked or used as a parent.
+func (s *service) SyncOwnedTerms(ctx context.Context, source string, inputs []TermInput) (*SyncResult, error) {
+	return s.syncTerms(ctx, source, inputs, true)
+}
+
+func (s *service) syncTerms(ctx context.Context, source string, inputs []TermInput, owned bool) (*SyncResult, error) {
 	if strings.TrimSpace(source) == "" {
 		return nil, fmt.Errorf("%w: source is required", ErrInvalidInput)
 	}
@@ -94,6 +106,9 @@ func (s *service) SyncTerms(ctx context.Context, source string, inputs []TermInp
 				CreatedAt:   time.Now().UTC(),
 				UpdatedAt:   time.Now().UTC(),
 			}
+			if owned {
+				term.Source = source
+			}
 			// Checked per term, as a batch of assets is, so a run creates terms up to the cap and reports the rest.
 			if err := s.guard.CheckCreate(ctx, limits.ResourceGlossaryTerms); err != nil {
 				logTermFailure(err, source, name, "Could not check the glossary term limit")
@@ -115,6 +130,10 @@ func (s *service) SyncTerms(ctx context.Context, source string, inputs []TermInp
 
 		case err != nil:
 			return nil, fmt.Errorf("looking up glossary term %q: %w", name, err)
+
+		case owned && existing.Source != source:
+			log.Warn().Str("source", source).Str("term", name).Msg("Refused to rewrite a glossary term the source did not create")
+			result.Failed = append(result.Failed, TermFailure{Name: name, Error: ownedTermRefusal})
 
 		default:
 			result.IDsByName[name] = existing.ID
@@ -164,6 +183,11 @@ func (s *service) SyncTerms(ctx context.Context, source string, inputs []TermInp
 			if err != nil {
 				log.Warn().Str("term", name).Str("parent", parentName).
 					Msg("Parent glossary term not found, keeping term as a root")
+				continue
+			}
+			if owned && parent.Source != source {
+				log.Warn().Str("source", source).Str("term", name).Str("parent", parentName).
+					Msg("Parent glossary term belongs to another source, keeping term as a root")
 				continue
 			}
 			parentID = parent.ID

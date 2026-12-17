@@ -25,6 +25,8 @@ type GlossaryTerm struct {
 	Name string `json:"name"`
 	// MRN is mrn://glossary-term/<source>/<path>, kept up to date by the database as the term is renamed or moved.
 	MRN string `json:"mrn,omitempty"`
+	// Source is the plugin that created the term when a community plugin did, and empty for every other term. Only that plugin's runs may rewrite the term.
+	Source string `json:"-"`
 	// Definition is what the last run wrote. On a term a person has
 	// worded themselves the read path serves UserDefinition here instead,
 	// so a caller always gets the wording the catalog stands behind.
@@ -130,6 +132,8 @@ type Service interface {
 	RemoveRelatedTerm(ctx context.Context, termID, relatedTermID string) ([]RelatedTerm, error)
 	SuggestAssets(ctx context.Context, termID string, limit int) ([]SuggestedAsset, error)
 	SyncTerms(ctx context.Context, source string, inputs []TermInput) (*SyncResult, error)
+	// SyncOwnedTerms is SyncTerms for a source that may only write the terms it created itself: a term another source or a person made is left as it is and reported as failed, and a term is never placed under one that is not the source's own.
+	SyncOwnedTerms(ctx context.Context, source string, inputs []TermInput) (*SyncResult, error)
 	SetSearchObserver(observer SearchObserver)
 }
 

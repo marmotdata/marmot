@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/marmotdata/marmot/internal/core/asset"
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/safetext"
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/mrn"
 	"github.com/rs/zerolog/log"
 )
@@ -52,7 +54,8 @@ type assetIdentity struct {
 }
 
 // resolveAssetIdentities works out the MRN of every asset in a run and which existing asset, if any, it is. An asset whose MRN another asset in the same run also has is failed rather than silently merged with it. An asset not found under its MRN may be one the catalog holds under an MRN an earlier plugin version gave it, either declared in PreviousMRNs or the legacy type, provider and name form; that asset is moved to the new MRN so it keeps its id and everything attached to it. When several assets in the run could be the same old asset, the one whose metadata matches it best takes it over, and if none stands out none does.
-func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAssetInput, response *ProcessAssetsResponse) ([]assetIdentity, unresolvedHeirs, error) {
+// claimable, when not nil, decides which old assets the run may move at all: a community plugin's run may only move its own.
+func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAssetInput, response *ProcessAssetsResponse, claimable func(*asset.Asset) bool) ([]assetIdentity, unresolvedHeirs, error) {
 	ids := make([]assetIdentity, len(assets))
 	unresolved := unresolvedHeirs{}
 
@@ -141,6 +144,9 @@ func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAss
 				continue
 			}
 			if ids[i].existing != nil && ids[i].existing.ID == a.ID {
+				continue
+			}
+			if claimable != nil && !claimable(a) {
 				continue
 			}
 			claims[a.ID] = append(claims[a.ID], i)
@@ -380,10 +386,39 @@ func firstProvider(providers []string) string {
 	return providers[0]
 }
 
-// RecordZoneBindings stores the hosts a run's plugin reported connecting to and the zone each belongs to.
-func (s *service) RecordZoneBindings(ctx context.Context, bindings []asset.ZoneBinding) error {
+// RecordZoneBindings stores the hosts a run's plugin reported connecting to and the zone each belongs to. A community plugin's bindings are stored only when it was approved for them, and only for hosts no one else has bound: it can never move another system's host into a zone of its choosing. Its host keeps only bindings for hosts the plugin reached in the run, which only the host can know.
+func (s *service) RecordZoneBindings(ctx context.Context, runID string, bindings []asset.ZoneBinding) error {
 	if len(bindings) == 0 {
 		return nil
 	}
-	return s.assetService.UpsertZoneBindings(ctx, bindings, "discovered")
+	run, err := s.repo.GetByRunID(ctx, runID)
+	if err != nil {
+		return fmt.Errorf("getting run: %w", err)
+	}
+	community, err := s.communityPolicy(ctx, run, run.PipelineName, run.SourceName)
+	if err != nil {
+		return err
+	}
+	if community == nil {
+		return s.assetService.UpsertZoneBindings(ctx, bindings, "discovered")
+	}
+	if err := community.requireCapability(pluginsdk.CapabilityZoneBindings, len(bindings)); err != nil {
+		return err
+	}
+	cleaned := make([]asset.ZoneBinding, len(bindings))
+	for i, b := range bindings {
+		cleaned[i] = asset.ZoneBinding{Provider: safetext.Line(b.Provider), Host: safetext.Line(b.Host), Zone: safetext.Line(b.Zone)}
+	}
+	refused, err := s.assetService.UpsertOwnedZoneBindings(ctx, cleaned, community.source)
+	if err != nil {
+		return err
+	}
+	if len(refused) > 0 {
+		hosts := make([]string, len(refused))
+		for i, b := range refused {
+			hosts[i] = b.Host
+		}
+		return fmt.Errorf("%w: community plugin %s may not change the zone of %s, which another source or an administrator bound", ErrCommunityNotAllowed, community.source, strings.Join(hosts, ", "))
+	}
+	return nil
 }

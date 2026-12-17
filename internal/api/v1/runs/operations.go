@@ -336,7 +336,7 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Bindings first, so this batch's own lineage can already resolve host hints to the zones they name.
-	if err := h.runService.RecordZoneBindings(r.Context(), req.ZoneBindings); err != nil {
+	if err := h.runService.RecordZoneBindings(r.Context(), req.RunID, req.ZoneBindings); err != nil {
 		log.Warn().Err(err).Msg("Failed to record zone bindings")
 	}
 	response, err := h.runService.ProcessEntities(r.Context(), req.RunID, assets, lineageRequests, docRequests, statsRequests, termRequests, req.PipelineName, req.SourceName)
@@ -362,7 +362,7 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 				JobFacets:    event.JobFacets,
 			}
 		}
-		if _, err := h.runService.ProcessRunHistory(r.Context(), runHistory); err != nil {
+		if _, err := h.runService.ProcessRunHistory(r.Context(), req.RunID, runHistory); err != nil {
 			log.Warn().Err(err).Msg("Failed to process some run history entries")
 		}
 	}

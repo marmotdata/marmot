@@ -448,7 +448,7 @@ func (r *PostgresRepository) UpsertZoneBindings(ctx context.Context, bindings []
 		zone := sanitizeMRNSegment(b.Zone)
 		_, err := r.db.Exec(ctx, `
 			INSERT INTO zone_bindings (provider, host, zone, origin) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (provider, host) DO UPDATE SET zone = EXCLUDED.zone, origin = EXCLUDED.origin, updated_at = NOW()
+			ON CONFLICT (provider, host) DO UPDATE SET zone = EXCLUDED.zone, origin = EXCLUDED.origin, bound_by = '', updated_at = NOW()
 			WHERE zone_bindings.origin = 'discovered' OR EXCLUDED.origin = 'manual'`,
 			provider, host, zone, origin)
 		if err != nil {
@@ -456,6 +456,31 @@ func (r *PostgresRepository) UpsertZoneBindings(ctx context.Context, bindings []
 		}
 	}
 	return nil
+}
+
+// UpsertOwnedZoneBindings records the bindings a community plugin reported, each only where the host has no binding yet or the one it has was made by the same plugin. It returns the bindings it left alone because someone else made them: an admin, a core plugin or another community plugin.
+func (r *PostgresRepository) UpsertOwnedZoneBindings(ctx context.Context, bindings []ZoneBinding, boundBy string) ([]ZoneBinding, error) {
+	var refused []ZoneBinding
+	for _, b := range bindings {
+		provider := strings.ReplaceAll(sanitizeMRNSegment(b.Provider), "@", "-")
+		host := strings.ToLower(strings.TrimSpace(b.Host))
+		if provider == "" || host == "" {
+			continue
+		}
+		zone := sanitizeMRNSegment(b.Zone)
+		tag, err := r.db.Exec(ctx, `
+			INSERT INTO zone_bindings (provider, host, zone, origin, bound_by) VALUES ($1, $2, $3, 'discovered', $4)
+			ON CONFLICT (provider, host) DO UPDATE SET zone = EXCLUDED.zone, updated_at = NOW()
+			WHERE zone_bindings.origin = 'discovered' AND zone_bindings.bound_by = EXCLUDED.bound_by`,
+			provider, host, zone, boundBy)
+		if err != nil {
+			return nil, fmt.Errorf("writing zone binding: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			refused = append(refused, b)
+		}
+	}
+	return refused, nil
 }
 
 // ListZoneBindings returns every binding.
@@ -633,6 +658,14 @@ func (s *service) UpsertZoneBindings(ctx context.Context, bindings []ZoneBinding
 		return fmt.Errorf("%w: origin must be discovered or manual", ErrInvalidInput)
 	}
 	return s.repo.UpsertZoneBindings(ctx, bindings, origin)
+}
+
+// UpsertOwnedZoneBindings records the hosts a community plugin reported, leaving alone and returning every binding somebody else made.
+func (s *service) UpsertOwnedZoneBindings(ctx context.Context, bindings []ZoneBinding, boundBy string) ([]ZoneBinding, error) {
+	if boundBy == "" {
+		return nil, fmt.Errorf("%w: a plugin's bindings need the plugin's ID", ErrInvalidInput)
+	}
+	return s.repo.UpsertOwnedZoneBindings(ctx, bindings, boundBy)
 }
 
 // ListZoneBindings returns every host binding.

@@ -157,14 +157,14 @@ func (r *PostgresRepository) Create(ctx context.Context, term *GlossaryTerm, own
 	query := `
 		INSERT INTO glossary_terms (
 			name, definition, description, parent_term_id,
-			metadata, tags, created_by, created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			metadata, tags, created_by, created_at, updated_at, source
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE(NULLIF($10, ''), 'marmot'))
 		RETURNING id`
 
 	err = tx.QueryRow(ctx, query,
 		term.Name, term.Definition, term.Description,
 		term.ParentTermID, metadataJSON, term.Tags,
-		term.CreatedBy, term.CreatedAt, term.UpdatedAt,
+		term.CreatedBy, term.CreatedAt, term.UpdatedAt, term.Source,
 	).Scan(&term.ID)
 
 	if err != nil {
@@ -230,7 +230,7 @@ func (r *PostgresRepository) GetByName(ctx context.Context, name string) (*Gloss
 
 	query := `
 		SELECT id, name, definition, user_definition, description, parent_term_id,
-			   metadata, tags, created_at, updated_at, deleted_at
+			   metadata, tags, created_at, updated_at, deleted_at, NULLIF(source, 'marmot')
 		FROM glossary_terms
 		WHERE name = $1 AND deleted_at IS NULL
 		ORDER BY created_at ASC
@@ -238,11 +238,12 @@ func (r *PostgresRepository) GetByName(ctx context.Context, name string) (*Gloss
 
 	var term GlossaryTerm
 	var metadataJSON []byte
+	var source *string
 
 	err := r.db.QueryRow(ctx, query, name).Scan(
 		&term.ID, &term.Name, &term.Definition, &term.UserDefinition,
 		&term.Description, &term.ParentTermID,
-		&metadataJSON, &term.Tags, &term.CreatedAt, &term.UpdatedAt, &term.DeletedAt,
+		&metadataJSON, &term.Tags, &term.CreatedAt, &term.UpdatedAt, &term.DeletedAt, &source,
 	)
 
 	duration := time.Since(start)
@@ -261,6 +262,9 @@ func (r *PostgresRepository) GetByName(ctx context.Context, name string) (*Gloss
 		return nil, fmt.Errorf("unmarshaling metadata: %w", err)
 	}
 
+	if source != nil {
+		term.Source = *source
+	}
 	r.recorder.RecordDBQuery(ctx, "glossary_get_by_name", duration, true)
 	return &term, nil
 }

@@ -660,7 +660,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		}
 		log.Warn().Err(err).Str("run_id", run.ID).Msg("Failed to record job run phase")
 	}
-	if err := w.runsService.RecordZoneBindings(ctx, result.ZoneBindings); err != nil {
+	if err := w.runsService.RecordZoneBindings(ctx, pluginRun.RunID, result.ZoneBindings); err != nil {
 		log.Warn().Err(err).Str("schedule", schedule.Name).Msg("Failed to record zone bindings")
 	}
 	response, err := w.runsService.ProcessEntities(
@@ -727,7 +727,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 				})
 			}
 		}
-		stored, err := w.runsService.ProcessRunHistory(ctx, runHistoryInputs)
+		stored, err := w.runsService.ProcessRunHistory(ctx, pluginRun.RunID, runHistoryInputs)
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to process some run history entries")
 		}

@@ -121,7 +121,9 @@ func (storeFailingRuns) CompleteRun(context.Context, string, plugin.RunStatus, *
 	return errStoreDetail
 }
 
-func (storeFailingRuns) RecordZoneBindings(context.Context, []asset.ZoneBinding) error { return nil }
+func (storeFailingRuns) RecordZoneBindings(context.Context, string, []asset.ZoneBinding) error {
+	return nil
+}
 
 func (storeFailingRuns) ProcessEntities(context.Context, string, []runs.CreateAssetInput, []runs.LineageInput, []runs.DocumentationInput, []runs.StatisticInput, []runs.GlossaryTermInput, string, string) (*runs.ProcessAssetsResponse, error) {
 	return nil, errStoreDetail

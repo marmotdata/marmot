@@ -245,6 +245,7 @@ type Service interface {
 	Withdraw(ctx context.Context, assetID, writer string) (bool, error)
 	AssetIDsByWriter(ctx context.Context, writer string) ([]string, error)
 	UpsertZoneBindings(ctx context.Context, bindings []ZoneBinding, origin string) error
+	UpsertOwnedZoneBindings(ctx context.Context, bindings []ZoneBinding, boundBy string) ([]ZoneBinding, error)
 	ListZoneBindings(ctx context.Context) ([]ZoneBinding, error)
 	DeleteZoneBinding(ctx context.Context, provider, host string) error
 

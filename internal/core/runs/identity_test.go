@@ -232,7 +232,9 @@ func TestHostHintsResolveThroughBindings(t *testing.T) {
 		{Name: "orders", MRN: &us, Type: "Table", Providers: []string{"PostgreSQL"}},
 		{Name: "orders", MRN: &topic, Type: "Topic", Providers: []string{"Kafka"}},
 	}, nil)
-	require.NoError(t, service.RecordZoneBindings(ctx, []asset.ZoneBinding{{Provider: "PostgreSQL", Host: "PG-US.internal:5432", Zone: "prod-us"}}))
+	bindingRun, err := service.StartRunAs(ctx, "pg", "postgresql", "tester", "schedule:1", plugin.RawPluginConfig{})
+	require.NoError(t, err)
+	require.NoError(t, service.RecordZoneBindings(ctx, bindingRun.RunID, []asset.ZoneBinding{{Provider: "PostgreSQL", Host: "PG-US.internal:5432", Zone: "prod-us"}}))
 
 	hinted := mrn.Asset("Table", "PostgreSQL", "shop", "public", "orders").WithHost("pg-us.internal:5432").String()
 	r := processAs(t, service, "connect", "schedule:3", nil, []LineageInput{{Source: topic, Target: hinted, Type: "DIRECT"}})

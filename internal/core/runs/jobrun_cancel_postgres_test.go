@@ -64,7 +64,9 @@ func (r *recordingRuns) StartRunAs(_ context.Context, pipelineName, sourceName, 
 	return &plugin.Run{ID: uuid.NewString(), RunID: uuid.NewString(), PipelineName: pipelineName, SourceName: sourceName, CreatedBy: createdBy, Owner: owner}, nil
 }
 
-func (r *recordingRuns) RecordZoneBindings(context.Context, []asset.ZoneBinding) error { return nil }
+func (r *recordingRuns) RecordZoneBindings(context.Context, string, []asset.ZoneBinding) error {
+	return nil
+}
 
 func (r *recordingRuns) ProcessEntities(context.Context, string, []CreateAssetInput, []LineageInput, []DocumentationInput, []StatisticInput, []GlossaryTermInput, string, string) (*ProcessAssetsResponse, error) {
 	r.mu.Lock()
