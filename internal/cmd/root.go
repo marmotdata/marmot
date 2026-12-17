@@ -152,6 +152,7 @@ func loadPlugins() {
 
 // Execute runs the CLI; pass its error to ExitCode for the process exit code.
 func Execute() error {
+	runSandboxLauncher()
 	markUsageErrors(rootCmd)
 	err := rootCmd.Execute()
 	if err != nil && strings.HasPrefix(err.Error(), "unknown command") {

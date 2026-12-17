@@ -1,0 +1,500 @@
+//go:build amd64 || arm64
+
+package sandbox
+
+import (
+	"debug/elf"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"unsafe"
+
+	"github.com/landlock-lsm/go-landlock/landlock"
+	llsyscall "github.com/landlock-lsm/go-landlock/landlock/syscall"
+	"golang.org/x/sys/unix"
+)
+
+// IsLauncher reports whether this process was started as the launcher of a confined plugin, or as the check that runs inside one.
+func IsLauncher(args []string) bool {
+	return len(args) > 1 && (args[1] == LauncherArg || args[1] == checkArg)
+}
+
+// RunLauncher is the whole life of a launcher process: it confines itself as the host asked and then becomes the plugin. It never returns.
+func RunLauncher() {
+	if len(os.Args) > 1 && os.Args[1] == checkArg {
+		runCheck()
+	}
+	// Capabilities, no_new_privs and the final exec belong to one thread, so everything runs on this one.
+	runtime.LockOSThread()
+	err := launch()
+	fmt.Fprintln(os.Stderr, launcherPrefix+err.Error())
+	os.Exit(126)
+}
+
+// libraryDirs hold the dynamic loader and the system's shared libraries. A plugin linked against them may read and run what is there; they hold no secrets.
+var libraryDirs = []string{"/lib", "/lib64", "/usr/lib", "/usr/lib64", "/usr/local/lib"}
+
+// libraryFiles are single files the dynamic loader reads.
+var libraryFiles = []string{"/etc/ld.so.cache"}
+
+// devices are the device files a confined plugin keeps.
+var readDevices = []string{"/dev/zero", "/dev/random", "/dev/urandom"}
+
+const nullDevice = "/dev/null"
+
+// Landlock access sets.
+const (
+	accessReadFile  = landlock.AccessFSSet(llsyscall.AccessFSReadFile)
+	accessReadDir   = accessReadFile | landlock.AccessFSSet(llsyscall.AccessFSReadDir)
+	accessWriteFile = accessReadFile | landlock.AccessFSSet(llsyscall.AccessFSWriteFile|llsyscall.AccessFSTruncate)
+	accessWriteDir  = accessReadDir | accessWriteFile | landlock.AccessFSSet(llsyscall.AccessFSRemoveDir|llsyscall.AccessFSRemoveFile|llsyscall.AccessFSMakeDir|llsyscall.AccessFSMakeReg|llsyscall.AccessFSMakeSym)
+	accessLoader    = accessReadFile | landlock.AccessFSSet(llsyscall.AccessFSExecute)
+	accessScratch   = accessWriteDir | landlock.AccessFSSet(llsyscall.AccessFSMakeSock|llsyscall.AccessFSMakeFifo)
+)
+
+func launch() error {
+	raw, err := io.ReadAll(io.LimitReader(os.NewFile(configFD, "config"), 1<<20))
+	if err != nil {
+		return fmt.Errorf("reading the launch configuration: %w", err)
+	}
+	var cfg launcherConfig
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return fmt.Errorf("reading the launch configuration: %w", err)
+	}
+	abi, _ := llsyscall.LandlockGetABIVersion()
+	if abi < 1 {
+		return errors.New("this kernel has no Landlock, which the plugin sandbox needs (Linux 5.13 or later with Landlock enabled)")
+	}
+
+	// The plugin never reads the host's terminal or whatever else its standard input was.
+	null, err := unix.Open(nullDevice, unix.O_RDWR, 0)
+	if err != nil {
+		return fmt.Errorf("opening %s: %w", nullDevice, err)
+	}
+	if err := unix.Dup3(null, 0, 0); err != nil {
+		return fmt.Errorf("replacing standard input: %w", err)
+	}
+	_ = unix.Close(null)
+
+	// If memory runs out, the kernel takes the plugin before it takes Marmot.
+	_ = os.WriteFile("/proc/self/oom_score_adj", []byte("1000"), 0o600)
+
+	if cfg.Level == LevelNamespaces {
+		if err := buildRoot(cfg); err != nil {
+			return err
+		}
+	}
+	if err := unix.Chdir(cfg.Scratch); err != nil {
+		return fmt.Errorf("entering the scratch directory: %w", err)
+	}
+	unix.Umask(0o077)
+	if err := setLimits(cfg); err != nil {
+		return err
+	}
+	dropCapabilities()
+	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
+		return fmt.Errorf("setting no_new_privs: %w", err)
+	}
+	if err := restrictFiles(cfg); err != nil {
+		return err
+	}
+
+	// Every descriptor but the standard three closes when the plugin starts, the binary's own included.
+	if err := unix.CloseRange(3, ^uint(0), unix.CLOSE_RANGE_CLOEXEC); err != nil {
+		return fmt.Errorf("closing inherited file descriptors: %w", err)
+	}
+
+	// Inside a PID namespace no other process is visible, and from Landlock 6 the kernel keeps signals inside the sandbox. Without either the filter does it.
+	confineSignals := cfg.Level != LevelNamespaces && abi < 6
+	if err := loadFilter(buildFilter(os.Getpid(), confineSignals)); err != nil {
+		return err
+	}
+
+	args := append([]string{cfg.Name}, cfg.Args...)
+	return execFD(binaryFD, args, filterEnv(os.Environ()))
+}
+
+// execFD replaces this process with the program open on fd. Running the descriptor and not a path means the bytes that run are the ones the host hashed.
+func execFD(fd int, args, env []string) error {
+	argv, err := syscall.SlicePtrFromStrings(args)
+	if err != nil {
+		return err
+	}
+	envv, err := syscall.SlicePtrFromStrings(env)
+	if err != nil {
+		return err
+	}
+	empty, _ := unix.BytePtrFromString("")
+	_, _, errno := unix.Syscall6(unix.SYS_EXECVEAT, uintptr(fd), uintptr(unsafe.Pointer(empty)), uintptr(unsafe.Pointer(&argv[0])), uintptr(unsafe.Pointer(&envv[0])), unix.AT_EMPTY_PATH, 0) //nolint:gosec // G103: execveat takes pointers to its arguments
+	return fmt.Errorf("starting the plugin binary: %w", errno)
+}
+
+// processSlack is the room left above the plugin's own allowance where the kernel counts processes per user and not per sandbox: other programs of the same user must be able to grow by this much while the plugin runs without starving it of threads.
+const processSlack = 768
+
+// measureTasks finds how many processes and threads the kernel counts for this user, which nothing reports and which is more than /proc shows. It lowers its own limit and tries to fork until it finds the number at which a fork first succeeds.
+func measureTasks() (uint64, error) {
+	var old unix.Rlimit
+	if err := unix.Getrlimit(unix.RLIMIT_NPROC, &old); err != nil {
+		return 0, err
+	}
+	defer func() { _ = unix.Setrlimit(unix.RLIMIT_NPROC, &old) }()
+	try := func(limit uint64) bool {
+		if err := unix.Setrlimit(unix.RLIMIT_NPROC, &unix.Rlimit{Cur: limit, Max: old.Max}); err != nil {
+			return false
+		}
+		pid, _, errno := unix.RawSyscall6(unix.SYS_CLONE, uintptr(unix.SIGCHLD), 0, 0, 0, 0, 0)
+		if errno != 0 {
+			return false
+		}
+		if pid == 0 {
+			// The child is a copy of this thread alone and does nothing but leave.
+			for {
+				_, _, _ = unix.RawSyscall(unix.SYS_EXIT_GROUP, 0, 0, 0)
+			}
+		}
+		_, _ = unix.Wait4(int(pid), nil, 0, nil) //nolint:gosec // G115: a process id
+		return true
+	}
+	low, high := uint64(0), min(old.Max, 1<<22)
+	if !try(high) {
+		return 0, errors.New("this user is already at its process limit")
+	}
+	for high-low > 1 {
+		if middle := low + (high-low)/2; try(middle) {
+			high = middle
+		} else {
+			low = middle
+		}
+	}
+	return high, nil
+}
+
+func setLimits(cfg launcherConfig) error {
+	limits := cfg.Limits.withDefaults()
+	if cfg.Level != LevelNamespaces {
+		// Outside a user namespace the process limit counts everything this user runs, so the cap is set above that; the host's watchdog holds the plugin to its own number.
+		running, err := measureTasks()
+		if err != nil {
+			return fmt.Errorf("measuring the process limit: %w", err)
+		}
+		limits.Processes += running + processSlack
+	}
+	set := func(name string, resource int, value uint64) error {
+		if err := unix.Setrlimit(resource, &unix.Rlimit{Cur: value, Max: value}); err != nil {
+			return fmt.Errorf("setting the %s limit: %w", name, err)
+		}
+		return nil
+	}
+	steps := []struct {
+		name     string
+		resource int
+		value    uint64
+	}{
+		{"core dump", unix.RLIMIT_CORE, 0},
+		{"file size", unix.RLIMIT_FSIZE, uint64(limits.ScratchBytes)}, //nolint:gosec // G115: withDefaults makes it positive
+		{"open files", unix.RLIMIT_NOFILE, limits.OpenFiles},
+		{"locked memory", unix.RLIMIT_MEMLOCK, 0},
+		{"message queue", unix.RLIMIT_MSGQUEUE, 0},
+		{"process", unix.RLIMIT_NPROC, limits.Processes},
+	}
+	if limits.MemoryBytes > 0 {
+		steps = append(steps, struct {
+			name     string
+			resource int
+			value    uint64
+		}{"memory", unix.RLIMIT_AS, limits.MemoryBytes})
+	}
+	for _, step := range steps {
+		if err := set(step.name, step.resource, step.value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dropCapabilities leaves this thread, and so the plugin, with no capability in any set. Failures are ignored: a process that had none to begin with cannot drop them, and has none.
+func dropCapabilities() {
+	_ = unix.Prctl(unix.PR_CAP_AMBIENT, unix.PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0)
+	for capability := 0; capability <= 63; capability++ {
+		_ = unix.Prctl(unix.PR_CAPBSET_DROP, uintptr(capability), 0, 0, 0)
+	}
+	header := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var data [2]unix.CapUserData
+	_ = unix.Capset(&header, &data[0])
+}
+
+// restrictFiles applies the Landlock rules: nothing on the filesystem but the system's libraries, a few device files, the scratch directory and the paths granted for this run. From the versions of Landlock that can, it also refuses TCP and UDP, sockets of processes outside the sandbox and signals to them.
+func restrictFiles(cfg launcherConfig) error {
+	rules := []landlock.Rule{
+		landlock.PathAccess(accessReadDir, libraryDirs...).IgnoreIfMissing(),
+		landlock.PathAccess(accessReadFile, append(append([]string{}, libraryFiles...), readDevices...)...).IgnoreIfMissing(),
+		landlock.PathAccess(accessWriteFile, nullDevice).IgnoreIfMissing(),
+		landlock.PathAccess(accessScratch, cfg.Scratch),
+	}
+	// The only file on disk the plugin may execute is the loader its own binary names, which the kernel runs to start a dynamically linked program. Libraries are mapped, not executed, so reading them is enough, and no other program on the machine can be started.
+	if loader := loaderOf(binaryFD); loader != "" {
+		rules = append(rules, landlock.PathAccess(accessLoader, loader).IgnoreIfMissing())
+	}
+	for _, grant := range cfg.Files {
+		access := accessReadFile
+		switch {
+		case grant.Dir && grant.Write:
+			access = accessWriteDir
+		case grant.Dir:
+			access = accessReadDir
+		case grant.Write:
+			access = accessWriteFile
+		}
+		// Opened here first, as the user the plugin runs as, so a path that user cannot reach is reported in words and not as a failed rule.
+		if fd, err := unix.Open(grant.Path, unix.O_PATH|unix.O_CLOEXEC, 0); err != nil {
+			if os.Geteuid() == nobodyID {
+				return fmt.Errorf("the plugin cannot open %s (%w). Marmot runs as root, so the plugin runs as the user nobody (%d): make the path reachable by that user, or run Marmot as an unprivileged user", grant.Path, err, nobodyID)
+			}
+			return fmt.Errorf("the plugin cannot open %s: %w", grant.Path, err)
+		} else {
+			_ = unix.Close(fd)
+		}
+		rules = append(rules, landlock.PathAccess(access, grant.Path))
+	}
+	if err := landlock.V11.BestEffort().Restrict(rules...); err != nil {
+		return fmt.Errorf("applying the Landlock rules: %w", err)
+	}
+	return nil
+}
+
+// loaderOf returns the program interpreter the ELF binary open on fd asks for, or "" when it is statically linked.
+func loaderOf(fd int) string {
+	file, err := elf.NewFile(io.NewSectionReader(fdReader(fd), 0, 1<<62))
+	if err != nil {
+		return ""
+	}
+	for _, prog := range file.Progs {
+		if prog.Type != elf.PT_INTERP || prog.Filesz > 4096 {
+			continue
+		}
+		name := make([]byte, prog.Filesz)
+		if _, err := prog.ReadAt(name, 0); err != nil {
+			return ""
+		}
+		path := strings.TrimRight(string(name), "\x00")
+		if !filepath.IsAbs(path) {
+			return ""
+		}
+		return path
+	}
+	return ""
+}
+
+// fdReader reads a descriptor at offsets without taking ownership of it.
+type fdReader int
+
+func (fd fdReader) ReadAt(p []byte, off int64) (int, error) {
+	n, err := unix.Pread(int(fd), p, off)
+	if err == nil && n < len(p) {
+		err = io.EOF
+	}
+	return max(n, 0), err
+}
+
+// buildRoot gives the plugin a filesystem of its own: an empty root holding only the system's libraries, a few device files, a fresh /proc, its scratch directory and the paths granted for this run, each at the path it has on the host.
+func buildRoot(cfg launcherConfig) error {
+	fail := func(what string, err error) error {
+		return fmt.Errorf("building the plugin's filesystem (%s): %w", what, err)
+	}
+	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
+		return fail("making mounts private", err)
+	}
+	root := cfg.Root
+	if err := unix.Mount("tmpfs", root, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "size=1m,mode=755"); err != nil {
+		return fail("mounting the root", err)
+	}
+	for _, dir := range libraryDirs {
+		info, err := os.Lstat(dir)
+		if err != nil {
+			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			// A merged /usr keeps /lib as a link; the link is copied and what it points at is mounted in its own turn.
+			if link, err := os.Readlink(dir); err == nil {
+				_ = os.MkdirAll(filepath.Dir(root+dir), 0o755) //nolint:gosec // G301: system directories of the plugin's own root
+				_ = os.Symlink(link, root+dir)
+			}
+			continue
+		}
+		if !info.IsDir() {
+			continue
+		}
+		if err := bind(dir, root+dir, true, false); err != nil {
+			return fail("mounting "+dir, err)
+		}
+	}
+	for _, file := range libraryFiles {
+		if _, err := os.Stat(file); err == nil {
+			if err := bind(file, root+file, false, false); err != nil {
+				return fail("mounting "+file, err)
+			}
+		}
+	}
+	for _, device := range append([]string{nullDevice}, readDevices...) {
+		if err := bind(device, root+device, false, true); err != nil {
+			return fail("mounting "+device, err)
+		}
+	}
+	if err := os.MkdirAll(root+"/proc", 0o555); err != nil { //nolint:gosec // G301: a mount point
+		return fail("creating /proc", err)
+	}
+	if err := unix.Mount("proc", root+"/proc", "proc", unix.MS_NOSUID|unix.MS_NODEV|unix.MS_NOEXEC, ""); err != nil {
+		return fail("mounting /proc", err)
+	}
+	if err := bind(cfg.Scratch, root+cfg.Scratch, true, true); err != nil {
+		return fail("mounting the scratch directory", err)
+	}
+	for _, grant := range cfg.Files {
+		if err := bind(grant.Path, root+grant.Path, grant.Dir, grant.Write); err != nil {
+			return fail("mounting "+grant.Path, err)
+		}
+	}
+
+	if err := unix.Chdir(root); err != nil {
+		return fail("entering the root", err)
+	}
+	if err := os.Mkdir(".host", 0o700); err != nil {
+		return fail("preparing the switch", err)
+	}
+	if err := unix.PivotRoot(".", ".host"); err != nil {
+		return fail("switching root", err)
+	}
+	if err := unix.Chdir("/"); err != nil {
+		return fail("entering the new root", err)
+	}
+	if err := unix.Unmount("/.host", unix.MNT_DETACH); err != nil {
+		return fail("detaching the host's filesystem", err)
+	}
+	_ = os.Remove("/.host")
+	if err := unix.Mount("", "/", "", unix.MS_REMOUNT|unix.MS_BIND|unix.MS_RDONLY|unix.MS_NOSUID|unix.MS_NODEV, ""); err != nil {
+		return fail("making the root read-only", err)
+	}
+	_ = unix.Sethostname([]byte("plugin"))
+	return nil
+}
+
+// bind mounts source at target, read-only unless writable, creating the target first.
+func bind(source, target string, dir, writable bool) error {
+	if dir {
+		if err := os.MkdirAll(target, 0o755); err != nil { //nolint:gosec // G301: a mount point in the plugin's own root
+			return err
+		}
+	} else {
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil { //nolint:gosec // G301: a mount point in the plugin's own root
+			return err
+		}
+		f, err := os.OpenFile(target, os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // G304: a mount point in the plugin's own root
+		if err != nil {
+			return err
+		}
+		_ = f.Close()
+	}
+	if err := unix.Mount(source, target, "", unix.MS_BIND|unix.MS_REC, ""); err != nil {
+		return err
+	}
+	// A mount made from inside a user namespace keeps the restrictions of the one it copies, so they are read back and repeated.
+	var stat unix.Statfs_t
+	if err := unix.Statfs(target, &stat); err != nil {
+		return err
+	}
+	flags := uintptr(unix.MS_REMOUNT | unix.MS_BIND | unix.MS_NOSUID)
+	for st, ms := range map[int64]uintptr{
+		unix.ST_RDONLY: unix.MS_RDONLY, unix.ST_NODEV: unix.MS_NODEV, unix.ST_NOEXEC: unix.MS_NOEXEC,
+		unix.ST_NOATIME: unix.MS_NOATIME, unix.ST_NODIRATIME: unix.MS_NODIRATIME, unix.ST_RELATIME: unix.MS_RELATIME,
+	} {
+		if int64(stat.Flags)&st != 0 {
+			flags |= ms
+		}
+	}
+	if !writable {
+		flags |= unix.MS_RDONLY
+	}
+	if err := unix.Mount("", target, "", flags, ""); err != nil {
+		return fmt.Errorf("setting its options: %w", err)
+	}
+	return nil
+}
+
+// runCheck runs inside a sandbox the launcher built and reports whether it holds. It is what Probe starts in place of a plugin.
+func runCheck() {
+	var problems []string
+	expectDenied := func(what string, err error) {
+		if err == nil {
+			problems = append(problems, what+" was allowed")
+		}
+	}
+	_, err := os.ReadFile("/etc/passwd")
+	expectDenied("reading /etc/passwd", err)
+	if os.Getenv("HOME") == "" {
+		problems = append(problems, "HOME is not set")
+	}
+	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, 0)
+	expectDenied("opening a TCP socket", err)
+	if err == nil {
+		_ = unix.Close(fd)
+	}
+	fd, err = unix.Socket(unix.AF_INET, unix.SOCK_DGRAM, 0)
+	expectDenied("opening a UDP socket", err)
+	if err == nil {
+		_ = unix.Close(fd)
+	}
+	if fd, err = unix.Socket(unix.AF_UNIX, unix.SOCK_STREAM, 0); err != nil {
+		problems = append(problems, "opening a Unix socket failed: "+err.Error())
+	} else {
+		err = unix.Connect(fd, &unix.SockaddrUnix{Name: "@marmot-sandbox-check"})
+		if !errors.Is(err, unix.EPERM) {
+			problems = append(problems, fmt.Sprintf("connect was not refused by the filter (%v)", err))
+		}
+		_ = unix.Close(fd)
+	}
+	expectDenied("making a user namespace", unix.Unshare(unix.CLONE_NEWUSER))
+	for _, kv := range os.Environ() {
+		if !keepEnv(kv) {
+			problems = append(problems, "the environment holds "+strings.SplitN(kv, "=", 2)[0])
+		}
+	}
+	if entries, err := os.ReadDir("/proc/self/fd"); err == nil {
+		for _, entry := range entries {
+			// The directory listing itself holds one descriptor.
+			if n, _ := strconv.Atoi(entry.Name()); n > 3 {
+				if target, err := os.Readlink("/proc/self/fd/" + entry.Name()); err == nil && (strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "/proc/") || strings.HasPrefix(target, "socket:")) {
+					problems = append(problems, "an inherited file descriptor is open on "+target)
+				}
+			}
+		}
+	}
+	probe := filepath.Join(os.Getenv("TMPDIR"), "check")
+	if err := os.WriteFile(probe, []byte("ok"), 0o600); err != nil { //nolint:gosec // G703: a file in the scratch directory the host made
+		problems = append(problems, "writing to the scratch directory failed: "+err.Error())
+	}
+	// A plugin needs threads; starting some shows the process limit leaves room for them.
+	done := make(chan struct{})
+	for i := 0; i < 8; i++ {
+		go func() {
+			runtime.LockOSThread()
+			done <- struct{}{}
+		}()
+	}
+	for i := 0; i < 8; i++ {
+		<-done
+	}
+	if len(problems) > 0 {
+		fmt.Fprintln(os.Stderr, launcherPrefix+strings.Join(problems, "; "))
+		os.Exit(1)
+	}
+	fmt.Println(checkOK)
+	os.Exit(0)
+}

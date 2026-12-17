@@ -1,0 +1,31 @@
+//go:build !darwin && !(linux && (amd64 || arm64))
+
+package sandbox
+
+import (
+	"os/exec"
+	"runtime"
+)
+
+// Probe reports that this platform has no sandbox.
+func Probe() Status {
+	return Status{Level: LevelUnavailable, Reason: UnsupportedPlatformError(runtime.GOOS).Error()}
+}
+
+// Prepare refuses: without a sandbox no community plugin runs. The error says what to run instead.
+func Prepare(Spec) (*Launch, error) {
+	return nil, UnsupportedPlatformError(runtime.GOOS)
+}
+
+// IsLauncher reports false: there is no launcher on this platform.
+func IsLauncher([]string) bool { return false }
+
+// RunLauncher does nothing on this platform.
+func RunLauncher() {}
+
+func killGroup(*exec.Cmd) {}
+
+func groupSize(*exec.Cmd) int { return 0 }
+
+// reapGroup does nothing here: the system's first process collects the plugin's dead processes.
+func reapGroup(*exec.Cmd) {}
