@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import '@marmotdata/elements/stepper.js';
 	import '@marmotdata/elements/filter-pill.js';
 	import { onDestroy, onMount, tick } from 'svelte';
@@ -520,7 +521,11 @@
 										secondary={p.description}
 										onmm-activate={() => choosePlugin(p.id)}
 									>
-										<mm-provider-logo slot="start" provider={p.icon || p.id} size="20" decorative
+										<mm-provider-logo
+											slot="start"
+											provider={pluginLogo(p.id, p.icon)}
+											size="20"
+											decorative
 										></mm-provider-logo>
 										{p.name}
 										{#if p.supports_query}

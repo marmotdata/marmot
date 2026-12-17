@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import '@marmotdata/elements/skeleton.js';
 	import '@marmotdata/elements/filter-pill.js';
 	import '@marmotdata/elements/toolbar.js';
@@ -167,7 +168,11 @@
 										? resolve(`/pipelines/new?plugin=${encodeURIComponent(p.id)}` as NewRoute)
 										: undefined}
 								>
-									<mm-provider-logo slot="start" provider={p.icon || p.id} size="20" decorative
+									<mm-provider-logo
+										slot="start"
+										provider={pluginLogo(p.id, p.icon)}
+										size="20"
+										decorative
 									></mm-provider-logo>
 									{p.name}
 									<span slot="secondary" class="mm-stack" style="--mm-gap: var(--space-1)">

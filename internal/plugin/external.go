@@ -131,6 +131,10 @@ func openExternalPlugin(path string) (*pluginsdk.Meta, Source, error) {
 	if sdkMeta.ID == "" {
 		return nil, nil, fmt.Errorf("plugin metadata has no id")
 	}
+	// A binary loaded this way runs with Marmot's own rights, so it only ever gets a core ID: one that claims a namespaced ID, or anything a path or a key could be confused by, is refused before it is registered.
+	if err := ValidateCoreID(sdkMeta.ID); err != nil {
+		return nil, nil, err
+	}
 	if err := checkCompatibility(sdkMeta); err != nil {
 		return nil, nil, err
 	}

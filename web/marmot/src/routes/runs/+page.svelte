@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { loadPluginIcons, pluginIcons, pluginLogo } from '#lib/plugins/logo.ts';
 	import '@marmotdata/elements/run-strip.js';
 	import '@marmotdata/elements/toolbar.js';
 	import { onMount, onDestroy } from 'svelte';
@@ -28,6 +29,9 @@
 		type Pipeline,
 		type PluginInfo
 	} from '#components/runs/pipeline.ts';
+
+	// The icons the plugin list names, so a plugin the design system has no mark for still shows one
+	void loadPluginIcons();
 
 	// Plugins: the pipelines already connected first, then the gallery of every plugin that could be connected
 	const PAGE_SIZE = 25;
@@ -160,7 +164,11 @@
 			sortable: true,
 			href: (r) => resolve('/runs/[id]', { id: r.id }),
 			render: (r) =>
-				html`<mm-provider-logo provider=${r.plugin_id} size="16" decorative></mm-provider-logo
+				html`<mm-provider-logo
+						provider=${pluginLogo(r.plugin_id, $pluginIcons[r.plugin_id])}
+						size="16"
+						decorative
+					></mm-provider-logo
 					>&nbsp;&nbsp;${r.name}${
 						r.managed_by === 'operator'
 							? html`&nbsp;<mm-provider-logo

@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import '@marmotdata/elements/drawer.js';
 	import '@marmotdata/elements/code-sample.js';
 	import { onMount } from 'svelte';
@@ -17,6 +18,7 @@
 	interface Plugin {
 		id: string;
 		name: string;
+		icon?: string;
 		supports_query?: boolean;
 	}
 
@@ -98,7 +100,11 @@
 										? m.home_connect_supports_query()
 										: m.home_connect_metadata_only()}
 								>
-									<mm-provider-logo slot="start" provider={p.id} size="20" decorative
+									<mm-provider-logo
+										slot="start"
+										provider={pluginLogo(p.id, p.icon)}
+										size="20"
+										decorative
 									></mm-provider-logo>
 									{p.name}
 								</mm-list-item>

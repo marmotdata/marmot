@@ -1,3 +1,4 @@
+import { pluginLogo } from '#lib/plugins/logo.ts';
 // The cells for the core plugins table, kept out of the component so its script stays about
 // wiring props to the table rather than markup. Row actions call back to `onAction`; the page owns
 // the API calls, toasts and reload, so these functions only build what each cell shows.
@@ -18,7 +19,11 @@ const originLabel = (p: PluginVersionStatus) =>
 	})[p.origin];
 
 const nameCell = (p: PluginVersionStatus) =>
-	html`<mm-provider-logo provider=${p.icon || p.id} size="16" decorative></mm-provider-logo
+	html`<mm-provider-logo
+			provider=${pluginLogo(p.id, p.icon)}
+			size="16"
+			decorative
+		></mm-provider-logo
 		>&nbsp;&nbsp;${p.name}`;
 
 const versionCell = (p: PluginVersionStatus) => html`

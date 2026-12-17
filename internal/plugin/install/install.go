@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -80,14 +82,23 @@ func (o Options) cacheDir() string {
 	return plugin.CacheDir()
 }
 
-// CachedPath returns the path a plugin binary is cached at:
-// <cacheDir>/<registry>/<name>/<version>/<os>_<arch>/marmot-plugin-<name>.
+// CachedPath returns the path a plugin binary is cached at, <cacheDir>/<registry>/<name>/<version>/<os>_<arch>/marmot-plugin-<name>, where <name> is the plugin's ID as plugin.FileNameForID writes it, so a community plugin's "<owner>/<name>" is one directory and one file name. A name that is not a plugin ID is never joined into the path: it gets a name made from its hash, which exists nowhere, so the caller finds no binary.
 func CachedPath(cacheDir, registry, name, version string) string {
 	// Colons in registry hosts (localhost:5000) are not portable in
 	// directory names.
 	registryPath := strings.ReplaceAll(registry, ":", "_")
-	return filepath.Join(cacheDir, filepath.FromSlash(registryPath), name, version,
-		runtime.GOOS+"_"+runtime.GOARCH, pluginBinaryPrefix+name)
+	fileName := safeFileName(name)
+	return filepath.Join(cacheDir, filepath.FromSlash(registryPath), fileName, version,
+		runtime.GOOS+"_"+runtime.GOARCH, pluginBinaryPrefix+fileName)
+}
+
+// safeFileName is the one rule for a plugin's name on disk, shared by the cache and the local plugins directory.
+func safeFileName(id string) string {
+	if err := plugin.ValidateID(id); err != nil {
+		sum := sha256.Sum256([]byte(id))
+		return "invalid-" + hex.EncodeToString(sum[:8])
+	}
+	return plugin.FileNameForID(id)
 }
 
 // EnsureCore installs every core plugin that is not already cached or
@@ -136,6 +147,9 @@ func EnsurePlugin(ctx context.Context, opts Options, name string) (string, error
 
 // EnsureVersion installs one version of a plugin, by its digest, if it is not already cached, and returns the path to its binary.
 func EnsureVersion(ctx context.Context, opts Options, name string, pin ManifestPlugin) (string, error) {
+	if err := plugin.ValidateID(name); err != nil {
+		return "", err
+	}
 	manifest, err := CoreManifest()
 	if err != nil {
 		return "", err
@@ -320,10 +334,11 @@ func writeAtomic(dest string, data []byte) error {
 	return nil
 }
 
-// HasLocalOverride reports whether a locally installed plugin with
-// this name exists; local plugins take precedence over downloaded ones,
-// so there is nothing to install.
+// HasLocalOverride reports whether a locally installed plugin with this name exists; local plugins take precedence over downloaded ones, so there is nothing to install. The local plugins directory is flat and holds marmot-plugin-<id> files, and a binary found there is loaded with the rights of Marmot itself, which only a core ID may have: a community plugin is never overridden from it, so for one this is always false.
 func HasLocalOverride(name string) bool {
+	if plugin.IsCommunityID(name) || plugin.ValidateCoreID(name) != nil {
+		return false
+	}
 	info, err := os.Stat(filepath.Join(plugin.PluginsDir(), pluginBinaryPrefix+name))
 	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }

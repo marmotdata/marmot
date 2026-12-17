@@ -1,9 +1,13 @@
 <script lang="ts">
+	import { loadPluginIcons, pluginIcons, pluginLogo } from '#lib/plugins/logo.ts';
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { fetchApi } from '#lib/api.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
+
+	// The icons the plugin list names, so a plugin the design system has no mark for still shows one
+	void loadPluginIcons();
 
 	interface Plugin {
 		id: string;
@@ -67,7 +71,11 @@
 			<mm-list dense aria-labelledby="query-candidates">
 				{#each candidates as pipeline (pipeline.id)}
 					<mm-list-item>
-						<mm-provider-logo slot="start" provider={pipeline.plugin_id} size={20} decorative
+						<mm-provider-logo
+							slot="start"
+							provider={pluginLogo(pipeline.plugin_id, $pluginIcons[pipeline.plugin_id])}
+							size={20}
+							decorative
 						></mm-provider-logo>
 						{pipeline.name}
 						<mm-button

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { loadPluginIcons, pluginIcons, pluginLogo } from '#lib/plugins/logo.ts';
 	import '@marmotdata/elements/kpi-tile.js';
 	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table';
 	import { resolve } from '$app/paths';
@@ -10,6 +11,9 @@
 	import { halfChange, trendOf } from '#lib/kpiTrend.ts';
 	import RankedPanel, { type RankedItem } from './RankedPanel.svelte';
 	import { percent, rangeStart, type InsightsRange } from './range';
+
+	// The icons the plugin list names, so a plugin the design system has no mark for still shows one
+	void loadPluginIcons();
 
 	// Callers without access:view still see their own activity, but only access:view holders can open the query audit log
 	let { range, canViewLog }: { range: InsightsRange; canViewLog: boolean } = $props();
@@ -91,7 +95,7 @@
 			key: s.key,
 			label: s.label || s.key,
 			value: s.total,
-			provider: s.plugin_id || undefined,
+			provider: pluginLogo(s.plugin_id, $pluginIcons[s.plugin_id ?? '']) || undefined,
 			// Each source opens its pipeline, where its schedule, runs and query settings live
 			href: s.schedule_id ? resolve('/runs/[id]', { id: s.schedule_id }) : undefined
 		}))

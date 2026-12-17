@@ -39,7 +39,17 @@ func GetRegistry() *Registry {
 	return globalRegistry
 }
 
+// Register adds a plugin under its ID. The ID must be a plugin ID, and one with a namespace is registered only for a community source, the kind that runs confined: nothing else may take a community plugin's name, and no community plugin can take a core one's, which never holds a slash.
 func (r *Registry) Register(meta pluginsdk.Meta, source Source) error {
+	if err := ValidateID(meta.ID); err != nil {
+		return err
+	}
+	if _, confined := source.(*CommunitySource); confined != IsCommunityID(meta.ID) {
+		if confined {
+			return fmt.Errorf("plugin %s runs sandboxed, so it is registered under a community ID, <owner>/<name>", meta.ID)
+		}
+		return fmt.Errorf("plugin %s has a community ID, which only a sandboxed plugin may be registered under", meta.ID)
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 

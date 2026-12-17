@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { loadPluginIcons, pluginIcons, pluginLogo } from '#lib/plugins/logo.ts';
 	import { onMount, untrack } from 'svelte';
 	import '@marmotdata/elements/toolbar.js';
 	import '@marmotdata/elements/audit-row.js';
@@ -33,6 +34,9 @@
 	import QueryDetail from '#components/dataquery/QueryDetail.svelte';
 	import NoAccess from '#components/ui/NoAccess.svelte';
 
+	// The icons the plugin list names, so a plugin the design system has no mark for still shows one
+	void loadPluginIcons();
+
 	// The record of every data query, for whoever answers for how data is used: stewards and auditors as much as engineers, so it lives with governance rather than system settings. Every filter lives in the URL so other pages can link to a filtered audit, and ?id= opens one query's details.
 	type Range = '24h' | '7d' | '30d' | '90d';
 
@@ -60,7 +64,9 @@
 	let detailId = $state<string | null>(null);
 
 	let sources = $state<QuerySource[]>([]);
-	let providers = $derived(new Map(sources.map((s) => [s.name, s.plugin_id])));
+	let providers = $derived(
+		new Map(sources.map((s) => [s.name, pluginLogo(s.plugin_id, $pluginIcons[s.plugin_id])]))
+	);
 	let canView = $derived(holdsAtRoot($myAccess, 'access:view'));
 	let hasFilters = $derived(!!outcome || !!sourceFilter || !!caller || !!search.trim());
 	// A caller linked by id reads by name once one of their queries is on the page
@@ -320,7 +326,7 @@
 					<mm-option value={sourceFilter}>{sourceFilter}</mm-option>
 				{/if}
 				{#each sources as s (s.id)}
-					<mm-option value={s.name} provider={s.plugin_id}>{s.name}</mm-option>
+					<mm-option value={s.name} provider={providers.get(s.name) ?? ''}>{s.name}</mm-option>
 				{/each}
 			</mm-select>
 			{#if caller}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PluginInfo } from './pipeline';
 
@@ -7,7 +8,8 @@
 
 <!-- The chosen plugin beside the form, leading with querying because it is what people connect sources for -->
 <div class="mm-cluster" style="--mm-gap: var(--space-2)">
-	<mm-provider-logo provider={plugin.icon || plugin.id} size="24" decorative></mm-provider-logo>
+	<mm-provider-logo provider={pluginLogo(plugin.id, plugin.icon)} size="24" decorative
+	></mm-provider-logo>
 	<mm-heading level={2} variant="heading-sm">{plugin.name}</mm-heading>
 </div>
 {#if plugin.description}

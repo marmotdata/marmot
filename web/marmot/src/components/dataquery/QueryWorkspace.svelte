@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { loadPluginIcons, pluginIcons, pluginLogo, sqlDialect } from '#lib/plugins/logo.ts';
 	import { mrnShortName } from '#lib/mrn.ts';
 	import { onMount, untrack } from 'svelte';
 	import '@marmotdata/elements/split-pane.js';
@@ -46,6 +47,9 @@
 	import QueryEmptyState from './QueryEmptyState.svelte';
 	import SavedQueries from './SavedQueries.svelte';
 	import SourceExplorer from './SourceExplorer.svelte';
+
+	// The icons the plugin list names, so a plugin the design system has no mark for still shows one
+	void loadPluginIcons();
 
 	let {
 		initialSource = '',
@@ -129,7 +133,9 @@
 	let canRun = $derived(!!source && statement.trim().length > 0 && !running);
 	let context = $derived(result?.context ?? []);
 	let gridHeight = $derived(Math.max(200, outputHeight - 130));
-	let providers = $derived(new Map(sources.map((s) => [s.name, s.plugin_id])));
+	let providers = $derived(
+		new Map(sources.map((s) => [s.name, pluginLogo(s.plugin_id, $pluginIcons[s.plugin_id])]))
+	);
 	let history = $derived<QueryHistoryItem[]>(
 		recent.map((q) => ({
 			id: q.id,
@@ -752,7 +758,7 @@
 					<mm-option value={source}>{source}</mm-option>
 				{/if}
 				{#each sources as s (s.id)}
-					<mm-option value={s.name} provider={s.plugin_id}>{s.name}</mm-option>
+					<mm-option value={s.name} provider={providers.get(s.name) ?? ''}>{s.name}</mm-option>
 				{/each}
 			</mm-select>
 			<mm-status-pill status="neutral" icon="lock" title={m.dataquery_workspace_read_only_hint()}
@@ -817,7 +823,7 @@
 			bind:this={editor}
 			label={m.dataquery_console_editor_label()}
 			placeholder={m.dataquery_console_placeholder()}
-			dialect={current?.plugin_id || 'postgresql'}
+			dialect={sqlDialect(current?.plugin_id)}
 			default-schema={defaultSchema}
 			hide-shortcut
 			schema={editorSchema}

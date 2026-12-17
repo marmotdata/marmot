@@ -15,9 +15,9 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// WriterKey names the contribution a pipeline run makes to the assets it finds. Runs from before runs had owners have no owner and share the pipeline and source alone.
+// WriterKey names the contribution a pipeline run makes to the assets it finds. Runs from before runs had owners have no owner and share the pipeline and source alone. The source is encoded so that a community plugin's "<owner>/<name>" adds no slash to the key: pipeline "p" with source "alice/foo" and pipeline "p/alice" with source "foo" get different keys, and the key of every core plugin is what it was.
 func WriterKey(pipelineName, sourceName, owner string) string {
-	key := "run:" + pipelineName + "/" + sourceName
+	key := "run:" + pipelineName + "/" + asset.EncodeWriterSource(sourceName)
 	if owner != "" {
 		key += "#" + owner
 	}
@@ -29,8 +29,11 @@ func writerPrefix(pipelineName string) string {
 	return "run:" + pipelineName + "/"
 }
 
-// writerRole ranks a plugin's contributions: one that federates assets other systems own, such as Trino or OpenMetadata, ranks below the system's own plugin.
+// writerRole ranks a plugin's contributions: one that federates assets other systems own, such as Trino or OpenMetadata, ranks below the system's own plugin, and a community plugin ranks below both.
 func writerRole(sourceName string) string {
+	if plugin.IsCommunityID(sourceName) {
+		return asset.RoleCommunity
+	}
 	if entry, err := plugin.GetRegistry().Get(sourceName); err == nil && entry.Meta.Federates {
 		return asset.RoleFederated
 	}

@@ -868,7 +868,8 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 		}
 		deleted := false
 		for _, c := range contribs {
-			if !strings.HasPrefix(c.Writer, writerPrefix(pipelineName)) {
+			// The prefix also matches a pipeline whose name continues past a slash, such as "p/alice" for "p", so the pipeline is compared whole.
+			if !strings.HasPrefix(c.Writer, writerPrefix(pipelineName)) || asset.ParseWriter(c.Writer).Pipeline != pipelineName {
 				continue
 			}
 			gone, err := s.assetService.Withdraw(ctx, assetID, c.Writer)

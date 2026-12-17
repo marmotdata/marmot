@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { pluginLogo } from '#lib/plugins/logo.ts';
 	import '@marmotdata/elements/kpi-tile.js';
 	import { onDestroy, onMount } from 'svelte';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
@@ -376,7 +377,7 @@
 	<div class="mm-stack">
 		<mm-page-header
 			heading={pipeline.name}
-			provider={pipeline.plugin_id}
+			provider={pluginLogo(pipeline.plugin_id, plugin?.icon)}
 			{caption}
 			description={pipeline.description ?? ''}
 		>

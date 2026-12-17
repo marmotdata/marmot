@@ -34,7 +34,7 @@
 
 	let { pluginId, spec, config = $bindable(), fieldErrors, awsStatus, onedit }: Props = $props();
 
-	// Connect to GitHub stands in for the token field of a plugin whose spec has the hidden, secret connection field it fills
+	// Connect to GitHub stands in for the token field of a plugin whose spec has the hidden, secret connection field it fills; only the core plugin, matched by its whole id
 	let githubConnect = $derived(
 		pluginId === 'github' &&
 			spec.some((f) => f.name === 'connection' && f.hidden === true && f.sensitive === true)

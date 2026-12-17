@@ -15,15 +15,37 @@ import (
 	"github.com/marmotdata/plugin-sdk/mrn"
 )
 
-// Roles rank what a writer says about an asset. A lower rank wins a field both set: a person or Terraform first, then the system that owns the asset, then a system that only federates it, then one that merely mentions it in lineage.
+// Roles rank what a writer says about an asset. A lower rank wins a field both set: a person or Terraform first, then the system that owns the asset, then a system that only federates it, then a community plugin, then one that merely mentions the asset in lineage.
 const (
 	RoleManual    = "manual"
 	RoleNative    = "native"
 	RoleFederated = "federated"
+	RoleCommunity = "community"
 	RoleReference = "reference"
 )
 
-var roleRank = map[string]int{RoleManual: 0, RoleNative: 1, RoleFederated: 2, RoleReference: 3}
+var roleRank = map[string]int{RoleManual: 0, RoleNative: 1, RoleFederated: 2, RoleCommunity: 3, RoleReference: 4}
+
+// writerSourceSeparator stands for the slash of a community plugin's ID inside a writer key. A core ID holds neither a slash nor a colon, so every key written before community plugins existed reads the same as it always did.
+const writerSourceSeparator = ":"
+
+// EncodeWriterSource writes a plugin ID the way a writer key holds it: with the slash of a community ID, "<owner>/<name>", replaced, so the source is always what follows the last slash of the key, whatever the pipeline is called.
+func EncodeWriterSource(source string) string {
+	return strings.ReplaceAll(source, "/", writerSourceSeparator)
+}
+
+// decodeWriterSource is the plugin ID an encoded source stands for.
+func decodeWriterSource(encoded string) string {
+	return strings.ReplaceAll(encoded, writerSourceSeparator, "/")
+}
+
+// WriterSource returns the plugin ID of the pipeline run a writer key names, or "" for any other writer.
+func WriterSource(writer string) string {
+	if !strings.HasPrefix(writer, "run:") {
+		return ""
+	}
+	return ParseWriter(writer).Source
+}
 
 // ErrInvalidMRN is returned for a string that is not an asset MRN in either form.
 var ErrInvalidMRN = errors.New("invalid asset MRN")
@@ -116,7 +138,7 @@ type WriterInfo struct {
 	Zone          string `json:"zone,omitempty"`
 } // @name AssetWriterInfo
 
-// ParseWriter splits a writer key into its parts: run:<pipeline>/<source>[#<owner>] for pipeline runs, where the owner is schedule:<id> or <principal type>:<id>[/<zone>], api:<principal type>:<id> for REST and Terraform, and the fixed writers openlineage, ui, marmot and legacy.
+// ParseWriter splits a writer key into its parts: run:<pipeline>/<source>[#<owner>] for pipeline runs, where the source is written as EncodeWriterSource gives it and the owner is schedule:<id> or <principal type>:<id>[/<zone>], api:<principal type>:<id> for REST and Terraform, and the fixed writers openlineage, ui, marmot and legacy.
 func ParseWriter(writer string) WriterInfo {
 	switch {
 	case strings.HasPrefix(writer, "run:"):
@@ -124,7 +146,7 @@ func ParseWriter(writer string) WriterInfo {
 		rest, owner, _ := strings.Cut(rest, "#")
 		info := WriterInfo{Kind: "pipeline"}
 		if i := strings.LastIndex(rest, "/"); i >= 0 {
-			info.Pipeline, info.Source = rest[:i], rest[i+1:]
+			info.Pipeline, info.Source = rest[:i], decodeWriterSource(rest[i+1:])
 		} else {
 			info.Pipeline = rest
 		}

@@ -131,6 +131,7 @@ export const GROUP_ORDER = ['Authentication', 'Discovery', 'Advanced', 'AI enric
 // Groups that most people leave alone, so they start folded; Tools only matter on a runner that allows them
 export const FOLDED_GROUPS = new Set(['Advanced', 'AI enrichment', 'Tools']);
 
+// The core plugins that can use the AWS credentials of the machine Marmot runs on. Compare whole ids only: a plugin published under its author's name, such as "kelp-data/s3", is another plugin and never gets those credentials.
 export const AWS_PLUGINS = ['s3', 'sns', 'sqs', 'dynamodb', 'kinesis'];
 
 export function isRunning(status: string | undefined): boolean {

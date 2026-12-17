@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { loadPluginIcons, pluginIcons, pluginLogo } from '#lib/plugins/logo.ts';
 	import { greetingName } from '#lib/home/greeting.ts';
 	import '@marmotdata/elements/kpi-tile.js';
 	import '@marmotdata/elements/activity-feed.js';
@@ -31,6 +32,9 @@
 		type StaleAsset
 	} from '#lib/home/api.ts';
 	import { listSavedQueries, savedQueryHref, type SavedQuery } from '#lib/savedqueries/api.ts';
+
+	// The icons the plugin list names, so a plugin the design system has no mark for still shows one
+	void loadPluginIcons();
 
 	interface AssetSummary {
 		types: Record<string, { count?: number }>;
@@ -707,7 +711,11 @@
 						href={resolve('/runs/[id]', { id: p.id })}
 						secondary={p.last_run_at ? formatRelativeTime(p.last_run_at) : ''}
 					>
-						<mm-provider-logo slot="start" provider={p.plugin_id} size="20" decorative
+						<mm-provider-logo
+							slot="start"
+							provider={pluginLogo(p.plugin_id, $pluginIcons[p.plugin_id])}
+							size="20"
+							decorative
 						></mm-provider-logo>
 						{p.name}
 						<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-3); flex-wrap: nowrap">
