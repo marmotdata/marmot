@@ -2,7 +2,7 @@
 - name: pass
   rule: ../styles/Marmot/R-WRITE-10.yml
   input: |
-    Run the pipeline, and the assets appear in the catalog. The run finished just now. The team includes engineers from Just Eat. The lease is unlocked.
+    Run the pipeline, and the assets appear in the catalog. The run finished just now. The team includes engineers from Just Eat. The lease is unlocked. Admins get just-in-time access.
   absent: Marmot.R-WRITE-10
 - name: fail
   rule: ../styles/Marmot/R-WRITE-10.yml

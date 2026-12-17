@@ -6,7 +6,7 @@ level: error
 ignorecase: true
 tokens:
   - simply
-  - 'just(?! now| eat)'
+  - 'just(?! now| eat|-in-time)'
   - easy
   - easily
   - straightforward
