@@ -268,16 +268,30 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # The registry (plugins.marmotdata.io) records the new version and republishes the signed
-      # plugin index, which is how running Marmots learn about it. Its daily run catches up if
-      # this is skipped, so a missing token only delays it.
+      # plugin index, which is how running Marmots learn about it. Marmbot mints a short-lived
+      # token for the registry repository alone; its daily run catches up if this is skipped, so
+      # a failure here only delays it and never fails the release.
+      - name: Generate registry dispatch token
+        id: registry-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.MARMBOT_APP_ID }}
+          private-key: ${{ secrets.MARMBOT_PRIVATE_KEY }}
+          owner: marmotdata
+          repositories: registry
+          # Only what a repository dispatch needs.
+          permission-contents: write
+
       - name: Notify the plugin registry
         env:
-          GH_TOKEN: ${{ secrets.REGISTRY_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ steps.registry-token.outputs.token }}
           PLUGIN: ${{ steps.meta.outputs.plugin }}
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           if [ -z "${GH_TOKEN}" ]; then
-            echo "REGISTRY_DISPATCH_TOKEN is not set; the registry picks this up on its daily run" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Could not get a token for marmotdata/registry; the registry picks ${PLUGIN} ${VERSION} up on its daily run"
+            echo "No registry token; the registry picks this up on its daily run" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           gh api repos/marmotdata/registry/dispatches \
