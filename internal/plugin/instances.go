@@ -40,11 +40,32 @@ type InstanceManager struct {
 }
 
 type instance struct {
+	// pluginID is the plugin the instance runs, which is also its key except for a community plugin, kept per config.
+	pluginID  string
 	process   *pluginsdk.PluginProcess
 	sha256    []byte
 	startedAt time.Time
 	lastUsed  time.Time
 	active    int
+	// cleanup, when set, undoes what starting a confined process set up, after the process is killed.
+	cleanup func()
+	// pins are the tool and trigger manifests a community plugin was approved with.
+	pins *manifestPins
+}
+
+// manifestPins are the digests of the tool and trigger manifests an administrator approved for a community plugin.
+type manifestPins struct {
+	pluginID string
+	tools    string
+	triggers string
+}
+
+// kill stops the instance's process and undoes its setup.
+func (inst *instance) kill() {
+	inst.process.Kill()
+	if inst.cleanup != nil {
+		inst.cleanup()
+	}
 }
 
 func NewInstanceManager(idleTTL time.Duration) *InstanceManager {
@@ -67,11 +88,11 @@ func (m *InstanceManager) Stop() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for id, inst := range m.instances {
-		inst.process.Kill()
+		inst.kill()
 		delete(m.instances, id)
 	}
-	for process := range m.retired {
-		process.Kill()
+	for process, inst := range m.retired {
+		inst.kill()
 		delete(m.retired, process)
 	}
 }
@@ -95,7 +116,7 @@ func (m *InstanceManager) reapIdle() {
 	for id, inst := range m.instances {
 		if inst.active == 0 && time.Since(inst.lastUsed) > m.idleTTL {
 			log.Debug().Str("plugin", id).Msg("Reaping idle plugin instance")
-			inst.process.Kill()
+			inst.kill()
 			delete(m.instances, id)
 		}
 	}
@@ -113,26 +134,52 @@ func registeredSource(pluginID string) (Source, error) {
 	return entry.Source, nil
 }
 
-// acquire returns a live instance of source, kept under key. Key is the plugin id for registered plugins, and whatever the caller chose for a source it resolved itself.
-func (m *InstanceManager) acquire(pluginID string, source Source) (*pluginsdk.PluginProcess, error) {
-	external, ok := source.(interface{ Binary() Binary })
-	if !ok {
-		return nil, fmt.Errorf("plugin %s is not an external plugin", pluginID)
+// acquire returns a live instance of source, kept under key, and the key to release it with. Key is the plugin id for registered plugins, and whatever the caller chose for a source it resolved itself. use is what the instance is for: a community plugin's process is started only for a use it was approved for, confined, and kept per config, so the key it is released with differs from the one asked for.
+func (m *InstanceManager) acquire(key string, source Source, config map[string]any, use pluginsdk.Capability) (*pluginsdk.PluginProcess, string, error) {
+	instanceID := key
+	var sum []byte
+	var start func() (*pluginsdk.PluginProcess, func(), error)
+	var pins *manifestPins
+	switch src := source.(type) {
+	case *CommunitySource:
+		if err := src.allows(use); err != nil {
+			return nil, "", err
+		}
+		key = src.instanceKey(key, config)
+		sum = src.binary.SHA256
+		start = func() (*pluginsdk.PluginProcess, func(), error) { return src.startInstance(config, use) }
+		pins = &manifestPins{pluginID: src.meta.ID, tools: src.opts.ToolsDigest, triggers: src.opts.TriggersDigest}
+	default:
+		external, ok := source.(interface{ Binary() Binary })
+		if !ok {
+			return nil, "", fmt.Errorf("plugin %s is not an external plugin", key)
+		}
+		sum = external.Binary().SHA256
+		start = func() (*pluginsdk.PluginProcess, func(), error) {
+			process, err := external.Binary().open()
+			return process, nil, err
+		}
 	}
+	process, err := m.acquireStarted(key, instanceID, sum, start, pins)
+	return process, key, err
+}
 
-	start := m.startLock(pluginID)
-	start.Lock()
-	defer start.Unlock()
+// acquireStarted is acquire once the source has been resolved to a checksum and a way to start it.
+func (m *InstanceManager) acquireStarted(pluginID, displayID string, sum []byte, start func() (*pluginsdk.PluginProcess, func(), error), pins *manifestPins) (*pluginsdk.PluginProcess, error) {
+
+	starting := m.startLock(pluginID)
+	starting.Lock()
+	defer starting.Unlock()
 
 	// Marking the instance busy before pinging it keeps the reaper from killing it in between.
 	m.mu.Lock()
 	inst, ok := m.instances[pluginID]
-	if ok && !bytes.Equal(inst.sha256, external.Binary().SHA256) {
+	if ok && !bytes.Equal(inst.sha256, sum) {
 		// The plugin moved to another version: new queries start the new binary and the old process goes once its last query finishes.
 		log.Info().Str("plugin", pluginID).Msg("Plugin version changed, retiring instance")
 		delete(m.instances, pluginID)
 		if inst.active == 0 {
-			inst.process.Kill()
+			inst.kill()
 		} else {
 			m.retired[inst.process] = inst
 		}
@@ -159,21 +206,24 @@ func (m *InstanceManager) acquire(pluginID string, source Source) (*pluginsdk.Pl
 		}
 		// Another query may still be streaming from this process after a ping that merely timed out, so it is only killed once nobody is using it.
 		if inst.active == 0 {
-			inst.process.Kill()
+			inst.kill()
 		} else {
 			m.retired[inst.process] = inst
 		}
 		m.mu.Unlock()
 	}
 
-	process, err := external.Binary().open()
+	process, cleanup, err := start()
 	if err != nil {
-		return nil, fmt.Errorf("starting plugin instance %s: %w", pluginID, err)
+		return nil, fmt.Errorf("starting plugin instance %s: %w", displayID, err)
 	}
 	m.mu.Lock()
 	m.instances[pluginID] = &instance{
+		pluginID:  displayID,
+		cleanup:   cleanup,
+		pins:      pins,
 		process:   process,
-		sha256:    external.Binary().SHA256,
+		sha256:    sum,
 		startedAt: time.Now(),
 		lastUsed:  time.Now(),
 		active:    1,
@@ -205,7 +255,7 @@ func (m *InstanceManager) release(pluginID string, process *pluginsdk.PluginProc
 	if inst, ok := m.retired[process]; ok {
 		inst.active--
 		if inst.active <= 0 {
-			process.Kill()
+			inst.kill()
 			delete(m.retired, process)
 		}
 	}
@@ -225,12 +275,11 @@ func (m *InstanceManager) PlanQueryOn(ctx context.Context, key string, source So
 	if err := checkFiles(sourceMeta(source), config); err != nil {
 		return nil, err
 	}
-	pluginID := key
-	process, err := m.acquire(pluginID, source)
+	process, key, err := m.acquire(key, source, config, pluginsdk.CapabilityQuery)
 	if err != nil {
 		return nil, err
 	}
-	defer m.release(pluginID, process)
+	defer m.release(key, process)
 	return process.Source.PlanQuery(ctx, pluginsdk.RawConfig(config), req)
 }
 
@@ -250,20 +299,22 @@ func (m *InstanceManager) ExecuteQueryOn(ctx context.Context, key string, source
 	if err := checkFiles(sourceMeta(source), config); err != nil {
 		return nil, err
 	}
-	pluginID := key
-	process, err := m.acquire(pluginID, source)
+	process, key, err := m.acquire(key, source, config, pluginsdk.CapabilityQuery)
 	if err != nil {
 		return nil, err
 	}
 
 	stream, err := process.Source.ExecuteQuery(ctx, pluginsdk.RawConfig(config), req)
 	if err != nil {
-		m.release(pluginID, process)
+		m.release(key, process)
 		return nil, err
+	}
+	if src, ok := source.(*CommunitySource); ok {
+		stream = src.limitQuery(stream)
 	}
 	return &managedStream{
 		QueryStream: stream,
-		release:     func() { m.release(pluginID, process) },
+		release:     func() { m.release(key, process) },
 	}, nil
 }
 
@@ -275,7 +326,7 @@ func (m *InstanceManager) Status() []InstanceStatus {
 	statuses := make([]InstanceStatus, 0, len(m.instances))
 	for id, inst := range m.instances {
 		statuses = append(statuses, InstanceStatus{
-			PluginID:      id,
+			PluginID:      inst.pluginID,
 			StartedAt:     inst.startedAt,
 			LastUsedAt:    inst.lastUsed,
 			ActiveQueries: inst.active,
@@ -297,4 +348,19 @@ func (s *managedStream) Close() error {
 	err := s.QueryStream.Close()
 	s.releaseOnce.Do(s.release)
 	return err
+}
+
+// pinsOf returns the approved manifest digests of the community plugin a live process runs, or nil for any other process.
+func (m *InstanceManager) pinsOf(process *pluginsdk.PluginProcess) *manifestPins {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, inst := range m.instances {
+		if inst.process == process {
+			return inst.pins
+		}
+	}
+	if inst, ok := m.retired[process]; ok {
+		return inst.pins
+	}
+	return nil
 }

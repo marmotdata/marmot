@@ -143,6 +143,7 @@ func (b *Broker) Dial(ctx context.Context, host string, port int) (net.Conn, err
 			continue
 		}
 		b.run.record(Event{Kind: EventDial, Target: hostPort, Address: addr.String(), Allowed: true})
+		b.run.rememberReached(hostPort)
 		return &countedConn{Conn: conn, run: b.run}, nil
 	}
 	b.run.releaseConnection()

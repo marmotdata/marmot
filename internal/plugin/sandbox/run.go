@@ -3,6 +3,7 @@ package sandbox
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -100,6 +101,7 @@ type Run struct {
 	events      []Event
 	dropped     int
 	srvTargets  map[string]bool
+	reached     map[string]bool
 }
 
 // NewRun returns a Run with no allowances and the default limits.
@@ -118,6 +120,27 @@ func WithRun(ctx context.Context, run *Run) context.Context {
 func RunFrom(ctx context.Context) *Run {
 	run, _ := ctx.Value(runKey{}).(*Run)
 	return run
+}
+
+// ReachedHosts returns every host:port the plugin connected to through the broker in this run, sorted. Unlike the events it is never cut short, since the connection cap bounds it.
+func (r *Run) ReachedHosts() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make([]string, 0, len(r.reached))
+	for target := range r.reached {
+		out = append(out, target)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func (r *Run) rememberReached(target string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.reached == nil {
+		r.reached = map[string]bool{}
+	}
+	r.reached[strings.ToLower(target)] = true
 }
 
 // Events returns what the plugin asked for so far, in order.

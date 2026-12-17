@@ -2,6 +2,10 @@ package plugin
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -12,14 +16,15 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog/log"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
+	"github.com/marmotdata/marmot/internal/plugin/community"
 	"github.com/marmotdata/marmot/internal/plugin/sandbox"
 )
 
 // Community plugins are binaries Marmot does not trust. Each call runs the binary in the sandbox, with no network or filesystem access of its own: connections and name lookups go through a broker that holds the plugin to the permissions an administrator approved, and it sees only the local paths the pipeline's owner confirmed.
-
-// DefaultCommunityResultBytes caps one message from a community plugin, such as a whole discovery result, unless CommunityOptions says otherwise.
-const DefaultCommunityResultBytes = 64 << 20
 
 // CommunityOptions is what the host decides for one community plugin, beyond the binary itself.
 type CommunityOptions struct {
@@ -31,9 +36,13 @@ type CommunityOptions struct {
 	ForceLevel sandbox.Level
 	// Limits bound each plugin process.
 	Limits sandbox.Limits
-	// MaxResultBytes caps one message from the plugin and CallTimeout one call; zero means DefaultCommunityResultBytes and no timeout.
-	MaxResultBytes int
-	CallTimeout    time.Duration
+	// CallTimeout caps one call; zero means none.
+	CallTimeout time.Duration
+	// Output caps what one run returns, how large one message from the plugin may be, how long a run takes and how often a pipeline may run.
+	Output community.Limits
+	// ToolsDigest and TriggersDigest are the digests of the tool and trigger manifests an administrator approved, from pluginsdk.ManifestDigest and pluginsdk.TriggersDigest. A process whose manifest has another digest is refused.
+	ToolsDigest    string
+	TriggersDigest string
 	// DenyPrivateHosts refuses private, local and loopback addresses whatever a pipeline allows, and AllowedPorts, when not empty, are the only ports a plugin may connect to.
 	DenyPrivateHosts bool
 	AllowedPorts     []int
@@ -54,11 +63,13 @@ type CommunitySource struct {
 	binary Binary
 	meta   pluginsdk.Meta
 	opts   CommunityOptions
+	// pacer keeps the minimum interval between the runs of each of the plugin's pipelines; the registry holds one source per plugin.
+	pacer community.Pacer
 }
 
-// NewCommunitySource returns the source of a community plugin. binary is pinned to the checksum that was approved and meta is what the binary reported when it was approved.
+// NewCommunitySource returns the source of a community plugin. binary is pinned to the checksum that was approved and meta is what the binary reported when it was approved; its text is cleaned and cut to length, since it is shown to people and models as the plugin wrote it.
 func NewCommunitySource(binary Binary, meta pluginsdk.Meta, opts CommunityOptions) *CommunitySource {
-	return &CommunitySource{binary: binary, meta: meta, opts: opts}
+	return &CommunitySource{binary: binary, meta: community.CleanMeta(meta), opts: opts}
 }
 
 // Meta returns the metadata the plugin was approved with.
@@ -138,10 +149,7 @@ func (s *CommunitySource) open(run *sandbox.Run, config RawPluginConfig, mint pl
 		}
 		identity = sandbox.NewIdentityHandler(sandbox.IdentityConfig{Permissions: s.opts.Permissions, SignIn: s.meta.SignIn, Config: pluginsdk.RawConfig(config), Run: run, Mint: mint})
 	}
-	maxResult := s.opts.MaxResultBytes
-	if maxResult <= 0 {
-		maxResult = DefaultCommunityResultBytes
-	}
+	maxResult := s.opts.Output.WithDefaults().MaxResultBytes
 	process, err := pluginsdk.OpenWithOptions(s.binary.Path, nil, launch.Logger(), pluginsdk.OpenOptions{
 		Cmd:             launch.Cmd,
 		DialHandler:     broker.Dial,
@@ -176,12 +184,26 @@ func (s *CommunitySource) Validate(config RawPluginConfig) (RawPluginConfig, err
 }
 
 // Discover runs discovery in the sandbox. The run attached to ctx with sandbox.WithRun supplies the pipeline's allowances and receives the record of what the plugin connected to, and the minter attached with WithIdentityMinter mints the pipeline's identity tokens for a config that signs in with Marmot's identity.
+//
+// What comes back is held to the approved capabilities and the output limits: a result past any cap fails the run as a whole, its text is cleaned of characters a reader cannot see, and only zone bindings for hosts the plugin reached in this run are kept.
 func (s *CommunitySource) Discover(ctx context.Context, config RawPluginConfig) (*DiscoveryResult, error) {
 	if err := checkFiles(s.meta, config); err != nil {
 		return nil, err
 	}
+	limits := s.opts.Output.WithDefaults()
+	run := sandbox.RunFrom(ctx)
+	if run == nil {
+		run = sandbox.NewRun("")
+	}
+	if run.Pipeline != "" {
+		if err := s.pacer.Begin(fmt.Sprintf("pipeline %s of plugin %s", run.Pipeline, s.meta.ID), limits.MinInterval, time.Now()); err != nil {
+			return nil, err
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, limits.RunTimeout)
+	defer cancel()
 	mint, _ := IdentityMinterFrom(ctx)
-	p, err := s.open(sandbox.RunFrom(ctx), config, mint)
+	p, err := s.open(run, config, mint)
 	if err != nil {
 		return nil, err
 	}
@@ -189,10 +211,27 @@ func (s *CommunitySource) Discover(ctx context.Context, config RawPluginConfig) 
 
 	sdkResult, err := p.process.Source.Discover(ctx, pluginsdk.RawConfig(config))
 	if err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("%w: plugin %s ran for longer than the %s one run may take and was stopped. If the source really needs longer, an administrator can raise plugins.community.limits.run_timeout (now %s)", community.ErrOverLimit, s.meta.ID, limits.RunTimeout, limits.RunTimeout)
+		}
+		if status.Code(err) == codes.ResourceExhausted {
+			return nil, fmt.Errorf("%w: plugin %s returned a result larger than the %d MiB one message may hold, so the run was refused as a whole. If the source really is that large, an administrator can raise plugins.community.limits.max_result_bytes (now %d)", community.ErrOverLimit, s.meta.ID, limits.MaxResultBytes>>20, limits.MaxResultBytes)
+		}
 		return nil, p.launch.Explain(err)
 	}
 	if err := s.checkSections(sdkResult); err != nil {
 		return nil, err
+	}
+	community.CleanDiscovery(sdkResult)
+	if err := community.CheckDiscovery(s.meta.ID, sdkResult, limits); err != nil {
+		return nil, err
+	}
+	if dropped := community.KeepReachedZoneBindings(sdkResult, run.ReachedHosts()); len(dropped) > 0 {
+		hosts := make([]string, len(dropped))
+		for i, b := range dropped {
+			hosts[i] = b.Host
+		}
+		log.Warn().Str("plugin", s.meta.ID).Strs("hosts", hosts).Msg("Dropped zone bindings for hosts the community plugin did not connect to in this run")
 	}
 	return convertDiscoveryResult(sdkResult)
 }
@@ -217,4 +256,55 @@ func (s *CommunitySource) checkSections(result *pluginsdk.DiscoveryResult) error
 		}
 	}
 	return nil
+}
+
+// ErrCapabilityNotApproved is returned, wrapped, for a call to a community plugin that an administrator did not approve it for, or that the plugin does not offer.
+var ErrCapabilityNotApproved = errors.New("community plugin not approved for this call")
+
+// allows refuses a use of the plugin an administrator did not approve, or one the plugin does not offer, before any process is started.
+func (s *CommunitySource) allows(use pluginsdk.Capability) error {
+	offered := map[pluginsdk.Capability]bool{
+		pluginsdk.CapabilityQuery:    s.meta.SupportsQuery,
+		pluginsdk.CapabilityTools:    s.meta.SupportsTools,
+		pluginsdk.CapabilityTriggers: s.meta.SupportsTriggers,
+	}
+	what := strings.ReplaceAll(string(use), "_", " ")
+	if use == pluginsdk.CapabilityDataPreview {
+		return fmt.Errorf("%w: Marmot does not ask a community plugin such as %s for a data preview", ErrCapabilityNotApproved, s.meta.ID)
+	}
+	if !s.opts.Permissions.HasCapability(use) {
+		return fmt.Errorf("%w: plugin %s was not approved for %s. Its author declares the %s capability in marmot-plugin.yaml, and an administrator approves the new version", ErrCapabilityNotApproved, s.meta.ID, what, use)
+	}
+	if !offered[use] {
+		return fmt.Errorf("%w: plugin %s does not offer %s", ErrCapabilityNotApproved, s.meta.ID, what)
+	}
+	return nil
+}
+
+// instanceKey is the key a long-lived process of this plugin is kept under: one per config, since a confined process's network and file rules are resolved against the config it was started with.
+func (s *CommunitySource) instanceKey(key string, config map[string]any) string {
+	data, _ := json.Marshal(config)
+	sum := sha256.Sum256(data)
+	return key + "#" + hex.EncodeToString(sum[:8])
+}
+
+// startInstance starts a confined process for use on config, kept by the instance manager for queries, tools or triggers. It returns the process and what must be undone once it is killed.
+func (s *CommunitySource) startInstance(config map[string]any, use pluginsdk.Capability) (*pluginsdk.PluginProcess, func(), error) {
+	if err := s.allows(use); err != nil {
+		return nil, nil, err
+	}
+	if err := checkFiles(s.meta, config); err != nil {
+		return nil, nil, err
+	}
+	p, err := s.open(sandbox.NewRun(""), RawPluginConfig(config), nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	return p.process, p.launch.Close, nil
+}
+
+// limitQuery holds a query or preview stream from the plugin to the output limits.
+func (s *CommunitySource) limitQuery(stream pluginsdk.QueryStream) pluginsdk.QueryStream {
+	limits := s.opts.Output.WithDefaults()
+	return community.LimitStream(stream, s.meta.ID, limits.MaxQueryRows, limits.MaxQueryBytes, "max_query_rows", "max_query_bytes")
 }

@@ -105,6 +105,17 @@ function safeSrc(value: string): boolean {
 	return !!url && (url.protocol === 'https:' || url.protocol === 'http:') && sameOrigin(url);
 }
 
+/** Whether a URL from catalog data may be used as a link: only web addresses, so a source can never plant a script or file link behind a button. */
+export function isWebUrl(value: string | null | undefined): boolean {
+	if (!value) return false;
+	try {
+		const url = new URL(value.trim());
+		return url.protocol === 'https:' || url.protocol === 'http:';
+	} catch {
+		return false;
+	}
+}
+
 let purifier: Purifier | null = null;
 
 function getPurifier(): Purifier {

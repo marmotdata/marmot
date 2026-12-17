@@ -8,6 +8,7 @@
 	import Typography from '@tiptap/extension-typography';
 	import Mention from '@tiptap/extension-mention';
 	import { marked } from 'marked';
+	import { sanitizeEditorHtml } from '#lib/sanitize.ts';
 	import TurndownService from 'turndown';
 	import Icon from '@iconify/svelte';
 	import { fetchApi } from '#lib/api.ts';
@@ -198,7 +199,9 @@
 			}
 		});
 
-		const initialHtml = value ? (marked(preprocessMentions(value)) as string) : '';
+		const initialHtml = value
+			? sanitizeEditorHtml(marked(preprocessMentions(value)) as string)
+			: '';
 
 		const extensions: Extensions = [
 			StarterKit.configure({
@@ -301,7 +304,7 @@
 			const currentMarkdown = turndownService?.turndown(editor.getHTML()) || '';
 			if (currentMarkdown !== value && !isUpdating) {
 				isUpdating = true;
-				const html = value ? (marked(preprocessMentions(value)) as string) : '';
+				const html = value ? sanitizeEditorHtml(marked(preprocessMentions(value)) as string) : '';
 				editor.commands.setContent(html);
 				isUpdating = false;
 			}

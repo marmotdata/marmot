@@ -227,6 +227,8 @@ type config struct {
 	Documentation bool `json:"documentation"`
 	// PadBytes makes the result that much larger.
 	PadBytes int `json:"pad_bytes"`
+	// ZoneBindings are returned as they are, to claim zones for hosts the plugin may never have reached.
+	ZoneBindings []pluginsdk.ZoneBinding `json:"zone_bindings"`
 }
 
 type source struct{}
@@ -251,6 +253,7 @@ func (source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*pluginsdk
 	if cfg.Documentation {
 		out.Documentation = append(out.Documentation, pluginsdk.Documentation{MRN: "mrn://attack/hostile/docs", Content: "undeclared", Source: "hostile"})
 	}
+	out.ZoneBindings = cfg.ZoneBindings
 	if cfg.PadBytes > 0 {
 		name, mrn, padding := "padding", "mrn://attack/hostile/padding", strings.Repeat("x", cfg.PadBytes)
 		out.Assets = append(out.Assets, pluginsdk.Asset{Name: &name, MRN: &mrn, Type: "attack", Providers: []string{"hostile"}, Description: &padding})

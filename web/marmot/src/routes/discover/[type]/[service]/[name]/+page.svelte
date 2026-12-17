@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { isWebUrl } from '#lib/sanitize.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -105,8 +106,9 @@
 	let isTable = $derived(
 		['table', 'view', 'dataset'].some((k) => (asset?.type || '').toLowerCase().includes(k))
 	);
-	let manualLinks = $derived(asset?.external_links ?? []);
-	let ruleLinks = $derived(enrichedLinks.filter((l) => l.source !== 'asset'));
+	// Links arrive from whatever described the asset, so only web addresses become buttons
+	let manualLinks = $derived((asset?.external_links ?? []).filter((l) => isWebUrl(l.url)));
+	let ruleLinks = $derived(enrichedLinks.filter((l) => l.source !== 'asset' && isWebUrl(l.url)));
 
 	// Providers whose assets form a drive tree worth browsing as folders; other providers nest too, but their structure reads better as lineage.
 	const driveProviders = new Set(['googledrive', 'sharepoint']);
