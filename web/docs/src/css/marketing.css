@@ -2734,45 +2734,12 @@
 		}
 	}
 
-	/* Marmot Tasks: the trust section's heading and points, with the way in and a drafted task beside the heading. */
+	/* Marmot Tasks: the trust section's heading, with the way in and a demo of creating a task beside it. */
 	.mkt-tasks__intro {
 		display: grid;
 		grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
 		gap: var(--space-8) var(--space-12);
 		align-items: center;
-	}
-	/* The four points under the way in, two by two and split by hairlines, so the words run about as tall as the demo beside them. */
-	.mkt-tasks__points {
-		justify-self: stretch;
-		list-style: none;
-		margin: var(--space-8) 0 0;
-		padding: 0;
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		column-gap: var(--space-8);
-	}
-	.mkt-tasks__points li {
-		padding-block: var(--space-4);
-		border-block-start: 1px solid var(--mm-rule);
-	}
-	.mkt-tasks__points h3 {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		margin: 0;
-		font: var(--text-heading-sm);
-	}
-	.mkt-tasks__points svg {
-		inline-size: 20px;
-		block-size: 20px;
-		flex: none;
-		fill: currentColor;
-		color: var(--mm-primary);
-	}
-	.mkt-tasks__points p {
-		margin: var(--space-1) 0 0;
-		font: var(--text-body);
-		color: var(--mm-text-2);
 	}
 	.mkt-tasks__actions {
 		display: flex;

@@ -1,22 +1,11 @@
 import React from "react";
 import Link from "@docusaurus/Link";
-import Schedule from "~icons/material-symbols/schedule-outline";
-import Visibility from "~icons/material-symbols/visibility-outline";
-import HowToReg from "~icons/material-symbols/how-to-reg-outline";
-import QueryStats from "~icons/material-symbols/query-stats";
 import { CONSOLE_URL, useCloudSignedIn } from "@site/src/hooks/useCloudSignedIn";
 import TasksDemo from "./TasksDemo";
 
 /*
- * Marmot Tasks, a Marmot Cloud feature, with a heading, one line, the way in and four short points beside a demo of creating a task. Creating a task plays as a raised sheet in a sunken well over a contour field, like the problem section's pictures. Facts here follow docs/Cloud/Tasks/; change them together.
+ * Marmot Tasks, a Marmot Cloud feature, with a heading, one line and the way in beside a demo of creating a task. Creating a task plays as a raised sheet in a sunken well over a contour field, like the problem section's pictures. Facts here follow docs/Cloud/Tasks/; change them together.
  */
-
-const points = [
-  { Icon: Schedule, title: "Runs when it should", text: "On a schedule, when an asset changes or an alert fires." },
-  { Icon: Visibility, title: "Works with your access", text: "Every query runs as you and is recorded in the audit." },
-  { Icon: HowToReg, title: "Asks before it acts", text: "Rollbacks and pull requests wait for the approvers you choose." },
-  { Icon: QueryStats, title: "Answers you can check", text: "Every figure links to the query it came from." },
-];
 
 function TryCloud(): JSX.Element {
   const signedIn = useCloudSignedIn();
@@ -47,17 +36,6 @@ export default function TasksShowcase(): JSX.Element {
                 How tasks work
               </Link>
             </div>
-            <ul className="mkt-tasks__points">
-              {points.map(({ Icon, title, text }) => (
-                <li key={title}>
-                  <h3>
-                    <Icon aria-hidden="true" />
-                    {title}
-                  </h3>
-                  <p>{text}</p>
-                </li>
-              ))}
-            </ul>
           </div>
           <div className="mkt-pics mkt-tasks__well">
             <mm-topography seed="11" density="sparse" fade="edges"></mm-topography>
