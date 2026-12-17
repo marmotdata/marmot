@@ -98,9 +98,7 @@ export default function Home(): JSX.Element {
             <div>
               <h1 className="mkt-hero__title">Let every person and every agent know your company as well as your best people do</h1>
               <p className="mkt-hero__lede">
-                Marmot is the knowledgehouse for your company. It knows what your data means, governs who may use it and runs every query your
-                people and agents make, checked and recorded. With Marmot Tasks, it answers your questions on a schedule, or whenever something
-                changes.
+                Marmot is the knowledgehouse that tells people and agents what your data means and runs their queries under your rules.
               </p>
               <div className="mkt-hero__actions">
                 <SignUp />
