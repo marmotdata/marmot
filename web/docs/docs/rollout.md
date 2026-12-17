@@ -27,17 +27,17 @@ Create a pipeline for each source the team uses, such as its warehouse, its dbt 
 </Step>
 <Step title="Give the most used assets owners">
 
-Ask the team which tables, models and dashboards they use most, or check **Most viewed assets** on **Insights** once they've started. On each one, select **Add owner** and add the team or person to ask. Owners also hear about changes to their assets. If the team doesn't exist yet, create it under **Settings → Teams**. See [Assets](assets.md#describe-an-asset).
+Ask the team which tables, models and dashboards they use most, or check **Most viewed assets** on **Insights** once they've started, and give each one an owner. [Get started as a data owner](Guides/for-data-owners.md) is the guide to hand the owners.
 
 </Step>
 <Step title="Document those assets">
 
-For each of those assets, write a short description and a first page on the **Documentation** tab: what one row means, how it's built and who to ask. Add the team's runbooks and metric definitions as [knowledge](knowledge.md) entries linked to their assets, so people and agents find them from the asset.
+Give the same assets a description and a first page of documentation, and add the team's runbooks and metric definitions as [knowledge](knowledge.md). The [data owner guide](Guides/for-data-owners.md) covers how.
 
 </Step>
 <Step title="Start a small glossary">
 
-Define the few terms the team argues about, such as GMV or Active buyer, and link each to the assets and columns that hold it. To link a term to every asset that matches a search, use an [asset rule](asset-rules.md). See [Glossary](glossary.md).
+Define the few terms the team argues about, such as GMV or Active buyer, and link them to the assets that hold them. See [Glossary](glossary.md).
 
 </Step>
 <Step title="Invite the team">
