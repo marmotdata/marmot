@@ -85,6 +85,33 @@ func fixture(t *testing.T, cgo bool) string {
 	return path
 }
 
+var (
+	identityFixtureOnce sync.Once
+	identityFixtureErr  error
+)
+
+// identityFixture returns the hostile plugin built with a manifest that declares it signs in with Marmot's identity.
+func identityFixture(t *testing.T) string {
+	t.Helper()
+	if dir := os.Getenv("MARMOT_SANDBOX_FIXTURES"); dir != "" {
+		path := filepath.Join(dir, "hostile-identity")
+		_, err := os.Stat(path) //nolint:gosec // G703: a directory the person running the tests named
+		require.NoError(t, err, "MARMOT_SANDBOX_FIXTURES has no hostile-identity")
+		return path
+	}
+	fixture(t, false)
+	path := filepath.Join(fixtureDir, "hostile-identity")
+	identityFixtureOnce.Do(func() {
+		build := exec.Command("go", "build", "-tags", "hostile_manifest", "-o", path, "../testdata/hostile") //nolint:gosec // G204: a fixed command writing into a directory the test made
+		build.Env = append(os.Environ(), "CGO_ENABLED=0")
+		if out, err := build.CombinedOutput(); err != nil {
+			identityFixtureErr = fmt.Errorf("building the hostile fixture with a manifest: %w\n%s", err, out)
+		}
+	})
+	require.NoError(t, identityFixtureErr)
+	return path
+}
+
 // eachLevel runs test at every sandbox level this machine has. A level the machine lacks is skipped with the reason Probe gives, unless MARMOT_SANDBOX_REQUIRE lists it: there the test fails, so a machine that is known to have a level cannot pass by skipping it.
 func eachLevel(t *testing.T, test func(t *testing.T, level Level)) {
 	t.Helper()
@@ -120,12 +147,17 @@ type scenario struct {
 	prepare func(*Launch)
 	// maxResult caps the plugin's answer; zero leaves the default of the test.
 	maxResult int
+	// identity, when set, answers the plugin's requests for an identity token, and the plugin run is the one built to ask for them.
+	identity func(config pluginsdk.RawConfig, run *Run) pluginsdk.IdentityHandler
 }
 
 // attempt starts the hostile plugin in the sandbox, has it run the attacks and returns what happened to each. The error is the one Discover returned, explained by the launch.
 func (s scenario) attempt(t *testing.T, attacks ...attack) (map[string]outcome, *Launch, error) {
 	t.Helper()
 	binary := fixture(t, s.cgo)
+	if s.identity != nil {
+		binary = identityFixture(t)
+	}
 	data, err := os.ReadFile(binary)
 	require.NoError(t, err)
 	sum := sha256.Sum256(data)
@@ -157,12 +189,16 @@ func (s scenario) attempt(t *testing.T, attacks ...attack) (map[string]outcome, 
 		s.broker(&cfg)
 	}
 	broker := NewBroker(cfg)
+	var identity pluginsdk.IdentityHandler
+	if s.identity != nil {
+		identity = s.identity(config, run)
+	}
 	maxResult := s.maxResult
 	if maxResult == 0 {
 		maxResult = 8 << 20
 	}
 	process, err := pluginsdk.OpenWithOptions(binary, nil, launch.Logger(), pluginsdk.OpenOptions{
-		Cmd: launch.Cmd, DialHandler: broker.Dial, UnixDialHandler: broker.DialUnix, Resolver: broker, MaxResultBytes: maxResult, CallTimeout: time.Minute,
+		Cmd: launch.Cmd, DialHandler: broker.Dial, UnixDialHandler: broker.DialUnix, Resolver: broker, IdentityHandler: identity, MaxResultBytes: maxResult, CallTimeout: time.Minute,
 	})
 	if err != nil {
 		return nil, launch, launch.Explain(err)

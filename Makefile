@@ -58,6 +58,7 @@ test-sandbox-container:
 	CGO_ENABLED=0 GOWORK=off go test -c -o $(SANDBOX_TEST_DIR)/sandbox.test ./internal/plugin/sandbox/
 	CGO_ENABLED=0 GOWORK=off go build -o $(SANDBOX_TEST_DIR)/hostile ./internal/plugin/testdata/hostile
 	CGO_ENABLED=1 GOWORK=off go build -o $(SANDBOX_TEST_DIR)/hostile-cgo ./internal/plugin/testdata/hostile
+	CGO_ENABLED=0 GOWORK=off go build -tags hostile_manifest -o $(SANDBOX_TEST_DIR)/hostile-identity ./internal/plugin/testdata/hostile
 	docker run --rm --cap-drop ALL --user 65534:65534 -v "$(CURDIR)/$(SANDBOX_TEST_DIR):/work:ro" \
 		-e MARMOT_SANDBOX_FIXTURES=/work -e MARMOT_SANDBOX_REQUIRE=restricted \
 		$(SANDBOX_TEST_IMAGE) /work/sandbox.test -test.v -test.count=1

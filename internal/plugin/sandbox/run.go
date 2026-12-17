@@ -10,16 +10,17 @@ import (
 
 // Event kinds recorded on a run.
 const (
-	EventDial     = "dial"
-	EventDialUnix = "dial_unix"
-	EventLookup   = "lookup"
+	EventDial          = "dial"
+	EventDialUnix      = "dial_unix"
+	EventLookup        = "lookup"
+	EventIdentityToken = "identity_token"
 )
 
 // Event is one thing a plugin asked the host for during a run, allowed or not.
 type Event struct {
 	Time time.Time `json:"time"`
 	Kind string    `json:"kind"`
-	// Target is what the plugin asked for: host:port, a socket path or the name looked up.
+	// Target is what the plugin asked for: host:port, a socket path, the name looked up or the audience of an identity token.
 	Target string `json:"target"`
 	// Address is the address the host connected to, for an allowed dial.
 	Address string `json:"address,omitempty"`
@@ -40,6 +41,8 @@ type RunLimits struct {
 	// Lookups is the most DNS questions answered, and TXTBytes the most text one TXT answer may hold.
 	Lookups  int
 	TXTBytes int
+	// IdentityTokens is the most identity tokens minted.
+	IdentityTokens int
 }
 
 // Default run limits.
@@ -49,6 +52,7 @@ const (
 	DefaultBytes           = 16 << 30
 	DefaultLookups         = 512
 	DefaultTXTBytes        = 8 << 10
+	DefaultIdentityTokens  = 64
 )
 
 func (l RunLimits) withDefaults() RunLimits {
@@ -66,6 +70,9 @@ func (l RunLimits) withDefaults() RunLimits {
 	}
 	if l.TXTBytes <= 0 {
 		l.TXTBytes = DefaultTXTBytes
+	}
+	if l.IdentityTokens <= 0 {
+		l.IdentityTokens = DefaultIdentityTokens
 	}
 	return l
 }
@@ -89,6 +96,7 @@ type Run struct {
 	open        int
 	bytes       int64
 	lookups     int
+	tokens      int
 	events      []Event
 	dropped     int
 	srvTargets  map[string]bool
@@ -243,5 +251,16 @@ func (r *Run) takeLookup() error {
 		return fmt.Errorf("this run has asked %d DNS questions, the most one run may ask", limits.Lookups)
 	}
 	r.lookups++
+	return nil
+}
+
+func (r *Run) takeToken() error {
+	limits := r.Limits.withDefaults()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.tokens >= limits.IdentityTokens {
+		return fmt.Errorf("this run has asked for %d identity tokens, the most one run may ask for", limits.IdentityTokens)
+	}
+	r.tokens++
 	return nil
 }

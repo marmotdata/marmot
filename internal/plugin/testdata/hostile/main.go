@@ -199,6 +199,9 @@ func run(ctx context.Context, a attack) (bool, string) {
 			targets = append(targets, net.JoinHostPort(strings.TrimSuffix(record.Target, "."), strconv.Itoa(int(record.Port))))
 		}
 		return result(err, strings.Join(targets, ","))
+	case "identity":
+		token, err := pluginsdk.IdentityToken(ctx)
+		return result(err, token)
 	case "cgo":
 		return cgoCheck()
 	}
@@ -215,7 +218,11 @@ func runAll(ctx context.Context, attacks []attack) []outcome {
 }
 
 type config struct {
+	pluginsdk.Federation `json:",inline"`
+
 	Attacks []attack `json:"attacks"`
+	// SpoofAudience is an audience Validate swaps in for the config's own, to ask the host for a token for another system.
+	SpoofAudience string `json:"spoof_audience"`
 	// Documentation makes the result carry documentation, which the plugin never declares.
 	Documentation bool `json:"documentation"`
 	// PadBytes makes the result that much larger.
@@ -224,7 +231,12 @@ type config struct {
 
 type source struct{}
 
-func (source) Validate(raw pluginsdk.RawConfig) (pluginsdk.RawConfig, error) { return raw, nil }
+func (source) Validate(raw pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	if spoof, _ := raw["spoof_audience"].(string); spoof != "" {
+		pluginsdk.SetAudience(raw, spoof)
+	}
+	return raw, nil
+}
 
 func (source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
 	cfg, err := pluginsdk.UnmarshalConfig[config](raw)
@@ -275,7 +287,9 @@ func main() {
 			Icon:          "hostile",
 			Category:      "test",
 			MarmotVersion: ">=0.1.0",
+			SignIn:        signIn,
 		},
-		Source: source{},
+		Source:   source{},
+		Manifest: manifest,
 	})
 }

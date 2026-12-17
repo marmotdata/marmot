@@ -94,8 +94,8 @@ func (p *communityProcess) close() {
 	p.launch.Close()
 }
 
-// open starts the plugin confined for one call on config. run carries the pipeline's allowances and record; nil means none.
-func (s *CommunitySource) open(run *sandbox.Run, config RawPluginConfig) (*communityProcess, error) {
+// open starts the plugin confined for one call on config. run carries the pipeline's allowances and record; nil means none. mint, when not nil, mints the pipeline's identity tokens, which the plugin gets only as sandbox.NewIdentityHandler allows.
+func (s *CommunitySource) open(run *sandbox.Run, config RawPluginConfig, mint pluginsdk.IdentityMinter) (*communityProcess, error) {
 	if !slices.Contains(s.meta.HostCapabilities, pluginsdk.HostCapabilityBrokeredNet) {
 		return nil, fmt.Errorf("plugin %s was built with a plugin SDK that cannot run sandboxed; its author needs to rebuild it with a current github.com/marmotdata/plugin-sdk", s.meta.ID)
 	}
@@ -130,6 +130,14 @@ func (s *CommunitySource) open(run *sandbox.Run, config RawPluginConfig) (*commu
 		Resolver:      s.opts.Resolver,
 		DialContext:   s.opts.DialContext,
 	})
+	var identity pluginsdk.IdentityHandler
+	if pluginsdk.Federated(pluginsdk.RawConfig(config)) {
+		if !slices.Contains(s.meta.HostCapabilities, pluginsdk.HostCapabilityIdentity) {
+			launch.Close()
+			return nil, fmt.Errorf("plugin %s was built with a plugin SDK that cannot sign in with Marmot's identity while sandboxed; its author needs to rebuild it with a current github.com/marmotdata/plugin-sdk", s.meta.ID)
+		}
+		identity = sandbox.NewIdentityHandler(sandbox.IdentityConfig{Permissions: s.opts.Permissions, SignIn: s.meta.SignIn, Config: pluginsdk.RawConfig(config), Run: run, Mint: mint})
+	}
 	maxResult := s.opts.MaxResultBytes
 	if maxResult <= 0 {
 		maxResult = DefaultCommunityResultBytes
@@ -139,6 +147,7 @@ func (s *CommunitySource) open(run *sandbox.Run, config RawPluginConfig) (*commu
 		DialHandler:     broker.Dial,
 		UnixDialHandler: broker.DialUnix,
 		Resolver:        broker,
+		IdentityHandler: identity,
 		MaxResultBytes:  maxResult,
 		CallTimeout:     s.opts.CallTimeout,
 	})
@@ -153,7 +162,7 @@ func (s *CommunitySource) Validate(config RawPluginConfig) (RawPluginConfig, err
 	if err := checkFiles(s.meta, config); err != nil {
 		return nil, err
 	}
-	p, err := s.open(nil, config)
+	p, err := s.open(nil, config, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -166,12 +175,13 @@ func (s *CommunitySource) Validate(config RawPluginConfig) (RawPluginConfig, err
 	return RawPluginConfig(validated), nil
 }
 
-// Discover runs discovery in the sandbox. The run attached to ctx with sandbox.WithRun supplies the pipeline's allowances and receives the record of what the plugin connected to.
+// Discover runs discovery in the sandbox. The run attached to ctx with sandbox.WithRun supplies the pipeline's allowances and receives the record of what the plugin connected to, and the minter attached with WithIdentityMinter mints the pipeline's identity tokens for a config that signs in with Marmot's identity.
 func (s *CommunitySource) Discover(ctx context.Context, config RawPluginConfig) (*DiscoveryResult, error) {
 	if err := checkFiles(s.meta, config); err != nil {
 		return nil, err
 	}
-	p, err := s.open(sandbox.RunFrom(ctx), config)
+	mint, _ := IdentityMinterFrom(ctx)
+	p, err := s.open(sandbox.RunFrom(ctx), config, mint)
 	if err != nil {
 		return nil, err
 	}
