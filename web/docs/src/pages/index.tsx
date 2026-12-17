@@ -96,7 +96,7 @@ export default function Home(): JSX.Element {
         <section className="mkt-hero mkt-hero--map">
           <div className="mm-container mkt-hero__grid">
             <div>
-              <h1 className="mkt-hero__title">Let every person and every agent know your company as well as your best people do</h1>
+              <h1 className="mkt-hero__title">Know your company as well as your best people do</h1>
               <p className="mkt-hero__lede">
                 Marmot is the knowledgehouse that tells people and agents what your data means and runs their queries under your rules.
               </p>
