@@ -108,7 +108,7 @@ Set the format to `console` for readable output while you develop.
 | `auth.anonymous.role`              | Role assigned to anonymous users                                             | `user`  |
 | `auth.dcr.allowed_redirect_hosts`  | Hosts allowed in https redirect URIs for dynamically registered OAuth clients; empty keeps registration loopback-only | -       |
 
-See [anonymous access](./anonymous-access.md) for anonymous browsing and [MCP authentication](../MCP/index.md#hosted-clients) for allowing hosted MCP clients such as claude.ai to sign in with OAuth.
+See [anonymous access](./anonymous-access.md) for anonymous browsing and [allow a hosted client](../MCP/connect-a-client.md#allow-a-hosted-client) for allowing hosted MCP clients such as claude.ai to sign in with OAuth.
 
 ### Single sign-on providers
 

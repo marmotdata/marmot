@@ -202,7 +202,7 @@ Each person sees the clients they've signed in under **Account → Connected app
 
 ## Allow a hosted client
 
-A client on your machine signs in through a loopback address such as `http://127.0.0.1:33418/callback`, which Marmot accepts without setup. A hosted client such as claude.ai returns to an `https` address on its own host, so an admin adds that host to the server configuration:
+A client on your machine signs in through a plain loopback address such as `http://127.0.0.1:33418/callback`, with no user name or fragment, which Marmot accepts without setup. A hosted client such as claude.ai returns to an `https` address on its own host, so an admin adds that host to the server configuration:
 
 ```yaml
 auth:
@@ -211,7 +211,15 @@ auth:
       - claude.ai
 ```
 
-`MARMOT_AUTH_DCR_ALLOWED_REDIRECT_HOSTS` takes the same list, separated by commas. Hosts on the list receive sign-in codes for your Marmot, so add only hosts you trust. [Hosted clients](index.md#hosted-clients) covers how registration and consent work.
+`MARMOT_AUTH_DCR_ALLOWED_REDIRECT_HOSTS` takes the same list, separated by commas. Hosts on the list receive sign-in codes for your Marmot, so add only hosts you trust.
+
+## Registration and consent
+
+A client that signs in registers itself with Marmot first. Registration is limited per address only when `rate_limit` is enabled; with it off, the default, registrations are unlimited. Marmot keeps at most 1,000 registered clients that nobody has signed in with or is signing in with, and a new registration removes the oldest of those. A client someone has signed in with, or whose sign-in is waiting on the consent screen, is never removed, and a client registered and then left alone may have to register again.
+
+A person signed in to Marmot allows a client on the consent screen. **Allow access** approves exactly the request the screen shows: if another sign-in starts in the same browser while the screen is open, Marmot shows that request instead and waits for you to decide again. A token Marmot issued to a client, including one from the token exchange at `/oauth/token`, can't allow another client or create API keys, service account keys, users, invites or passwords.
+
+Each person sees the clients they've allowed under **Account → Connected apps**. **Revoke** signs one out straight away, including any sign-in code it hasn't used yet.
 
 ## Use a service account for a shared agent
 

@@ -9,7 +9,7 @@ Marmot signs people in through your identity provider over OAuth or OIDC. You ca
 
 Providers are defined in your server configuration. Group mappings, the role new members get and whether password sign-in stays on are managed under **Settings → Authentication**.
 
-This page is about people signing in to Marmot. AI assistants and MCP clients sign in through Marmot's own OAuth server instead; see [hosted clients](../../MCP/index.md#hosted-clients).
+This page is about people signing in to Marmot. AI assistants and MCP clients sign in through Marmot's own OAuth server instead; see [Registration and consent](../../MCP/connect-a-client.md#registration-and-consent).
 
 import { DocCard, DocCardGrid } from '@site/src/components/DocCard';
 
