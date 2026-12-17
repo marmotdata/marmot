@@ -5,10 +5,11 @@ import Visibility from "~icons/material-symbols/visibility-outline";
 import HowToReg from "~icons/material-symbols/how-to-reg-outline";
 import QueryStats from "~icons/material-symbols/query-stats";
 import { CONSOLE_URL, useCloudSignedIn } from "@site/src/hooks/useCloudSignedIn";
+import TasksDemo from "./TasksDemo";
 
 /*
  * Marmot Tasks, a Marmot Cloud feature, in the trust section's treatment: a heading, one line and the way in beside a real drafted task,
- * then four points on one sheet. The task is a raised sheet in a sunken well over a contour field, like the problem section's picture. Facts here follow docs/Cloud/Tasks/; change them together.
+ * then four points on one sheet. Creating a task plays as a raised sheet in a sunken well over a contour field, like the problem section's pictures. Facts here follow docs/Cloud/Tasks/; change them together.
  */
 
 const points = [
@@ -50,15 +51,7 @@ export default function TasksShowcase(): JSX.Element {
           </div>
           <div className="mkt-pics mkt-tasks__well">
             <mm-topography seed="11" density="sparse" fade="edges"></mm-topography>
-            <figure className="mkt-pic__fit mkt-tasks__shot">
-              <img
-                className="mkt-tasks__light"
-                src="/img/home-task-parts-light.png"
-                alt="A drafted task asking which listing categories drove last week's change in GMV: it starts every Monday at 09:00 UTC, looks at the catalog, knowledge, recent pipeline runs and queries, changes nothing and keeps every run's result on the task page"
-                loading="lazy"
-              />
-              <img className="mkt-tasks__dark" src="/img/home-task-parts-dark.png" alt="" aria-hidden="true" loading="lazy" />
-            </figure>
+            <TasksDemo />
           </div>
         </div>
         <ul className="mkt-trust__points">

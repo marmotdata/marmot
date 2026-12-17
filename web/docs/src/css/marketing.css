@@ -2741,29 +2741,124 @@
 	}
 	.mkt-tasks__well {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		place-items: center;
 		padding: var(--space-12) var(--space-8);
 		border-radius: var(--radius-md);
 	}
-	.mkt-tasks__shot {
-		position: relative;
+	/* Creating a task, from the Cloud UI's own elements and step rail (TaskSteps), laid out at the app's size and scaled to fit. */
+	.mkt-taskdemo {
+		justify-self: stretch;
+		inline-size: 100%;
+		min-inline-size: 0;
 		margin: 0;
+		display: grid;
+		justify-items: center;
+	}
+	.mkt-taskdemo__fit {
+		position: relative;
 		overflow: hidden;
-		padding: var(--space-4);
-		outline: none;
 		border: 1px solid var(--mm-rule);
 	}
-	.mkt-tasks__shot img {
-		display: block;
-		inline-size: 100%;
-		block-size: auto;
+	.mkt-taskdemo__stage {
+		display: grid;
+		gap: var(--space-6);
+		padding: var(--space-6);
+		transform-origin: 0 0;
+		background: var(--mm-paper);
 	}
-	.mkt-tasks__dark,
-	html[data-theme="dark"] .mkt-tasks__light {
-		display: none !important;
+	.mkt-taskdemo__bar {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		margin-block-start: var(--space-3);
 	}
-	html[data-theme="dark"] .mkt-tasks__dark {
-		display: block !important;
+	.mkt-taskdemo__steps {
+		display: grid;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.mkt-taskdemo__step {
+		display: grid;
+		grid-template-columns: 32px minmax(0, 1fr);
+		gap: var(--space-4);
+		opacity: 0;
+		transform: translateY(6px);
+		transition: opacity var(--mm-dur-dialog, 220ms) var(--mm-ease, ease), transform var(--mm-dur-dialog, 220ms) var(--mm-ease, ease);
+	}
+	.mkt-taskdemo__step.is-shown {
+		opacity: 1;
+		transform: none;
+	}
+	.mkt-taskdemo__rail {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		padding-block-start: var(--space-3);
+	}
+	.mkt-taskdemo__dot {
+		display: grid;
+		place-items: center;
+		flex: none;
+		inline-size: 32px;
+		block-size: 32px;
+		border: 1px solid currentColor;
+		border-radius: var(--radius-full);
+		background: var(--mm-surface);
+	}
+	.mkt-taskdemo__dot mm-icon {
+		--mm-icon-size: 18px;
+	}
+	.mkt-taskdemo__dot.is-when {
+		color: var(--mm-primary);
+	}
+	.mkt-taskdemo__dot.is-reads {
+		color: var(--mm-info);
+	}
+	.mkt-taskdemo__dot.is-changes {
+		color: var(--mm-warning-text);
+	}
+	.mkt-taskdemo__dot.is-results {
+		color: var(--mm-success);
+	}
+	.mkt-taskdemo__line {
+		flex: 1;
+		inline-size: 2px;
+		margin-block: var(--space-1);
+		background: var(--mm-rule);
+	}
+	.mkt-taskdemo__step:last-child .mkt-taskdemo__line {
+		display: none;
+	}
+	.mkt-taskdemo__step mm-panel {
+		min-inline-size: 0;
+		margin-block-end: var(--space-4);
+	}
+	.mkt-taskdemo__step:last-child mm-panel {
+		margin-block-end: 0;
+	}
+	.mkt-taskdemo__body {
+		display: grid;
+		gap: var(--space-2);
+	}
+	.mkt-taskdemo__lead {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin: 0;
+		font: var(--text-body-strong);
+	}
+	.mkt-taskdemo__chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin-block-end: var(--space-2);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.mkt-taskdemo__step {
+			transition: none;
+		}
 	}
 	@media (max-width: 1080px) {
 		.mkt-tasks__intro {
