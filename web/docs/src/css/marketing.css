@@ -1765,10 +1765,10 @@
 	}
 	/* What changes, condensed: the heading and the two captions on one side, and one frame on the
 	   other where the unmapped and the surveyed sheet take turns, crossfading as the story moves on. */
-	/* Laid out like Tasks: the words on the left, the picture raised in a contour well on the right. */
+	/* Laid out like Tasks: the words beside the picture, raised in a contour well. */
 	.mkt-survey {
 		display: grid;
-		grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+		grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
 		gap: var(--space-8) var(--space-12);
 		align-items: center;
 	}
@@ -1804,6 +1804,10 @@
 	@media (max-width: 1080px) {
 		.mkt-survey {
 			grid-template-columns: minmax(0, 1fr);
+		}
+		.mkt-tasks__intro > .mkt-tasks__well,
+		.mkt-survey > .mkt-survey__well {
+			order: 0;
 		}
 	}
 	.mkt-survey__map {
@@ -2733,7 +2737,7 @@
 	/* Marmot Tasks: the trust section's heading and points, with the way in and a drafted task beside the heading. */
 	.mkt-tasks__intro {
 		display: grid;
-		grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+		grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
 		gap: var(--space-8) var(--space-12);
 		align-items: center;
 	}
@@ -2776,6 +2780,11 @@
 		align-items: center;
 		gap: var(--space-6);
 		margin-block-start: var(--space-2);
+	}
+	/* The pictures alternate sides down the page: the problem's on the right, Tasks' on the left, the teams' on the right and the comparison's on the left. */
+	.mkt-tasks__intro > .mkt-tasks__well,
+	.mkt-survey > .mkt-survey__well {
+		order: -1;
 	}
 	.mkt-tasks__well {
 		display: grid;
