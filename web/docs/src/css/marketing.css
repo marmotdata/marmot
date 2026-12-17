@@ -2732,6 +2732,37 @@
 		gap: var(--space-8) var(--space-12);
 		align-items: center;
 	}
+	/* The four points under the way in, split by hairlines, so the words run as tall as the demo beside them. */
+	.mkt-tasks__points {
+		justify-self: stretch;
+		list-style: none;
+		margin: var(--space-8) 0 0;
+		padding: 0;
+		display: grid;
+	}
+	.mkt-tasks__points li {
+		padding-block: var(--space-4);
+		border-block-start: 1px solid var(--mm-rule);
+	}
+	.mkt-tasks__points h3 {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin: 0;
+		font: var(--text-heading-sm);
+	}
+	.mkt-tasks__points svg {
+		inline-size: 20px;
+		block-size: 20px;
+		flex: none;
+		fill: currentColor;
+		color: var(--mm-primary);
+	}
+	.mkt-tasks__points p {
+		margin: var(--space-1) 0 0;
+		font: var(--text-body);
+		color: var(--mm-text-2);
+	}
 	.mkt-tasks__actions {
 		display: flex;
 		flex-wrap: wrap;

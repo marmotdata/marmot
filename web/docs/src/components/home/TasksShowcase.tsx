@@ -8,8 +8,7 @@ import { CONSOLE_URL, useCloudSignedIn } from "@site/src/hooks/useCloudSignedIn"
 import TasksDemo from "./TasksDemo";
 
 /*
- * Marmot Tasks, a Marmot Cloud feature, in the trust section's treatment: a heading, one line and the way in beside a real drafted task,
- * then four points on one sheet. Creating a task plays as a raised sheet in a sunken well over a contour field, like the problem section's pictures. Facts here follow docs/Cloud/Tasks/; change them together.
+ * Marmot Tasks, a Marmot Cloud feature, with a heading, one line, the way in and four short points beside a demo of creating a task. Creating a task plays as a raised sheet in a sunken well over a contour field, like the problem section's pictures. Facts here follow docs/Cloud/Tasks/; change them together.
  */
 
 const points = [
@@ -48,23 +47,23 @@ export default function TasksShowcase(): JSX.Element {
                 How tasks work
               </Link>
             </div>
+            <ul className="mkt-tasks__points">
+              {points.map(({ Icon, title, text }) => (
+                <li key={title}>
+                  <h3>
+                    <Icon aria-hidden="true" />
+                    {title}
+                  </h3>
+                  <p>{text}</p>
+                </li>
+              ))}
+            </ul>
           </div>
           <div className="mkt-pics mkt-tasks__well">
             <mm-topography seed="11" density="sparse" fade="edges"></mm-topography>
             <TasksDemo />
           </div>
         </div>
-        <ul className="mkt-trust__points">
-          {points.map(({ Icon, title, text }) => (
-            <li key={title}>
-              <h3>
-                <Icon aria-hidden="true" />
-                {title}
-              </h3>
-              <p>{text}</p>
-            </li>
-          ))}
-        </ul>
       </div>
     </section>
   );
