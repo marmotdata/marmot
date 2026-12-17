@@ -3,14 +3,14 @@
     "id": "QA-S1-SDK-002",
     "test": "plugins/trino/TestTrinoViewTransforms",
     "summary": "SQL lineage for the trino dialect marks computed view columns as plain",
-    "evidence": "marmot-qa state/session1/agents/analytics.md",
+    "evidence": "make e2e-plugins PLUGIN=trino: the view's computed column total comes back with an empty transform instead of expression",
     "match": "(?s)column lineage \\S+/calc\\.shop\\.orders -\\[VIEW_OF\\]-> \\S+/calc\\.shop\\.customer_totals differs\\s+got: \\[.*\\{\"from_columns\":\\[\"amount\"\\],\"to_column\":\"total\",\"transform\":\"\",\"confidence\":1\\}\\]\\s+want: \\[.*\"to_column\":\"total\",\"transform\":\"expression\""
   },
   {
     "id": "QA-S1-PP-ATHENA-MOTO",
     "test": "plugins/athena/TestAthena",
     "summary": "Moto 5.2.7 answers GetWorkGroup with the request time as CreationTime, so both workgroups change on every run (emulator, not plugin)",
-    "evidence": "marmot-qa state/session1/agents/plugin-pass.md (probe: two GetWorkGroup calls 2 s apart returned CreationTime 1796747932.238 and 1796747934.248)",
+    "evidence": "probe against Moto: two GetWorkGroup calls 2 s apart returned CreationTime 1796747932.238 and 1796747934.248",
     "match": "(?s)^\\s+athena_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 2, deleted 0, lineage created 0|recorded 2 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/workgroup/athena@\\S+/(e2e-analytics|primary))+)\\s*$"
   }
 ]
