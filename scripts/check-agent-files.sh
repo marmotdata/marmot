@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the files agents read and maintain: R-AGENT-1 (no personal paths or emails), R-AGENT-2 and D-17 (nothing personal or under .claude/ tracked), R-AGENT-3 (skills layout) and R-AGENT-5 (length budgets). Pass file paths to check only those, as the pre-commit hook does.
+# Checks the files agents read and maintain: R-AGENT-1 (no personal paths or emails), R-AGENT-2 (nothing personal or under .claude/ tracked), R-AGENT-3 (skills layout) and R-AGENT-5 (length budgets). Pass file paths to check only those, as the pre-commit hook does.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -29,9 +29,9 @@ while IFS= read -r f; do
   done < <(grep -IoE "$email" "$f" || true)
 done <<<"$files"
 
-# R-AGENT-2, D-17: personal files and anything under .claude/ are never tracked.
+# R-AGENT-2: personal files and anything under .claude/ are never tracked.
 while IFS= read -r f; do
-  [ -n "$f" ] && err "$f is personal and must not be tracked [R-AGENT-2, D-17]"
+  [ -n "$f" ] && err "$f is personal and must not be tracked [R-AGENT-2]"
 done < <(git ls-files | grep -E '(^|/)CLAUDE\.local\.md$|^\.claude/' || true)
 
 # Every CLAUDE.md is exactly an import of the AGENTS.md beside it (D-1).
