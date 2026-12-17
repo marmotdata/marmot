@@ -1,0 +1,50 @@
+name: Test Plugin Sandbox (macOS)
+
+# The macOS sandbox backend can only be exercised on macOS, so this runs the adversarial tests there. It is
+# limited to changes that touch the sandbox or the code that launches plugins.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "internal/plugin/sandbox/**"
+      - "internal/plugin/community*.go"
+      - "internal/plugin/external.go"
+      - "internal/plugin/main_test.go"
+      - "internal/plugin/testdata/hostile/**"
+      - "internal/cmd/sandbox_exec.go"
+      - ".github/workflows/test-sandbox-macos.yaml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "internal/plugin/sandbox/**"
+      - "internal/plugin/community*.go"
+      - "internal/plugin/external.go"
+      - "internal/plugin/main_test.go"
+      - "internal/plugin/testdata/hostile/**"
+      - "internal/cmd/sandbox_exec.go"
+      - ".github/workflows/test-sandbox-macos.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox-macos:
+    name: Plugin sandbox (adversarial, macOS)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run the adversarial tests
+        run: go test -v -count=1 ./internal/plugin/sandbox/ ./internal/plugin/ -run 'Escape|SelfCheck|Cgo|Community|ResolveFiles|Broker|ParseTarget|Classify'
+        env:
+          MARMOT_SANDBOX_REQUIRE: seatbelt

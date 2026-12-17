@@ -75,3 +75,32 @@ jobs:
         run: make test
         env:
           MARMOT_TEST_POSTGRES_DSN: postgres://marmot:marmot@localhost:5432/marmot_test?sslmode=disable
+
+  sandbox:
+    name: Plugin sandbox (adversarial)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # The runner's AppArmor policy keeps unprivileged programs from creating user namespaces, which the
+      # strongest sandbox level is built on. Without this the level would be reported missing and the
+      # required-level check below would fail.
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Run the adversarial tests at both levels on the host
+        run: go test -v -count=1 ./internal/plugin/sandbox/ ./internal/plugin/ -run 'Escape|SelfCheck|Cgo|Community|ResolveFiles|Broker|ParseTarget|Classify'
+        env:
+          MARMOT_SANDBOX_REQUIRE: restricted,namespaces
+
+      - name: Run the adversarial tests in an unprivileged container
+        run: make test-sandbox-container

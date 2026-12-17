@@ -1,4 +1,4 @@
-.PHONY: swagger build run test clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
+.PHONY: swagger build run test test-sandbox-container clean dev release docker-build openlineage-it e2e e2e-plugins e2e-stack-up e2e-stack-down load profile dev-deps generate-operator lint server-lint frontend-build actionlint frontend-lint frontend-typecheck fix \
 	verify verify-go verify-web verify-swagger verify-plugin verify-agent-files verify-rule-ids verify-prose install-hooks agent-setup \
 	sdk sdk-generate sdk-test sdk-build sdk-lint sdk-clean \
 	sdk-go sdk-go-generate sdk-go-lint sdk-go-test sdk-go-build sdk-go-clean \
@@ -47,6 +47,20 @@ release: clean swagger frontend-build
 
 test:
 	go test -v ./...
+
+# The plugin sandbox's adversarial tests at the level a container gives: no capabilities, an unprivileged user and
+# Docker's default seccomp profile, where user namespaces are not available. On the host, go test runs the same
+# tests at every level the machine has; MARMOT_SANDBOX_REQUIRE makes a missing level a failure, not a skip.
+SANDBOX_TEST_IMAGE ?= debian:stable-slim@sha256:a64d9dbf633e2a2503afac76be521dc25d9b5765150b30d31a3914d4ae969cab
+SANDBOX_TEST_DIR := bin/sandbox-test
+test-sandbox-container:
+	mkdir -p $(SANDBOX_TEST_DIR)
+	CGO_ENABLED=0 GOWORK=off go test -c -o $(SANDBOX_TEST_DIR)/sandbox.test ./internal/plugin/sandbox/
+	CGO_ENABLED=0 GOWORK=off go build -o $(SANDBOX_TEST_DIR)/hostile ./internal/plugin/testdata/hostile
+	CGO_ENABLED=1 GOWORK=off go build -o $(SANDBOX_TEST_DIR)/hostile-cgo ./internal/plugin/testdata/hostile
+	docker run --rm --cap-drop ALL --user 65534:65534 -v "$(CURDIR)/$(SANDBOX_TEST_DIR):/work:ro" \
+		-e MARMOT_SANDBOX_FIXTURES=/work -e MARMOT_SANDBOX_REQUIRE=restricted \
+		$(SANDBOX_TEST_IMAGE) /work/sandbox.test -test.v -test.count=1
 
 # Every check a change must pass before it is handed back. GOWORK=off matches CI, which has no go.work.
 # Use make -k verify to see every failing check rather than only the first.
