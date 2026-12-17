@@ -165,7 +165,7 @@ export const assets: Asset[] = [
 		views7d: 280
 	},
 	{
-		mrn: 'mrn://table/bigquery/marmot-prod.analytics.sessions',
+		mrn: 'mrn://table/bigquery/analytics-prod.analytics.sessions',
 		name: 'sessions',
 		type: 'Table',
 		provider: 'bigquery',

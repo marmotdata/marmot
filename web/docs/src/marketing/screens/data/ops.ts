@@ -375,7 +375,7 @@ export const audit: AuditEvent[] = [
 		outcome: 'failed',
 		reason: 'context deadline exceeded',
 		ms: 30_000,
-		tables: ['mrn://table/bigquery/marmot-prod.analytics.sessions'],
+		tables: ['mrn://table/bigquery/analytics-prod.analytics.sessions'],
 		decision: 'Allowed by role analyst'
 	},
 	{
@@ -469,7 +469,7 @@ export const audit: AuditEvent[] = [
 		rows: 3,
 		outcome: 'allowed',
 		ms: 2_210,
-		tables: ['mrn://table/bigquery/marmot-prod.analytics.sessions'],
+		tables: ['mrn://table/bigquery/analytics-prod.analytics.sessions'],
 		decision: 'Allowed by role analyst'
 	},
 	{

@@ -1,7 +1,7 @@
 import type { PlanId } from './plans';
 
 // The compute unit model behind pricing and the plan picker. What a unit is
-// made of is decided by marmot-instance-operator (internal/controller/units.go).
+// made of is decided by the hosting platform, not by this site.
 // The compute behind a unit is deliberately abstract: the site names only the
 // assets a unit adds, never its CPU, memory or request rate.
 //
