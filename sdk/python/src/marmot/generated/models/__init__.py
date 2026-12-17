@@ -280,6 +280,7 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType
     from marmot.generated.models.pluginsdk_permission_growth import PluginsdkPermissionGrowth
     from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions
+    from marmot.generated.models.pluginsdk_resources import PluginsdkResources
     from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility
     from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier
     from marmot.generated.models.pluginsdk_show_when import PluginsdkShowWhen
@@ -705,6 +706,7 @@ from marmot.generated.models.pluginsdk_network_rule import PluginsdkNetworkRule
 from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType
 from marmot.generated.models.pluginsdk_permission_growth import PluginsdkPermissionGrowth
 from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions
+from marmot.generated.models.pluginsdk_resources import PluginsdkResources
 from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility
 from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier
 from marmot.generated.models.pluginsdk_show_when import PluginsdkShowWhen

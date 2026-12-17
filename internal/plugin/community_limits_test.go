@@ -6,6 +6,7 @@ import (
 	"context"
 	"testing"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -66,6 +67,20 @@ func TestAPipelineOverItsOwnLimitIsToldToChangeIt(t *testing.T) {
 		_, err := source.Discover(sandbox.WithRun(context.Background(), run), RawPluginConfig{"alloc_bytes": 400 << 20, "hold_millis": 1500})
 		require.ErrorIs(t, err, community.ErrOverLimit)
 		assert.Contains(t, err.Error(), "raise the pipeline's resources.memory (now 256MiB)")
+	})
+}
+
+// A plugin whose manifest declares more memory than the default runs with what it declares, and when it goes past even that the error says where the limit came from.
+func TestAPluginGetsTheResourcesItDeclares(t *testing.T) {
+	eachCommunityLevel(t, func(t *testing.T, level sandbox.Level) {
+		perms := pluginsdk.Permissions{Resources: &pluginsdk.Resources{Memory: "512MiB"}}
+		source := NewCommunitySource(hostilePlugin(t), hostileMeta(), CommunityOptions{ForceLevel: level, Permissions: perms, Resources: community.ResourceSettings{Memory: 256 << 20}})
+		_, err := source.Discover(context.Background(), RawPluginConfig{"alloc_bytes": 400 << 20, "hold_millis": 1000})
+		require.NoError(t, err, "the plugin was held to the default though it declared more")
+
+		_, err = source.Discover(sandbox.WithRun(context.Background(), sandbox.NewRun("big")), RawPluginConfig{"alloc_bytes": 700 << 20, "hold_millis": 1500})
+		require.ErrorIs(t, err, community.ErrOverLimit)
+		assert.Contains(t, err.Error(), "the plugin's manifest asks for this much) (now 512MiB)")
 	})
 }
 

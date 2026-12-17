@@ -27,6 +27,11 @@ type PluginsdkPermissionGrowth struct {
 	// Network holds the new version's rules that no approved rule covers: a new host, a wider wildcard or another port.
 	Network []*PluginsdkNetworkRule `json:"network"`
 
+	// Resources holds what the new version expects to need above what the approved one declared: more memory, more processes or both, each set only where it grew.
+	Resources struct {
+		PluginsdkResources
+	} `json:"resources,omitempty"`
+
 	// SignIn holds the new version's sign-ins that no approved one covers: a new sign-in, other endpoints, another setting or another scope.
 	SignIn []*PluginsdkHostSignIn `json:"sign_in"`
 
@@ -50,6 +55,10 @@ func (m *PluginsdkPermissionGrowth) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateNetwork(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateResources(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -148,6 +157,14 @@ func (m *PluginsdkPermissionGrowth) validateNetwork(formats strfmt.Registry) err
 	return nil
 }
 
+func (m *PluginsdkPermissionGrowth) validateResources(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Resources) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 func (m *PluginsdkPermissionGrowth) validateSignIn(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.SignIn) { // not required
 		return nil
@@ -191,6 +208,10 @@ func (m *PluginsdkPermissionGrowth) ContextValidate(ctx context.Context, formats
 	}
 
 	if err := m.contextValidateNetwork(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateResources(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -284,6 +305,11 @@ func (m *PluginsdkPermissionGrowth) contextValidateNetwork(ctx context.Context, 
 		}
 
 	}
+
+	return nil
+}
+
+func (m *PluginsdkPermissionGrowth) contextValidateResources(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

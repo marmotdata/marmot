@@ -27,6 +27,11 @@ type PluginsdkPermissions struct {
 	// network
 	Network []*PluginsdkNetworkRule `json:"network"`
 
+	// Resources is what the plugin expects to need at its peak, when its author declares it.
+	Resources struct {
+		PluginsdkResources
+	} `json:"resources,omitempty"`
+
 	// sign in
 	SignIn []*PluginsdkHostSignIn `json:"sign_in"`
 }
@@ -44,6 +49,10 @@ func (m *PluginsdkPermissions) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateNetwork(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateResources(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -142,6 +151,14 @@ func (m *PluginsdkPermissions) validateNetwork(formats strfmt.Registry) error {
 	return nil
 }
 
+func (m *PluginsdkPermissions) validateResources(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Resources) { // not required
+		return nil
+	}
+
+	return nil
+}
+
 func (m *PluginsdkPermissions) validateSignIn(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.SignIn) { // not required
 		return nil
@@ -185,6 +202,10 @@ func (m *PluginsdkPermissions) ContextValidate(ctx context.Context, formats strf
 	}
 
 	if err := m.contextValidateNetwork(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.contextValidateResources(ctx, formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -278,6 +299,11 @@ func (m *PluginsdkPermissions) contextValidateNetwork(ctx context.Context, forma
 		}
 
 	}
+
+	return nil
+}
+
+func (m *PluginsdkPermissions) contextValidateResources(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

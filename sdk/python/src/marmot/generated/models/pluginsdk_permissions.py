@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -24,6 +24,7 @@ from marmot.generated.models.pluginsdk_capability import PluginsdkCapability
 from marmot.generated.models.pluginsdk_file_rule import PluginsdkFileRule
 from marmot.generated.models.pluginsdk_host_sign_in import PluginsdkHostSignIn
 from marmot.generated.models.pluginsdk_network_rule import PluginsdkNetworkRule
+from marmot.generated.models.pluginsdk_resources import PluginsdkResources
 
 
 class PluginsdkPermissions(BaseModel):
@@ -34,8 +35,12 @@ class PluginsdkPermissions(BaseModel):
     capabilities: list[PluginsdkCapability] | None = None
     files: list[PluginsdkFileRule] | None = None
     network: list[PluginsdkNetworkRule] | None = None
+    resources: PluginsdkResources | None = Field(
+        default=None,
+        description="Resources is what the plugin expects to need at its peak, when its author declares it.",
+    )
     sign_in: list[PluginsdkHostSignIn] | None = None
-    __properties: ClassVar[list[str]] = ["capabilities", "files", "network", "sign_in"]
+    __properties: ClassVar[list[str]] = ["capabilities", "files", "network", "resources", "sign_in"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -88,6 +93,9 @@ class PluginsdkPermissions(BaseModel):
                 if _item_network:
                     _items.append(_item_network.to_dict())
             _dict["network"] = _items
+        # override the default output from pydantic by calling `to_dict()` of resources
+        if self.resources:
+            _dict["resources"] = self.resources.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in sign_in (list)
         _items = []
         if self.sign_in:
@@ -114,6 +122,9 @@ class PluginsdkPermissions(BaseModel):
                 else None,
                 "network": [PluginsdkNetworkRule.from_dict(_item) for _item in obj["network"]]
                 if obj.get("network") is not None
+                else None,
+                "resources": PluginsdkResources.from_dict(obj["resources"])
+                if obj.get("resources") is not None
                 else None,
                 "sign_in": [PluginsdkHostSignIn.from_dict(_item) for _item in obj["sign_in"]]
                 if obj.get("sign_in") is not None

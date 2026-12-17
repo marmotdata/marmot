@@ -297,6 +297,7 @@ __all__ = [
     "PluginsdkParamType",
     "PluginsdkPermissionGrowth",
     "PluginsdkPermissions",
+    "PluginsdkResources",
     "PluginsdkReversibility",
     "PluginsdkRiskTier",
     "PluginsdkShowWhen",
@@ -1038,6 +1039,7 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_permissions import (
         PluginsdkPermissions as PluginsdkPermissions,
     )
+    from marmot.generated.models.pluginsdk_resources import PluginsdkResources as PluginsdkResources
     from marmot.generated.models.pluginsdk_reversibility import (
         PluginsdkReversibility as PluginsdkReversibility,
     )
@@ -1655,6 +1657,7 @@ from marmot.generated.models.pluginsdk_network_rule import PluginsdkNetworkRule 
 from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType as PluginsdkParamType
 from marmot.generated.models.pluginsdk_permission_growth import PluginsdkPermissionGrowth as PluginsdkPermissionGrowth
 from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions as PluginsdkPermissions
+from marmot.generated.models.pluginsdk_resources import PluginsdkResources as PluginsdkResources
 from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility as PluginsdkReversibility
 from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier as PluginsdkRiskTier
 from marmot.generated.models.pluginsdk_show_when import PluginsdkShowWhen as PluginsdkShowWhen

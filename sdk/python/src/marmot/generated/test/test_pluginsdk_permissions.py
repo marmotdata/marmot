@@ -49,6 +49,9 @@ class TestPluginsdkPermissions(unittest.TestCase):
                         port = 56,
                         port_from_config = '', )
                     ],
+                resources = marmot.generated.models.pluginsdk/resources.pluginsdk.Resources(
+                    memory = '',
+                    processes = 56, ),
                 sign_in = [
                     marmot.generated.models.pluginsdk/host_sign_in.pluginsdk.HostSignIn(
                         authorize_url = '',

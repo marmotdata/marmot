@@ -399,9 +399,9 @@ func (s *CommunitySource) limitQuery(stream pluginsdk.QueryStream) pluginsdk.Que
 	return community.LimitStream(stream, s.meta.ID, limits.MaxQueryRows, limits.MaxQueryBytes, "max_query_rows", "max_query_bytes")
 }
 
-// declaredResources is what the plugin's manifest asks for. Nothing is read from it yet, so every plugin gets the operator's settings.
+// declaredResources is what the plugin's manifest asks for, from the permissions it was approved with.
 func (s *CommunitySource) declaredResources() community.ResourceRequest {
-	return community.ResourceRequest{}
+	return community.Declared(s.opts.Permissions.Resources)
 }
 
 // resolvedResources are the memory and process limits of the plugin's processes in run, with where each came from.

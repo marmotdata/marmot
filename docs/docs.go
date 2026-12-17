@@ -25568,6 +25568,14 @@ const docTemplate = `{
                         "$ref": "#/definitions/pluginsdk.NetworkRule"
                     }
                 },
+                "resources": {
+                    "description": "Resources holds what the new version expects to need above what the approved one declared: more memory, more processes or both, each set only where it grew.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/pluginsdk.Resources"
+                        }
+                    ]
+                },
                 "sign_in": {
                     "description": "SignIn holds the new version's sign-ins that no approved one covers: a new sign-in, other endpoints, another setting or another scope.",
                     "type": "array",
@@ -25606,11 +25614,30 @@ const docTemplate = `{
                         "$ref": "#/definitions/pluginsdk.NetworkRule"
                     }
                 },
+                "resources": {
+                    "description": "Resources is what the plugin expects to need at its peak, when its author declares it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/pluginsdk.Resources"
+                        }
+                    ]
+                },
                 "sign_in": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/pluginsdk.HostSignIn"
                     }
+                }
+            }
+        },
+        "pluginsdk.Resources": {
+            "type": "object",
+            "properties": {
+                "memory": {
+                    "type": "string"
+                },
+                "processes": {
+                    "type": "integer"
                 }
             }
         },

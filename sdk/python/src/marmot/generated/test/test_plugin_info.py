@@ -140,6 +140,7 @@ class TestPluginInfo(unittest.TestCase):
                             port = 56,
                             port_from_config = '', )
                         ],
+                    resources = null,
                     sign_in = [
                         marmot.generated.models.pluginsdk/host_sign_in.pluginsdk.HostSignIn(
                             authorize_url = '',

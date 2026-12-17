@@ -3,6 +3,7 @@ package community
 import (
 	"testing"
 
+	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -55,5 +56,33 @@ func TestResourceLimitsResolveAndSayWhereTheyCameFrom(t *testing.T) {
 		memory, processes := ResolveResources(c.settings, c.declared, c.pipeline)
 		assert.Equal(t, c.memory, memory, name)
 		assert.Equal(t, c.processes, processes, name)
+	}
+}
+
+func TestTheReviewShowsDeclaredResourcesAndTheLimitsTheyGet(t *testing.T) {
+	review := ReviewResources(pluginsdk.Permissions{}, ResourceSettings{})
+	assert.Empty(t, review.Declared)
+	assert.Equal(t, uint64(DefaultMemory), review.Memory.Value)
+	assert.False(t, review.Capped)
+
+	declared := pluginsdk.Permissions{Resources: &pluginsdk.Resources{Memory: "16GiB", Processes: 2048}}
+	review = ReviewResources(declared, ResourceSettings{})
+	assert.Equal(t, "memory: 16GiB, processes: 2048", review.Declared)
+	assert.Equal(t, uint64(16<<30), review.Memory.Value)
+	assert.Equal(t, uint64(2048), review.Processes.Value)
+	assert.False(t, review.Capped)
+
+	review = ReviewResources(declared, ResourceSettings{MaxMemory: 4 << 30})
+	assert.True(t, review.Capped, "the operator's ceiling holds the plugin below what it declares")
+	assert.Equal(t, "plugins.community.limits.max_memory", review.Memory.Source)
+}
+
+func TestTheReviewListsConnectionsASignInAllows(t *testing.T) {
+	assert.Empty(t, ReviewImpliedNetwork(pluginsdk.Permissions{}))
+	implied := ReviewImpliedNetwork(pluginsdk.Permissions{SignIn: []pluginsdk.HostSignIn{{Type: pluginsdk.HostSignInAWS}}})
+	assert.NotEmpty(t, implied)
+	for _, c := range implied {
+		assert.Equal(t, pluginsdk.HostSignInAWS, c.SignIn)
+		assert.Contains(t, c.Endpoint, ":443")
 	}
 }
