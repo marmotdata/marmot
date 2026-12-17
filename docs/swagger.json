@@ -23561,7 +23561,8 @@
                 "data_preview",
                 "query",
                 "tools",
-                "triggers"
+                "triggers",
+                "workload_identity"
             ],
             "x-enum-varnames": [
                 "CapabilityDocumentation",
@@ -23572,7 +23573,8 @@
                 "CapabilityDataPreview",
                 "CapabilityQuery",
                 "CapabilityTools",
-                "CapabilityTriggers"
+                "CapabilityTriggers",
+                "CapabilityWorkloadIdentity"
             ]
         },
         "pluginsdk.ConfigField": {
@@ -23712,6 +23714,32 @@
                 }
             }
         },
+        "pluginsdk.HostSignIn": {
+            "type": "object",
+            "properties": {
+                "authorize_url": {
+                    "description": "AuthorizeURL and TokenURL are the system's OAuth endpoints. Both must be https and at hosts the network rules name, so the person approving the plugin sees where the sign-in goes.",
+                    "type": "string"
+                },
+                "scopes": {
+                    "description": "Scopes are the OAuth scopes asked for.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "token_field": {
+                    "description": "TokenField is the config setting the host writes the access token into.",
+                    "type": "string"
+                },
+                "token_url": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "pluginsdk.IdentityScope": {
             "type": "string",
             "enum": [
@@ -23783,6 +23811,12 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/pluginsdk.NetworkRule"
+                    }
+                },
+                "sign_in": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.HostSignIn"
                     }
                 }
             }

@@ -5656,6 +5656,7 @@ definitions:
     - query
     - tools
     - triggers
+    - workload_identity
     type: string
     x-enum-varnames:
     - CapabilityDocumentation
@@ -5667,6 +5668,7 @@ definitions:
     - CapabilityQuery
     - CapabilityTools
     - CapabilityTriggers
+    - CapabilityWorkloadIdentity
   pluginsdk.ConfigField:
     properties:
       default: {}
@@ -5778,6 +5780,27 @@ definitions:
       from_config:
         type: string
     type: object
+  pluginsdk.HostSignIn:
+    properties:
+      authorize_url:
+        description: AuthorizeURL and TokenURL are the system's OAuth endpoints. Both
+          must be https and at hosts the network rules name, so the person approving
+          the plugin sees where the sign-in goes.
+        type: string
+      scopes:
+        description: Scopes are the OAuth scopes asked for.
+        items:
+          type: string
+        type: array
+      token_field:
+        description: TokenField is the config setting the host writes the access token
+          into.
+        type: string
+      token_url:
+        type: string
+      type:
+        type: string
+    type: object
   pluginsdk.IdentityScope:
     enum:
     - network
@@ -5830,6 +5853,10 @@ definitions:
       network:
         items:
           $ref: '#/definitions/pluginsdk.NetworkRule'
+        type: array
+      sign_in:
+        items:
+          $ref: '#/definitions/pluginsdk.HostSignIn'
         type: array
     type: object
   pluginsdk.Reversibility:
