@@ -89,6 +89,9 @@ type Run struct {
 	AllowedPrivateHosts []string
 	// AllowedPaths are the local paths the pipeline's owner confirmed.
 	AllowedPaths []string
+	// MemoryBytes and Processes are the pipeline's own limits for each plugin process, when it sets them; zero leaves the plugin's.
+	MemoryBytes uint64
+	Processes   uint64
 	// Limits cap the run.
 	Limits RunLimits
 

@@ -21,7 +21,7 @@ func TestAPluginOverItsMemoryLimitIsToldWhichSettingToRaise(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			eachCommunityLevel(t, func(t *testing.T, level sandbox.Level) {
-				source := NewCommunitySource(hostilePlugin(t), hostileMeta(), CommunityOptions{ForceLevel: level, Limits: sandbox.Limits{MemoryBytes: 256 << 20}})
+				source := NewCommunitySource(hostilePlugin(t), hostileMeta(), CommunityOptions{ForceLevel: level, Resources: community.ResourceSettings{Memory: 256 << 20}})
 				_, err := source.Discover(context.Background(), config)
 				require.ErrorIs(t, err, community.ErrOverLimit)
 				var limit *sandbox.LimitError
@@ -50,10 +50,22 @@ func eachCommunityLevel(t *testing.T, f func(*testing.T, sandbox.Level)) {
 // A plugin that runs more threads than it may is stopped or refused them, and the error names the setting.
 func TestAPluginOverItsProcessLimitIsToldWhichSettingToRaise(t *testing.T) {
 	eachCommunityLevel(t, func(t *testing.T, level sandbox.Level) {
-		source := NewCommunitySource(hostilePlugin(t), hostileMeta(), CommunityOptions{ForceLevel: level, Limits: sandbox.Limits{Processes: 48}})
+		source := NewCommunitySource(hostilePlugin(t), hostileMeta(), CommunityOptions{ForceLevel: level, Resources: community.ResourceSettings{Processes: 48}})
 		_, err := source.Discover(context.Background(), RawPluginConfig{"threads": 200, "hold_millis": 1500})
 		require.ErrorIs(t, err, community.ErrOverLimit)
 		assert.Contains(t, err.Error(), "plugins.community.limits.processes (now 48)")
+	})
+}
+
+// A pipeline that sets its own limit is told to change that limit, not the operator's.
+func TestAPipelineOverItsOwnLimitIsToldToChangeIt(t *testing.T) {
+	eachCommunityLevel(t, func(t *testing.T, level sandbox.Level) {
+		source := NewCommunitySource(hostilePlugin(t), hostileMeta(), CommunityOptions{ForceLevel: level})
+		run := sandbox.NewRun("orders")
+		run.MemoryBytes = 256 << 20
+		_, err := source.Discover(sandbox.WithRun(context.Background(), run), RawPluginConfig{"alloc_bytes": 400 << 20, "hold_millis": 1500})
+		require.ErrorIs(t, err, community.ErrOverLimit)
+		assert.Contains(t, err.Error(), "raise the pipeline's resources.memory (now 256MiB)")
 	})
 }
 
