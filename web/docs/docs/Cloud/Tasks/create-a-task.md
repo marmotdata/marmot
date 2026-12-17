@@ -8,7 +8,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Create a task
 
-Describe what a [task](index.md) should take care of, check the steps Marmot sets up from your words, and create it. The example on this page answers a question every Monday morning: which listing categories drove last week's change in GMV. [Your first task](first-task.md) walks through a complete task once, including posting its result to Slack.
+Describe what a [task](index.md) should take care of, check the steps Marmot sets up from your words, and create it. The example on this page answers a question every Monday morning: which listing categories drove last week's change in GMV. To build one task from start to finish, including running it and scheduling it, follow [Run your first scheduled task](first-task.md).
 
 ## Before you start
 
@@ -45,22 +45,16 @@ Naming the tables to use saves the agent a few steps, but it isn't required. If 
 
 The draft opens as one page: the task's name, its words under **What it does**, the whole task in one sentence and its steps in the order they happen. Select **Change** on a step to open it, and **Done** to close it.
 
-1. Select the pencil beside the name to rename it, such as `Weekly GMV check`.
-2. Check **Starts**. For the example, it says **Every Monday at 09:00 UTC**. To change it, select **Change**, choose **On a schedule** and **Repeating**, set **Repeats** to **Every week**, **On** to **Monday** and **At** to `09:00`, then select **Done**.
-3. Check **Looks at**. Every task can search the catalog, read knowledge, see recent pipeline runs and run queries.
-4. Check **May change**. Leave it at **Changes nothing**, so the task only reads. To give a task tools that look at or change another system, see [Let a task act](let-a-task-act.md).
-5. Check **Tells you**. Every run's result is kept on the task's page.
+Select the pencil beside the name to rename it, such as `Weekly GMV check`. Each step holds one part of the task:
 
-Schedules are saved in UTC. When you give a time in your words, Marmot reads it in your time zone and shows **Saved as** with the time in UTC. [When a task runs](when-tasks-run.md) covers schedules and events.
+| Step | What it holds | More |
+| --- | --- | --- |
+| **Starts** | Only when someone runs it, on a schedule, or when an asset changes, a pipeline fails or an alert fires. For the example, **Every Monday at 09:00 UTC**. | [When a task runs](when-tasks-run.md) |
+| **Looks at** | What the agent can read. Every task can search the catalog, read knowledge, see recent pipeline runs and run queries. | [Let a task act](let-a-task-act.md) |
+| **May change** | **Changes nothing** unless you give the task tools that change another system, each with the people who approve it. | [Let a task act](let-a-task-act.md) |
+| **Tells you** | Where results go. Every run's result is kept on the task's page. | [Get Tasks in Discord or Slack](chat.md) |
 
-The **Starts** step set to every Monday at 09:00:
-
-<ThemedImg
-  lightSrc="/img/cloud-create-task-when-light.png"
-  darkSrc="/img/cloud-create-task-when-dark.png"
-  alt="The Starts step with On a schedule and Repeating chosen, repeating every week on Monday at 09:00 UTC, with the next run shown"
-  size="panel"
-/>
+Schedules are saved in UTC. When you give a time in your words, Marmot reads it in your time zone and shows **Saved as** with the time in UTC.
 
 To change what the task does, edit its words under **What it does** and select **Update**. Marmot drafts the steps again and marks the ones that changed. While the words and the steps differ, **Create task** reads **Review changes**, so a task is never saved with words its steps don't show. Under **Runbooks that may help**, add a runbook from knowledge to write a line into the task asking it to follow that runbook.
 
