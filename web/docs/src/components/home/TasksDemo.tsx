@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 
 /*
  * Creating a task, played from the product's own elements at the app's size and scaled to fit: the job is typed into the box, Marmot drafts
- * it, and the task's four parts appear in order, ending on the pull request that waits for approval. Labels are the Cloud UI's own (TaskSteps,
+ * it, and the task's four parts fill in, one row each,, ending on the pull request that waits for approval. Labels are the Cloud UI's own (TaskSteps,
  * DraftComposer) and the tool names are the plugins' own. It plays while on screen and loops; under reduced motion it rests on the finished
  * draft. Before the elements are defined the same markup shows the finished draft.
  */
@@ -27,50 +27,34 @@ function frameAt(t: number): Frame {
   return { typed, drafting, steps };
 }
 
-function Step({ part, icon, heading, shown, children, footer }: {
+function Row({ part, icon, label, shown, children }: {
   part: string;
   icon: string;
-  heading: string;
+  label: string;
   shown: boolean;
   children: React.ReactNode;
-  footer?: React.ReactNode;
 }): JSX.Element {
   return (
-    <li className={`mkt-taskdemo__step${shown ? " is-shown" : ""}`}>
-      <div className="mkt-taskdemo__rail">
-        <span className={`mkt-taskdemo__dot is-${part}`}>
-          <mm-icon name={icon}></mm-icon>
-        </span>
-        <span className="mkt-taskdemo__line"></span>
-      </div>
-      <mm-panel heading={heading} padding="default">
-        <div className="mkt-taskdemo__body">{children}</div>
-        {footer && <div slot="footer">{footer}</div>}
-      </mm-panel>
+    <li className="mkt-taskdemo__row">
+      <span className={`mkt-taskdemo__dot is-${part}`}>
+        <mm-icon name={icon}></mm-icon>
+      </span>
+      <span className="mkt-taskdemo__label">{label}</span>
+      <div className={`mkt-taskdemo__value${shown ? " is-shown" : ""}`}>{children}</div>
     </li>
   );
 }
 
 function Lead({ provider, children }: { provider?: string; children: React.ReactNode }): JSX.Element {
   return (
-    <p className="mkt-taskdemo__lead">
+    <span className="mkt-taskdemo__lead">
       {provider === "marmot" ? (
         <mm-logo variant="monogram" size="20" label=""></mm-logo>
       ) : provider ? (
         <mm-provider-logo provider={provider} size="20" decorative></mm-provider-logo>
       ) : null}
       {children}
-    </p>
-  );
-}
-
-function Chips({ items }: { items: string[] }): JSX.Element {
-  return (
-    <div className="mkt-taskdemo__chips">
-      {items.map((i) => (
-        <mm-tag key={i}>{i}</mm-tag>
-      ))}
-    </div>
+    </span>
   );
 }
 
@@ -88,7 +72,6 @@ export default function TasksDemo(): JSX.Element {
     void Promise.all([
       import("@marmotdata/icons/define.js"),
       import("@marmotdata/elements/panel.js"),
-      import("@marmotdata/elements/tag.js"),
       import("@marmotdata/elements/status-pill.js"),
       import("@marmotdata/elements/textarea.js"),
       import("@marmotdata/elements/button.js"),
@@ -154,7 +137,7 @@ export default function TasksDemo(): JSX.Element {
           style={{ inlineSize: WIDTH, transform: `scale(${fit.k})` }}
         >
           <div className="mkt-taskdemo__composer">
-            <mm-textarea label="What should it take care of?" rows="3" value={PROMPT.slice(0, f.typed)}></mm-textarea>
+            <mm-textarea label="What should it take care of?" rows="2" value={PROMPT.slice(0, f.typed)}></mm-textarea>
             <div className="mkt-taskdemo__bar">
               <mm-button variant="text">Set up manually</mm-button>
               <mm-button variant="primary" loading={f.drafting ? "" : undefined}>
@@ -162,41 +145,27 @@ export default function TasksDemo(): JSX.Element {
               </mm-button>
             </div>
           </div>
-          <ol className="mkt-taskdemo__steps">
-            <Step part="when" icon="bolt" heading="Starts" shown={f.steps >= 1}>
-              <Lead provider="grafana">When a Grafana alert starts firing</Lead>
-            </Step>
-            <Step part="reads" icon="visibility" heading="Looks at" shown={f.steps >= 2}>
-              <Lead provider="grafana">Grafana</Lead>
-              <Chips items={["Query metrics"]} />
-              <Lead provider="github">GitHub</Lead>
-              <Chips items={["Read a file"]} />
-              <Lead provider="marmot">Marmot</Lead>
-              <Chips items={["Search the catalog", "Run queries"]} />
-            </Step>
-            <Step
-              part="changes"
-              icon="restart-alt"
-              heading="May change"
-              shown={f.steps >= 3}
-              footer={
+          <mm-panel heading="New task" padding="none">
+            <ol className="mkt-taskdemo__rows">
+              <Row part="when" icon="bolt" label="Starts" shown={f.steps >= 1}>
+                <Lead provider="grafana">When a Grafana alert starts firing</Lead>
+              </Row>
+              <Row part="reads" icon="visibility" label="Looks at" shown={f.steps >= 2}>
+                <Lead provider="grafana">Query metrics</Lead>
+                <Lead provider="github">Read a file</Lead>
+                <Lead provider="marmot">Run queries</Lead>
+              </Row>
+              <Row part="changes" icon="restart-alt" label="May change" shown={f.steps >= 3}>
+                <Lead provider="github">Open a pull request</Lead>
                 <mm-status-pill status="warning" icon="lock">
                   Asks Analytics Engineering first
                 </mm-status-pill>
-              }
-            >
-              <Lead provider="github">Open a pull request</Lead>
-              <mm-text variant="dense" tone="secondary" block>
-                Only what the alert is about
-              </mm-text>
-            </Step>
-            <Step part="results" icon="forum" heading="Tells you" shown={f.steps >= 4}>
-              <Lead provider="slack">#data-help on Slack</Lead>
-              <mm-text variant="dense" tone="secondary" block>
-                Every run's result is also kept on the task page
-              </mm-text>
-            </Step>
-          </ol>
+              </Row>
+              <Row part="results" icon="forum" label="Tells you" shown={f.steps >= 4}>
+                <Lead provider="slack">#data-help on Slack</Lead>
+              </Row>
+            </ol>
+          </mm-panel>
         </div>
       </div>
     </figure>

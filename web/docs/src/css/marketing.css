@@ -2732,13 +2732,15 @@
 		gap: var(--space-8) var(--space-12);
 		align-items: center;
 	}
-	/* The four points under the way in, split by hairlines, so the words run as tall as the demo beside them. */
+	/* The four points under the way in, two by two and split by hairlines, so the words run about as tall as the demo beside them. */
 	.mkt-tasks__points {
 		justify-self: stretch;
 		list-style: none;
 		margin: var(--space-8) 0 0;
 		padding: 0;
 		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		column-gap: var(--space-8);
 	}
 	.mkt-tasks__points li {
 		padding-block: var(--space-4);
@@ -2804,42 +2806,34 @@
 		align-items: center;
 		margin-block-start: var(--space-3);
 	}
-	.mkt-taskdemo__steps {
-		display: grid;
+	/* One row per part: its coloured mark and label stay while the prompt is typed, and the value fills in once it is drafted. */
+	.mkt-taskdemo__rows {
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
-	.mkt-taskdemo__step {
+	.mkt-taskdemo__row {
 		display: grid;
-		grid-template-columns: 32px minmax(0, 1fr);
-		gap: var(--space-4);
-		opacity: 0;
-		transform: translateY(6px);
-		transition: opacity var(--mm-dur-dialog, 220ms) var(--mm-ease, ease), transform var(--mm-dur-dialog, 220ms) var(--mm-ease, ease);
-	}
-	.mkt-taskdemo__step.is-shown {
-		opacity: 1;
-		transform: none;
-	}
-	.mkt-taskdemo__rail {
-		display: flex;
-		flex-direction: column;
+		grid-template-columns: 28px 96px minmax(0, 1fr);
 		align-items: center;
-		padding-block-start: var(--space-3);
+		gap: var(--space-3);
+		min-block-size: 52px;
+		padding: var(--space-2) var(--space-4);
+	}
+	.mkt-taskdemo__row + .mkt-taskdemo__row {
+		border-block-start: 1px solid var(--mm-rule);
 	}
 	.mkt-taskdemo__dot {
 		display: grid;
 		place-items: center;
-		flex: none;
-		inline-size: 32px;
-		block-size: 32px;
+		inline-size: 28px;
+		block-size: 28px;
 		border: 1px solid currentColor;
 		border-radius: var(--radius-full);
 		background: var(--mm-surface);
 	}
 	.mkt-taskdemo__dot mm-icon {
-		--mm-icon-size: 18px;
+		--mm-icon-size: 16px;
 	}
 	.mkt-taskdemo__dot.is-when {
 		color: var(--mm-primary);
@@ -2853,41 +2847,32 @@
 	.mkt-taskdemo__dot.is-results {
 		color: var(--mm-success);
 	}
-	.mkt-taskdemo__line {
-		flex: 1;
-		inline-size: 2px;
-		margin-block: var(--space-1);
-		background: var(--mm-rule);
+	.mkt-taskdemo__label {
+		font: var(--text-label);
+		color: var(--mm-text-2);
 	}
-	.mkt-taskdemo__step:last-child .mkt-taskdemo__line {
-		display: none;
-	}
-	.mkt-taskdemo__step mm-panel {
-		min-inline-size: 0;
-		margin-block-end: var(--space-4);
-	}
-	.mkt-taskdemo__step:last-child mm-panel {
-		margin-block-end: 0;
-	}
-	.mkt-taskdemo__body {
-		display: grid;
-		gap: var(--space-2);
-	}
-	.mkt-taskdemo__lead {
-		display: flex;
-		align-items: center;
-		gap: var(--space-2);
-		margin: 0;
-		font: var(--text-body-strong);
-	}
-	.mkt-taskdemo__chips {
+	.mkt-taskdemo__value {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-4);
+		opacity: 0;
+		transform: translateX(-4px);
+		transition: opacity var(--mm-dur-dialog, 220ms) var(--mm-ease, ease), transform var(--mm-dur-dialog, 220ms) var(--mm-ease, ease);
+	}
+	.mkt-taskdemo__value.is-shown {
+		opacity: 1;
+		transform: none;
+	}
+	.mkt-taskdemo__lead {
+		display: inline-flex;
+		align-items: center;
 		gap: var(--space-2);
-		margin-block-end: var(--space-2);
+		font: var(--text-dense);
+		font-weight: 600;
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.mkt-taskdemo__step {
+		.mkt-taskdemo__value {
 			transition: none;
 		}
 	}
