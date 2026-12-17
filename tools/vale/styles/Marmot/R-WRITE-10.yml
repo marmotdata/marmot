@@ -1,18 +1,20 @@
-# Filler and hype words that add nothing and cost trust when the task is not easy for the reader. "Seamless" and "supercharge" are caught by R-WRITE-5.
+# Filler and hype words that add nothing and cost trust when the task is not easy for the reader. "Seamless" and "supercharge" are caught by R-WRITE-5. "Just" counts only as filler: a capitalised "Just" followed by another capitalised word is taken as part of a name.
 extends: existence
 message: "Cut '%s': it adds nothing, and the reader may not find it easy."
 link: https://github.com/marmotdata/marmot/blob/main/RULES.md#writing
 level: error
-ignorecase: true
+ignorecase: false
 tokens:
-  - simply
-  - 'just(?! now| eat|-in-time)'
-  - easy
-  - easily
-  - straightforward
-  - obviously
-  - merely
-  - please
-  - powerful
-  - robust
-  - 'unlock(?:s|ing)?'
+  - '(?i:simply)'
+  - 'just(?! now|-in-time)'
+  - 'Just(?! now|-in-time| [A-Z])'
+  - 'JUST'
+  - '(?i:easy)'
+  - '(?i:easily)'
+  - '(?i:straightforward)'
+  - '(?i:obviously)'
+  - '(?i:merely)'
+  - '(?i:please)'
+  - '(?i:powerful)'
+  - '(?i:robust)'
+  - '(?i:unlock(?:s|ing)?)'
