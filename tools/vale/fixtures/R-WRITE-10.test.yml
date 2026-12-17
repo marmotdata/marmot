@@ -2,7 +2,7 @@
 - name: pass
   rule: ../styles/Marmot/R-WRITE-10.yml
   input: |
-    Run the pipeline, and the assets appear in the catalog. The run finished just now. The lease is unlocked. Admins get just-in-time access. The vendor is called Just Ledger.
+    Run the pipeline, and the assets appear in the catalog. The run finished just now. The lease is unlocked. Admins get just-in-time access. The product is called Just Foo Bar.
   absent: Marmot.R-WRITE-10
 - name: fail
   rule: ../styles/Marmot/R-WRITE-10.yml

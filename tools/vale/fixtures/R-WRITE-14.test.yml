@@ -5,7 +5,7 @@
   input: |
     # Serve queries from your network
 
-    ## Connect Databricks with the Claude Agent SDK
+    ## Connect Foo Bar with the Baz SDK
   absent: Marmot.R-WRITE-14
 - name: fail
   rule: ../styles/Marmot/R-WRITE-14.yml
