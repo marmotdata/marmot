@@ -40,7 +40,8 @@ Exit 0 is a pass; exit 3 means only infrastructure (`skip-infra`) or `todo` stop
      one-line summary, where the evidence lives and a `match` built from the recorded failure messages that
      matches every message the test printed (R-TEST-4).
    - The test or `expected.json` is wrong: fix it from the fixture and source trace, and add the reason to the
-     `trace` field (R-TEST-3).
+     `trace` field (R-TEST-3). A journey that depends on other data on the stack (row order, a top-N list, the
+     size of the user list) is a test bug: scope it to the data it created.
 3. **flaky** (failed, then passed on the runner's single rerun): find the cause first; shared state, ordering,
    time and ports are the usual ones. If it cannot be fixed now, add a `quarantine.json` entry with a reason,
    `added` today and `expires` at most 14 days later. The cap is 5% of the tests run.

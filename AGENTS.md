@@ -43,7 +43,10 @@ A plugin change also needs `make verify-plugin P=<name>`. `make -k verify` shows
 - `marmot ingest` on a fresh home directory downloads every core plugin first; tests set
   `MARMOT_PLUGINS_AUTOINSTALL=false`.
 - `test/e2e` is its own module behind the `e2e` build tag, so `make verify` never runs it.
-- A change under `charts/` needs a `Chart.yaml` version bump; CI checks the increment.
+- A change under `charts/` needs a `Chart.yaml` version bump; CI checks the increment. `make chart-lint` fails
+  in a git worktree, so run `ct lint --all` there; in a new worktree also run `pnpm install` in `web/marmot`.
+- Runs carry a finalizer: delete Runs before removing the operator, or their namespaces stay Terminating. The
+  chart's default image is the last release, so test unreleased operator code with an image built from the tree.
 - Security behaviour contributors must keep (body limits, signing key, WebSocket auth, MCP output, token
   rules) is listed as decisions D-6 to D-16 in RULES.md.
 
@@ -92,6 +95,5 @@ A new rule gets the next free id in its section and a "Checked by" entry; ids ar
 - Commit only when asked; one logical change per commit, each passing `make verify` (R-PROC-4).
 - Before committing a shared file (`Makefile`, `AGENTS.md`, `RULES.md`, `test/e2e/manifest.json`,
   `expected_failures.json`), diff it and stage only your own hunks (R-PROC-1).
-- Messages are `area: what changed`, in neutral terms; a security fix never explains how to exploit the old
-  behaviour (R-PROC-2).
+- Messages are `area: what changed`, in neutral terms; a security fix never explains an exploit (R-PROC-2).
 - Never run commands that act on resources you did not create, such as Docker prune or `pkill -f` (R-PROC-3).

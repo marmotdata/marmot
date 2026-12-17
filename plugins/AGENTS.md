@@ -17,5 +17,7 @@ What differs under `plugins/`. The `add-plugin` skill walks through a new plugin
   Name assets with the SDK's MRN helpers so that works.
 - Docs are `plugins/<name>/README.md`, published with each release (R-DOC-2).
 - Every plugin has an E2E test in `test/e2e/plugins/<name>` with an entry in `test/e2e/manifest.json`.
-- Releases are tagged `plugins/<name>/v<version>` by `scripts/release-plugins.sh`; release tooling pins core
-  plugins in `internal/plugin/install/core_plugins.json` (D-5).
+- Releases are tagged `plugins/<name>/v<version>` by `scripts/release-plugins.sh --push`. Nothing pins them
+  automatically: once the release workflow has published, a `plugin: pin` commit updates the version and
+  digest in `internal/plugin/install/core_plugins.json` (D-5). Index advisories match released versions
+  only, so a security fix needs a tag before `auto_update` can offer it.

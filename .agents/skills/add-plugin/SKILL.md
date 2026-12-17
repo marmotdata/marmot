@@ -40,7 +40,7 @@ description: Use when adding a new Marmot plugin under plugins/<name>, including
 `plugins/postgresql/README.md`: what it discovers, the MRN form, required permissions and anything a user must
 know about removal or metrics. `make verify-prose` checks the README and the plugin's `label`, `description` and
 `Meta` text against R-WRITE-*: labels in sentence case, descriptions one or two plain sentences. Do not add pages under
-`web/docs/docs/Plugins/`, and do not edit `internal/plugin/install/core_plugins.json` (D-5).
+`web/docs/docs/Plugins/`, and do not edit `internal/plugin/install/core_plugins.json`: it is pinned after the plugin's first release (D-5).
 
 Add an entry for the plugin to `web/docs/src/data/plugins.ts` (its id, a short display name, its
 `Meta.Description` and an icon), without a `docId`; `make verify-prose` fails until it is there.
