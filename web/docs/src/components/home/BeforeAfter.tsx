@@ -16,7 +16,7 @@ import { terrain } from "@site/src/marketing/terrain";
  * customer table. With Marmot the ground is surveyed: one logged route to the right table, and
  * the personal data fenced off as a restricted zone that a query is refused at. The story plays one
  * sheet and then crossfades to the other, captioned beside them like the chapters' points; choosing
- * a caption shows that sheet.
+ * a caption shows that sheet. The sheets sit raised in a contour well, the same picture treatment as Tasks.
  */
 
 interface Point {
@@ -260,6 +260,8 @@ export default function BeforeAfter({ head }: { head?: React.ReactNode }): JSX.E
         <Beats points={HALVES} player={player} bounds={BOUNDS} className="mkt-chapter__points mkt-survey__halves" />
       </div>
 
+      <div className="mkt-pics mkt-survey__well">
+      <mm-topography seed="5" density="sparse" fade="edges"></mm-topography>
       <div className="mkt-survey__frame" ref={frame}>
       <div className={`mkt-survey__sheet is-without${s.sheet === "without" ? " is-shown" : ""}`}>
         <div className="mkt-survey__map">
@@ -334,6 +336,7 @@ export default function BeforeAfter({ head }: { head?: React.ReactNode }): JSX.E
         </div>
       </div>
 
+      </div>
       </div>
 
       {tall && (

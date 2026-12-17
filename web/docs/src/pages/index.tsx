@@ -159,20 +159,7 @@ export default function Home(): JSX.Element {
 
         <Problem />
 
-        <section className="mkt-block" aria-labelledby="change">
-          <div className="mm-container">
-            <BeforeAfter
-              head={
-                <div>
-                  <h2 className="mkt-teams__heading" id="change">
-                    Text-to-SQL vs. Marmot
-                  </h2>
-                  <p className="mkt-chapter__lede">The same finance agent, looking for last week’s revenue in the same six tables.</p>
-                </div>
-              }
-            />
-          </div>
-        </section>
+        <TasksShowcase />
 
         <section className="mkt-block mkt-tour-band" aria-labelledby="teams">
           <mm-topography seed="7" density="sparse" fade="end"></mm-topography>
@@ -186,10 +173,22 @@ export default function Home(): JSX.Element {
           </div>
         </section>
 
+        <section className="mkt-block" aria-labelledby="change">
+          <div className="mm-container">
+            <BeforeAfter
+              head={
+                <div>
+                  <h2 className="mkt-trust__title" id="change">
+                    Text-to-SQL vs. Marmot
+                  </h2>
+                  <p className="mkt-block__lede">The same finance agent, looking for last week’s revenue in the same six tables.</p>
+                </div>
+              }
+            />
+          </div>
+        </section>
+
         <TourAction />
-
-        <TasksShowcase />
-
 
         <section className="mkt-block mkt-block--rule mkt-trust" aria-labelledby="trust">
           <div className="mm-container">

@@ -1765,17 +1765,25 @@
 	}
 	/* What changes, condensed: the heading and the two captions on one side, and one frame on the
 	   other where the unmapped and the surveyed sheet take turns, crossfading as the story moves on. */
+	/* Laid out like Tasks: the words on the left, the picture raised in a contour well on the right. */
 	.mkt-survey {
 		display: grid;
-		grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-		gap: var(--space-8) clamp(var(--space-12), 15vw - 144px, calc(var(--space-12) * 2));
+		grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+		gap: var(--space-8) var(--space-12);
 		align-items: center;
 	}
-	/* The picture leads on the left, so the page alternates with the tour above it. */
 	.mkt-survey__text {
 		display: grid;
 		gap: var(--space-8);
-		order: 2;
+	}
+	.mkt-survey__well {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		padding: var(--space-12) var(--space-8);
+		border-radius: var(--radius-md);
+	}
+	.mkt-survey__well .mkt-survey__sheet {
+		box-shadow: var(--shadow-dialog);
 	}
 	.mkt-survey > .mkt-survey__text .mkt-survey__halves {
 		display: grid;
@@ -1796,9 +1804,6 @@
 	@media (max-width: 1080px) {
 		.mkt-survey {
 			grid-template-columns: minmax(0, 1fr);
-		}
-		.mkt-survey__text {
-			order: 0;
 		}
 	}
 	.mkt-survey__map {
