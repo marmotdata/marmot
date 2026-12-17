@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import OAuthButtons from '#components/auth/OAuthButtons.svelte';
+	import TOTPSettings from '#components/auth/TOTPSettings.svelte';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { formatDate } from '#lib/utils/index.ts';
@@ -21,6 +22,7 @@
 	let name = $state('');
 	let password = $state('');
 	let confirm = $state('');
+	let enrollmentToken = $state('');
 
 	onMount(async () => {
 		try {
@@ -48,8 +50,18 @@
 		}
 		saving = true;
 		try {
-			const { access_token } = await acceptInvite(token, password, name.trim());
-			auth.setToken(access_token);
+			const accepted = await acceptInvite(token, password, name.trim());
+			if (accepted.requires_totp_enrollment && accepted.mfa_token) {
+				password = '';
+				confirm = '';
+				enrollmentToken = accepted.mfa_token;
+				return;
+			}
+			if (!accepted.access_token) {
+				window.location.assign(resolve('/login'));
+				return;
+			}
+			auth.setToken(accepted.access_token);
 			window.location.assign(resolve('/'));
 		} catch (err) {
 			error = err instanceof Error ? err.message : m.invite_error_accept();
@@ -83,6 +95,10 @@
 				</mm-heading>
 				<mm-text variant="body" tone="secondary" block>{loadError}</mm-text>
 				<mm-button href={resolve('/login')} icon="login">{m.invite_go_to_sign_in()}</mm-button>
+			{:else if enrollmentToken}
+				<mm-heading level={1} variant="display-title">{m.totp_enrollment_title()}</mm-heading>
+				<mm-text variant="body" tone="secondary" block>{m.totp_enrollment_help()}</mm-text>
+				<TOTPSettings {enrollmentToken} onEnrolled={() => window.location.assign(resolve('/'))} />
 			{:else}
 				<mm-heading level={1} variant="display-title">{m.invite_heading()}</mm-heading>
 				<mm-text variant="body" tone="secondary" block>

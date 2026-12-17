@@ -15,17 +15,17 @@ import (
 
 const loginHandoffCookieName = "marmot_login_ticket"
 
-// issueLoginHandoff parks the user an SSO callback just authenticated under a
+// issueLoginHandoff parks an authenticated user and how they signed in under a
 // one-time ticket, so the page it redirects to can trade the ticket for a
-// token. The ticket goes out in a cookie; nothing but the user id is stored.
-func (h *Handler) issueLoginHandoff(w http.ResponseWriter, r *http.Request, userID string) error {
+// token. The ticket goes out in a cookie; no token sits in the database.
+func (h *Handler) issueLoginHandoff(w http.ResponseWriter, r *http.Request, userID, authMethod string) error {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return fmt.Errorf("generating handoff ticket: %w", err)
 	}
 	ticket := base64.RawURLEncoding.EncodeToString(buf)
 
-	if err := h.oauthProvider.Store.PutLoginHandoff(r.Context(), ticket, userID); err != nil {
+	if err := h.oauthProvider.Store.PutLoginHandoff(r.Context(), ticket, userID, authMethod); err != nil {
 		return fmt.Errorf("storing handoff ticket: %w", err)
 	}
 
@@ -50,7 +50,7 @@ func (h *Handler) handleLoginExchange(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Redeem first, so a failure later cannot leave the ticket usable.
-	userID, takeErr := h.oauthProvider.Store.TakeLoginHandoff(r.Context(), cookie.Value)
+	userID, authMethod, takeErr := h.oauthProvider.Store.TakeLoginHandoff(r.Context(), cookie.Value)
 
 	isSecure := h.cookiesAreSecure(r)
 	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: HttpOnly and SameSite are set, Secure follows the request scheme so plain HTTP installs keep working
@@ -80,7 +80,7 @@ func (h *Handler) handleLoginExchange(w http.ResponseWriter, r *http.Request) {
 
 	// Minted here rather than at the callback, so no token is ever written to
 	// the database.
-	token, err := h.authService.GenerateToken(r.Context(), usr, nil)
+	token, err := h.authService.GenerateToken(r.Context(), usr, sessionClaims(usr, authMethod))
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to generate token for login handoff")
 		common.RespondError(w, http.StatusInternalServerError, "Failed to complete login")

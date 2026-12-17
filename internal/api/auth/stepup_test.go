@@ -57,12 +57,13 @@ func (p *fakeReauthProvider) Reauthenticate(_ context.Context, _ string, b corea
 var stepUpNow = time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 
 type stepUpRig struct {
-	h       *Handler
-	users   map[string]*user.User
-	pwOK    map[string]bool
-	minted  []string
-	idp     *fakeReauthProvider
-	manager *coreauth.OAuthManager
+	h          *Handler
+	users      map[string]*user.User
+	pwOK       map[string]bool
+	minted     []string
+	lastMethod string
+	idp        *fakeReauthProvider
+	manager    *coreauth.OAuthManager
 }
 
 func newStepUpRig(t *testing.T) *stepUpRig {
@@ -94,8 +95,9 @@ func newStepUpRig(t *testing.T) *stepUpRig {
 		},
 	}
 	authSvc := &mockAuthService{
-		generateTokenFn: func(_ context.Context, u *user.User, _ map[string]interface{}) (string, error) {
+		generateTokenFn: func(_ context.Context, u *user.User, prefs map[string]interface{}) (string, error) {
 			rig.minted = append(rig.minted, u.ID)
+			rig.lastMethod, _ = prefs["auth_method"].(string)
 			return "fresh-token-for-" + u.ID, nil
 		},
 		validateTokenFn: func(_ context.Context, token string) (*coreauth.Claims, error) {

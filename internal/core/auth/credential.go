@@ -1,9 +1,10 @@
 package auth
 
-// Credential records what a request authenticated with, for features that must stop working as soon as that credential is revoked rather than when a derived token expires. Lookup is the SHA-256 lookup of an API key, the same value the key tables index, and empty for other kinds.
+// Credential records what a request authenticated with, for features that must stop working as soon as that credential is revoked rather than when a derived token expires. Lookup is the SHA-256 lookup of an API key, the same value the key tables index, and empty for other kinds. AuthMethod records how a session token signed in ("local" or "sso").
 type Credential struct {
-	Type   string
-	Lookup string
+	Type       string
+	Lookup     string
+	AuthMethod string
 }
 
 // Credential types. They name kinds of credential, not credentials.
@@ -13,6 +14,12 @@ const (
 	CredentialSession              = "session"
 	CredentialKubernetes           = "kubernetes"
 	CredentialOIDC                 = "oidc"
+)
+
+// Session authentication methods.
+const (
+	AuthMethodLocal = "local"
+	AuthMethodSSO   = "sso"
 )
 
 // IsAPIKey reports whether the credential is a user or service account API key.

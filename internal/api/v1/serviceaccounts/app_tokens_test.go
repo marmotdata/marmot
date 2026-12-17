@@ -55,9 +55,9 @@ func TestAppTokensCannotCreateServiceAccountKeys(t *testing.T) {
 
 	session, err := authSvc.GenerateToken(ctx, admin, nil)
 	require.NoError(t, err)
-	appToken, err := authSvc.GenerateTokenForClient(ctx, admin, "client-1", "grant-1")
+	appToken, err := authSvc.GenerateTokenForClient(ctx, admin, "client-1", "grant-1", nil)
 	require.NoError(t, err)
-	exchanged, err := authSvc.GenerateTokenForClient(ctx, admin, "urn:marmot:token-exchange", "")
+	exchanged, err := authSvc.GenerateTokenForClient(ctx, admin, "urn:marmot:token-exchange", "", nil)
 	require.NoError(t, err)
 
 	create := func(token string) *httptest.ResponseRecorder {

@@ -222,7 +222,7 @@ func (h *Handler) getInvite(w http.ResponseWriter, r *http.Request) {
 }
 
 // @Summary Accept an invitation
-// @Description Sets the invited member's password, activates them and signs them in. The link cannot be used again.
+// @Description Sets the invited member's password, activates them and signs them in. When two-factor authentication is required, the answer is a sign-in challenge (mfa_token and requires_totp_enrollment) instead of a session, as for a password sign-in. The link cannot be used again.
 // @Tags users
 // @Accept json
 // @Produce json
@@ -251,12 +251,6 @@ func (h *Handler) acceptInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := h.authService.GenerateToken(r.Context(), u, map[string]interface{}{"theme": ""})
-	if err != nil {
-		log.Error().Err(err).Str("user_id", u.ID).Msg("Failed to generate token")
-		common.RespondError(w, http.StatusInternalServerError, "Failed to generate token")
-		return
-	}
-
-	common.RespondJSON(w, http.StatusOK, TokenResponse{AccessToken: token, TokenType: "Bearer", ExpiresIn: 24 * 60 * 60})
+	// Same path as a password sign-in, so a required second factor is enrolled before any session
+	h.completeLocalLogin(w, r, u)
 }

@@ -267,12 +267,11 @@ func appRevokedKey(userID, clientID string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// PutLoginHandoff parks the user an SSO callback just authenticated, so the
-// page it redirects to can trade the ticket for a token. Only the user id is
-// stored: the token is minted at redemption, so no credential sits in the
-// database.
-func (s *Store) PutLoginHandoff(ctx context.Context, ticket, userID string) error {
-	data, err := encodeLoginHandoff(userID)
+// PutLoginHandoff parks an authenticated user and how they signed in under a
+// ticket, so the page it redirects to can trade the ticket for a token. The
+// token is minted at redemption, so no credential sits in the database.
+func (s *Store) PutLoginHandoff(ctx context.Context, ticket, userID, authMethod string) error {
+	data, err := encodeLoginHandoff(userID, authMethod)
 	if err != nil {
 		return err
 	}
@@ -288,14 +287,16 @@ func hashTicket(ticket string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// TakeLoginHandoff redeems a ticket and returns the user id it was issued for.
-// It returns ErrNoRecord when the ticket is unknown, expired or already spent.
-func (s *Store) TakeLoginHandoff(ctx context.Context, ticket string) (string, error) {
+// TakeLoginHandoff redeems a ticket and returns the user id and auth method it
+// was issued for. It returns ErrNoRecord when the ticket is unknown, expired or
+// already spent.
+func (s *Store) TakeLoginHandoff(ctx context.Context, ticket string) (userID, authMethod string, err error) {
 	data, err := s.repo.TakeSession(ctx, KindLoginHandoff, hashTicket(ticket))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	return decodeLoginHandoff(data)
+	h, err := decodeLoginHandoff(data)
+	return h.UserID, h.AuthMethod, err
 }
 
 // Marmot issues its own stateless JWTs rather than fosite access tokens, so
