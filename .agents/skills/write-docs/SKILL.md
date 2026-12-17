@@ -86,6 +86,8 @@ sentence-case label. Move pages in the sidebar, not on disk; when a page must mo
 - Edge cases that do not change what the reader does next; put them in troubleshooting if they matter.
 - Lines that narrate the page or restate a heading, and captions describing what a screenshot plainly shows.
 - A closing section that repeats the page ("What you built", "Summary"); end with "Next steps" (R-WRITE-25).
+- Niche tools in examples: use a widely used one or say it generically ("when a deployment fails", not
+  "when a Flux release fails") (R-WRITE-28).
 - Project jargon ("pilot team", "stakeholders", "adoption"): say "one team", "the people who use it" (R-WRITE-24).
 - Hedges and announcing phrases ("note that", "keep in mind", "actually", "very") and wordy forms ("in order
   to", "be able to") (R-WRITE-23, R-WRITE-26).

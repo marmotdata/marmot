@@ -95,6 +95,7 @@ Applies to UI strings in `web/marmot/messages/en.json`, user docs in `web/docs` 
 | R-WRITE-25 | A docs page ends with "Next steps", never a section that repeats it ("Summary", "Conclusion", "What you built") | The reader has just read it | `make verify-prose` (Vale `Marmot.R-WRITE-25`, error) |
 | R-WRITE-26 | No hedges, intensifiers or announcing phrases: very, really, actually, basically, essentially, quite, of course, in other words, "note that", "keep in mind that", "it's worth noting that" | They weaken the sentence and add no fact; if something matters, say it | `make verify-prose` (Vale `Marmot.R-WRITE-26`, error) |
 | R-WRITE-27 | Say what the product does in the present tense: "Marmot sends", not "Marmot will send" | The product already does it; the future tense reads as a promise | `make verify-prose` (Vale `Marmot.R-WRITE-27`, warning) |
+| R-WRITE-28 | An example names a widely used tool (Postgres, Snowflake, GitHub, Slack, Kubernetes) or stays generic ("when a deployment fails"); a niche tool is named only on the page about it or where the product's own behaviour depends on it | Readers who do not use a niche tool stop at its name and miss the point of the example | review |
 
 ## Docs
 
