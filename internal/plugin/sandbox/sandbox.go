@@ -5,9 +5,12 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"io"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +55,64 @@ type Status struct {
 	Reason string
 	// LandlockABI is the Landlock version of the kernel, or 0 where there is none.
 	LandlockABI int
+	// Resources is how a plugin's memory, processes and CPU are held to their limits, and ResourcesReason why it is not ResourcesCgroup.
+	Resources       ResourceControl
+	ResourcesReason string
+}
+
+// ResourceControl is how a plugin's use of memory, processes and CPU is held to its limits.
+type ResourceControl string
+
+const (
+	// ResourcesCgroup gives each plugin process a cgroup v2 of its own, below a cgroup delegated to Marmot: the kernel holds it to its memory, process and CPU limits exactly.
+	ResourcesCgroup ResourceControl = "cgroup"
+	// ResourcesWatchdog is the fallback: Marmot measures the plugin's memory and processes and stops it once it is over, the kernel caps its data segment at twice the memory limit, and CPU is not limited.
+	ResourcesWatchdog ResourceControl = "watchdog"
+)
+
+// The resources a LimitError names.
+const (
+	ResourceMemory    = "memory"
+	ResourceProcesses = "processes"
+	ResourceScratch   = "scratch"
+)
+
+// LimitError is the error of a plugin stopped, or refused what it asked for, because it reached one of its resource limits.
+type LimitError struct {
+	// Resource is ResourceMemory, ResourceProcesses or ResourceScratch.
+	Resource string
+	// Limit is the limit it reached, in bytes or processes.
+	Limit uint64
+	// By is what held it to the limit.
+	By ResourceControl
+	// Likely is set when the plugin crashed for want of memory without saying so, which is how a Go program may die at the data segment cap the watchdog sets at twice the memory limit.
+	Likely bool
+}
+
+func (e *LimitError) Error() string {
+	switch {
+	case e.Resource == ResourceMemory && e.Likely:
+		return fmt.Sprintf("the plugin crashed, most likely because it needed far more than the %s of memory it may use", FormatBytes(e.Limit))
+	case e.Resource == ResourceMemory:
+		return fmt.Sprintf("the plugin was stopped because it needed more than the %s of memory it may use", FormatBytes(e.Limit))
+	case e.Resource == ResourceProcesses:
+		return fmt.Sprintf("the plugin reached the %d processes and threads it may run at once", e.Limit)
+	default:
+		return fmt.Sprintf("the plugin was stopped because it wrote more than the %s a plugin may keep in its scratch directory", FormatBytes(e.Limit))
+	}
+}
+
+// FormatBytes writes a size the way the limit settings take it, in the largest unit it is a whole number of, such as 8GiB or 1536KiB, and otherwise in bytes.
+func FormatBytes(n uint64) string {
+	for _, unit := range []struct {
+		suffix string
+		shift  uint
+	}{{"TiB", 40}, {"GiB", 30}, {"MiB", 20}, {"KiB", 10}} {
+		if n >= 1<<unit.shift && n%(1<<unit.shift) == 0 {
+			return fmt.Sprintf("%d%s", n>>unit.shift, unit.suffix)
+		}
+	}
+	return fmt.Sprintf("%dB", n)
 }
 
 // ErrUnsupportedPlatform is returned on a platform with no sandbox. The error that wraps it says what to run instead.
@@ -86,8 +147,10 @@ type Limits struct {
 	OpenFiles uint64 `json:"open_files"`
 	// Processes caps the processes and threads it may have at once.
 	Processes uint64 `json:"processes"`
-	// MemoryBytes caps its address space. Zero leaves it uncapped, because a Go binary reserves far more address space than it uses.
+	// MemoryBytes caps the memory it uses, not the address space it reserves; zero leaves it uncapped. The plugin's Go runtime is told to collect garbage harder as it nears the cap.
 	MemoryBytes uint64 `json:"memory_bytes,omitempty"`
+	// CPUs caps its CPU time, in CPUs; zero leaves it uncapped. Only a cgroup can hold a plugin to it.
+	CPUs float64 `json:"cpus,omitempty"`
 }
 
 // Default limits.
@@ -148,13 +211,16 @@ type Launch struct {
 
 	base   string
 	limits Limits
+	// control is how the limits are held, and kernel, when set, the cgroup that holds them.
+	control ResourceControl
+	kernel  kernelLimits
 	// maxGroup, when positive, is the most processes the watchdog lets the plugin's process group hold.
 	maxGroup int
 	files    []*os.File
 	capture  *lineCapture
 
 	mu        sync.Mutex
-	violation string
+	violation *LimitError
 	stop      chan struct{}
 	closeOnce sync.Once
 }
@@ -169,11 +235,16 @@ func (l *Launch) Explain(err error) error {
 	if err == nil {
 		return nil
 	}
-	l.mu.Lock()
-	violation := l.violation
-	l.mu.Unlock()
-	if violation != "" {
-		return fmt.Errorf("%s: %w", violation, err)
+	limit := l.LimitReached()
+	if limit == nil && status.Code(err) == codes.Unavailable {
+		// The connection drops as the process dies, which can be before its last words reach the host or the kernel's count of what it did is read, so they are given a moment.
+		for deadline := time.Now().Add(exitSettle); limit == nil && time.Now().Before(deadline); {
+			time.Sleep(10 * time.Millisecond)
+			limit = l.LimitReached()
+		}
+	}
+	if limit != nil {
+		return fmt.Errorf("%w: %w", limit, err)
 	}
 	if said := l.capture.launcher(); said != "" {
 		// What the plugin protocol says about a process that never spoke adds nothing to the launcher's own words.
@@ -186,7 +257,46 @@ func (l *Launch) Explain(err error) error {
 func (l *Launch) Violation() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.violation
+	if l.violation == nil {
+		return ""
+	}
+	return l.violation.Error()
+}
+
+// LimitReached returns the resource limit the plugin reached, if it reached one: the one the watchdog stopped it for, the one its cgroup held it to, or the one its own runtime reported running out of.
+func (l *Launch) LimitReached() *LimitError {
+	l.mu.Lock()
+	violation := l.violation
+	l.mu.Unlock()
+	if violation != nil {
+		return violation
+	}
+	resource := ""
+	if l.kernel != nil {
+		resource = l.kernel.exceeded()
+	}
+	if resource == "" {
+		resource = l.capture.exhausted()
+	}
+	if resource == "" && l.kernel == nil && l.limits.MemoryBytes > 0 && l.capture.crashedInRuntime() {
+		return &LimitError{Resource: ResourceMemory, Limit: l.limits.MemoryBytes, By: l.control, Likely: true}
+	}
+	switch resource {
+	case ResourceMemory:
+		if l.limits.MemoryBytes > 0 {
+			return &LimitError{Resource: ResourceMemory, Limit: l.limits.MemoryBytes, By: l.control}
+		}
+	case ResourceProcesses:
+		return &LimitError{Resource: ResourceProcesses, Limit: l.limits.Processes, By: l.control}
+	}
+	return nil
+}
+
+// kernelLimits is a cgroup holding one plugin process to its limits.
+type kernelLimits interface {
+	// exceeded names the resource the kernel held the plugin to, or is "".
+	exceeded() string
+	remove()
 }
 
 // Close stops whatever is left of the plugin and removes its scratch directory. Call it after the SDK has killed the process, and also when the process was never started.
@@ -198,27 +308,32 @@ func (l *Launch) Close() {
 		for _, f := range l.files {
 			_ = f.Close()
 		}
+		if l.kernel != nil {
+			l.kernel.remove()
+		}
 		removeAll(l.base)
 	})
 }
 
-// watch stops the plugin when its scratch directory outgrows its cap, or when it runs more processes than it may where the kernel cannot hold it to an exact number. The per-file limit bounds a single write; this bounds the sum.
+// watch stops the plugin when its scratch directory outgrows its cap, when it runs more processes than it may where the kernel cannot hold it to an exact number, or when it uses more memory than it may where no cgroup holds it. The per-file limit bounds a single write; this bounds the sum.
 func (l *Launch) watch() {
 	ticker := time.NewTicker(watchInterval)
 	defer ticker.Stop()
-	for {
+	for tick := 0; ; tick++ {
 		select {
 		case <-l.stop:
 			return
 		case <-ticker.C:
 		}
-		var violation string
+		var violation *LimitError
 		if used := dirSize(l.Scratch); used > l.limits.ScratchBytes {
-			violation = fmt.Sprintf("the plugin was stopped because it wrote more than the %d MiB a plugin may keep in its scratch directory", l.limits.ScratchBytes>>20)
-		} else if l.maxGroup > 0 && groupSize(l.Cmd) > l.maxGroup {
-			violation = fmt.Sprintf("the plugin was stopped because it ran more than the %d processes a plugin may run at once", l.maxGroup)
+			violation = &LimitError{Resource: ResourceScratch, Limit: uint64(l.limits.ScratchBytes), By: ResourcesWatchdog} //nolint:gosec // G115: withDefaults makes it positive
+		} else if l.maxGroup > 0 && groupTasks(l.Cmd) > l.maxGroup {
+			violation = &LimitError{Resource: ResourceProcesses, Limit: uint64(l.maxGroup), By: ResourcesWatchdog} //nolint:gosec // G115: a small positive count
+		} else if l.kernel == nil && l.limits.MemoryBytes > 0 && tick%memoryEvery == 0 && groupMemory(l.Cmd) > l.limits.MemoryBytes {
+			violation = &LimitError{Resource: ResourceMemory, Limit: l.limits.MemoryBytes, By: ResourcesWatchdog}
 		}
-		if violation != "" {
+		if violation != nil {
 			l.mu.Lock()
 			l.violation = violation
 			l.mu.Unlock()
@@ -228,8 +343,14 @@ func (l *Launch) watch() {
 	}
 }
 
-// watchInterval is how often the scratch directory is measured.
-const watchInterval = 100 * time.Millisecond
+// exitSettle is how long Explain waits, for a plugin whose connection dropped, to learn whether it reached a limit.
+const exitSettle = 500 * time.Millisecond
+
+// watchInterval is how often the scratch directory is measured, and memoryEvery how many of those go by between two measures of memory, which costs more.
+const (
+	watchInterval = 100 * time.Millisecond
+	memoryEvery   = 3
+)
 
 // debugOutput, when set, also receives everything a plugin process writes to its standard error. Tests set it.
 var debugOutput io.Writer
@@ -238,6 +359,9 @@ var debugOutput io.Writer
 type lineCapture struct {
 	mu    sync.Mutex
 	lines []string
+	// ran is the resource the plugin's own runtime said it ran out of, if any, and runtimeCrash whether the runtime itself crashed, as Go's may when memory is refused it.
+	ran          string
+	runtimeCrash bool
 }
 
 func (c *lineCapture) Write(p []byte) (int, error) {
@@ -250,8 +374,37 @@ func (c *lineCapture) Write(p []byte) (int, error) {
 		if i := bytes.Index(line, []byte(launcherPrefix)); i >= 0 && len(c.lines) < 8 {
 			c.lines = append(c.lines, strings.TrimSpace(string(line[i+len(launcherPrefix):])))
 		}
+		if c.ran == "" {
+			c.ran = runtimeExhausted(line)
+		}
+		if bytes.Contains(line, []byte("SIGSEGV: segmentation violation")) || bytes.Contains(line, []byte("unexpected fault address")) {
+			c.runtimeCrash = true
+		}
 	}
 	return len(p), nil
+}
+
+// runtimeExhausted names the resource a line of a Go program's dying words says it ran out of, or is "".
+func runtimeExhausted(line []byte) string {
+	switch {
+	case bytes.Contains(line, []byte("runtime: out of memory")), bytes.Contains(line, []byte("fatal error: out of memory")), bytes.Contains(line, []byte("fatal error: runtime: cannot allocate memory")):
+		return ResourceMemory
+	case bytes.Contains(line, []byte("failed to create new OS thread")), bytes.Contains(line, []byte("pthread_create failed")):
+		return ResourceProcesses
+	}
+	return ""
+}
+
+func (c *lineCapture) crashedInRuntime() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.runtimeCrash
+}
+
+func (c *lineCapture) exhausted() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ran
 }
 
 func (c *lineCapture) launcher() string {
@@ -280,14 +433,18 @@ const (
 	configFD = 4
 )
 
-// pluginEnv is the whole environment of a confined plugin, besides the handshake variables the SDK adds.
-func pluginEnv(scratch string) []string {
-	return []string{"HOME=" + scratch, "TMPDIR=" + scratch + "/tmp"}
+// pluginEnv is the whole environment of a confined plugin, besides the handshake variables the SDK adds. With a memory limit the plugin's Go runtime is given a soft limit below it, so it collects garbage harder before it reaches the hard one.
+func pluginEnv(scratch string, limits Limits) []string {
+	env := []string{"HOME=" + scratch, "TMPDIR=" + scratch + "/tmp"}
+	if limits.MemoryBytes > 0 {
+		env = append(env, "GOMEMLIMIT="+strconv.FormatUint(limits.MemoryBytes/10*9, 10))
+	}
+	return env
 }
 
 // keepEnv reports whether the launcher passes a variable on to the plugin: its home and temporary directory, the go-plugin handshake and the marker that tells the SDK its network is brokered. Nothing of the host's own environment is on the list.
 func keepEnv(kv string) bool {
-	for _, prefix := range []string{"HOME=", "TMPDIR=", "PLUGIN_", "MARMOT_PLUGIN=", "MARMOT_PLUGIN_NET="} {
+	for _, prefix := range []string{"HOME=", "TMPDIR=", "GOMEMLIMIT=", "PLUGIN_", "MARMOT_PLUGIN=", "MARMOT_PLUGIN_NET="} {
 		if strings.HasPrefix(kv, prefix) {
 			return true
 		}

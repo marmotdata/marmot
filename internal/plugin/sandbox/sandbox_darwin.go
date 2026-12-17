@@ -38,7 +38,7 @@ func Probe() Status {
 			probeResult = Status{Level: LevelUnavailable, Reason: fmt.Sprintf("the plugin sandbox failed its self-test on this version of macOS (%v); %s", err, DockerAdvice)}
 			return
 		}
-		probeResult = Status{Level: LevelSeatbelt, Reason: "macOS confines plugins with its own sandbox, under the user Marmot runs as"}
+		probeResult = Status{Level: LevelSeatbelt, Reason: "macOS confines plugins with its own sandbox, under the user Marmot runs as", Resources: ResourcesWatchdog, ResourcesReason: "macOS has no cgroups, so Marmot counts a plugin's processes itself and its memory is held only by the soft limit given to its Go runtime"}
 	})
 	return probeResult
 }
@@ -148,7 +148,7 @@ func prepare(spec Spec, args []string) (launch *Launch, err error) {
 		return nil, fmt.Errorf("finding the Marmot binary: %w", err)
 	}
 	cmd := exec.Command(self, LauncherArg) //nolint:gosec // G204: this very binary, with a fixed argument
-	cmd.Env = pluginEnv(launch.Scratch)
+	cmd.Env = pluginEnv(launch.Scratch, limits)
 	// The launcher reads its configuration from the second of these; the first only keeps the numbering the same as on Linux.
 	cmd.ExtraFiles = files[:]
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
@@ -360,6 +360,12 @@ func killGroup(cmd *exec.Cmd) {
 	}
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 }
+
+// groupTasks counts the processes only here: threads are not counted against the limit.
+func groupTasks(cmd *exec.Cmd) int { return groupSize(cmd) }
+
+// groupMemory is not measured here: a plugin's memory is held only by its Go runtime's soft limit.
+func groupMemory(*exec.Cmd) uint64 { return 0 }
 
 // groupSize counts the processes in the plugin's process group.
 func groupSize(cmd *exec.Cmd) int {

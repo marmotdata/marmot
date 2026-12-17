@@ -27,5 +27,9 @@ func killGroup(*exec.Cmd) {}
 
 func groupSize(*exec.Cmd) int { return 0 }
 
+func groupMemory(*exec.Cmd) uint64 { return 0 }
+
+func groupTasks(*exec.Cmd) int { return 0 }
+
 // reapGroup does nothing here: the system's first process collects the plugin's dead processes.
 func reapGroup(*exec.Cmd) {}

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,7 +35,7 @@ type CommunityOptions struct {
 	MinimumLevel sandbox.Level
 	// ForceLevel runs the plugin at this level although a stronger one is available, never below MinimumLevel.
 	ForceLevel sandbox.Level
-	// Limits bound each plugin process.
+	// Limits bound each plugin process. Zero memory and processes take DefaultCommunityMemory and DefaultCommunityProcesses.
 	Limits sandbox.Limits
 	// CallTimeout caps one call; zero means none.
 	CallTimeout time.Duration
@@ -121,7 +122,7 @@ func (s *CommunitySource) open(run *sandbox.Run, config RawPluginConfig, mint pl
 		Binary:  s.binary.Path,
 		SHA256:  s.binary.SHA256,
 		Files:   files,
-		Limits:  s.opts.Limits,
+		Limits:  s.resourceLimits(),
 		Minimum: s.opts.MinimumLevel,
 		Force:   s.opts.ForceLevel,
 	})
@@ -217,7 +218,7 @@ func (s *CommunitySource) Discover(ctx context.Context, config RawPluginConfig) 
 		if status.Code(err) == codes.ResourceExhausted {
 			return nil, fmt.Errorf("%w: plugin %s returned a result larger than the %d MiB one message may hold, so the run was refused as a whole. If the source really is that large, an administrator can raise plugins.community.limits.max_result_bytes (now %d)", community.ErrOverLimit, s.meta.ID, limits.MaxResultBytes>>20, limits.MaxResultBytes)
 		}
-		return nil, p.launch.Explain(err)
+		return nil, s.explainLimit(p.launch.Explain(err))
 	}
 	if err := s.checkSections(sdkResult); err != nil {
 		return nil, err
@@ -307,4 +308,40 @@ func (s *CommunitySource) startInstance(config map[string]any, use pluginsdk.Cap
 func (s *CommunitySource) limitQuery(stream pluginsdk.QueryStream) pluginsdk.QueryStream {
 	limits := s.opts.Output.WithDefaults()
 	return community.LimitStream(stream, s.meta.ID, limits.MaxQueryRows, limits.MaxQueryBytes, "max_query_rows", "max_query_bytes")
+}
+
+// Default resource limits of a community plugin process. They are generous on purpose: they stop a plugin that runs away, never one that does a large job.
+const (
+	DefaultCommunityMemory    = 8 << 30
+	DefaultCommunityProcesses = 1024
+)
+
+// resourceLimits are the limits each process of the plugin runs with.
+func (s *CommunitySource) resourceLimits() sandbox.Limits {
+	limits := s.opts.Limits
+	if limits.MemoryBytes == 0 {
+		limits.MemoryBytes = DefaultCommunityMemory
+	}
+	if limits.Processes == 0 {
+		limits.Processes = DefaultCommunityProcesses
+	}
+	return limits
+}
+
+// explainLimit turns the error of a plugin that reached a resource limit into one that says which limit, how it was held to it and the setting that raises it.
+func (s *CommunitySource) explainLimit(err error) error {
+	var limit *sandbox.LimitError
+	if !errors.As(err, &limit) {
+		return err
+	}
+	setting, now := "", ""
+	switch limit.Resource {
+	case sandbox.ResourceMemory:
+		setting, now = "plugins.community.limits.memory", sandbox.FormatBytes(limit.Limit)
+	case sandbox.ResourceProcesses:
+		setting, now = "plugins.community.limits.processes", strconv.FormatUint(limit.Limit, 10)
+	default:
+		setting, now = "plugins.community.limits.scratch", sandbox.FormatBytes(limit.Limit)
+	}
+	return fmt.Errorf("%w: plugin %s: %w (held by the %s). If it really needs more, an administrator can raise %s (now %s)", community.ErrOverLimit, s.meta.ID, limit, limit.By, setting, now)
 }

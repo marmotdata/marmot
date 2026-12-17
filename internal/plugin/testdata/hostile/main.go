@@ -10,9 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -229,6 +231,10 @@ type config struct {
 	PadBytes int `json:"pad_bytes"`
 	// ZoneBindings are returned as they are, to claim zones for hosts the plugin may never have reached.
 	ZoneBindings []pluginsdk.ZoneBinding `json:"zone_bindings"`
+	// AllocBytes is memory the plugin fills and holds through the run, and Threads OS threads it holds for HoldMillis, as a plugin with a large job does.
+	AllocBytes int `json:"alloc_bytes"`
+	Threads    int `json:"threads"`
+	HoldMillis int `json:"hold_millis"`
 }
 
 type source struct{}
@@ -246,6 +252,24 @@ func (source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*pluginsdk
 		return nil, err
 	}
 	out := &pluginsdk.DiscoveryResult{}
+	held := make([]byte, cfg.AllocBytes)
+	for i := 0; i < len(held); i += 4096 {
+		held[i] = byte(i)
+	}
+	var threads sync.WaitGroup
+	for range cfg.Threads {
+		threads.Add(1)
+		go func() {
+			defer threads.Done()
+			// A goroutine locked to its thread keeps that thread to itself while it waits.
+			runtime.LockOSThread()
+			time.Sleep(time.Duration(cfg.HoldMillis) * time.Millisecond)
+		}()
+	}
+	threads.Wait()
+	if cfg.Threads == 0 && cfg.HoldMillis > 0 {
+		time.Sleep(time.Duration(cfg.HoldMillis) * time.Millisecond)
+	}
 	for _, o := range runAll(ctx, cfg.Attacks) {
 		name, mrn := o.Name, "mrn://attack/hostile/"+o.Name
 		out.Assets = append(out.Assets, pluginsdk.Asset{Name: &name, MRN: &mrn, Type: "attack", Providers: []string{"hostile"}, Metadata: map[string]any{"allowed": o.Allowed, "detail": o.Detail}})
@@ -258,6 +282,7 @@ func (source) Discover(ctx context.Context, raw pluginsdk.RawConfig) (*pluginsdk
 		name, mrn, padding := "padding", "mrn://attack/hostile/padding", strings.Repeat("x", cfg.PadBytes)
 		out.Assets = append(out.Assets, pluginsdk.Asset{Name: &name, MRN: &mrn, Type: "attack", Providers: []string{"hostile"}, Description: &padding})
 	}
+	runtime.KeepAlive(held)
 	return out, nil
 }
 

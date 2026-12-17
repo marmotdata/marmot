@@ -28,7 +28,10 @@ var (
 
 // Probe reports how strongly this machine can confine a plugin. It starts a confined process at each level and has it check its own confinement, so the answer is what works here and not what the kernel version suggests. The result is kept for the life of the process.
 func Probe() Status {
-	probeOnce.Do(func() { probeResult = probe() })
+	probeOnce.Do(func() {
+		probeResult = probe()
+		probeResources(&probeResult)
+	})
 	return probeResult
 }
 
@@ -56,6 +59,20 @@ func probe() Status {
 	status.Level = LevelRestricted
 	status.Reason = fmt.Sprintf("user namespaces are not available here, as in a container with the default seccomp profile (%v), so plugins are confined with seccomp and Landlock alone", namespaceErr)
 	return status
+}
+
+// probeResources finds how plugins' resources can be held to their limits here, setting up the delegated cgroup if there is one.
+func probeResources(status *Status) {
+	if status.Level == LevelUnavailable {
+		return
+	}
+	dir, reason := setUpCgroups()
+	if dir == "" {
+		status.Resources, status.ResourcesReason = ResourcesWatchdog, reason
+		return
+	}
+	pluginCgroups = dir
+	status.Resources = ResourcesCgroup
 }
 
 // selfCheck runs this binary as a confined plugin at level and has it try what a confined plugin must not be able to do.
@@ -123,7 +140,7 @@ func prepare(spec Spec, level Level, args []string) (launch *Launch, err error) 
 	if base, err = filepath.EvalSymlinks(base); err != nil {
 		return nil, fmt.Errorf("creating the plugin's scratch directory: %w", err)
 	}
-	launch = &Launch{Level: level, Scratch: filepath.Join(base, "s"), base: base, limits: limits, capture: &lineCapture{}, stop: make(chan struct{})}
+	launch = &Launch{Level: level, Scratch: filepath.Join(base, "s"), base: base, limits: limits, control: ResourcesWatchdog, capture: &lineCapture{}, stop: make(chan struct{})}
 	created := launch
 	defer func() {
 		if err != nil {
@@ -165,6 +182,17 @@ func prepare(spec Spec, level Level, args []string) (launch *Launch, err error) 
 	if level != LevelNamespaces {
 		launch.maxGroup = int(limits.Processes) //nolint:gosec // G115: a small count
 	}
+	cgroup, err := newPluginCgroup(limits)
+	if err != nil {
+		return nil, err
+	}
+	if cgroup != nil {
+		launch.kernel, launch.control = cgroup, ResourcesCgroup
+		// The cgroup holds memory exactly, so the launcher sets no data segment cap, which would fail the plugin's allocations before the cgroup could say why.
+		cfg.Limits.MemoryBytes = 0
+		attr.UseCgroupFD = true
+		attr.CgroupFD = int(cgroup.fd.Fd()) //nolint:gosec // G115: a file descriptor
+	}
 
 	configFile, err := memfdWith("marmot-plugin-config", mustJSON(cfg))
 	if err != nil {
@@ -173,7 +201,7 @@ func prepare(spec Spec, level Level, args []string) (launch *Launch, err error) 
 	launch.files = append(launch.files, configFile)
 
 	cmd := exec.Command("/proc/self/exe", LauncherArg) //nolint:gosec // G204: this very binary, with a fixed argument
-	cmd.Env = pluginEnv(launch.Scratch)
+	cmd.Env = pluginEnv(launch.Scratch, limits)
 	cmd.ExtraFiles = []*os.File{binary, configFile}
 	cmd.SysProcAttr = attr
 	launch.Cmd = cmd
@@ -245,6 +273,7 @@ func memfdWith(name string, content []byte) (*os.File, error) {
 type groupMember struct {
 	pid, parent int
 	zombie      bool
+	threads     int
 }
 
 // groupMembers lists the processes in the plugin's process group, which the filter keeps them from leaving.
@@ -267,19 +296,52 @@ func groupMembers(cmd *exec.Cmd) []groupMember {
 		if err != nil {
 			continue
 		}
-		// The fields after the command name, which may itself hold spaces and brackets: state, parent, process group.
+		// The fields after the command name, which may itself hold spaces and brackets: state, parent, process group, and seventeenth the number of threads.
 		rest := data[bytes.LastIndexByte(data, ')')+1:]
-		if fields := strings.Fields(string(rest)); len(fields) > 2 && fields[2] == want {
+		if fields := strings.Fields(string(rest)); len(fields) > 17 && fields[2] == want {
 			parent, _ := strconv.Atoi(fields[1])
-			members = append(members, groupMember{pid: pid, parent: parent, zombie: fields[0] == "Z"})
+			threads, _ := strconv.Atoi(fields[17])
+			members = append(members, groupMember{pid: pid, parent: parent, zombie: fields[0] == "Z", threads: max(threads, 1)})
 		}
 	}
 	return members
 }
 
+// groupMemory adds up the memory the processes of the plugin's process group use of their own: what is resident and not shared with a file or another process.
+func groupMemory(cmd *exec.Cmd) uint64 {
+	page := uint64(os.Getpagesize()) //nolint:gosec // G115: a page size
+	var total uint64
+	for _, member := range groupMembers(cmd) {
+		data, err := os.ReadFile("/proc/" + strconv.Itoa(member.pid) + "/statm")
+		if err != nil {
+			continue
+		}
+		// size resident shared text lib data dirty, in pages.
+		fields := strings.Fields(string(data))
+		if len(fields) < 3 {
+			continue
+		}
+		resident, _ := strconv.ParseUint(fields[1], 10, 64)
+		shared, _ := strconv.ParseUint(fields[2], 10, 64)
+		if resident > shared {
+			total += (resident - shared) * page
+		}
+	}
+	return total
+}
+
 // groupSize counts the processes in the plugin's process group.
 func groupSize(cmd *exec.Cmd) int {
 	return len(groupMembers(cmd))
+}
+
+// groupTasks counts the processes and threads in the plugin's process group, as the kernel's process limit does.
+func groupTasks(cmd *exec.Cmd) int {
+	total := 0
+	for _, member := range groupMembers(cmd) {
+		total += member.threads
+	}
+	return total
 }
 
 // reapGroup collects the plugin's dead processes that were handed to this process, which happens when Marmot is the first process of a container: nothing else would, and they would stay in the process table until Marmot exits. The plugin's own first process is left to the code that started it.

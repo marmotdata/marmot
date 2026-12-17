@@ -177,6 +177,14 @@ func measureTasks() (uint64, error) {
 	return high, nil
 }
 
+// dataLimit is the cap on the plugin's data segment for a memory limit: twice the limit, so it never stops a plugin the cgroup or the watchdog would let run, and only stops one that grows faster than the watchdog looks where neither holds it. Address space is not capped, because a Go binary reserves far more of it than it uses.
+func dataLimit(memory uint64) uint64 {
+	if memory > ^uint64(0)/2 {
+		return ^uint64(0)
+	}
+	return 2 * memory
+}
+
 func setLimits(cfg launcherConfig) error {
 	limits := cfg.Limits.withDefaults()
 	if cfg.Level != LevelNamespaces {
@@ -210,7 +218,7 @@ func setLimits(cfg launcherConfig) error {
 			name     string
 			resource int
 			value    uint64
-		}{"memory", unix.RLIMIT_AS, limits.MemoryBytes})
+		}{"data segment", unix.RLIMIT_DATA, dataLimit(limits.MemoryBytes)})
 	}
 	for _, step := range steps {
 		if err := set(step.name, step.resource, step.value); err != nil {

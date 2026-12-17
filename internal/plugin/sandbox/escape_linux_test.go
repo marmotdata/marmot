@@ -150,8 +150,8 @@ func TestEscapeProcessLimit(t *testing.T) {
 		t.Run("more processes than allowed", func(t *testing.T) {
 			s := scenario{level: level, limits: Limits{Processes: 24}}
 			outcomes, launch, err := s.attempt(t, attack{"spawn", "spawn", "64"})
-			if level == LevelNamespaces {
-				// The kernel counts the processes of the plugin's own user namespace, so the limit is exact.
+			if level == LevelNamespaces || Probe().Resources == ResourcesCgroup {
+				// The kernel counts the processes of the plugin's own user namespace, or of its own cgroup, so the limit is exact.
 				require.NoError(t, err)
 				assert.False(t, outcomes["spawn"].Allowed, "the plugin ran 64 processes with a limit of 24: %s", outcomes["spawn"].Detail)
 			} else {
@@ -190,7 +190,7 @@ func TestEscapeProcessLimit(t *testing.T) {
 			t.Logf("level %s: the bomb reached %d processes; the run ended with: %v", level, most, err)
 			// Where the kernel holds the count exactly the bomb stalls at the limit, and elsewhere the host stops it as soon as it is seen above the limit. The margin is what can start between two looks.
 			assert.Less(t, most, 24+processSlack, "the fork bomb was not contained")
-			if level != LevelNamespaces {
+			if level != LevelNamespaces && Probe().Resources != ResourcesCgroup {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), "24 processes")
 			}
