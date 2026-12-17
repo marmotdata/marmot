@@ -19729,6 +19729,13 @@
                     "description": "Federates is true for a plugin that catalogues assets other systems own, such as Trino, OpenMetadata or dbt, so that when it and the system's own plugin describe the same asset the owner's description, schema and metadata win.",
                     "type": "boolean"
                 },
+                "host_capabilities": {
+                    "description": "HostCapabilities lists the optional host services this build of the plugin can use, such as HostCapabilityBrokeredNet. Serve sets it, so a host can tell before a call whether the plugin was built against an SDK that knows the service.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "icon": {
                     "type": "string"
                 },
@@ -19748,6 +19755,14 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "permissions": {
+                    "description": "Permissions is what the plugin declares it needs, set by Serve from ServeConfig.Manifest; nil for a plugin that declares nothing. Plugin authors never set it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/pluginsdk.Permissions"
+                        }
+                    ]
                 },
                 "produces_lineage": {
                     "description": "ProducesLineage reports whether the plugin says it discovers lineage between assets.",
@@ -23535,6 +23550,31 @@
                 }
             }
         },
+        "pluginsdk.Capability": {
+            "type": "string",
+            "enum": [
+                "documentation",
+                "statistics",
+                "run_history",
+                "glossary",
+                "zone_bindings",
+                "data_preview",
+                "query",
+                "tools",
+                "triggers"
+            ],
+            "x-enum-varnames": [
+                "CapabilityDocumentation",
+                "CapabilityStatistics",
+                "CapabilityRunHistory",
+                "CapabilityGlossary",
+                "CapabilityZoneBindings",
+                "CapabilityDataPreview",
+                "CapabilityQuery",
+                "CapabilityTools",
+                "CapabilityTriggers"
+            ]
+        },
         "pluginsdk.ConfigField": {
             "type": "object",
             "properties": {
@@ -23650,6 +23690,28 @@
                 "FieldTypeObject"
             ]
         },
+        "pluginsdk.FileAccess": {
+            "type": "string",
+            "enum": [
+                "read",
+                "read_write"
+            ],
+            "x-enum-varnames": [
+                "FileAccessRead",
+                "FileAccessReadWrite"
+            ]
+        },
+        "pluginsdk.FileRule": {
+            "type": "object",
+            "properties": {
+                "access": {
+                    "$ref": "#/definitions/pluginsdk.FileAccess"
+                },
+                "from_config": {
+                    "type": "string"
+                }
+            }
+        },
         "pluginsdk.IdentityScope": {
             "type": "string",
             "enum": [
@@ -23662,6 +23724,26 @@
                 "IdentityScopeAccount",
                 "IdentityScopeFile"
             ]
+        },
+        "pluginsdk.NetworkRule": {
+            "type": "object",
+            "properties": {
+                "default_port": {
+                    "type": "integer"
+                },
+                "from_config": {
+                    "type": "string"
+                },
+                "host": {
+                    "type": "string"
+                },
+                "port": {
+                    "type": "integer"
+                },
+                "port_from_config": {
+                    "type": "string"
+                }
+            }
         },
         "pluginsdk.ParamType": {
             "type": "string",
@@ -23681,6 +23763,29 @@
                 "ParamEnumList",
                 "ParamStringList"
             ]
+        },
+        "pluginsdk.Permissions": {
+            "type": "object",
+            "properties": {
+                "capabilities": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.Capability"
+                    }
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.FileRule"
+                    }
+                },
+                "network": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.NetworkRule"
+                    }
+                }
+            }
         },
         "pluginsdk.Reversibility": {
             "type": "string",

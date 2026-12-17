@@ -2968,6 +2968,14 @@ definitions:
           own plugin describe the same asset the owner's description, schema and metadata
           win.
         type: boolean
+      host_capabilities:
+        description: HostCapabilities lists the optional host services this build
+          of the plugin can use, such as HostCapabilityBrokeredNet. Serve sets it,
+          so a host can tell before a call whether the plugin was built against an
+          SDK that knows the service.
+        items:
+          type: string
+        type: array
       icon:
         type: string
       id:
@@ -2983,6 +2991,12 @@ definitions:
         type: string
       name:
         type: string
+      permissions:
+        allOf:
+        - $ref: '#/definitions/pluginsdk.Permissions'
+        description: Permissions is what the plugin declares it needs, set by Serve
+          from ServeConfig.Manifest; nil for a plugin that declares nothing. Plugin
+          authors never set it.
       produces_lineage:
         description: ProducesLineage reports whether the plugin says it discovers
           lineage between assets.
@@ -5631,6 +5645,28 @@ definitions:
       struct_name:
         type: string
     type: object
+  pluginsdk.Capability:
+    enum:
+    - documentation
+    - statistics
+    - run_history
+    - glossary
+    - zone_bindings
+    - data_preview
+    - query
+    - tools
+    - triggers
+    type: string
+    x-enum-varnames:
+    - CapabilityDocumentation
+    - CapabilityStatistics
+    - CapabilityRunHistory
+    - CapabilityGlossary
+    - CapabilityZoneBindings
+    - CapabilityDataPreview
+    - CapabilityQuery
+    - CapabilityTools
+    - CapabilityTriggers
   pluginsdk.ConfigField:
     properties:
       default: {}
@@ -5727,6 +5763,21 @@ definitions:
     - FieldTypeMultiselect
     - FieldTypePassword
     - FieldTypeObject
+  pluginsdk.FileAccess:
+    enum:
+    - read
+    - read_write
+    type: string
+    x-enum-varnames:
+    - FileAccessRead
+    - FileAccessReadWrite
+  pluginsdk.FileRule:
+    properties:
+      access:
+        $ref: '#/definitions/pluginsdk.FileAccess'
+      from_config:
+        type: string
+    type: object
   pluginsdk.IdentityScope:
     enum:
     - network
@@ -5737,6 +5788,19 @@ definitions:
     - IdentityScopeNetwork
     - IdentityScopeAccount
     - IdentityScopeFile
+  pluginsdk.NetworkRule:
+    properties:
+      default_port:
+        type: integer
+      from_config:
+        type: string
+      host:
+        type: string
+      port:
+        type: integer
+      port_from_config:
+        type: string
+    type: object
   pluginsdk.ParamType:
     enum:
     - string
@@ -5753,6 +5817,21 @@ definitions:
     - ParamEnum
     - ParamEnumList
     - ParamStringList
+  pluginsdk.Permissions:
+    properties:
+      capabilities:
+        items:
+          $ref: '#/definitions/pluginsdk.Capability'
+        type: array
+      files:
+        items:
+          $ref: '#/definitions/pluginsdk.FileRule'
+        type: array
+      network:
+        items:
+          $ref: '#/definitions/pluginsdk.NetworkRule'
+        type: array
+    type: object
   pluginsdk.Reversibility:
     enum:
     - reversible
