@@ -28,7 +28,7 @@ A task can take on anything you would ask a colleague to check, explain or fix, 
 
 - **Report failed pipelines**: every Monday, list the pipelines that failed in the last 7 days with each one's error, and post the list to your team's Slack channel.
 - **Explain an alert**: when an alert fires, read the metrics and logs around it, say what most likely caused it and offer a rollback for people to approve.
-- **Fix a failed release**: when a Flux release fails, find the cause and open a pull request with the fix.
+- **Fix a failed release**: when a deployment fails, find the cause and open a pull request with the fix.
 - **Explain a schema change**: when an asset's schema changes, say which columns changed and what else in the catalog mentions them.
 - **Find undocumented tables**: every Monday, list the tables that have no description, with each one's source.
 
