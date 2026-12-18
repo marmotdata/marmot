@@ -15,6 +15,7 @@ A self-hosted Marmot sends anonymous telemetry once a day so we can see how it's
 - How it's deployed: Kubernetes, Docker or the binary
 - Uptime and when the report was sent
 - Counts: assets, users, lineage edges and runs per plugin. Runs of community plugins are counted together as `community_other`, never by name
+- The ID and version of each enabled community plugin that the public plugin registry at `https://plugins.marmotdata.io` lists, such as `kelp-data/warehouse` at `0.2.0`. The registry turns these into the active install counts it shows. The version is left out when it is not one the registry lists. A plugin approved from an image the registry doesn't list, or read from a registry you run yourself, is never named
 - Counts of lookups (asset, lineage, glossary term and data product views) by where they came from: the web UI, the API, the CLI, an SDK or MCP
 
 ## What's never sent
@@ -25,6 +26,10 @@ A self-hosted Marmot sends anonymous telemetry once a day so we can see how it's
 - Connection strings or credentials
 - Query text or API request bodies
 - Anything that identifies your organisation
+
+## Community plugin install counts
+
+An install counts towards a plugin when it reports that plugin on at least 2 days in 30. The registry shows only a rounded figure: `10+`, `50+`, `100+`, `500+` or `1k+`. A plugin with fewer than 10 such installs shows no figure. The figure orders the listing and is never a sign that a plugin is safe.
 
 ## Turn it off
 

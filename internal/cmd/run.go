@@ -95,21 +95,30 @@ func runMarmot(_ *cobra.Command) error {
 		}
 	}
 
-	telemetryCfg := telemetry.CollectorConfig{
-		Enabled:  cfg.Telemetry.Enabled,
-		Endpoint: cfg.Telemetry.Endpoint,
-		Interval: time.Duration(cfg.Telemetry.Interval) * time.Second,
-		Version:  Version,
-	}
-	collector := telemetry.NewCollector(db, telemetryCfg, lookupsStore)
-	go collector.Run(ctx)
-
 	mux := http.NewServeMux()
 	adminAPI.SetVersion(Version)
 	plugin.SetHostVersion(Version)
 	mcp.Version = Version
 	server := v1.New(cfg, db, lookupsRecorder)
 	server.RegisterRoutes(mux)
+
+	communityPlugins := server.CommunityPlugins()
+	telemetryCfg := telemetry.CollectorConfig{
+		Enabled:  cfg.Telemetry.Enabled,
+		Endpoint: cfg.Telemetry.Endpoint,
+		Interval: time.Duration(cfg.Telemetry.Interval) * time.Second,
+		Version:  Version,
+		// Only plugins the public registry lists are named; the rest stay counted as community_other.
+		CommunityPlugins: func(ctx context.Context) []telemetry.CommunityPlugin {
+			var out []telemetry.CommunityPlugin
+			for _, p := range communityPlugins.ListedPlugins(ctx) {
+				out = append(out, telemetry.CommunityPlugin{ID: p.ID, Version: p.Version})
+			}
+			return out
+		},
+	}
+	collector := telemetry.NewCollector(db, telemetryCfg, lookupsStore)
+	go collector.Run(ctx)
 	if lookupsFlusher != nil {
 		defer lookupsFlusher.Stop()
 	}

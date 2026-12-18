@@ -147,6 +147,9 @@ type Server struct {
 	// Accepts plugins that serve queries from outside Marmot
 	serveHub *pluginserve.Hub
 
+	// communityPlugins owns the community plugins this server runs
+	communityPlugins *communityApprovals.Manager
+
 	handlers []interface{ Routes() []common.Route }
 }
 
@@ -697,6 +700,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		syncService:                syncSvc,
 		pluginVersions:             pluginVersions,
 		stopPluginVersions:         stopPluginVersions,
+		communityPlugins:           communityPlugins,
 	}
 
 	schedulesHandler := schedulesAPI.NewHandler(scheduleSvc, runsSvc, userSvc, authSvc, scheduleEncryptor, config, encryptionConfigured)
@@ -783,6 +787,11 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	}
 
 	return server
+}
+
+// CommunityPlugins returns the manager of the community plugins this server runs.
+func (s *Server) CommunityPlugins() *communityApprovals.Manager {
+	return s.communityPlugins
 }
 
 func (s *Server) Stop() {

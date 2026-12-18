@@ -548,6 +548,7 @@ func (m *Manager) Listing(ctx context.Context) ([]RegistryEntry, error) {
 	if err := m.fetchJSON(ctx, "/community.json", &entries); err != nil {
 		return nil, err
 	}
+	m.remember(entries)
 	return entries, nil
 }
 

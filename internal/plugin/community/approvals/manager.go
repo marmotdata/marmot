@@ -58,6 +58,8 @@ type Config struct {
 	Probe func() sandbox.Status
 	// Registry is where approved plugins are registered; the global registry by default.
 	Registry *plugin.Registry
+	// PublicRegistryURL is the registry whose listing is public, config.DefaultCommunityRegistryURL by default; replaced in tests.
+	PublicRegistryURL string
 }
 
 // Manager owns which community plugins this Marmot runs, at which version.
@@ -82,6 +84,10 @@ type Manager struct {
 	allowlistErr error
 	// blocks are the community statements of the last plugin index verified.
 	blocks *index.CommunityBlocks
+	// listing is the public registry's listing as last fetched, at listingAt.
+	listing        []RegistryEntry
+	listingAt      time.Time
+	listingFetched bool
 }
 
 // New returns a Manager. A server with community plugins enabled whose sandbox self-test does not pass at the minimum level still gets one, which refuses every approval and run and reports why.

@@ -30,6 +30,14 @@ type Payload struct {
 	LineageEdges    int              `json:"lineage_edges"`
 	ConnectorCounts map[string]int   `json:"connector_counts"`
 	Lookups         lookups.Snapshot `json:"lookups,omitempty"`
+	// CommunityPlugins are the community plugins this install runs that the public plugin registry lists, so the registry can show how widely each is used; any other community plugin is never named.
+	CommunityPlugins []CommunityPlugin `json:"community_plugins,omitempty"`
+}
+
+// CommunityPlugin names one community plugin from the public registry's listing.
+type CommunityPlugin struct {
+	ID      string `json:"id"`
+	Version string `json:"version,omitempty"`
 }
 
 // CollectorConfig holds configuration for the telemetry collector.
@@ -38,6 +46,8 @@ type CollectorConfig struct {
 	Endpoint string
 	Interval time.Duration
 	Version  string
+	// CommunityPlugins returns the community plugins to report: only those the public registry lists. Nil reports none.
+	CommunityPlugins func(ctx context.Context) []CommunityPlugin
 }
 
 // Collector gathers anonymous usage data and sends it periodically.
@@ -166,6 +176,10 @@ func (c *Collector) buildPayload(ctx context.Context, installID string) (Payload
 				countConnector(p.ConnectorCounts, name, count)
 			}
 		}
+	}
+
+	if c.config.CommunityPlugins != nil {
+		p.CommunityPlugins = c.config.CommunityPlugins(ctx)
 	}
 
 	var lookupDeltas lookups.Snapshot
