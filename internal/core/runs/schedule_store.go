@@ -473,7 +473,11 @@ func (r *SchedulePostgresRepository) DeleteSchedule(ctx context.Context, id stri
 	if !isUUID(id) {
 		return ErrScheduleNotFound
 	}
-	query := `DELETE FROM ingestion_schedules WHERE id = $1 RETURNING id`
+	// What the pipeline's owner allowed community plugins goes with the pipeline, so a later pipeline given its name starts with nothing allowed.
+	query := `
+		WITH deleted AS (DELETE FROM ingestion_schedules WHERE id = $1 RETURNING id, name),
+		cleared AS (DELETE FROM community_plugin_allowances WHERE pipeline_name IN (SELECT name FROM deleted))
+		SELECT id FROM deleted`
 
 	var returnedID string
 	err := r.db.QueryRow(ctx, query, id).Scan(&returnedID)
