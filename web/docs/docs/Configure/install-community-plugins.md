@@ -108,12 +108,12 @@ Create a pipeline the way you would for a core plugin; see [create a pipeline in
 
 Run the pipeline. Each call starts the plugin in the sandbox with the approved permissions. A run that a limit or a refusal stops fails as a whole and says why.
 
-The run of a community plugin's pipeline:
+A pipeline whose run needs a host allowed first:
 
 <ThemedImg
   lightSrc="/img/community-run-page-light.png"
   darkSrc="/img/community-run-page-dark.png"
-  alt="A completed run of the kelp-warehouse pipeline with the Warehouse community plugin, listing the assets it added"
+  alt="The kelp-warehouse pipeline page saying the pipeline needs approval to connect to a host, with a Review and allow button"
   size="window"
 />
 
