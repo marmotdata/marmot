@@ -35,7 +35,9 @@ class TestAuthConfig(unittest.TestCase):
             return AuthConfig(
                 enabled_providers = [
                     ''
-                    ]
+                    ],
+                totp_enabled = True,
+                totp_required = True
             )
         else:
             return AuthConfig(

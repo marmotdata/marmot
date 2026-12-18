@@ -122,6 +122,12 @@ type ClientService interface {
 	// PostAuthStepUpSsoContext start confirming it s you at a single sign on provider.
 	PostAuthStepUpSsoContext(ctx context.Context, params *PostAuthStepUpSsoParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpSsoOK, error)
 
+	// PostAuthStepUpTotp finish confirming it s you with a second factor.
+	PostAuthStepUpTotp(params *PostAuthStepUpTotpParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpTotpOK, *PostAuthStepUpTotpNoContent, error)
+
+	// PostAuthStepUpTotpContext finish confirming it s you with a second factor.
+	PostAuthStepUpTotpContext(ctx context.Context, params *PostAuthStepUpTotpParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpTotpOK, *PostAuthStepUpTotpNoContent, error)
+
 	// PostOauthToken o auth token endpoint.
 	PostOauthToken(params *PostOauthTokenParams, opts ...ClientOption) (*PostOauthTokenOK, error)
 
@@ -443,7 +449,7 @@ func (a *Client) GetSsoProvidersContext(ctx context.Context, params *GetSsoProvi
 
 // PostAuthStepUpPassword confirms it s you with your password.
 //
-// Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in..
+// Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. When signing in would ask this person for a second factor, it answers 200 with requires_totp and an mfa_token instead, and nothing is issued until /api/v1/auth/step-up/totp accepts a code. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -462,7 +468,7 @@ func (a *Client) PostAuthStepUpPassword(params *PostAuthStepUpPasswordParams, au
 
 // PostAuthStepUpPasswordContext confirms it s you with your password.
 //
-// Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in..
+// Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. When signing in would ask this person for a second factor, it answers 200 with requires_totp and an mfa_token instead, and nothing is issued until /api/v1/auth/step-up/totp accepts a code. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in..
 //
 // Do not use the deprecated [PostAuthStepUpPasswordParams.Context] with this method: it would be ignored.
 func (a *Client) PostAuthStepUpPasswordContext(ctx context.Context, params *PostAuthStepUpPasswordParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpPasswordOK, *PostAuthStepUpPasswordNoContent, error) {
@@ -572,6 +578,73 @@ func (a *Client) PostAuthStepUpSsoContext(ctx context.Context, params *PostAuthS
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for postAuthStepUpSso: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// PostAuthStepUpTotp finishes confirming it s you with a second factor.
+//
+// Takes the mfa_token a password confirmation answered with and an authenticator or recovery code, checked and rate limited exactly as at sign-in, and then issues what the password confirmation would have: a session token, or with handoff a login handoff and 204. A wrong code is a 403 with code wrong_totp; an expired, used or someone else's mfa_token is a 403 with code totp_expired, so confirm with the password again. The session that asked stays signed in..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.PostAuthStepUpTotpContext] instead.
+func (a *Client) PostAuthStepUpTotp(params *PostAuthStepUpTotpParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpTotpOK, *PostAuthStepUpTotpNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.PostAuthStepUpTotpContext(ctx, params, authInfo, opts...)
+}
+
+// PostAuthStepUpTotpContext finishes confirming it s you with a second factor.
+//
+// Takes the mfa_token a password confirmation answered with and an authenticator or recovery code, checked and rate limited exactly as at sign-in, and then issues what the password confirmation would have: a session token, or with handoff a login handoff and 204. A wrong code is a 403 with code wrong_totp; an expired, used or someone else's mfa_token is a 403 with code totp_expired, so confirm with the password again. The session that asked stays signed in..
+//
+// Do not use the deprecated [PostAuthStepUpTotpParams.Context] with this method: it would be ignored.
+func (a *Client) PostAuthStepUpTotpContext(ctx context.Context, params *PostAuthStepUpTotpParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpTotpOK, *PostAuthStepUpTotpNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewPostAuthStepUpTotpParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "postAuthStepUpTotp",
+		Method:             "POST",
+		PathPattern:        "/api/v1/auth/step-up/totp",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &PostAuthStepUpTotpReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// several success responses have to be checked
+	switch value := result.(type) {
+	case *PostAuthStepUpTotpOK:
+		return value, nil, nil
+	case *PostAuthStepUpTotpNoContent:
+		return nil, value, nil
+	}
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for auth: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

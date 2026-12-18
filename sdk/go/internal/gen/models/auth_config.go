@@ -16,6 +16,12 @@ type AuthConfig struct {
 
 	// enabled providers
 	EnabledProviders []string `json:"enabled_providers"`
+
+	// totp enabled
+	TotpEnabled bool `json:"totp_enabled,omitempty"`
+
+	// totp required
+	TotpRequired bool `json:"totp_required,omitempty"`
 }
 
 // Validate validates this auth config

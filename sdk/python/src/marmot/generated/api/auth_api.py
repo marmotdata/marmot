@@ -22,6 +22,7 @@ from marmot.generated.models.step_up_password_request import StepUpPasswordReque
 from marmot.generated.models.step_up_sso_request import StepUpSSORequest
 from marmot.generated.models.step_up_sso_response import StepUpSSOResponse
 from marmot.generated.models.step_up_token_response import StepUpTokenResponse
+from marmot.generated.models.step_up_totp_request import StepUpTOTPRequest
 from marmot.generated.models.token_exchange_response import TokenExchangeResponse
 from marmot.generated.rest import RESTResponseType
 from marmot.generated.sync_helper import run_sync
@@ -1653,7 +1654,7 @@ class AuthApi:
     ) -> StepUpTokenResponse:
         """Confirm it's you with your password
 
-        Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
+        Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. When signing in would ask this person for a second factor, it answers 200 with requires_totp and an mfa_token instead, and nothing is issued until /api/v1/auth/step-up/totp accepts a code. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
 
         :param step_up_password_request: The account's password (required)
         :type step_up_password_request: StepUpPasswordRequest
@@ -1718,7 +1719,7 @@ class AuthApi:
     ) -> ApiResponse[StepUpTokenResponse]:
         """Confirm it's you with your password
 
-        Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
+        Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. When signing in would ask this person for a second factor, it answers 200 with requires_totp and an mfa_token instead, and nothing is issued until /api/v1/auth/step-up/totp accepts a code. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
 
         :param step_up_password_request: The account's password (required)
         :type step_up_password_request: StepUpPasswordRequest
@@ -1783,7 +1784,7 @@ class AuthApi:
     ) -> RESTResponseType:
         """Confirm it's you with your password
 
-        Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
+        Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. When signing in would ask this person for a second factor, it answers 200 with requires_totp and an mfa_token instead, and nothing is issued until /api/v1/auth/step-up/totp accepts a code. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in.
 
         :param step_up_password_request: The account's password (required)
         :type step_up_password_request: StepUpPasswordRequest
@@ -2288,6 +2289,348 @@ class AuthApi:
         return self.api_client.param_serialize(
             method="POST",
             resource_path="/api/v1/auth/step-up/sso",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def post_auth_step_up_totp(
+        self,
+        step_up_totp_request: Annotated[
+            StepUpTOTPRequest, Field(description="The challenge and the code")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> StepUpTokenResponse:
+        """Finish confirming it's you with a second factor
+
+        Takes the mfa_token a password confirmation answered with and an authenticator or recovery code, checked and rate limited exactly as at sign-in, and then issues what the password confirmation would have: a session token, or with handoff a login handoff and 204. A wrong code is a 403 with code wrong_totp; an expired, used or someone else's mfa_token is a 403 with code totp_expired, so confirm with the password again. The session that asked stays signed in.
+
+        :param step_up_totp_request: The challenge and the code (required)
+        :type step_up_totp_request: StepUpTOTPRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_auth_step_up_totp_serialize(
+            step_up_totp_request=step_up_totp_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpTokenResponse",
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "StepUpErrorResponse",
+            "429": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def post_auth_step_up_totp_with_http_info(
+        self,
+        step_up_totp_request: Annotated[
+            StepUpTOTPRequest, Field(description="The challenge and the code")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[StepUpTokenResponse]:
+        """Finish confirming it's you with a second factor
+
+        Takes the mfa_token a password confirmation answered with and an authenticator or recovery code, checked and rate limited exactly as at sign-in, and then issues what the password confirmation would have: a session token, or with handoff a login handoff and 204. A wrong code is a 403 with code wrong_totp; an expired, used or someone else's mfa_token is a 403 with code totp_expired, so confirm with the password again. The session that asked stays signed in.
+
+        :param step_up_totp_request: The challenge and the code (required)
+        :type step_up_totp_request: StepUpTOTPRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_auth_step_up_totp_serialize(
+            step_up_totp_request=step_up_totp_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpTokenResponse",
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "StepUpErrorResponse",
+            "429": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def post_auth_step_up_totp_without_preload_content(
+        self,
+        step_up_totp_request: Annotated[
+            StepUpTOTPRequest, Field(description="The challenge and the code")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Finish confirming it's you with a second factor
+
+        Takes the mfa_token a password confirmation answered with and an authenticator or recovery code, checked and rate limited exactly as at sign-in, and then issues what the password confirmation would have: a session token, or with handoff a login handoff and 204. A wrong code is a 403 with code wrong_totp; an expired, used or someone else's mfa_token is a 403 with code totp_expired, so confirm with the password again. The session that asked stays signed in.
+
+        :param step_up_totp_request: The challenge and the code (required)
+        :type step_up_totp_request: StepUpTOTPRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._post_auth_step_up_totp_serialize(
+            step_up_totp_request=step_up_totp_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "StepUpTokenResponse",
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "StepUpErrorResponse",
+            "429": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def post_auth_step_up_totp_sync(
+        self,
+        step_up_totp_request: Annotated[
+            StepUpTOTPRequest, Field(description="The challenge and the code")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> StepUpTokenResponse:
+        """Finish confirming it's you with a second factor (synchronous)
+
+        Synchronous variant of :meth:`post_auth_step_up_totp`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_auth_step_up_totp(
+                step_up_totp_request=step_up_totp_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_auth_step_up_totp_sync_with_http_info(
+        self,
+        step_up_totp_request: Annotated[
+            StepUpTOTPRequest, Field(description="The challenge and the code")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[StepUpTokenResponse]:
+        """Finish confirming it's you with a second factor (synchronous)
+
+        Synchronous variant of :meth:`post_auth_step_up_totp_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_auth_step_up_totp_with_http_info(
+                step_up_totp_request=step_up_totp_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def post_auth_step_up_totp_sync_without_preload_content(
+        self,
+        step_up_totp_request: Annotated[
+            StepUpTOTPRequest, Field(description="The challenge and the code")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Finish confirming it's you with a second factor (synchronous)
+
+        Synchronous variant of :meth:`post_auth_step_up_totp_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.post_auth_step_up_totp_without_preload_content(
+                step_up_totp_request=step_up_totp_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _post_auth_step_up_totp_serialize(
+        self,
+        step_up_totp_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, str | None] = _headers or {}
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if step_up_totp_request is not None:
+            _body_params = step_up_totp_request
+
+        # set the HTTP header `Accept`
+        if "Accept" not in _header_params:
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            _header_params["Content-Type"] = _content_type
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                _header_params["Content-Type"] = _default_content_type
+
+        # authentication setting
+        _auth_settings: list[str] = ["BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/auth/step-up/totp",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,

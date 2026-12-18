@@ -23,6 +23,42 @@ class TestUsersApi(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         await self.api.api_client.close()
 
+    async def test_change_login_password(self) -> None:
+        """Test case for change_login_password
+
+        Change a mandatory password before the second factor
+        """
+
+    def test_change_login_password_sync(self) -> None:
+        """Test case for change_login_password (synchronous)
+
+        Change a mandatory password before the second factor
+        """
+
+    async def test_confirm_required_totp(self) -> None:
+        """Test case for confirm_required_totp
+
+        Confirm required TOTP enrollment and return recovery codes once
+        """
+
+    def test_confirm_required_totp_sync(self) -> None:
+        """Test case for confirm_required_totp (synchronous)
+
+        Confirm required TOTP enrollment and return recovery codes once
+        """
+
+    async def test_confirm_totp(self) -> None:
+        """Test case for confirm_totp
+
+        Confirm TOTP and return recovery codes once
+        """
+
+    def test_confirm_totp_sync(self) -> None:
+        """Test case for confirm_totp (synchronous)
+
+        Confirm TOTP and return recovery codes once
+        """
+
     async def test_delete_users_apikeys_id(self) -> None:
         """Test case for delete_users_apikeys_id
 
@@ -81,6 +117,18 @@ class TestUsersApi(unittest.IsolatedAsyncioTestCase):
         """Test case for delete_users_oauth_unlink_id_provider (synchronous)
 
         Unlink OAuth account
+        """
+
+    async def test_disable_totp(self) -> None:
+        """Test case for disable_totp
+
+        Disable TOTP with password and second factor
+        """
+
+    def test_disable_totp_sync(self) -> None:
+        """Test case for disable_totp (synchronous)
+
+        Disable TOTP with password and second factor
         """
 
     async def test_get_invites_token(self) -> None:
@@ -165,6 +213,18 @@ class TestUsersApi(unittest.IsolatedAsyncioTestCase):
         """Test case for list_recent_items (synchronous)
 
         List recently viewed items
+        """
+
+    async def test_list_totp_enrollment(self) -> None:
+        """Test case for list_totp_enrollment
+
+        List users with an enrolled second factor
+        """
+
+    def test_list_totp_enrollment_sync(self) -> None:
+        """Test case for list_totp_enrollment (synchronous)
+
+        List users with an enrolled second factor
         """
 
     async def test_post_invites_token_accept(self) -> None:
@@ -345,6 +405,90 @@ class TestUsersApi(unittest.IsolatedAsyncioTestCase):
         """Test case for record_recent_view (synchronous)
 
         Record a view
+        """
+
+    async def test_regenerate_recovery(self) -> None:
+        """Test case for regenerate_recovery
+
+        Replace one-use recovery codes
+        """
+
+    def test_regenerate_recovery_sync(self) -> None:
+        """Test case for regenerate_recovery (synchronous)
+
+        Replace one-use recovery codes
+        """
+
+    async def test_require_password_change(self) -> None:
+        """Test case for require_password_change
+
+        Require a local user to change their password at next login
+        """
+
+    def test_require_password_change_sync(self) -> None:
+        """Test case for require_password_change (synchronous)
+
+        Require a local user to change their password at next login
+        """
+
+    async def test_reset_totp(self) -> None:
+        """Test case for reset_totp
+
+        Administratively reset a local second factor
+        """
+
+    def test_reset_totp_sync(self) -> None:
+        """Test case for reset_totp (synchronous)
+
+        Administratively reset a local second factor
+        """
+
+    async def test_setup_required_totp(self) -> None:
+        """Test case for setup_required_totp
+
+        Prepare required TOTP enrollment after password login
+        """
+
+    def test_setup_required_totp_sync(self) -> None:
+        """Test case for setup_required_totp (synchronous)
+
+        Prepare required TOTP enrollment after password login
+        """
+
+    async def test_setup_totp(self) -> None:
+        """Test case for setup_totp
+
+        Prepare an encrypted TOTP enrollment
+        """
+
+    def test_setup_totp_sync(self) -> None:
+        """Test case for setup_totp (synchronous)
+
+        Prepare an encrypted TOTP enrollment
+        """
+
+    async def test_totp_status(self) -> None:
+        """Test case for totp_status
+
+        Get local two-factor status
+        """
+
+    def test_totp_status_sync(self) -> None:
+        """Test case for totp_status (synchronous)
+
+        Get local two-factor status
+        """
+
+    async def test_verify_totp_login(self) -> None:
+        """Test case for verify_totp_login
+
+        Complete local login using a second factor
+        """
+
+    def test_verify_totp_login_sync(self) -> None:
+        """Test case for verify_totp_login (synchronous)
+
+        Complete local login using a second factor
         """
 
 

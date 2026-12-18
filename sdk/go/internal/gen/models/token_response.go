@@ -20,8 +20,17 @@ type TokenResponse struct {
 	// expires in
 	ExpiresIn int64 `json:"expires_in,omitempty"`
 
+	// mfa token
+	MfaToken string `json:"mfa_token,omitempty"`
+
 	// requires password change
 	RequiresPasswordChange bool `json:"requires_password_change,omitempty"`
+
+	// requires totp
+	RequiresTotp bool `json:"requires_totp,omitempty"`
+
+	// requires totp enrollment
+	RequiresTotpEnrollment bool `json:"requires_totp_enrollment,omitempty"`
 
 	// token type
 	TokenType string `json:"token_type,omitempty"`

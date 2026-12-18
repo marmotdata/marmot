@@ -14,7 +14,7 @@ import (
 // swagger:model StepUpErrorResponse
 type StepUpErrorResponse struct {
 
-	// Code is wrong_password or password_sign_in_off.
+	// Code is wrong_password, password_sign_in_off, wrong_totp or totp_expired.
 	Code string `json:"code,omitempty"`
 
 	// error

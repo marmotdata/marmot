@@ -42,6 +42,9 @@ type PluginInfo struct {
 	// Federates is true for a plugin that catalogues assets other systems own, such as Trino, OpenMetadata or dbt, so that when it and the system's own plugin describe the same asset the owner's description, schema and metadata win.
 	Federates bool `json:"federates,omitempty"`
 
+	// HostCapabilities lists the optional host services this build of the plugin can use, such as HostCapabilityBrokeredNet. Serve sets it, so a host can tell before a call whether the plugin was built against an SDK that knows the service.
+	HostCapabilities []string `json:"host_capabilities"`
+
 	// icon
 	Icon string `json:"icon,omitempty"`
 
@@ -60,6 +63,11 @@ type PluginInfo struct {
 
 	// name
 	Name string `json:"name,omitempty"`
+
+	// Permissions is what the plugin declares it needs, set by Serve from ServeConfig.Manifest; nil for a plugin that declares nothing. Plugin authors never set it.
+	Permissions struct {
+		PluginsdkPermissions
+	} `json:"permissions,omitempty"`
 
 	// ProducesLineage reports whether the plugin says it discovers lineage between assets.
 	ProducesLineage bool `json:"produces_lineage,omitempty"`
@@ -111,6 +119,10 @@ func (m *PluginInfo) Validate(formats strfmt.Registry) error {
 	}
 
 	if err := m.validateIdentityScope(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validatePermissions(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -194,6 +206,14 @@ func (m *PluginInfo) validateConfigSpec(formats strfmt.Registry) error {
 
 func (m *PluginInfo) validateIdentityScope(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.IdentityScope) { // not required
+		return nil
+	}
+
+	return nil
+}
+
+func (m *PluginInfo) validatePermissions(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Permissions) { // not required
 		return nil
 	}
 
@@ -306,6 +326,10 @@ func (m *PluginInfo) ContextValidate(ctx context.Context, formats strfmt.Registr
 		res = append(res, err)
 	}
 
+	if err := m.contextValidatePermissions(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidateSignIn(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -383,6 +407,11 @@ func (m *PluginInfo) contextValidateConfigSpec(ctx context.Context, formats strf
 }
 
 func (m *PluginInfo) contextValidateIdentityScope(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *PluginInfo) contextValidatePermissions(ctx context.Context, formats strfmt.Registry) error {
 
 	return nil
 }

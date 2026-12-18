@@ -28,12 +28,18 @@ class TokenResponse(BaseModel):
 
     access_token: StrictStr | None = None
     expires_in: StrictInt | None = None
+    mfa_token: StrictStr | None = None
     requires_password_change: StrictBool | None = None
+    requires_totp: StrictBool | None = None
+    requires_totp_enrollment: StrictBool | None = None
     token_type: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
         "access_token",
         "expires_in",
+        "mfa_token",
         "requires_password_change",
+        "requires_totp",
+        "requires_totp_enrollment",
         "token_type",
     ]
 
@@ -88,7 +94,10 @@ class TokenResponse(BaseModel):
             {
                 "access_token": obj.get("access_token"),
                 "expires_in": obj.get("expires_in"),
+                "mfa_token": obj.get("mfa_token"),
                 "requires_password_change": obj.get("requires_password_change"),
+                "requires_totp": obj.get("requires_totp"),
+                "requires_totp_enrollment": obj.get("requires_totp_enrollment"),
                 "token_type": obj.get("token_type"),
             }
         )

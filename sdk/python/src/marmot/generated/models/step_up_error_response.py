@@ -27,7 +27,8 @@ class StepUpErrorResponse(BaseModel):
     """
 
     code: StrictStr | None = Field(
-        default=None, description="Code is wrong_password or password_sign_in_off."
+        default=None,
+        description="Code is wrong_password, password_sign_in_off, wrong_totp or totp_expired.",
     )
     error: StrictStr | None = None
     __properties: ClassVar[list[str]] = ["code", "error"]

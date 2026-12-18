@@ -239,6 +239,8 @@ __all__ = [
     "MessageResponse",
     "MetadataFieldSuggestion",
     "MetadataValueSuggestion",
+    "MfaSetupResult",
+    "MfaStatus",
     "OAuthErrorResponse",
     "OAuthLinkRequest",
     "OAuthScopeDescription",
@@ -257,12 +259,18 @@ __all__ = [
     "PluginVersionStatus",
     "PluginsdkAssetField",
     "PluginsdkAssetSchema",
+    "PluginsdkCapability",
     "PluginsdkConfigField",
     "PluginsdkFederatedSignIn",
     "PluginsdkFieldOption",
     "PluginsdkFieldType",
+    "PluginsdkFileAccess",
+    "PluginsdkFileRule",
+    "PluginsdkHostSignIn",
     "PluginsdkIdentityScope",
+    "PluginsdkNetworkRule",
     "PluginsdkParamType",
+    "PluginsdkPermissions",
     "PluginsdkReversibility",
     "PluginsdkRiskTier",
     "PluginsdkShowWhen",
@@ -365,6 +373,7 @@ __all__ = [
     "StepUpPasswordRequest",
     "StepUpSSORequest",
     "StepUpSSOResponse",
+    "StepUpTOTPRequest",
     "StepUpTokenResponse",
     "SysinfoBuild",
     "SysinfoDatabase",
@@ -404,6 +413,8 @@ __all__ = [
     "V1RolesReplacePermissionsRequest",
     "V1RolesUpdateRoleRequest",
     "V1UsersPreferencesUpdate",
+    "V1UsersRecoveryResponse",
+    "V1UsersTOTPRequest",
     "V1UsersUpdatePreferencesRequest",
     "ValidateConfigRequest",
     "ValidateConfigResponse",
@@ -847,6 +858,8 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.metadata_value_suggestion import (
         MetadataValueSuggestion as MetadataValueSuggestion,
     )
+    from marmot.generated.models.mfa_setup_result import MfaSetupResult as MfaSetupResult
+    from marmot.generated.models.mfa_status import MfaStatus as MfaStatus
     from marmot.generated.models.o_auth_error_response import (
         OAuthErrorResponse as OAuthErrorResponse,
     )
@@ -883,6 +896,9 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_asset_schema import (
         PluginsdkAssetSchema as PluginsdkAssetSchema,
     )
+    from marmot.generated.models.pluginsdk_capability import (
+        PluginsdkCapability as PluginsdkCapability,
+    )
     from marmot.generated.models.pluginsdk_config_field import (
         PluginsdkConfigField as PluginsdkConfigField,
     )
@@ -895,11 +911,24 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_field_type import (
         PluginsdkFieldType as PluginsdkFieldType,
     )
+    from marmot.generated.models.pluginsdk_file_access import (
+        PluginsdkFileAccess as PluginsdkFileAccess,
+    )
+    from marmot.generated.models.pluginsdk_file_rule import PluginsdkFileRule as PluginsdkFileRule
+    from marmot.generated.models.pluginsdk_host_sign_in import (
+        PluginsdkHostSignIn as PluginsdkHostSignIn,
+    )
     from marmot.generated.models.pluginsdk_identity_scope import (
         PluginsdkIdentityScope as PluginsdkIdentityScope,
     )
+    from marmot.generated.models.pluginsdk_network_rule import (
+        PluginsdkNetworkRule as PluginsdkNetworkRule,
+    )
     from marmot.generated.models.pluginsdk_param_type import (
         PluginsdkParamType as PluginsdkParamType,
+    )
+    from marmot.generated.models.pluginsdk_permissions import (
+        PluginsdkPermissions as PluginsdkPermissions,
     )
     from marmot.generated.models.pluginsdk_reversibility import (
         PluginsdkReversibility as PluginsdkReversibility,
@@ -1091,6 +1120,7 @@ if __import__("typing").TYPE_CHECKING:
     )
     from marmot.generated.models.step_up_sso_request import StepUpSSORequest as StepUpSSORequest
     from marmot.generated.models.step_up_sso_response import StepUpSSOResponse as StepUpSSOResponse
+    from marmot.generated.models.step_up_totp_request import StepUpTOTPRequest as StepUpTOTPRequest
     from marmot.generated.models.step_up_token_response import (
         StepUpTokenResponse as StepUpTokenResponse,
     )
@@ -1171,6 +1201,12 @@ if __import__("typing").TYPE_CHECKING:
     )
     from marmot.generated.models.v1_users_preferences_update import (
         V1UsersPreferencesUpdate as V1UsersPreferencesUpdate,
+    )
+    from marmot.generated.models.v1_users_recovery_response import (
+        V1UsersRecoveryResponse as V1UsersRecoveryResponse,
+    )
+    from marmot.generated.models.v1_users_totp_request import (
+        V1UsersTOTPRequest as V1UsersTOTPRequest,
     )
     from marmot.generated.models.v1_users_update_preferences_request import (
         V1UsersUpdatePreferencesRequest as V1UsersUpdatePreferencesRequest,
@@ -1443,6 +1479,8 @@ from marmot.generated.models.merge_asset_request import MergeAssetRequest as Mer
 from marmot.generated.models.message_response import MessageResponse as MessageResponse
 from marmot.generated.models.metadata_field_suggestion import MetadataFieldSuggestion as MetadataFieldSuggestion
 from marmot.generated.models.metadata_value_suggestion import MetadataValueSuggestion as MetadataValueSuggestion
+from marmot.generated.models.mfa_setup_result import MfaSetupResult as MfaSetupResult
+from marmot.generated.models.mfa_status import MfaStatus as MfaStatus
 from marmot.generated.models.o_auth_error_response import OAuthErrorResponse as OAuthErrorResponse
 from marmot.generated.models.o_auth_link_request import OAuthLinkRequest as OAuthLinkRequest
 from marmot.generated.models.o_auth_scope_description import OAuthScopeDescription as OAuthScopeDescription
@@ -1461,12 +1499,18 @@ from marmot.generated.models.plugin_updates_status import PluginUpdatesStatus as
 from marmot.generated.models.plugin_version_status import PluginVersionStatus as PluginVersionStatus
 from marmot.generated.models.pluginsdk_asset_field import PluginsdkAssetField as PluginsdkAssetField
 from marmot.generated.models.pluginsdk_asset_schema import PluginsdkAssetSchema as PluginsdkAssetSchema
+from marmot.generated.models.pluginsdk_capability import PluginsdkCapability as PluginsdkCapability
 from marmot.generated.models.pluginsdk_config_field import PluginsdkConfigField as PluginsdkConfigField
 from marmot.generated.models.pluginsdk_federated_sign_in import PluginsdkFederatedSignIn as PluginsdkFederatedSignIn
 from marmot.generated.models.pluginsdk_field_option import PluginsdkFieldOption as PluginsdkFieldOption
 from marmot.generated.models.pluginsdk_field_type import PluginsdkFieldType as PluginsdkFieldType
+from marmot.generated.models.pluginsdk_file_access import PluginsdkFileAccess as PluginsdkFileAccess
+from marmot.generated.models.pluginsdk_file_rule import PluginsdkFileRule as PluginsdkFileRule
+from marmot.generated.models.pluginsdk_host_sign_in import PluginsdkHostSignIn as PluginsdkHostSignIn
 from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope as PluginsdkIdentityScope
+from marmot.generated.models.pluginsdk_network_rule import PluginsdkNetworkRule as PluginsdkNetworkRule
 from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType as PluginsdkParamType
+from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions as PluginsdkPermissions
 from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility as PluginsdkReversibility
 from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier as PluginsdkRiskTier
 from marmot.generated.models.pluginsdk_show_when import PluginsdkShowWhen as PluginsdkShowWhen
@@ -1569,6 +1613,7 @@ from marmot.generated.models.step_up_methods_response import StepUpMethodsRespon
 from marmot.generated.models.step_up_password_request import StepUpPasswordRequest as StepUpPasswordRequest
 from marmot.generated.models.step_up_sso_request import StepUpSSORequest as StepUpSSORequest
 from marmot.generated.models.step_up_sso_response import StepUpSSOResponse as StepUpSSOResponse
+from marmot.generated.models.step_up_totp_request import StepUpTOTPRequest as StepUpTOTPRequest
 from marmot.generated.models.step_up_token_response import StepUpTokenResponse as StepUpTokenResponse
 from marmot.generated.models.sysinfo_build import SysinfoBuild as SysinfoBuild
 from marmot.generated.models.sysinfo_database import SysinfoDatabase as SysinfoDatabase
@@ -1608,6 +1653,8 @@ from marmot.generated.models.v1_roles_create_role_request import V1RolesCreateRo
 from marmot.generated.models.v1_roles_replace_permissions_request import V1RolesReplacePermissionsRequest as V1RolesReplacePermissionsRequest
 from marmot.generated.models.v1_roles_update_role_request import V1RolesUpdateRoleRequest as V1RolesUpdateRoleRequest
 from marmot.generated.models.v1_users_preferences_update import V1UsersPreferencesUpdate as V1UsersPreferencesUpdate
+from marmot.generated.models.v1_users_recovery_response import V1UsersRecoveryResponse as V1UsersRecoveryResponse
+from marmot.generated.models.v1_users_totp_request import V1UsersTOTPRequest as V1UsersTOTPRequest
 from marmot.generated.models.v1_users_update_preferences_request import V1UsersUpdatePreferencesRequest as V1UsersUpdatePreferencesRequest
 from marmot.generated.models.validate_config_request import ValidateConfigRequest as ValidateConfigRequest
 from marmot.generated.models.validate_config_response import ValidateConfigResponse as ValidateConfigResponse

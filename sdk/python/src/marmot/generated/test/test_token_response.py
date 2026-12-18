@@ -35,7 +35,10 @@ class TestTokenResponse(unittest.TestCase):
             return TokenResponse(
                 access_token = '',
                 expires_in = 56,
+                mfa_token = '',
                 requires_password_change = True,
+                requires_totp = True,
+                requires_totp_enrollment = True,
                 token_type = ''
             )
         else:

@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,8 +28,19 @@ class StepUpTokenResponse(BaseModel):
 
     access_token: StrictStr | None = None
     expires_in: StrictInt | None = None
+    mfa_token: StrictStr | None = None
+    requires_totp: StrictBool | None = Field(
+        default=None,
+        description="RequiresTOTP says no session was issued yet: send an authenticator or recovery code with MFAToken.",
+    )
     token_type: StrictStr | None = None
-    __properties: ClassVar[list[str]] = ["access_token", "expires_in", "token_type"]
+    __properties: ClassVar[list[str]] = [
+        "access_token",
+        "expires_in",
+        "mfa_token",
+        "requires_totp",
+        "token_type",
+    ]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -82,6 +93,8 @@ class StepUpTokenResponse(BaseModel):
             {
                 "access_token": obj.get("access_token"),
                 "expires_in": obj.get("expires_in"),
+                "mfa_token": obj.get("mfa_token"),
+                "requires_totp": obj.get("requires_totp"),
                 "token_type": obj.get("token_type"),
             }
         )

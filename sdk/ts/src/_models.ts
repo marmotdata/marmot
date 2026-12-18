@@ -289,6 +289,7 @@ export type StepUpMethodsResponse = S["StepUpMethodsResponse"];
 export type StepUpPasswordRequest = S["StepUpPasswordRequest"];
 export type StepUpSSORequest = S["StepUpSSORequest"];
 export type StepUpSSOResponse = S["StepUpSSOResponse"];
+export type StepUpTOTPRequest = S["StepUpTOTPRequest"];
 export type StepUpTokenResponse = S["StepUpTokenResponse"];
 export type SystemResponse = S["SystemResponse"];
 export type SystemSearchIndex = S["SystemSearchIndex"];

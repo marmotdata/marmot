@@ -20,6 +20,12 @@ type StepUpTokenResponse struct {
 	// expires in
 	ExpiresIn int64 `json:"expires_in,omitempty"`
 
+	// mfa token
+	MfaToken string `json:"mfa_token,omitempty"`
+
+	// RequiresTOTP says no session was issued yet: send an authenticator or recovery code with MFAToken.
+	RequiresTotp bool `json:"requires_totp,omitempty"`
+
 	// token type
 	TokenType string `json:"token_type,omitempty"`
 }

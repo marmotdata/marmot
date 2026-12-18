@@ -56,6 +56,24 @@ type ClientOption func(*runtime.ClientOperation)
 // ClientService is the interface for Client methods.
 type ClientService interface {
 
+	// ChangeLoginPassword change a mandatory password before the second factor.
+	ChangeLoginPassword(params *ChangeLoginPasswordParams, opts ...ClientOption) (*ChangeLoginPasswordOK, error)
+
+	// ChangeLoginPasswordContext change a mandatory password before the second factor.
+	ChangeLoginPasswordContext(ctx context.Context, params *ChangeLoginPasswordParams, opts ...ClientOption) (*ChangeLoginPasswordOK, error)
+
+	// ConfirmRequiredTOTP confirm required t o t p enrollment and return recovery codes once.
+	ConfirmRequiredTOTP(params *ConfirmRequiredTOTPParams, opts ...ClientOption) (*ConfirmRequiredTOTPOK, error)
+
+	// ConfirmRequiredTOTPContext confirm required t o t p enrollment and return recovery codes once.
+	ConfirmRequiredTOTPContext(ctx context.Context, params *ConfirmRequiredTOTPParams, opts ...ClientOption) (*ConfirmRequiredTOTPOK, error)
+
+	// ConfirmTOTP confirm t o t p and return recovery codes once.
+	ConfirmTOTP(params *ConfirmTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ConfirmTOTPOK, error)
+
+	// ConfirmTOTPContext confirm t o t p and return recovery codes once.
+	ConfirmTOTPContext(ctx context.Context, params *ConfirmTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ConfirmTOTPOK, error)
+
 	// DeleteUsersApikeysID delete API key.
 	DeleteUsersApikeysID(params *DeleteUsersApikeysIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteUsersApikeysIDNoContent, error)
 
@@ -85,6 +103,12 @@ type ClientService interface {
 
 	// DeleteUsersOauthUnlinkIDProviderContext unlink o auth account.
 	DeleteUsersOauthUnlinkIDProviderContext(ctx context.Context, params *DeleteUsersOauthUnlinkIDProviderParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteUsersOauthUnlinkIDProviderNoContent, error)
+
+	// DisableTOTP disable t o t p with password and second factor.
+	DisableTOTP(params *DisableTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DisableTOTPOK, error)
+
+	// DisableTOTPContext disable t o t p with password and second factor.
+	DisableTOTPContext(ctx context.Context, params *DisableTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DisableTOTPOK, error)
 
 	// GetInvitesToken look up an invitation.
 	GetInvitesToken(params *GetInvitesTokenParams, opts ...ClientOption) (*GetInvitesTokenOK, error)
@@ -127,6 +151,12 @@ type ClientService interface {
 
 	// ListRecentItemsContext list recently viewed items.
 	ListRecentItemsContext(ctx context.Context, params *ListRecentItemsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListRecentItemsOK, error)
+
+	// ListTOTPEnrollment list users with an enrolled second factor.
+	ListTOTPEnrollment(params *ListTOTPEnrollmentParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListTOTPEnrollmentOK, error)
+
+	// ListTOTPEnrollmentContext list users with an enrolled second factor.
+	ListTOTPEnrollmentContext(ctx context.Context, params *ListTOTPEnrollmentParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListTOTPEnrollmentOK, error)
 
 	// PostInvitesTokenAccept accept an invitation.
 	PostInvitesTokenAccept(params *PostInvitesTokenAcceptParams, opts ...ClientOption) (*PostInvitesTokenAcceptOK, error)
@@ -218,7 +248,236 @@ type ClientService interface {
 	// RecordRecentViewContext record a view.
 	RecordRecentViewContext(ctx context.Context, params *RecordRecentViewParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RecordRecentViewNoContent, error)
 
+	// RegenerateRecovery replace one use recovery codes.
+	RegenerateRecovery(params *RegenerateRecoveryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RegenerateRecoveryOK, error)
+
+	// RegenerateRecoveryContext replace one use recovery codes.
+	RegenerateRecoveryContext(ctx context.Context, params *RegenerateRecoveryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RegenerateRecoveryOK, error)
+
+	// RequirePasswordChange require a local user to change their password at next login.
+	RequirePasswordChange(params *RequirePasswordChangeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RequirePasswordChangeNoContent, error)
+
+	// RequirePasswordChangeContext require a local user to change their password at next login.
+	RequirePasswordChangeContext(ctx context.Context, params *RequirePasswordChangeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RequirePasswordChangeNoContent, error)
+
+	// ResetTOTP administratively reset a local second factor.
+	ResetTOTP(params *ResetTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ResetTOTPNoContent, error)
+
+	// ResetTOTPContext administratively reset a local second factor.
+	ResetTOTPContext(ctx context.Context, params *ResetTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ResetTOTPNoContent, error)
+
+	// SetupRequiredTOTP prepare required t o t p enrollment after password login.
+	SetupRequiredTOTP(params *SetupRequiredTOTPParams, opts ...ClientOption) (*SetupRequiredTOTPOK, error)
+
+	// SetupRequiredTOTPContext prepare required t o t p enrollment after password login.
+	SetupRequiredTOTPContext(ctx context.Context, params *SetupRequiredTOTPParams, opts ...ClientOption) (*SetupRequiredTOTPOK, error)
+
+	// SetupTOTP prepare an encrypted t o t p enrollment.
+	SetupTOTP(params *SetupTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetupTOTPOK, error)
+
+	// SetupTOTPContext prepare an encrypted t o t p enrollment.
+	SetupTOTPContext(ctx context.Context, params *SetupTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetupTOTPOK, error)
+
+	// TotpStatus get local two factor status.
+	TotpStatus(params *TotpStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*TotpStatusOK, error)
+
+	// TotpStatusContext get local two factor status.
+	TotpStatusContext(ctx context.Context, params *TotpStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*TotpStatusOK, error)
+
+	// VerifyTOTPLogin complete local login using a second factor.
+	VerifyTOTPLogin(params *VerifyTOTPLoginParams, opts ...ClientOption) (*VerifyTOTPLoginOK, error)
+
+	// VerifyTOTPLoginContext complete local login using a second factor.
+	VerifyTOTPLoginContext(ctx context.Context, params *VerifyTOTPLoginParams, opts ...ClientOption) (*VerifyTOTPLoginOK, error)
+
 	SetTransport(transport runtime.ContextualTransport)
+}
+
+// ChangeLoginPassword changes a mandatory password before the second factor.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ChangeLoginPasswordContext] instead.
+func (a *Client) ChangeLoginPassword(params *ChangeLoginPasswordParams, opts ...ClientOption) (*ChangeLoginPasswordOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ChangeLoginPasswordContext(ctx, params, opts...)
+}
+
+// ChangeLoginPasswordContext changes a mandatory password before the second factor.
+//
+// Do not use the deprecated [ChangeLoginPasswordParams.Context] with this method: it would be ignored.
+func (a *Client) ChangeLoginPasswordContext(ctx context.Context, params *ChangeLoginPasswordParams, opts ...ClientOption) (*ChangeLoginPasswordOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewChangeLoginPasswordParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "changeLoginPassword",
+		Method:             "POST",
+		PathPattern:        "/api/v1/users/login/password",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ChangeLoginPasswordReader{formats: a.formats},
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ChangeLoginPasswordOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for changeLoginPassword: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ConfirmRequiredTOTP confirms required t o t p enrollment and return recovery codes once.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ConfirmRequiredTOTPContext] instead.
+func (a *Client) ConfirmRequiredTOTP(params *ConfirmRequiredTOTPParams, opts ...ClientOption) (*ConfirmRequiredTOTPOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ConfirmRequiredTOTPContext(ctx, params, opts...)
+}
+
+// ConfirmRequiredTOTPContext confirms required t o t p enrollment and return recovery codes once.
+//
+// Do not use the deprecated [ConfirmRequiredTOTPParams.Context] with this method: it would be ignored.
+func (a *Client) ConfirmRequiredTOTPContext(ctx context.Context, params *ConfirmRequiredTOTPParams, opts ...ClientOption) (*ConfirmRequiredTOTPOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewConfirmRequiredTOTPParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "confirmRequiredTOTP",
+		Method:             "POST",
+		PathPattern:        "/api/v1/users/login/totp/confirm",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ConfirmRequiredTOTPReader{formats: a.formats},
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ConfirmRequiredTOTPOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for confirmRequiredTOTP: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ConfirmTOTP confirms t o t p and return recovery codes once.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ConfirmTOTPContext] instead.
+func (a *Client) ConfirmTOTP(params *ConfirmTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ConfirmTOTPOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ConfirmTOTPContext(ctx, params, authInfo, opts...)
+}
+
+// ConfirmTOTPContext confirms t o t p and return recovery codes once.
+//
+// Do not use the deprecated [ConfirmTOTPParams.Context] with this method: it would be ignored.
+func (a *Client) ConfirmTOTPContext(ctx context.Context, params *ConfirmTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ConfirmTOTPOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewConfirmTOTPParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "confirmTOTP",
+		Method:             "POST",
+		PathPattern:        "/api/v1/users/totp/confirm",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ConfirmTOTPReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ConfirmTOTPOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for confirmTOTP: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
 }
 
 // DeleteUsersApikeysID deletes API key.
@@ -553,6 +812,69 @@ func (a *Client) DeleteUsersOauthUnlinkIDProviderContext(ctx context.Context, pa
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for deleteUsersOauthUnlinkIDProvider: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// DisableTOTP disables t o t p with password and second factor.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.DisableTOTPContext] instead.
+func (a *Client) DisableTOTP(params *DisableTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DisableTOTPOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.DisableTOTPContext(ctx, params, authInfo, opts...)
+}
+
+// DisableTOTPContext disables t o t p with password and second factor.
+//
+// Do not use the deprecated [DisableTOTPParams.Context] with this method: it would be ignored.
+func (a *Client) DisableTOTPContext(ctx context.Context, params *DisableTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DisableTOTPOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDisableTOTPParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "disableTOTP",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/users/totp",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &DisableTOTPReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DisableTOTPOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for disableTOTP: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -1024,9 +1346,72 @@ func (a *Client) ListRecentItemsContext(ctx context.Context, params *ListRecentI
 	panic(msg)
 }
 
+// ListTOTPEnrollment lists users with an enrolled second factor.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListTOTPEnrollmentContext] instead.
+func (a *Client) ListTOTPEnrollment(params *ListTOTPEnrollmentParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListTOTPEnrollmentOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListTOTPEnrollmentContext(ctx, params, authInfo, opts...)
+}
+
+// ListTOTPEnrollmentContext lists users with an enrolled second factor.
+//
+// Do not use the deprecated [ListTOTPEnrollmentParams.Context] with this method: it would be ignored.
+func (a *Client) ListTOTPEnrollmentContext(ctx context.Context, params *ListTOTPEnrollmentParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListTOTPEnrollmentOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListTOTPEnrollmentParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listTOTPEnrollment",
+		Method:             "GET",
+		PathPattern:        "/api/v1/users/totp/enrolled",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListTOTPEnrollmentReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListTOTPEnrollmentOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listTOTPEnrollment: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // PostInvitesTokenAccept accepts an invitation.
 //
-// Sets the invited member's password, activates them and signs them in. The link cannot be used again..
+// Sets the invited member's password, activates them and signs them in. When two-factor authentication is required, the answer is a sign-in challenge (mfa_token and requires_totp_enrollment) instead of a session, as for a password sign-in. The link cannot be used again..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1045,7 +1430,7 @@ func (a *Client) PostInvitesTokenAccept(params *PostInvitesTokenAcceptParams, op
 
 // PostInvitesTokenAcceptContext accepts an invitation.
 //
-// Sets the invited member's password, activates them and signs them in. The link cannot be used again..
+// Sets the invited member's password, activates them and signs them in. When two-factor authentication is required, the answer is a sign-in challenge (mfa_token and requires_totp_enrollment) instead of a session, as for a password sign-in. The link cannot be used again..
 //
 // Do not use the deprecated [PostInvitesTokenAcceptParams.Context] with this method: it would be ignored.
 func (a *Client) PostInvitesTokenAcceptContext(ctx context.Context, params *PostInvitesTokenAcceptParams, opts ...ClientOption) (*PostInvitesTokenAcceptOK, error) {
@@ -2024,6 +2409,445 @@ func (a *Client) RecordRecentViewContext(ctx context.Context, params *RecordRece
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for recordRecentView: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// RegenerateRecovery replaces one use recovery codes.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.RegenerateRecoveryContext] instead.
+func (a *Client) RegenerateRecovery(params *RegenerateRecoveryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RegenerateRecoveryOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.RegenerateRecoveryContext(ctx, params, authInfo, opts...)
+}
+
+// RegenerateRecoveryContext replaces one use recovery codes.
+//
+// Do not use the deprecated [RegenerateRecoveryParams.Context] with this method: it would be ignored.
+func (a *Client) RegenerateRecoveryContext(ctx context.Context, params *RegenerateRecoveryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RegenerateRecoveryOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewRegenerateRecoveryParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "regenerateRecovery",
+		Method:             "POST",
+		PathPattern:        "/api/v1/users/totp/recovery",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &RegenerateRecoveryReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*RegenerateRecoveryOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for regenerateRecovery: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// RequirePasswordChange requires a local user to change their password at next login.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.RequirePasswordChangeContext] instead.
+func (a *Client) RequirePasswordChange(params *RequirePasswordChangeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RequirePasswordChangeNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.RequirePasswordChangeContext(ctx, params, authInfo, opts...)
+}
+
+// RequirePasswordChangeContext requires a local user to change their password at next login.
+//
+// Do not use the deprecated [RequirePasswordChangeParams.Context] with this method: it would be ignored.
+func (a *Client) RequirePasswordChangeContext(ctx context.Context, params *RequirePasswordChangeParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RequirePasswordChangeNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewRequirePasswordChangeParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "requirePasswordChange",
+		Method:             "POST",
+		PathPattern:        "/api/v1/users/password/require-change/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &RequirePasswordChangeReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*RequirePasswordChangeNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for requirePasswordChange: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// ResetTOTP administrativelies reset a local second factor.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ResetTOTPContext] instead.
+func (a *Client) ResetTOTP(params *ResetTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ResetTOTPNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ResetTOTPContext(ctx, params, authInfo, opts...)
+}
+
+// ResetTOTPContext administrativelies reset a local second factor.
+//
+// Do not use the deprecated [ResetTOTPParams.Context] with this method: it would be ignored.
+func (a *Client) ResetTOTPContext(ctx context.Context, params *ResetTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ResetTOTPNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewResetTOTPParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "resetTOTP",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/users/totp/reset/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ResetTOTPReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ResetTOTPNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for resetTOTP: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// SetupRequiredTOTP prepares required t o t p enrollment after password login.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.SetupRequiredTOTPContext] instead.
+func (a *Client) SetupRequiredTOTP(params *SetupRequiredTOTPParams, opts ...ClientOption) (*SetupRequiredTOTPOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.SetupRequiredTOTPContext(ctx, params, opts...)
+}
+
+// SetupRequiredTOTPContext prepares required t o t p enrollment after password login.
+//
+// Do not use the deprecated [SetupRequiredTOTPParams.Context] with this method: it would be ignored.
+func (a *Client) SetupRequiredTOTPContext(ctx context.Context, params *SetupRequiredTOTPParams, opts ...ClientOption) (*SetupRequiredTOTPOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewSetupRequiredTOTPParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "setupRequiredTOTP",
+		Method:             "POST",
+		PathPattern:        "/api/v1/users/login/totp/setup",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &SetupRequiredTOTPReader{formats: a.formats},
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*SetupRequiredTOTPOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for setupRequiredTOTP: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// SetupTOTP prepares an encrypted t o t p enrollment.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.SetupTOTPContext] instead.
+func (a *Client) SetupTOTP(params *SetupTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetupTOTPOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.SetupTOTPContext(ctx, params, authInfo, opts...)
+}
+
+// SetupTOTPContext prepares an encrypted t o t p enrollment.
+//
+// Do not use the deprecated [SetupTOTPParams.Context] with this method: it would be ignored.
+func (a *Client) SetupTOTPContext(ctx context.Context, params *SetupTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetupTOTPOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewSetupTOTPParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "setupTOTP",
+		Method:             "POST",
+		PathPattern:        "/api/v1/users/totp/setup",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &SetupTOTPReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*SetupTOTPOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for setupTOTP: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// TotpStatus gets local two factor status.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.TotpStatusContext] instead.
+func (a *Client) TotpStatus(params *TotpStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*TotpStatusOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.TotpStatusContext(ctx, params, authInfo, opts...)
+}
+
+// TotpStatusContext gets local two factor status.
+//
+// Do not use the deprecated [TotpStatusParams.Context] with this method: it would be ignored.
+func (a *Client) TotpStatusContext(ctx context.Context, params *TotpStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*TotpStatusOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewTotpStatusParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "totpStatus",
+		Method:             "GET",
+		PathPattern:        "/api/v1/users/totp",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &TotpStatusReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*TotpStatusOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for totpStatus: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// VerifyTOTPLogin completes local login using a second factor.
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.VerifyTOTPLoginContext] instead.
+func (a *Client) VerifyTOTPLogin(params *VerifyTOTPLoginParams, opts ...ClientOption) (*VerifyTOTPLoginOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.VerifyTOTPLoginContext(ctx, params, opts...)
+}
+
+// VerifyTOTPLoginContext completes local login using a second factor.
+//
+// Do not use the deprecated [VerifyTOTPLoginParams.Context] with this method: it would be ignored.
+func (a *Client) VerifyTOTPLoginContext(ctx context.Context, params *VerifyTOTPLoginParams, opts ...ClientOption) (*VerifyTOTPLoginOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewVerifyTOTPLoginParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "verifyTOTPLogin",
+		Method:             "POST",
+		PathPattern:        "/api/v1/users/login/totp",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &VerifyTOTPLoginReader{formats: a.formats},
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*VerifyTOTPLoginOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for verifyTOTPLogin: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

@@ -107,6 +107,18 @@ class TestAuthApi(unittest.IsolatedAsyncioTestCase):
         Start confirming it's you at a single sign-on provider
         """
 
+    async def test_post_auth_step_up_totp(self) -> None:
+        """Test case for post_auth_step_up_totp
+
+        Finish confirming it's you with a second factor
+        """
+
+    def test_post_auth_step_up_totp_sync(self) -> None:
+        """Test case for post_auth_step_up_totp (synchronous)
+
+        Finish confirming it's you with a second factor
+        """
+
     async def test_post_oauth_token(self) -> None:
         """Test case for post_oauth_token
 

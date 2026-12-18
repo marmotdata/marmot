@@ -204,6 +204,8 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.message_response import MessageResponse
     from marmot.generated.models.metadata_field_suggestion import MetadataFieldSuggestion
     from marmot.generated.models.metadata_value_suggestion import MetadataValueSuggestion
+    from marmot.generated.models.mfa_setup_result import MfaSetupResult
+    from marmot.generated.models.mfa_status import MfaStatus
     from marmot.generated.models.o_auth_error_response import OAuthErrorResponse
     from marmot.generated.models.o_auth_link_request import OAuthLinkRequest
     from marmot.generated.models.o_auth_scope_description import OAuthScopeDescription
@@ -222,12 +224,18 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.plugin_version_status import PluginVersionStatus
     from marmot.generated.models.pluginsdk_asset_field import PluginsdkAssetField
     from marmot.generated.models.pluginsdk_asset_schema import PluginsdkAssetSchema
+    from marmot.generated.models.pluginsdk_capability import PluginsdkCapability
     from marmot.generated.models.pluginsdk_config_field import PluginsdkConfigField
     from marmot.generated.models.pluginsdk_federated_sign_in import PluginsdkFederatedSignIn
     from marmot.generated.models.pluginsdk_field_option import PluginsdkFieldOption
     from marmot.generated.models.pluginsdk_field_type import PluginsdkFieldType
+    from marmot.generated.models.pluginsdk_file_access import PluginsdkFileAccess
+    from marmot.generated.models.pluginsdk_file_rule import PluginsdkFileRule
+    from marmot.generated.models.pluginsdk_host_sign_in import PluginsdkHostSignIn
     from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope
+    from marmot.generated.models.pluginsdk_network_rule import PluginsdkNetworkRule
     from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType
+    from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions
     from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility
     from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier
     from marmot.generated.models.pluginsdk_show_when import PluginsdkShowWhen
@@ -332,6 +340,7 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.step_up_password_request import StepUpPasswordRequest
     from marmot.generated.models.step_up_sso_request import StepUpSSORequest
     from marmot.generated.models.step_up_sso_response import StepUpSSOResponse
+    from marmot.generated.models.step_up_totp_request import StepUpTOTPRequest
     from marmot.generated.models.step_up_token_response import StepUpTokenResponse
     from marmot.generated.models.sysinfo_build import SysinfoBuild
     from marmot.generated.models.sysinfo_database import SysinfoDatabase
@@ -373,6 +382,8 @@ if __import__("typing").TYPE_CHECKING:
     )
     from marmot.generated.models.v1_roles_update_role_request import V1RolesUpdateRoleRequest
     from marmot.generated.models.v1_users_preferences_update import V1UsersPreferencesUpdate
+    from marmot.generated.models.v1_users_recovery_response import V1UsersRecoveryResponse
+    from marmot.generated.models.v1_users_totp_request import V1UsersTOTPRequest
     from marmot.generated.models.v1_users_update_preferences_request import (
         V1UsersUpdatePreferencesRequest,
     )
@@ -584,6 +595,8 @@ from marmot.generated.models.merge_asset_request import MergeAssetRequest
 from marmot.generated.models.message_response import MessageResponse
 from marmot.generated.models.metadata_field_suggestion import MetadataFieldSuggestion
 from marmot.generated.models.metadata_value_suggestion import MetadataValueSuggestion
+from marmot.generated.models.mfa_setup_result import MfaSetupResult
+from marmot.generated.models.mfa_status import MfaStatus
 from marmot.generated.models.o_auth_error_response import OAuthErrorResponse
 from marmot.generated.models.o_auth_link_request import OAuthLinkRequest
 from marmot.generated.models.o_auth_scope_description import OAuthScopeDescription
@@ -602,12 +615,18 @@ from marmot.generated.models.plugin_updates_status import PluginUpdatesStatus
 from marmot.generated.models.plugin_version_status import PluginVersionStatus
 from marmot.generated.models.pluginsdk_asset_field import PluginsdkAssetField
 from marmot.generated.models.pluginsdk_asset_schema import PluginsdkAssetSchema
+from marmot.generated.models.pluginsdk_capability import PluginsdkCapability
 from marmot.generated.models.pluginsdk_config_field import PluginsdkConfigField
 from marmot.generated.models.pluginsdk_federated_sign_in import PluginsdkFederatedSignIn
 from marmot.generated.models.pluginsdk_field_option import PluginsdkFieldOption
 from marmot.generated.models.pluginsdk_field_type import PluginsdkFieldType
+from marmot.generated.models.pluginsdk_file_access import PluginsdkFileAccess
+from marmot.generated.models.pluginsdk_file_rule import PluginsdkFileRule
+from marmot.generated.models.pluginsdk_host_sign_in import PluginsdkHostSignIn
 from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope
+from marmot.generated.models.pluginsdk_network_rule import PluginsdkNetworkRule
 from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType
+from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions
 from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility
 from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier
 from marmot.generated.models.pluginsdk_show_when import PluginsdkShowWhen
@@ -710,6 +729,7 @@ from marmot.generated.models.step_up_methods_response import StepUpMethodsRespon
 from marmot.generated.models.step_up_password_request import StepUpPasswordRequest
 from marmot.generated.models.step_up_sso_request import StepUpSSORequest
 from marmot.generated.models.step_up_sso_response import StepUpSSOResponse
+from marmot.generated.models.step_up_totp_request import StepUpTOTPRequest
 from marmot.generated.models.step_up_token_response import StepUpTokenResponse
 from marmot.generated.models.sysinfo_build import SysinfoBuild
 from marmot.generated.models.sysinfo_database import SysinfoDatabase
@@ -749,6 +769,8 @@ from marmot.generated.models.v1_roles_create_role_request import V1RolesCreateRo
 from marmot.generated.models.v1_roles_replace_permissions_request import V1RolesReplacePermissionsRequest
 from marmot.generated.models.v1_roles_update_role_request import V1RolesUpdateRoleRequest
 from marmot.generated.models.v1_users_preferences_update import V1UsersPreferencesUpdate
+from marmot.generated.models.v1_users_recovery_response import V1UsersRecoveryResponse
+from marmot.generated.models.v1_users_totp_request import V1UsersTOTPRequest
 from marmot.generated.models.v1_users_update_preferences_request import V1UsersUpdatePreferencesRequest
 from marmot.generated.models.validate_config_request import ValidateConfigRequest
 from marmot.generated.models.validate_config_response import ValidateConfigResponse

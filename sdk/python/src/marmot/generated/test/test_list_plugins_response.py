@@ -88,11 +88,15 @@ class TestListPluginsResponse(unittest.TestCase):
                             ''
                             ],
                         federates = True,
+                        host_capabilities = [
+                            ''
+                            ],
                         icon = '',
                         id = '',
                         identity_scope = null,
                         marmot_version = '',
                         name = '',
+                        permissions = null,
                         produces_lineage = True,
                         protocol_version = 56,
                         sign_in = [

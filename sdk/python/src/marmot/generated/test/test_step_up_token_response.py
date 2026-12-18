@@ -35,6 +35,8 @@ class TestStepUpTokenResponse(unittest.TestCase):
             return StepUpTokenResponse(
                 access_token = '',
                 expires_in = 56,
+                mfa_token = '',
+                requires_totp = True,
                 token_type = ''
             )
         else:

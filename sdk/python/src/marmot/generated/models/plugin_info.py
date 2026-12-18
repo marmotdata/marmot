@@ -23,6 +23,7 @@ from typing_extensions import Self
 from marmot.generated.models.pluginsdk_asset_schema import PluginsdkAssetSchema
 from marmot.generated.models.pluginsdk_config_field import PluginsdkConfigField
 from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope
+from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions
 from marmot.generated.models.pluginsdk_sign_in_method import PluginsdkSignInMethod
 from marmot.generated.models.pluginsdk_tool_spec import PluginsdkToolSpec
 from marmot.generated.models.pluginsdk_trigger_spec import PluginsdkTriggerSpec
@@ -50,6 +51,10 @@ class PluginInfo(BaseModel):
         default=None,
         description="Federates is true for a plugin that catalogues assets other systems own, such as Trino, OpenMetadata or dbt, so that when it and the system's own plugin describe the same asset the owner's description, schema and metadata win.",
     )
+    host_capabilities: list[StrictStr] | None = Field(
+        default=None,
+        description="HostCapabilities lists the optional host services this build of the plugin can use, such as HostCapabilityBrokeredNet. Serve sets it, so a host can tell before a call whether the plugin was built against an SDK that knows the service.",
+    )
     icon: StrictStr | None = None
     id: StrictStr | None = None
     identity_scope: PluginsdkIdentityScope | None = Field(
@@ -58,6 +63,10 @@ class PluginInfo(BaseModel):
     )
     marmot_version: StrictStr | None = None
     name: StrictStr | None = None
+    permissions: PluginsdkPermissions | None = Field(
+        default=None,
+        description="Permissions is what the plugin declares it needs, set by Serve from ServeConfig.Manifest; nil for a plugin that declares nothing. Plugin authors never set it.",
+    )
     produces_lineage: StrictBool | None = Field(
         default=None,
         description="ProducesLineage reports whether the plugin says it discovers lineage between assets.",
@@ -85,11 +94,13 @@ class PluginInfo(BaseModel):
         "description",
         "features",
         "federates",
+        "host_capabilities",
         "icon",
         "id",
         "identity_scope",
         "marmot_version",
         "name",
+        "permissions",
         "produces_lineage",
         "protocol_version",
         "sign_in",
@@ -155,6 +166,9 @@ class PluginInfo(BaseModel):
                 if _item_config_spec:
                     _items.append(_item_config_spec.to_dict())
             _dict["config_spec"] = _items
+        # override the default output from pydantic by calling `to_dict()` of permissions
+        if self.permissions:
+            _dict["permissions"] = self.permissions.to_dict()
         # override the default output from pydantic by calling `to_dict()` of each item in sign_in (list)
         _items = []
         if self.sign_in:
@@ -205,11 +219,15 @@ class PluginInfo(BaseModel):
                 "description": obj.get("description"),
                 "features": obj.get("features"),
                 "federates": obj.get("federates"),
+                "host_capabilities": obj.get("host_capabilities"),
                 "icon": obj.get("icon"),
                 "id": obj.get("id"),
                 "identity_scope": obj.get("identity_scope"),
                 "marmot_version": obj.get("marmot_version"),
                 "name": obj.get("name"),
+                "permissions": PluginsdkPermissions.from_dict(obj["permissions"])
+                if obj.get("permissions") is not None
+                else None,
                 "produces_lineage": obj.get("produces_lineage"),
                 "protocol_version": obj.get("protocol_version"),
                 "sign_in": [PluginsdkSignInMethod.from_dict(_item) for _item in obj["sign_in"]]

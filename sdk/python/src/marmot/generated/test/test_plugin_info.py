@@ -115,11 +115,41 @@ class TestPluginInfo(unittest.TestCase):
                     ''
                     ],
                 federates = True,
+                host_capabilities = [
+                    ''
+                    ],
                 icon = '',
                 id = '',
                 identity_scope = 'network',
                 marmot_version = '',
                 name = '',
+                permissions = marmot.generated.models.pluginsdk/permissions.pluginsdk.Permissions(
+                    capabilities = [
+                        'documentation'
+                        ],
+                    files = [
+                        marmot.generated.models.pluginsdk/file_rule.pluginsdk.FileRule(
+                            access = 'read',
+                            from_config = '', )
+                        ],
+                    network = [
+                        marmot.generated.models.pluginsdk/network_rule.pluginsdk.NetworkRule(
+                            default_port = 56,
+                            from_config = '',
+                            host = '',
+                            port = 56,
+                            port_from_config = '', )
+                        ],
+                    sign_in = [
+                        marmot.generated.models.pluginsdk/host_sign_in.pluginsdk.HostSignIn(
+                            authorize_url = '',
+                            scopes = [
+                                ''
+                                ],
+                            token_field = '',
+                            token_url = '',
+                            type = '', )
+                        ], ),
                 produces_lineage = True,
                 protocol_version = 56,
                 sign_in = [
