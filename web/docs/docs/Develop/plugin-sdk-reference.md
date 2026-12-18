@@ -34,6 +34,8 @@ type Querier interface {
 
 `PlanQuery` reports which assets a statement would read, as MRNs, without running it. Marmot checks those against what the caller may query before it calls `ExecuteQuery`, so `PlanQuery` must have no side effects and should refuse anything that isn't a read. `ExecuteQuery` runs the statement and sends the rows back in chunks through `emit`, with the column names in the first one. `Serve` detects the interface, so there's nothing to register.
 
+A `Source` can also implement `DataFetcher`, which returns the sample rows Marmot shows on an asset's page. `Serve` detects it the same way.
+
 ## Serve the plugin
 
 `main.go` embeds `marmot-plugin.yaml` and hands the source to `pluginsdk.Serve`, which blocks until Marmot disconnects:
@@ -95,16 +97,64 @@ type Config struct {
 
 Supported tags:
 
-- `json`: Field name in JSON
-- `description`: Help text shown in UI
-- `label`: Display label (defaults to a title-cased field name)
-- `validate`: Validation rules (required, min, max, oneof, etc.)
-- `sensitive`: Marks field as password/secret
-- `default`: Default value
+| Tag | Effect |
+| --- | --- |
+| `json` | The setting's name |
+| `label` | The label in the form, in sentence case, such as `label:"Pull requests"`. Without it the label is the `json` name in sentence case, keeping initialisms such as URL and ID |
+| `description` | A tooltip beside the field. Keep it to one or two plain sentences and never name config keys in it, because people see labels |
+| `validate` | Validation rules such as `required`, `min` and `max`. `required` marks the field required, and `oneof=a b c` renders a dropdown |
+| `sensitive:"true"` | Renders a password field and masks the value |
+| `hidden:"true"` | Keeps the field in the spec, so Marmot still encrypts and masks it, but leaves it out of the form |
+| `file:"true"` | The value is a path the plugin reads on its own machine, such as a token or certificate file. Tag every such setting: a host that runs plugins for other people refuses a path it has not allowed |
+| `default` | The default value |
+| `group` | The form section the field belongs to |
+| `show_when` | Shows the field only while another field meets a condition |
 
 The `default` tag pre-fills the UI form, but configs written manually (a CLI ingest file, for example) skip the form. Call `pluginsdk.ApplyDefaults(config, rawConfig)` in `Validate` so the defaults apply either way: it sets every field with a `default` tag whose key is absent from the raw config. Tag values are parsed as JSON (`default:"true"`, `default:"30"`, `default:"[\"a\",\"b\"]"`); values that are not valid JSON apply verbatim to string fields (`default:"production"`).
 
 `BaseConfig` adds the standard `tags`, `external_links`, `filter` and `zone` fields every plugin supports. Filtering is applied by Marmot after discovery; your plugin only needs to carry the config. `zone` goes into your assets' MRNs through `AssetMRN`; see [Name assets with MRNs](#name-assets-with-mrns).
+
+### Form sections
+
+Fields without a `group` come first, so leave the settings needed to connect untagged. Other groups follow as expanded sections in the order they first appear, except `Advanced`, which is collapsed at the bottom. A group whose fields are all booleans renders as a checklist. On an inline embedded struct, the tag applies to every field inside it that doesn't set its own. Use these group names so sections read the same across plugins:
+
+| Group | For |
+| --- | --- |
+| `Authentication` | Other ways to sign in, tokens and TLS |
+| `Discovery` | What to discover and which resources to include or skip |
+| `Advanced` | Tuning such as page sizes, limits, timeouts and statistics |
+| `AI enrichment` | Settings that call an AI service during discovery |
+
+### Conditional fields
+
+A `show_when` tag shows a field only while another field meets a condition:
+
+| Tag | Shown while |
+| --- | --- |
+| `show_when:"branches:active"` | `branches` equals `active` |
+| `show_when:"branches:equals:active"` | The same, spelt out |
+| `show_when:"branches:not_equals:all"` | `branches` is anything but `all` |
+| `show_when:"connection:set"` | `connection` has a non-empty value |
+| `show_when:"connection:unset"` | `connection` is empty or absent |
+
+A second part naming an operator is always the operator, so a field shown when another equals the literal `set` is `show_when:"mode:equals:set"`. Everything after the first colon, or after the operator, is the value, colons included. A tag that doesn't parse panics when the spec is generated, so a typo stops the plugin at startup.
+
+The field named is a sibling, or a top-level field when no sibling has that name. Call `pluginsdk.ValidateConfigSpec(spec)` in a test to check that every `show_when` names a field that exists. In the JSON spec, equals is sent without an `operator`, so it reads the same to hosts that predate operators.
+
+### Adjust a generated spec
+
+`DeriveSpec` generates the spec and then applies options to it, for a field that comes from an embedded struct or a config shared with another plugin:
+
+```go
+spec := pluginsdk.DeriveSpec(Config{},
+    pluginsdk.Hide("tls"),
+    pluginsdk.Override("zone",
+        pluginsdk.Description("The region the warehouse runs in"),
+        pluginsdk.Group("Advanced")),
+)
+```
+
+`Hide` removes fields, and `Override` changes one field with `Description`, `Group` or `Placeholder`. Name a nested field by its path, such as `authentication.type`. An option that names a field the spec doesn't have panics.
 
 ## Network access
 
@@ -140,7 +190,18 @@ Marmot answers only for names the network rules cover, and a refused lookup fail
 
 A sandboxed plugin sees none of the machine's files or environment. The SDK builds the time zone database and a set of root certificates into every binary. We recommend building with `CGO_ENABLED=0`, so the plugin doesn't depend on the libraries of the machine it runs on. A cgo plugin still runs: the sandbox lets it read and run the system's shared libraries.
 
-The credential helpers refuse credentials from the machine itself in the sandbox, such as a default credential chain, Application Default Credentials or a cloud metadata service, with `pluginsdk.ErrAmbientCredentials`. Credentials from the plugin's own settings, Marmot's identity and AWS roles work; see [Add a sign-in to your plugin](add-sign-in.md).
+`pluginsdk.Brokered()` reports whether the plugin runs this way. Outside the sandbox the helpers return the standard library's dialer, resolver and HTTP transport.
+
+The credential helpers refuse credentials from the machine itself in the sandbox with `pluginsdk.ErrAmbientCredentials`. The ones they accept send their requests through Marmot like every other connection:
+
+| Helper | Accepted | Refused |
+| --- | --- | --- |
+| `AWSConfig.NewAWSConfig` | `id` and `secret`; `role_arn` with Marmot's identity; a `profile` from the files in `SharedConfigFiles` and `SharedCredentialsFiles`; each with or without `then_assume` | The default chain, `use_default`, a `profile` from the home directory and the instance metadata service |
+| `GCPCredentials.TokenSource` | `credentials_json`, a `credentials_file` the plugin may read, or `workload_identity_provider` with Marmot's identity | Application Default Credentials |
+| `AzureCredentials.Credential` | `tenant_id` with `client_id`, with Marmot's identity | `use_default` |
+| `IdentityToken` and the `Identity...` helpers | Marmot's identity token | A call whose config doesn't sign in with it |
+
+Outside the sandbox `SharedConfigFiles` and `SharedCredentialsFiles` are ignored. See [Add a sign-in to your plugin](add-sign-in.md#aws-roles) for AWS roles and profiles.
 
 ## Name assets with MRNs
 
@@ -313,15 +374,49 @@ A plugin whose system can trust an external issuer can sign in with [Marmot's id
 | `client-assertion` | Takes it as a client assertion at its OAuth token endpoint | The same | `pluginsdk.IdentityClientAssertion` |
 | `token-exchange` | Swaps it for its own token at its OAuth token endpoint | The same | `pluginsdk.IdentityTokenExchange` |
 
-A database a cloud manages takes a password made from the cloud's credentials: keep `AWSDatabaseIdentity`, `GCPDatabaseIdentity` and `AzureDatabaseIdentity` in `aws`, `gcp` and `azure` settings, declare `AWSDatabaseSignIn()`, `GCPDatabaseSignIn()` and `AzureDatabaseSignIn()`, and ask `pluginsdk.DatabasePassword` for each connection's password.
+Each `SignInMethod` has a `Label`, a one-line `Description` of what the person does, and the settings it asks for in `Fields` and `Required`. Name a setting by its path: `url`, or `credentials.role_arn` for one inside an object. Marmot offers the methods as a choice and asks only for the chosen one's settings.
 
-Marmot derives the audience from these declarations, never from the config, and the helpers send the token only to the audience's address. `Trust` lists the steps that make the system trust Marmot, with `{{issuer}}`, `{{subject}}`, `{{audience}}` and `{{config.<setting>}}` filled in on the add source form. Check the declarations in a test with `pluginsdk.ValidateSignIn(meta.SignIn, meta.ConfigSpec)`, and use `plugintest.NewIssuer(t)` for a fake issuer whose tokens a fake system can verify:
+The cloud helpers describe the SDK's `credentials` object. For cloud settings kept under another name, use `AWSIdentitySignInAt(path)`, `GCPIdentitySignInAt(path)` or `AzureIdentitySignInAt(path)`.
+
+Marmot derives the audience from these declarations with `pluginsdk.DeriveAudience`, never from the audience a config asks for, so a source pointed at another server gets no token yours would accept. Call `DeriveAudience` in `Validate` too, and write the result back with `pluginsdk.SetAudience`. Read the current token with `pluginsdk.IdentityToken(ctx)`, or hand `pluginsdk.IdentityTokenFile(ctx)` to a client that re-reads a file.
+
+`Trust` lists the steps that make the system trust Marmot. Marmot fills in `{{issuer}}`, `{{issuer_host}}`, `{{jwks_uri}}`, `{{subject}}`, `{{audience}}` and `{{config.<setting>}}` on the add source form. Check the declarations in a test with `pluginsdk.ValidateSignIn(meta.SignIn, meta.ConfigSpec)`.
+
+A method with `Identity: pluginsdk.SignInIdentityKubernetes` uses the service account of the cluster Marmot runs in, which the plugin finds on its own.
+
+### Send the token
+
+A system that takes the token itself gets it through one of these helpers. Each sends it only to the origin of the config's audience, so a redirect or another setting never carries it elsewhere:
+
+| Helper | `Kind` | What it does |
+| --- | --- | --- |
+| `IdentityBearerTransport(ctx, audience, base)` | `bearer` | An `http.RoundTripper` that adds `Authorization: Bearer <token>`, read again for each request |
+| `IdentityHeaderTransport(ctx, audience, header, prefix, base)` | `bearer` | The same, in a header of the system's own |
+| `IdentityClientAssertion(ctx, ClientAssertionConfig)` | `client-assertion` | An `oauth2.TokenSource` that uses the token as the client assertion (RFC 7523) |
+| `IdentityTokenExchange(ctx, TokenExchangeConfig)` | `token-exchange` | An `oauth2.TokenSource` that swaps the token for the system's own (RFC 8693) |
+
+### Sign in to a cloud database
+
+A database a cloud manages takes a short-lived password made from the cloud's credentials:
+
+1. Keep `AWSDatabaseIdentity`, `GCPDatabaseIdentity` and `AzureDatabaseIdentity` in `aws`, `gcp` and `azure` settings.
+2. Declare `AWSDatabaseSignIn()`, `GCPDatabaseSignIn()` and `AzureDatabaseSignIn()` in `Meta.SignIn`. Each takes the engine's own trust steps, such as creating the database user.
+3. Call `pluginsdk.FederateDatabase(raw, ...)` in `Validate`. It checks that the config fills in at most one cloud and derives that cloud's audience.
+4. Ask `pluginsdk.DatabasePassword` for the password each time a connection opens.
+
+On AWS the password is an RDS IAM authentication token, and on Google Cloud a Cloud SQL sign-in token of a service account. On Azure it is an Entra ID token for `pluginsdk.AzureOSSRDBMSScope` (Azure Database for PostgreSQL and MySQL) or `pluginsdk.AzureSQLScope` (Azure SQL). A config that fills in no cloud keeps its own password, and `DatabasePassword` returns `ok` false.
+
+### Test a sign-in
+
+`plugintest.NewIssuer(t)` starts a fake issuer that publishes a discovery document and key set and mints tokens shaped as Marmot's:
 
 ```go
 issuer := plugintest.NewIssuer(t)
 ctx := issuer.Context(t, context.Background(), "pipeline:orders", server.URL)
 // In the fake server's handler: issuer.Verify(token, server.URL)
 ```
+
+`issuer.Context` gives a call context carrying a token, and `issuer.Verify` checks a token as the system would. For a built binary, `issuer.Minter(subject)` is the minter to put on the call's context, and `issuer.Handler(subject, audience)` is the `IdentityHandler` for a binary opened in the sandbox's brokered mode.
 
 ## Write end-to-end tests
 
@@ -354,6 +449,21 @@ func TestDiscover(t *testing.T) {
 ```
 
 `Binary` also exposes `Meta`, `Validate`, and `FetchSampleData`. Pair it with a containerised instance of your source system and the test exercises the exact path Marmot takes in production.
+
+### Test against the manifest
+
+To check that the plugin connects only where its manifest allows, open it with a handler that allows only what the manifest declares:
+
+```go
+manifest, err := pluginsdk.ParseManifest(manifestYAML)
+require.NoError(t, err)
+bin := plugintest.Build(t, "..").With(pluginsdk.OpenOptions{
+    DialHandler: plugintest.Allow(manifest.Permissions, config),
+})
+result, err := bin.Discover(ctx, config)
+```
+
+`plugintest.Allow` checks host names and ports against the permissions and refuses the rest with an error that names the connection. `plugintest.AllowUnix` does the same for Unix sockets, as the `UnixDialHandler`. Neither confines the process, so a connection made without the SDK's helpers still succeeds in such a test; `marmot plugins dev` runs the real sandbox.
 
 ## Run a local build
 
