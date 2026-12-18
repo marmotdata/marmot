@@ -262,7 +262,7 @@ The CLI and plugins served from your own network are not checked: their files ar
 
 ### Community plugins
 
-Community plugins are published by people outside the Marmot project. An administrator reviews and approves each one at an exact version with `marmot plugins install <namespace/name>`, and Marmot runs it in a sandbox that allows only what it declared.
+[Community plugins](../Plugins/community-plugins.md) are published by people outside the Marmot project. An administrator reviews and approves each one at an exact version, and Marmot runs it in a sandbox that allows only what it declared. [Install community plugins](./install-community-plugins.md) covers turning them on, allowing local hosts and files, sign-ins and Kubernetes Runs.
 
 | Key | Description | Default |
 | --- | --- | --- |
@@ -273,39 +273,35 @@ Community plugins are published by people outside the Marmot project. An adminis
 | `plugins.community.allowlist` | A file or `https://` URL listing the only plugins that may be approved, one `namespace/name@sha256:<digest>` per line | - |
 | `plugins.community.allow_private_hosts` | Let a pipeline's owner allow a community plugin to reach a private, local or loopback endpoint or a Unix socket | `true` |
 | `plugins.community.allowed_ports` | The only ports community plugins may connect to. Empty allows any port | - |
-| `plugins.community.egress_proxy` | An `http://host:port` proxy that community plugins' connections go through | - |
-| `plugins.community.limits.memory` | Memory for each plugin process, such as `512MiB` | built in |
-| `plugins.community.limits.max_memory` | The most memory a pipeline may give a plugin process | built in |
-| `plugins.community.limits.processes` | Processes each plugin may start | built in |
-| `plugins.community.limits.max_processes` | The most processes a pipeline may let a plugin start | built in |
-| `plugins.community.limits.cpus` | CPUs each plugin may use | built in |
-| `plugins.community.limits.scratch` | Size of each plugin's scratch directory | built in |
-| `plugins.community.limits.run_timeout` | Seconds one run of a community plugin may take | built in |
-| `plugins.community.limits.min_interval` | Fewest seconds between scheduled runs of a community plugin's pipeline | built in |
+| `plugins.community.egress_proxy` | An `http://host:port` proxy that community plugins' connections to public addresses go through | - |
+| `plugins.community.limits.memory` | Memory for each plugin process, such as `512MiB` | `8GiB` |
+| `plugins.community.limits.max_memory` | The most memory a pipeline may give a plugin process | none |
+| `plugins.community.limits.processes` | Processes and threads each plugin may run at once | `1024` |
+| `plugins.community.limits.max_processes` | The most processes a pipeline may let a plugin run | none |
+| `plugins.community.limits.cpus` | CPUs each plugin may use, held by a cgroup | uncapped |
+| `plugins.community.limits.scratch` | Size of each plugin's scratch directory | `256MiB` |
+| `plugins.community.limits.run_timeout` | Seconds one run of a community plugin may take | `86400` |
+| `plugins.community.limits.min_interval` | Fewest seconds between runs of a community plugin's pipeline | `10` |
 | `plugins.community.limits.max_binary_bytes` | Largest plugin binary Marmot downloads for one platform, such as `1GiB` | `1GiB` |
+| `plugins.community.limits.max_result_bytes` | Largest result of one run, in bytes | `268435456` |
+| `plugins.community.limits.max_assets` | Assets one run may return | `1000000` |
+| `plugins.community.limits.max_lineage` | Lineage edges one run may return | `2000000` |
+| `plugins.community.limits.max_documentation` | Documentation entries one run may return | `200000` |
+| `plugins.community.limits.max_statistics` | Statistics one run may return | `2000000` |
+| `plugins.community.limits.max_run_history` | Run history entries one run may return | `500000` |
+| `plugins.community.limits.max_glossary_terms` | Glossary terms one run may return | `100000` |
+| `plugins.community.limits.max_zone_bindings` | Zone bindings one run may return | `10000` |
+| `plugins.community.limits.max_string_bytes` | Bytes in one name or other short string | `4096` |
+| `plugins.community.limits.max_text_bytes` | Bytes in one description or document | `1048576` |
+| `plugins.community.limits.max_metadata_keys` | Metadata keys on one asset | `2000` |
+| `plugins.community.limits.max_columns` | Columns in one asset's schema | `20000` |
+| `plugins.community.limits.max_query_rows` | Rows one query may return | `1000000` |
+| `plugins.community.limits.max_query_bytes` | Bytes one query may return | `536870912` |
+
+A limit set to `0` or left empty keeps its default.
 
 The signed plugin index that [plugin updates](./plugin-updates.md) read can also withdraw a community plugin. When it blocks a version, or every plugin of a publisher, Marmot disables the plugin, stops its running processes and records the reason and any fixed version in the plugin's history. An administrator can then update it to a version that is not blocked. An advisory against a community plugin, or its removal from the registry, is recorded in the same history and changes nothing else. These checks need `plugins.updates.enabled`.
 
 Marmot keeps each community plugin's download as fetched and checks it against the digest its signed image names whenever it installs the plugin, and checks the binary against that download before every run. A file changed after download is refused with the path to delete; Marmot then downloads it again.
 
-The other `plugins.community.limits.*` keys cap what one run may return: `max_result_bytes`, `max_assets`, `max_lineage`, `max_documentation`, `max_statistics`, `max_run_history`, `max_glossary_terms`, `max_zone_bindings`, `max_string_bytes`, `max_text_bytes`, `max_metadata_keys`, `max_columns`, `max_query_rows` and `max_query_bytes`. A value of `0` keeps the built-in limit.
-
-A community plugin connects only to the hosts its settings name. Before it connects to a private endpoint or opens a local path, the pipeline's owner allows that endpoint or path for the pipeline. Changing the setting withdraws the allowance. When `marmot ingest` runs without a terminal, allow them with `--allow-host` and `--allow-path`, with an `allow:` block in the pipeline file, or with `--yes` for exactly what the settings name:
-
-```yaml
-name: warehouse
-allow:
-  hosts: ["db.internal:5432"]
-  paths: ["/data/shop.duckdb"]
-runs:
-  - kelp-data/warehouse:
-      host: db.internal
-```
-
-#### Signing in to a community plugin's service
-
-A community plugin can declare a sign-in that Marmot runs for it. For an OAuth sign-in, an administrator creates an OAuth app at the provider with the redirect URI `https://<your Marmot>/api/v1/integrations/oauth/callback`, then registers its client ID and secret with `PUT /api/v1/plugins/community/<namespace>/<name>/sign-ins/<setting>/app`. `GET /api/v1/plugins/community/<namespace>/<name>/sign-ins` lists the sign-ins a plugin declares and whether each is set up. Marmot refuses an OAuth app unless the plugin's approved network rules name both the provider's sign-in and token addresses.
-
-A pipeline's owner then connects once, and Marmot runs the sign-in with PKCE against its own redirect URI. Marmot keeps the client secret and the refresh token encrypted and gives the plugin only a fresh access token in the setting the sign-in names, before each run. Sign-in needs `server.encryption_key`. Replacing or removing the OAuth app, or removing the plugin, ends its connections.
-
-A plugin that declares the GitHub sign-in uses [GitHub connect](./github-app.md) the way the GitHub plugin does. Its token covers only the repositories and the access chosen when the pipeline was connected, and only a plugin whose approved network rules reach `api.github.com:443` gets one.
+An OAuth app for a community plugin's sign-in can also be registered with `PUT /api/v1/plugins/community/<namespace>/<name>/sign-ins/<setting>/app`, and `GET /api/v1/plugins/community/<namespace>/<name>/sign-ins` lists the sign-ins a plugin declares and whether each is set up. Marmot refuses an OAuth app unless the plugin's approved network rules name both the provider's sign-in and token addresses.

@@ -106,6 +106,7 @@ const sidebars: SidebarsConfig = {
             doc('Configure/elasticsearch', 'Search backend'),
             doc('Configure/banner', 'Banner'),
             doc('Configure/plugin-updates', 'Plugin updates'),
+            doc('Configure/install-community-plugins', 'Community plugins'),
             doc('Configure/workload-identity', 'Workload identity'),
             doc('Configure/github-app', 'GitHub App'),
             doc('metrics', 'Monitoring and metrics'),
@@ -150,6 +151,7 @@ const sidebars: SidebarsConfig = {
           ],
         },
         doc('Plugins/index', 'Plugins'),
+        doc('Plugins/community-plugins', 'Community plugins'),
         {
           type: 'category',
           label: 'MRNs',
@@ -226,7 +228,13 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Build on Marmot',
-      items: [doc('SDK/index', 'SDK'), doc('Develop/creating-plugins', 'Build a plugin')],
+      items: [
+        doc('SDK/index', 'SDK'),
+        doc('Develop/create-community-plugin', 'Create a community plugin'),
+        doc('Develop/add-sign-in', 'Add a sign-in to a plugin'),
+        doc('Develop/plugin-sdk-reference', 'Plugin SDK reference'),
+        doc('Develop/plugin-manifest-reference', 'Plugin manifest reference'),
+      ],
     },
     {
       type: 'category',

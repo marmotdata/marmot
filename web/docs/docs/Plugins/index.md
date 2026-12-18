@@ -9,4 +9,5 @@ A plugin isn't the only way to fill the catalog. [Terraform](../Populating/Terra
 ## Next steps
 
 - [Create a pipeline in the UI](../Populating/UI.md): point a plugin at a source.
-- [Build a plugin](../Develop/creating-plugins.md): connect a system that has no plugin yet.
+- [Community plugins](community-plugins.md): install plugins published outside the Marmot project.
+- [Create a community plugin](../Develop/create-community-plugin.md): connect a system that has no plugin yet.

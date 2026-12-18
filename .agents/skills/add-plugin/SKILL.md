@@ -6,7 +6,7 @@ description: Use when adding a new Marmot plugin under plugins/<name>, including
 # Add a plugin
 
 `plugins/postgresql` and `test/e2e/plugins/postgresql` are the worked example. Read them first, then
-`web/docs/docs/Develop/creating-plugins.md` (Source interface, MRNs, column schema) and `plugins/AGENTS.md`.
+`web/docs/docs/Develop/plugin-sdk-reference.md` (Source interface, MRNs, column schema) and `plugins/AGENTS.md`.
 
 ## 1. Module
 

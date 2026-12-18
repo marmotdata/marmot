@@ -49,7 +49,7 @@ oras push "$REPO:0.1.0-linux-arm64" \
 oras manifest index create "$REPO:0.1.0" 0.1.0-linux-arm64
 ```
 
-To ship more platforms, push one manifest per platform and list them all in the index, as [creating plugins](../Develop/creating-plugins.md#6-publish-the-plugin) shows.
+To ship more platforms, push one manifest per platform and list them all in the index, as [creating plugins](../Develop/plugin-sdk-reference.md#publish-to-an-oci-registry) shows.
 
 </Step>
 </Steps>

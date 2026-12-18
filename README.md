@@ -146,7 +146,7 @@ The core is open source under the MIT licence and runs anywhere you can run a co
 
 ## Contributing
 
-Read the [contributing guide](CONTRIBUTING.md) before you open a pull request. [Local development](https://marmotdata.io/docs/Develop/local-development) gets Marmot running from source, and [build a plugin](https://marmotdata.io/docs/Develop/creating-plugins) covers connecting a system that has no plugin yet.
+Read the [contributing guide](CONTRIBUTING.md) before you open a pull request. [Local development](https://marmotdata.io/docs/Develop/local-development) gets Marmot running from source, and [create a community plugin](https://marmotdata.io/docs/Develop/create-community-plugin) covers connecting a system that has no plugin yet.
 
 ## Licence
 

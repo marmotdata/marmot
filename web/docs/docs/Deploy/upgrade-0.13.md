@@ -57,7 +57,7 @@ Marmot finds the existing asset under the MRN the plugin used to give it and mov
 </Step>
 <Step title="Optional: Move your own plugins to qualified names">
 
-Plugins you built on an older SDK keep working, because Marmot reads the MRNs they send in either form. Move them to qualified names when you next update them, as [Build a plugin](../Develop/creating-plugins.md#name-assets-with-mrns) shows.
+Plugins you built on an older SDK keep working, because Marmot reads the MRNs they send in either form. Move them to qualified names when you next update them, as the [plugin SDK reference](../Develop/plugin-sdk-reference.md#name-assets-with-mrns) shows.
 
 </Step>
 </Steps>

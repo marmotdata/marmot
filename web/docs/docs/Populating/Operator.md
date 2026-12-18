@@ -153,6 +153,8 @@ Hosts are `host:port`, and sockets and paths are absolute. The Run is rejected w
 
 When the sandbox fails its self-test on the node, `marmot ingest` exits with code 12 and the Job fails at once instead of retrying. The Run's `SandboxReady` condition is then `False` with reason `SandboxSelfTestFailed`, and the pod's log says what the node is missing. A Run that serves queries runs as a Deployment, whose pod restarts instead of failing; the operator reads the pod's exit code, so `SandboxReady` is `False` there too while the pod keeps exiting with code 12, and `True` once a pod is running and ready.
 
+The operator creates no NetworkPolicy for Run pods. A NetworkPolicy of your own can limit where they connect, but whether the cluster enforces it depends on its network plugin. The sandbox and Marmot's check of each connection inside the pod apply either way. [Run community plugins in Kubernetes](../Configure/install-community-plugins.md#run-community-plugins-in-kubernetes) walks through a local kind cluster, including reaching a service on your own machine and mounting a small DuckDB file.
+
 ## Scheduling
 
 Set `nodeSelector`, `tolerations` and `affinity` to choose the nodes ingestion pods run on, for example when the image is built for one architecture only. They take the same form as on a Kubernetes pod and apply to Jobs, CronJobs and serving Deployments.

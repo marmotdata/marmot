@@ -213,6 +213,9 @@ const config: Config = {
           // Plugin actions were renamed tools.
           const tools = existingPath.match(/^(\/docs(?:\/next)?\/Populating)\/kubernetes-tools\/?$/);
           if (tools) return [`${tools[1]}/kubernetes-actions`];
+          // Build a plugin was split into the community plugin tutorial and the SDK and manifest references.
+          const sdkRef = existingPath.match(/^(\/docs(?:\/next)?\/Develop)\/plugin-sdk-reference\/?$/);
+          if (sdkRef) return [`${sdkRef[1]}/creating-plugins`];
           return undefined;
         },
       },

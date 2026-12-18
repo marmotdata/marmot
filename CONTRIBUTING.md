@@ -52,7 +52,14 @@ Have an idea for a new feature?
 
 ### Building Plugins
 
-Want to add support for a new data source? Check out the [plugin development guide](https://marmotdata.io/docs/Develop/creating-plugins) to learn how to build custom plugins.
+Want to add support for a new data source? Check out the [plugin development guide](https://marmotdata.io/docs/Develop/create-community-plugin) to learn how to build and publish a plugin of your own.
+
+First decide whether it should be a core plugin or a community plugin ([core or community?](https://marmotdata.io/docs/Develop/create-community-plugin#core-or-community)):
+
+- **Core plugin**, a pull request adding `plugins/<name>` to this repository: for a widely used system that many Marmot users need and that the maintainers agree to own and support. It follows the add-plugin requirements (MIT licence, a README and an end-to-end test fixture), ships with every release and runs unsandboxed, so it goes through maintainer review. Open an issue first to agree it belongs in core.
+- **Community plugin**, your own repository made from the plugin template: for niche, internal or company-specific systems, for vendors who want to own their plugin and its release schedule, for experiments and early versions, and for anything whose licence or dependencies core wouldn't ship. You release it, it runs in the sandbox, and it needs no review from the Marmot project.
+
+If you're unsure, start with a community plugin. If installs show demand and you want to contribute it, it can move into core through a normal pull request. A core plugin's ID has no owner prefix, so pipelines that used `<owner>/<name>` have to switch to the new ID.
 
 ### Improving Documentation
 

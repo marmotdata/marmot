@@ -1,244 +1,69 @@
-# Build a plugin
+---
+title: Plugin SDK reference
+description: The plugin SDK's interfaces, config spec, MRNs, column schema, network helpers, sign-in and tests, and how Marmot loads and installs a plugin binary.
+---
 
-Build a HelloWorld plugin for Marmot that shows the core concepts of plugin development.
+# Plugin SDK reference
 
+The [plugin SDK](https://github.com/marmotdata/plugin-sdk) is the Go module every Marmot plugin is built on. A plugin is a standalone binary that Marmot starts on demand and talks to over gRPC: once to read its metadata, then once per call to validate a configuration and discover assets. [Create a community plugin](create-community-plugin.md) builds one from the template, and the [plugin manifest reference](plugin-manifest-reference.md) lists what a plugin may declare in `marmot-plugin.yaml`.
 
-Marmot plugins are standalone binaries built on the [Marmot plugin SDK](https://github.com/marmotdata/plugin-sdk). Marmot launches them on demand via [go-plugin](https://github.com/hashicorp/go-plugin) and talks to them over gRPC: once at startup to read their metadata, then once per run to validate configuration and discover assets. Your plugin lives in its own repository, with its own dependencies and release cycle. [marmot-plugin-gcs](https://github.com/marmotdata/marmot-plugin-gcs) is a complete real-world example.
+## Source interface
 
-## 1. Create the plugin module
+All plugins implement the `pluginsdk.Source` interface:
 
-Create a new Go module and add the SDK:
-
-```bash
-mkdir marmot-plugin-helloworld && cd marmot-plugin-helloworld
-go mod init github.com/you/marmot-plugin-helloworld
-go get github.com/marmotdata/plugin-sdk
+```go
+type Source interface {
+    Validate(config RawConfig) (RawConfig, error)
+    Discover(ctx context.Context, config RawConfig) (*DiscoveryResult, error)
+}
 ```
 
-## 2. Implement the Source interface
+**Validate**: Unmarshals and validates configuration before discovery runs
+**Discover**: Performs the actual asset discovery and returns assets, lineage and documentation
 
-Create `source.go`:
+Marmot spawns a fresh plugin process for every call, so `Validate` and `Discover` never share an instance across calls. The SDK runs `Validate` before `Discover` in each process, which means state your `Validate` sets on the `Source` (the parsed config, computed limits) is always there when `Discover` runs.
+
+A `Source` can also implement `Querier`, which lets Marmot run read-only data queries against the source:
+
+```go
+type Querier interface {
+    PlanQuery(ctx context.Context, config RawConfig, req QueryRequest) (*QueryPlan, error)
+    ExecuteQuery(ctx context.Context, config RawConfig, req QueryRequest, emit func(chunk QueryResultChunk) error) error
+}
+```
+
+`PlanQuery` reports which assets a statement would read, as MRNs, without running it. Marmot checks those against what the caller may query before it calls `ExecuteQuery`, so `PlanQuery` must have no side effects and should refuse anything that isn't a read. `ExecuteQuery` runs the statement and sends the rows back in chunks through `emit`, with the column names in the first one. `Serve` detects the interface, so there's nothing to register.
+
+## Serve the plugin
+
+`main.go` embeds `marmot-plugin.yaml` and hands the source to `pluginsdk.Serve`, which blocks until Marmot disconnects:
 
 ```go
 package main
 
 import (
-    "context"
-    "fmt"
-    "time"
+    _ "embed"
 
     pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
-// Config for the HelloWorld plugin
-type Config struct {
-    pluginsdk.BaseConfig `json:",inline"`
-
-    // Add a simple config option
-    Greeting string `json:"greeting" description:"Optional custom greeting message" default:"Hello!"`
-}
-
-type Source struct {
-    config *Config
-}
-
-// Validate checks if the configuration is valid
-func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
-    config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
-    if err != nil {
-        return nil, fmt.Errorf("unmarshaling config: %w", err)
-    }
-
-    // Fill fields from their default tags when absent from the raw config
-    pluginsdk.ApplyDefaults(config, rawConfig)
-
-    if err := pluginsdk.ValidateStruct(config); err != nil {
-        return nil, err
-    }
-
-    s.config = config
-    return rawConfig, nil
-}
-
-// Discover creates our hello and world assets. The SDK runs Validate
-// first in the same process, so s.config is always set here.
-func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
-    helloAsset := createHelloAsset(s.config)
-    worldAsset := createWorldAsset(s.config)
-
-    // Create lineage between assets
-    lineageEdge := pluginsdk.LineageEdge{
-        Source: *helloAsset.MRN,
-        Target: *worldAsset.MRN,
-        Type:   "PRODUCES",
-    }
-
-    return &pluginsdk.DiscoveryResult{
-        Assets:  []pluginsdk.Asset{helloAsset, worldAsset},
-        Lineage: []pluginsdk.LineageEdge{lineageEdge},
-    }, nil
-}
-
-func createHelloAsset(config *Config) pluginsdk.Asset {
-    name := "hello"
-    mrnValue := config.AssetMRN("Example", "HelloWorld", name)
-    description := "Hello asset created by HelloWorld plugin"
-
-    metadata := map[string]interface{}{
-        "type": "foo",
-    }
-
-    if config.Greeting != "" {
-        metadata["greeting"] = config.Greeting
-    }
-
-    return pluginsdk.Asset{
-        Name:        &name,
-        MRN:         &mrnValue,
-        Type:        "Example",
-        Providers:   []string{"HelloWorld"},
-        Description: &description,
-        Metadata:    metadata,
-        Tags:        config.Tags,
-        Sources: []pluginsdk.AssetSource{{
-            Name:       "HelloWorld",
-            LastSyncAt: time.Now(),
-            Properties: metadata,
-            Priority:   1,
-        }},
-    }
-}
-
-func createWorldAsset(config *Config) pluginsdk.Asset {
-    name := "world"
-    mrnValue := config.AssetMRN("Example", "HelloWorld", name)
-    description := "World asset created by HelloWorld plugin"
-
-    metadata := map[string]interface{}{
-        "type": "bar",
-    }
-
-    return pluginsdk.Asset{
-        Name:        &name,
-        MRN:         &mrnValue,
-        Type:        "Example",
-        Providers:   []string{"HelloWorld"},
-        Description: &description,
-        Metadata:    metadata,
-        Tags:        config.Tags,
-        Sources: []pluginsdk.AssetSource{{
-            Name:       "HelloWorld",
-            LastSyncAt: time.Now(),
-            Properties: metadata,
-            Priority:   1,
-        }},
-    }
-}
-```
-
-## 3. Serve the plugin
-
-Create `main.go`. `Serve` hands your source to go-plugin and blocks until Marmot disconnects:
-
-```go
-package main
-
-import (
-    pluginsdk "github.com/marmotdata/plugin-sdk"
-)
+//go:embed marmot-plugin.yaml
+var manifest []byte
 
 func main() {
     pluginsdk.Serve(&pluginsdk.ServeConfig{
         Meta: pluginsdk.Meta{
-            ID:            "helloworld",
-            MarmotVersion: ">=0.13.0",
-            Name:          "HelloWorld",
-            Description:   "A simple plugin that creates hello and world assets with lineage",
-            Icon:          "wave",
-            Category:      "example",
-            ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
+            ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
         },
-        Source: &Source{},
+        Source:   &Source{},
+        Manifest: manifest,
     })
 }
 ```
 
-The metadata defines how your plugin shows up in Marmot: its ID (the source name used in ingest configs), display name, description, icon, category and the configuration form rendered in the UI.
+`Serve` fills `Meta.ID`, `Name`, `Description`, `Category`, `Icon` and `MarmotVersion` from the manifest, so leave them out of `Meta`. A `Meta` value that differs from the manifest stops the plugin with an error, and so does a `Source` that implements an interface the manifest doesn't declare as a capability.
 
-`MarmotVersion` is the lowest Marmot release the plugin works with, as a semver constraint such as `">=0.13.0"`. Raise it when the plugin starts relying on something only a newer release provides. Marmot refuses to load a plugin that excludes it, and the plugin index only offers each version to the releases it supports. Plugins in the Marmot repository must set it, and CI fails without it; for your own plugins it's optional, and leaving it empty means every release. See [Plugin Updates](../Configure/plugin-updates.md).
-
-## 4. Install the plugin
-
-Build the binary and copy it into the directory Marmot scans for local plugins. The binary name must start with `marmot-plugin-`:
-
-```bash
-go build -o ~/.marmot/plugins/marmot-plugin-helloworld .
-```
-
-Marmot discovers it at startup, both the server and the CLI. Set `MARMOT_PLUGINS_DIR` if your Marmot uses a different plugins directory.
-
-## 5. Test the plugin
-
-Create a test configuration file `hello.yaml`:
-
-```yaml
-name: "helloworld"
-runs:
-  - helloworld:
-      greeting: "Hello from my first plugin!"
-      tags:
-        - "example"
-        - "hello"
-```
-
-Run the ingestion:
-
-```bash
-marmot ingest -c hello.yaml --host http://localhost:8080 --api-key your-api-key
-```
-
-After running, you should see two new assets in your catalog:
-
-1. An asset named "hello"
-2. An asset named "world"
-3. A lineage relationship showing "hello" produces "world"
-
-## 6. Publish the plugin
-
-Publish your plugin to any OCI registry with [oras](https://oras.land). Build one binary per platform first (GoReleaser works well), then:
-
-```bash
-REPO=ghcr.io/you/plugins/helloworld
-VERSION=0.1.0
-
-for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
-  os=${platform%/*}
-  arch=${platform#*/}
-  gzip -c "dist/helloworld_${os}_${arch}/marmot-plugin-helloworld" > marmot-plugin-helloworld
-  oras push "$REPO:$VERSION-$os-$arch" \
-    --artifact-type application/vnd.marmot.plugin.v1 \
-    --artifact-platform "$platform" \
-    marmot-plugin-helloworld:application/vnd.marmot.plugin.v1+gzip
-done
-
-oras manifest index create "$REPO:$VERSION" \
-  "$VERSION-linux-amd64" "$VERSION-linux-arm64" "$VERSION-darwin-amd64" "$VERSION-darwin-arm64"
-```
-
-That pushes one manifest per platform and an index that ties them together. Drop the platforms you do not build for.
-
-### Install a published plugin
-
-On the machine running Marmot, pull the binary into the plugins directory and restart Marmot:
-
-```bash
-tmp=$(mktemp -d)
-oras pull ghcr.io/you/plugins/helloworld:0.1.0 --platform linux/amd64 -o "$tmp"
-gunzip -c "$tmp/marmot-plugin-helloworld" > ~/.marmot/plugins/marmot-plugin-helloworld
-chmod +x ~/.marmot/plugins/marmot-plugin-helloworld
-```
-
-Marmot loads every `marmot-plugin-*` binary in `~/.marmot/plugins` (or `MARMOT_PLUGINS_DIR`) at startup, so the plugin is available after a restart.
+`MarmotVersion` is the lowest Marmot release the plugin works with, as a semver constraint such as `">=0.16.0"`. Raise it when the plugin starts relying on something only a newer release provides. Marmot refuses to load a plugin that excludes it. Plugins in the Marmot repository set it in `Meta`, and CI fails without it. See [plugin updates](../Configure/plugin-updates.md).
 
 ## Configuration spec generation
 
@@ -281,9 +106,45 @@ The `default` tag pre-fills the UI form, but configs written manually (a CLI ing
 
 `BaseConfig` adds the standard `tags`, `external_links`, `filter` and `zone` fields every plugin supports. Filtering is applied by Marmot after discovery; your plugin only needs to carry the config. `zone` goes into your assets' MRNs through `AssetMRN`; see [Name assets with MRNs](#name-assets-with-mrns).
 
+## Network access
+
+Marmot runs a community plugin without network access of its own and opens each connection for it, after checking the connection against the plugin's [network rules](plugin-manifest-reference.md#network). Make every connection with the SDK's helpers, and the same binary works sandboxed and unsandboxed:
+
+| Helper | Use it for |
+| --- | --- |
+| `Dialer(ctx)` | A dial function with the signature of `net.Dialer.DialContext`, for drivers that take one, such as `pgx`. It also dials a Unix socket |
+| `HTTPClient(ctx)`, `HTTPTransport(ctx)` | Every HTTP request, and the HTTP client option of the SDKs the plugin uses |
+| `GRPCDialOptions(ctx)` | Options to add to `grpc.NewClient` |
+| `LookupHost`, `LookupSRV`, `LookupTXT` | DNS questions a driver needs answered before it connects, with the signatures of `net.Resolver` |
+
+Hand each helper to the client it serves:
+
+```go
+pool.ConnConfig.DialFunc = pluginsdk.Dialer(ctx)
+
+client := pluginsdk.HTTPClient(ctx)
+
+conn, err := grpc.NewClient(target,
+    append(pluginsdk.GRPCDialOptions(ctx), grpc.WithTransportCredentials(creds))...)
+```
+
+The plugin sends the host name as it wrote it, and Marmot resolves it and connects. TLS still runs inside the plugin, so Marmot sees only encrypted bytes. A connection made any other way, such as with `http.DefaultClient` or a driver's default dialer, fails in the sandbox. A refused connection fails with Marmot's reason as its error, and the reason names the line to add to the manifest.
+
+Connecting to a name needs no lookup. Some drivers look records up themselves, such as the SRV and TXT records behind a `mongodb+srv://` address. Give such a driver the lookup helpers where it takes them, or look the records up in the plugin and hand the driver the result:
+
+```go
+_, servers, err := pluginsdk.LookupSRV(ctx, "mongodb", "tcp", "cluster0.example.net")
+```
+
+Marmot answers only for names the network rules cover, and a refused lookup fails with a `*net.DNSError`.
+
+A sandboxed plugin sees none of the machine's files or environment. The SDK builds the time zone database and a set of root certificates into every binary. We recommend building with `CGO_ENABLED=0`, so the plugin doesn't depend on the libraries of the machine it runs on. A cgo plugin still runs: the sandbox lets it read and run the system's shared libraries.
+
+The credential helpers refuse credentials from the machine itself in the sandbox, such as a default credential chain, Application Default Credentials or a cloud metadata service, with `pluginsdk.ErrAmbientCredentials`. Credentials from the plugin's own settings, Marmot's identity and AWS roles work; see [Add a sign-in to your plugin](add-sign-in.md).
+
 ## Name assets with MRNs
 
-Every asset needs an [MRN](../MRNs/index.md) that no other asset has. Marmot treats two writes with the same MRN as the same asset, and fails a run that produces one MRN twice, so the MRN has to carry the asset's full path inside the system.
+Every asset needs an [MRN](../MRNs/index.md) that no other asset has. Marmot treats two writes with the same MRN as the same asset and fails a run that produces one MRN twice. The MRN therefore carries the asset's full path inside the system.
 
 ### Your own assets
 
@@ -353,7 +214,7 @@ Two fields on `Meta` tell Marmot how your plugin's systems relate to others:
 
 ```go
 Meta: pluginsdk.Meta{
-    ID:            "helloworld",
+    ID:            "warehouse",
     MarmotVersion: ">=0.13.0",
     IdentityScope: pluginsdk.IdentityScopeNetwork,
     Federates:     false,
@@ -375,7 +236,7 @@ if err := pluginsdk.SetColumns(asset, cols); err != nil {
 }
 ```
 
-`Column` is a convenience, not a requirement: `SetColumns` accepts a slice of any type that marshals to the recognized shape. To add source-specific fields, embed `Column` in your own type. Embedding flattens it into the same JSON object, so the view reads the canonical fields and the extras stay in the Raw view:
+`Column` is a convenience, not a requirement: `SetColumns` accepts a slice of any type that marshals to the recognised shape. To add source-specific fields, embed `Column` in your own type. Embedding flattens it into the same JSON object, so the view reads the canonical fields and the extras stay in the Raw view:
 
 ```go
 type clickhouseColumn struct {
@@ -423,7 +284,7 @@ if err := pluginsdk.SetColumns(asset, cols); err != nil {
 }
 ```
 
-Marmot detects the format when the first element has a string `column_name` and a string `data_type`. Recognized keys:
+Marmot detects the format when the first element has a string `column_name` and a string `data_type`. Recognised keys:
 
 | Key | Type | Notes |
 | --- | --- | --- |
@@ -441,34 +302,7 @@ Only `column_name` and `data_type` are required. Any other keys you emit are pre
 
 Pick one spelling per key and stay consistent. The accepted aliases (`primary_key` for `is_primary_key`, `comment` for `description`, the string form of `is_nullable`) exist because the core plugins predate a single convention; the Formatted view reads all of them so every plugin renders correctly. New plugins should prefer the keys in the [Column schema](#column-schema) table.
 
-## Plugin interface
-
-All plugins implement the `pluginsdk.Source` interface:
-
-```go
-type Source interface {
-    Validate(config RawConfig) (RawConfig, error)
-    Discover(ctx context.Context, config RawConfig) (*DiscoveryResult, error)
-}
-```
-
-**Validate**: Unmarshals and validates configuration before discovery runs
-**Discover**: Performs the actual asset discovery and returns assets, lineage and documentation
-
-Marmot spawns a fresh plugin process for every call, so `Validate` and `Discover` never share an instance across calls. The SDK runs `Validate` before `Discover` in each process, which means state your `Validate` sets on the `Source` (the parsed config, computed limits) is always there when `Discover` runs.
-
-A `Source` can also implement `Querier`, which lets Marmot run read-only data queries against the source:
-
-```go
-type Querier interface {
-    PlanQuery(ctx context.Context, config RawConfig, req QueryRequest) (*QueryPlan, error)
-    ExecuteQuery(ctx context.Context, config RawConfig, req QueryRequest, emit func(chunk QueryResultChunk) error) error
-}
-```
-
-`PlanQuery` reports which assets a statement would read, as MRNs, without running it. Marmot checks those against what the caller may query before it calls `ExecuteQuery`, so `PlanQuery` must have no side effects and should refuse anything that isn't a read. `ExecuteQuery` runs the statement and sends the rows back in chunks through `emit`, with the column names in the first one. `Serve` detects the interface, so there's nothing to register.
-
-## Sign in without a secret
+## Sign in with Marmot's identity
 
 A plugin whose system can trust an external issuer can sign in with [Marmot's identity](../workload-identity.md) instead of a password or key. List the ways to sign in in `Meta.SignIn`, and embed `pluginsdk.Federation` in the config. A method with `Identity: pluginsdk.SignInIdentityMarmot` declares in `Federation` how the system takes the token, which also decides the token's audience:
 
@@ -508,35 +342,87 @@ func TestDiscover(t *testing.T) {
     bin := plugintest.Build(t, ".") // path to the plugin main package
 
     result, err := bin.Discover(context.Background(), pluginsdk.RawConfig{
-        "greeting": "Hello from a test!",
+        "url": "https://api.kelp-data.com",
     })
     if err != nil {
         t.Fatal(err)
     }
-    if len(result.Assets) != 2 {
-        t.Fatalf("expected 2 assets, got %d", len(result.Assets))
+    if len(result.Assets) == 0 {
+        t.Fatal("expected assets")
     }
 }
 ```
 
-`Binary` also exposes `Meta`, `Validate`, and `FetchSampleData`. Pair it with a containerized instance of your source system and the test exercises the exact path Marmot takes in production.
+`Binary` also exposes `Meta`, `Validate`, and `FetchSampleData`. Pair it with a containerised instance of your source system and the test exercises the exact path Marmot takes in production.
+
+## Run a local build
+
+`marmot plugins dev` builds the plugin in the current directory and runs it in the same sandbox Marmot uses for community plugins; see [Create a community plugin](create-community-plugin.md).
+
+To run a build of your own unsandboxed, as Marmot runs its core plugins, copy it into the directory Marmot scans for local plugins. The binary name must start with `marmot-plugin-`:
+
+```bash
+go build -o ~/.marmot/plugins/marmot-plugin-warehouse .
+```
+
+Marmot discovers it at startup, both the server and the CLI. Set `MARMOT_PLUGINS_DIR` if your Marmot uses a different plugins directory. A local plugin runs with the same rights as Marmot, so install only plugins you trust as much as Marmot itself.
 
 ## How plugins are loaded
 
 Marmot looks for `marmot-plugin-*` binaries in two places at startup:
 
-- `~/.marmot/plugins` (`MARMOT_PLUGINS_DIR`): plugins you installed manually, like the HelloWorld plugin
+- `~/.marmot/plugins` (`MARMOT_PLUGINS_DIR`): plugins you installed manually
 - `~/.marmot/plugins/cache` (`MARMOT_PLUGIN_CACHE_DIR`): core plugins Marmot downloads from `ghcr.io/marmotdata/plugins`
 
 Local plugins load first, so a local binary shadows a downloaded core plugin with the same ID. To work on a core plugin, build it into `~/.marmot/plugins` and Marmot runs your build instead of the released one.
 
+A community plugin is never loaded from either directory by name. Marmot downloads exactly the version an administrator approved, checks its signature and runs it in the sandbox; see [community plugins](../Plugins/community-plugins.md).
+
 ### What Marmot checks before running a plugin
 
-A plugin runs with the same rights as Marmot, so Marmot refuses any binary another user could have written. The binary and every directory above it, up to the plugins directory, must be owned by you or by root and must not be writable by other users. Group write is accepted only for your own group. `go build` and `mkdir` produce these permissions by default; if Marmot refuses a plugin, the log names the file or directory to fix, usually with `chmod go-w`.
+A local or core plugin runs with the same rights as Marmot, so Marmot refuses any binary another user could have written. The binary and every directory above it, up to the plugins directory, must be owned by you or by root and must not be writable by other users. Group write is accepted only for your own group. `go build` and `mkdir` produce these permissions by default; if Marmot refuses a plugin, the log names the file or directory to fix, usually with `chmod go-w`.
 
-Marmot records each binary's SHA-256 when it loads it and checks it again on every launch, so a binary replaced while Marmot is running is refused until the next restart. Each plugin process talks to Marmot over a Unix socket using mutual TLS with certificates generated for that process alone, and it inherits Marmot's environment without the `MARMOT_` variables, which hold Marmot's own secrets such as its encryption key.
+Marmot records each binary's SHA-256 when it loads it and checks it again on every launch, so a binary replaced while Marmot is running is refused until the next restart. Each plugin process talks to Marmot over a Unix socket using mutual TLS with certificates generated for that process alone. It inherits Marmot's environment without the `MARMOT_` variables, which hold Marmot's own secrets such as its encryption key.
+
+## Publish to an OCI registry
+
+The [plugin release action](https://github.com/marmotdata/plugin-release-action) builds, signs and checks a community plugin release. To push a local plugin to any OCI registry yourself, use [oras](https://oras.land). Build one binary per platform first, then:
+
+```bash
+REPO=ghcr.io/kelp-data/plugins/warehouse
+VERSION=0.1.0
+
+for platform in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
+  os=${platform%/*}
+  arch=${platform#*/}
+  gzip -c "dist/warehouse_${os}_${arch}/marmot-plugin-warehouse" > marmot-plugin-warehouse
+  oras push "$REPO:$VERSION-$os-$arch" \
+    --artifact-type application/vnd.marmot.plugin.v1 \
+    --artifact-platform "$platform" \
+    marmot-plugin-warehouse:application/vnd.marmot.plugin.v1+gzip
+done
+
+oras manifest index create "$REPO:$VERSION" \
+  "$VERSION-linux-amd64" "$VERSION-linux-arm64" "$VERSION-darwin-amd64" "$VERSION-darwin-arm64"
+```
+
+That pushes one manifest per platform and an index that ties them together. Drop the platforms you do not build for.
+
+### Install a published local plugin
+
+On the machine running Marmot, pull the binary into the plugins directory and restart Marmot:
+
+```bash
+tmp=$(mktemp -d)
+oras pull ghcr.io/kelp-data/plugins/warehouse:0.1.0 --platform linux/amd64 -o "$tmp"
+gunzip -c "$tmp/marmot-plugin-warehouse" > ~/.marmot/plugins/marmot-plugin-warehouse
+chmod +x ~/.marmot/plugins/marmot-plugin-warehouse
+```
+
+Marmot loads every `marmot-plugin-*` binary in `~/.marmot/plugins` (or `MARMOT_PLUGINS_DIR`) at startup, so the plugin is available after a restart.
 
 ## Next steps
 
-- [Plugin updates](../Configure/plugin-updates.md): how released plugins reach existing installs.
-- [Discord](https://discord.gg/TWCk7hVFN4): get help and share your plugin with other contributors.
+- [Plugin manifest reference](plugin-manifest-reference.md): every permission and check code.
+- [Add a sign-in to your plugin](add-sign-in.md): OAuth, GitHub, Marmot's identity and AWS roles.
+- [Plugin updates](../Configure/plugin-updates.md): how released core plugins reach existing installs.

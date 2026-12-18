@@ -200,7 +200,7 @@
 		<div class="mm-cluster mm-cluster--between">
 			<mm-text variant="dense" tone="secondary"
 				>{m.plugins_missing_source()}
-				<mm-link href="https://marmotdata.io/docs/Develop/creating-plugins" external
+				<mm-link href="https://marmotdata.io/docs/Develop/create-community-plugin" external
 					>{m.plugins_write_plugin()}</mm-link
 				></mm-text
 			>

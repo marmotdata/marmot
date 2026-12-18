@@ -411,7 +411,57 @@ Print every command, flag, exit code and setting as one JSON document, with whet
 marmot plugins <list | outdated | update | pin | unpin | rollback | reset | check>
 ```
 
-Manage the versions of the core plugins your server runs, separately from Marmot upgrades. `outdated` lists plugins with an update or an open security advisory, `update <id>[@version]` moves one forward and `rollback` returns it to the version it ran before and pins it there. See [plugin updates](Configure/plugin-updates.md).
+Manage the versions of the core plugins your server runs, separately from Marmot upgrades. `outdated` lists plugins with an update or an open security advisory, `update <id>[@version]` moves one forward and `rollback` returns it to the version it ran before and pins it there. `check` refreshes the plugin index. See [plugin updates](Configure/plugin-updates.md).
+
+The same command approves [community plugins](Plugins/community-plugins.md), named `<owner>/<name>`, on the Marmot the CLI is signed in to. Each command shows the plugin's review first; see [Install community plugins](Configure/install-community-plugins.md):
+
+| Command | What it does |
+| --- | --- |
+| `marmot plugins search <text>` | Search the registry's community plugins |
+| `marmot plugins info <owner/name>` | Show a plugin's review without approving it |
+| `marmot plugins verify <owner/name or image>` | Check a plugin's signature and manifest without approving it |
+| `marmot plugins install <owner/name or image>` | Review and approve a plugin. An image needs `--identity github.com/<owner>/<repo>`. `--yes` approves without asking |
+| `marmot plugins update <owner/name>` | Approve a newer version, showing only what it adds. `--image` names an exact image |
+| `marmot plugins remove <owner/name>` | Remove a plugin and every pipeline's allowances for it |
+
+For plugin authors:
+
+| Command | What it does |
+| --- | --- |
+| `marmot plugins dev` | Build the plugin in the current directory and run it in the sandbox, again on every change. See [Create a community plugin](Develop/create-community-plugin.md) |
+| `marmot plugins status <owner/name>` | Print the registry's result for a plugin's releases, with every problem and its fix. Also takes `<owner>/<repo>` or a GitHub URL |
+| `marmot plugins check-release <image> --repo <owner>/<repo>` | Run the registry's checks on a released image. See [check codes](Develop/plugin-manifest-reference.md#check-codes) |
+
+`marmot plugins dev` flags:
+
+| Flag | Description |
+| --- | --- |
+| `--config`, `-c` | The pipeline file, as `marmot ingest` reads it. The run for this plugin supplies its settings. |
+| `--dir` | The plugin's folder. The current directory by default. |
+| `--dry-run` | Print what the plugin returns instead of sending it to Marmot. Add `-o json` for JSON. Without it, the results go to the signed-in Marmot as pipeline `<name>-dev`, which needs `ingestion:manage`. |
+| `--once` | Run once and exit, instead of watching for changes. |
+| `--allow-host` | Allow the plugin to connect to this private endpoint its settings name, as `host:port` or `unix:<path>`. Repeatable. |
+| `--allow-path` | Allow the plugin to open this local path its settings name. Repeatable. |
+| `--yes`, `-y` | Allow every private endpoint and local path the plugin's settings name, without asking. |
+| `--docker` | Run the plugin in Marmot's Docker image. The default on Windows. |
+| `--image` | With `--docker`, the image to use. Defaults to `ghcr.io/marmotdata/marmot` at this CLI's version. |
+
+`marmot plugins status` takes `--registry`, which defaults to `https://plugins.marmotdata.io` or `MARMOT_PLUGINS_COMMUNITY_REGISTRY_URL`, and `-o json` to print the registry's status record. It exits with code 6 when the newest release has a problem and 5 when the registry has no record of the plugin.
+
+`marmot plugins check-release` flags:
+
+| Flag | Description |
+| --- | --- |
+| `--repo` | The GitHub repository that releases the plugin, as `<owner>/<repo>`. Required. |
+| `--workflow` | The workflow file that must have signed it, such as `.github/workflows/release.yml`. Any workflow of the repository by default. |
+| `--owner-id`, `--repository-id` | The numeric GitHub IDs the repository's owner and the repository must have. |
+| `--manifest` | `marmot-plugin.yaml` as the repository holds it. The image must carry the same. |
+| `--trusted-root` | A Sigstore trusted root file, in place of the one built into Marmot. |
+| `--plain-http` | Read the image without TLS, for a registry on this machine. |
+| `--max-binary-bytes` | The largest binary allowed, compressed and as built. |
+| `--json` | Print the result as JSON. |
+
+It exits with code 6 when a check fails.
 
 ### marmot ingest
 
@@ -426,6 +476,9 @@ Run plugins on this machine and push what they find to Marmot, rather than havin
 | `--config`, `-c` | Path to the ingestion config file. Required. |
 | `--quiet`, `-q` | Hide info logs and show errors only. On by default. |
 | `--destroy`, `-d` | Delete every asset this pipeline created. Prompts for confirmation. |
+| `--allow-host` | Allow a community plugin in this pipeline to reach this private or local `host:port`, or `unix:<path>`. Repeatable. See [Allow local hosts and files](Configure/install-community-plugins.md#allow-local-hosts-and-files). |
+| `--allow-path` | Allow a community plugin in this pipeline to open this local path. Repeatable. |
+| `--yes` | Allow every host and path the pipeline's settings name, without asking. |
 | `--serve` | After ingesting, stay running and answer Marmot's queries for the run marked `queryable: true`. See [Serve queries from your network](Populating/serve-queries.md). |
 | `--ca-fingerprint` | With `--serve`, a CA fingerprint (`sha256:<hex>`) the first enrolment must include. Repeatable. See the [runner reference](Configure/serving-reference.md#runner-flags). |
 | `--policy` | With `--serve`, a YAML file limiting what this process serves. See the [policy file](Configure/serving-reference.md#policy-file). |

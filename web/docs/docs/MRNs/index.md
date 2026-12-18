@@ -277,4 +277,4 @@ Owners, glossary terms, data products, subscriptions, lineage and documentation 
 
 - [Tell systems apart with zones](zones.md): name each system and point federating plugins at it.
 - [Upgrade to 0.13](../Deploy/upgrade-0.13.md): what changes when a catalog from an earlier release moves to qualified MRNs.
-- [Build a plugin](../Develop/creating-plugins.md#name-assets-with-mrns): build MRNs in your own plugin.
+- [Plugin SDK reference](../Develop/plugin-sdk-reference.md#name-assets-with-mrns): build MRNs in your own plugin.

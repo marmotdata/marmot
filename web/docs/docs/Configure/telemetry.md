@@ -14,7 +14,7 @@ A self-hosted Marmot sends anonymous telemetry once a day so we can see how it's
 - The Marmot version, operating system, architecture and Go version
 - How it's deployed: Kubernetes, Docker or the binary
 - Uptime and when the report was sent
-- Counts: assets, users, lineage edges and runs per plugin
+- Counts: assets, users, lineage edges and runs per plugin. Runs of community plugins are counted together as `community_other`, never by name
 - Counts of lookups (asset, lineage, glossary term and data product views) by where they came from: the web UI, the API, the CLI, an SDK or MCP
 
 ## What's never sent
