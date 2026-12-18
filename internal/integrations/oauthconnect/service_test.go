@@ -64,19 +64,30 @@ type provider struct {
 	refreshed  []string
 	failWith   int
 	refreshTok string
+	// postOnly makes the provider take the client's credentials only in the form body and refuse HTTP Basic, and refuseClient makes it refuse the client however it is sent.
+	postOnly     bool
+	refuseClient bool
+	// basicCalls and postCalls count the requests that carried the client's credentials each way.
+	basicCalls, postCalls int
 }
 
 func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	id, secret, ok := r.BasicAuth()
-	if !ok || id != clientID || secret != clientSecret {
-		w.WriteHeader(http.StatusUnauthorized)
-		_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
-		return
-	}
 	if err := r.ParseForm(); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	id, secret, basic := r.BasicAuth()
+	if basic {
+		p.basicCalls++
+	} else if r.PostForm.Has("client_secret") {
+		p.postCalls++
+		id, secret = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
+	}
+	if p.refuseClient || (basic && p.postOnly) || id != clientID || secret != clientSecret {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":"invalid_client"}`))
 		return
 	}
 	if p.failWith != 0 {
@@ -270,6 +281,65 @@ func assertNoSecrets(t *testing.T, config map[string]any) {
 	for _, secret := range []string{clientSecret, "refresh-", GrantPrefix} {
 		assert.NotContains(t, string(data), secret)
 	}
+}
+
+func TestClientCredentialsInTheFormWhenBasicIsRefused(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("a provider that takes HTTP Basic is never sent the secret in the form", func(t *testing.T) {
+		h := newHarness(t, approved{pluginID: signInPermissions("auth.example.com")})
+		require.NoError(t, h.s.SetApp(ctx, pluginID, field, clientID, clientSecret, "admin"))
+		h.connect(t, "u1")
+		assert.Equal(t, 1, h.provider.basicCalls)
+		assert.Zero(t, h.provider.postCalls)
+	})
+
+	t.Run("a provider that answers invalid_client to HTTP Basic is asked again with the form", func(t *testing.T) {
+		h := newHarness(t, approved{pluginID: signInPermissions("auth.example.com")})
+		h.provider.postOnly = true
+		require.NoError(t, h.s.SetApp(ctx, pluginID, field, clientID, clientSecret, "admin"))
+		connected := h.connect(t, "u1")
+		assert.Equal(t, 1, h.provider.basicCalls)
+		assert.Equal(t, 1, h.provider.postCalls)
+
+		*h.clock = h.clock.Add(2 * time.Hour)
+		config := map[string]any{field: connected.Grant}
+		_, err := h.s.Inject(ctx, pluginID, signInPermissions("auth.example.com"), config)
+		require.NoError(t, err)
+		assert.Equal(t, "access-2", config[field], "the refresh goes through the form too")
+		assertNoSecrets(t, config)
+	})
+
+	t.Run("a client refused both ways is asked once more and no more", func(t *testing.T) {
+		h := newHarness(t, approved{pluginID: signInPermissions("auth.example.com")})
+		h.provider.refuseClient = true
+		require.NoError(t, h.s.SetApp(ctx, pluginID, field, clientID, clientSecret, "admin"))
+		started, err := h.s.Start(ctx, pluginID, field, "u1", redirectURI)
+		require.NoError(t, err)
+		u, err := url.Parse(started.URL)
+		require.NoError(t, err)
+		_, err = h.s.Finish(ctx, started.Cookie, "the-code", u.Query().Get("state"), "u1")
+		require.ErrorIs(t, err, ErrProvider)
+		assert.ErrorContains(t, err, "invalid_client")
+		assert.NotContains(t, err.Error(), clientSecret)
+		assert.Equal(t, 1, h.provider.basicCalls)
+		assert.Equal(t, 1, h.provider.postCalls)
+	})
+
+	t.Run("another refusal is not retried", func(t *testing.T) {
+		h := newHarness(t, approved{pluginID: signInPermissions("auth.example.com")})
+		require.NoError(t, h.s.SetApp(ctx, pluginID, field, clientID, clientSecret, "admin"))
+		started, err := h.s.Start(ctx, pluginID, field, "u1", redirectURI)
+		require.NoError(t, err)
+		u, err := url.Parse(started.URL)
+		require.NoError(t, err)
+		h.provider.challenge = "not-the-challenge"
+		_, err = h.s.Finish(ctx, started.Cookie, "the-code", u.Query().Get("state"), "u1")
+		require.ErrorIs(t, err, ErrProvider)
+		assert.ErrorContains(t, err, "invalid_grant")
+		assert.Equal(t, 1, h.provider.basicCalls)
+		assert.Zero(t, h.provider.postCalls)
+	})
 }
 
 func TestStateTampering(t *testing.T) {
