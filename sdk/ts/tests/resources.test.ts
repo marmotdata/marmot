@@ -324,6 +324,31 @@ describe("resource modules", () => {
     expect(out.members?.[0]?.id).toBe("m1");
   });
 
+  test("plugins.updateCommunity posts the reviewed digest to /plugins/community/{namespace}/{name}/update", async () => {
+    const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
+      expect(url.toString()).toBe("http://m/api/v1/plugins/community/kelp-data/warehouse/update");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(init?.body as string)).toEqual({ ref: "", digest: "sha256:abc" });
+      return new Response(JSON.stringify({ id: "kelp-data/warehouse", version: "0.2.0" }), {
+        status: 200,
+      });
+    });
+    const client = makeClient(fetchImpl as unknown as typeof fetch);
+    const out = await client.plugins.updateCommunity("kelp-data/warehouse", {
+      ref: "",
+      digest: "sha256:abc",
+    });
+    expect(out.version).toBe("0.2.0");
+  });
+
+  test("plugins.removeCommunity refuses an ID that is not namespace/name", async () => {
+    const fetchImpl = vi.fn();
+    const client = makeClient(fetchImpl as unknown as typeof fetch);
+    await expect(client.plugins.removeCommunity("warehouse")).rejects.toThrow("namespace/name");
+    await expect(client.plugins.removeCommunity("a/b/c")).rejects.toThrow("namespace/name");
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   test("apiKeys.create posts CreateAPIKeyRequest", async () => {
     const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
       expect(url.toString()).toBe("http://m/api/v1/users/apikeys");

@@ -23,6 +23,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         await self.api.api_client.close()
 
+    async def test_approve_community_plugin(self) -> None:
+        """Test case for approve_community_plugin
+
+        Approve a community plugin
+        """
+
+    def test_approve_community_plugin_sync(self) -> None:
+        """Test case for approve_community_plugin (synchronous)
+
+        Approve a community plugin
+        """
+
     async def test_check_plugin_versions(self) -> None:
         """Test case for check_plugin_versions
 
@@ -33,6 +45,30 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for check_plugin_versions (synchronous)
 
         Check the plugin index for new versions and advisories now
+        """
+
+    async def test_confirm_community_plugin_allowances(self) -> None:
+        """Test case for confirm_community_plugin_allowances
+
+        Allow a pipeline's community plugin to reach a private endpoint or a local path
+        """
+
+    def test_confirm_community_plugin_allowances_sync(self) -> None:
+        """Test case for confirm_community_plugin_allowances (synchronous)
+
+        Allow a pipeline's community plugin to reach a private endpoint or a local path
+        """
+
+    async def test_get_community_plugin_allowances(self) -> None:
+        """Test case for get_community_plugin_allowances
+
+        Read what a pipeline's owner allowed a community plugin
+        """
+
+    def test_get_community_plugin_allowances_sync(self) -> None:
+        """Test case for get_community_plugin_allowances (synchronous)
+
+        Read what a pipeline's owner allowed a community plugin
         """
 
     async def test_get_plugin_versions(self) -> None:
@@ -71,6 +107,42 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         Get AWS credential detection status
         """
 
+    async def test_list_approved_community_plugins(self) -> None:
+        """Test case for list_approved_community_plugins
+
+        List the community plugins runners may run
+        """
+
+    def test_list_approved_community_plugins_sync(self) -> None:
+        """Test case for list_approved_community_plugins (synchronous)
+
+        List the community plugins runners may run
+        """
+
+    async def test_list_community_plugins(self) -> None:
+        """Test case for list_community_plugins
+
+        List approved community plugins
+        """
+
+    def test_list_community_plugins_sync(self) -> None:
+        """Test case for list_community_plugins (synchronous)
+
+        List approved community plugins
+        """
+
+    async def test_list_community_registry(self) -> None:
+        """Test case for list_community_registry
+
+        List the community plugins in the plugin registry
+        """
+
+    def test_list_community_registry_sync(self) -> None:
+        """Test case for list_community_registry (synchronous)
+
+        List the community plugins in the plugin registry
+        """
+
     async def test_list_host_identities(self) -> None:
         """Test case for list_host_identities
 
@@ -95,6 +167,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         Pin or unpin a core plugin at the version it runs
         """
 
+    async def test_remove_community_plugin(self) -> None:
+        """Test case for remove_community_plugin
+
+        Remove a community plugin
+        """
+
+    def test_remove_community_plugin_sync(self) -> None:
+        """Test case for remove_community_plugin (synchronous)
+
+        Remove a community plugin
+        """
+
     async def test_reset_plugin_version(self) -> None:
         """Test case for reset_plugin_version
 
@@ -105,6 +189,42 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for reset_plugin_version (synchronous)
 
         Return a core plugin to the version this Marmot release pins
+        """
+
+    async def test_resolve_community_plugin(self) -> None:
+        """Test case for resolve_community_plugin
+
+        Review a community plugin before approving it
+        """
+
+    def test_resolve_community_plugin_sync(self) -> None:
+        """Test case for resolve_community_plugin (synchronous)
+
+        Review a community plugin before approving it
+        """
+
+    async def test_resolve_community_plugin_update(self) -> None:
+        """Test case for resolve_community_plugin_update
+
+        Review an update of a community plugin
+        """
+
+    def test_resolve_community_plugin_update_sync(self) -> None:
+        """Test case for resolve_community_plugin_update (synchronous)
+
+        Review an update of a community plugin
+        """
+
+    async def test_revoke_community_plugin_allowances(self) -> None:
+        """Test case for revoke_community_plugin_allowances
+
+        Take allowances away from a pipeline's community plugin
+        """
+
+    def test_revoke_community_plugin_allowances_sync(self) -> None:
+        """Test case for revoke_community_plugin_allowances (synchronous)
+
+        Take allowances away from a pipeline's community plugin
         """
 
     async def test_rollback_plugin_version(self) -> None:
@@ -129,6 +249,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for set_plugin_version (synchronous)
 
         Move a core plugin to a version from the plugin index
+        """
+
+    async def test_update_community_plugin(self) -> None:
+        """Test case for update_community_plugin
+
+        Approve an update of a community plugin
+        """
+
+    def test_update_community_plugin_sync(self) -> None:
+        """Test case for update_community_plugin (synchronous)
+
+        Approve an update of a community plugin
         """
 
 

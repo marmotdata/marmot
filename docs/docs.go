@@ -7819,6 +7819,692 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/plugins/community": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The community plugins an administrator approved, each at its exact version, and whether this server can run community plugins: its sandbox level and platform.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "List approved community plugins",
+                "operationId": "listCommunityPlugins",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/CommunityPluginsResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Approves exactly the digest and permissions of the review the administrator saw. The server fetches and verifies the plugin again and refuses with 409 if anything differs, then installs it, checks the permissions its binary declares in the sandbox and registers it.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "Approve a community plugin",
+                "operationId": "approveCommunityPlugin",
+                "parameters": [
+                    {
+                        "description": "What was reviewed",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ApproveCommunityPluginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/CommunityPluginRecord"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/plugins/community/allowances": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "Read what a pipeline's owner allowed a community plugin",
+                "operationId": "getCommunityPluginAllowances",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Pipeline name",
+                        "name": "pipeline",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Community plugin ID, namespace/name",
+                        "name": "plugin_id",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/CommunityPluginAllowances"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Records that the pipeline's owner allows the plugin to connect to each private, local or loopback endpoint (host:port) or Unix socket (unix:/path), and to open each local path, and who allowed it. Changing the host or path in the pipeline's settings drops the allowance at its next run.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "Allow a pipeline's community plugin to reach a private endpoint or a local path",
+                "operationId": "confirmCommunityPluginAllowances",
+                "parameters": [
+                    {
+                        "description": "Allowances",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CommunityAllowancesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/CommunityPluginAllowances"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/plugins/community/allowances/revoke": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "Take allowances away from a pipeline's community plugin",
+                "operationId": "revokeCommunityPluginAllowances",
+                "parameters": [
+                    {
+                        "description": "Allowances",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CommunityAllowancesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/CommunityPluginAllowances"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/plugins/community/approved": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The enabled approvals, each with the identity, digest and permissions a runner such as marmot ingest verifies the plugin against before running it.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "List the community plugins runners may run",
+                "operationId": "listApprovedCommunityPlugins",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/CommunityPluginRecord"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/plugins/community/registry": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "List the community plugins in the plugin registry",
+                "operationId": "listCommunityRegistry",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/CommunityRegistryResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/plugins/community/resolve": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Resolves a plugin, from the registry by namespace/name or from its image with the GitHub repository that signs it, and verifies its signature, without downloading or running its binary. The review says who publishes it, its exact digest and what it may do.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "Review a community plugin before approving it",
+                "operationId": "resolveCommunityPlugin",
+                "parameters": [
+                    {
+                        "description": "Plugin to review",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/ResolveCommunityPluginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/CommunityPluginReview"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/plugins/community/{namespace}/{name}": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Removes the approval and every pipeline's allowances for the plugin. Its pipelines fail until it is approved again; the assets they wrote stay until the pipelines are deleted.",
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "Remove a community plugin",
+                "operationId": "removeCommunityPlugin",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Plugin namespace",
+                        "name": "namespace",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Plugin name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/plugins/community/{namespace}/{name}/update": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Approves exactly the digest and permissions of the update review the administrator saw. Community plugins are never updated without this.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "Approve an update of a community plugin",
+                "operationId": "updateCommunityPlugin",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Plugin namespace",
+                        "name": "namespace",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Plugin name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "What was reviewed",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UpdateCommunityPluginRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/CommunityPluginRecord"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/plugins/community/{namespace}/{name}/update/resolve": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Resolves the registry's latest version, or the image named, of an approved plugin, held to the repository and account IDs recorded when it was approved, and says what the new version may do that the approved one may not.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "Review an update of a community plugin",
+                "operationId": "resolveCommunityPluginUpdate",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Plugin namespace",
+                        "name": "namespace",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Plugin name",
+                        "name": "name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New image",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/ResolveCommunityUpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/CommunityPluginReview"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/plugins/versions": {
             "get": {
                 "security": [
@@ -15605,6 +16291,25 @@ const docTemplate = `{
                 }
             }
         },
+        "ApproveCommunityPluginRequest": {
+            "type": "object",
+            "properties": {
+                "digest": {
+                    "description": "Digest and Permissions are those of the review the administrator saw.",
+                    "type": "string"
+                },
+                "identity": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "$ref": "#/definitions/pluginsdk.Permissions"
+                },
+                "ref": {
+                    "description": "Ref and Identity are what was resolved: namespace/name, or an image with the repository that signs it.",
+                    "type": "string"
+                }
+            }
+        },
         "Asset": {
             "type": "object",
             "properties": {
@@ -16588,6 +17293,398 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "transform": {
+                    "type": "string"
+                }
+            }
+        },
+        "CommunityAllowancesRequest": {
+            "type": "object",
+            "properties": {
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "memory_bytes": {
+                    "description": "MemoryBytes and Processes, when set, replace the pipeline's limits; zero in a pointer clears one.",
+                    "type": "integer"
+                },
+                "paths": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "pipeline": {
+                    "type": "string"
+                },
+                "plugin_id": {
+                    "type": "string"
+                },
+                "processes": {
+                    "type": "integer"
+                }
+            }
+        },
+        "CommunityPluginAllowance": {
+            "type": "object",
+            "properties": {
+                "confirmed_at": {
+                    "type": "string"
+                },
+                "confirmed_by": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
+            }
+        },
+        "CommunityPluginAllowances": {
+            "type": "object",
+            "properties": {
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CommunityPluginAllowance"
+                    }
+                },
+                "memory_bytes": {
+                    "description": "MemoryBytes and Processes replace the plugin's limits for this pipeline when not zero, never above the operator's ceilings.",
+                    "type": "integer"
+                },
+                "paths": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CommunityPluginAllowance"
+                    }
+                },
+                "pipeline": {
+                    "type": "string"
+                },
+                "plugin_id": {
+                    "type": "string"
+                },
+                "processes": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "updated_by": {
+                    "type": "string"
+                }
+            }
+        },
+        "CommunityPluginRecord": {
+            "type": "object",
+            "properties": {
+                "approved_at": {
+                    "type": "string"
+                },
+                "approved_by": {
+                    "type": "string"
+                },
+                "digest": {
+                    "type": "string"
+                },
+                "disabled_reason": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "manifest": {
+                    "type": "string"
+                },
+                "oci_repository": {
+                    "type": "string"
+                },
+                "owner_id": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "$ref": "#/definitions/pluginsdk.Permissions"
+                },
+                "repository_id": {
+                    "type": "string"
+                },
+                "signer_workflow": {
+                    "type": "string"
+                },
+                "source_repository": {
+                    "type": "string"
+                },
+                "tier": {
+                    "type": "string"
+                },
+                "tools_digest": {
+                    "type": "string"
+                },
+                "triggers_digest": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "CommunityPluginRepository": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is \"\u003cowner\u003e/\u003crepo\u003e\".",
+                    "type": "string"
+                },
+                "owner_id": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "CommunityPluginReview": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "digest": {
+                    "description": "Digest is the image index's digest: what is approved, signed and pulled.",
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "growth": {
+                    "description": "Growth is what this version may do that the approved one may not, for an update.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/pluginsdk.PermissionGrowth"
+                        }
+                    ]
+                },
+                "id": {
+                    "type": "string"
+                },
+                "installed": {
+                    "description": "Installed is the approved version this would replace, for an update.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/CommunityPluginRecord"
+                        }
+                    ]
+                },
+                "lines": {
+                    "description": "Lines say in plain words what the plugin may connect to, read and do.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "manifest": {
+                    "description": "Manifest is the plugin's marmot-plugin.yaml as its image carries it.",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "namespace": {
+                    "type": "string"
+                },
+                "oci_repository": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "$ref": "#/definitions/pluginsdk.Permissions"
+                },
+                "repository": {
+                    "$ref": "#/definitions/CommunityPluginRepository"
+                },
+                "signature_verified": {
+                    "description": "SignatureVerified is always true: a plugin whose signature does not verify is never reviewed.",
+                    "type": "boolean"
+                },
+                "tier": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                },
+                "warnings": {
+                    "description": "Warnings are reasons to look twice, empty when there are none.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "workflow": {
+                    "description": "Workflow is the workflow file that signed the image.",
+                    "type": "string"
+                }
+            }
+        },
+        "CommunityPluginStatus": {
+            "type": "object",
+            "properties": {
+                "docker_command": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "minimum_level": {
+                    "type": "string"
+                },
+                "platform": {
+                    "description": "Platform is the server's operating system and architecture; on one with no sandbox, DockerCommand is how to run community plugins instead.",
+                    "type": "string"
+                },
+                "ready": {
+                    "description": "Ready is set when plugins can be approved and run; Reason says why not otherwise.",
+                    "type": "boolean"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "registry_url": {
+                    "type": "string"
+                },
+                "resource_limits": {
+                    "type": "string"
+                },
+                "sandbox_level": {
+                    "description": "SandboxLevel is how strongly this machine confines a plugin, and SandboxReason why not more strongly.",
+                    "type": "string"
+                },
+                "sandbox_reason": {
+                    "type": "string"
+                }
+            }
+        },
+        "CommunityPluginsResponse": {
+            "type": "object",
+            "properties": {
+                "plugins": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CommunityPluginRecord"
+                    }
+                },
+                "status": {
+                    "$ref": "#/definitions/CommunityPluginStatus"
+                }
+            }
+        },
+        "CommunityRegistryEntry": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "identity": {
+                    "type": "object",
+                    "properties": {
+                        "issuer": {
+                            "type": "string"
+                        },
+                        "signer_workflow": {
+                            "type": "string"
+                        },
+                        "source_repository": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "namespace": {
+                    "type": "string"
+                },
+                "oci": {
+                    "type": "string"
+                },
+                "repository": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "string"
+                        },
+                        "owner_id": {
+                            "type": "string"
+                        },
+                        "url": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "status": {
+                    "type": "object",
+                    "properties": {
+                        "new_publisher": {
+                            "type": "boolean"
+                        },
+                        "problems": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "state": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "tier": {
+                    "type": "string"
+                },
+                "versions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CommunityRegistryVersion"
+                    }
+                }
+            }
+        },
+        "CommunityRegistryResponse": {
+            "type": "object",
+            "properties": {
+                "plugins": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CommunityRegistryEntry"
+                    }
+                }
+            }
+        },
+        "CommunityRegistryVersion": {
+            "type": "object",
+            "properties": {
+                "digest": {
+                    "type": "string"
+                },
+                "marmot_version": {
+                    "type": "string"
+                },
+                "released": {
+                    "type": "string"
+                },
+                "version": {
                     "type": "string"
                 }
             }
@@ -21050,6 +22147,25 @@ const docTemplate = `{
                 }
             }
         },
+        "ResolveCommunityPluginRequest": {
+            "type": "object",
+            "properties": {
+                "identity": {
+                    "type": "string"
+                },
+                "ref": {
+                    "type": "string"
+                }
+            }
+        },
+        "ResolveCommunityUpdateRequest": {
+            "type": "object",
+            "properties": {
+                "ref": {
+                    "type": "string"
+                }
+            }
+        },
         "ResolveMRNResponse": {
             "type": "object",
             "properties": {
@@ -22718,6 +23834,21 @@ const docTemplate = `{
                 }
             }
         },
+        "UpdateCommunityPluginRequest": {
+            "type": "object",
+            "properties": {
+                "digest": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "$ref": "#/definitions/pluginsdk.Permissions"
+                },
+                "ref": {
+                    "description": "Ref is the new image, for a plugin not in the registry; empty takes the registry's latest version.",
+                    "type": "string"
+                }
+            }
+        },
         "UpdateDataProductRequest": {
             "type": "object",
             "properties": {
@@ -23799,6 +24930,47 @@ const docTemplate = `{
                 "ParamEnumList",
                 "ParamStringList"
             ]
+        },
+        "pluginsdk.PermissionGrowth": {
+            "type": "object",
+            "properties": {
+                "capabilities": {
+                    "description": "Capabilities holds the capabilities the new version adds.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.Capability"
+                    }
+                },
+                "files": {
+                    "description": "Files holds the new version's file rules that no approved rule covers: another setting, or write access where only reading was approved.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.FileRule"
+                    }
+                },
+                "network": {
+                    "description": "Network holds the new version's rules that no approved rule covers: a new host, a wider wildcard or another port.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.NetworkRule"
+                    }
+                },
+                "sign_in": {
+                    "description": "SignIn holds the new version's sign-ins that no approved one covers: a new sign-in, other endpoints, another setting or another scope.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/pluginsdk.HostSignIn"
+                    }
+                },
+                "tools_changed": {
+                    "description": "ToolsChanged is set when the new version has tools and its tool manifest differs from the approved one.",
+                    "type": "boolean"
+                },
+                "triggers_changed": {
+                    "description": "TriggersChanged is set when the new version has triggers and its trigger manifest differs from the approved one.",
+                    "type": "boolean"
+                }
+            }
         },
         "pluginsdk.Permissions": {
             "type": "object",

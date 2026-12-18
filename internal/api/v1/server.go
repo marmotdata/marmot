@@ -79,6 +79,7 @@ import (
 	marmotOAuth2 "github.com/marmotdata/marmot/internal/oauth2"
 	operatorSync "github.com/marmotdata/marmot/internal/operator/sync"
 	"github.com/marmotdata/marmot/internal/plugin"
+	communityApprovals "github.com/marmotdata/marmot/internal/plugin/community/approvals"
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	pluginUpdates "github.com/marmotdata/marmot/internal/plugin/updates"
 	"github.com/marmotdata/marmot/internal/pluginserve"
@@ -355,6 +356,8 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		log.Error().Err(err).Msg("Plugin updates unavailable; core plugins run the versions this release pins")
 	}
 	pluginVersionsCtx, stopPluginVersions := context.WithCancel(context.Background())
+	communityPlugins := communityApprovals.New(communityApprovals.Config{DB: db, Settings: config.Plugins.Community})
+	runsSvc.SetCommunityApprovals(communityPlugins)
 	pluginLoadState := plugin.GetLoadState()
 	go func() {
 		defer pluginLoadState.MarkReady()
@@ -377,6 +380,8 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 			pluginVersions.MarkLoaded()
 			pluginVersions.Start(pluginVersionsCtx)
 		}
+		// Approved community plugins are installed and registered after the core ones, under their own IDs, which no core plugin can take.
+		communityPlugins.Start(pluginVersionsCtx)
 		if scheduleEncryptor != nil {
 			if err := scheduleSvc.EncryptPlaintextSecrets(context.Background(), scheduleEncryptor); err != nil {
 				log.Error().Err(err).Msg("Failed to encrypt plaintext pipeline secrets")
@@ -404,6 +409,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		LinkAssets:  config.Query.Enabled,
 		DB:          db,
 		Connections: githubConnections,
+		Community:   communityPlugins,
 	}
 	if config.Plugins.Autoinstall {
 		pluginInstall := install.Options{Registry: config.Plugins.Registry}
@@ -711,7 +717,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		websocket.NewHandler(wsHub, config),
 		rolesAPI.NewHandler(roleSvc, userSvc, authSvc, config),
 		serviceaccountsAPI.NewHandler(serviceAccountSvc, userSvc, authSvc, config),
-		plugins.NewHandler(userSvc, authSvc, config).WithVersions(pluginVersions),
+		plugins.NewHandler(userSvc, authSvc, config).WithVersions(pluginVersions).WithCommunity(communityPlugins),
 		hostidentityAPI.NewHandler(hostIdentityDetector(workloadIssuer), userSvc, authSvc, config),
 		ui.NewHandler(config, encryptionConfigured),
 		adminAPI.NewHandler(reindexer, userSvc, authSvc, config).With(adminAPI.Extras{DB: db, Settings: settingsStore, OAuth: oauthManager, Teams: teamSvc, Roles: roleSvc}),

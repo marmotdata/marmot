@@ -25,6 +25,9 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.add_terms_request import AddTermsRequest
     from marmot.generated.models.agent_run import AgentRun
     from marmot.generated.models.aggregated_metric import AggregatedMetric
+    from marmot.generated.models.approve_community_plugin_request import (
+        ApproveCommunityPluginRequest,
+    )
     from marmot.generated.models.asset import Asset
     from marmot.generated.models.asset_contribution import AssetContribution
     from marmot.generated.models.asset_contribution_fields import AssetContributionFields
@@ -69,6 +72,24 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.bucket import Bucket
     from marmot.generated.models.check_plugin_versions_response import CheckPluginVersionsResponse
     from marmot.generated.models.column_edge import ColumnEdge
+    from marmot.generated.models.community_allowances_request import CommunityAllowancesRequest
+    from marmot.generated.models.community_plugin_allowance import CommunityPluginAllowance
+    from marmot.generated.models.community_plugin_allowances import CommunityPluginAllowances
+    from marmot.generated.models.community_plugin_record import CommunityPluginRecord
+    from marmot.generated.models.community_plugin_repository import CommunityPluginRepository
+    from marmot.generated.models.community_plugin_review import CommunityPluginReview
+    from marmot.generated.models.community_plugin_status import CommunityPluginStatus
+    from marmot.generated.models.community_plugins_response import CommunityPluginsResponse
+    from marmot.generated.models.community_registry_entry import CommunityRegistryEntry
+    from marmot.generated.models.community_registry_entry_identity import (
+        CommunityRegistryEntryIdentity,
+    )
+    from marmot.generated.models.community_registry_entry_repository import (
+        CommunityRegistryEntryRepository,
+    )
+    from marmot.generated.models.community_registry_entry_status import CommunityRegistryEntryStatus
+    from marmot.generated.models.community_registry_response import CommunityRegistryResponse
+    from marmot.generated.models.community_registry_version import CommunityRegistryVersion
     from marmot.generated.models.complete_run_request import CompleteRunRequest
     from marmot.generated.models.connected_app import ConnectedApp
     from marmot.generated.models.connected_apps_response import ConnectedAppsResponse
@@ -235,6 +256,7 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope
     from marmot.generated.models.pluginsdk_network_rule import PluginsdkNetworkRule
     from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType
+    from marmot.generated.models.pluginsdk_permission_growth import PluginsdkPermissionGrowth
     from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions
     from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility
     from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier
@@ -292,6 +314,12 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.remove_term_request import RemoveTermRequest
     from marmot.generated.models.reorder_data_product_rules_request import (
         ReorderDataProductRulesRequest,
+    )
+    from marmot.generated.models.resolve_community_plugin_request import (
+        ResolveCommunityPluginRequest,
+    )
+    from marmot.generated.models.resolve_community_update_request import (
+        ResolveCommunityUpdateRequest,
     )
     from marmot.generated.models.resolve_mrn_response import ResolveMRNResponse
     from marmot.generated.models.result import Result
@@ -361,6 +389,7 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.ui_config_response import UIConfigResponse
     from marmot.generated.models.update_asset_request import UpdateAssetRequest
     from marmot.generated.models.update_asset_rule_request import UpdateAssetRuleRequest
+    from marmot.generated.models.update_community_plugin_request import UpdateCommunityPluginRequest
     from marmot.generated.models.update_data_product_request import UpdateDataProductRequest
     from marmot.generated.models.update_member_role_request import UpdateMemberRoleRequest
     from marmot.generated.models.update_password_request import UpdatePasswordRequest
@@ -420,6 +449,7 @@ from marmot.generated.models.add_related_term_request import AddRelatedTermReque
 from marmot.generated.models.add_terms_request import AddTermsRequest
 from marmot.generated.models.agent_run import AgentRun
 from marmot.generated.models.aggregated_metric import AggregatedMetric
+from marmot.generated.models.approve_community_plugin_request import ApproveCommunityPluginRequest
 from marmot.generated.models.asset import Asset
 from marmot.generated.models.asset_contribution import AssetContribution
 from marmot.generated.models.asset_contribution_fields import AssetContributionFields
@@ -464,6 +494,20 @@ from marmot.generated.models.batch_lineage_result import BatchLineageResult
 from marmot.generated.models.bucket import Bucket
 from marmot.generated.models.check_plugin_versions_response import CheckPluginVersionsResponse
 from marmot.generated.models.column_edge import ColumnEdge
+from marmot.generated.models.community_allowances_request import CommunityAllowancesRequest
+from marmot.generated.models.community_plugin_allowance import CommunityPluginAllowance
+from marmot.generated.models.community_plugin_allowances import CommunityPluginAllowances
+from marmot.generated.models.community_plugin_record import CommunityPluginRecord
+from marmot.generated.models.community_plugin_repository import CommunityPluginRepository
+from marmot.generated.models.community_plugin_review import CommunityPluginReview
+from marmot.generated.models.community_plugin_status import CommunityPluginStatus
+from marmot.generated.models.community_plugins_response import CommunityPluginsResponse
+from marmot.generated.models.community_registry_entry import CommunityRegistryEntry
+from marmot.generated.models.community_registry_entry_identity import CommunityRegistryEntryIdentity
+from marmot.generated.models.community_registry_entry_repository import CommunityRegistryEntryRepository
+from marmot.generated.models.community_registry_entry_status import CommunityRegistryEntryStatus
+from marmot.generated.models.community_registry_response import CommunityRegistryResponse
+from marmot.generated.models.community_registry_version import CommunityRegistryVersion
 from marmot.generated.models.complete_run_request import CompleteRunRequest
 from marmot.generated.models.connected_app import ConnectedApp
 from marmot.generated.models.connected_apps_response import ConnectedAppsResponse
@@ -626,6 +670,7 @@ from marmot.generated.models.pluginsdk_host_sign_in import PluginsdkHostSignIn
 from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope
 from marmot.generated.models.pluginsdk_network_rule import PluginsdkNetworkRule
 from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType
+from marmot.generated.models.pluginsdk_permission_growth import PluginsdkPermissionGrowth
 from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions
 from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility
 from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier
@@ -682,6 +727,8 @@ from marmot.generated.models.reindex_status_response import ReindexStatusRespons
 from marmot.generated.models.related_terms_response import RelatedTermsResponse
 from marmot.generated.models.remove_term_request import RemoveTermRequest
 from marmot.generated.models.reorder_data_product_rules_request import ReorderDataProductRulesRequest
+from marmot.generated.models.resolve_community_plugin_request import ResolveCommunityPluginRequest
+from marmot.generated.models.resolve_community_update_request import ResolveCommunityUpdateRequest
 from marmot.generated.models.resolve_mrn_response import ResolveMRNResponse
 from marmot.generated.models.result import Result
 from marmot.generated.models.result_type import ResultType
@@ -750,6 +797,7 @@ from marmot.generated.models.total_assets_response import TotalAssetsResponse
 from marmot.generated.models.ui_config_response import UIConfigResponse
 from marmot.generated.models.update_asset_request import UpdateAssetRequest
 from marmot.generated.models.update_asset_rule_request import UpdateAssetRuleRequest
+from marmot.generated.models.update_community_plugin_request import UpdateCommunityPluginRequest
 from marmot.generated.models.update_data_product_request import UpdateDataProductRequest
 from marmot.generated.models.update_member_role_request import UpdateMemberRoleRequest
 from marmot.generated.models.update_password_request import UpdatePasswordRequest

@@ -10,6 +10,7 @@ import { GlossaryResource } from "./resources/glossary.js";
 import { LineageResource } from "./resources/lineage.js";
 import { MetricsResource } from "./resources/metrics.js";
 import { OwnersResource } from "./resources/owners.js";
+import { PluginsResource } from "./resources/plugins.js";
 import { RunsResource } from "./resources/runs.js";
 import { type SearchOptions, SearchResource } from "./resources/search.js";
 import { TeamsResource } from "./resources/teams.js";
@@ -31,6 +32,7 @@ export class Client {
   readonly lineage: LineageResource;
   readonly metrics: MetricsResource;
   readonly owners: OwnersResource;
+  readonly plugins: PluginsResource;
   readonly runs: RunsResource;
   readonly teams: TeamsResource;
   readonly users: UsersResource;
@@ -52,6 +54,7 @@ export class Client {
     this.lineage = new LineageResource(this.transport);
     this.metrics = new MetricsResource(this.transport);
     this.owners = new OwnersResource(this.transport);
+    this.plugins = new PluginsResource(this.transport);
     this.runs = new RunsResource(this.transport);
     this.teams = new TeamsResource(this.transport);
     this.users = new UsersResource(this.transport);

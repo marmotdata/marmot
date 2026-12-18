@@ -75,3 +75,130 @@ func (s *PluginsService) Rollback(ctx context.Context, id string) error {
 	_, err := s.gen.Plugins.RollbackPluginVersion(p, nil)
 	return mapErr(err)
 }
+
+// CommunityPluginsResponse lists the approved community plugins and whether the server can run community plugins.
+type CommunityPluginsResponse = models.CommunityPluginsResponse
+
+// CommunityPluginRecord is one approved community plugin at its exact version and digest.
+type CommunityPluginRecord = models.CommunityPluginRecord
+
+// CommunityPluginReview is what an administrator reviews before approving a community plugin or an update.
+type CommunityPluginReview = models.CommunityPluginReview
+
+// CommunityPluginRepository is the GitHub repository that publishes and signs a community plugin.
+type CommunityPluginRepository = models.CommunityPluginRepository
+
+// CommunityRegistryEntry is one community plugin in the plugin registry.
+type CommunityRegistryEntry = models.CommunityRegistryEntry
+
+// CommunityPluginAllowances is what a pipeline's owner allowed one community plugin.
+type CommunityPluginAllowances = models.CommunityPluginAllowances
+
+// CommunityAllowancesRequest adds or takes away what one pipeline's owner allows one community plugin.
+type CommunityAllowancesRequest = models.CommunityAllowancesRequest
+
+// ApproveCommunityPluginRequest carries the exact digest and permissions an administrator reviewed.
+type ApproveCommunityPluginRequest = models.ApproveCommunityPluginRequest
+
+// UpdateCommunityPluginRequest carries the exact digest and permissions of the update an administrator reviewed.
+type UpdateCommunityPluginRequest = models.UpdateCommunityPluginRequest
+
+// Community lists the approved community plugins and the server's sandbox status.
+func (s *PluginsService) Community(ctx context.Context) (*CommunityPluginsResponse, error) {
+	resp, err := s.gen.Plugins.ListCommunityPlugins(plugins.NewListCommunityPluginsParams().WithContext(ctx), nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
+// CommunityRegistry lists the community plugins in the plugin registry.
+func (s *PluginsService) CommunityRegistry(ctx context.Context) ([]*CommunityRegistryEntry, error) {
+	resp, err := s.gen.Plugins.ListCommunityRegistry(plugins.NewListCommunityRegistryParams().WithContext(ctx), nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload.Plugins, nil
+}
+
+// ResolveCommunity reviews a community plugin, namespace/name from the registry or an image with the GitHub repository that signs it, without running it.
+func (s *PluginsService) ResolveCommunity(ctx context.Context, ref, identity string) (*CommunityPluginReview, error) {
+	p := plugins.NewResolveCommunityPluginParams().WithContext(ctx).WithRequest(&models.ResolveCommunityPluginRequest{Ref: ref, Identity: identity})
+	resp, err := s.gen.Plugins.ResolveCommunityPlugin(p, nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
+// ApproveCommunity approves exactly what a review showed; the server refuses if the plugin changed since.
+func (s *PluginsService) ApproveCommunity(ctx context.Context, req *ApproveCommunityPluginRequest) (*CommunityPluginRecord, error) {
+	resp, err := s.gen.Plugins.ApproveCommunityPlugin(plugins.NewApproveCommunityPluginParams().WithContext(ctx).WithRequest(req), nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
+// ResolveCommunityUpdate reviews an update of an approved community plugin: the registry's latest version when ref is empty, or the image named.
+func (s *PluginsService) ResolveCommunityUpdate(ctx context.Context, namespace, name, ref string) (*CommunityPluginReview, error) {
+	p := plugins.NewResolveCommunityPluginUpdateParams().WithContext(ctx).WithNamespace(namespace).WithName(name).WithRequest(&models.ResolveCommunityUpdateRequest{Ref: ref})
+	resp, err := s.gen.Plugins.ResolveCommunityPluginUpdate(p, nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
+// UpdateCommunity approves exactly the update a review showed.
+func (s *PluginsService) UpdateCommunity(ctx context.Context, namespace, name string, req *UpdateCommunityPluginRequest) (*CommunityPluginRecord, error) {
+	p := plugins.NewUpdateCommunityPluginParams().WithContext(ctx).WithNamespace(namespace).WithName(name).WithRequest(req)
+	resp, err := s.gen.Plugins.UpdateCommunityPlugin(p, nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
+// RemoveCommunity removes a community plugin's approval and every pipeline's allowances for it.
+func (s *PluginsService) RemoveCommunity(ctx context.Context, namespace, name string) error {
+	_, err := s.gen.Plugins.RemoveCommunityPlugin(plugins.NewRemoveCommunityPluginParams().WithContext(ctx).WithNamespace(namespace).WithName(name), nil)
+	return mapErr(err)
+}
+
+// ApprovedCommunity lists the enabled approvals a runner verifies community plugins against before running them.
+func (s *PluginsService) ApprovedCommunity(ctx context.Context) ([]*CommunityPluginRecord, error) {
+	resp, err := s.gen.Plugins.ListApprovedCommunityPlugins(plugins.NewListApprovedCommunityPluginsParams().WithContext(ctx), nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
+// CommunityAllowances returns what a pipeline's owner allowed a community plugin.
+func (s *PluginsService) CommunityAllowances(ctx context.Context, pipeline, pluginID string) (*CommunityPluginAllowances, error) {
+	p := plugins.NewGetCommunityPluginAllowancesParams().WithContext(ctx).WithPipeline(pipeline).WithPluginID(pluginID)
+	resp, err := s.gen.Plugins.GetCommunityPluginAllowances(p, nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
+// ConfirmCommunityAllowances allows a pipeline's community plugin to reach the private endpoints and local paths named.
+func (s *PluginsService) ConfirmCommunityAllowances(ctx context.Context, req *CommunityAllowancesRequest) (*CommunityPluginAllowances, error) {
+	resp, err := s.gen.Plugins.ConfirmCommunityPluginAllowances(plugins.NewConfirmCommunityPluginAllowancesParams().WithContext(ctx).WithRequest(req), nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
+// RevokeCommunityAllowances takes allowances away from a pipeline's community plugin.
+func (s *PluginsService) RevokeCommunityAllowances(ctx context.Context, req *CommunityAllowancesRequest) (*CommunityPluginAllowances, error) {
+	resp, err := s.gen.Plugins.RevokeCommunityPluginAllowances(plugins.NewRevokeCommunityPluginAllowancesParams().WithContext(ctx).WithRequest(req), nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
