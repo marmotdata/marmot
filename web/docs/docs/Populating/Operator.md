@@ -151,7 +151,7 @@ spec:
 
 Hosts are `host:port`, and sockets and paths are absolute. The Run is rejected when a socket or path contains `.` or `..` or overlaps `/config`, `/var/run/secrets` or `/run/secrets`; a Secret a plugin reads is mounted from [`volumes`](#files-from-secrets) somewhere else. If such a Run gets past validation, the operator builds no pod and sets `Ready` to `False` with reason `InvalidAllow`.
 
-When the sandbox fails its self-test on the node, `marmot ingest` exits with code 12 and the Job fails at once instead of retrying. The Run's `SandboxReady` condition is then `False` with reason `SandboxSelfTestFailed`, and the pod's log says what the node is missing. A Run that serves queries runs as a Deployment, so a sandbox failure shows there as a restarting pod and not as this condition.
+When the sandbox fails its self-test on the node, `marmot ingest` exits with code 12 and the Job fails at once instead of retrying. The Run's `SandboxReady` condition is then `False` with reason `SandboxSelfTestFailed`, and the pod's log says what the node is missing. A Run that serves queries runs as a Deployment, whose pod restarts instead of failing; the operator reads the pod's exit code, so `SandboxReady` is `False` there too while the pod keeps exiting with code 12, and `True` once a pod is running and ready.
 
 ## Scheduling
 

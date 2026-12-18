@@ -53,6 +53,10 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments"]
     verbs: ["get", "list", "watch", "create", "update", "delete"]
+  # Read only: a serving Run's pods restart rather than fail, so their exit codes say when the plugin sandbox is unavailable on the node
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
   # Pipeline configs; the garbage collector deletes them with their Run
   - apiGroups: [""]
     resources: ["configmaps"]

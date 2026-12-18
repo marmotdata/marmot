@@ -51,6 +51,7 @@ type RunReconciler struct {
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
 
 // Reconcile handles a single reconciliation loop for a Run resource.
 func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
@@ -431,15 +432,53 @@ func (r *RunReconciler) updateStatusFromJob(ctx context.Context, run *runsv1alph
 	return r.Status().Update(ctx, run)
 }
 
-// setSandboxCondition reports on a Run that uses a community plugin whether the plugin sandbox worked the last time one of its Jobs finished. marmot ingest exits with exitSandboxUnavailable when the image's sandbox fails its self-test, and the Job's pod failure policy turns that into a Failed condition with the PodFailurePolicy reason. A Run without a community plugin gets no such condition.
+// setSandboxCondition reports on a Run that uses a community plugin whether the plugin sandbox worked the last time it was started. marmot ingest exits with exitSandboxUnavailable when the image's sandbox fails its self-test: for a Job the pod failure policy turns that into a Failed condition with the PodFailurePolicy reason, and for a serving Run's Deployment, whose pods restart instead, the exit code is read from the pods. A Run without a community plugin gets no such condition.
 func (r *RunReconciler) setSandboxCondition(ctx context.Context, run *runsv1alpha1.Run) error {
-	if !usesCommunityPlugin(run) || run.Spec.Serve {
+	if !usesCommunityPlugin(run) {
 		meta.RemoveStatusCondition(&run.Status.Conditions, conditionTypeSandboxReady)
 		return nil
 	}
-	var jobs batchv1.JobList
-	if err := r.List(ctx, &jobs, client.InNamespace(run.Namespace), client.MatchingLabels{"runs.marmotdata.io/run": run.Name, "app.kubernetes.io/managed-by": "marmot-operator"}); err != nil {
+	var (
+		failed, known bool
+		err           error
+	)
+	if run.Spec.Serve {
+		failed, known, err = r.servingSandboxFailed(ctx, run)
+	} else {
+		failed, known, err = r.jobSandboxFailed(ctx, run)
+	}
+	if err != nil || !known {
 		return err
+	}
+	if failed {
+		meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{
+			Type:               conditionTypeSandboxReady,
+			Status:             metav1.ConditionFalse,
+			Reason:             "SandboxSelfTestFailed",
+			Message:            "The plugin sandbox failed its self-test on the node, so the community plugin was not run. kubectl logs on the Run's pod says why; the node's kernel, seccomp profile or container runtime may need to allow it.",
+			ObservedGeneration: run.Generation,
+		})
+		return nil
+	}
+	message := "The last Job finished without the plugin sandbox refusing to start"
+	if run.Spec.Serve {
+		message = "The serving pod started without the plugin sandbox refusing to start"
+	}
+	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{
+		Type:               conditionTypeSandboxReady,
+		Status:             metav1.ConditionTrue,
+		Reason:             "SandboxAvailable",
+		Message:            message,
+		ObservedGeneration: run.Generation,
+	})
+	return nil
+}
+
+// jobSandboxFailed reads the latest finished Job of the Run: known is false until one has finished.
+func (r *RunReconciler) jobSandboxFailed(ctx context.Context, run *runsv1alpha1.Run) (failed, known bool, err error) {
+	var jobs batchv1.JobList
+	if err := r.List(ctx, &jobs, client.InNamespace(run.Namespace), client.MatchingLabels(commonLabels(run))); err != nil {
+		return false, false, err
 	}
 	var latest *batchv1.JobCondition
 	for i := range jobs.Items {
@@ -454,26 +493,33 @@ func (r *RunReconciler) setSandboxCondition(ctx context.Context, run *runsv1alph
 		}
 	}
 	if latest == nil {
-		return nil
+		return false, false, nil
 	}
-	if latest.Type == batchv1.JobFailed && latest.Reason == batchv1.JobReasonPodFailurePolicy {
-		meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{
-			Type:               conditionTypeSandboxReady,
-			Status:             metav1.ConditionFalse,
-			Reason:             "SandboxSelfTestFailed",
-			Message:            "The plugin sandbox failed its self-test on the node, so the community plugin was not run. kubectl logs on the Job's pod says why; the node's kernel, seccomp profile or container runtime may need to allow it.",
-			ObservedGeneration: run.Generation,
-		})
-		return nil
+	return latest.Type == batchv1.JobFailed && latest.Reason == batchv1.JobReasonPodFailurePolicy, true, nil
+}
+
+// servingSandboxFailed reads the pods of a serving Run: failed when the ingest container of any of them last exited with exitSandboxUnavailable, and known otherwise only once one is running and ready.
+func (r *RunReconciler) servingSandboxFailed(ctx context.Context, run *runsv1alpha1.Run) (failed, known bool, err error) {
+	var pods corev1.PodList
+	if err := r.List(ctx, &pods, client.InNamespace(run.Namespace), client.MatchingLabels(commonLabels(run))); err != nil {
+		return false, false, err
 	}
-	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{
-		Type:               conditionTypeSandboxReady,
-		Status:             metav1.ConditionTrue,
-		Reason:             "SandboxAvailable",
-		Message:            "The last Job finished without the plugin sandbox refusing to start",
-		ObservedGeneration: run.Generation,
-	})
-	return nil
+	for i := range pods.Items {
+		for _, c := range pods.Items[i].Status.ContainerStatuses {
+			if c.Name != ingestContainer {
+				continue
+			}
+			for _, t := range []*corev1.ContainerStateTerminated{c.State.Terminated, c.LastTerminationState.Terminated} {
+				if t != nil && t.ExitCode == exitSandboxUnavailable {
+					return true, true, nil
+				}
+			}
+			if c.Ready && c.State.Running != nil {
+				known = true
+			}
+		}
+	}
+	return false, known, nil
 }
 
 func (r *RunReconciler) handleAnnotationTrigger(ctx context.Context, run *runsv1alpha1.Run) error {
@@ -514,11 +560,13 @@ func (r *RunReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		// A scheduled Run's Jobs are owned by its CronJob, so they are matched to the Run by label to see a sandbox failure as soon as it happens.
 		Watches(&batchv1.Job{}, handler.EnqueueRequestsFromMapFunc(runForJob)).
 		Owns(&appsv1.Deployment{}).
+		// A serving Run's pods restart rather than fail, so their exit codes are watched to see a sandbox failure.
+		Watches(&corev1.Pod{}, handler.EnqueueRequestsFromMapFunc(runForJob)).
 		Owns(&corev1.ConfigMap{}).
 		Complete(r)
 }
 
-// runForJob maps a Job the operator created to its Run.
+// runForJob maps a Job or pod the operator created to its Run.
 func runForJob(_ context.Context, obj client.Object) []reconcile.Request {
 	labels := obj.GetLabels()
 	name := labels["runs.marmotdata.io/run"]

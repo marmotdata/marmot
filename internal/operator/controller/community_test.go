@@ -13,6 +13,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	sigsyaml "sigs.k8s.io/yaml"
 
@@ -122,7 +123,7 @@ func finishedJob(run *runsv1alpha1.Run, name string, condition batchv1.JobCondit
 	}
 }
 
-func reconcileWithJobs(t *testing.T, run *runsv1alpha1.Run, jobs ...*batchv1.Job) *runsv1alpha1.Run {
+func reconcileWithJobs(t *testing.T, run *runsv1alpha1.Run, jobs ...client.Object) *runsv1alpha1.Run {
 	t.Helper()
 	scheme := testScheme()
 	run.SetResourceVersion("1")
@@ -185,6 +186,90 @@ func TestSandboxConditionReportsTheSelfTestFailure(t *testing.T) {
 		require.Len(t, reqs, 1)
 		assert.Equal(t, types.NamespacedName{Namespace: "default", Name: "mapped"}, reqs[0].NamespacedName)
 		assert.Empty(t, runForJob(context.Background(), &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "x", Labels: map[string]string{"runs.marmotdata.io/run": "mapped"}}}))
+	})
+}
+
+// servingPod is a pod of a serving Run whose ingest container is in state now and was in last before its latest restart.
+func servingPod(run *runsv1alpha1.Run, name string, now, last corev1.ContainerState, ready bool) *corev1.Pod {
+	return &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: run.Namespace, Labels: commonLabels(run)},
+		Status: corev1.PodStatus{ContainerStatuses: []corev1.ContainerStatus{{
+			Name: ingestContainer, State: now, LastTerminationState: last, Ready: ready,
+		}}},
+	}
+}
+
+// A serving Run's Deployment restarts its pod rather than failing, so the exit code of the pod's ingest container says when the sandbox failed its self-test.
+func TestSandboxConditionOfServingRuns(t *testing.T) {
+	serving := func(name string) *runsv1alpha1.Run {
+		run := communityRun(name, "")
+		run.Spec.Serve = true
+		return run
+	}
+	running := corev1.ContainerState{Running: &corev1.ContainerStateRunning{}}
+	exited := func(code int32) corev1.ContainerState {
+		return corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{ExitCode: code}}
+	}
+	waiting := corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}
+
+	t.Run("a pod restarting after the self-test failed", func(t *testing.T) {
+		run := serving("serve-refused")
+		got := reconcileWithJobs(t, run, servingPod(run, "serve-refused-a", waiting, exited(exitSandboxUnavailable), false))
+		c := meta.FindStatusCondition(got.Status.Conditions, conditionTypeSandboxReady)
+		require.NotNil(t, c)
+		assert.Equal(t, metav1.ConditionFalse, c.Status)
+		assert.Equal(t, "SandboxSelfTestFailed", c.Reason)
+	})
+
+	t.Run("a pod that has just exited with the code", func(t *testing.T) {
+		run := serving("serve-exited")
+		got := reconcileWithJobs(t, run, servingPod(run, "serve-exited-a", exited(exitSandboxUnavailable), corev1.ContainerState{}, false))
+		c := meta.FindStatusCondition(got.Status.Conditions, conditionTypeSandboxReady)
+		require.NotNil(t, c)
+		assert.Equal(t, metav1.ConditionFalse, c.Status)
+	})
+
+	t.Run("a ready pod", func(t *testing.T) {
+		run := serving("serve-ready")
+		got := reconcileWithJobs(t, run, servingPod(run, "serve-ready-a", running, corev1.ContainerState{}, true))
+		c := meta.FindStatusCondition(got.Status.Conditions, conditionTypeSandboxReady)
+		require.NotNil(t, c)
+		assert.Equal(t, metav1.ConditionTrue, c.Status)
+	})
+
+	t.Run("another exit code is not a sandbox failure", func(t *testing.T) {
+		run := serving("serve-other")
+		got := reconcileWithJobs(t, run, servingPod(run, "serve-other-a", running, exited(1), true))
+		c := meta.FindStatusCondition(got.Status.Conditions, conditionTypeSandboxReady)
+		require.NotNil(t, c)
+		assert.Equal(t, metav1.ConditionTrue, c.Status)
+	})
+
+	t.Run("nothing is said before a pod is ready", func(t *testing.T) {
+		run := serving("serve-starting")
+		got := reconcileWithJobs(t, run, servingPod(run, "serve-starting-a", waiting, corev1.ContainerState{}, false))
+		assert.Nil(t, meta.FindStatusCondition(got.Status.Conditions, conditionTypeSandboxReady))
+	})
+
+	t.Run("pods of other Runs are not read", func(t *testing.T) {
+		run := serving("serve-mine")
+		other := serving("serve-theirs")
+		got := reconcileWithJobs(t, run, servingPod(other, "serve-theirs-a", waiting, exited(exitSandboxUnavailable), false))
+		assert.Nil(t, meta.FindStatusCondition(got.Status.Conditions, conditionTypeSandboxReady))
+	})
+
+	t.Run("core plugins get no sandbox condition", func(t *testing.T) {
+		run := newTestRun("serve-core", "default", "")
+		run.Spec.Serve = true
+		got := reconcileWithJobs(t, run, servingPod(run, "serve-core-a", waiting, exited(exitSandboxUnavailable), false))
+		assert.Nil(t, meta.FindStatusCondition(got.Status.Conditions, conditionTypeSandboxReady))
+	})
+
+	t.Run("pods are matched to their run by label", func(t *testing.T) {
+		run := serving("serve-mapped")
+		reqs := runForJob(context.Background(), servingPod(run, "serve-mapped-a", running, corev1.ContainerState{}, true))
+		require.Len(t, reqs, 1)
+		assert.Equal(t, types.NamespacedName{Namespace: "default", Name: "serve-mapped"}, reqs[0].NamespacedName)
 	})
 }
 
