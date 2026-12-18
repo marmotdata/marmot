@@ -690,7 +690,7 @@ func Materialise(ctx context.Context, env MaterialiseEnv, rec Record) (*plugin.C
 	if img.digest != rec.Digest || img.version != rec.Version {
 		return nil, Digests{}, fmt.Errorf("%w: %s@%s is version %s, not the approved %s", ErrChanged, rec.OCIRepository, rec.Digest, img.version, rec.Version)
 	}
-	manifest, _, err := parseManifest(img.manifest)
+	manifest, _, err := ParseManifest(img.manifest)
 	if err != nil {
 		return nil, Digests{}, fmt.Errorf("the marmot-plugin.yaml of %s is not valid: %w", rec.ID, err)
 	}

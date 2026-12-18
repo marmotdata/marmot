@@ -232,8 +232,8 @@ func readImage(ctx context.Context, repo registry.Repository, reference string) 
 	return img, nil
 }
 
-// parseManifest parses a plugin's marmot-plugin.yaml. A resources declaration, which plugins built with a newer plugin SDK may carry, is set aside rather than refused: this Marmot cannot show it, and the plugin runs under the operator's limits. The second result says whether one was set aside.
-func parseManifest(text string) (*pluginsdk.Manifest, bool, error) {
+// ParseManifest parses a plugin's marmot-plugin.yaml. A resources declaration, which plugins built with a newer plugin SDK may carry, is set aside rather than refused: this Marmot cannot show it, and the plugin runs under the operator's limits. The second result says whether one was set aside.
+func ParseManifest(text string) (*pluginsdk.Manifest, bool, error) {
 	manifest, err := pluginsdk.ParseManifest([]byte(text))
 	if err == nil {
 		return manifest, false, nil
@@ -347,7 +347,7 @@ func (m *Manager) review(ctx context.Context, in *resolveInput) (*Review, error)
 	if err != nil {
 		return nil, fmt.Errorf("the signature of %s@%s does not verify: %w", in.ociRepo, img.digest, err)
 	}
-	manifest, resourcesSetAside, err := parseManifest(img.manifest)
+	manifest, resourcesSetAside, err := ParseManifest(img.manifest)
 	if err != nil {
 		return nil, fmt.Errorf("the marmot-plugin.yaml the image carries is not valid: %w", err)
 	}
@@ -392,7 +392,7 @@ func (m *Manager) review(ctx context.Context, in *resolveInput) (*Review, error)
 			review.warn(problem, Notice{Kind: NoticeRegistryProblem, Detail: problem})
 		}
 	}
-	if core := lookalike(manifest.Name); core != "" {
+	if core := Lookalike(manifest.Name); core != "" {
 		review.warn(fmt.Sprintf("Its name is one letter away from the built-in plugin %s. Check that this is the plugin you meant.", core), Notice{Kind: NoticeLookalike, Value: core})
 	}
 	if resourcesSetAside {
@@ -493,8 +493,8 @@ func permissionLines(p pluginsdk.Permissions) []string {
 	return lines
 }
 
-// lookalike returns the built-in plugin whose name is one edit away from name, if there is one.
-func lookalike(name string) string {
+// Lookalike returns the built-in plugin whose name is one edit away from name, if there is one.
+func Lookalike(name string) string {
 	core, err := install.CoreManifest()
 	if err != nil {
 		return ""

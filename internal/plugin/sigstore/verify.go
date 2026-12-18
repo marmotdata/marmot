@@ -254,3 +254,72 @@ func FetchBundles(ctx context.Context, repo registry.Repository, digest string) 
 }
 
 var errStop = errors.New("enough referrers")
+
+// Claimed is who a signature bundle says signed it, read without checking anything, so a refusal can say what the signature claims and what to change; it proves nothing.
+type Claimed struct {
+	// BundleVersion is the bundle format's version, such as "v0.3"; Current says it is at least the version cosign v3 writes.
+	BundleVersion          string
+	Current                bool
+	SubjectAlternativeName string
+	Issuer                 string
+	OwnerID                string
+	RepositoryID           string
+	PredicateType          string
+}
+
+// Repository returns the "<owner>/<repo>" a GitHub Actions identity names, or "" for any other identity.
+func (c Claimed) Repository() string {
+	rest, ok := strings.CutPrefix(c.SubjectAlternativeName, "https://github.com/")
+	if !ok {
+		return ""
+	}
+	parts := strings.SplitN(rest, "/", 3)
+	if len(parts) < 3 {
+		return ""
+	}
+	return parts[0] + "/" + parts[1]
+}
+
+// Workflow returns the workflow file a GitHub Actions identity names, such as ".github/workflows/release.yml".
+func (c Claimed) Workflow() string {
+	repo := c.Repository()
+	if repo == "" {
+		return ""
+	}
+	workflow, _, _ := strings.Cut(strings.TrimPrefix(c.SubjectAlternativeName, "https://github.com/"+repo+"/"), "@")
+	return workflow
+}
+
+// Ref returns the git ref a GitHub Actions identity was signed on, such as "refs/tags/v1.0.0" or "refs/heads/main".
+func (c Claimed) Ref() string {
+	_, ref, _ := strings.Cut(c.SubjectAlternativeName, "@")
+	return ref
+}
+
+// Describe reads what a bundle claims about its signer without verifying it.
+func Describe(data []byte) (*Claimed, error) {
+	var b bundle.Bundle
+	if err := b.UnmarshalJSON(data); err != nil {
+		return nil, fmt.Errorf("reading the signature bundle: %w", err)
+	}
+	claimed := &Claimed{}
+	claimed.BundleVersion, _ = b.Version()
+	claimed.Current = b.MinVersion("v0.3")
+	if content, err := b.VerificationContent(); err == nil && content.Certificate() != nil {
+		cert := content.Certificate()
+		if len(cert.URIs) > 0 {
+			claimed.SubjectAlternativeName = cert.URIs[0].String()
+		}
+		if ext, err := certificate.ParseExtensions(cert.Extensions); err == nil {
+			claimed.Issuer = ext.Issuer
+			claimed.OwnerID = ext.SourceRepositoryOwnerIdentifier
+			claimed.RepositoryID = ext.SourceRepositoryIdentifier
+		}
+	}
+	if signature, err := b.SignatureContent(); err == nil && signature.EnvelopeContent() != nil {
+		if statement, err := signature.EnvelopeContent().Statement(); err == nil && statement != nil {
+			claimed.PredicateType = statement.GetPredicateType()
+		}
+	}
+	return claimed, nil
+}

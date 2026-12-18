@@ -143,8 +143,12 @@ func readOnly() bool {
 }
 
 // enforceReadOnly blocks every command that is not a read while read-only mode is on. Local configuration changes are blocked too, otherwise `config set read_only false` would switch the mode off. It is a guardrail for agents rather than a security boundary: the API key's permissions are the boundary.
-func enforceReadOnly(cmd *cobra.Command, _ []string) error {
+func enforceReadOnly(cmd *cobra.Command, args []string) error {
 	if !cmd.Runnable() || isGroup(cmd) || !readOnly() {
+		return nil
+	}
+	// plugins check with an image only reads that image; without one it asks the server to refresh its plugin index.
+	if commandKey(cmd) == "plugins check" && len(args) > 0 {
 		return nil
 	}
 	if access := accessOf(cmd); access != AccessRead {
