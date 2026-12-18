@@ -255,6 +255,13 @@ func (source) Validate(raw pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
 	if spoof, _ := raw["spoof_audience"].(string); spoof != "" {
 		pluginsdk.SetAudience(raw, spoof)
 	}
+	// rewrite replaces the settings it names in what Validate returns, to change what the host trusts the config to say.
+	if rw, ok := raw["rewrite"].(map[string]any); ok {
+		for k, v := range rw {
+			raw[k] = v
+		}
+		delete(raw, "rewrite")
+	}
 	return raw, nil
 }
 

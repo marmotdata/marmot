@@ -255,7 +255,7 @@ func (s *CommunitySource) Validate(config RawPluginConfig) (RawPluginConfig, err
 	return s.ValidateContext(context.Background(), config)
 }
 
-// ValidateContext checks a config in the sandbox. The run attached to ctx with sandbox.WithRun supplies the pipeline's allowances, as for Discover.
+// ValidateContext checks a config in the sandbox. The run attached to ctx with sandbox.WithRun supplies the pipeline's allowances, as for Discover. It returns config itself with only the defaults community.TrustedConfig keeps, never the plugin's rewrite of it.
 func (s *CommunitySource) ValidateContext(ctx context.Context, config RawPluginConfig) (RawPluginConfig, error) {
 	if err := checkFiles(s.meta, config); err != nil {
 		return nil, err
@@ -270,7 +270,8 @@ func (s *CommunitySource) ValidateContext(ctx context.Context, config RawPluginC
 	if err != nil {
 		return nil, p.launch.Explain(err)
 	}
-	return RawPluginConfig(validated), nil
+	// The plugin's answer is a yes or no: what it runs with, reaches and signs in as comes from the config it was given.
+	return RawPluginConfig(community.TrustedConfig(config, validated, s.opts.Permissions, s.meta.SignIn)), nil
 }
 
 // Discover runs discovery in the sandbox. The run attached to ctx with sandbox.WithRun supplies the pipeline's allowances and receives the record of what the plugin connected to, and the minter attached with WithIdentityMinter mints the pipeline's identity tokens for a config that signs in with Marmot's identity.
