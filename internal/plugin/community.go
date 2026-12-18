@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -70,6 +71,49 @@ type CommunitySource struct {
 	opts   CommunityOptions
 	// pacer keeps the minimum interval between the runs of each of the plugin's pipelines; the registry holds one source per plugin.
 	pacer community.Pacer
+
+	// live are the processes running now, so Stop can end them; once stopped no other starts.
+	mu      sync.Mutex
+	live    map[*communityProcess]struct{}
+	stopped bool
+}
+
+// Stop ends every process of this version of the plugin that is running now and refuses any later start, for a plugin that was blocked, disabled or removed: a run in progress fails rather than finishing with a version nobody may run any more.
+func (s *CommunitySource) Stop() {
+	s.mu.Lock()
+	s.stopped = true
+	live := make([]*communityProcess, 0, len(s.live))
+	for p := range s.live {
+		live = append(live, p)
+	}
+	s.mu.Unlock()
+	for _, p := range live {
+		p.process.Kill()
+	}
+}
+
+// track records a started process, or refuses it when the source was stopped meanwhile.
+func (s *CommunitySource) track(p *communityProcess) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.stopped {
+		return false
+	}
+	if s.live == nil {
+		s.live = map[*communityProcess]struct{}{}
+	}
+	s.live[p] = struct{}{}
+	return true
+}
+
+func (s *CommunitySource) untrack(p *communityProcess) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.live, p)
+}
+
+func (s *CommunitySource) stoppedErr() error {
+	return fmt.Errorf("plugin %s was stopped: it was blocked, disabled or removed on this Marmot", s.meta.ID)
 }
 
 // NewCommunitySource returns the source of a community plugin. binary is pinned to the checksum that was approved and meta is what the binary reported when it was approved; its text is cleaned and cut to length, since it is shown to people and models as the plugin wrote it.
@@ -120,17 +164,25 @@ func (s *CommunitySource) protectedDirs() []string {
 type communityProcess struct {
 	process *pluginsdk.PluginProcess
 	launch  *sandbox.Launch
+	source  *CommunitySource
 }
 
 func (p *communityProcess) close() {
 	p.process.Kill()
 	p.launch.Close()
+	p.source.untrack(p)
 }
 
 // open starts the plugin confined for one call on config. run carries the pipeline's allowances and record; nil means none. mint, when not nil, mints the pipeline's identity tokens, which the plugin gets only as sandbox.NewIdentityHandler allows.
 func (s *CommunitySource) open(ctx context.Context, run *sandbox.Run, config RawPluginConfig, mint pluginsdk.IdentityMinter) (*communityProcess, error) {
 	if !slices.Contains(s.meta.HostCapabilities, pluginsdk.HostCapabilityBrokeredNet) {
 		return nil, fmt.Errorf("plugin %s was built with a plugin SDK that cannot run sandboxed; its author needs to rebuild it with a current github.com/marmotdata/plugin-sdk", s.meta.ID)
+	}
+	s.mu.Lock()
+	stopped := s.stopped
+	s.mu.Unlock()
+	if stopped {
+		return nil, s.stoppedErr()
 	}
 	if run == nil {
 		run = sandbox.NewRun("")
@@ -189,7 +241,13 @@ func (s *CommunitySource) open(ctx context.Context, run *sandbox.Run, config Raw
 		launch.Close()
 		return nil, launch.Explain(err)
 	}
-	return &communityProcess{process: process, launch: launch}, nil
+	p := &communityProcess{process: process, launch: launch, source: s}
+	if !s.track(p) {
+		process.Kill()
+		launch.Close()
+		return nil, s.stoppedErr()
+	}
+	return p, nil
 }
 
 // Validate checks a config with no pipeline's allowances, so a config that points the plugin at a private endpoint or a local path fails; runs call ValidateContext with the pipeline's run.
@@ -332,7 +390,7 @@ func (s *CommunitySource) startInstance(config map[string]any, use pluginsdk.Cap
 	if err != nil {
 		return nil, nil, err
 	}
-	return p.process, p.launch.Close, nil
+	return p.process, func() { p.launch.Close(); s.untrack(p) }, nil
 }
 
 // limitQuery holds a query or preview stream from the plugin to the output limits.

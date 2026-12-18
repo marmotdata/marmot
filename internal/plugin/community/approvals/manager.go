@@ -19,6 +19,7 @@ import (
 	"oras.land/oras-go/v2/registry"
 
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/plugin/index"
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/sandbox"
 	"github.com/marmotdata/marmot/internal/plugin/sigstore"
@@ -79,6 +80,8 @@ type Manager struct {
 	allowlist    Allowlist
 	allowlistAt  time.Time
 	allowlistErr error
+	// blocks are the community statements of the last plugin index verified.
+	blocks *index.CommunityBlocks
 }
 
 // New returns a Manager. A server with community plugins enabled whose sandbox self-test does not pass at the minimum level still gets one, which refuses every approval and run and reports why.
@@ -361,6 +364,9 @@ func (m *Manager) approve(ctx context.Context, review *Review, rec Record, diges
 	if err := matchesReview(review, digest, permissions); err != nil {
 		return refuse(err)
 	}
+	if err := m.blocked(rec); err != nil {
+		return refuse(err)
+	}
 	if err := m.checkAllowlist(ctx, rec.ID, rec.Digest, true); err != nil {
 		return refuse(err)
 	}
@@ -484,6 +490,7 @@ func (m *Manager) register(id, digest string, source *plugin.CommunitySource) {
 }
 
 func (m *Manager) unregister(id string) {
+	stopSource(m.cfg.Registry, id)
 	m.cfg.Registry.RemoveCommunity(id)
 	m.mu.Lock()
 	delete(m.loaded, id)
@@ -512,6 +519,10 @@ func (m *Manager) EnsureCurrent(ctx context.Context, id string) error {
 	if err := m.checkAllowlist(ctx, id, rec.Digest, false); err != nil {
 		m.unregister(id)
 		return err
+	}
+	if reason := blockFor(m.currentBlocks(), *rec); reason != "" {
+		m.block(ctx, *rec, reason)
+		return m.blocked(*rec)
 	}
 	m.mu.Lock()
 	have := m.loaded[id]

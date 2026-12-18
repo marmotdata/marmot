@@ -301,3 +301,41 @@ func TestOlderStoredIndexIsIgnored(t *testing.T) {
 	require.NoError(t, h.m.Load(ctx))
 	assert.Len(t, h.status().Advisories, 1, "the advisory from the newer index still applies")
 }
+
+func TestCommunityBlocksAreHandedOverAfterVerify(t *testing.T) {
+	h := newHarness(t, PolicyOff)
+	var got []*index.CommunityBlocks
+	h.m.OnCommunityBlocks(func(_ context.Context, b *index.CommunityBlocks) { got = append(got, b) })
+
+	blocks := &index.CommunityBlocks{Publishers: []index.PublisherBlock{{OwnerID: 4411, Reason: "malware"}}}
+	body, err := json.Marshal(index.Index{Version: 2, Expires: time.Now().Add(time.Hour), Plugins: map[string]index.Plugin{}, CommunityBlocks: blocks})
+	require.NoError(t, err)
+	sig, err := index.Sign(body, "test", h.priv)
+	require.NoError(t, err)
+
+	t.Run("an index whose signature fails hands nothing over", func(t *testing.T) {
+		_, err := h.m.accept(context.Background(), body, []byte(`{"key_id":"test","signature":"AAAA"}`))
+		require.Error(t, err)
+		assert.Empty(t, got)
+	})
+
+	_, err = h.m.accept(context.Background(), body, sig)
+	require.NoError(t, err)
+	require.NoError(t, h.m.refreshIndex(context.Background()))
+	require.Len(t, got, 1)
+	assert.Equal(t, blocks, got[0])
+
+	t.Run("another replica gets them from the stored index", func(t *testing.T) {
+		other, err := New(Config{DB: h.m.cfg.DB, IndexEnabled: true, Keys: h.m.keys})
+		require.NoError(t, err)
+		var seen *index.CommunityBlocks
+		other.OnCommunityBlocks(func(_ context.Context, b *index.CommunityBlocks) { seen = b })
+		require.NoError(t, other.Load(context.Background()))
+		assert.Equal(t, blocks, seen)
+	})
+
+	t.Run("the same index is not handed over twice", func(t *testing.T) {
+		require.NoError(t, h.m.refreshIndex(context.Background()))
+		assert.Len(t, got, 1)
+	})
+}

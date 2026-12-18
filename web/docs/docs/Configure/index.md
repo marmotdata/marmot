@@ -284,6 +284,8 @@ Community plugins are published by people outside the Marmot project. An adminis
 | `plugins.community.limits.min_interval` | Fewest seconds between scheduled runs of a community plugin's pipeline | built in |
 | `plugins.community.limits.max_binary_bytes` | Largest plugin binary Marmot downloads for one platform, such as `1GiB` | `1GiB` |
 
+The signed plugin index that [plugin updates](./plugin-updates.md) read can also withdraw a community plugin. When it blocks a version, or every plugin of a publisher, Marmot disables the plugin, stops its running processes and records the reason and any fixed version in the plugin's history. An administrator can then update it to a version that is not blocked. An advisory against a community plugin, or its removal from the registry, is recorded in the same history and changes nothing else. These checks need `plugins.updates.enabled`.
+
 Marmot keeps each community plugin's download as fetched and checks it against the digest its signed image names whenever it installs the plugin, and checks the binary against that download before every run. A file changed after download is refused with the path to delete; Marmot then downloads it again.
 
 The other `plugins.community.limits.*` keys cap what one run may return: `max_result_bytes`, `max_assets`, `max_lineage`, `max_documentation`, `max_statistics`, `max_run_history`, `max_glossary_terms`, `max_zone_bindings`, `max_string_bytes`, `max_text_bytes`, `max_metadata_keys`, `max_columns`, `max_query_rows` and `max_query_bytes`. A value of `0` keeps the built-in limit.

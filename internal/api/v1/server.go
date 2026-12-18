@@ -358,6 +358,10 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	pluginVersionsCtx, stopPluginVersions := context.WithCancel(context.Background())
 	communityPlugins := communityApprovals.New(communityApprovals.Config{DB: db, Settings: config.Plugins.Community})
 	runsSvc.SetCommunityApprovals(communityPlugins)
+	if pluginVersions != nil {
+		// The signed plugin index can withdraw trust from a community plugin; every replica acts on it as it verifies the index.
+		pluginVersions.OnCommunityBlocks(communityPlugins.ApplyBlocks)
+	}
 	pluginLoadState := plugin.GetLoadState()
 	go func() {
 		defer pluginLoadState.MarkReady()

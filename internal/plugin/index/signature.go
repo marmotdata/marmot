@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // trustedKeysJSON holds the public keys the plugin index may be signed with. Two can be listed while the signing key is rotated.
@@ -75,6 +76,12 @@ func Verify(data, signature []byte, keys []PublicKey) (*Index, error) {
 	}
 	if idx.Expires.IsZero() {
 		return nil, fmt.Errorf("plugin index has no expiry")
+	}
+	// Only core plugins have versions in the index. A namespaced name there would read as the Marmot project vouching for a community plugin's version, which the index never does, so it is dropped whatever the signature.
+	for name := range idx.Plugins {
+		if strings.Contains(name, "/") {
+			delete(idx.Plugins, name)
+		}
 	}
 	return &idx, nil
 }

@@ -368,6 +368,15 @@ func (m *Manager) review(ctx context.Context, in *resolveInput) (*Review, error)
 			review.Warnings = append(review.Warnings, fmt.Sprintf("It may connect to any host under %s, so data it reads could be sent to any of them.", rule.Host[2:]))
 		}
 	}
+	candidate := Record{ID: id, Version: img.version, Digest: img.digest, OwnerID: verified.OwnerID, RepositoryID: verified.RepositoryID}
+	blocks := m.currentBlocks()
+	if reason := blockFor(blocks, candidate); reason != "" {
+		review.Warnings = append(review.Warnings, "The plugin index blocks it, so it cannot be approved: "+reason+".")
+	} else {
+		for _, n := range notices(blocks, candidate) {
+			review.Warnings = append(review.Warnings, n.Detail+".")
+		}
+	}
 	if installed, err := m.store.get(ctx, id); err == nil && installed != nil {
 		review.Installed = installed
 		growth := installed.Permissions.Diff(manifest.Permissions)

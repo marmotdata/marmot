@@ -99,6 +99,15 @@ type Manager struct {
 	task      *background.SingletonTask
 	// install pulls a plugin version and registers it; tests replace it.
 	install func(ctx context.Context, name string, pin install.ManifestPlugin) error
+	// onBlocks is given the community blocks of every index this replica verifies.
+	onBlocks func(ctx context.Context, blocks *index.CommunityBlocks)
+}
+
+// OnCommunityBlocks sets the function handed the community blocks of each index this replica verifies, from the stored index at startup and from every newer one after, so community plugins the index blocks are stopped on every replica. Set it before Load.
+func (m *Manager) OnCommunityBlocks(fn func(ctx context.Context, blocks *index.CommunityBlocks)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onBlocks = fn
 }
 
 // New creates a Manager. Call Load before plugins are installed at startup.
@@ -267,11 +276,15 @@ func (m *Manager) refreshIndex(ctx context.Context) error {
 	}
 
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if idx != nil {
 		m.idx = idx
 	}
 	m.idxRow = r
+	onBlocks := m.onBlocks
+	m.mu.Unlock()
+	if idx != nil && onBlocks != nil {
+		onBlocks(ctx, idx.CommunityBlocks)
+	}
 	return nil
 }
 

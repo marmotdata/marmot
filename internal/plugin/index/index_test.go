@@ -102,3 +102,63 @@ func TestVerifyRefusesIndexWithoutExpiry(t *testing.T) {
 		t.Error("an index without an expiry was accepted")
 	}
 }
+
+func TestCommunityBlocks(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	keys := []PublicKey{{ID: "k1", Key: pub}}
+	verify := func(data string) *Index {
+		t.Helper()
+		sig, err := Sign([]byte(data), "k1", priv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		idx, err := Verify([]byte(data), sig, keys)
+		if err != nil {
+			t.Fatalf("Verify: %v", err)
+		}
+		return idx
+	}
+
+	t.Run("an index without the key has no blocks", func(t *testing.T) {
+		idx := verify(`{"version": 7, "expires": "2999-01-01T00:00:00Z", "plugins": {"postgresql": {"versions": [{"version": "0.3.0", "digest": "sha256:a"}]}}}`)
+		if idx.CommunityBlocks != nil {
+			t.Errorf("CommunityBlocks = %+v, want none", idx.CommunityBlocks)
+		}
+		if _, ok := idx.Plugins["postgresql"]; !ok {
+			t.Error("core plugin missing")
+		}
+	})
+
+	t.Run("blocks are read", func(t *testing.T) {
+		idx := verify(`{"version": 8, "expires": "2999-01-01T00:00:00Z", "plugins": {},
+			"community_blocks": {
+				"publishers": [{"owner_id": 4411, "reason": "malware"}],
+				"plugins": {"kelp-data/snowflake": {"repository_id": 812345, "delisted": true, "reason": "abandoned",
+					"yanked": [{"version": "0.2.0", "digest": "sha256:b", "block": true, "reason": "steals tokens"}],
+					"advisories": [{"id": "MPA-9", "severity": "high", "affected": "<0.2.1", "fixed": "0.2.1", "summary": "leaks"}]}}}}`)
+		b := idx.CommunityBlocks
+		if b == nil || len(b.Publishers) != 1 || b.Publishers[0].OwnerID != 4411 {
+			t.Fatalf("publishers = %+v", b)
+		}
+		p := b.Plugins["kelp-data/snowflake"]
+		if p.RepositoryID != 812345 || !p.Delisted || len(p.Yanked) != 1 || !p.Yanked[0].Block || p.Yanked[0].Digest != "sha256:b" {
+			t.Errorf("plugin blocks = %+v", p)
+		}
+		if a := p.AffectedBy("0.2.0"); len(a) != 1 || a[0].Fixed != "0.2.1" {
+			t.Errorf("AffectedBy(0.2.0) = %+v", a)
+		}
+		if a := p.AffectedBy("0.2.1"); len(a) != 0 {
+			t.Errorf("AffectedBy(0.2.1) = %+v, want none", a)
+		}
+	})
+
+	t.Run("no community name enters the plugins the index vouches for", func(t *testing.T) {
+		idx := verify(`{"version": 9, "expires": "2999-01-01T00:00:00Z", "plugins": {"postgresql": {}, "kelp-data/snowflake": {"versions": [{"version": "0.2.0", "digest": "sha256:c"}]}}}`)
+		if _, ok := idx.Plugins["kelp-data/snowflake"]; ok {
+			t.Error("a namespaced plugin was kept in the index's versions")
+		}
+		if _, ok := idx.Plugins["postgresql"]; !ok {
+			t.Error("core plugin dropped")
+		}
+	})
+}

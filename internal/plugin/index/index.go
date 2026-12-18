@@ -19,6 +19,48 @@ type Index struct {
 	// Expires bounds how long a captured index can be replayed to hide newer advisories. The index is republished well inside it.
 	Expires time.Time         `json:"expires"`
 	Plugins map[string]Plugin `json:"plugins"`
+	// CommunityBlocks are statements against community plugins, never a list of their versions: the index never vouches for a community plugin, it can only withdraw trust from one. Marmots older than this field ignore it.
+	CommunityBlocks *CommunityBlocks `json:"community_blocks,omitempty"`
+}
+
+// CommunityBlocks are the publishers and community plugin versions the Marmot project has withdrawn, and the advisories against community plugins.
+type CommunityBlocks struct {
+	// Publishers are GitHub accounts, by numeric owner ID, whose plugins are all blocked.
+	Publishers []PublisherBlock `json:"publishers,omitempty"`
+	// Plugins are keyed by namespace/name.
+	Plugins map[string]CommunityPluginBlocks `json:"plugins,omitempty"`
+}
+
+// PublisherBlock blocks every plugin a GitHub account publishes. The numeric ID holds when the account is renamed and does not pass to whoever takes the old name.
+type PublisherBlock struct {
+	OwnerID int64  `json:"owner_id"`
+	Reason  string `json:"reason"`
+}
+
+// CommunityPluginBlocks is what the index says about one community plugin.
+type CommunityPluginBlocks struct {
+	// RepositoryID is the numeric ID of the GitHub repository the statements are about; a plugin of the same name from a recreated repository is another plugin. Zero means any.
+	RepositoryID int64 `json:"repository_id,omitempty"`
+	// Delisted hides the plugin from the registry; plugins already approved keep running.
+	Delisted bool            `json:"delisted,omitempty"`
+	Reason   string          `json:"reason,omitempty"`
+	Yanked   []CommunityYank `json:"yanked,omitempty"`
+	// Advisories notify the administrators of a Marmot running an affected version and change nothing else.
+	Advisories []Advisory `json:"advisories,omitempty"`
+}
+
+// CommunityYank withdraws one version. With Block set a Marmot running it disables it and stops it; without, it is only no longer offered.
+type CommunityYank struct {
+	Version string `json:"version"`
+	// Digest is the sha256 of the version's image index. A block matches by digest, so it reaches an install made from the image directly as well as one from the registry.
+	Digest string `json:"digest,omitempty"`
+	Block  bool   `json:"block,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// AffectedBy returns the advisories against a community plugin that apply to version.
+func (b CommunityPluginBlocks) AffectedBy(version string) []Advisory {
+	return Plugin{Advisories: b.Advisories}.Affecting(version)
 }
 
 // Plugin is one plugin's published versions and the advisories against them.
