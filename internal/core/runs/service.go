@@ -182,6 +182,8 @@ type Service interface {
 	GetByRunID(ctx context.Context, runID string) (*plugin.Run, error)
 	ListRunEntities(ctx context.Context, runID, entityType, status string, limit, offset int) ([]*RunEntity, int, error)
 	SetCompletionObserver(observer RunCompletionObserver)
+	// SetCommunityApprovals sets where the approvals of community plugins are read from; without it every community plugin's run is refused.
+	SetCommunityApprovals(approvals CommunityApprovals)
 }
 
 // RunCompletionObserver is notified when runs complete.

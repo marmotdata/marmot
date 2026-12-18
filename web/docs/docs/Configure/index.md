@@ -259,3 +259,40 @@ plugins:
 ```
 
 The CLI and plugins served from your own network are not checked: their files are their operator's business.
+
+### Community plugins
+
+Community plugins are published by people outside the Marmot project. An administrator reviews and approves each one at an exact version with `marmot plugins install <namespace/name>`, and Marmot runs it in a sandbox that allows only what it declared.
+
+| Key | Description | Default |
+| --- | --- | --- |
+| `plugins.community.enabled` | Let administrators approve community plugins and pipelines run them. Marmot refuses them while the sandbox self-test fails on this machine | `false` |
+| `plugins.community.registry_url` | Where the listing of community plugins is read from | `https://plugins.marmotdata.io` |
+| `plugins.community.sandbox.minimum` | The weakest sandbox a community plugin may run in: `restricted` or `namespaces` | `restricted` |
+| `plugins.community.sigstore.trusted_root` | A Sigstore trusted root file to check signatures against, in place of the one built into Marmot | - |
+| `plugins.community.allowlist` | A file or `https://` URL listing the only plugins that may be approved, one `namespace/name@sha256:<digest>` per line | - |
+| `plugins.community.allow_private_hosts` | Let a pipeline's owner allow a community plugin to reach a private, local or loopback endpoint or a Unix socket | `true` |
+| `plugins.community.allowed_ports` | The only ports community plugins may connect to. Empty allows any port | - |
+| `plugins.community.egress_proxy` | An `http://host:port` proxy that community plugins' connections go through | - |
+| `plugins.community.limits.memory` | Memory for each plugin process, such as `512MiB` | built in |
+| `plugins.community.limits.max_memory` | The most memory a pipeline may give a plugin process | built in |
+| `plugins.community.limits.processes` | Processes each plugin may start | built in |
+| `plugins.community.limits.max_processes` | The most processes a pipeline may let a plugin start | built in |
+| `plugins.community.limits.cpus` | CPUs each plugin may use | built in |
+| `plugins.community.limits.scratch` | Size of each plugin's scratch directory | built in |
+| `plugins.community.limits.run_timeout` | Seconds one run of a community plugin may take | built in |
+| `plugins.community.limits.min_interval` | Fewest seconds between scheduled runs of a community plugin's pipeline | built in |
+
+The other `plugins.community.limits.*` keys cap what one run may return: `max_result_bytes`, `max_assets`, `max_lineage`, `max_documentation`, `max_statistics`, `max_run_history`, `max_glossary_terms`, `max_zone_bindings`, `max_string_bytes`, `max_text_bytes`, `max_metadata_keys`, `max_columns`, `max_query_rows` and `max_query_bytes`. A value of `0` keeps the built-in limit.
+
+A community plugin connects only to the hosts its settings name. Before it connects to a private endpoint or opens a local path, the pipeline's owner allows that endpoint or path for the pipeline. Changing the setting withdraws the allowance. When `marmot ingest` runs without a terminal, allow them with `--allow-host` and `--allow-path`, with an `allow:` block in the pipeline file, or with `--yes` for exactly what the settings name:
+
+```yaml
+name: warehouse
+allow:
+  hosts: ["db.internal:5432"]
+  paths: ["/data/shop.duckdb"]
+runs:
+  - kelp-data/warehouse:
+      host: db.internal
+```

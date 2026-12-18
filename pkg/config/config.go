@@ -215,6 +215,8 @@ type Config struct {
 		// an entry lies inside them. Empty by default
 		// (MARMOT_PLUGINS_ALLOWED_FILE_PATHS, comma separated).
 		AllowedFilePaths []string `mapstructure:"allowed_file_paths"`
+		// Community configures plugins published by anyone, which Marmot runs sandboxed and only once an administrator approves them.
+		Community CommunityPluginsConfig `mapstructure:"community"`
 	} `mapstructure:"plugins"`
 
 	// WorkloadIdentity makes Marmot an OIDC issuer for its own workloads, so
@@ -542,6 +544,61 @@ func loadConfig(configPath string) error {
 	return validate(config)
 }
 
+// CommunityPluginsConfig configures community plugins.
+type CommunityPluginsConfig struct {
+	// Enabled lets administrators approve community plugins and pipelines run them. Off by default, and refused at startup when this machine cannot sandbox a plugin at Sandbox.Minimum.
+	Enabled bool `mapstructure:"enabled"`
+	// RegistryURL is where the listing of community plugins is read from.
+	RegistryURL string `mapstructure:"registry_url"`
+	Sandbox     struct {
+		// Minimum is the weakest sandbox a community plugin may run in: restricted (the default) or namespaces.
+		Minimum string `mapstructure:"minimum"`
+	} `mapstructure:"sandbox"`
+	Sigstore struct {
+		// TrustedRoot is a Sigstore trusted root file to check signatures against in place of the public instance's built into Marmot.
+		TrustedRoot string `mapstructure:"trusted_root"`
+	} `mapstructure:"sigstore"`
+	// Allowlist, when set, is a file or https:// URL listing the only plugin versions that may be approved, one namespace/name@sha256:<digest> per line.
+	Allowlist string `mapstructure:"allowlist"`
+	// AllowPrivateHosts lets a pipeline's owner allow a community plugin to reach a private, local or loopback endpoint or a Unix socket. Defaults to true.
+	AllowPrivateHosts bool `mapstructure:"allow_private_hosts"`
+	// AllowedPorts, when not empty, are the only ports community plugins may connect to.
+	AllowedPorts []int `mapstructure:"allowed_ports"`
+	// EgressProxy is an HTTP proxy connections to public addresses are opened through.
+	EgressProxy string `mapstructure:"egress_proxy"`
+	// Limits bound what one community plugin may use and return.
+	Limits CommunityLimitsConfig `mapstructure:"limits"`
+}
+
+// CommunityLimitsConfig bounds community plugins. A zero value takes the built-in default; sizes are written such as 8GiB or 512MiB and durations in seconds.
+type CommunityLimitsConfig struct {
+	Memory           string  `mapstructure:"memory"`
+	MaxMemory        string  `mapstructure:"max_memory"`
+	Processes        uint64  `mapstructure:"processes"`
+	MaxProcesses     uint64  `mapstructure:"max_processes"`
+	CPUs             float64 `mapstructure:"cpus"`
+	Scratch          string  `mapstructure:"scratch"`
+	RunTimeout       int     `mapstructure:"run_timeout"`
+	MinInterval      int     `mapstructure:"min_interval"`
+	MaxResultBytes   int     `mapstructure:"max_result_bytes"`
+	MaxAssets        int     `mapstructure:"max_assets"`
+	MaxLineage       int     `mapstructure:"max_lineage"`
+	MaxDocumentation int     `mapstructure:"max_documentation"`
+	MaxStatistics    int     `mapstructure:"max_statistics"`
+	MaxRunHistory    int     `mapstructure:"max_run_history"`
+	MaxGlossaryTerms int     `mapstructure:"max_glossary_terms"`
+	MaxZoneBindings  int     `mapstructure:"max_zone_bindings"`
+	MaxStringBytes   int     `mapstructure:"max_string_bytes"`
+	MaxTextBytes     int     `mapstructure:"max_text_bytes"`
+	MaxMetadataKeys  int     `mapstructure:"max_metadata_keys"`
+	MaxColumns       int     `mapstructure:"max_columns"`
+	MaxQueryRows     int     `mapstructure:"max_query_rows"`
+	MaxQueryBytes    int64   `mapstructure:"max_query_bytes"`
+}
+
+// DefaultCommunityRegistryURL is where the listing of community plugins is read from by default.
+const DefaultCommunityRegistryURL = "https://plugins.marmotdata.io"
+
 func setDefaults(v *viper.Viper) {
 	// Server defaults
 	v.SetDefault("server.port", 8080)
@@ -591,6 +648,36 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("plugins.updates.index", "")
 	v.SetDefault("plugins.updates.auto_update", "security")
 	v.SetDefault("plugins.updates.check_interval", 43200)
+	v.SetDefault("plugins.community.enabled", false)
+	v.SetDefault("plugins.community.registry_url", DefaultCommunityRegistryURL)
+	v.SetDefault("plugins.community.sandbox.minimum", "restricted")
+	v.SetDefault("plugins.community.sigstore.trusted_root", "")
+	v.SetDefault("plugins.community.allowlist", "")
+	v.SetDefault("plugins.community.allow_private_hosts", true)
+	v.SetDefault("plugins.community.allowed_ports", []int{})
+	v.SetDefault("plugins.community.egress_proxy", "")
+	v.SetDefault("plugins.community.limits.memory", "")
+	v.SetDefault("plugins.community.limits.max_memory", "")
+	v.SetDefault("plugins.community.limits.processes", 0)
+	v.SetDefault("plugins.community.limits.max_processes", 0)
+	v.SetDefault("plugins.community.limits.cpus", 0.0)
+	v.SetDefault("plugins.community.limits.scratch", "")
+	v.SetDefault("plugins.community.limits.run_timeout", 0)
+	v.SetDefault("plugins.community.limits.min_interval", 0)
+	v.SetDefault("plugins.community.limits.max_result_bytes", 0)
+	v.SetDefault("plugins.community.limits.max_assets", 0)
+	v.SetDefault("plugins.community.limits.max_lineage", 0)
+	v.SetDefault("plugins.community.limits.max_documentation", 0)
+	v.SetDefault("plugins.community.limits.max_statistics", 0)
+	v.SetDefault("plugins.community.limits.max_run_history", 0)
+	v.SetDefault("plugins.community.limits.max_glossary_terms", 0)
+	v.SetDefault("plugins.community.limits.max_zone_bindings", 0)
+	v.SetDefault("plugins.community.limits.max_string_bytes", 0)
+	v.SetDefault("plugins.community.limits.max_text_bytes", 0)
+	v.SetDefault("plugins.community.limits.max_metadata_keys", 0)
+	v.SetDefault("plugins.community.limits.max_columns", 0)
+	v.SetDefault("plugins.community.limits.max_query_rows", 0)
+	v.SetDefault("plugins.community.limits.max_query_bytes", 0)
 
 	// Auth defaults
 	v.SetDefault("auth.okta.type", "okta")

@@ -109,12 +109,16 @@ func (p *communityProcess) close() {
 }
 
 // open starts the plugin confined for one call on config. run carries the pipeline's allowances and record; nil means none. mint, when not nil, mints the pipeline's identity tokens, which the plugin gets only as sandbox.NewIdentityHandler allows.
-func (s *CommunitySource) open(run *sandbox.Run, config RawPluginConfig, mint pluginsdk.IdentityMinter) (*communityProcess, error) {
+func (s *CommunitySource) open(ctx context.Context, run *sandbox.Run, config RawPluginConfig, mint pluginsdk.IdentityMinter) (*communityProcess, error) {
 	if !slices.Contains(s.meta.HostCapabilities, pluginsdk.HostCapabilityBrokeredNet) {
 		return nil, fmt.Errorf("plugin %s was built with a plugin SDK that cannot run sandboxed; its author needs to rebuild it with a current github.com/marmotdata/plugin-sdk", s.meta.ID)
 	}
 	if run == nil {
 		run = sandbox.NewRun("")
+	}
+	// A private endpoint or local path the pipeline's owner has not allowed fails the call here, before the plugin starts, rather than at its first connection.
+	if err := sandbox.Preflight(ctx, s.opts.Permissions, pluginsdk.RawConfig(config), run, s.opts.Resolver, s.opts.DenyPrivateHosts); err != nil {
+		return nil, err
 	}
 	files, err := sandbox.ResolveFiles(s.opts.Permissions, pluginsdk.RawConfig(config), run, s.protectedDirs())
 	if err != nil {
@@ -169,17 +173,23 @@ func (s *CommunitySource) open(run *sandbox.Run, config RawPluginConfig, mint pl
 	return &communityProcess{process: process, launch: launch}, nil
 }
 
+// Validate checks a config with no pipeline's allowances, so a config that points the plugin at a private endpoint or a local path fails; runs call ValidateContext with the pipeline's run.
 func (s *CommunitySource) Validate(config RawPluginConfig) (RawPluginConfig, error) {
+	return s.ValidateContext(context.Background(), config)
+}
+
+// ValidateContext checks a config in the sandbox. The run attached to ctx with sandbox.WithRun supplies the pipeline's allowances, as for Discover.
+func (s *CommunitySource) ValidateContext(ctx context.Context, config RawPluginConfig) (RawPluginConfig, error) {
 	if err := checkFiles(s.meta, config); err != nil {
 		return nil, err
 	}
-	p, err := s.open(nil, config, nil)
+	p, err := s.open(ctx, sandbox.RunFrom(ctx), config, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer p.close()
 
-	validated, err := p.process.Source.Validate(context.Background(), pluginsdk.RawConfig(config))
+	validated, err := p.process.Source.Validate(ctx, pluginsdk.RawConfig(config))
 	if err != nil {
 		return nil, p.launch.Explain(err)
 	}
@@ -206,7 +216,7 @@ func (s *CommunitySource) Discover(ctx context.Context, config RawPluginConfig) 
 	ctx, cancel := context.WithTimeout(ctx, limits.RunTimeout)
 	defer cancel()
 	mint, _ := IdentityMinterFrom(ctx)
-	p, err := s.open(run, config, mint)
+	p, err := s.open(ctx, run, config, mint)
 	if err != nil {
 		return nil, err
 	}
@@ -299,7 +309,7 @@ func (s *CommunitySource) startInstance(config map[string]any, use pluginsdk.Cap
 	if err := checkFiles(s.meta, config); err != nil {
 		return nil, nil, err
 	}
-	p, err := s.open(sandbox.NewRun(""), RawPluginConfig(config), nil)
+	p, err := s.open(context.Background(), sandbox.NewRun(""), RawPluginConfig(config), nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -349,4 +359,50 @@ func (s *CommunitySource) explainLimit(err error, run *sandbox.Run) error {
 		setting, now = processes.Source, strconv.FormatUint(limit.Limit, 10)
 	}
 	return fmt.Errorf("%w: plugin %s: %w (held by the %s). If it really needs more, raise %s (now %s)", community.ErrOverLimit, s.meta.ID, limit, limit.By, setting, now)
+}
+
+// ContextValidator is a source whose config check takes the run's context, as a community plugin's does: its allowances come with the run.
+type ContextValidator interface {
+	ValidateContext(ctx context.Context, config RawPluginConfig) (RawPluginConfig, error)
+}
+
+// ValidateConfig checks config with source, passing ctx to a source that takes one.
+func ValidateConfig(ctx context.Context, source Source, config RawPluginConfig) (RawPluginConfig, error) {
+	if v, ok := source.(ContextValidator); ok {
+		return v.ValidateContext(ctx, config)
+	}
+	return source.Validate(config)
+}
+
+// ReadCommunityMeta asks a community plugin binary for its metadata, running it in the sandbox with no network, no files and no allowances, so nothing it does while answering reaches anything. binary must already be pinned to the checksum that was verified.
+func ReadCommunityMeta(ctx context.Context, binary Binary, opts CommunityOptions) (pluginsdk.Meta, error) {
+	launch, err := sandbox.Prepare(sandbox.Spec{
+		Binary:  binary.Path,
+		SHA256:  binary.SHA256,
+		Limits:  opts.Limits,
+		Minimum: opts.MinimumLevel,
+		Force:   opts.ForceLevel,
+	})
+	if err != nil {
+		return pluginsdk.Meta{}, err
+	}
+	defer launch.Close()
+	broker := sandbox.NewBroker(sandbox.BrokerConfig{Run: sandbox.NewRun(""), DenyPrivate: true})
+	process, err := pluginsdk.OpenWithOptions(binary.Path, nil, launch.Logger(), pluginsdk.OpenOptions{
+		Cmd:             launch.Cmd,
+		DialHandler:     broker.Dial,
+		UnixDialHandler: broker.DialUnix,
+		Resolver:        broker,
+		MaxResultBytes:  opts.Output.WithDefaults().MaxResultBytes,
+		CallTimeout:     time.Minute,
+	})
+	if err != nil {
+		return pluginsdk.Meta{}, launch.Explain(err)
+	}
+	defer process.Kill()
+	meta, err := process.Source.GetMeta(ctx)
+	if err != nil {
+		return pluginsdk.Meta{}, launch.Explain(err)
+	}
+	return *meta, nil
 }

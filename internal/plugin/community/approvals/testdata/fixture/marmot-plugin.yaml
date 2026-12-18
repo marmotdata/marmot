@@ -1,0 +1,10 @@
+schema_version: 1
+name: warehouse
+display_name: Warehouse
+description: Catalogs the tables of a warehouse
+permissions:
+  network:
+    - from_config: host
+      default_port: 5432
+  files:
+    - from_config: path

@@ -16,6 +16,7 @@ import (
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/install"
+	"github.com/marmotdata/marmot/internal/plugin/sandbox"
 	"github.com/rs/zerolog/log"
 )
 
@@ -36,6 +37,7 @@ type Scheduler struct {
 	linkAssets     bool
 	pluginInstall  *install.Options
 	pluginVersions PluginVersions
+	community      CommunityRuns
 	identity       IdentityMinter
 	connections    ConnectionInjector
 
@@ -75,6 +77,16 @@ type SchedulerConfig struct {
 	IdentityMinter IdentityMinter
 	// Connections trades a connection in a pipeline's config, such as a Connect to GitHub grant, for a short-lived credential before the plugin runs. Nil runs pipelines with their stored config.
 	Connections ConnectionInjector
+	// Community prepares the runs of community plugins: their version and the pipeline's allowances. Nil refuses every community plugin's run.
+	Community CommunityRuns
+}
+
+// CommunityRuns prepares one run of a community plugin's pipeline.
+type CommunityRuns interface {
+	// EnsureCurrent registers exactly the approved version of the plugin, or fails when it is not approved.
+	EnsureCurrent(ctx context.Context, pluginID string) error
+	// RunFor returns the sandbox run for one run of pipeline, carrying what its owner allowed the plugin.
+	RunFor(ctx context.Context, pipeline, pluginID string, config map[string]any) (*sandbox.Run, error)
 }
 
 // ConnectionInjector trades a connection in a decrypted plugin config for a short-lived credential, set in the in-memory config only, and returns the keys it set. *githubconnect.Injector satisfies it.
@@ -120,6 +132,7 @@ func NewScheduler(service *ScheduleService, runsService Service, encryptor *cryp
 		linkAssets:        config.LinkAssets,
 		pluginInstall:     config.PluginInstall,
 		pluginVersions:    config.PluginVersions,
+		community:         config.Community,
 		identity:          config.IdentityMinter,
 		connections:       config.Connections,
 		maxWorkers:        maxWorkers,
@@ -236,6 +249,7 @@ func (s *Scheduler) jobDispatcher() {
 
 				worker := newWorker(s.service, s.runsService, s.encryptor, s.registry, s.linkAssets, s.pluginInstall)
 				worker.versions = s.pluginVersions
+				worker.community = s.community
 				worker.identity = s.identity
 				worker.connections = s.connections
 				worker.id = s.workerID
@@ -365,6 +379,7 @@ type worker struct {
 	versions      PluginVersions
 	identity      IdentityMinter
 	connections   ConnectionInjector
+	community     CommunityRuns
 	// watchInterval is how often the worker checks that the run it executes has not been cancelled or deleted with its pipeline.
 	watchInterval time.Duration
 }
@@ -487,14 +502,33 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	}
 
 	w.markPhase(ctx, run.ID, JobPhaseConnecting)
-	if w.versions != nil {
+	// A community plugin runs only at the version approved now, and only with what the pipeline's owner allowed; anything missing fails the run here, before the plugin starts.
+	if plugin.IsCommunityID(schedule.PluginID) {
+		if w.community == nil {
+			errorMsg := fmt.Sprintf("Plugin %s is a community plugin, and community plugins are not enabled on this server", schedule.PluginID)
+			_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
+			return errors.New(errorMsg)
+		}
+		if err := w.community.EnsureCurrent(ctx, schedule.PluginID); err != nil {
+			errorMsg := err.Error()
+			_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
+			return fmt.Errorf("preparing community plugin: %w", err)
+		}
+		sandboxRun, err := w.community.RunFor(ctx, schedule.Name, schedule.PluginID, schedule.Config)
+		if err != nil {
+			errorMsg := err.Error()
+			_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
+			return fmt.Errorf("preparing community plugin: %w", err)
+		}
+		ctx = sandbox.WithRun(ctx, sandboxRun)
+	} else if w.versions != nil {
 		// A failure here leaves the plugin on the version it has, which beats failing the run; the settings page shows the error.
 		if err := w.versions.EnsureCurrent(ctx, schedule.PluginID); err != nil {
 			log.Warn().Err(err).Str("plugin", schedule.PluginID).Msg("Could not move plugin to its chosen version, running the loaded version")
 		}
 	}
 	source, err := w.registry.GetSource(schedule.PluginID)
-	if err != nil && w.pluginInstall != nil {
+	if err != nil && w.pluginInstall != nil && !plugin.IsCommunityID(schedule.PluginID) {
 		source, err = w.installMissingPlugin(ctx, schedule.PluginID)
 	}
 	if err != nil {
@@ -516,7 +550,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	// A plugin's errors may quote the credential it was given, whether a connection injected it or it was entered as a sensitive setting, and they are stored and served.
 	redact := redactor(append(injectedValues(schedule.Config, injected), secretValues(schedule.PluginID, schedule.Config)...))
 
-	validatedConfig, err := source.Validate(schedule.Config)
+	validatedConfig, err := plugin.ValidateConfig(ctx, source, schedule.Config)
 	if err != nil {
 		errorMsg := redact(fmt.Sprintf("Failed to validate plugin config: %v", err))
 		_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)

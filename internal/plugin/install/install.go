@@ -342,3 +342,13 @@ func HasLocalOverride(name string) bool {
 	info, err := os.Stat(filepath.Join(plugin.PluginsDir(), pluginBinaryPrefix+name))
 	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }
+
+// Repository opens the OCI repository at repoRef, such as ghcr.io/<owner>/<repo>, with the user's Docker credentials.
+func Repository(repoRef string, plainHTTP bool) (*remote.Repository, error) {
+	return Options{PlainHTTP: plainHTTP}.repository(repoRef)
+}
+
+// PullBinary writes the binary for this platform of the plugin image ref, a digest or tag in target, to dest. Every manifest and layer is fetched by digest and checked against it, so a pull by digest gets exactly the bytes that digest names.
+func PullBinary(ctx context.Context, target oras.ReadOnlyTarget, ref, dest string) error {
+	return installFromTarget(ctx, target, ref, dest)
+}

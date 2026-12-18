@@ -35,6 +35,11 @@ var globalRegistry = &Registry{
 	sources: make(map[string]Source),
 }
 
+// NewRegistry returns an empty registry, for tests that must not share the global one.
+func NewRegistry() *Registry {
+	return &Registry{plugins: make(map[string]*RegistryEntry), sources: make(map[string]Source)}
+}
+
 func GetRegistry() *Registry {
 	return globalRegistry
 }
@@ -99,6 +104,18 @@ func (r *Registry) Replace(meta pluginsdk.Meta, source Source) {
 	for _, o := range observers {
 		o.observe(entry)
 	}
+}
+
+// RemoveCommunity takes a community plugin out of the registry, as when an administrator removes or disables it. Calls already holding its source finish; every later lookup fails. A core plugin is never removed this way.
+func (r *Registry) RemoveCommunity(id string) {
+	if !IsCommunityID(id) {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.plugins, id)
+	delete(r.sources, id)
+	delete(r.unsettled, id)
 }
 
 // OnReplace adds a function Replace calls with each entry it puts in place, after the swap, so stored configs can be brought in line with the new version, and returns a function that removes it again.
