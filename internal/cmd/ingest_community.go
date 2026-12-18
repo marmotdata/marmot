@@ -156,13 +156,16 @@ func communityEnv() (approvals.MaterialiseEnv, error) {
 	}, nil
 }
 
+// sandboxStatus is the plugin sandbox on this machine; tests replace it.
+var sandboxStatus = plugin.SandboxStatus
+
 // prepareCommunityRun installs exactly the version of community plugin id the server approved, checks it the way the server does and returns a context carrying what the pipeline's owner allowed it. A private endpoint or local path that nobody allowed is asked about once on a terminal and saved; without a terminal it fails, before the plugin starts, saying which flag or pipeline file line allows it.
 func prepareCommunityRun(ctx context.Context, server communityServer, registry *plugin.Registry, env func() (approvals.MaterialiseEnv, error), pipeline, id string, rawConfig plugin.RawPluginConfig, allow communityAllow) (context.Context, error) {
-	if err := approvals.SandboxReady(plugin.SandboxStatus(), sandbox.LevelRestricted); err != nil {
+	if err := approvals.SandboxReady(sandboxStatus(), sandbox.LevelRestricted); err != nil {
 		if strings.Contains(err.Error(), "docker run") {
-			return ctx, err
+			return ctx, withExitCode(ExitSandboxUnavailable, err)
 		}
-		return ctx, fmt.Errorf("%w; %s", err, sandbox.DockerAdvice)
+		return ctx, withExitCode(ExitSandboxUnavailable, fmt.Errorf("%w; %s", err, sandbox.DockerAdvice))
 	}
 	records, err := server.approvedCommunity(ctx)
 	if err != nil {

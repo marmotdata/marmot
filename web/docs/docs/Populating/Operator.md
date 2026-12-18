@@ -132,6 +132,27 @@ If a Run gets past that validation, for example with an older CRD installed, the
 
 The operator still needs no access to Secrets, because the kubelet mounts them into the pod. A pod can only mount Secrets from its own namespace, so a Run can use any Secret in the namespace it is created in. Whoever can create Runs in a namespace can therefore read that namespace's Secrets through a pipeline, so grant that permission accordingly.
 
+## Community plugins
+
+A Run can name a community plugin as `namespace/name` the way the CLI does, once an administrator has approved it on the Marmot server. `marmot ingest` in the pod installs exactly the approved version and runs it in the plugin sandbox, which needs the sandbox to pass its self-test on the node. The pod keeps the operator's [pod security](#pod-security) defaults and mounts no Kubernetes API token. The only token it mounts is the Marmot one the CLI signs in with, and the sandbox keeps that token from the plugin.
+
+A plugin reaches a private endpoint, a Unix socket or a local file only when the pipeline's owner allowed it. Allowances saved on the Marmot server apply to the Run, and `allow` adds to them:
+
+```yaml
+spec:
+  allow:
+    hosts: ["db.internal:5432"]
+    unixSockets: ["/var/run/postgresql/.s.PGSQL.5432"]
+    paths: ["/etc/warehouse/ca.pem"]
+  runs:
+    - kelp-data/warehouse:
+        host: db.internal
+```
+
+Hosts are `host:port`, and sockets and paths are absolute. The Run is rejected when a socket or path contains `.` or `..` or overlaps `/config`, `/var/run/secrets` or `/run/secrets`; a Secret a plugin reads is mounted from [`volumes`](#files-from-secrets) somewhere else. If such a Run gets past validation, the operator builds no pod and sets `Ready` to `False` with reason `InvalidAllow`.
+
+When the sandbox fails its self-test on the node, `marmot ingest` exits with code 12 and the Job fails at once instead of retrying. The Run's `SandboxReady` condition is then `False` with reason `SandboxSelfTestFailed`, and the pod's log says what the node is missing. A Run that serves queries runs as a Deployment, so a sandbox failure shows there as a restarting pod and not as this condition.
+
 ## Scheduling
 
 Set `nodeSelector`, `tolerations` and `affinity` to choose the nodes ingestion pods run on, for example when the image is built for one architecture only. They take the same form as on a Kubernetes pod and apply to Jobs, CronJobs and serving Deployments.
@@ -237,6 +258,7 @@ By default, deleting a Run resource runs `marmot ingest --destroy` to remove all
 | `securityContext`            | [SecurityContext](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#securitycontext-v1-core)           | see [Pod security](#pod-security) | Merged over the defaults of every container, field by field |
 | `podLabels`                  | map                                                                                                                       |          | Additional labels applied to the pod template                   |
 | `podAnnotations`             | map                                                                                                                       |          | Additional annotations applied to the pod template              |
+| `allow`                      | object                                                                                                                    |          | What community plugins may reach beyond their settings: `hosts`, `unixSockets` and `paths`. See [Community plugins](#community-plugins) |
 | `teardownOnDelete`           | boolean                                                                                                                   | `true`   | Run `marmot ingest --destroy` when the Run is deleted           |
 
 ### Operator Helm values

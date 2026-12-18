@@ -105,3 +105,30 @@ func TestRunVolumesLimit(t *testing.T) {
 	assert.Empty(t, validateSpec(t, map[string]any{"runs": runs(), "volumes": vols[:16]}))
 	assert.NotEmpty(t, validateSpec(t, map[string]any{"runs": runs(), "volumes": vols}))
 }
+
+func TestRunAllow(t *testing.T) {
+	ok := map[string]any{
+		"hosts":       []any{"db.internal:5432", "[fd00::1]:5432"},
+		"unixSockets": []any{"/var/run/postgresql/.s.PGSQL.5432"},
+		"paths":       []any{"/data/shop.duckdb", "/certs"},
+	}
+	assert.Empty(t, validateSpec(t, map[string]any{"runs": runs(), "allow": ok}))
+
+	bad := map[string]map[string]any{
+		"host without port":    {"hosts": []any{"db.internal"}},
+		"host with path":       {"hosts": []any{"db/x:5432"}},
+		"relative path":        {"paths": []any{"data"}},
+		"dotdot path":          {"paths": []any{"/data/../config"}},
+		"config":               {"paths": []any{"/config"}},
+		"under config":         {"paths": []any{"/config/pipeline.yaml"}},
+		"token":                {"paths": []any{"/var/run/secrets/marmot/token"}},
+		"parent of secrets":    {"paths": []any{"/var/run"}},
+		"run secrets":          {"paths": []any{"/run/secrets/x"}},
+		"root":                 {"paths": []any{"/"}},
+		"socket under secrets": {"unixSockets": []any{"/var/run/secrets/x.sock"}},
+		"relative socket":      {"unixSockets": []any{"x.sock"}},
+	}
+	for name, allow := range bad {
+		assert.NotEmpty(t, validateSpec(t, map[string]any{"runs": runs(), "allow": allow}), name)
+	}
+}

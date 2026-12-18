@@ -976,6 +976,52 @@ spec:
                         x-kubernetes-list-type: atomic
                     type: object
                 type: object
+              allow:
+                description: 'Allow is what the pipeline''s owner allows its community
+                  plugins beyond what their settings name: private or local endpoints,
+                  Unix sockets and local paths. It adds to the allowances saved on
+                  the Marmot server and never takes any away. Core plugins ignore
+                  it.'
+                properties:
+                  hosts:
+                    description: Hosts are endpoints as host:port, such as db.internal:5432.
+                    items:
+                      maxLength: 261
+                      pattern: ^[^\s/]+:[0-9]{1,5}$
+                      type: string
+                    maxItems: 64
+                    type: array
+                  paths:
+                    description: Paths are absolute local files or directories a plugin
+                      may read, such as a file mounted from volumes.
+                    items:
+                      maxLength: 255
+                      pattern: ^(/[A-Za-z0-9._-]+)+$
+                      type: string
+                    maxItems: 32
+                    type: array
+                    x-kubernetes-validations:
+                    - message: paths must not contain . or .. segments or overlap
+                        /config or /var/run/secrets
+                      rule: self.all(p, !p.split('/').exists(s, s == '.' || s == '..')
+                        && ['/config', '/var/run/secrets', '/run/secrets'].all(r,
+                        !(p == r || p.startsWith(r + '/') || r.startsWith(p + '/'))))
+                  unixSockets:
+                    description: UnixSockets are absolute paths of Unix sockets a
+                      plugin may connect to.
+                    items:
+                      maxLength: 255
+                      pattern: ^(/[A-Za-z0-9._-]+)+$
+                      type: string
+                    maxItems: 16
+                    type: array
+                    x-kubernetes-validations:
+                    - message: unixSockets must not contain . or .. segments or be
+                        under /config or /var/run/secrets
+                      rule: self.all(p, !p.split('/').exists(s, s == '.' || s == '..')
+                        && ['/config', '/var/run/secrets', '/run/secrets'].all(r,
+                        !(p == r || p.startsWith(r + '/'))))
+                type: object
               backoffLimit:
                 default: 3
                 description: BackoffLimit specifies the number of retries before marking

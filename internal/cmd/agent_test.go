@@ -62,6 +62,7 @@ func TestExitCode(t *testing.T) {
 		{&marmot.ServerError{APIError: &marmot.APIError{StatusCode: 502}}, ExitServer},
 		{api(409), ExitInvalid},
 		{withExitCode(ExitCancelled, errors.New("cancelled")), ExitCancelled},
+		{withExitCode(ExitSandboxUnavailable, errors.New("no sandbox")), ExitSandboxUnavailable},
 	}
 	for _, c := range cases {
 		assert.Equal(t, c.want, ExitCode(c.err), "%v", c.err)
@@ -79,5 +80,5 @@ func TestSchemaCoversCommands(t *testing.T) {
 	assert.Equal(t, AccessRead, query.Access)
 	assert.NotEmpty(t, query.Examples)
 	assert.Equal(t, AccessWrite, byName["marmot glossary create"].Access)
-	assert.Len(t, doc.ExitCodes, 12)
+	assert.Len(t, doc.ExitCodes, 13)
 }

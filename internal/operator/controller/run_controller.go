@@ -17,7 +17,9 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	runsv1alpha1 "github.com/marmotdata/marmot/internal/operator/api/v1alpha1"
 )
@@ -28,6 +30,8 @@ const (
 	annotationTrigger = "runs.marmotdata.io/trigger"
 
 	conditionTypeReady = "Ready"
+	// conditionTypeSandboxReady is set on Runs that use a community plugin: False when the image's plugin sandbox failed its self-test on the node the last Job ran on.
+	conditionTypeSandboxReady = "SandboxReady"
 
 	requeueRunning = 30 * time.Second
 	requeueIdle    = 5 * time.Minute
@@ -82,7 +86,10 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 	}
 
 	if err := validateVolumes(run.Spec.Volumes); err != nil {
-		return ctrl.Result{}, r.markInvalid(ctx, &run, err)
+		return ctrl.Result{}, r.markInvalid(ctx, &run, "InvalidVolumes", err)
+	}
+	if err := validateAllow(run.Spec.Allow); err != nil {
+		return ctrl.Result{}, r.markInvalid(ctx, &run, "InvalidAllow", err)
 	}
 
 	if err := r.reconcileConfigMap(ctx, &run); err != nil {
@@ -126,14 +133,14 @@ func (r *RunReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.R
 }
 
 // markInvalid reports a spec the CRD's validation should have refused and builds nothing, so an invalid Run is not retried until it is edited.
-func (r *RunReconciler) markInvalid(ctx context.Context, run *runsv1alpha1.Run, cause error) error {
-	log.FromContext(ctx).Error(cause, "invalid volumes, not reconciling")
+func (r *RunReconciler) markInvalid(ctx context.Context, run *runsv1alpha1.Run, reason string, cause error) error {
+	log.FromContext(ctx).Error(cause, "invalid spec, not reconciling", "reason", reason)
 	run.Status.ObservedGeneration = run.Generation
 	run.Status.Phase = runsv1alpha1.RunPhaseFailed
 	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{
 		Type:               conditionTypeReady,
 		Status:             metav1.ConditionFalse,
-		Reason:             "InvalidVolumes",
+		Reason:             reason,
 		Message:            cause.Error(),
 		ObservedGeneration: run.Generation,
 	})
@@ -306,6 +313,9 @@ func (r *RunReconciler) deleteOwned(ctx context.Context, key client.ObjectKey, o
 
 func (r *RunReconciler) updateStatus(ctx context.Context, run *runsv1alpha1.Run) error {
 	run.Status.ObservedGeneration = run.Generation
+	if err := r.setSandboxCondition(ctx, run); err != nil {
+		return err
+	}
 
 	if run.Spec.Serve {
 		return r.updateStatusFromDeployment(ctx, run)
@@ -421,6 +431,51 @@ func (r *RunReconciler) updateStatusFromJob(ctx context.Context, run *runsv1alph
 	return r.Status().Update(ctx, run)
 }
 
+// setSandboxCondition reports on a Run that uses a community plugin whether the plugin sandbox worked the last time one of its Jobs finished. marmot ingest exits with exitSandboxUnavailable when the image's sandbox fails its self-test, and the Job's pod failure policy turns that into a Failed condition with the PodFailurePolicy reason. A Run without a community plugin gets no such condition.
+func (r *RunReconciler) setSandboxCondition(ctx context.Context, run *runsv1alpha1.Run) error {
+	if !usesCommunityPlugin(run) || run.Spec.Serve {
+		meta.RemoveStatusCondition(&run.Status.Conditions, conditionTypeSandboxReady)
+		return nil
+	}
+	var jobs batchv1.JobList
+	if err := r.List(ctx, &jobs, client.InNamespace(run.Namespace), client.MatchingLabels{"runs.marmotdata.io/run": run.Name, "app.kubernetes.io/managed-by": "marmot-operator"}); err != nil {
+		return err
+	}
+	var latest *batchv1.JobCondition
+	for i := range jobs.Items {
+		for j := range jobs.Items[i].Status.Conditions {
+			c := &jobs.Items[i].Status.Conditions[j]
+			if c.Status != corev1.ConditionTrue || (c.Type != batchv1.JobComplete && c.Type != batchv1.JobFailed) {
+				continue
+			}
+			if latest == nil || latest.LastTransitionTime.Before(&c.LastTransitionTime) {
+				latest = c
+			}
+		}
+	}
+	if latest == nil {
+		return nil
+	}
+	if latest.Type == batchv1.JobFailed && latest.Reason == batchv1.JobReasonPodFailurePolicy {
+		meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{
+			Type:               conditionTypeSandboxReady,
+			Status:             metav1.ConditionFalse,
+			Reason:             "SandboxSelfTestFailed",
+			Message:            "The plugin sandbox failed its self-test on the node, so the community plugin was not run. kubectl logs on the Job's pod says why; the node's kernel, seccomp profile or container runtime may need to allow it.",
+			ObservedGeneration: run.Generation,
+		})
+		return nil
+	}
+	meta.SetStatusCondition(&run.Status.Conditions, metav1.Condition{
+		Type:               conditionTypeSandboxReady,
+		Status:             metav1.ConditionTrue,
+		Reason:             "SandboxAvailable",
+		Message:            "The last Job finished without the plugin sandbox refusing to start",
+		ObservedGeneration: run.Generation,
+	})
+	return nil
+}
+
 func (r *RunReconciler) handleAnnotationTrigger(ctx context.Context, run *runsv1alpha1.Run) error {
 	logger := log.FromContext(ctx)
 	logger.Info("handling annotation trigger", "run", run.Name)
@@ -456,7 +511,19 @@ func (r *RunReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&runsv1alpha1.Run{}).
 		Owns(&batchv1.CronJob{}).
 		Owns(&batchv1.Job{}).
+		// A scheduled Run's Jobs are owned by its CronJob, so they are matched to the Run by label to see a sandbox failure as soon as it happens.
+		Watches(&batchv1.Job{}, handler.EnqueueRequestsFromMapFunc(runForJob)).
 		Owns(&appsv1.Deployment{}).
 		Owns(&corev1.ConfigMap{}).
 		Complete(r)
+}
+
+// runForJob maps a Job the operator created to its Run.
+func runForJob(_ context.Context, obj client.Object) []reconcile.Request {
+	labels := obj.GetLabels()
+	name := labels["runs.marmotdata.io/run"]
+	if name == "" || labels["app.kubernetes.io/managed-by"] != "marmot-operator" {
+		return nil
+	}
+	return []reconcile.Request{{NamespacedName: client.ObjectKey{Namespace: obj.GetNamespace(), Name: name}}}
 }

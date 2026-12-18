@@ -173,6 +173,7 @@ Branch on the exit code rather than the error message:
 | 9 | `read_only` | The command changes something and read-only mode is on |
 | 10 | `confirmation_required` | The command needs confirmation and there's no terminal; pass `--yes` once the change is agreed |
 | 11 | `cancelled` | The confirmation prompt was declined |
+| 12 | `sandbox_unavailable` | A pipeline uses a community plugin and the plugin sandbox is unavailable on this machine |
 
 `marmot agent schema` prints all of this as JSON, along with every command, flag and whether it reads or writes, so an agent can load it once instead of walking `--help`.
 

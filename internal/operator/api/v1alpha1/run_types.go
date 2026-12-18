@@ -102,11 +102,41 @@ type RunSpec struct {
 	// +optional
 	PodAnnotations map[string]string `json:"podAnnotations,omitempty"`
 
+	// Allow is what the pipeline's owner allows its community plugins beyond what their settings name: private or local endpoints, Unix sockets and local paths. It adds to the allowances saved on the Marmot server and never takes any away. Core plugins ignore it.
+	// +optional
+	Allow *RunAllow `json:"allow,omitempty"`
+
 	// TeardownOnDelete controls whether all assets created by this pipeline are
 	// destroyed when the Run resource is deleted. Defaults to true.
 	// +kubebuilder:default=true
 	// +optional
 	TeardownOnDelete *bool `json:"teardownOnDelete,omitempty"`
+}
+
+// RunAllow is what a pipeline's owner allows its community plugins: the same as the allow block of a pipeline file.
+type RunAllow struct {
+	// Hosts are endpoints as host:port, such as db.internal:5432.
+	// +kubebuilder:validation:MaxItems=64
+	// +kubebuilder:validation:items:MaxLength=261
+	// +kubebuilder:validation:items:Pattern=`^[^\s/]+:[0-9]{1,5}$`
+	// +optional
+	Hosts []string `json:"hosts,omitempty"`
+
+	// UnixSockets are absolute paths of Unix sockets a plugin may connect to.
+	// +kubebuilder:validation:MaxItems=16
+	// +kubebuilder:validation:items:MaxLength=255
+	// +kubebuilder:validation:items:Pattern=`^(/[A-Za-z0-9._-]+)+$`
+	// +kubebuilder:validation:XValidation:rule="self.all(p, !p.split('/').exists(s, s == '.' || s == '..') && ['/config', '/var/run/secrets', '/run/secrets'].all(r, !(p == r || p.startsWith(r + '/'))))",message="unixSockets must not contain . or .. segments or be under /config or /var/run/secrets"
+	// +optional
+	UnixSockets []string `json:"unixSockets,omitempty"`
+
+	// Paths are absolute local files or directories a plugin may read, such as a file mounted from volumes.
+	// +kubebuilder:validation:MaxItems=32
+	// +kubebuilder:validation:items:MaxLength=255
+	// +kubebuilder:validation:items:Pattern=`^(/[A-Za-z0-9._-]+)+$`
+	// +kubebuilder:validation:XValidation:rule="self.all(p, !p.split('/').exists(s, s == '.' || s == '..') && ['/config', '/var/run/secrets', '/run/secrets'].all(r, !(p == r || p.startsWith(r + '/') || r.startsWith(p + '/'))))",message="paths must not contain . or .. segments or overlap /config or /var/run/secrets"
+	// +optional
+	Paths []string `json:"paths,omitempty"`
 }
 
 // SecretVolume mounts a Secret from the Run's namespace into the ingestion container, read-only.

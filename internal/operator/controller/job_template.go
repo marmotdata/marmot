@@ -14,6 +14,13 @@ import (
 	runsv1alpha1 "github.com/marmotdata/marmot/internal/operator/api/v1alpha1"
 )
 
+const (
+	// ingestContainer is the name of the container that runs marmot ingest.
+	ingestContainer = "marmot-ingest"
+	// exitSandboxUnavailable is the exit code marmot ingest returns when the plugin sandbox is unavailable on the node (ExitSandboxUnavailable in internal/cmd).
+	exitSandboxUnavailable int32 = 12
+)
+
 // OperatorConfig holds operator-level settings passed via flags.
 type OperatorConfig struct {
 	MarmotURL            string
@@ -137,11 +144,39 @@ func buildTeardownJob(run *runsv1alpha1.Run, cfg OperatorConfig) *batchv1.Job {
 }
 
 func buildJobSpec(run *runsv1alpha1.Run, cfg OperatorConfig) batchv1.JobSpec {
-	return batchv1.JobSpec{
+	spec := batchv1.JobSpec{
 		BackoffLimit:          run.Spec.BackoffLimit,
 		ActiveDeadlineSeconds: run.Spec.ActiveDeadlineSeconds,
 		Template:              buildPodTemplate(run, cfg, ingestCommand(), corev1.RestartPolicyNever),
 	}
+	if usesCommunityPlugin(run) {
+		// When the image's plugin sandbox fails its self-test on this node, retrying on the same nodes will not help, so the Job fails at once and the Run says why.
+		spec.PodFailurePolicy = &batchv1.PodFailurePolicy{Rules: []batchv1.PodFailurePolicyRule{{
+			Action: batchv1.PodFailurePolicyActionFailJob,
+			OnExitCodes: &batchv1.PodFailurePolicyOnExitCodesRequirement{
+				ContainerName: ptr(ingestContainer),
+				Operator:      batchv1.PodFailurePolicyOnExitCodesOpIn,
+				Values:        []int32{exitSandboxUnavailable},
+			},
+		}}}
+	}
+	return spec
+}
+
+// usesCommunityPlugin reports whether any run of the pipeline names a community plugin, whose ID is namespace/name.
+func usesCommunityPlugin(run *runsv1alpha1.Run) bool {
+	for _, raw := range run.Spec.Runs {
+		var entry map[string]json.RawMessage
+		if json.Unmarshal(raw.Raw, &entry) != nil {
+			continue
+		}
+		for name := range entry {
+			if strings.Contains(name, "/") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // buildDeployment creates the long-running Deployment for a serving Run. One replica is enough: a serving process reconnects by itself, and Marmot routes queries to whichever replica it is connected to.
@@ -196,7 +231,7 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 			RestartPolicy:                restart,
 			Containers: []corev1.Container{
 				{
-					Name:      "marmot-ingest",
+					Name:      ingestContainer,
 					Image:     cfg.Image,
 					Command:   command,
 					Env:       jobEnv(run, cfg),
@@ -261,13 +296,25 @@ func renderPipelineYAML(run *runsv1alpha1.Run) string {
 		runs = append(runs, entry)
 	}
 
+	type pipelineAllow struct {
+		Hosts []string `json:"hosts,omitempty"`
+		Paths []string `json:"paths,omitempty"`
+	}
 	type pipelineConfig struct {
-		Name string                   `json:"name"`
-		Runs []map[string]interface{} `json:"runs"`
+		Name  string                   `json:"name"`
+		Allow *pipelineAllow           `json:"allow,omitempty"`
+		Runs  []map[string]interface{} `json:"runs"`
 	}
 	cfg := pipelineConfig{
 		Name: run.Name,
 		Runs: runs,
+	}
+	if a := run.Spec.Allow; a != nil && len(a.Hosts)+len(a.UnixSockets)+len(a.Paths) > 0 {
+		allow := &pipelineAllow{Hosts: append([]string{}, a.Hosts...), Paths: append([]string{}, a.Paths...)}
+		for _, socket := range a.UnixSockets {
+			allow.Hosts = append(allow.Hosts, "unix:"+socket)
+		}
+		cfg.Allow = allow
 	}
 
 	data, err := yamlMarshal(cfg)

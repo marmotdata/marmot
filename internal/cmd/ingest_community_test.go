@@ -178,3 +178,18 @@ func TestIngestCommunityRunAsksOnATerminal(t *testing.T) {
 	assert.Equal(t, []string{"127.0.0.1:5432"}, server.confirmed[0].Hosts)
 	assert.Equal(t, []string{path}, server.confirmed[0].Paths)
 }
+
+// Without a working sandbox a community plugin is refused before anything is asked of the server, with an exit code of its own so a Kubernetes Job can stop retrying on the same nodes.
+func TestIngestCommunityRunWithoutASandbox(t *testing.T) {
+	saved := sandboxStatus
+	sandboxStatus = func() sandbox.Status {
+		return sandbox.Status{Level: sandbox.LevelUnavailable, Reason: "the plugin sandbox failed its self-test on this machine"}
+	}
+	t.Cleanup(func() { sandboxStatus = saved })
+	server := &fakeCommunityServer{}
+	_, err := prepareCommunityRun(context.Background(), server, plugin.NewRegistry(), nil, "warehouse", "kelp-data/warehouse", plugin.RawPluginConfig{}, communityAllow{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "self-test")
+	assert.Equal(t, ExitSandboxUnavailable, ExitCode(err))
+	assert.Empty(t, server.confirmed)
+}

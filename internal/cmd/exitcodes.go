@@ -28,6 +28,7 @@ const (
 	ExitReadOnly             = 9
 	ExitConfirmationRequired = 10
 	ExitCancelled            = 11
+	ExitSandboxUnavailable   = 12
 )
 
 // exitCodeDocs describes each code for `marmot agent schema` and the help text.
@@ -48,6 +49,7 @@ var exitCodeDocs = []struct {
 	{ExitReadOnly, "read_only", "The command changes something and read-only mode is on."},
 	{ExitConfirmationRequired, "confirmation_required", "The command needs confirmation and there is no terminal to ask on; pass --yes once the change is agreed."},
 	{ExitCancelled, "cancelled", "The confirmation prompt was declined."},
+	{ExitSandboxUnavailable, "sandbox_unavailable", "A pipeline uses a community plugin and the plugin sandbox is unavailable on this machine; retrying here will not help."},
 }
 
 // exitError carries an exit code alongside the message cobra prints.
