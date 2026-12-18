@@ -4,10 +4,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { myAccess, holdsAtRoot } from '#lib/iam/myAccess.ts';
 	import { toasts } from '#lib/stores/toast.ts';
+	import NoAccess from '#components/ui/NoAccess.svelte';
 	import { needsReapproval } from '#lib/plugins/permissions.ts';
 	import {
 		approveCommunity,
 		communityRegistry,
+		compareVersions,
+		latestVersion,
+		CommunityForbiddenError,
 		CommunityUnavailableError,
 		listCommunity,
 		removeCommunity,
@@ -52,16 +56,20 @@
 
 	let byId = $derived(new Map(entries.map((e) => [`${e.namespace}/${e.name}`.toLowerCase(), e])));
 
+	let forbidden = $state(false);
+
 	async function load() {
 		loading = true;
 		loadError = '';
 		unavailable = false;
+		forbidden = false;
 		try {
 			const res = await listCommunity();
 			status = res.status;
 			records = res.plugins ?? [];
 		} catch (err) {
 			if (err instanceof CommunityUnavailableError) unavailable = true;
+			else if (err instanceof CommunityForbiddenError) forbidden = true;
 			else loadError = err instanceof Error ? err.message : m.community_load_error();
 		} finally {
 			loading = false;
@@ -86,7 +94,8 @@
 	$effect(() => {
 		const count = records.filter((r) => {
 			const e = byId.get(r.id);
-			return e && e.versions.some((v) => v.version !== r.version) && r.enabled;
+			const latest = latestVersion(e);
+			return latest && r.enabled && compareVersions(latest.version, r.version) > 0;
 		}).length;
 		onUpdatesChange?.(count);
 	});
@@ -193,6 +202,8 @@
 			heading={m.community_unavailable_heading()}
 			description={m.community_unavailable_body()}
 		></mm-empty-state>
+	{:else if forbidden}
+		<NoAccess thing={m.community_no_access_thing()} compact />
 	{:else if loading}
 		<mm-skeleton loading count={3}></mm-skeleton>
 	{:else if loadError}

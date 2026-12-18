@@ -767,6 +767,7 @@
 	"community_installed_empty_heading": "No community plugins are installed",
 	"community_installed_heading": "Installed",
 	"community_load_error": "Community plugins couldn't be loaded",
+	"community_no_access_thing": "community plugins",
 	"community_not_allowed": "Not allowed on this instance by its operator",
 	"community_not_ready_heading": "Community plugins can't run on this server",
 	"community_notice_advisory": "Advisory for this version: {detail}",

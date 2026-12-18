@@ -129,6 +129,9 @@ export interface CommunitySignIns {
 /** Thrown when the server has no community plugin manager (503 with no reason), so pages show a calm state. */
 export class CommunityUnavailableError extends Error {}
 
+/** Thrown when the viewer's role may not see community plugins, so pages show the plain no-access state. */
+export class CommunityForbiddenError extends Error {}
+
 async function failure(res: Response): Promise<Error> {
 	return new Error((await parseApiError(res)).message);
 }
@@ -158,6 +161,7 @@ export async function listCommunity(): Promise<{
 }> {
 	const res = await fetchApi('/plugins/community');
 	if (res.status === 503) throw new CommunityUnavailableError((await parseApiError(res)).message);
+	if (res.status === 403) throw new CommunityForbiddenError();
 	return json(res);
 }
 
