@@ -123,21 +123,33 @@ func (s *store) putConnection(ctx context.Context, pluginID, field, clientID str
 	return id, nil
 }
 
-// withConnection locks a connection's row for fn, which returns new tokens to store or nil to keep the row as it is.
-func (s *store) withConnection(ctx context.Context, id, pluginID, field string, now time.Time, fn func(*connection) (*tokenResponse, error)) error {
+// withConnection locks a connection's row for fn, which returns new tokens to store or nil to keep the row as it is. The connection belongs to the first pipeline that uses it: scheduleID claims an unclaimed one, and a connection another pipeline claimed is refused, as is a claimed one used with no pipeline, such as by a test of settings not yet saved.
+func (s *store) withConnection(ctx context.Context, id, scheduleID, pluginID, field string, now time.Time, fn func(*connection) (*tokenResponse, error)) error {
 	if _, err := uuid.Parse(id); err != nil {
 		return fmt.Errorf("%w: connect %s's %s sign-in again", ErrConnection, pluginID, field)
 	}
 	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var c connection
 		var refresh, access string
-		err := tx.QueryRow(ctx, `SELECT client_id, refresh_token, access_token, expires_at FROM community_oauth_connections WHERE id = $1 AND plugin_id = $2 AND token_field = $3 FOR UPDATE`, id, pluginID, field).
-			Scan(&c.clientID, &refresh, &access, &c.expiresAt)
+		var owner *string
+		err := tx.QueryRow(ctx, `SELECT client_id, refresh_token, access_token, expires_at, schedule_id::text FROM community_oauth_connections WHERE id = $1 AND plugin_id = $2 AND token_field = $3 FOR UPDATE`, id, pluginID, field).
+			Scan(&c.clientID, &refresh, &access, &c.expiresAt, &owner)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("%w: the connection was removed; connect %s's %s sign-in again", ErrConnection, pluginID, field)
 		}
 		if err != nil {
 			return fmt.Errorf("reading the OAuth connection of %s: %w", pluginID, err)
+		}
+		switch {
+		case owner != nil && *owner != scheduleID:
+			return fmt.Errorf("%w: this connection was made for another pipeline; connect %s's %s sign-in again for this one", ErrConnection, pluginID, field)
+		case owner == nil && scheduleID != "":
+			if _, err := uuid.Parse(scheduleID); err != nil {
+				return fmt.Errorf("%w: the pipeline's ID %q is not valid", ErrConnection, scheduleID)
+			}
+			if _, err := tx.Exec(ctx, `UPDATE community_oauth_connections SET schedule_id = $2 WHERE id = $1`, id, scheduleID); err != nil {
+				return fmt.Errorf("binding the OAuth connection of %s to its pipeline: %w", pluginID, err)
+			}
 		}
 		if c.refreshToken, err = s.decrypt(refresh); err != nil {
 			return fmt.Errorf("%w: it cannot be decrypted with this Marmot's encryption key", ErrConnection)

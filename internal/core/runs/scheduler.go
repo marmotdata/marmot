@@ -540,7 +540,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	// After decryption, before validation, so a plugin that requires the credential validates against it. Discovery only reads, so it asks for a read token.
 	var injected []string
 	if w.connections != nil && schedule.Config != nil {
-		injected, err = w.connections.Inject(ctx, schedule.PluginID, schedule.Config, false)
+		injected, err = w.connections.Inject(plugin.WithScheduleID(ctx, schedule.ID), schedule.PluginID, schedule.Config, false)
 		if err != nil {
 			errorMsg := fmt.Sprintf("Failed to connect: %v", err)
 			_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)

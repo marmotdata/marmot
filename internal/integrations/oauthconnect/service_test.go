@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/marmotdata/marmot/internal/crypto"
+	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/store/postgres/pgtest"
 )
 
@@ -446,4 +447,29 @@ func TestStoredSecretsAreEncrypted(t *testing.T) {
 	for _, secret := range []string{clientSecret, "refresh-1", "access-1"} {
 		assert.NotContains(t, raw, secret)
 	}
+}
+
+func TestAGrantBelongsToThePipelineThatFirstUsedIt(t *testing.T) {
+	h := newHarness(t, approved{pluginID: signInPermissions("auth.example.com")})
+	ctx := context.Background()
+	require.NoError(t, h.s.SetApp(ctx, pluginID, field, clientID, clientSecret, "admin"))
+	connected := h.connect(t, "u1")
+	perms := signInPermissions("auth.example.com")
+	const orders, other = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+
+	// Testing the settings before the pipeline is saved does not bind the connection.
+	_, err := h.s.Inject(ctx, pluginID, perms, map[string]any{field: connected.Grant})
+	require.NoError(t, err)
+
+	_, err = h.s.Inject(plugin.WithScheduleID(ctx, orders), pluginID, perms, map[string]any{field: connected.Grant})
+	require.NoError(t, err)
+	_, err = h.s.Inject(plugin.WithScheduleID(ctx, orders), pluginID, perms, map[string]any{field: connected.Grant})
+	require.NoError(t, err)
+
+	config := map[string]any{field: connected.Grant}
+	_, err = h.s.Inject(plugin.WithScheduleID(ctx, other), pluginID, perms, config)
+	require.ErrorIs(t, err, ErrConnection)
+	assert.Equal(t, connected.Grant, config[field], "nothing is written when the grant is refused")
+	_, err = h.s.Inject(ctx, pluginID, perms, map[string]any{field: connected.Grant})
+	require.ErrorIs(t, err, ErrConnection, "a bound grant is not used outside its pipeline")
 }

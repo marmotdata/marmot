@@ -195,7 +195,7 @@ A plugin can declare an OAuth sign-in that Marmot runs for it. Register an OAuth
 2. In Marmot, open **Settings**, **Integrations**, **Community plugin sign-ins**.
 3. Enter the app's **Client ID** and **Client secret** and select **Save sign-in app**.
 
-The pipeline form then shows **Sign in with** the provider for that setting. Marmot keeps the client secret and the refresh token encrypted and gives the plugin only a fresh access token before each run. Sign-in needs `server.encryption_key`. Replacing or removing the app, or removing the plugin, ends its connections. A plugin that declares the GitHub sign-in uses [GitHub connect](github-app.md), limited to the repositories chosen for the pipeline.
+The pipeline form then shows **Sign in with** the provider for that setting. Marmot keeps the client secret and the refresh token encrypted and gives the plugin only a fresh access token before each run. Sign-in needs `server.encryption_key`. A connection belongs to the first pipeline that runs with it, so a copied pipeline signs in again. The token URL must be on a public address. Replacing or removing the app, or removing the plugin, ends its connections. A plugin that declares the GitHub sign-in uses [GitHub connect](github-app.md), limited to the repositories chosen for the pipeline.
 
 ## Run community plugins in Kubernetes
 

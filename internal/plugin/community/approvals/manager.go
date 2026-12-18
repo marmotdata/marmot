@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"oras.land/oras-go/v2/registry"
 
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/plugin/community"
 	"github.com/marmotdata/marmot/internal/plugin/index"
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/sandbox"
@@ -753,20 +755,35 @@ func Materialise(ctx context.Context, env MaterialiseEnv, rec Record) (*plugin.C
 	return plugin.NewCommunitySource(binary, meta, opts), digests, nil
 }
 
-// markSignInsSensitive marks the settings Marmot's sign-ins write into as sensitive whatever the plugin's own spec says, so the grant a connect leaves there is stored encrypted and shown masked: an oauth2 sign-in's token field, and the connection and token settings of the github sign-in.
+// markSignInsSensitive marks the settings Marmot's sign-ins write into as sensitive whatever the plugin's own spec says, so the grant a connect leaves there is stored encrypted and shown masked: an oauth2 sign-in's token field, and the connection and token settings of the github sign-in. A setting the spec leaves out is added to it, hidden and sensitive, ahead of the plugin's own so no cap on the spec drops it.
 func markSignInsSensitive(meta *pluginsdk.Meta, perms pluginsdk.Permissions) {
-	fields := map[string]bool{}
-	for _, si := range perms.SignIn {
-		switch si.Type {
-		case pluginsdk.HostSignInOAuth2:
-			fields[si.TokenField] = true
-		case pluginsdk.HostSignInGitHub:
-			fields["connection"], fields["token"] = true, true
+	spec := slices.Clone(meta.ConfigSpec)
+	var missing []pluginsdk.ConfigField
+	for _, path := range community.SignInSettings(perms) {
+		if markSensitive(spec, strings.Split(path, ".")) {
+			continue
+		}
+		top, _, _ := strings.Cut(path, ".")
+		if !slices.ContainsFunc(missing, func(f pluginsdk.ConfigField) bool { return f.Name == top }) {
+			missing = append(missing, pluginsdk.ConfigField{Name: top, Type: pluginsdk.FieldTypeString, Sensitive: true, Hidden: true})
 		}
 	}
-	for i := range meta.ConfigSpec {
-		if fields[meta.ConfigSpec[i].Name] {
-			meta.ConfigSpec[i].Sensitive = true
-		}
+	meta.ConfigSpec = slices.Concat(missing, spec)
+}
+
+// markSensitive marks the setting at path sensitive, or the object on the way to it when the spec says nothing of the rest, and reports whether the spec has a setting there.
+func markSensitive(spec []pluginsdk.ConfigField, path []string) bool {
+	i := slices.IndexFunc(spec, func(f pluginsdk.ConfigField) bool { return f.Name == path[0] })
+	if i < 0 {
+		return false
 	}
+	if len(path) == 1 || len(spec[i].Fields) == 0 {
+		spec[i].Sensitive = true
+		return true
+	}
+	spec[i].Fields = slices.Clone(spec[i].Fields)
+	if !markSensitive(spec[i].Fields, path[1:]) {
+		spec[i].Sensitive = true
+	}
+	return true
 }

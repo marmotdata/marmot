@@ -342,7 +342,7 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 	// A connection is exchanged for a read credential, in this request's copy of the config only; it is never stored. Whatever the plugin says back is swept for that credential.
 	var secrets []string
 	if h.connections != nil {
-		injected, err := h.connections.Inject(r.Context(), req.PluginID, req.Config, false)
+		injected, err := h.connections.Inject(plugin.WithScheduleID(r.Context(), testedAs.ID), req.PluginID, req.Config, false)
 		if err != nil {
 			common.RespondJSON(w, http.StatusOK, TestConnectionResponse{
 				Errors: []common.ValidationError{{Field: "connection", Message: err.Error()}},

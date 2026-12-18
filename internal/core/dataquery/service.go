@@ -635,7 +635,7 @@ func (s *service) runnerFor(ctx context.Context, source *Source) (sourceRunner, 
 			return nil, fmt.Errorf("decrypting source config: %w", err)
 		}
 	}
-	if err := s.injectConnection(ctx, source.PluginID, config); err != nil {
+	if err := s.injectConnection(plugin.WithScheduleID(ctx, source.ID), source.PluginID, config); err != nil {
 		return nil, err
 	}
 	runner := localRunner{runner: s.runner, pluginID: source.PluginID, config: config}

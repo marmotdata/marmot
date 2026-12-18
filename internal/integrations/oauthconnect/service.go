@@ -328,7 +328,7 @@ func (s *Service) Finish(ctx context.Context, cookie, code, state, user string) 
 	return &Connected{Grant: grant, PluginID: f.PluginID, TokenField: f.Field}, nil
 }
 
-// Inject writes a fresh access token into each oauth2 sign-in setting of a decrypted, in-memory community plugin config that holds a grant, refreshing it at the token URL when it is about to expire, and returns the settings it set so the caller can redact them. A setting holding anything else, such as a token its owner pasted, is left alone. perms are the plugin's approved permissions.
+// Inject writes a fresh access token into each oauth2 sign-in setting of a decrypted, in-memory community plugin config that holds a grant, refreshing it at the token URL when it is about to expire, and returns the settings it set so the caller can redact them. A setting holding anything else, such as a token its owner pasted, is left alone. perms are the plugin's approved permissions. A grant works only for the pipeline that first used it, named in ctx with plugin.WithScheduleID.
 //
 // The config must never be persisted after this: it holds a live credential.
 func (s *Service) Inject(ctx context.Context, pluginID string, perms pluginsdk.Permissions, config map[string]any) ([]string, error) {
@@ -364,7 +364,7 @@ func (s *Service) Inject(ctx context.Context, pluginID string, perms pluginsdk.P
 // accessToken returns a stored access token that is good for a while yet, or refreshes it. The connection's row is locked while refreshing, so two replicas never spend one refresh token twice.
 func (s *Service) accessToken(ctx context.Context, g *grantClaims, si pluginsdk.HostSignIn) (string, error) {
 	var token string
-	err := s.store.withConnection(ctx, g.Connection, g.PluginID, g.Field, s.now(), func(c *connection) (*tokenResponse, error) {
+	err := s.store.withConnection(ctx, g.Connection, plugin.ScheduleIDFrom(ctx), g.PluginID, g.Field, s.now(), func(c *connection) (*tokenResponse, error) {
 		app, err := s.store.app(ctx, g.PluginID, g.Field)
 		if err != nil {
 			return nil, err
