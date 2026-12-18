@@ -165,7 +165,9 @@ func TestEncryptedKeyStoreSealsThePEM(t *testing.T) {
 	require.NoError(t, err)
 	stored := inner.values[keySetID]
 	assert.NotContains(t, stored, "PRIVATE KEY", "the row holds ciphertext")
-	assert.NotContains(t, stored, "pem", "the row holds ciphertext")
+	// Base64 ciphertext can spell "pem" by chance, but never a PEM header or a quoted JSON key, which is what the plaintext would show.
+	assert.NotContains(t, stored, "-----BEGIN", "the row holds ciphertext")
+	assert.NotContains(t, stored, `"pem"`, "the row holds ciphertext")
 
 	again, err := New("https://marmot.example", EncryptedKeyStore{Inner: inner, Encryptor: enc}).JWKS(ctx)
 	require.NoError(t, err)
