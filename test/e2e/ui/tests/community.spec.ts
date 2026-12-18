@@ -1,0 +1,253 @@
+import { test, expect, type APIRequestContext, type Page, type Route } from '@playwright/test';
+import { api, call, createViewer, pageText, permissionPattern, signIn, type Viewer } from './fixtures';
+
+// Community plugins in the console: browse, review and approve; an update that asks for more; the pipeline form asking once to allow a local host; the turned-off state; a viewer who can't approve. The registry, the signature check and the sandbox need a published plugin and a sandboxed runtime, so the community API is answered here with a fixture plugin, kelp-data/warehouse, while the console under test is the real one.
+
+const ID = 'kelp-data/warehouse';
+const DIGEST_1 = `sha256:${'1'.repeat(64)}`;
+const DIGEST_2 = `sha256:${'2'.repeat(64)}`;
+
+const status = {
+	enabled: true,
+	ready: true,
+	sandbox_level: 'gvisor',
+	minimum_level: 'gvisor',
+	platform: 'linux',
+	registry_url: 'https://plugins.example.test'
+};
+
+const identity = {
+	issuer: 'https://token.actions.githubusercontent.com',
+	signer_workflow: 'kelp-data/warehouse/.github/workflows/release.yml',
+	source_repository: 'kelp-data/warehouse'
+};
+
+function entry(versions: string[]) {
+	return {
+		namespace: 'kelp-data',
+		name: 'warehouse',
+		display_name: 'Kelp warehouse',
+		description: 'Catalogs the tables of a Kelp warehouse.',
+		tier: 'community',
+		rank: 10,
+		repository: { url: 'https://github.com/kelp-data/warehouse', id: 1001, owner_id: 2002 },
+		oci: 'ghcr.io/kelp-data/warehouse',
+		identity,
+		versions: versions.map((version, i) => ({ version, digest: i === 0 ? DIGEST_1 : DIGEST_2 })),
+		status: { state: 'listed' }
+	};
+}
+
+const basePermissions = { network: [{ host: 'api.kelp.example', port: 443 }] };
+const grownPermissions = { network: [{ host: 'api.kelp.example', port: 443 }, { host: 'files.kelp.example', port: 443 }] };
+
+function record(version: string, digest: string) {
+	return {
+		id: ID,
+		version,
+		digest,
+		oci_repository: 'ghcr.io/kelp-data/warehouse',
+		source_repository: 'kelp-data/warehouse',
+		signer_workflow: identity.signer_workflow,
+		owner_id: '2002',
+		repository_id: '1001',
+		tier: 'community',
+		permissions: basePermissions,
+		manifest: '',
+		enabled: true,
+		approved_by: 'admin',
+		approved_at: '2026-12-01T00:00:00Z',
+		updated_at: '2026-12-01T00:00:00Z'
+	};
+}
+
+function review(version: string, digest: string, permissions: object, extra: object = {}) {
+	return {
+		id: ID,
+		namespace: 'kelp-data',
+		name: 'warehouse',
+		display_name: 'Kelp warehouse',
+		version,
+		digest,
+		oci_repository: 'ghcr.io/kelp-data/warehouse',
+		repository: { name: 'kelp-data/warehouse', url: 'https://github.com/kelp-data/warehouse', id: '1001', owner_id: '2002' },
+		workflow: identity.signer_workflow,
+		tier: 'community',
+		signature_verified: true,
+		permissions,
+		lines: [],
+		warnings: [],
+		notices: [],
+		manifest: '',
+		...extra
+	};
+}
+
+interface Fake {
+	records: ReturnType<typeof record>[];
+	versions: string[];
+	status: typeof status | (Omit<typeof status, 'enabled'> & { enabled: boolean });
+	posts: { path: string; body: Record<string, unknown> }[];
+}
+
+// fakeCommunity answers every community plugin request the console makes from the state in fake, recording what it posts.
+async function fakeCommunity(page: Page, fake: Fake): Promise<void> {
+	await page.route('**/api/v1/plugins/community**', async (route: Route) => {
+		const req = route.request();
+		const path = new URL(req.url()).pathname.replace('/api/v1/plugins/community', '');
+		const body = req.postData() ? (JSON.parse(req.postData() ?? '{}') as Record<string, unknown>) : {};
+		if (req.method() === 'POST') fake.posts.push({ path, body });
+		const json = (data: unknown) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+		if (req.method() === 'GET' && path === '') return json({ status: fake.status, plugins: fake.records });
+		if (req.method() === 'GET' && path === '/registry') return json({ plugins: [entry(fake.versions)], not_allowed: [] });
+		if (path === '/resolve') return json(review('1.2.0', DIGEST_1, basePermissions));
+		if (req.method() === 'POST' && path === '') {
+			fake.records = [record('1.2.0', DIGEST_1)];
+			return json(fake.records[0]);
+		}
+		if (path === '/kelp-data/warehouse/update/resolve') {
+			return json(review('1.3.0', DIGEST_2, grownPermissions, { installed: fake.records[0], growth: { network: [{ host: 'files.kelp.example', port: 443 }] } }));
+		}
+		if (path === '/kelp-data/warehouse/update') {
+			fake.records = [{ ...record('1.3.0', DIGEST_2), permissions: grownPermissions }];
+			return json(fake.records[0]);
+		}
+		if (path === '/kelp-data/warehouse/sign-ins') return json({ redirect_uri: '', sign_ins: [] });
+		if (path === '/allowances/needs') {
+			const confirmed = fake.posts.some((p) => p.path === '/allowances');
+			return json({ needs: confirmed ? [] : [{ kind: 'host', value: 'localhost:5433' }], private_hosts_allowed: true });
+		}
+		if (path === '/allowances') return json({});
+		return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not found"}' });
+	});
+}
+
+function newFake(over: Partial<Fake> = {}): Fake {
+	return { records: [], versions: ['1.2.0'], status, posts: [], ...over };
+}
+
+test('browse the registry, review a plugin and approve it', async ({ page }) => {
+	const fake = newFake();
+	await fakeCommunity(page, fake);
+	await page.goto('/settings/plugins?tab=community');
+
+	await page.getByRole('searchbox', { name: 'Search community plugins' }).fill('kelp');
+	const card = page.getByTestId('community-card').filter({ hasText: ID });
+	await expect(card).toBeVisible();
+	await card.click();
+
+	const blade = page.getByTestId('community-review');
+	await expect(blade.getByText('Published by kelp-data on GitHub')).toBeVisible();
+	await expect(blade.getByText('Signature verified')).toBeVisible();
+	await expect(blade.getByText('Connects to api.kelp.example, port 443')).toBeVisible();
+	await expect(blade.getByText('What the sandbox stops')).toBeVisible();
+	await blade.getByRole('button', { name: 'Approve and install' }).click();
+
+	await expect(page.getByTestId('community-row').filter({ hasText: ID })).toBeVisible();
+	const approve = fake.posts.find((p) => p.path === '');
+	expect(approve?.body).toMatchObject({ ref: ID, digest: DIGEST_1, permissions: basePermissions });
+});
+
+test('an update that asks for more shows only what it adds and needs approving again', async ({ page }) => {
+	const fake = newFake({ records: [record('1.2.0', DIGEST_1)], versions: ['1.2.0', '1.3.0'] });
+	await fakeCommunity(page, fake);
+	await page.goto('/settings/plugins?tab=community');
+
+	const row = page.getByTestId('community-row').filter({ hasText: ID });
+	await expect(row.getByText('Update available')).toBeVisible();
+	await row.getByRole('button', { name: 'Update to 1.3.0' }).click();
+
+	const blade = page.getByTestId('community-review');
+	await expect(blade.getByText('What this version adds').first()).toBeVisible();
+	await expect(blade.getByText('Connects to files.kelp.example, port 443')).toBeVisible();
+	// The diff lists only what grew, not the host the approved version could already reach.
+	await expect(blade.getByText('Connects to api.kelp.example, port 443')).toHaveCount(0);
+	expect(fake.posts.some((p) => p.path.endsWith('/update'))).toBe(false);
+	await blade.getByRole('button', { name: 'Approve update' }).click();
+
+	await expect(row.getByText('Update available')).toHaveCount(0);
+	const update = fake.posts.find((p) => p.path.endsWith('/update'));
+	expect(update?.body).toMatchObject({ digest: DIGEST_2, permissions: grownPermissions });
+});
+
+test('the pipeline form asks once, at save time, to allow a local host', async ({ page }) => {
+	const fake = newFake({ records: [record('1.2.0', DIGEST_1)] });
+	await fakeCommunity(page, fake);
+	await page.route('**/api/v1/plugins', async (route) => {
+		const res = await route.fetch();
+		const data = (await res.json()) as { plugins?: unknown[] };
+		const plugin = {
+			id: ID,
+			name: 'Kelp warehouse',
+			description: 'Catalogs the tables of a Kelp warehouse.',
+			config_spec: [{ name: 'host', type: 'string', label: 'Host', description: 'Where the warehouse listens.', required: true, sensitive: false }]
+		};
+		await route.fulfill({ response: res, json: { ...data, plugins: [...(data.plugins ?? []), plugin] } });
+	});
+	await page.route('**/api/v1/ingestion/validate', (route) => route.fulfill({ json: { valid: true } }));
+	const created: Record<string, unknown>[] = [];
+	await page.route('**/api/v1/ingestion/schedules', async (route) => {
+		if (route.request().method() !== 'POST') return route.fallback();
+		created.push(JSON.parse(route.request().postData() ?? '{}'));
+		await route.fulfill({ status: 201, json: {} });
+	});
+
+	await page.goto(`/pipelines/new?plugin=${encodeURIComponent(ID)}`);
+	await page.getByRole('textbox', { name: 'Pipeline name' }).fill('kelp-local');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	await page.getByRole('textbox', { name: 'Host' }).fill('localhost:5433');
+	await page.getByRole('button', { name: 'Check and continue' }).click();
+	await page.getByRole('button', { name: 'Create pipeline' }).click();
+
+	const confirm = page.getByTestId('allowance-confirm');
+	await expect(confirm.getByText('This pipeline connects to localhost:5433. Allow?')).toBeVisible();
+	expect(created).toHaveLength(0);
+	await page.getByRole('button', { name: 'Allow and create pipeline' }).click();
+
+	await expect.poll(() => created.length).toBe(1);
+	expect(fake.posts.find((p) => p.path === '/allowances')?.body).toEqual({ pipeline: 'kelp-local', plugin_id: ID, hosts: ['localhost:5433'], paths: [] });
+	expect(created[0]).toMatchObject({ name: 'kelp-local', plugin_id: ID, config: { host: 'localhost:5433' } });
+});
+
+test('turned off, the Community tab says why and names the setting', async ({ page }) => {
+	const ctx = await api();
+	const live = await call<{ status: { enabled: boolean } }>(ctx, 'GET', '/api/v1/plugins/community');
+	await ctx.dispose();
+	if (live.status.enabled) {
+		// A target that turns community plugins on can't show this state from its own answer, so the fixture says they are off.
+		await fakeCommunity(page, newFake({ status: { ...status, enabled: false } }));
+	}
+	await page.goto('/settings/plugins?tab=community');
+	const off = page.getByTestId('community-disabled');
+	await expect(off.getByText('Community plugins are turned off')).toBeVisible();
+	await expect(off.getByText(/plugins\.community\.enabled/)).toBeVisible();
+	await expect(off.getByRole('link')).toBeVisible();
+});
+
+test.describe('a viewer', () => {
+	test.use({ storageState: { cookies: [], origins: [] } });
+
+	let ctx: APIRequestContext;
+	let viewer: Viewer;
+
+	test.beforeAll(async () => {
+		ctx = await api();
+		viewer = await createViewer(ctx);
+	});
+
+	test.afterAll(async () => {
+		await viewer?.cleanup();
+		await ctx?.dispose();
+	});
+
+	test('sees the registry, is told to ask an administrator and sees no permission names', async ({ page }) => {
+		await signIn(page, viewer.username, viewer.password, viewer.ownPassword);
+		await fakeCommunity(page, newFake());
+		await page.goto('/settings/plugins?tab=community');
+
+		// Said once by the registry and once by the install-by-reference form.
+		await expect(page.getByText('Ask an administrator to approve community plugins.')).toHaveCount(2);
+		await expect(page.getByTestId('community-card').filter({ hasText: ID })).toBeVisible();
+		expect((await pageText(page)).match(permissionPattern) ?? []).toEqual([]);
+	});
+});

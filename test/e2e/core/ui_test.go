@@ -28,6 +28,9 @@ func TestUIViewer(t *testing.T) { playwright(t, "tests/viewer.spec.ts") }
 // TestUIViewerInsights opens Insights as the same lowest-role user, whose role grants metrics:view; it is its own test so it can be listed in expected_failures.json without hiding the other viewer checks.
 func TestUIViewerInsights(t *testing.T) { playwright(t, "tests/viewer-insights.spec.ts") }
 
+// TestUICommunity runs the community plugin journeys in the console (browse, review and approve, an update that asks for more, the pipeline form allowing a local host, the turned-off state and a viewer who can't approve) against the community API answered with a fixture plugin, since a real one needs a published, signed image and a sandboxed runtime.
+func TestUICommunity(t *testing.T) { playwright(t, "tests/community.spec.ts") }
+
 // playwright runs one spec file of test/e2e/ui (the login setup runs first as its dependency) and reports each Playwright test as a subtest.
 func playwright(t *testing.T, spec string) {
 	c := harness.NewClient(t)
