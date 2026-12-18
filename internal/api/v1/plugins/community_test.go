@@ -44,6 +44,7 @@ func TestCommunityRoutesNeedTheirPermission(t *testing.T) {
 		"GET /api/v1/plugins/community/allowances":                         "ingestion:view",
 		"POST /api/v1/plugins/community/allowances":                        "ingestion:manage",
 		"POST /api/v1/plugins/community/allowances/revoke":                 "ingestion:manage",
+		"POST /api/v1/plugins/community/allowances/needs":                  "ingestion:manage",
 		"POST /api/v1/plugins/community/{namespace}/{name}/update":         "plugins:manage",
 		"POST /api/v1/plugins/community/{namespace}/{name}/update/resolve": "plugins:manage",
 		"DELETE /api/v1/plugins/community/{namespace}/{name}":              "plugins:manage",

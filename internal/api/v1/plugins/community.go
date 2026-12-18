@@ -34,6 +34,7 @@ func (h *Handler) communityRoutes() []common.Route {
 		{Path: "/api/v1/plugins/community/allowances", Method: http.MethodGet, Middleware: view, Handler: h.getAllowances},
 		{Path: "/api/v1/plugins/community/allowances", Method: http.MethodPost, Middleware: pipelines, Handler: h.confirmAllowances},
 		{Path: "/api/v1/plugins/community/allowances/revoke", Method: http.MethodPost, Middleware: pipelines, Handler: h.revokeAllowances},
+		{Path: "/api/v1/plugins/community/allowances/needs", Method: http.MethodPost, Middleware: pipelines, Handler: h.allowanceNeeds},
 		{Path: "/api/v1/plugins/community/{namespace}/{name}/update", Method: http.MethodPost, Middleware: admin, Handler: h.updateCommunity},
 		{Path: "/api/v1/plugins/community/{namespace}/{name}/update/resolve", Method: http.MethodPost, Middleware: admin, Handler: h.resolveCommunityUpdate},
 		{Path: "/api/v1/plugins/community/{namespace}/{name}", Method: http.MethodDelete, Middleware: admin, Handler: h.removeCommunity},
@@ -49,6 +50,8 @@ type CommunityPluginsResponse struct {
 // CommunityRegistryResponse is the registry's listing of community plugins.
 type CommunityRegistryResponse struct {
 	Plugins []approvals.RegistryEntry `json:"plugins"`
+	// NotAllowed lists the plugins, as namespace/name, whose latest version the operator's allowlist (plugins.community.allowlist) does not let anyone approve.
+	NotAllowed []string `json:"not_allowed"`
 } // @name CommunityRegistryResponse
 
 // ResolveCommunityPluginRequest names a plugin to review: namespace/name from the registry, or an image with the GitHub repository that signs it.
@@ -149,7 +152,13 @@ func (h *Handler) communityRegistry(w http.ResponseWriter, r *http.Request) {
 	if entries == nil {
 		entries = []approvals.RegistryEntry{}
 	}
-	common.RespondJSON(w, http.StatusOK, CommunityRegistryResponse{Plugins: entries})
+	resp := CommunityRegistryResponse{Plugins: entries, NotAllowed: []string{}}
+	for _, e := range entries {
+		if latest, ok := e.Latest(); ok && !h.community.AllowedByOperator(r.Context(), e.ID(), latest.Digest) {
+			resp.NotAllowed = append(resp.NotAllowed, e.ID())
+		}
+	}
+	common.RespondJSON(w, http.StatusOK, resp)
 }
 
 // @Summary Review a community plugin before approving it
@@ -408,6 +417,49 @@ func (h *Handler) confirmAllowances(w http.ResponseWriter, r *http.Request) {
 // @Router /api/v1/plugins/community/allowances/revoke [post]
 func (h *Handler) revokeAllowances(w http.ResponseWriter, r *http.Request) {
 	h.changeAllowances(w, r, h.community.Revoke)
+}
+
+// CommunityAllowanceNeedsRequest is a pipeline's settings, saved or about to be, to check for what its owner still has to allow.
+type CommunityAllowanceNeedsRequest struct {
+	Pipeline string         `json:"pipeline"`
+	PluginID string         `json:"plugin_id"`
+	Config   map[string]any `json:"config"`
+} // @name CommunityAllowanceNeedsRequest
+
+// @Summary List what a pipeline's settings point a community plugin at that its owner has not allowed yet
+// @Description The private, local or loopback endpoints, Unix sockets and local paths the settings name that the pipeline's owner has not allowed the plugin, so a form can ask once when the pipeline is saved rather than the run failing. Names are looked up to tell a private endpoint from a public one; public endpoints need nothing.
+// @Tags plugins
+// @Accept json
+// @Produce json
+// @Security ApiKeyAuth
+// @Security BearerAuth
+// @Param request body CommunityAllowanceNeedsRequest true "Pipeline settings"
+// @Success 200 {object} approvals.Needs
+// @Failure 400 {object} common.ErrorResponse
+// @Failure 401 {object} common.ErrorResponse
+// @Failure 403 {object} common.ErrorResponse
+// @Failure 404 {object} common.ErrorResponse
+// @ID listCommunityPluginAllowanceNeeds
+// @Router /api/v1/plugins/community/allowances/needs [post]
+func (h *Handler) allowanceNeeds(w http.ResponseWriter, r *http.Request) {
+	if !h.communityAvailable(w) {
+		return
+	}
+	var req CommunityAllowanceNeedsRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		common.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	if req.Pipeline == "" || req.PluginID == "" {
+		common.RespondError(w, http.StatusBadRequest, "pipeline and plugin_id are required")
+		return
+	}
+	needs, err := h.community.Needs(r.Context(), req.Pipeline, req.PluginID, req.Config)
+	if err != nil {
+		respondCommunityError(w, err)
+		return
+	}
+	common.RespondJSON(w, http.StatusOK, needs)
 }
 
 func (h *Handler) changeAllowances(w http.ResponseWriter, r *http.Request, change func(ctx context.Context, pipeline, id string, c approvals.AllowanceChange, actor string) (approvals.Allowances, error)) {

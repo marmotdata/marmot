@@ -1,7 +1,9 @@
 import type { Transport } from "../_http.js";
 import type {
   ApproveCommunityPluginRequest,
+  CommunityAllowanceNeedsRequest,
   CommunityAllowancesRequest,
+  CommunityPluginAllowanceNeeds,
   CommunityPluginAllowances,
   CommunityPluginRecord,
   CommunityPluginReview,
@@ -99,6 +101,13 @@ export class PluginsResource {
     req: CommunityAllowancesRequest,
   ): Promise<CommunityPluginAllowances> {
     return this.transport.post<CommunityPluginAllowances>(`${COMMUNITY}/allowances/revoke`, req);
+  }
+
+  /** The private endpoints, Unix sockets and local paths a pipeline's settings point a community plugin at that its owner has not allowed yet. */
+  async communityAllowanceNeeds(
+    req: CommunityAllowanceNeedsRequest,
+  ): Promise<CommunityPluginAllowanceNeeds> {
+    return this.transport.post<CommunityPluginAllowanceNeeds>(`${COMMUNITY}/allowances/needs`, req);
   }
 
   /** The one-click OAuth sign-ins a community plugin declares, and the redirect URI to register with the provider. */

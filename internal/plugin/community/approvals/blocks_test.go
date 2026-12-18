@@ -78,6 +78,7 @@ func TestBlockStopsARunningPlugin(t *testing.T) {
 		review, err := m.Resolve(ctx, img.ref, identity)
 		require.NoError(t, err)
 		assert.Contains(t, review.Warnings, "The plugin index blocks it, so it cannot be approved: version 0.1.0 is blocked: sends credentials away. Version 0.1.1 fixes it; an administrator can update to it.")
+		assert.Contains(t, review.Notices, approvals.Notice{Kind: approvals.NoticeBlocked, Detail: "version 0.1.0 is blocked: sends credentials away. Version 0.1.1 fixes it; an administrator can update to it"})
 		_, err = m.Approve(ctx, approvals.ApproveRequest{Ref: img.ref, Identity: identity, Digest: review.Digest, Permissions: review.Permissions}, "admin")
 		require.ErrorIs(t, err, approvals.ErrBlocked)
 	})

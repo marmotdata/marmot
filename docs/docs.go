@@ -8210,6 +8210,73 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/plugins/community/allowances/needs": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The private, local or loopback endpoints, Unix sockets and local paths the settings name that the pipeline's owner has not allowed the plugin, so a form can ask once when the pipeline is saved rather than the run failing. Names are looked up to tell a private endpoint from a public one; public endpoints need nothing.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "List what a pipeline's settings point a community plugin at that its owner has not allowed yet",
+                "operationId": "listCommunityPluginAllowanceNeeds",
+                "parameters": [
+                    {
+                        "description": "Pipeline settings",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CommunityAllowanceNeedsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/CommunityPluginAllowanceNeeds"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/plugins/community/allowances/revoke": {
             "post": {
                 "security": [
@@ -17680,6 +17747,21 @@ const docTemplate = `{
                 }
             }
         },
+        "CommunityAllowanceNeedsRequest": {
+            "type": "object",
+            "properties": {
+                "config": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "pipeline": {
+                    "type": "string"
+                },
+                "plugin_id": {
+                    "type": "string"
+                }
+            }
+        },
         "CommunityAllowancesRequest": {
             "type": "object",
             "properties": {
@@ -17721,6 +17803,21 @@ const docTemplate = `{
                 },
                 "value": {
                     "type": "string"
+                }
+            }
+        },
+        "CommunityPluginAllowanceNeeds": {
+            "type": "object",
+            "properties": {
+                "needs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/sandbox.Need"
+                    }
+                },
+                "private_hosts_allowed": {
+                    "description": "PrivateHostsAllowed is false when the operator lets no pipeline reach a private endpoint (plugins.community.allow_private_hosts), so an endpoint need cannot be allowed.",
+                    "type": "boolean"
                 }
             }
         },
@@ -17942,6 +18039,13 @@ const docTemplate = `{
                 "namespace": {
                     "type": "string"
                 },
+                "notices": {
+                    "description": "Notices are the same reasons by kind, with the value each names, so a console can say them in its reader's language.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/CommunityPluginReviewNotice"
+                    }
+                },
                 "oci_repository": {
                     "type": "string"
                 },
@@ -17970,6 +18074,20 @@ const docTemplate = `{
                 },
                 "workflow": {
                     "description": "Workflow is the workflow file that signed the image.",
+                    "type": "string"
+                }
+            }
+        },
+        "CommunityPluginReviewNotice": {
+            "type": "object",
+            "properties": {
+                "detail": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "value": {
                     "type": "string"
                 }
             }
@@ -18103,6 +18221,10 @@ const docTemplate = `{
                 "oci": {
                     "type": "string"
                 },
+                "rank": {
+                    "description": "Rank orders the listing by popularity, highest first; the registry sets it once it counts installs.",
+                    "type": "number"
+                },
                 "repository": {
                     "type": "object",
                     "properties": {
@@ -18148,6 +18270,13 @@ const docTemplate = `{
         "CommunityRegistryResponse": {
             "type": "object",
             "properties": {
+                "not_allowed": {
+                    "description": "NotAllowed lists the plugins, as namespace/name, whose latest version the operator's allowlist (plugins.community.allowlist) does not let anyone approve.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "plugins": {
                     "type": "array",
                     "items": {
@@ -25918,6 +26047,21 @@ const docTemplate = `{
                 "params": {
                     "type": "object",
                     "additionalProperties": {}
+                }
+            }
+        },
+        "sandbox.Need": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                },
+                "write": {
+                    "description": "Write is set for a path the plugin may change.",
+                    "type": "boolean"
                 }
             }
         },

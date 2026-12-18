@@ -5,6 +5,7 @@ package models
 import (
 	"context"
 	stderrors "errors"
+	"strconv"
 
 	"github.com/go-openapi/errors"
 	"github.com/go-openapi/strfmt"
@@ -51,6 +52,9 @@ type CommunityPluginReview struct {
 	// namespace
 	Namespace string `json:"namespace,omitempty"`
 
+	// Notices are the same reasons by kind, with the value each names, so a console can say them in its reader's language.
+	Notices []*CommunityPluginReviewNotice `json:"notices"`
+
 	// oci repository
 	OciRepository string `json:"oci_repository,omitempty"`
 
@@ -88,6 +92,10 @@ func (m *CommunityPluginReview) Validate(formats strfmt.Registry) error {
 		res = append(res, err)
 	}
 
+	if err := m.validateNotices(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validatePermissions(formats); err != nil {
 		res = append(res, err)
 	}
@@ -113,6 +121,36 @@ func (m *CommunityPluginReview) validateGrowth(formats strfmt.Registry) error {
 func (m *CommunityPluginReview) validateInstalled(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Installed) { // not required
 		return nil
+	}
+
+	return nil
+}
+
+func (m *CommunityPluginReview) validateNotices(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Notices) { // not required
+		return nil
+	}
+
+	for i := 0; i < len(m.Notices); i++ {
+		if typeutils.IsZero(m.Notices[i]) { // not required
+			continue
+		}
+
+		if m.Notices[i] != nil {
+			if err := m.Notices[i].Validate(formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("notices" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("notices" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
 	}
 
 	return nil
@@ -176,6 +214,10 @@ func (m *CommunityPluginReview) ContextValidate(ctx context.Context, formats str
 		res = append(res, err)
 	}
 
+	if err := m.contextValidateNotices(ctx, formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.contextValidatePermissions(ctx, formats); err != nil {
 		res = append(res, err)
 	}
@@ -196,6 +238,35 @@ func (m *CommunityPluginReview) contextValidateGrowth(ctx context.Context, forma
 }
 
 func (m *CommunityPluginReview) contextValidateInstalled(ctx context.Context, formats strfmt.Registry) error {
+
+	return nil
+}
+
+func (m *CommunityPluginReview) contextValidateNotices(ctx context.Context, formats strfmt.Registry) error {
+
+	for i := 0; i < len(m.Notices); i++ {
+
+		if m.Notices[i] != nil {
+
+			if typeutils.IsZero(m.Notices[i]) { // not required
+				return nil
+			}
+
+			if err := m.Notices[i].ContextValidate(ctx, formats); err != nil {
+				ve := new(errors.Validation)
+				if stderrors.As(err, &ve) {
+					return ve.ValidateName("notices" + "." + strconv.Itoa(i))
+				}
+				ce := new(errors.CompositeError)
+				if stderrors.As(err, &ce) {
+					return ce.ValidateName("notices" + "." + strconv.Itoa(i))
+				}
+
+				return err
+			}
+		}
+
+	}
 
 	return nil
 }

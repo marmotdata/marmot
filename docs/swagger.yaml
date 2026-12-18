@@ -825,6 +825,16 @@ definitions:
       transform:
         type: string
     type: object
+  CommunityAllowanceNeedsRequest:
+    properties:
+      config:
+        additionalProperties: {}
+        type: object
+      pipeline:
+        type: string
+      plugin_id:
+        type: string
+    type: object
   CommunityAllowancesRequest:
     properties:
       hosts:
@@ -854,6 +864,18 @@ definitions:
         type: string
       value:
         type: string
+    type: object
+  CommunityPluginAllowanceNeeds:
+    properties:
+      needs:
+        items:
+          $ref: '#/definitions/sandbox.Need'
+        type: array
+      private_hosts_allowed:
+        description: PrivateHostsAllowed is false when the operator lets no pipeline
+          reach a private endpoint (plugins.community.allow_private_hosts), so an
+          endpoint need cannot be allowed.
+        type: boolean
     type: object
   CommunityPluginAllowances:
     properties:
@@ -1004,6 +1026,12 @@ definitions:
         type: string
       namespace:
         type: string
+      notices:
+        description: Notices are the same reasons by kind, with the value each names,
+          so a console can say them in its reader's language.
+        items:
+          $ref: '#/definitions/CommunityPluginReviewNotice'
+        type: array
       oci_repository:
         type: string
       permissions:
@@ -1025,6 +1053,15 @@ definitions:
         type: array
       workflow:
         description: Workflow is the workflow file that signed the image.
+        type: string
+    type: object
+  CommunityPluginReviewNotice:
+    properties:
+      detail:
+        type: string
+      kind:
+        type: string
+      value:
         type: string
     type: object
   CommunityPluginSignIn:
@@ -1117,6 +1154,10 @@ definitions:
         type: string
       oci:
         type: string
+      rank:
+        description: Rank orders the listing by popularity, highest first; the registry
+          sets it once it counts installs.
+        type: number
       repository:
         properties:
           id:
@@ -1146,6 +1187,13 @@ definitions:
     type: object
   CommunityRegistryResponse:
     properties:
+      not_allowed:
+        description: NotAllowed lists the plugins, as namespace/name, whose latest
+          version the operator's allowlist (plugins.community.allowlist) does not
+          let anyone approve.
+        items:
+          type: string
+        type: array
       plugins:
         items:
           $ref: '#/definitions/CommunityRegistryEntry'
@@ -6620,6 +6668,16 @@ definitions:
       params:
         additionalProperties: {}
         type: object
+    type: object
+  sandbox.Need:
+    properties:
+      kind:
+        type: string
+      value:
+        type: string
+      write:
+        description: Write is set for a path the plugin may change.
+        type: boolean
     type: object
   sysinfo.Build:
     properties:
@@ -12414,6 +12472,53 @@ paths:
       - BearerAuth: []
       summary: Allow a pipeline's community plugin to reach a private endpoint or
         a local path
+      tags:
+      - plugins
+  /api/v1/plugins/community/allowances/needs:
+    post:
+      consumes:
+      - application/json
+      description: The private, local or loopback endpoints, Unix sockets and local
+        paths the settings name that the pipeline's owner has not allowed the plugin,
+        so a form can ask once when the pipeline is saved rather than the run failing.
+        Names are looked up to tell a private endpoint from a public one; public endpoints
+        need nothing.
+      operationId: listCommunityPluginAllowanceNeeds
+      parameters:
+      - description: Pipeline settings
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/CommunityAllowanceNeedsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/CommunityPluginAllowanceNeeds'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List what a pipeline's settings point a community plugin at that its
+        owner has not allowed yet
       tags:
       - plugins
   /api/v1/plugins/community/allowances/revoke:

@@ -109,8 +109,10 @@ __all__ = [
     "Bucket",
     "CheckPluginVersionsResponse",
     "ColumnEdge",
+    "CommunityAllowanceNeedsRequest",
     "CommunityAllowancesRequest",
     "CommunityPluginAllowance",
+    "CommunityPluginAllowanceNeeds",
     "CommunityPluginAllowances",
     "CommunityPluginConnectRequest",
     "CommunityPluginConnectResponse",
@@ -120,6 +122,7 @@ __all__ = [
     "CommunityPluginRedeemRequest",
     "CommunityPluginRepository",
     "CommunityPluginReview",
+    "CommunityPluginReviewNotice",
     "CommunityPluginSignIn",
     "CommunityPluginSignInsResponse",
     "CommunityPluginStatus",
@@ -375,6 +378,7 @@ __all__ = [
     "SSOProvidersResponse",
     "SSOSeenGroup",
     "SSOTeamMapping",
+    "SandboxNeed",
     "SavedQuery",
     "SavedQueryInput",
     "Schedule",
@@ -620,11 +624,17 @@ if __import__("typing").TYPE_CHECKING:
         CheckPluginVersionsResponse as CheckPluginVersionsResponse,
     )
     from marmot.generated.models.column_edge import ColumnEdge as ColumnEdge
+    from marmot.generated.models.community_allowance_needs_request import (
+        CommunityAllowanceNeedsRequest as CommunityAllowanceNeedsRequest,
+    )
     from marmot.generated.models.community_allowances_request import (
         CommunityAllowancesRequest as CommunityAllowancesRequest,
     )
     from marmot.generated.models.community_plugin_allowance import (
         CommunityPluginAllowance as CommunityPluginAllowance,
+    )
+    from marmot.generated.models.community_plugin_allowance_needs import (
+        CommunityPluginAllowanceNeeds as CommunityPluginAllowanceNeeds,
     )
     from marmot.generated.models.community_plugin_allowances import (
         CommunityPluginAllowances as CommunityPluginAllowances,
@@ -652,6 +662,9 @@ if __import__("typing").TYPE_CHECKING:
     )
     from marmot.generated.models.community_plugin_review import (
         CommunityPluginReview as CommunityPluginReview,
+    )
+    from marmot.generated.models.community_plugin_review_notice import (
+        CommunityPluginReviewNotice as CommunityPluginReviewNotice,
     )
     from marmot.generated.models.community_plugin_sign_in import (
         CommunityPluginSignIn as CommunityPluginSignIn,
@@ -1180,6 +1193,7 @@ if __import__("typing").TYPE_CHECKING:
     )
     from marmot.generated.models.sso_seen_group import SSOSeenGroup as SSOSeenGroup
     from marmot.generated.models.sso_team_mapping import SSOTeamMapping as SSOTeamMapping
+    from marmot.generated.models.sandbox_need import SandboxNeed as SandboxNeed
     from marmot.generated.models.saved_query import SavedQuery as SavedQuery
     from marmot.generated.models.saved_query_input import SavedQueryInput as SavedQueryInput
     from marmot.generated.models.schedule import Schedule as Schedule
@@ -1453,8 +1467,10 @@ from marmot.generated.models.batch_lineage_result import BatchLineageResult as B
 from marmot.generated.models.bucket import Bucket as Bucket
 from marmot.generated.models.check_plugin_versions_response import CheckPluginVersionsResponse as CheckPluginVersionsResponse
 from marmot.generated.models.column_edge import ColumnEdge as ColumnEdge
+from marmot.generated.models.community_allowance_needs_request import CommunityAllowanceNeedsRequest as CommunityAllowanceNeedsRequest
 from marmot.generated.models.community_allowances_request import CommunityAllowancesRequest as CommunityAllowancesRequest
 from marmot.generated.models.community_plugin_allowance import CommunityPluginAllowance as CommunityPluginAllowance
+from marmot.generated.models.community_plugin_allowance_needs import CommunityPluginAllowanceNeeds as CommunityPluginAllowanceNeeds
 from marmot.generated.models.community_plugin_allowances import CommunityPluginAllowances as CommunityPluginAllowances
 from marmot.generated.models.community_plugin_connect_request import CommunityPluginConnectRequest as CommunityPluginConnectRequest
 from marmot.generated.models.community_plugin_connect_response import CommunityPluginConnectResponse as CommunityPluginConnectResponse
@@ -1464,6 +1480,7 @@ from marmot.generated.models.community_plugin_record import CommunityPluginRecor
 from marmot.generated.models.community_plugin_redeem_request import CommunityPluginRedeemRequest as CommunityPluginRedeemRequest
 from marmot.generated.models.community_plugin_repository import CommunityPluginRepository as CommunityPluginRepository
 from marmot.generated.models.community_plugin_review import CommunityPluginReview as CommunityPluginReview
+from marmot.generated.models.community_plugin_review_notice import CommunityPluginReviewNotice as CommunityPluginReviewNotice
 from marmot.generated.models.community_plugin_sign_in import CommunityPluginSignIn as CommunityPluginSignIn
 from marmot.generated.models.community_plugin_sign_ins_response import CommunityPluginSignInsResponse as CommunityPluginSignInsResponse
 from marmot.generated.models.community_plugin_status import CommunityPluginStatus as CommunityPluginStatus
@@ -1719,6 +1736,7 @@ from marmot.generated.models.sso_provider_status_list import SSOProviderStatusLi
 from marmot.generated.models.sso_providers_response import SSOProvidersResponse as SSOProvidersResponse
 from marmot.generated.models.sso_seen_group import SSOSeenGroup as SSOSeenGroup
 from marmot.generated.models.sso_team_mapping import SSOTeamMapping as SSOTeamMapping
+from marmot.generated.models.sandbox_need import SandboxNeed as SandboxNeed
 from marmot.generated.models.saved_query import SavedQuery as SavedQuery
 from marmot.generated.models.saved_query_input import SavedQueryInput as SavedQueryInput
 from marmot.generated.models.schedule import Schedule as Schedule

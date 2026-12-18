@@ -225,6 +225,11 @@ func (m *Manager) checkAllowlist(ctx context.Context, id, digest string, fresh b
 	return nil
 }
 
+// AllowedByOperator reports whether the operator's allowlist lets id at digest be approved: true when there is no allowlist, false when it cannot be read.
+func (m *Manager) AllowedByOperator(ctx context.Context, id, digest string) bool {
+	return m.checkAllowlist(ctx, id, digest, false) == nil
+}
+
 // List returns every approved community plugin.
 func (m *Manager) List(ctx context.Context) ([]Record, error) {
 	return m.store.list(ctx)

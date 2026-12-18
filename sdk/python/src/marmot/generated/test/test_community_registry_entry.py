@@ -42,6 +42,7 @@ class TestCommunityRegistryEntry(unittest.TestCase):
                 name = '',
                 namespace = '',
                 oci = '',
+                rank = 1.337,
                 repository = marmot.generated.models.community_registry_entry_repository.CommunityRegistryEntry_repository(
                     id = '',
                     owner_id = '',

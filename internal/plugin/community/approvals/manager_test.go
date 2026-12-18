@@ -53,6 +53,7 @@ func TestResolveShowsTheReviewWithoutRunningAnything(t *testing.T) {
 	assert.Contains(t, review.Lines, "Connects to the host you set in its host setting (port 5432 unless the setting names one)")
 	assert.Contains(t, review.Lines, "Reads files at the path you set in its path setting")
 	assert.Len(t, review.Warnings, 1, "an image named directly is not in the registry")
+	assert.Equal(t, []approvals.Notice{{Kind: approvals.NoticeUnlisted, Value: sourceRepo}}, review.Notices, "each warning has its notice by kind")
 	_, err = e.registry.Get(pluginID)
 	assert.Error(t, err, "resolving registers nothing")
 
@@ -167,9 +168,15 @@ func TestApproveRunUpdateAndRemove(t *testing.T) {
 		require.ErrorAs(t, err, &approval)
 		assert.Equal(t, path, approval.Approve)
 		assert.Contains(t, err.Error(), "Pipeline orders-file needs approval to read "+path)
+		needs, err := m.Needs(ctx, "orders-file", pluginID, map[string]any{"path": path})
+		require.NoError(t, err)
+		assert.Equal(t, []sandbox.Need{{Kind: sandbox.NeedPath, Value: path}}, needs.Needs, "a form can ask for the path before the run")
 
 		_, err = m.Confirm(ctx, "orders-file", pluginID, approvals.AllowanceChange{Paths: []string{path}}, "owner")
 		require.NoError(t, err)
+		needs, err = m.Needs(ctx, "orders-file", pluginID, map[string]any{"path": path})
+		require.NoError(t, err)
+		assert.Empty(t, needs.Needs)
 		require.NoError(t, communityRun(t, m, e.registry, db, "orders-file", map[string]any{"path": path}))
 		allowed, err := m.Allowances(ctx, "orders-file", pluginID)
 		require.NoError(t, err)
@@ -180,8 +187,18 @@ func TestApproveRunUpdateAndRemove(t *testing.T) {
 	t.Run("a private endpoint needs the owner's allowance before the plugin starts", func(t *testing.T) {
 		err := communityRun(t, m, e.registry, db, "orders-local", map[string]any{"host": "localhost"})
 		require.ErrorContains(t, err, "Pipeline orders-local needs approval to connect to localhost:5432")
+		needs, err := m.Needs(ctx, "orders-local", pluginID, map[string]any{"host": "localhost"})
+		require.NoError(t, err)
+		assert.Equal(t, []sandbox.Need{{Kind: sandbox.NeedHost, Value: "localhost:5432"}}, needs.Needs)
+		assert.True(t, needs.PrivateHostsAllowed)
 		_, err = m.Confirm(ctx, "orders-local", pluginID, approvals.AllowanceChange{Hosts: []string{"localhost:5432"}}, "owner")
 		require.NoError(t, err)
+		needs, err = m.Needs(ctx, "orders-local", pluginID, map[string]any{"host": "localhost"})
+		require.NoError(t, err)
+		assert.Empty(t, needs.Needs)
+		needs, err = m.Needs(ctx, "orders-other", pluginID, map[string]any{"host": "localhost"})
+		require.NoError(t, err)
+		assert.Len(t, needs.Needs, 1, "an allowance belongs to its own pipeline")
 		require.NoError(t, communityRun(t, m, e.registry, db, "orders-local", map[string]any{"host": "localhost"}))
 
 		t.Run("changing the host drops the confirmation", func(t *testing.T) {
@@ -291,9 +308,14 @@ func TestAllowlist(t *testing.T) {
 	_, err := m.Approve(ctx, approvals.ApproveRequest{Ref: img.ref, Identity: identity, Digest: img.digest, Permissions: fixturePermissions(t)}, "admin")
 	require.ErrorIs(t, err, approvals.ErrNotAllowed)
 	assert.Contains(t, err.Error(), "plugins.community.allowlist")
+	assert.False(t, m.AllowedByOperator(ctx, pluginID, img.digest))
+	review, err := m.Resolve(ctx, img.ref, identity)
+	require.NoError(t, err, "a plugin the allowlist leaves out can still be reviewed")
+	assert.Contains(t, review.Notices, approvals.Notice{Kind: approvals.NoticeNotAllowed})
 
 	require.NoError(t, os.WriteFile(list, []byte(pluginID+"@"+img.digest+"\n"), 0o600))
 	approve(t, m, img.ref)
+	assert.True(t, m.AllowedByOperator(ctx, pluginID, img.digest))
 
 	t.Run("a malformed line is an error, never a wider list", func(t *testing.T) {
 		require.NoError(t, os.WriteFile(list, []byte(pluginID+"\n"), 0o600))

@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -39,6 +39,10 @@ class CommunityRegistryEntry(BaseModel):
     name: StrictStr | None = None
     namespace: StrictStr | None = None
     oci: StrictStr | None = None
+    rank: StrictFloat | StrictInt | None = Field(
+        default=None,
+        description="Rank orders the listing by popularity, highest first; the registry sets it once it counts installs.",
+    )
     repository: CommunityRegistryEntryRepository | None = None
     status: CommunityRegistryEntryStatus | None = None
     tier: StrictStr | None = None
@@ -50,6 +54,7 @@ class CommunityRegistryEntry(BaseModel):
         "name",
         "namespace",
         "oci",
+        "rank",
         "repository",
         "status",
         "tier",
@@ -130,6 +135,7 @@ class CommunityRegistryEntry(BaseModel):
                 "name": obj.get("name"),
                 "namespace": obj.get("namespace"),
                 "oci": obj.get("oci"),
+                "rank": obj.get("rank"),
                 "repository": CommunityRegistryEntryRepository.from_dict(obj["repository"])
                 if obj.get("repository") is not None
                 else None,

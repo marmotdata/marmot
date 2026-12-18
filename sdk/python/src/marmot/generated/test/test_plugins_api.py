@@ -131,6 +131,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         List the community plugins runners may run
         """
 
+    async def test_list_community_plugin_allowance_needs(self) -> None:
+        """Test case for list_community_plugin_allowance_needs
+
+        List what a pipeline's settings point a community plugin at that its owner has not allowed yet
+        """
+
+    def test_list_community_plugin_allowance_needs_sync(self) -> None:
+        """Test case for list_community_plugin_allowance_needs (synchronous)
+
+        List what a pipeline's settings point a community plugin at that its owner has not allowed yet
+        """
+
     async def test_list_community_plugin_sign_ins(self) -> None:
         """Test case for list_community_plugin_sign_ins
 

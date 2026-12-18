@@ -33,6 +33,9 @@ class TestCommunityRegistryResponse(unittest.TestCase):
         model = CommunityRegistryResponse()
         if include_optional:
             return CommunityRegistryResponse(
+                not_allowed = [
+                    ''
+                    ],
                 plugins = [
                     marmot.generated.models.community_registry_entry.CommunityRegistryEntry(
                         description = '',
@@ -44,6 +47,7 @@ class TestCommunityRegistryResponse(unittest.TestCase):
                         name = '',
                         namespace = '',
                         oci = '',
+                        rank = 1.337,
                         repository = marmot.generated.models.community_registry_entry_repository.CommunityRegistryEntry_repository(
                             id = '',
                             owner_id = '',

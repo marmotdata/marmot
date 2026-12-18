@@ -22,6 +22,7 @@ from typing_extensions import Self
 
 from marmot.generated.models.community_plugin_record import CommunityPluginRecord
 from marmot.generated.models.community_plugin_repository import CommunityPluginRepository
+from marmot.generated.models.community_plugin_review_notice import CommunityPluginReviewNotice
 from marmot.generated.models.pluginsdk_permission_growth import PluginsdkPermissionGrowth
 from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions
 
@@ -56,6 +57,10 @@ class CommunityPluginReview(BaseModel):
     )
     name: StrictStr | None = None
     namespace: StrictStr | None = None
+    notices: list[CommunityPluginReviewNotice] | None = Field(
+        default=None,
+        description="Notices are the same reasons by kind, with the value each names, so a console can say them in its reader's language.",
+    )
     oci_repository: StrictStr | None = None
     permissions: PluginsdkPermissions | None = None
     repository: CommunityPluginRepository | None = None
@@ -82,6 +87,7 @@ class CommunityPluginReview(BaseModel):
         "manifest",
         "name",
         "namespace",
+        "notices",
         "oci_repository",
         "permissions",
         "repository",
@@ -135,6 +141,13 @@ class CommunityPluginReview(BaseModel):
         # override the default output from pydantic by calling `to_dict()` of installed
         if self.installed:
             _dict["installed"] = self.installed.to_dict()
+        # override the default output from pydantic by calling `to_dict()` of each item in notices (list)
+        _items = []
+        if self.notices:
+            for _item_notices in self.notices:
+                if _item_notices:
+                    _items.append(_item_notices.to_dict())
+            _dict["notices"] = _items
         # override the default output from pydantic by calling `to_dict()` of permissions
         if self.permissions:
             _dict["permissions"] = self.permissions.to_dict()
@@ -168,6 +181,11 @@ class CommunityPluginReview(BaseModel):
                 "manifest": obj.get("manifest"),
                 "name": obj.get("name"),
                 "namespace": obj.get("namespace"),
+                "notices": [
+                    CommunityPluginReviewNotice.from_dict(_item) for _item in obj["notices"]
+                ]
+                if obj.get("notices") is not None
+                else None,
                 "oci_repository": obj.get("oci_repository"),
                 "permissions": PluginsdkPermissions.from_dict(obj["permissions"])
                 if obj.get("permissions") is not None

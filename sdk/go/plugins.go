@@ -203,6 +203,21 @@ func (s *PluginsService) RevokeCommunityAllowances(ctx context.Context, req *Com
 	return resp.Payload, nil
 }
 
+// CommunityAllowanceNeedsRequest is a pipeline's settings to check for what its owner still has to allow.
+type CommunityAllowanceNeedsRequest = models.CommunityAllowanceNeedsRequest
+
+// CommunityPluginAllowanceNeeds is what a pipeline's settings point a community plugin at that its owner has not allowed yet.
+type CommunityPluginAllowanceNeeds = models.CommunityPluginAllowanceNeeds
+
+// CommunityAllowanceNeeds lists the private endpoints, Unix sockets and local paths a pipeline's settings point a community plugin at that its owner has not allowed yet.
+func (s *PluginsService) CommunityAllowanceNeeds(ctx context.Context, req *CommunityAllowanceNeedsRequest) (*CommunityPluginAllowanceNeeds, error) {
+	resp, err := s.gen.Plugins.ListCommunityPluginAllowanceNeeds(plugins.NewListCommunityPluginAllowanceNeedsParams().WithContext(ctx).WithRequest(req), nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
 // CommunityPluginSignIn is one one-click OAuth sign-in a community plugin declares, and whether an administrator registered an OAuth app for it.
 type CommunityPluginSignIn = models.CommunityPluginSignIn
 

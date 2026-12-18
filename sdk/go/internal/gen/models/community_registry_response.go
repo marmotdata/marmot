@@ -18,6 +18,9 @@ import (
 // swagger:model CommunityRegistryResponse
 type CommunityRegistryResponse struct {
 
+	// NotAllowed lists the plugins, as namespace/name, whose latest version the operator's allowlist (plugins.community.allowlist) does not let anyone approve.
+	NotAllowed []string `json:"not_allowed"`
+
 	// plugins
 	Plugins []*CommunityRegistryEntry `json:"plugins"`
 }

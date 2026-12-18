@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,8 +28,12 @@ class CommunityRegistryResponse(BaseModel):
     CommunityRegistryResponse
     """
 
+    not_allowed: list[StrictStr] | None = Field(
+        default=None,
+        description="NotAllowed lists the plugins, as namespace/name, whose latest version the operator's allowlist (plugins.community.allowlist) does not let anyone approve.",
+    )
     plugins: list[CommunityRegistryEntry] | None = None
-    __properties: ClassVar[list[str]] = ["plugins"]
+    __properties: ClassVar[list[str]] = ["not_allowed", "plugins"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -88,8 +92,9 @@ class CommunityRegistryResponse(BaseModel):
 
         return cls.model_validate(
             {
+                "not_allowed": obj.get("not_allowed"),
                 "plugins": [CommunityRegistryEntry.from_dict(_item) for _item in obj["plugins"]]
                 if obj.get("plugins") is not None
-                else None
+                else None,
             }
         )

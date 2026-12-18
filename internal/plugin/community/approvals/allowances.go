@@ -261,6 +261,35 @@ func sameHost(a, b string) bool {
 	return errA == nil && errB == nil && na == nb
 }
 
+// Needs is what a pipeline's settings point a community plugin at that its owner has not allowed yet.
+type Needs struct {
+	Needs []sandbox.Need `json:"needs"`
+	// PrivateHostsAllowed is false when the operator lets no pipeline reach a private endpoint (plugins.community.allow_private_hosts), so an endpoint need cannot be allowed.
+	PrivateHostsAllowed bool `json:"private_hosts_allowed"`
+} // @name CommunityPluginAllowanceNeeds
+
+// Needs lists the private, local or loopback endpoints, Unix sockets and local paths config points approved plugin id at that pipeline's owner has not allowed, looking names up to tell a private endpoint from a public one. Allowances for values config no longer names do not count, as at the next run.
+func (m *Manager) Needs(ctx context.Context, pipeline, id string, config map[string]any) (Needs, error) {
+	rec, err := m.store.get(ctx, id)
+	if err != nil {
+		return Needs{}, err
+	}
+	if rec == nil || !rec.Enabled {
+		return Needs{}, notApproved(id, rec)
+	}
+	a, err := m.Allowances(ctx, pipeline, id)
+	if err != nil {
+		return Needs{}, err
+	}
+	raw := pluginsdk.RawConfig(config)
+	run := a.Within(sandbox.Named(rec.Permissions, raw)).Run()
+	needs := sandbox.Unconfirmed(sandbox.Needs(ctx, rec.Permissions, raw, nil), run)
+	if needs == nil {
+		needs = []sandbox.Need{}
+	}
+	return Needs{Needs: needs, PrivateHostsAllowed: m.cfg.Settings.AllowPrivateHosts}, nil
+}
+
 // RunFor prepares one run of a pipeline of community plugin id with config: it drops allowances the config no longer names and returns a run that carries the rest, with the pipeline's limits.
 func (m *Manager) RunFor(ctx context.Context, pipeline, id string, config map[string]any) (*sandbox.Run, error) {
 	if err := m.usable(); err != nil {

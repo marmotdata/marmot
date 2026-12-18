@@ -117,6 +117,12 @@ class TestCommunityPluginReview(unittest.TestCase):
                 manifest = '',
                 name = '',
                 namespace = '',
+                notices = [
+                    marmot.generated.models.community_plugin_review_notice.CommunityPluginReviewNotice(
+                        detail = '',
+                        kind = '',
+                        value = '', )
+                    ],
                 oci_repository = '',
                 permissions = marmot.generated.models.pluginsdk/permissions.pluginsdk.Permissions(
                     capabilities = [

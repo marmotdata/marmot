@@ -36,6 +36,9 @@ type CommunityRegistryEntry struct {
 	// oci
 	Oci string `json:"oci,omitempty"`
 
+	// Rank orders the listing by popularity, highest first; the registry sets it once it counts installs.
+	Rank float64 `json:"rank,omitempty"`
+
 	// repository
 	Repository *CommunityRegistryEntryRepository `json:"repository,omitempty"`
 

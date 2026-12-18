@@ -59,7 +59,9 @@ type RegistryEntry struct {
 		SourceRepository string `json:"source_repository"`
 	} `json:"identity"`
 	Versions []RegistryVersion `json:"versions"`
-	Status   struct {
+	// Rank orders the listing by popularity, highest first; the registry sets it once it counts installs.
+	Rank   float64 `json:"rank,omitempty"`
+	Status struct {
 		State        string   `json:"state"`
 		Problems     []string `json:"problems,omitempty"`
 		NewPublisher bool     `json:"new_publisher,omitempty"`
@@ -119,6 +121,8 @@ type Review struct {
 	Lines []string `json:"lines"`
 	// Warnings are reasons to look twice, empty when there are none.
 	Warnings []string `json:"warnings"`
+	// Notices are the same reasons by kind, with the value each names, so a console can say them in its reader's language.
+	Notices []Notice `json:"notices"`
 	// Installed is the approved version this would replace, for an update.
 	Installed *Record `json:"installed,omitempty"`
 	// Growth is what this version may do that the approved one may not, for an update.
@@ -126,6 +130,34 @@ type Review struct {
 	// Manifest is the plugin's marmot-plugin.yaml as its image carries it.
 	Manifest string `json:"manifest"`
 } // @name CommunityPluginReview
+
+// The kinds of Notice.
+const (
+	NoticeUnlisted         = "unlisted"
+	NoticeNewPublisher     = "new_publisher"
+	NoticeRegistryState    = "registry_state"
+	NoticeRegistryProblem  = "registry_problem"
+	NoticeLookalike        = "lookalike"
+	NoticeResourcesUnshown = "resources_unshown"
+	NoticeBroadWildcard    = "broad_wildcard"
+	NoticeBlocked          = "blocked"
+	NoticeAdvisory         = "advisory"
+	NoticeGrown            = "grown"
+	NoticeNotAllowed       = "not_allowed"
+)
+
+// Notice is one reason to look twice at a plugin before approving it: Value is what it names (a repository, a state, a built-in plugin or a domain) and Detail is text from the registry or the plugin index, shown as it is.
+type Notice struct {
+	Kind   string `json:"kind"`
+	Value  string `json:"value,omitempty"`
+	Detail string `json:"detail,omitempty"`
+} // @name CommunityPluginReviewNotice
+
+// warn adds a warning and its notice.
+func (r *Review) warn(text string, n Notice) {
+	r.Warnings = append(r.Warnings, text)
+	r.Notices = append(r.Notices, n)
+}
 
 // ErrNotFound is returned, wrapped, for a plugin the registry or the image does not have.
 var ErrNotFound = errors.New("community plugin not found")
@@ -344,37 +376,43 @@ func (m *Manager) review(ctx context.Context, in *resolveInput) (*Review, error)
 		Manifest:          img.manifest,
 		Lines:             permissionLines(manifest.Permissions),
 		Warnings:          []string{},
+		Notices:           []Notice{},
 	}
 	if in.tier == TierUnlisted {
-		review.Warnings = append(review.Warnings, "This plugin is not listed in the plugin registry. You are trusting the repository "+in.identity.Repository+" directly.")
+		review.warn("This plugin is not listed in the plugin registry. You are trusting the repository "+in.identity.Repository+" directly.", Notice{Kind: NoticeUnlisted, Value: in.identity.Repository})
 	}
 	if in.entry != nil {
 		if in.entry.Status.NewPublisher {
-			review.Warnings = append(review.Warnings, "The publisher is new to the plugin registry.")
+			review.warn("The publisher is new to the plugin registry.", Notice{Kind: NoticeNewPublisher})
 		}
 		if in.entry.Status.State != "" && in.entry.Status.State != "listed" {
-			review.Warnings = append(review.Warnings, fmt.Sprintf("The registry marks this plugin as %s.", in.entry.Status.State))
+			review.warn(fmt.Sprintf("The registry marks this plugin as %s.", in.entry.Status.State), Notice{Kind: NoticeRegistryState, Value: in.entry.Status.State})
 		}
-		review.Warnings = append(review.Warnings, in.entry.Status.Problems...)
+		for _, problem := range in.entry.Status.Problems {
+			review.warn(problem, Notice{Kind: NoticeRegistryProblem, Detail: problem})
+		}
 	}
 	if core := lookalike(manifest.Name); core != "" {
-		review.Warnings = append(review.Warnings, fmt.Sprintf("Its name is one letter away from the built-in plugin %s. Check that this is the plugin you meant.", core))
+		review.warn(fmt.Sprintf("Its name is one letter away from the built-in plugin %s. Check that this is the plugin you meant.", core), Notice{Kind: NoticeLookalike, Value: core})
 	}
 	if resourcesSetAside {
-		review.Warnings = append(review.Warnings, "It declares the memory and processes it expects to need, which this version of Marmot cannot show. It runs under the operator's limits.")
+		review.warn("It declares the memory and processes it expects to need, which this version of Marmot cannot show. It runs under the operator's limits.", Notice{Kind: NoticeResourcesUnshown})
 	}
 	for _, rule := range manifest.Permissions.Network {
 		if strings.HasPrefix(rule.Host, "*.") {
-			review.Warnings = append(review.Warnings, fmt.Sprintf("It may connect to any host under %s, so data it reads could be sent to any of them.", rule.Host[2:]))
+			review.warn(fmt.Sprintf("It may connect to any host under %s, so data it reads could be sent to any of them.", rule.Host[2:]), Notice{Kind: NoticeBroadWildcard, Value: rule.Host[2:]})
 		}
+	}
+	if err := m.checkAllowlist(ctx, id, img.digest, false); errors.Is(err, ErrNotAllowed) {
+		review.warn("The operator of this Marmot does not allow this plugin version, so it cannot be approved.", Notice{Kind: NoticeNotAllowed})
 	}
 	candidate := Record{ID: id, Version: img.version, Digest: img.digest, OwnerID: verified.OwnerID, RepositoryID: verified.RepositoryID}
 	blocks := m.currentBlocks()
 	if reason := blockFor(blocks, candidate); reason != "" {
-		review.Warnings = append(review.Warnings, "The plugin index blocks it, so it cannot be approved: "+reason+".")
+		review.warn("The plugin index blocks it, so it cannot be approved: "+reason+".", Notice{Kind: NoticeBlocked, Detail: reason})
 	} else {
 		for _, n := range notices(blocks, candidate) {
-			review.Warnings = append(review.Warnings, n.Detail+".")
+			review.warn(n.Detail+".", Notice{Kind: NoticeAdvisory, Detail: n.Detail})
 		}
 	}
 	if installed, err := m.store.get(ctx, id); err == nil && installed != nil {
@@ -382,7 +420,7 @@ func (m *Manager) review(ctx context.Context, in *resolveInput) (*Review, error)
 		growth := installed.Permissions.Diff(manifest.Permissions)
 		if !growth.Empty() {
 			review.Growth = &growth
-			review.Warnings = append(review.Warnings, "This version asks for more than the approved one: "+strings.Join(permissionLines(growthPermissions(growth)), "; ")+".")
+			review.warn("This version asks for more than the approved one: "+strings.Join(permissionLines(growthPermissions(growth)), "; ")+".", Notice{Kind: NoticeGrown})
 		}
 		if installed.RepositoryID != verified.RepositoryID || installed.OwnerID != verified.OwnerID {
 			return nil, fmt.Errorf("%s is approved from the GitHub repository with ID %s (owner %s), but this image is signed by repository %s (owner %s). A repository that was deleted and recreated, or moved to another owner, is a different publisher: remove the plugin and approve it again", id, installed.RepositoryID, installed.OwnerID, verified.RepositoryID, verified.OwnerID)
