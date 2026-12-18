@@ -150,6 +150,11 @@ function pluginPath(id: string): string {
 	return `/plugins/community/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`;
 }
 
+/** Who publishes a community plugin: the namespace of its namespace/name ID. */
+export function communityOwner(id: string): string {
+	return id.split('/')[0];
+}
+
 /** Whether a plugin ID names a community plugin: namespace/name, where core IDs have no slash. */
 export function isCommunityId(id: string): boolean {
 	return id.includes('/');

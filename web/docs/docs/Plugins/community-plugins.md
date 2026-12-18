@@ -3,7 +3,15 @@ title: Community plugins
 description: How Marmot verifies, approves and sandboxes plugins published by people outside the Marmot project, and what a community plugin can and can't do.
 ---
 
+import { TipBox } from '@site/src/components/Steps';
+
 # Community plugins
+
+<TipBox variant="warning">
+
+Community plugins are published by their authors, not the Marmot project. The Marmot project does not review, maintain or support them and is not responsible for what they do. Marmot checks each release's signature and runs it in a sandbox, but read its permissions and source before you install it.
+
+</TipBox>
 
 Community plugins are plugins published by people outside the Marmot project, each from its own GitHub repository, and installed by `<owner>/<name>`. An administrator approves each one at an exact version, and Marmot runs it in a sandbox that lets it do only what it declared. Marmot connects out to the plugin registry to read its listing and to the plugin's OCI registry to download it; neither ever connects to Marmot. The plugin itself opens no connection: Marmot opens each one for it, out to the hosts its permissions name, and nothing connects in to the plugin. [Install community plugins](../Configure/install-community-plugins.md) covers setting them up, and [Create a community plugin](../Develop/create-community-plugin.md) covers publishing one.
 

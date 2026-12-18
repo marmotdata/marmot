@@ -79,7 +79,7 @@ func TestPrintCommunityReviewShowsWarningsOnlyWhenThereAreAny(t *testing.T) {
 	}
 	review.Repository = &marmot.CommunityPluginRepository{URL: "https://github.com/kelp-data/marmot-plugin-warehouse"}
 	var out bytes.Buffer
-	printCommunityReview(&out, review)
+	printCommunityReview(&out, review, shortNotice)
 	text := out.String()
 	assert.Contains(t, text, "Warehouse (kelp-data/warehouse) 0.1.0")
 	assert.Contains(t, text, "Published by https://github.com/kelp-data/marmot-plugin-warehouse")
@@ -90,9 +90,24 @@ func TestPrintCommunityReviewShowsWarningsOnlyWhenThereAreAny(t *testing.T) {
 
 	review.Tier, review.Warnings = "unlisted", []string{"It is not in the plugin registry, so nobody has looked at it"}
 	out.Reset()
-	printCommunityReview(&out, review)
+	printCommunityReview(&out, review, shortNotice)
 	assert.Contains(t, out.String(), "Not listed in the plugin registry")
 	assert.Equal(t, 1, strings.Count(out.String(), "Warning: "))
+}
+
+func TestPrintCommunityReviewSaysWhoPublishesThePlugin(t *testing.T) {
+	review := &marmot.CommunityPluginReview{ID: "kelp-data/warehouse", Version: "0.1.0", Tier: "community", Digest: "sha256:abc"}
+	const notice = "Community plugins are published by their authors, not the Marmot project. The Marmot project does not review, maintain or support them and is not responsible for what they do. Marmot checks each release's signature and runs it in a sandbox, but read its permissions and source before you install it."
+
+	var out bytes.Buffer
+	printCommunityReview(&out, review, shortNotice)
+	assert.Contains(t, out.String(), "Published by kelp-data, not the Marmot project.\n")
+	assert.NotContains(t, out.String(), notice)
+
+	out.Reset()
+	printCommunityReview(&out, review, fullNotice)
+	assert.Contains(t, out.String(), notice+"\n")
+	assert.NotContains(t, out.String(), "Published by kelp-data, not the Marmot project.")
 }
 
 func TestCommunityID(t *testing.T) {

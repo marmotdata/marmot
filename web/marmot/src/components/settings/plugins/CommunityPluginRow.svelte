@@ -2,6 +2,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		changelogUrl,
+		communityOwner,
 		compareVersions,
 		latestVersion,
 		type CommunityRecord,
@@ -34,13 +35,15 @@
 	let blocked = $derived(!record.enabled);
 </script>
 
-<mm-list-item
-	secondary={blocked
-		? (record.disabled_reason ?? m.community_row_disabled())
-		: m.community_row_version({ version: record.version })}
-	data-testid="community-row"
-	data-plugin={record.id}
->
+<mm-list-item data-testid="community-row" data-plugin={record.id}>
+	<span slot="secondary" class="mm-stack" style="--mm-gap: 0">
+		<span
+			>{blocked
+				? (record.disabled_reason ?? m.community_row_disabled())
+				: m.community_row_version({ version: record.version })}</span
+		>
+		<span>{m.community_third_party_published_by({ owner: communityOwner(record.id) })}</span>
+	</span>
 	<mm-icon slot="start" name="extension" aria-hidden="true"></mm-icon>
 	<span class="mm-mono">{record.id}</span>
 	<span slot="badges" class="mm-cluster" style="--mm-gap: var(--space-1)">

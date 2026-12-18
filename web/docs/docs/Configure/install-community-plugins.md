@@ -3,12 +3,18 @@ title: Install community plugins
 description: Turn on community plugins, review and approve one, let its pipelines reach local hosts and files, and run it from the server, the CLI or Kubernetes.
 ---
 
-import { Steps, Step } from '@site/src/components/Steps';
+import { Steps, Step, TipBox } from '@site/src/components/Steps';
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 import { ThemedImg } from '@site/src/components/ThemedImg';
 
 # Install community plugins
+
+<TipBox variant="warning">
+
+Community plugins are published by their authors, not the Marmot project. The Marmot project does not review, maintain or support them and is not responsible for what they do. Marmot checks each release's signature and runs it in a sandbox, but read its permissions and source before you install it.
+
+</TipBox>
 
 Turn on [community plugins](../Plugins/community-plugins.md), approve one at an exact version and run it in a pipeline. Marmot connects out to the plugin registry (`https://plugins.marmotdata.io` by default) to read its listing, and to the plugin's image registry, such as `ghcr.io`, to download it. The plugin opens no connection of its own: Marmot opens each one for it, out to the hosts it declared, and nothing connects in to Marmot or to the plugin.
 

@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { api, call, createViewer, pageText, permissionPattern, signIn, type Viewer } from './fixtures';
 
-// Community plugins in the console: browse, review and approve; an update that asks for more; the pipeline form asking once to allow a local host and connecting a plugin with the github sign-in to GitHub; a refused run explained once on the pipeline page; the turned-off state; a viewer who can't approve. The registry, the signature check and the sandbox need a published plugin and a sandboxed runtime, so the community API is answered here with a fixture plugin, kelp-data/warehouse, while the console under test is the real one.
+// Community plugins in the console: the third-party notice; browse, review and approve; an update that asks for more; the pipeline form asking once to allow a local host and connecting a plugin with the github sign-in to GitHub; a refused run explained once on the pipeline page; the turned-off state; a viewer who can't approve. The registry, the signature check and the sandbox need a published plugin and a sandboxed runtime, so the community API is answered here with a fixture plugin, kelp-data/warehouse, while the console under test is the real one.
 
 const ID = 'kelp-data/warehouse';
 const DIGEST_1 = `sha256:${'1'.repeat(64)}`;
@@ -37,6 +37,10 @@ function entry(versions: string[]) {
 		status: { state: 'listed' }
 	};
 }
+
+const NOTICE =
+	"Community plugins are published by their authors, not the Marmot project. The Marmot project does not review, maintain or support them and is not responsible for what they do. Marmot checks each release's signature and runs it in a sandbox, but read its permissions and source before you install it.";
+const PUBLISHED_BY = 'Published by kelp-data, not the Marmot project.';
 
 const basePermissions = { network: [{ host: 'api.kelp.example', port: 443 }] };
 const grownPermissions = { network: [{ host: 'api.kelp.example', port: 443 }, { host: 'files.kelp.example', port: 443 }] };
@@ -132,6 +136,8 @@ test('browse the registry, review a plugin and approve it', async ({ page }) => 
 	const fake = newFake();
 	await fakeCommunity(page, fake);
 	await page.goto('/settings/plugins?tab=community');
+	// The third-party notice heads the tab.
+	await expect(page.getByTestId('community-notice').first()).toHaveText(NOTICE);
 
 	await page.getByRole('searchbox', { name: 'Search community plugins' }).fill('kelp');
 	const card = page.getByTestId('community-card').filter({ hasText: ID });
@@ -143,9 +149,13 @@ test('browse the registry, review a plugin and approve it', async ({ page }) => 
 	await expect(blade.getByText('Signature verified')).toBeVisible();
 	await expect(blade.getByText('Connects to api.kelp.example, port 443')).toBeVisible();
 	await expect(blade.getByText('What the sandbox stops')).toBeVisible();
+	// The notice is said again right above the button that installs the plugin.
+	await expect(blade.getByTestId('community-notice')).toHaveText(NOTICE);
 	await blade.getByRole('button', { name: 'Approve and install' }).click();
 
-	await expect(page.getByTestId('community-row').filter({ hasText: ID })).toBeVisible();
+	const row = page.getByTestId('community-row').filter({ hasText: ID });
+	await expect(row).toBeVisible();
+	await expect(row.getByText(PUBLISHED_BY)).toBeVisible();
 	const approve = fake.posts.find((p) => p.path === '');
 	expect(approve?.body).toMatchObject({ ref: ID, digest: DIGEST_1, permissions: basePermissions });
 });
@@ -193,6 +203,10 @@ test('the pipeline form asks once, at save time, to allow a local host', async (
 		created.push(JSON.parse(route.request().postData() ?? '{}'));
 		await route.fulfill({ status: 201, json: {} });
 	});
+
+	// The picker says who publishes a community plugin.
+	await page.goto('/pipelines/new');
+	await expect(page.getByRole('listitem').filter({ hasText: 'Kelp warehouse' }).getByText(PUBLISHED_BY)).toBeVisible();
 
 	await page.goto(`/pipelines/new?plugin=${encodeURIComponent(ID)}`);
 	await page.getByRole('textbox', { name: 'Pipeline name' }).fill('kelp-local');

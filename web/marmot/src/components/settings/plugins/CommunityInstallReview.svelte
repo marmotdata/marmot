@@ -170,6 +170,9 @@
 				{:else if !canApprove}
 					<mm-text block variant="caption" tone="secondary">{m.community_ask_admin()}</mm-text>
 				{/if}
+				<mm-callout tone="warning" compact data-testid="community-notice"
+					>{m.community_third_party_notice()}</mm-callout
+				>
 				<div class="mm-cluster" style="--mm-gap: var(--space-2)">
 					<mm-button
 						variant="primary"

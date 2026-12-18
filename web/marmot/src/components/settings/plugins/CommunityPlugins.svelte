@@ -197,6 +197,9 @@
 </script>
 
 <div class="mm-stack" style="--mm-gap: var(--space-8)">
+	<mm-callout tone="warning" data-testid="community-notice"
+		>{m.community_third_party_notice()}</mm-callout
+	>
 	{#if unavailable}
 		<mm-empty-state
 			heading={m.community_unavailable_heading()}

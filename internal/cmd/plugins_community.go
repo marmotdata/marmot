@@ -111,7 +111,7 @@ being asked.`,
 		if err != nil {
 			return err
 		}
-		printCommunityReview(os.Stdout, review)
+		printCommunityReview(os.Stdout, review, fullNotice)
 		if err := confirm(cmd, fmt.Sprintf("Approve %s %s?", review.ID, review.Version)); err != nil {
 			return err
 		}
@@ -167,7 +167,7 @@ func updateCommunityPlugin(cmd *cobra.Command, c *marmot.Client, id string) erro
 		fmt.Printf("%s is already at %s.\n", id, review.Version)
 		return nil
 	}
-	printCommunityReview(os.Stdout, review)
+	printCommunityReview(os.Stdout, review, fullNotice)
 	if err := confirm(cmd, fmt.Sprintf("Update %s to %s?", id, review.Version)); err != nil {
 		return err
 	}
@@ -199,7 +199,7 @@ func showCommunityReview(cmd *cobra.Command, ref string) error {
 		}
 		return p.PrintRaw(data)
 	}
-	printCommunityReview(os.Stdout, review)
+	printCommunityReview(os.Stdout, review, shortNotice)
 	return nil
 }
 
@@ -218,13 +218,33 @@ func communityReady(cmd *cobra.Command, c *marmot.Client) error {
 	return fmt.Errorf("%s", status.Status.Reason)
 }
 
-// printCommunityReview writes the review in plain words: who publishes the plugin, that its signature verified, what it may do and, only when there are any, the reasons to look twice.
-func printCommunityReview(w io.Writer, r *marmot.CommunityPluginReview) {
+// communityNotice says who stands behind a community plugin; the console, the registry and the docs use the same words.
+const communityNotice = "Community plugins are published by their authors, not the Marmot project. The Marmot project does not review, maintain or support them and is not responsible for what they do. Marmot checks each release's signature and runs it in a sandbox, but read its permissions and source before you install it."
+
+// reviewNotice is how much of the third-party notice a review prints: the short line where nothing is installed, the whole notice before asking to approve.
+type reviewNotice int
+
+const (
+	shortNotice reviewNotice = iota
+	fullNotice
+)
+
+// publishedByLine is the short form of the notice for the plugin id, naming the namespace that publishes it.
+func publishedByLine(id string) string {
+	owner, _, _ := strings.Cut(id, "/")
+	return fmt.Sprintf("Published by %s, not the Marmot project.", owner)
+}
+
+// printCommunityReview writes the review in plain words: who publishes the plugin, that its signature verified, what it may do and, only when there are any, the reasons to look twice, then the third-party notice, in full when the next step asks to approve.
+func printCommunityReview(w io.Writer, r *marmot.CommunityPluginReview, notice reviewNotice) {
 	title := r.ID
 	if r.DisplayName != "" {
 		title = r.DisplayName + " (" + r.ID + ")"
 	}
 	_, _ = fmt.Fprintf(w, "%s %s\n", title, r.Version)
+	if notice == shortNotice {
+		_, _ = fmt.Fprintln(w, publishedByLine(r.ID))
+	}
 	if r.Description != "" {
 		_, _ = fmt.Fprintf(w, "%s\n", r.Description)
 	}
@@ -259,6 +279,10 @@ func printCommunityReview(w io.Writer, r *marmot.CommunityPluginReview) {
 		}
 	}
 	_, _ = fmt.Fprintln(w)
+	if notice == fullNotice {
+		_, _ = fmt.Fprintln(w, communityNotice)
+		_, _ = fmt.Fprintln(w)
+	}
 }
 
 // communityID splits a community plugin ID into its namespace and name.

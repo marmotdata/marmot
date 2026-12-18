@@ -886,6 +886,8 @@
 	"community_sign_in_not_registered": "An administrator registers this plugin's sign-in app for {provider} in Integrations before you can sign in with it. Until then, use a token.",
 	"community_sign_in_use_provider": "Sign in with {provider} instead",
 	"community_sign_in_use_token": "Use a token instead",
+	"community_third_party_notice": "Community plugins are published by their authors, not the Marmot project. The Marmot project does not review, maintain or support them and is not responsible for what they do. Marmot checks each release's signature and runs it in a sandbox, but read its permissions and source before you install it.",
+	"community_third_party_published_by": "Published by {owner}, not the Marmot project.",
 	"community_tier_community": "Community",
 	"community_tier_unlisted": "Unlisted",
 	"community_tier_verified": "Verified",

@@ -26,7 +26,7 @@
 	import AllowanceConfirm from '#components/runs/AllowanceConfirm.svelte';
 	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
 	import TierBadge from '#components/settings/plugins/TierBadge.svelte';
-	import { isCommunityId, listCommunity } from '#lib/plugins/community.ts';
+	import { communityOwner, isCommunityId, listCommunity } from '#lib/plugins/community.ts';
 	import {
 		AWS_PLUGINS,
 		cleanConfigForSubmit,
@@ -540,9 +540,19 @@
 									<mm-list-item
 										interactive
 										selected={p.id === selectedPluginId}
-										secondary={p.description}
+										secondary={isCommunityId(p.id) ? undefined : p.description}
 										onmm-activate={() => choosePlugin(p.id)}
 									>
+										{#if isCommunityId(p.id)}
+											<span slot="secondary" class="mm-stack" style="--mm-gap: 0">
+												<span>{p.description}</span>
+												<span
+													>{m.community_third_party_published_by({
+														owner: communityOwner(p.id)
+													})}</span
+												>
+											</span>
+										{/if}
 										<mm-provider-logo
 											slot="start"
 											provider={pluginLogo(p.id, p.icon)}
