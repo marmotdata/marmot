@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/bigquery
 
-go 1.27
+go 1.27.3
 
 require (
 	cloud.google.com/go v0.123.0

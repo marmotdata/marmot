@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/trino
 
-go 1.27
+go 1.27.3
 
 require (
 	github.com/marmotdata/plugin-sdk v0.0.0-20261113105736-7bb09ec63903

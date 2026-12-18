@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/linear
 
-go 1.27
+go 1.27.3
 
 require (
 	github.com/marmotdata/plugin-sdk v0.0.0-20261204222210-213cdf53de50

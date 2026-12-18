@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/gcs
 
-go 1.27
+go 1.27.3
 
 require (
 	cloud.google.com/go/storage v1.70.0

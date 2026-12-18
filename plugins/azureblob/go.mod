@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/azureblob
 
-go 1.27
+go 1.27.3
 
 require (
 	github.com/Azure/azure-sdk-for-go/sdk/storage/azblob v1.8.3

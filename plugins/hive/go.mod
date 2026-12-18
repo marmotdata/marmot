@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/hive
 
-go 1.27
+go 1.27.3
 
 require (
 	github.com/beltran/gohive v1.8.1

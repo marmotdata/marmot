@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/elasticsearch
 
-go 1.27
+go 1.27.3
 
 require (
 	github.com/elastic/go-elasticsearch/v8 v8.19.7

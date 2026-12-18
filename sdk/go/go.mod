@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/sdk/go
 
-go 1.27
+go 1.27.3
 
 require (
 	github.com/go-openapi/errors v0.22.9

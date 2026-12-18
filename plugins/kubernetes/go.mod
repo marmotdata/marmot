@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/kubernetes
 
-go 1.27
+go 1.27.3
 
 require (
 	github.com/google/cel-go v0.30.0

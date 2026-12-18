@@ -1,6 +1,6 @@
 module github.com/marmotdata/marmot/plugins/pubsub
 
-go 1.27
+go 1.27.3
 
 require (
 	cloud.google.com/go/pubsub v1.52.0
