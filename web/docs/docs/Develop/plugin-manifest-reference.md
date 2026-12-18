@@ -57,7 +57,7 @@ Each entry under `permissions.network` lets the plugin open TCP connections to o
 
 A `from_config` rule takes its port from `port`, then the `port_from_config` setting, then the port written in the host setting, then `default_port`. The setting of a `from_config` rule can also hold a Unix socket, written as `unix:` and an absolute path, or as the directory the socket is in.
 
-A rule may not name a bare `*`, a wildcard over a public suffix such as `*.co.uk`, an IP address in any spelling, a range or a URL. A host the user chooses comes through `from_config`.
+A rule may not name a bare `*`, a wildcard at or directly under a public suffix such as `*.co.uk` or `*.github.io`, an IP address in any spelling, a range or a URL. Public suffixes include hosting services that give each customer a name, such as `herokuapp.com` and `workers.dev`. A host the user chooses comes through `from_config`.
 
 The same rules decide the plugin's DNS questions through `LookupHost`, `LookupSRV` and `LookupTXT`: Marmot answers only for names a rule covers.
 

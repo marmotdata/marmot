@@ -19,6 +19,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/plugin/community"
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/sigstore"
 )
@@ -232,8 +233,19 @@ func readImage(ctx context.Context, repo registry.Repository, reference string) 
 	return img, nil
 }
 
-// ParseManifest parses a plugin's marmot-plugin.yaml. A resources declaration, which plugins built with a newer plugin SDK may carry, is set aside rather than refused: this Marmot cannot show it, and the plugin runs under the operator's limits. The second result says whether one was set aside.
+// ParseManifest parses a plugin's marmot-plugin.yaml and refuses a wildcard network rule over a public suffix. A resources declaration, which plugins built with a newer plugin SDK may carry, is set aside rather than refused: this Marmot cannot show it, and the plugin runs under the operator's limits. The second result says whether one was set aside.
 func ParseManifest(text string) (*pluginsdk.Manifest, bool, error) {
+	manifest, setAside, err := parseManifest(text)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := community.CheckWildcards(manifest.Permissions); err != nil {
+		return nil, false, fmt.Errorf("plugin manifest: %w", err)
+	}
+	return manifest, setAside, nil
+}
+
+func parseManifest(text string) (*pluginsdk.Manifest, bool, error) {
 	manifest, err := pluginsdk.ParseManifest([]byte(text))
 	if err == nil {
 		return manifest, false, nil

@@ -103,3 +103,12 @@ func TestNoPluginReachesARuntimeSocketWhateverWasAllowed(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "belongs to Marmot itself")
 }
+
+func TestParseManifestRefusesAWildcardOverAPublicSuffix(t *testing.T) {
+	manifest := "schema_version: 1\nname: orders\npermissions:\n  network:\n    - host: \"*.github.io\"\n      port: 443\n"
+	_, _, err := approvals.ParseManifest(manifest)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "public suffix")
+	_, _, err = approvals.ParseManifest("schema_version: 1\nname: orders\npermissions:\n  network:\n    - host: \"*.kelp-data.com\"\n      port: 443\n")
+	require.NoError(t, err)
+}
