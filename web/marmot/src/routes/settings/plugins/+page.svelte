@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import '@marmotdata/elements/toolbar.js';
 	import '@marmotdata/elements/filter-pill.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -24,6 +25,12 @@
 	import PluginUpdatesHeader from '#components/settings/plugins/PluginUpdatesHeader.svelte';
 	import PluginVersionsTable from '#components/settings/plugins/PluginVersionsTable.svelte';
 	import PluginVersionPicker from '#components/settings/plugins/PluginVersionPicker.svelte';
+	import CommunityPlugins from '#components/settings/plugins/CommunityPlugins.svelte';
+
+	// Core plugins and community plugins are two tabs; ?tab=community opens Community, so a link can point at it
+	type Tab = 'core' | 'community';
+	let tab = $state<Tab>(page.url.searchParams.get('tab') === 'community' ? 'community' : 'core');
+	let communityUpdates = $state(0);
 
 	// The table's default order puts what needs attention first, worst first: a plugin with a
 	// critical advisory outranks one with a low one, which outranks a plain update, which outranks
@@ -169,65 +176,85 @@
 <div class="mm-stack" style="--mm-gap: var(--space-8)">
 	<mm-page-header heading={m.settings_plugins()}></mm-page-header>
 
-	{#if unavailable}
-		<mm-empty-state
-			heading={m.plugin_versions_unavailable_heading()}
-			description={m.plugin_versions_unavailable_body()}
-		></mm-empty-state>
-	{:else if loading}
-		<mm-skeleton loading count={3}></mm-skeleton>
-	{:else if loadError}
-		<mm-callout tone="danger" heading={m.plugin_versions_load_error_heading()}>
-			{loadError}
-			<mm-button slot="actions" size="sm" icon="refresh" onclick={load}
-				>{m.common_retry()}</mm-button
-			>
-		</mm-callout>
-	{:else if status}
-		<PluginUpdatesHeader {status} {canManage} {checking} onCheck={handleCheck} />
+	<mm-tabs
+		label={m.plugins_tabs_label()}
+		value={tab}
+		onmm-tab-change={(e: CustomEvent<{ value: string }>) => (tab = e.detail.value as Tab)}
+	>
+		<mm-tab value="core" icon="extension">{m.plugins_tab_core()}</mm-tab>
+		<mm-tab value="community" icon="public" count={communityUpdates || undefined}
+			>{m.plugins_tab_community()}</mm-tab
+		>
+		<mm-tab-panel value="core">
+			{#if tab === 'core'}
+				<div class="mm-stack" style="--mm-gap: var(--space-8)">
+					{#if unavailable}
+						<mm-empty-state
+							heading={m.plugin_versions_unavailable_heading()}
+							description={m.plugin_versions_unavailable_body()}
+						></mm-empty-state>
+					{:else if loading}
+						<mm-skeleton loading count={3}></mm-skeleton>
+					{:else if loadError}
+						<mm-callout tone="danger" heading={m.plugin_versions_load_error_heading()}>
+							{loadError}
+							<mm-button slot="actions" size="sm" icon="refresh" onclick={load}
+								>{m.common_retry()}</mm-button
+							>
+						</mm-callout>
+					{:else if status}
+						<PluginUpdatesHeader {status} {canManage} {checking} onCheck={handleCheck} />
 
-		<mm-section heading={m.plugin_versions_table_label()}>
-			<div class="mm-stack" style="--mm-gap: var(--space-3)">
-				<mm-toolbar label={m.plugin_versions_filter_label()}>
-					<mm-search-field
-						label={m.plugin_versions_search()}
-						hide-label
-						placeholder={m.plugin_versions_search()}
-						shortcut="/"
-						value={search}
-						style="inline-size: min(18rem, 100%)"
-						oninput={(e: Event) => (search = (e.currentTarget as HTMLInputElement).value)}
-					></mm-search-field>
-					{#if needsAttentionCount > 0}
-						<mm-filter-pill
-							pressed={updatesOnly}
-							count={needsAttentionCount}
-							onmm-change={(e: CustomEvent<{ pressed: boolean }>) =>
-								(updatesOnly = e.detail.pressed)}
-						>
-							{m.plugin_versions_updates_only()}
-						</mm-filter-pill>
+						<mm-section heading={m.plugin_versions_table_label()}>
+							<div class="mm-stack" style="--mm-gap: var(--space-3)">
+								<mm-toolbar label={m.plugin_versions_filter_label()}>
+									<mm-search-field
+										label={m.plugin_versions_search()}
+										hide-label
+										placeholder={m.plugin_versions_search()}
+										shortcut="/"
+										value={search}
+										style="inline-size: min(18rem, 100%)"
+										oninput={(e: Event) => (search = (e.currentTarget as HTMLInputElement).value)}
+									></mm-search-field>
+									{#if needsAttentionCount > 0}
+										<mm-filter-pill
+											pressed={updatesOnly}
+											count={needsAttentionCount}
+											onmm-change={(e: CustomEvent<{ pressed: boolean }>) =>
+												(updatesOnly = e.detail.pressed)}
+										>
+											{m.plugin_versions_updates_only()}
+										</mm-filter-pill>
+									{/if}
+								</mm-toolbar>
+
+								{#if status.plugins.length === 0}
+									<mm-empty-state
+										compact
+										heading={m.plugin_versions_none_heading()}
+										description={m.plugin_versions_none_body()}
+									></mm-empty-state>
+								{:else}
+									<PluginVersionsTable
+										plugins={visiblePlugins}
+										{canManage}
+										disabled={busyId !== null}
+										{busyId}
+										onAction={handleAction}
+									/>
+								{/if}
+							</div>
+						</mm-section>
 					{/if}
-				</mm-toolbar>
-
-				{#if status.plugins.length === 0}
-					<mm-empty-state
-						compact
-						heading={m.plugin_versions_none_heading()}
-						description={m.plugin_versions_none_body()}
-					></mm-empty-state>
-				{:else}
-					<PluginVersionsTable
-						plugins={visiblePlugins}
-						{canManage}
-						disabled={busyId !== null}
-						{busyId}
-						onAction={handleAction}
-					/>
-				{/if}
-			</div>
-		</mm-section>
-	{/if}
+				</div>
+			{/if}
+		</mm-tab-panel>
+		<mm-tab-panel value="community">
+			<!-- Loaded once and kept, so its count stays on the tab while Core is shown -->
+			<CommunityPlugins onUpdatesChange={(count) => (communityUpdates = count)} />
+		</mm-tab-panel>
+	</mm-tabs>
 </div>
 
 <PluginVersionPicker

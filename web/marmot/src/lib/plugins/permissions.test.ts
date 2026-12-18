@@ -1,0 +1,223 @@
+// Table tests for the plain-language permission lines and the update diff. Run with `pnpm run test:unit`, which `pnpm run lint` includes.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+	growthLines,
+	needsReapproval,
+	permissionLines,
+	resourceChange,
+	type PermissionGrowth,
+	type Permissions,
+	type Resources
+} from './permissions.ts';
+
+const texts = (p: Permissions, pipeline?: string) =>
+	permissionLines(p, pipeline).map((l) => l.text);
+
+const lineCases: { name: string; permissions: Permissions; pipeline?: string; want: string[] }[] = [
+	{ name: 'nothing declared', permissions: {}, want: [] },
+	{
+		name: 'a wildcard host',
+		permissions: { network: [{ host: '*.snowflakecomputing.com', port: 443 }] },
+		want: ['Connects to any host under snowflakecomputing.com, port 443']
+	},
+	{
+		name: 'a fixed host',
+		permissions: { network: [{ host: 'api.example.com', port: 443 }] },
+		want: ['Connects to api.example.com, port 443']
+	},
+	{
+		name: 'the host from config with a fixed port',
+		permissions: { network: [{ from_config: 'host', port: 5432 }] },
+		want: ['Connects to the host you set in each pipeline, port 5432']
+	},
+	{
+		name: 'the host and port from config with a default',
+		permissions: {
+			network: [{ from_config: 'host', port_from_config: 'port', default_port: 5432 }]
+		},
+		want: ['Connects to the host and port you set in each pipeline, port 5432 if no port is set']
+	},
+	{
+		name: 'the host and port from config without a default',
+		permissions: { network: [{ from_config: 'host', port_from_config: 'port' }] },
+		want: ['Connects to the host and port you set in each pipeline']
+	},
+	{
+		name: 'the host from config with a default port',
+		permissions: { network: [{ from_config: 'url', default_port: 443 }] },
+		want: ['Connects to the host you set in each pipeline, port 443 unless the host names one']
+	},
+	{
+		name: 'the host from config alone',
+		permissions: { network: [{ from_config: 'url' }] },
+		want: ['Connects to the host you set in each pipeline']
+	},
+	{
+		name: 'files to read and to change',
+		permissions: {
+			files: [{ from_config: 'path' }, { from_config: 'database', access: 'read_write' }]
+		},
+		want: [
+			'Can read files at the path you set in each pipeline',
+			'Can change files at the path you set in each pipeline'
+		]
+	},
+	{
+		name: 'sign-ins',
+		permissions: {
+			sign_in: [
+				{
+					type: 'oauth2',
+					authorize_url: 'https://grafana.example.com/oauth/authorize',
+					token_url: 'https://grafana.example.com/oauth/token',
+					token_field: 'token'
+				},
+				{ type: 'github' },
+				{ type: 'aws' }
+			]
+		},
+		want: [
+			'Signs in through grafana.example.com when you connect a pipeline',
+			'Signs in through GitHub, limited to the repositories you choose',
+			'Signs in to AWS with the role or keys you set in each pipeline'
+		]
+	},
+	{
+		name: 'capabilities in the SDK order whatever order they are declared in',
+		permissions: { capabilities: ['tools', 'query', 'glossary', 'documentation'] },
+		want: [
+			'Adds documentation to the assets it discovers',
+			'Creates glossary terms',
+			'Can run queries against the systems you connect it to',
+			'Adds tools that AI agents can call'
+		]
+	},
+	{
+		name: 'workload identity names the pipeline when it is known',
+		permissions: { capabilities: ['workload_identity'] },
+		pipeline: 'grafana-prod',
+		want: ['Signs in to the hosts it connects to as Marmot pipeline grafana-prod']
+	},
+	{
+		name: 'workload identity without a pipeline',
+		permissions: { capabilities: ['workload_identity'] },
+		want: ['Signs in to the hosts it connects to as the Marmot pipeline that runs it']
+	},
+	{
+		name: 'a capability this console does not know',
+		permissions: { capabilities: ['lineage_hints'] },
+		want: ['Uses the lineage hints capability']
+	},
+	{
+		name: 'resources',
+		permissions: { resources: { memory: '4GiB', processes: 1 } },
+		want: ['Expects to need up to 4GiB of memory', 'Expects to run up to 1 process at once']
+	},
+	{
+		name: 'network, files, sign-ins, capabilities and resources in that order',
+		permissions: {
+			capabilities: ['query'],
+			resources: { processes: 8 },
+			sign_in: [{ type: 'github' }],
+			files: [{ from_config: 'path' }],
+			network: [{ host: 'api.github.com', port: 443 }]
+		},
+		want: [
+			'Connects to api.github.com, port 443',
+			'Can read files at the path you set in each pipeline',
+			'Signs in through GitHub, limited to the repositories you choose',
+			'Can run queries against the systems you connect it to',
+			'Expects to run up to 8 processes at once'
+		]
+	}
+];
+
+for (const c of lineCases) {
+	test(`permissionLines: ${c.name}`, () => {
+		assert.deepEqual(texts(c.permissions, c.pipeline), c.want);
+	});
+}
+
+test('permissionLines: every line carries the rule as the manifest writes it', () => {
+	const lines = permissionLines({
+		network: [{ from_config: 'host', port_from_config: 'port', default_port: 5432 }],
+		files: [{ from_config: 'path' }]
+	});
+	assert.deepEqual(
+		lines.map((l) => l.rule),
+		[
+			'from_config: host, port_from_config: port, default_port: 5432',
+			'from_config: path, access: read'
+		]
+	);
+});
+
+const growthCases: {
+	name: string;
+	growth: PermissionGrowth | null;
+	want: string[];
+	reapprove: boolean;
+}[] = [
+	{ name: 'no growth', growth: null, want: [], reapprove: false },
+	{ name: 'empty growth', growth: {}, want: [], reapprove: false },
+	{
+		name: 'a new host',
+		growth: { network: [{ host: 'api.example.com', port: 443 }] },
+		want: ['Connects to api.example.com, port 443'],
+		reapprove: true
+	},
+	{
+		name: 'write access where only reading was approved',
+		growth: { files: [{ from_config: 'path', access: 'read_write' }] },
+		want: ['Can change files at the path you set in each pipeline'],
+		reapprove: true
+	},
+	{
+		name: 'changed tools and triggers',
+		growth: { tools_changed: true, triggers_changed: true },
+		want: ['Changes the tools it adds for AI agents', 'Changes when it starts runs'],
+		reapprove: true
+	},
+	{
+		name: 'resources alone need no new approval',
+		growth: { resources: { memory: '8GiB' } },
+		want: [],
+		reapprove: false
+	}
+];
+
+for (const c of growthCases) {
+	test(`growthLines: ${c.name}`, () => {
+		assert.deepEqual(
+			growthLines(c.growth).map((l) => l.text),
+			c.want
+		);
+		assert.equal(needsReapproval(c.growth), c.reapprove);
+	});
+}
+
+const resourceCases: { name: string; before?: Resources; after?: Resources; want: string[] }[] = [
+	{ name: 'neither declares any', want: [] },
+	{ name: 'unchanged', before: { memory: '1GiB' }, after: { memory: '1GiB' }, want: [] },
+	{
+		name: 'more memory',
+		before: { memory: '1GiB' },
+		after: { memory: '4GiB' },
+		want: ['Expects to need up to 4GiB of memory']
+	},
+	{
+		name: 'declared for the first time',
+		after: { processes: 2 },
+		want: ['Expects to run up to 2 processes at once']
+	}
+];
+
+for (const c of resourceCases) {
+	test(`resourceChange: ${c.name}`, () => {
+		assert.deepEqual(
+			resourceChange(c.before, c.after).map((l) => l.text),
+			c.want
+		);
+	});
+}
