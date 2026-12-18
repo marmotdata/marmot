@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -127,6 +128,17 @@ func GetOrCreateInstallID(ctx context.Context, db *pgxpool.Pool) (string, error)
 	return id, nil
 }
 
+// communityOther is the one name every community plugin's runs are counted under, since the name of a plugin someone published may say who uses it or what they run.
+const communityOther = "community_other"
+
+// countConnector adds the runs of one source to the counts. A community plugin's ID holds a slash, and is never reported.
+func countConnector(counts map[string]int, name string, count int) {
+	if strings.Contains(name, "/") {
+		name = communityOther
+	}
+	counts[name] += count
+}
+
 func (c *Collector) buildPayload(ctx context.Context, installID string) (Payload, lookups.Snapshot) {
 	p := Payload{
 		InstallID:      installID,
@@ -151,7 +163,7 @@ func (c *Collector) buildPayload(ctx context.Context, installID string) (Payload
 			var name string
 			var count int
 			if rows.Scan(&name, &count) == nil {
-				p.ConnectorCounts[name] = count
+				countConnector(p.ConnectorCounts, name, count)
 			}
 		}
 	}
