@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -427,8 +428,8 @@ func TestSignInURLsMustBeCovered(t *testing.T) {
 }
 
 func TestTokenURLAddressesMarmotNeverDials(t *testing.T) {
-	client := newHTTPClient(false)
-	for _, target := range []string{"https://169.254.169.254/token", "https://127.0.0.1:1/token", "https://[fd00:ec2::254]/token"} {
+	client := New(Config{DB: &pgxpool.Pool{}, Encryptor: &crypto.Encryptor{}, EncryptionKey: bytes.Repeat([]byte{7}, 32), Approvals: approved{}}).http
+	for _, target := range []string{"https://169.254.169.254/token", "https://127.0.0.1:1/token", "https://[fd00:ec2::254]/token", "https://10.0.0.1:1/token", "https://192.168.1.1:1/token", "https://[::1]:1/token"} {
 		_, err := client.Post(target, "application/x-www-form-urlencoded", strings.NewReader("")) //nolint:noctx // a refused dial, no request is sent
 		require.Error(t, err, target)
 		assert.Contains(t, err.Error(), "not one Marmot connects to", target)

@@ -411,11 +411,10 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	githubApp, githubProviders := newGitHubConnect(config, settingsStore, scheduleEncryptor)
 	// One-click OAuth sign-in for community plugins keeps client secrets and refresh tokens encrypted, so it needs the encryption key; without one it is nil and a pipeline connected through it fails with a clear error.
 	communityOAuth := oauthconnect.New(oauthconnect.Config{
-		DB:                db,
-		Encryptor:         scheduleEncryptor,
-		EncryptionKey:     encryptionKeyBytes(config),
-		Approvals:         communityPlugins,
-		AllowPrivateHosts: config.Plugins.Community.AllowPrivateHosts,
+		DB:            db,
+		Encryptor:     scheduleEncryptor,
+		EncryptionKey: encryptionKeyBytes(config),
+		Approvals:     communityPlugins,
 	})
 	githubConnections := signin.New(githubconnect.NewInjector(githubProviders), communityOAuth, communityPlugins)
 

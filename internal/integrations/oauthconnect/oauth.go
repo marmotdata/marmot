@@ -107,13 +107,13 @@ func redactURL(raw string) string {
 	return u.Scheme + "://" + u.Host + u.Path
 }
 
-// newHTTPClient dials only addresses Marmot may reach for a community plugin, checked on the address actually dialled so a name that resolves somewhere else at connect time gains nothing, and follows no redirect.
-func newHTTPClient(allowPrivate bool) *http.Client {
+// newHTTPClient dials only public addresses, checked on the address actually dialled so a name that resolves somewhere else at connect time gains nothing, and follows no redirect. A token URL is never on a private, local or loopback address, whatever plugins.community.allow_private_hosts says: Marmot sends it the client secret and refresh token itself, with no pipeline's owner confirming the endpoint.
+func newHTTPClient() *http.Client {
 	dialer := &net.Dialer{
 		Timeout: 10 * time.Second,
 		Control: func(_, address string, _ syscall.RawConn) error {
 			ap, err := netip.ParseAddrPort(address)
-			if err != nil || !sandbox.HostReachable(ap.Addr(), allowPrivate) {
+			if err != nil || !sandbox.HostReachable(ap.Addr(), false) {
 				return fmt.Errorf("the address %s is not one Marmot connects to for a community plugin", address)
 			}
 			return nil

@@ -69,9 +69,7 @@ type Config struct {
 	Encryptor     *crypto.Encryptor
 	EncryptionKey []byte
 	Approvals     Approvals
-	// AllowPrivateHosts lets a sign-in's token URL be on a private, local or loopback address, as plugins.community.allow_private_hosts does for plugins.
-	AllowPrivateHosts bool
-	// HTTPClient replaces the client the token URL is called with, for tests; by default only addresses HostReachable allows are dialled.
+	// HTTPClient replaces the client the token URL is called with, for tests; by default only public addresses are dialled.
 	HTTPClient *http.Client
 	Now        func() time.Time
 }
@@ -96,7 +94,7 @@ func New(cfg Config) *Service {
 	}
 	s := &Service{cfg: cfg, store: &store{db: cfg.DB, enc: cfg.Encryptor}, keys: k, http: cfg.HTTPClient, now: cfg.Now}
 	if s.http == nil {
-		s.http = newHTTPClient(cfg.AllowPrivateHosts)
+		s.http = newHTTPClient()
 	}
 	if s.now == nil {
 		s.now = time.Now
