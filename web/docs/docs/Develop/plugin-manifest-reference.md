@@ -109,6 +109,8 @@ Each entry under `permissions.sign_in` asks Marmot to run a sign-in for the plug
 | `oauth2` | Runs an OAuth authorisation code flow with PKCE against `authorize_url` and `token_url`, asking for `scopes`, and writes a fresh access token into the setting named by `token_field` before each call. It keeps the client secret and the refresh token |
 | `github` | Writes a short-lived GitHub token for the repositories chosen for the pipeline into the `token` setting before each call |
 | `aws` | Lets the AWS credential helper reach the Security Token Service endpoints (`sts.*.amazonaws.com`) on port 443 without a network rule for each region |
+| `gcp` | Lets the Google Cloud credential helper reach `sts.googleapis.com`, `iamcredentials.googleapis.com` and `oauth2.googleapis.com` on port 443 without network rules of their own |
+| `azure` | Lets the Entra ID credential helper reach `login.microsoftonline.com`, `login.microsoftonline.us` and `login.chinacloudapi.cn` on port 443 without network rules of their own |
 
 The keys of an `oauth2` sign-in:
 
@@ -119,7 +121,7 @@ The keys of an `oauth2` sign-in:
 | `scopes` | The OAuth scopes asked for, at most 32 |
 | `token_field` | The config setting Marmot writes the access token into, such as `access_token` |
 
-A `github` or `aws` sign-in takes no other keys. A `github` sign-in also needs a rule that reaches `api.github.com:443`.
+A `github`, `aws`, `gcp` or `azure` sign-in takes no other keys. A `github` sign-in also needs a rule that reaches `api.github.com:443`.
 
 ## Resources
 

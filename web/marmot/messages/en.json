@@ -813,6 +813,8 @@
 		}
 	],
 	"community_perm_sign_in_aws": "Signs in to AWS with the role or keys you set in each pipeline",
+	"community_perm_sign_in_gcp": "Signs in to Google Cloud with the identity you set in each pipeline",
+	"community_perm_sign_in_azure": "Signs in to Entra ID with the identity you set in each pipeline",
 	"community_perm_sign_in_github": "Signs in through GitHub, limited to the repositories you choose",
 	"community_perm_sign_in_oauth": "Signs in through {provider} when you connect a pipeline",
 	"community_perm_sign_in_other": "Signs in with {type}",

@@ -129,6 +129,10 @@ function signInLine(s: HostSignIn): string {
 			return m.community_perm_sign_in_github();
 		case 'aws':
 			return m.community_perm_sign_in_aws();
+		case 'gcp':
+			return m.community_perm_sign_in_gcp();
+		case 'azure':
+			return m.community_perm_sign_in_azure();
 		default:
 			return m.community_perm_sign_in_other({ type: s.type });
 	}

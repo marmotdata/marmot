@@ -75,13 +75,17 @@ const lineCases: { name: string; permissions: Permissions; pipeline?: string; wa
 					token_field: 'token'
 				},
 				{ type: 'github' },
-				{ type: 'aws' }
+				{ type: 'aws' },
+				{ type: 'gcp' },
+				{ type: 'azure' }
 			]
 		},
 		want: [
 			'Signs in through grafana.example.com when you connect a pipeline',
 			'Signs in through GitHub, limited to the repositories you choose',
-			'Signs in to AWS with the role or keys you set in each pipeline'
+			'Signs in to AWS with the role or keys you set in each pipeline',
+			'Signs in to Google Cloud with the identity you set in each pipeline',
+			'Signs in to Entra ID with the identity you set in each pipeline'
 		]
 	},
 	{
