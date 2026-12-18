@@ -6,11 +6,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
+	"github.com/opencontainers/go-digest"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -71,4 +75,27 @@ func TestPullVerifiedBinary(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, binary, written)
 	})
+}
+
+// hugeIndex is a registry that says an image's index is far larger than any index, and counts what is fetched from it.
+type hugeIndex struct {
+	oras.ReadOnlyTarget
+	fetched int
+}
+
+func (h *hugeIndex) Resolve(context.Context, string) (ocispec.Descriptor, error) {
+	return ocispec.Descriptor{MediaType: ocispec.MediaTypeImageIndex, Digest: digest.Digest("sha256:" + strings.Repeat("a", 64)), Size: 1 << 40}, nil
+}
+
+func (h *hugeIndex) Fetch(context.Context, ocispec.Descriptor) (io.ReadCloser, error) {
+	h.fetched++
+	return nil, errors.New("fetched")
+}
+
+func TestPullVerifiedBinaryRefusesAnOversizedIndexBeforeReadingIt(t *testing.T) {
+	target := &hugeIndex{ReadOnlyTarget: memory.New()}
+	_, err := PullVerifiedBinary(context.Background(), target, "ghcr.io/kelp-data/warehouse:v1.0.0", filepath.Join(t.TempDir(), "b"), VerifiedPull{})
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "plugin index is 1099511627776 bytes")
+	assert.Zero(t, target.fetched)
 }

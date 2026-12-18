@@ -27,6 +27,9 @@ const DefaultMaxBinaryBytes int64 = 1 << 30
 // maxManifestBytes caps the platform manifest read on the way to a binary; a real one is under a kilobyte.
 const maxManifestBytes = 1 << 20
 
+// maxIndexBytes caps the image index read on the way to a platform's manifest, as the review of a community plugin caps it.
+const maxIndexBytes = 4 << 20
+
 var (
 	// ErrTooLarge is returned, wrapped, for a plugin binary above the size limit.
 	ErrTooLarge = errors.New("plugin binary is larger than allowed")

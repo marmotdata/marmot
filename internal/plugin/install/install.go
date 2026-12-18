@@ -264,6 +264,10 @@ func resolvePlatform(ctx context.Context, target oras.ReadOnlyTarget, desc ocisp
 	default:
 		return desc, nil
 	}
+	// FetchAll reads as many bytes as the registry says the index has, so the size is checked first.
+	if desc.Size > maxIndexBytes {
+		return ocispec.Descriptor{}, fmt.Errorf("the plugin index is %d bytes, more than the %d an index of platform builds needs", desc.Size, maxIndexBytes)
+	}
 
 	data, err := content.FetchAll(ctx, target, desc)
 	if err != nil {
