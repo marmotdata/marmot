@@ -1,9 +1,12 @@
 package index
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
+	"os"
 	"testing"
 )
 
@@ -161,4 +164,38 @@ func TestCommunityBlocks(t *testing.T) {
 			t.Error("core plugin dropped")
 		}
 	})
+}
+
+// TestCommunityBlocksFixture reads testdata/community_blocks.json, the index the registry's build-index.mjs writes from its own moderation.yaml fixture; the registry's tests check that it still writes exactly this file, so the two cannot drift apart.
+func TestCommunityBlocksFixture(t *testing.T) {
+	data, err := os.ReadFile("testdata/community_blocks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	var idx Index
+	if err := dec.Decode(&idx); err != nil {
+		t.Fatalf("the registry's index has a field Marmot does not read: %v", err)
+	}
+	b := idx.CommunityBlocks
+	if b == nil || len(b.Publishers) != 1 || b.Publishers[0].OwnerID != 4411 || b.Publishers[0].Reason == "" {
+		t.Fatalf("publishers = %+v", b)
+	}
+	p, ok := b.Plugins["kelp-data/snowflake"]
+	if !ok {
+		t.Fatalf("plugins = %+v", b.Plugins)
+	}
+	if p.RepositoryID != 812345 || !p.Delisted || p.Reason == "" {
+		t.Errorf("plugin = %+v", p)
+	}
+	if len(p.Yanked) != 2 || !p.Yanked[0].Block || p.Yanked[0].Digest != "sha256:1111111111111111111111111111111111111111111111111111111111111111" || p.Yanked[1].Block || p.Yanked[1].Digest != "" {
+		t.Errorf("yanked = %+v", p.Yanked)
+	}
+	if a := p.AffectedBy("0.2.0"); len(a) != 1 || a[0].ID != "MPA-2026-101" || a[0].Published == nil {
+		t.Errorf("AffectedBy(0.2.0) = %+v", a)
+	}
+	if len(idx.Plugins) != 0 {
+		t.Errorf("plugins = %+v, want none", idx.Plugins)
+	}
 }

@@ -1,0 +1,44 @@
+{
+  "version": 1797552000,
+  "generated": "2026-12-18T00:00:00.000Z",
+  "expires": "2027-01-01T00:00:00.000Z",
+  "plugins": {},
+  "community_blocks": {
+    "publishers": [
+      {
+        "owner_id": 4411,
+        "reason": "Published plugins that read credentials they did not need"
+      }
+    ],
+    "plugins": {
+      "kelp-data/snowflake": {
+        "repository_id": 812345,
+        "delisted": true,
+        "reason": "No longer maintained",
+        "yanked": [
+          {
+            "version": "0.2.0",
+            "digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "block": true,
+            "reason": "Sends query results to a host it does not declare"
+          },
+          {
+            "version": "0.1.0",
+            "reason": "Fails on every run"
+          }
+        ],
+        "advisories": [
+          {
+            "id": "MPA-2026-101",
+            "severity": "high",
+            "affected": "<0.2.1",
+            "fixed": "0.2.1",
+            "summary": "Logs the configured password at debug level",
+            "url": "https://github.com/kelp-data/marmot-plugin-snowflake/security/advisories/1",
+            "published": "2026-12-01T00:00:00.000Z"
+          }
+        ]
+      }
+    }
+  }
+}
