@@ -594,6 +594,8 @@ type CommunityLimitsConfig struct {
 	MaxColumns       int     `mapstructure:"max_columns"`
 	MaxQueryRows     int     `mapstructure:"max_query_rows"`
 	MaxQueryBytes    int64   `mapstructure:"max_query_bytes"`
+	// MaxBinaryBytes caps the plugin binary Marmot downloads for one platform, such as 1GiB.
+	MaxBinaryBytes string `mapstructure:"max_binary_bytes"`
 }
 
 // DefaultCommunityRegistryURL is where the listing of community plugins is read from by default.

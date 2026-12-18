@@ -1,12 +1,14 @@
 package plugin
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -78,6 +80,23 @@ func NewCommunitySource(binary Binary, meta pluginsdk.Meta, opts CommunityOption
 // Meta returns the metadata the plugin was approved with.
 func (s *CommunitySource) Meta() pluginsdk.Meta {
 	return s.meta
+}
+
+// CheckBinary hashes the plugin binary on disk again and refuses one that is no longer the binary approved, so a run is refused before anything starts rather than trusting a file something else could change. Every launch checks it once more as it copies the binary into memory.
+func (s *CommunitySource) CheckBinary() error {
+	f, err := os.Open(s.binary.Path)
+	if err != nil {
+		return fmt.Errorf("%w: reading %s: %w", sandbox.ErrBinaryChanged, s.binary.Path, err)
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return fmt.Errorf("%w: reading %s: %w", sandbox.ErrBinaryChanged, s.binary.Path, err)
+	}
+	if !bytes.Equal(h.Sum(nil), s.binary.SHA256) {
+		return fmt.Errorf("%w: %s changed on disk after Marmot checked it against the plugin's signed image", sandbox.ErrBinaryChanged, s.binary.Path)
+	}
+	return nil
 }
 
 // SandboxStatus reports how strongly this machine can confine community plugins.

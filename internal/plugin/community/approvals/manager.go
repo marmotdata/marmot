@@ -2,13 +2,10 @@ package approvals
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"math/rand/v2"
 	"net/http"
-	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -67,6 +64,7 @@ type Manager struct {
 	cfg        Config
 	store      *store
 	opts       plugin.CommunityOptions
+	maxBinary  int64
 	optsErr    error
 	sandboxErr error
 	status     sandbox.Status
@@ -93,6 +91,9 @@ func New(cfg Config) *Manager {
 	}
 	m := &Manager{cfg: cfg, store: &store{db: cfg.DB}, loaded: map[string]string{}, locks: map[string]*sync.Mutex{}}
 	m.opts, m.optsErr = CommunityOptions(cfg.Settings)
+	if m.optsErr == nil {
+		m.maxBinary, m.optsErr = MaxBinaryBytes(cfg.Settings)
+	}
 	if cfg.Settings.Enabled {
 		m.status = cfg.Probe()
 		m.sandboxErr = SandboxReady(m.status, m.opts.MinimumLevel)
@@ -516,7 +517,20 @@ func (m *Manager) EnsureCurrent(ctx context.Context, id string) error {
 	have := m.loaded[id]
 	m.mu.Unlock()
 	if have == rec.Digest {
-		if _, err := m.cfg.Registry.Get(id); err == nil {
+		if entry, err := m.cfg.Registry.Get(id); err == nil {
+			source, ok := entry.Source.(*plugin.CommunitySource)
+			if !ok {
+				return nil
+			}
+			// Hashed again before every run: a binary something changed after it was checked is refused, and the next run installs it afresh from the verified download.
+			if err := source.CheckBinary(); err != nil {
+				m.unregister(id)
+				refusal := fmt.Errorf("community plugin %s@%s was not run: %w. Marmot writes it again from its checked download before the next run", id, rec.Version, err)
+				if recErr := m.store.record(ctx, Event{PluginID: id, Action: ActionRefused, Version: rec.Version, Digest: rec.Digest, Actor: actorMarmot, Detail: refusal.Error()}); recErr != nil {
+					log.Warn().Err(recErr).Str("plugin", id).Msg("Could not record a refused community plugin run")
+				}
+				return refusal
+			}
 			return nil
 		}
 	}
@@ -630,7 +644,7 @@ func (m *Manager) Materialise(ctx context.Context, rec Record) (*plugin.Communit
 	if err != nil {
 		return nil, Digests{}, err
 	}
-	return Materialise(ctx, MaterialiseEnv{Verifier: verifier, Options: m.opts, CacheDir: m.cfg.CacheDir, PlainHTTP: m.cfg.PlainHTTP}, rec)
+	return Materialise(ctx, MaterialiseEnv{Verifier: verifier, Options: m.opts, CacheDir: m.cfg.CacheDir, PlainHTTP: m.cfg.PlainHTTP, MaxBinaryBytes: m.maxBinary}, rec)
 }
 
 // MaterialiseEnv is where and how a runner installs approved plugins.
@@ -639,6 +653,8 @@ type MaterialiseEnv struct {
 	Options   plugin.CommunityOptions
 	CacheDir  string
 	PlainHTTP bool
+	// MaxBinaryBytes caps the binary downloaded; zero takes install.DefaultMaxBinaryBytes.
+	MaxBinaryBytes int64
 }
 
 // Materialise is Manager.Materialise for a runner with no database, such as marmot ingest, which reads the approvals from the server.
@@ -674,14 +690,10 @@ func Materialise(ctx context.Context, env MaterialiseEnv, rec Record) (*plugin.C
 	}
 	short := strings.TrimPrefix(rec.Digest, "sha256:")[:12]
 	dest := install.CachedPath(cacheDir, rec.OCIRepository, rec.ID, rec.Version+"-"+short)
-	if _, err := os.Stat(dest); err != nil {
-		if err := install.PullBinary(ctx, repo, rec.Digest, dest); err != nil {
-			return nil, Digests{}, fmt.Errorf("downloading %s@%s: %w", rec.ID, rec.Version, err)
-		}
-	}
-	sum, err := fileSHA256(dest)
+	// The sum every later run is held to comes from the bytes the signed index names, never from whatever the cache holds.
+	sum, err := install.PullVerifiedBinary(ctx, repo, rec.Digest, dest, install.VerifiedPull{MaxBytes: env.MaxBinaryBytes, Setting: maxBinarySetting})
 	if err != nil {
-		return nil, Digests{}, err
+		return nil, Digests{}, fmt.Errorf("downloading %s@%s: %w", rec.ID, rec.Version, err)
 	}
 	binary := plugin.Binary{Path: dest, SHA256: sum}
 	opts := env.Options
@@ -709,17 +721,4 @@ func Materialise(ctx context.Context, env MaterialiseEnv, rec Record) (*plugin.C
 	meta.ID = rec.ID
 	opts.ToolsDigest, opts.TriggersDigest = digests.Tools, digests.Triggers
 	return plugin.NewCommunitySource(binary, meta, opts), digests, nil
-}
-
-func fileSHA256(path string) ([]byte, error) {
-	f, err := os.Open(path) //nolint:gosec // G304: a path in Marmot's own cache
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return nil, err
-	}
-	return h.Sum(nil), nil
 }

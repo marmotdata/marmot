@@ -17,6 +17,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/community"
+	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/sandbox"
 	"github.com/marmotdata/marmot/pkg/config"
 )
@@ -106,6 +107,23 @@ func CommunityOptions(cfg config.CommunityPluginsConfig) (plugin.CommunityOption
 	}
 	return opts, nil
 }
+
+// MaxBinaryBytes reads plugins.community.limits.max_binary_bytes, the largest plugin binary Marmot downloads, defaulting to install.DefaultMaxBinaryBytes.
+func MaxBinaryBytes(cfg config.CommunityPluginsConfig) (int64, error) {
+	n, err := ParseSize(maxBinarySetting, cfg.Limits.MaxBinaryBytes)
+	if err != nil {
+		return 0, err
+	}
+	if n == 0 {
+		return install.DefaultMaxBinaryBytes, nil
+	}
+	if n > 1<<62 {
+		return 0, fmt.Errorf("%s is %q, which is too large", maxBinarySetting, cfg.Limits.MaxBinaryBytes)
+	}
+	return int64(n), nil
+}
+
+const maxBinarySetting = "plugins.community.limits.max_binary_bytes"
 
 // SandboxReady reports whether this machine can run community plugins at the minimum level, and if not, why, in words an operator can act on.
 func SandboxReady(status sandbox.Status, minimum sandbox.Level) error {

@@ -282,6 +282,9 @@ Community plugins are published by people outside the Marmot project. An adminis
 | `plugins.community.limits.scratch` | Size of each plugin's scratch directory | built in |
 | `plugins.community.limits.run_timeout` | Seconds one run of a community plugin may take | built in |
 | `plugins.community.limits.min_interval` | Fewest seconds between scheduled runs of a community plugin's pipeline | built in |
+| `plugins.community.limits.max_binary_bytes` | Largest plugin binary Marmot downloads for one platform, such as `1GiB` | `1GiB` |
+
+Marmot keeps each community plugin's download as fetched and checks it against the digest its signed image names whenever it installs the plugin, and checks the binary against that download before every run. A file changed after download is refused with the path to delete; Marmot then downloads it again.
 
 The other `plugins.community.limits.*` keys cap what one run may return: `max_result_bytes`, `max_assets`, `max_lineage`, `max_documentation`, `max_statistics`, `max_run_history`, `max_glossary_terms`, `max_zone_bindings`, `max_string_bytes`, `max_text_bytes`, `max_metadata_keys`, `max_columns`, `max_query_rows` and `max_query_bytes`. A value of `0` keeps the built-in limit.
 

@@ -55,7 +55,14 @@ const (
 	ActionDisabled = "disabled"
 	ActionRemoved  = "removed"
 	ActionRefused  = "refused"
+	// ActionBlocked is a version the signed plugin index blocks, which Marmot disabled; ActionAdvisory and ActionDelisted only notify.
+	ActionBlocked  = "blocked"
+	ActionAdvisory = "advisory"
+	ActionDelisted = "delisted"
 )
+
+// actorMarmot is the actor of what Marmot does by itself.
+const actorMarmot = "marmot"
 
 type store struct {
 	db *pgxpool.Pool
