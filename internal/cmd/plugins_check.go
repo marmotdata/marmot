@@ -14,9 +14,11 @@ import (
 	"github.com/marmotdata/marmot/internal/plugin/sigstore"
 )
 
-// pluginsCheckImageLong is the part of plugins check's help about checking a released image.
-const pluginsCheckImageLong = `With an image, check a released community plugin the way the plugin registry
-and Marmot will, without a server and without running anything it contains:
+var pluginsCheckReleaseCmd = &cobra.Command{
+	Use:   "check-release <image> --repo <owner>/<repo>",
+	Short: "Check a released community plugin image the way the plugin registry and Marmot will",
+	Long: `Check a released community plugin image the way the plugin registry and Marmot
+will, without a server and without running anything it contains:
 
   - manifest: the image carries a valid marmot-plugin.yaml and its version
   - signature: it is signed keyless with cosign v3 by a GitHub Actions workflow
@@ -27,7 +29,14 @@ and Marmot will, without a server and without running anything it contains:
 Every problem has a stable code, what failed and how to fix it. Names that look
 like a built-in plugin or contain "official", "verified" or "Marmot" are
 warnings, never failures. --json prints the whole report as JSON. The exit
-code is 6 when a check fails.`
+code is 6 when a check fails.`,
+	Example: `  marmot plugins check-release ghcr.io/kelp-data/marmot-plugin-warehouse:v0.2.0 --repo kelp-data/marmot-plugin-warehouse
+  marmot plugins check-release ghcr.io/kelp-data/marmot-plugin-warehouse:v0.2.0 --repo kelp-data/marmot-plugin-warehouse --manifest marmot-plugin.yaml --json`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return runPluginsCheckImage(cmd, args[0])
+	},
+}
 
 // runPluginsCheckImage checks one released image and prints the report.
 func runPluginsCheckImage(cmd *cobra.Command, ref string) error {
@@ -110,14 +119,14 @@ func printCheckReport(w io.Writer, r *check.Report) {
 }
 
 func init() {
-	f := pluginsCheckCmd.Flags()
-	f.String("repo", "", "with an image: the GitHub repository whose release workflow signs it, <owner>/<repo>")
-	f.String("workflow", "", "with an image: the workflow file that must have signed it, such as .github/workflows/release.yml (default any)")
-	f.String("owner-id", "", "with an image: the numeric GitHub ID the repository's owner must have")
-	f.String("repository-id", "", "with an image: the numeric GitHub ID the repository must have")
-	f.String("manifest", "", "with an image: marmot-plugin.yaml as the repository holds it; the image must carry the same")
-	f.String("trusted-root", "", "with an image: a Sigstore trusted root file to check signatures against instead of the public instance's")
-	f.Bool("plain-http", false, "with an image: talk to the registry without TLS, for a registry on this machine")
-	f.Int64("max-binary-bytes", check.DefaultMaxBinaryBytes, "with an image: the largest binary allowed, compressed and as built")
-	f.Bool("json", false, "with an image: print the report as JSON")
+	f := pluginsCheckReleaseCmd.Flags()
+	f.String("repo", "", "the GitHub repository whose release workflow signs it, <owner>/<repo>")
+	f.String("workflow", "", "the workflow file that must have signed it, such as .github/workflows/release.yml (default any)")
+	f.String("owner-id", "", "the numeric GitHub ID the repository's owner must have")
+	f.String("repository-id", "", "the numeric GitHub ID the repository must have")
+	f.String("manifest", "", "marmot-plugin.yaml as the repository holds it; the image must carry the same")
+	f.String("trusted-root", "", "a Sigstore trusted root file to check signatures against instead of the public instance's")
+	f.Bool("plain-http", false, "talk to the registry without TLS, for a registry on this machine")
+	f.Int64("max-binary-bytes", check.DefaultMaxBinaryBytes, "the largest binary allowed, compressed and as built")
+	f.Bool("json", false, "print the report as JSON")
 }

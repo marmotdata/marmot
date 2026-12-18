@@ -15,13 +15,21 @@ func TestReadOnlyAllowsCheckingAnImage(t *testing.T) {
 	viper.Set("read_only", true)
 	t.Cleanup(func() { viper.Set("read_only", false) })
 
-	assert.NoError(t, enforceReadOnly(pluginsCheckCmd, []string{"ghcr.io/kelp-data/marmot-plugin-warehouse:v0.2.0"}))
+	assert.NoError(t, enforceReadOnly(pluginsCheckReleaseCmd, []string{"ghcr.io/kelp-data/marmot-plugin-warehouse:v0.2.0"}))
 	assert.Equal(t, ExitReadOnly, ExitCode(enforceReadOnly(pluginsCheckCmd, nil)), "refreshing the server's plugin index is still a write")
 }
 
+func TestPluginsCheckPointsAnImageAtCheckRelease(t *testing.T) {
+	err := pluginsCheckCmd.Args(pluginsCheckCmd, []string{"ghcr.io/kelp-data/marmot-plugin-warehouse:v0.2.0"})
+	require.Error(t, err)
+	assert.Equal(t, ExitUsage, ExitCode(err))
+	assert.Contains(t, err.Error(), "marmot plugins check-release ghcr.io/kelp-data/marmot-plugin-warehouse:v0.2.0 --repo <owner>/<repo>")
+	assert.NoError(t, pluginsCheckCmd.Args(pluginsCheckCmd, nil))
+}
+
 func TestPluginsCheckImageNeedsRepo(t *testing.T) {
-	require.NoError(t, pluginsCheckCmd.Flags().Set("repo", ""))
-	err := runPluginsCheckImage(pluginsCheckCmd, "ghcr.io/kelp-data/marmot-plugin-warehouse:v0.2.0")
+	require.NoError(t, pluginsCheckReleaseCmd.Flags().Set("repo", ""))
+	err := runPluginsCheckImage(pluginsCheckReleaseCmd, "ghcr.io/kelp-data/marmot-plugin-warehouse:v0.2.0")
 	require.Error(t, err)
 	assert.Equal(t, ExitUsage, ExitCode(err))
 	assert.Contains(t, err.Error(), "--repo <owner>/<repo>")

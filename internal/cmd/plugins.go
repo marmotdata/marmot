@@ -237,20 +237,19 @@ var pluginsResetCmd = &cobra.Command{
 }
 
 var pluginsCheckCmd = &cobra.Command{
-	Use:   "check [image --repo <owner>/<repo>]",
-	Short: "Check the plugin index now, or check a released community plugin image",
-	Long: `Without arguments, ask the server to check the plugin index for new versions
-and advisories now.
+	Use:   "check",
+	Short: "Check the plugin index for new versions and advisories now",
+	Long: `Ask the server to check the plugin index for new versions and advisories now.
 
-` + pluginsCheckImageLong,
-	Example: `  marmot plugins check
-  marmot plugins check ghcr.io/kelp-data/marmot-plugin-warehouse:v0.2.0 --repo kelp-data/marmot-plugin-warehouse
-  marmot plugins check ghcr.io/kelp-data/marmot-plugin-warehouse:v0.2.0 --repo kelp-data/marmot-plugin-warehouse --manifest marmot-plugin.yaml --json`,
-	Args: cobra.MaximumNArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		if len(args) == 1 {
-			return runPluginsCheckImage(cmd, args[0])
+To check a released community plugin image, use marmot plugins check-release.`,
+	Example: `  marmot plugins check`,
+	Args: func(cmd *cobra.Command, args []string) error {
+		if len(args) > 0 {
+			return usageError("marmot plugins check takes no arguments; to check a released image, run: marmot plugins check-release %s --repo <owner>/<repo>", args[0])
 		}
+		return nil
+	},
+	RunE: func(cmd *cobra.Command, args []string) error {
 		p := getPrinter()
 		c, err := newClient()
 		if err != nil {
@@ -355,5 +354,6 @@ func init() {
 	pluginsCmd.AddCommand(pluginsRollbackCmd)
 	pluginsCmd.AddCommand(pluginsResetCmd)
 	pluginsCmd.AddCommand(pluginsCheckCmd)
+	pluginsCmd.AddCommand(pluginsCheckReleaseCmd)
 	rootCmd.AddCommand(pluginsCmd)
 }
