@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { api, call, createViewer, pageText, permissionPattern, signIn, type Viewer } from './fixtures';
 
-// Community plugins in the console: browse, review and approve; an update that asks for more; the pipeline form asking once to allow a local host and connecting a plugin with the github sign-in to GitHub; the turned-off state; a viewer who can't approve. The registry, the signature check and the sandbox need a published plugin and a sandboxed runtime, so the community API is answered here with a fixture plugin, kelp-data/warehouse, while the console under test is the real one.
+// Community plugins in the console: browse, review and approve; an update that asks for more; the pipeline form asking once to allow a local host and connecting a plugin with the github sign-in to GitHub; a refused run explained once on the pipeline page; the turned-off state; a viewer who can't approve. The registry, the signature check and the sandbox need a published plugin and a sandboxed runtime, so the community API is answered here with a fixture plugin, kelp-data/warehouse, while the console under test is the real one.
 
 const ID = 'kelp-data/warehouse';
 const DIGEST_1 = `sha256:${'1'.repeat(64)}`;
@@ -267,6 +267,43 @@ test('the pipeline form connects a plugin that declares the github sign-in to Gi
 	// The plugin has no owner setting, so connecting sets none.
 	expect(created[0]).toMatchObject({ name: 'kelp-github', plugin_id: ID, config: { connection: 'grant-1' } });
 	expect((created[0].config as Record<string, unknown>).owner).toBeUndefined();
+});
+
+test('a run refused for a missing allowance is explained once, with the way to allow it', async ({ page }) => {
+	const fake = newFake({ records: [record('1.2.0', DIGEST_1)] });
+	await fakeCommunity(page, fake);
+	const pipeline = {
+		id: 'e2e-kelp-pipeline',
+		mrn: 'mrn://pipeline/kelp-local',
+		name: 'kelp-local',
+		plugin_id: ID,
+		config: { host: 'localhost:5433' },
+		cron_expression: '',
+		enabled: true
+	};
+	const run = {
+		id: 'e2e-kelp-run',
+		schedule_id: pipeline.id,
+		pipeline_name: pipeline.name,
+		source_name: 'warehouse',
+		run_id: 'e2e-kelp-run',
+		status: 'failed',
+		error_message: 'Pipeline kelp-local needs approval to connect to localhost:5433: allow it when saving the pipeline',
+		assets_created: 0,
+		assets_updated: 0,
+		assets_deleted: 0,
+		created_by: 'admin',
+		created_at: '2026-12-01T00:00:00Z'
+	};
+	await page.route(`**/api/v1/ingestion/schedules/${pipeline.id}`, (route) => route.fulfill({ json: pipeline }));
+	await page.route('**/api/v1/ingestion/runs?*', (route) => route.fulfill({ json: { runs: [run], total: 1 } }));
+
+	await page.goto(`/runs/${pipeline.id}`);
+	const notice = page.getByTestId('community-run-needs');
+	await expect(notice.getByText('Pipeline kelp-local needs approval to connect to localhost:5433')).toBeVisible();
+	await expect(notice.getByRole('button', { name: 'Review and allow' })).toBeVisible();
+	await expect(page.getByText('The last run of this pipeline failed.')).toHaveCount(0);
+	await expect(page.getByText(/needs approval to connect to localhost:5433/)).toHaveCount(1);
 });
 
 test('turned off, the Community tab says why and names the setting', async ({ page }) => {

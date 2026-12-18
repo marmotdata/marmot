@@ -18,12 +18,15 @@
 	let {
 		pipeline,
 		failed,
-		canEdit
+		canEdit,
+		explains = $bindable(false)
 	}: {
 		pipeline: Pipeline;
 		/** Whether the latest run failed, which is when a missing allowance is worth looking for. */
 		failed: boolean;
 		canEdit: boolean;
+		/** Set while this notice says why the latest run failed, so the page does not say it a second time. */
+		explains?: boolean;
 	} = $props();
 
 	let record = $state<CommunityRecord | null | undefined>(undefined);
@@ -46,6 +49,10 @@
 		allowanceNeeds(pipeline.name, id, pipeline.config)
 			.then((res) => (needs = res.needs.length > 0 ? res : null))
 			.catch(() => (needs = null));
+	});
+
+	$effect(() => {
+		explains = needs !== null;
 	});
 
 	let heading = $derived.by(() => {

@@ -76,6 +76,8 @@
 	let schedule = $derived(describeCron(pipeline?.cron_expression));
 	let pluginName = $derived(plugin?.name ?? pipeline?.plugin_id ?? '');
 	let latest = $derived(recent[0]);
+	// Whether the community plugin's notice already says why the latest run failed
+	let communityExplains = $state(false);
 
 	let caption = $derived(
 		pipeline
@@ -419,7 +421,8 @@
 			{/if}
 		</mm-page-header>
 
-		{#if latest?.status === 'failed'}
+		<!-- A community plugin's missing allowance is the failure; its notice says so once and offers the way out -->
+		{#if latest?.status === 'failed' && !communityExplains}
 			<mm-callout tone="danger" heading={m.plugins_last_run_failed()}>
 				{latest.error_message ?? ''}
 				<mm-button
@@ -431,7 +434,12 @@
 				>
 			</mm-callout>
 		{/if}
-		<CommunityRunNotice {pipeline} failed={latest?.status === 'failed'} canEdit={canManage} />
+		<CommunityRunNotice
+			{pipeline}
+			failed={latest?.status === 'failed'}
+			canEdit={canManage}
+			bind:explains={communityExplains}
+		/>
 
 		{#if recent.length > 0}
 			<mm-kpi-row label={m.plugins_health_label()}>
