@@ -6,7 +6,7 @@
 	import type { GitHubStatus } from '#lib/integrations/github.ts';
 	import type { ConfigObject } from './pipeline';
 
-	// How a GitHub pipeline signs in, in place of the plugin's token field: Connect to GitHub when the server can, an access token otherwise or by choice. Connecting fills the plugin's hidden connection field with a grant Marmot trades for a short-lived token before each run.
+	// How a GitHub pipeline, of the core plugin or of a community plugin that declares the github sign-in, signs in, in place of the plugin's token field: Connect to GitHub when the server can, an access token otherwise or by choice. Connecting fills the plugin's hidden connection field with a grant Marmot trades for a short-lived token before each run.
 
 	interface Props {
 		config: ConfigObject;
@@ -16,9 +16,11 @@
 		token: Snippet;
 		/** Called after switching between the two ways, for anything else that holds a token to follow. */
 		onswitch?: (useToken: boolean) => void;
+		/** Whether the plugin has an owner setting, which connecting fills with the account the App was installed on. */
+		hasOwner?: boolean;
 	}
 
-	let { config = $bindable(), status, onedit, token, onswitch }: Props = $props();
+	let { config = $bindable(), status, onedit, token, onswitch, hasOwner = true }: Props = $props();
 
 	// What a saved sensitive field reads as; sent back unchanged, the server keeps the stored grant
 	const MASK = '********';
@@ -82,7 +84,7 @@
 			config.connection = data.grant;
 			connected = { account: data.installation.account, repositories: data.repositories };
 			// The organisation is whoever the App was installed on, unless one is already set
-			if (!config.owner) {
+			if (hasOwner && !config.owner) {
 				config.owner = data.installation.account;
 				onedit('owner');
 			}

@@ -83,7 +83,7 @@ permissions:
     - type: github
 ```
 
-Give the config the two settings the built-in GitHub plugin has: a hidden, sensitive `connection` setting, which holds the pipeline's GitHub connection, and a sensitive `token` setting. Before each call Marmot swaps the connection for a short-lived token in `token`. A token set in `token` is used as it is. The pipeline form shows **Connect to GitHub** for the built-in GitHub plugin only, so in the form a pipeline of your plugin takes a pasted token.
+Give the config the two settings the built-in GitHub plugin has: a hidden, sensitive `connection` setting, which holds the pipeline's GitHub connection, and a sensitive `token` setting. Before each call Marmot swaps the connection for a short-lived token in `token`. A token set in `token` is used as it is. The pipeline form shows **Connect to GitHub** in place of the `token` setting, and still takes a pasted token. If the config has an `owner` setting, connecting fills it with the account the GitHub App was installed on.
 
 ## Marmot's identity
 

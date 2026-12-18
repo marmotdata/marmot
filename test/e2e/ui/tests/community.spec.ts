@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { api, call, createViewer, pageText, permissionPattern, signIn, type Viewer } from './fixtures';
 
-// Community plugins in the console: browse, review and approve; an update that asks for more; the pipeline form asking once to allow a local host; the turned-off state; a viewer who can't approve. The registry, the signature check and the sandbox need a published plugin and a sandboxed runtime, so the community API is answered here with a fixture plugin, kelp-data/warehouse, while the console under test is the real one.
+// Community plugins in the console: browse, review and approve; an update that asks for more; the pipeline form asking once to allow a local host and connecting a plugin with the github sign-in to GitHub; the turned-off state; a viewer who can't approve. The registry, the signature check and the sandbox need a published plugin and a sandboxed runtime, so the community API is answered here with a fixture plugin, kelp-data/warehouse, while the console under test is the real one.
 
 const ID = 'kelp-data/warehouse';
 const DIGEST_1 = `sha256:${'1'.repeat(64)}`;
@@ -114,7 +114,9 @@ async function fakeCommunity(page: Page, fake: Fake): Promise<void> {
 		}
 		if (path === '/kelp-data/warehouse/sign-ins') return json({ redirect_uri: '', sign_ins: [] });
 		if (path === '/allowances/needs') {
-			const confirmed = fake.posts.some((p) => p.path === '/allowances');
+			// Only a pipeline whose settings name a host needs one allowed; a GitHub pipeline names none.
+			const named = typeof (body.config as Record<string, unknown> | undefined)?.host === 'string';
+			const confirmed = !named || fake.posts.some((p) => p.path === '/allowances');
 			return json({ needs: confirmed ? [] : [{ kind: 'host', value: 'localhost:5433' }], private_hosts_allowed: true });
 		}
 		if (path === '/allowances') return json({});
@@ -207,6 +209,64 @@ test('the pipeline form asks once, at save time, to allow a local host', async (
 	await expect.poll(() => created.length).toBe(1);
 	expect(fake.posts.find((p) => p.path === '/allowances')?.body).toEqual({ pipeline: 'kelp-local', plugin_id: ID, hosts: ['localhost:5433'], paths: [] });
 	expect(created[0]).toMatchObject({ name: 'kelp-local', plugin_id: ID, config: { host: 'localhost:5433' } });
+});
+
+test('the pipeline form connects a plugin that declares the github sign-in to GitHub', async ({ page }) => {
+	const githubPermissions = { network: [{ host: 'api.github.com', port: 443 }], sign_in: [{ type: 'github' }] };
+	const fake = newFake({ records: [{ ...record('1.2.0', DIGEST_1), permissions: githubPermissions }] });
+	await fakeCommunity(page, fake);
+	await page.route('**/api/v1/plugins', async (route) => {
+		const res = await route.fetch();
+		const data = (await res.json()) as { plugins?: unknown[] };
+		const plugin = {
+			id: ID,
+			name: 'Kelp warehouse',
+			description: 'Catalogs the tables of a Kelp warehouse.',
+			config_spec: [
+				{ name: 'token', type: 'string', label: 'Access token', description: 'A GitHub token.', required: false, sensitive: true },
+				{ name: 'connection', type: 'string', label: 'Connection', description: '', required: false, sensitive: true, hidden: true }
+			]
+		};
+		await route.fulfill({ response: res, json: { ...data, plugins: [...(data.plugins ?? []), plugin] } });
+	});
+	await page.route('**/api/v1/integrations/github', (route) => route.fulfill({ json: { available: true, kind: 'app', can_set_up: false } }));
+	// GitHub's side is a page on the console's own origin that answers the opener the way Marmot's callback does.
+	const origin = new URL(process.env.MARMOT_URL ?? '').origin;
+	await page.route('**/api/v1/integrations/github/connect', (route) => route.fulfill({ json: { url: `${origin}/e2e-github-callback` } }));
+	await page.context().route('**/e2e-github-callback', (route) =>
+		route.fulfill({
+			contentType: 'text/html',
+			body: `<script>window.opener.postMessage({ type: 'marmot:github-callback', code: 'code-1', state: 'state-1' }, location.origin); window.close();</script>`
+		})
+	);
+	const redeemed: Record<string, unknown>[] = [];
+	await page.route('**/api/v1/integrations/github/redeem', async (route) => {
+		redeemed.push(JSON.parse(route.request().postData() ?? '{}'));
+		await route.fulfill({ json: { grant: 'grant-1', installation: { id: 7, account: 'kelp-data', account_type: 'Organization' }, repositories: 2 } });
+	});
+	await page.route('**/api/v1/ingestion/validate', (route) => route.fulfill({ json: { valid: true } }));
+	const created: Record<string, unknown>[] = [];
+	await page.route('**/api/v1/ingestion/schedules', async (route) => {
+		if (route.request().method() !== 'POST') return route.fallback();
+		created.push(JSON.parse(route.request().postData() ?? '{}'));
+		await route.fulfill({ status: 201, json: {} });
+	});
+
+	await page.goto(`/pipelines/new?plugin=${encodeURIComponent(ID)}`);
+	await page.getByRole('textbox', { name: 'Pipeline name' }).fill('kelp-github');
+	await page.getByRole('button', { name: 'Continue' }).click();
+	// Pasting a token is still on offer next to connecting.
+	await expect(page.getByRole('button', { name: 'Use an access token' })).toBeVisible();
+	await page.getByRole('button', { name: 'Connect to GitHub' }).click();
+	await expect(page.getByText('Connected', { exact: true })).toBeVisible();
+	expect(redeemed).toEqual([{ code: 'code-1', state: 'state-1' }]);
+	await page.getByRole('button', { name: 'Check and continue' }).click();
+	await page.getByRole('button', { name: 'Create pipeline' }).click();
+
+	await expect.poll(() => created.length).toBe(1);
+	// The plugin has no owner setting, so connecting sets none.
+	expect(created[0]).toMatchObject({ name: 'kelp-github', plugin_id: ID, config: { connection: 'grant-1' } });
+	expect((created[0].config as Record<string, unknown>).owner).toBeUndefined();
 });
 
 test('turned off, the Community tab says why and names the setting', async ({ page }) => {

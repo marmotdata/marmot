@@ -9,8 +9,11 @@
 	import {
 		communitySignIns,
 		isCommunityId,
-		type CommunitySignIn as SignIn
+		listCommunity,
+		type CommunitySignIn as SignIn,
+		type Permissions
 	} from '#lib/plugins/community.ts';
+	import { offersGitHubConnect } from '#lib/plugins/permissions.ts';
 	import { getGitHubStatus, type GitHubStatus } from '#lib/integrations/github.ts';
 	import {
 		AWS_PLUGINS,
@@ -40,11 +43,25 @@
 
 	let { pluginId, spec, config = $bindable(), fieldErrors, awsStatus, onedit }: Props = $props();
 
-	// Connect to GitHub stands in for the token field of a plugin whose spec has the hidden, secret connection field it fills; only the core plugin, matched by its whole id
-	let githubConnect = $derived(
-		pluginId === 'github' &&
-			spec.some((f) => f.name === 'connection' && f.hidden === true && f.sensitive === true)
-	);
+	// What an approved community plugin may do, for the github sign-in it may declare; unknown until the list arrives, and then only a pasted token is offered
+	let approved = $state<Permissions | undefined>(undefined);
+	$effect(() => {
+		const id = pluginId;
+		approved = undefined;
+		if (!isCommunityId(id)) return;
+		listCommunity()
+			.then((res) => {
+				if (id === pluginId) approved = res.plugins.find((p) => p.id === id)?.permissions;
+			})
+			.catch(() => {
+				// Without them the plugin's own token field shows, which a pasted token fills
+			});
+	});
+
+	// Connect to GitHub stands in for the token field of the core github plugin and of a community plugin that declares the github sign-in, when the spec has the hidden, secret connection field it fills
+	let githubConnect = $derived(offersGitHubConnect(pluginId, spec, approved));
+	// Connecting names the organisation only for a plugin that has an owner setting
+	let hasOwner = $derived(spec.some((f) => f.name === 'owner'));
 	// Until the server says it can connect, only the access token is offered
 	let githubStatus = $state<GitHubStatus>({ available: false, kind: '', can_set_up: false });
 	$effect(() => {
@@ -100,7 +117,7 @@
 		{#each fields as field (field.name)}
 			{#if githubConnect && !prefix && field.name === 'token'}
 				<div class="wide">
-					<GitHubConnect bind:config status={githubStatus} {onedit}>
+					<GitHubConnect bind:config status={githubStatus} {onedit} {hasOwner}>
 						{#snippet token()}
 							{@render renderField(field, field.name, obj)}
 						{/snippet}

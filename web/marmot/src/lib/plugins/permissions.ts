@@ -156,6 +156,32 @@ function signInRule(s: HostSignIn): string {
 	return parts.join(', ');
 }
 
+/** A setting in a plugin's config spec, as far as offersGitHubConnect needs it. */
+export interface SpecField {
+	name: string;
+	hidden?: boolean;
+	sensitive?: boolean;
+}
+
+/**
+ * Whether the pipeline form offers Connect to GitHub in place of a plugin's token setting: for the
+ * core github plugin, and for a community plugin whose approved permissions declare the github
+ * sign-in. Either way the spec needs the hidden, sensitive connection setting the connection fills.
+ */
+export function offersGitHubConnect(
+	pluginId: string,
+	spec: SpecField[],
+	approved: Permissions | undefined
+): boolean {
+	const hasConnection = spec.some(
+		(f) => f.name === 'connection' && f.hidden === true && f.sensitive === true
+	);
+	if (!hasConnection) return false;
+	if (pluginId === 'github') return true;
+	// Community IDs are namespace/name; a core ID never has a slash
+	return pluginId.includes('/') && (approved?.sign_in ?? []).some((s) => s.type === 'github');
+}
+
 /** Resource lines: what the plugin expects to need, shown but never needing approval. */
 export function resourceLines(r: Resources | undefined): PermissionLine[] {
 	const lines: PermissionLine[] = [];

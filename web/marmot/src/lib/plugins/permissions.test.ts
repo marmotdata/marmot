@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
 	growthLines,
 	needsReapproval,
+	offersGitHubConnect,
 	permissionLines,
 	resourceChange,
 	type PermissionGrowth,
@@ -219,5 +220,69 @@ for (const c of resourceCases) {
 			resourceChange(c.before, c.after).map((l) => l.text),
 			c.want
 		);
+	});
+}
+
+const connectSpec = [
+	{ name: 'token', sensitive: true },
+	{ name: 'connection', hidden: true, sensitive: true }
+];
+
+const connectCases: {
+	name: string;
+	pluginId: string;
+	spec: { name: string; hidden?: boolean; sensitive?: boolean }[];
+	approved?: Permissions;
+	want: boolean;
+}[] = [
+	{ name: 'the core github plugin', pluginId: 'github', spec: connectSpec, want: true },
+	{
+		name: 'a community plugin that declares the github sign-in',
+		pluginId: 'kelp-data/repos',
+		spec: connectSpec,
+		approved: { sign_in: [{ type: 'github' }] },
+		want: true
+	},
+	{
+		name: 'a community plugin with only an oauth2 sign-in',
+		pluginId: 'kelp-data/repos',
+		spec: connectSpec,
+		approved: { sign_in: [{ type: 'oauth2', token_field: 'token' }] },
+		want: false
+	},
+	{
+		name: 'a community plugin whose approval is not known',
+		pluginId: 'kelp-data/repos',
+		spec: connectSpec,
+		want: false
+	},
+	{
+		name: 'a core plugin other than github, whatever it declares',
+		pluginId: 'gitlab',
+		spec: connectSpec,
+		approved: { sign_in: [{ type: 'github' }] },
+		want: false
+	},
+	{
+		name: 'a github sign-in without the hidden connection setting',
+		pluginId: 'kelp-data/repos',
+		spec: [
+			{ name: 'token', sensitive: true },
+			{ name: 'connection', sensitive: true }
+		],
+		approved: { sign_in: [{ type: 'github' }] },
+		want: false
+	},
+	{
+		name: 'the core github plugin without a connection setting',
+		pluginId: 'github',
+		spec: [{ name: 'token', sensitive: true }],
+		want: false
+	}
+];
+
+for (const c of connectCases) {
+	test(`offersGitHubConnect: ${c.name}`, () => {
+		assert.equal(offersGitHubConnect(c.pluginId, c.spec, c.approved), c.want);
 	});
 }
