@@ -1,0 +1,287 @@
+package cmd
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/marmotdata/marmot/internal/cmd/output"
+	"github.com/marmotdata/marmot/internal/plugin"
+	marmot "github.com/marmotdata/marmot/sdk/go"
+)
+
+var pluginsSearchCmd = &cobra.Command{
+	Use:   "search [text]",
+	Short: "Search the community plugins in the plugin registry",
+	Args:  cobra.MaximumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		p := getPrinter()
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		entries, err := c.Plugins.CommunityRegistry(cmd.Context())
+		if err != nil {
+			return err
+		}
+		var text string
+		if len(args) == 1 {
+			text = strings.ToLower(args[0])
+		}
+		var found []*marmot.CommunityRegistryEntry
+		for _, e := range entries {
+			if text == "" || strings.Contains(strings.ToLower(e.Namespace+"/"+e.Name+" "+e.DisplayName+" "+e.Description), text) {
+				found = append(found, e)
+			}
+		}
+		if p.IsRaw() {
+			data, err := marshalPayload(found)
+			if err != nil {
+				return err
+			}
+			return p.PrintRaw(data)
+		}
+		if len(found) == 0 {
+			fmt.Println("No community plugins match.")
+			return nil
+		}
+		t := output.NewTable("ID", "TIER", "LATEST", "DESCRIPTION")
+		for _, e := range found {
+			latest := ""
+			if len(e.Versions) > 0 {
+				latest = e.Versions[len(e.Versions)-1].Version
+			}
+			t.AddRow(e.Namespace+"/"+e.Name, e.Tier, dashIfEmpty(latest), dashIfEmpty(e.Description))
+		}
+		p.PrintTable(t)
+		return nil
+	},
+}
+
+var pluginsInfoCmd = &cobra.Command{
+	Use:   "info <namespace/name | image>",
+	Short: "Show what a community plugin may do, without installing it",
+	Long: `Show who publishes a community plugin, its exact digest and what it may do,
+after checking its signature. Nothing is downloaded or run.
+
+Name an image directly with --identity github.com/<owner>/<repo>, the
+repository whose release workflow signs it.`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return showCommunityReview(cmd, args[0])
+	},
+}
+
+var pluginsVerifyCmd = &cobra.Command{
+	Use:   "verify <namespace/name | image>",
+	Short: "Check a community plugin's signature and show what it may do",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return showCommunityReview(cmd, args[0])
+	},
+}
+
+var pluginsInstallCmd = &cobra.Command{
+	Use:   "install <namespace/name | image>",
+	Short: "Review and approve a community plugin",
+	Long: `Review a community plugin and approve it, so pipelines can run it.
+
+The review says who publishes the plugin, that its signature verified, its
+exact digest and what it may connect to, read and do. Approving it approves
+exactly that digest and those permissions: if the plugin changes before the
+server installs it, the approval is refused.
+
+Name an image directly with --identity github.com/<owner>/<repo>, the
+repository whose release workflow signs it. Pass --yes to approve without
+being asked.`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		if err := communityReady(cmd, c); err != nil {
+			return err
+		}
+		identity, _ := cmd.Flags().GetString("identity")
+		review, err := c.Plugins.ResolveCommunity(cmd.Context(), args[0], identity)
+		if err != nil {
+			return err
+		}
+		printCommunityReview(os.Stdout, review)
+		if err := confirm(cmd, fmt.Sprintf("Approve %s %s?", review.ID, review.Version)); err != nil {
+			return err
+		}
+		rec, err := c.Plugins.ApproveCommunity(cmd.Context(), &marmot.ApproveCommunityPluginRequest{
+			Ref: args[0], Identity: identity, Digest: review.Digest, Permissions: review.Permissions,
+		})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s %s approved. Pipelines can now use it as source %s.\n", rec.ID, rec.Version, rec.ID)
+		return nil
+	},
+}
+
+var pluginsRemoveCmd = &cobra.Command{
+	Use:   "remove <namespace/name>",
+	Short: "Remove a community plugin",
+	Long: `Remove a community plugin's approval and what every pipeline's owner allowed it.
+Pipelines that use it fail until it is approved again.`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		namespace, name, err := communityID(args[0])
+		if err != nil {
+			return err
+		}
+		c, err := newClient()
+		if err != nil {
+			return err
+		}
+		if err := confirm(cmd, fmt.Sprintf("Remove %s? Pipelines that use it will fail until it is approved again.", args[0])); err != nil {
+			return err
+		}
+		if err := c.Plugins.RemoveCommunity(cmd.Context(), namespace, name); err != nil {
+			return err
+		}
+		fmt.Printf("%s removed.\n", args[0])
+		return nil
+	},
+}
+
+// updateCommunityPlugin reviews and approves an update of a community plugin: the registry's latest version, or the image --image names.
+func updateCommunityPlugin(cmd *cobra.Command, c *marmot.Client, id string) error {
+	namespace, name, err := communityID(id)
+	if err != nil {
+		return err
+	}
+	image, _ := cmd.Flags().GetString("image")
+	review, err := c.Plugins.ResolveCommunityUpdate(cmd.Context(), namespace, name, image)
+	if err != nil {
+		return err
+	}
+	if review.Installed.Digest == review.Digest {
+		fmt.Printf("%s is already at %s.\n", id, review.Version)
+		return nil
+	}
+	printCommunityReview(os.Stdout, review)
+	if err := confirm(cmd, fmt.Sprintf("Update %s to %s?", id, review.Version)); err != nil {
+		return err
+	}
+	rec, err := c.Plugins.UpdateCommunity(cmd.Context(), namespace, name, &marmot.UpdateCommunityPluginRequest{
+		Ref: image, Digest: review.Digest, Permissions: review.Permissions,
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s updated to %s.\n", rec.ID, rec.Version)
+	return nil
+}
+
+func showCommunityReview(cmd *cobra.Command, ref string) error {
+	p := getPrinter()
+	c, err := newClient()
+	if err != nil {
+		return err
+	}
+	identity, _ := cmd.Flags().GetString("identity")
+	review, err := c.Plugins.ResolveCommunity(cmd.Context(), ref, identity)
+	if err != nil {
+		return err
+	}
+	if p.IsRaw() {
+		data, err := marshalPayload(review)
+		if err != nil {
+			return err
+		}
+		return p.PrintRaw(data)
+	}
+	printCommunityReview(os.Stdout, review)
+	return nil
+}
+
+// communityReady fails with the server's reason when it cannot run community plugins, and with the docker command to use instead on a platform with no sandbox.
+func communityReady(cmd *cobra.Command, c *marmot.Client) error {
+	status, err := c.Plugins.Community(cmd.Context())
+	if err != nil {
+		return err
+	}
+	if status.Status == nil || status.Status.Ready {
+		return nil
+	}
+	if status.Status.DockerCommand != "" {
+		return fmt.Errorf("%s. Run Marmot in a container to use community plugins:\n\n  %s", strings.TrimSuffix(status.Status.Reason, "."), status.Status.DockerCommand)
+	}
+	return fmt.Errorf("%s", status.Status.Reason)
+}
+
+// printCommunityReview writes the review in plain words: who publishes the plugin, that its signature verified, what it may do and, only when there are any, the reasons to look twice.
+func printCommunityReview(w io.Writer, r *marmot.CommunityPluginReview) {
+	title := r.ID
+	if r.DisplayName != "" {
+		title = r.DisplayName + " (" + r.ID + ")"
+	}
+	_, _ = fmt.Fprintf(w, "%s %s\n", title, r.Version)
+	if r.Description != "" {
+		_, _ = fmt.Fprintf(w, "%s\n", r.Description)
+	}
+	_, _ = fmt.Fprintln(w)
+	if r.Repository != nil && r.Repository.URL != "" {
+		_, _ = fmt.Fprintf(w, "Published by %s\n", r.Repository.URL)
+	}
+	switch r.Tier {
+	case "community":
+		_, _ = fmt.Fprintln(w, "Listed in the plugin registry")
+	default:
+		_, _ = fmt.Fprintln(w, "Not listed in the plugin registry")
+	}
+	if r.SignatureVerified {
+		_, _ = fmt.Fprintf(w, "Signature verified: signed by %s from a release tag\n", dashIfEmpty(r.Workflow))
+	}
+	_, _ = fmt.Fprintf(w, "Digest %s\n", r.Digest)
+	if r.Installed.Digest != "" {
+		_, _ = fmt.Fprintf(w, "Replaces %s, approved by %s\n", r.Installed.Version, dashIfEmpty(r.Installed.ApprovedBy))
+	}
+	_, _ = fmt.Fprintln(w)
+	if len(r.Lines) == 0 {
+		_, _ = fmt.Fprintln(w, "It asks for no network, file or other access.")
+	}
+	for _, line := range r.Lines {
+		_, _ = fmt.Fprintf(w, "  %s\n", line)
+	}
+	if len(r.Warnings) > 0 {
+		_, _ = fmt.Fprintln(w)
+		for _, warning := range r.Warnings {
+			_, _ = fmt.Fprintf(w, "Warning: %s\n", warning)
+		}
+	}
+	_, _ = fmt.Fprintln(w)
+}
+
+// communityID splits a community plugin ID into its namespace and name.
+func communityID(id string) (string, string, error) {
+	if !plugin.IsCommunityID(id) || plugin.ValidateID(id) != nil {
+		return "", "", fmt.Errorf("%q is not a community plugin; write it as namespace/name", id)
+	}
+	namespace, name, _ := strings.Cut(id, "/")
+	return namespace, name, nil
+}
+
+func init() {
+	for _, c := range []*cobra.Command{pluginsInfoCmd, pluginsVerifyCmd, pluginsInstallCmd} {
+		c.Flags().String("identity", "", "The GitHub repository that signs an image named directly, as github.com/<owner>/<repo>")
+	}
+	pluginsInstallCmd.Flags().BoolP("yes", "y", false, "Approve without being asked")
+	pluginsRemoveCmd.Flags().BoolP("yes", "y", false, "Remove without being asked")
+	pluginsUpdateCmd.Flags().BoolP("yes", "y", false, "Approve a community plugin's update without being asked")
+	pluginsUpdateCmd.Flags().String("image", "", "For a community plugin approved from its image, the image of the new version")
+
+	pluginsCmd.AddCommand(pluginsSearchCmd)
+	pluginsCmd.AddCommand(pluginsInfoCmd)
+	pluginsCmd.AddCommand(pluginsVerifyCmd)
+	pluginsCmd.AddCommand(pluginsInstallCmd)
+	pluginsCmd.AddCommand(pluginsRemoveCmd)
+}

@@ -11,7 +11,7 @@ import (
 
 var pluginsCmd = &cobra.Command{
 	Use:   "plugins",
-	Short: "Manage core plugin versions",
+	Short: "Manage core plugin versions and community plugins",
 }
 
 var pluginsListCmd = &cobra.Command{
@@ -83,12 +83,16 @@ var pluginsOutdatedCmd = &cobra.Command{
 }
 
 var pluginsUpdateCmd = &cobra.Command{
-	Use:   "update [id[@version]]",
+	Use:   "update [id[@version] | namespace/name]",
 	Short: "Move a plugin to a newer version",
 	Long: `Move a plugin to a newer version from the plugin index.
 
 With no version, moves to the latest version that supports this Marmot and has
-no open advisory. Pass --all to update every plugin that has one.`,
+no open advisory. Pass --all to update every plugin that has one.
+
+A community plugin, namespace/name, is never updated on its own: this shows
+what its latest version may do that the approved one may not, and approves
+exactly that version. Pass --image for one approved from its image.`,
 	Args: func(cmd *cobra.Command, args []string) error {
 		all, _ := cmd.Flags().GetBool("all")
 		if all {
@@ -105,6 +109,9 @@ no open advisory. Pass --all to update every plugin that has one.`,
 
 		if all {
 			return updateAllPlugins(cmd, c)
+		}
+		if strings.Contains(args[0], "/") {
+			return updateCommunityPlugin(cmd, c, args[0])
 		}
 
 		id, version, _ := strings.Cut(args[0], "@")

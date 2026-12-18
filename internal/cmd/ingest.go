@@ -248,6 +248,9 @@ func init() {
 	ingestCmd.Flags().StringVarP(&configFile, "config", "c", "", "Path to ingestion config file (required)")
 	ingestCmd.Flags().BoolVarP(&quiet, "quiet", "q", true, "Hide info logs, show errors only")
 	ingestCmd.Flags().BoolVarP(&destroy, "destroy", "d", false, "Delete all resources for this pipeline (requires confirmation)")
+	ingestCmd.Flags().StringArrayVar(&ingestAllowHosts, "allow-host", nil, "Allow the pipeline's community plugins to connect to this private endpoint, as host:port or unix:/path; repeat for more")
+	ingestCmd.Flags().StringArrayVar(&ingestAllowPaths, "allow-path", nil, "Allow the pipeline's community plugins to open this local path; repeat for more")
+	ingestCmd.Flags().BoolVarP(&ingestYes, "yes", "y", false, "Allow the pipeline's community plugins every private endpoint and local path their settings name, without being asked")
 	ingestCmd.Flags().BoolVar(&serve, "serve", false, "After ingesting, stay running and answer Marmot's queries for the run marked queryable: true")
 	ingestCmd.MarkFlagRequired("config")
 	rootCmd.AddCommand(ingestCmd)
@@ -535,10 +538,20 @@ func localZone() string {
 	return mrn.Asset("x", strings.Join(parts, "-"), "x").Provider
 }
 
-func executeRun(ctx context.Context, run plugin.SourceRun, client *apiClient, overallSummary *Summary, config plugin.Config) error {
+func executeRun(parent context.Context, run plugin.SourceRun, client *apiClient, overallSummary *Summary, config plugin.Config) error {
 	registry := plugin.GetRegistry()
 
 	for sourceName, rawConfig := range run {
+		ctx := parent
+		// A community plugin runs only at the version the server approved, and only with what the pipeline's owner allowed it.
+		if plugin.IsCommunityID(sourceName) {
+			prepared, err := prepareCommunityRun(ctx, client, registry, communityEnv, config.Name, sourceName, rawConfig, ingestAllow(config))
+			if err != nil {
+				printError(err.Error())
+				return err
+			}
+			ctx = prepared
+		}
 		entry, err := registry.Get(sourceName)
 		if err != nil {
 			return fmt.Errorf("unknown source: %s", sourceName)
@@ -555,7 +568,7 @@ func executeRun(ctx context.Context, run plugin.SourceRun, client *apiClient, ov
 			printStep(fmt.Sprintf("Using zone %q for local files; set zone in the config to share one", rawConfig[pluginsdk.ZoneKey]))
 		}
 
-		_, err = source.Validate(rawConfig)
+		_, err = plugin.ValidateConfig(ctx, source, rawConfig)
 		if err != nil {
 			printError(fmt.Sprintf("Config validation failed: %v", err))
 			return err

@@ -22,6 +22,14 @@ type ExternalLink = pluginsdk.ExternalLink
 type Config struct {
 	Name string      `json:"name" yaml:"name"`
 	Runs []SourceRun `json:"runs" yaml:"runs"`
+	// Allow is what the pipeline's owner allows its community plugins: the private endpoints and local paths their settings name. marmot ingest saves it as the pipeline's allowances.
+	Allow *Allow `json:"allow,omitempty" yaml:"allow,omitempty"`
+}
+
+// Allow lists private, local or loopback endpoints (host:port, or unix: and a socket path) and local paths that a pipeline's owner allows its community plugins.
+type Allow struct {
+	Hosts []string `json:"hosts,omitempty" yaml:"hosts,omitempty"`
+	Paths []string `json:"paths,omitempty" yaml:"paths,omitempty"`
 }
 
 // SourceRun maps source names to their raw configurations
