@@ -104,7 +104,10 @@ func CommunityOptions(cfg config.CommunityPluginsConfig) (plugin.CommunityOption
 			return plugin.CommunityOptions{}, fmt.Errorf("plugins.community.egress_proxy is %q; write it as http://host:port", cfg.EgressProxy)
 		}
 		opts.EgressProxy = proxy
+		// A plugin reaches the proxy only through the broker, which asks it for a tunnel to an address it checked.
+		opts.OwnEndpoints = append(opts.OwnEndpoints, egressProxyEndpoint(proxy))
 	}
+	opts.ProtectedDirs = append(opts.ProtectedDirs, runtimeSockets...)
 	return opts, nil
 }
 

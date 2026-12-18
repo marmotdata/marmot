@@ -362,7 +362,8 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		log.Error().Err(err).Msg("Plugin updates unavailable; core plugins run the versions this release pins")
 	}
 	pluginVersionsCtx, stopPluginVersions := context.WithCancel(context.Background())
-	communityPlugins := communityApprovals.New(communityApprovals.Config{DB: db, Settings: config.Plugins.Community})
+	ownEndpoints, ownPorts, ownDirs := communityApprovals.OwnAddresses(config)
+	communityPlugins := communityApprovals.New(communityApprovals.Config{DB: db, Settings: config.Plugins.Community, OwnEndpoints: ownEndpoints, OwnPorts: ownPorts, OwnDirs: ownDirs})
 	runsSvc.SetCommunityApprovals(communityPlugins)
 	if pluginVersions != nil {
 		// The signed plugin index can withdraw trust from a community plugin; every replica acts on it as it verifies the index.

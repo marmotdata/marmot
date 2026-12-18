@@ -60,6 +60,10 @@ type Config struct {
 	Registry *plugin.Registry
 	// PublicRegistryURL is the registry whose listing is public, config.DefaultCommunityRegistryURL by default; replaced in tests.
 	PublicRegistryURL string
+	// OwnEndpoints, OwnPorts and OwnDirs are this Marmot's own endpoints, ports and socket directories, from OwnAddresses, which no community plugin reaches.
+	OwnEndpoints []string
+	OwnPorts     []int
+	OwnDirs      []string
 }
 
 // Manager owns which community plugins this Marmot runs, at which version.
@@ -100,6 +104,9 @@ func New(cfg Config) *Manager {
 	}
 	m := &Manager{cfg: cfg, store: &store{db: cfg.DB}, loaded: map[string]string{}, locks: map[string]*sync.Mutex{}}
 	m.opts, m.optsErr = CommunityOptions(cfg.Settings)
+	m.opts.OwnEndpoints = append(m.opts.OwnEndpoints, cfg.OwnEndpoints...)
+	m.opts.OwnPorts = append(m.opts.OwnPorts, cfg.OwnPorts...)
+	m.opts.ProtectedDirs = append(m.opts.ProtectedDirs, cfg.OwnDirs...)
 	if m.optsErr == nil {
 		m.maxBinary, m.optsErr = MaxBinaryBytes(cfg.Settings)
 	}

@@ -43,6 +43,10 @@ type Allowances struct {
 func (a Allowances) Run() *sandbox.Run {
 	run := sandbox.NewRun(a.Pipeline)
 	for _, h := range a.Hosts {
+		// An allowance saved before runtime sockets were refused counts for nothing.
+		if socket, ok := strings.CutPrefix(h.Value, "unix:"); ok && RuntimeSocket(socket) {
+			continue
+		}
 		run.AllowedPrivateHosts = append(run.AllowedPrivateHosts, h.Value)
 	}
 	for _, p := range a.Paths {
@@ -60,7 +64,11 @@ func NormaliseHost(value string) (string, error) {
 		if !filepath.IsAbs(socket) || strings.ContainsRune(socket, 0) {
 			return "", fmt.Errorf("%q is not a Unix socket; write it as unix:/path/to/socket", value)
 		}
-		return "unix:" + filepath.Clean(socket), nil
+		socket = filepath.Clean(socket)
+		if RuntimeSocket(socket) {
+			return "", fmt.Errorf("%q is a container runtime's or the system's own socket, or a directory holding them, which no plugin may be allowed; allow the data source's own socket instead", value)
+		}
+		return "unix:" + socket, nil
 	}
 	host, portText, err := net.SplitHostPort(value)
 	port, portErr := strconv.Atoi(portText)

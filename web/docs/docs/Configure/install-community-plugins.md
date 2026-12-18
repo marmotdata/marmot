@@ -170,7 +170,7 @@ runs:
   </TabItem>
 </Tabs>
 
-Hosts are `host:port`, sockets `unix:` and an absolute path, and paths absolute. Marmot never allows a link-local or cloud metadata address, Marmot's own API, database or search backend, or Marmot's own directories, whatever is confirmed. An operator who sets `plugins.community.allow_private_hosts: false` allows no private endpoint at all.
+Hosts are `host:port`, sockets `unix:` and an absolute path, and paths absolute. Marmot never allows a link-local or cloud metadata address, Marmot's own API, database, search backend, metrics port or egress proxy, or Marmot's own directories, whatever is confirmed. The sockets of Docker, containerd, Podman, CRI-O, systemd and the system bus can't be allowed, and nor can `/run` or `/var/run` as a whole; allow the data source's own socket instead. An operator who sets `plugins.community.allow_private_hosts: false` allows no private endpoint at all.
 
 ## Update a plugin
 
