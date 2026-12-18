@@ -730,6 +730,25 @@ func Materialise(ctx context.Context, env MaterialiseEnv, rec Record) (*plugin.C
 		return nil, Digests{}, fmt.Errorf("%w: the binary of %s@%s offers other tools or triggers than were approved", ErrChanged, rec.ID, rec.Version)
 	}
 	meta.ID = rec.ID
+	markSignInsSensitive(&meta, rec.Permissions)
 	opts.ToolsDigest, opts.TriggersDigest = digests.Tools, digests.Triggers
 	return plugin.NewCommunitySource(binary, meta, opts), digests, nil
+}
+
+// markSignInsSensitive marks the settings Marmot's sign-ins write into as sensitive whatever the plugin's own spec says, so the grant a connect leaves there is stored encrypted and shown masked: an oauth2 sign-in's token field, and the connection and token settings of the github sign-in.
+func markSignInsSensitive(meta *pluginsdk.Meta, perms pluginsdk.Permissions) {
+	fields := map[string]bool{}
+	for _, si := range perms.SignIn {
+		switch si.Type {
+		case pluginsdk.HostSignInOAuth2:
+			fields[si.TokenField] = true
+		case pluginsdk.HostSignInGitHub:
+			fields["connection"], fields["token"] = true, true
+		}
+	}
+	for i := range meta.ConfigSpec {
+		if fields[meta.ConfigSpec[i].Name] {
+			meta.ConfigSpec[i].Sensitive = true
+		}
+	}
 }

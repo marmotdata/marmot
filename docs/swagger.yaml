@@ -880,6 +880,36 @@ definitions:
       updated_by:
         type: string
     type: object
+  CommunityPluginConnectRequest:
+    properties:
+      plugin_id:
+        type: string
+      token_field:
+        type: string
+    type: object
+  CommunityPluginConnectResponse:
+    properties:
+      url:
+        type: string
+    type: object
+  CommunityPluginConnected:
+    properties:
+      grant:
+        description: 'Grant is a credential: it goes into the plugin''s TokenField
+          setting and is never shown.'
+        type: string
+      plugin_id:
+        type: string
+      token_field:
+        type: string
+    type: object
+  CommunityPluginOAuthAppRequest:
+    properties:
+      client_id:
+        type: string
+      client_secret:
+        type: string
+    type: object
   CommunityPluginRecord:
     properties:
       approved_at:
@@ -917,6 +947,13 @@ definitions:
       updated_at:
         type: string
       version:
+        type: string
+    type: object
+  CommunityPluginRedeemRequest:
+    properties:
+      code:
+        type: string
+      state:
         type: string
     type: object
   CommunityPluginRepository:
@@ -989,6 +1026,37 @@ definitions:
       workflow:
         description: Workflow is the workflow file that signed the image.
         type: string
+    type: object
+  CommunityPluginSignIn:
+    properties:
+      authorize_url:
+        type: string
+      client_id:
+        type: string
+      configured:
+        description: Configured is set once an administrator registered an OAuth app;
+          ClientID is that app's public ID.
+        type: boolean
+      problem:
+        description: Problem says why the sign-in cannot be used, empty when it can.
+        type: string
+      scopes:
+        items:
+          type: string
+        type: array
+      token_field:
+        type: string
+      token_url:
+        type: string
+    type: object
+  CommunityPluginSignInsResponse:
+    properties:
+      redirect_uri:
+        type: string
+      sign_ins:
+        items:
+          $ref: '#/definitions/CommunityPluginSignIn'
+        type: array
     type: object
   CommunityPluginStatus:
     properties:
@@ -10684,6 +10752,110 @@ paths:
       summary: Validate plugin configuration
       tags:
       - ingestion
+  /api/v1/integrations/oauth/connect:
+    post:
+      consumes:
+      - application/json
+      description: Returns the provider's sign-in page for a popup and sets the cookie
+        that binds the sign-in to this browser and user. Marmot runs the authorization
+        code flow with PKCE and comes back to its own redirect URI.
+      operationId: startCommunityPluginConnect
+      parameters:
+      - description: Sign-in
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CommunityPluginConnectRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/CommunityPluginConnectResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Start a one-click sign-in for a community plugin
+      tags:
+      - plugins
+  /api/v1/integrations/oauth/redeem:
+    post:
+      consumes:
+      - application/json
+      description: 'Trades the code the provider sent back for tokens, which Marmot
+        keeps encrypted, and returns the grant to save in the plugin''s token setting.
+        The grant is a credential: save it with the pipeline and never show it.'
+      operationId: redeemCommunityPluginConnect
+      parameters:
+      - description: Code and state
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CommunityPluginRedeemRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/CommunityPluginConnected'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Finish a one-click sign-in for a community plugin
+      tags:
+      - plugins
   /api/v1/invites/{token}:
     get:
       description: 'Returns who an invitation link is for, so the accept page can
@@ -11899,6 +12071,158 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Remove a community plugin
+      tags:
+      - plugins
+  /api/v1/plugins/community/{namespace}/{name}/sign-ins:
+    get:
+      description: The oauth2 sign-ins the approved plugin declares, whether an administrator
+        registered an OAuth app for each, why one cannot be used, and the redirect
+        URI to register with the provider. Client secrets are never returned.
+      operationId: listCommunityPluginSignIns
+      parameters:
+      - description: Plugin namespace
+        in: path
+        name: namespace
+        required: true
+        type: string
+      - description: Plugin name
+        in: path
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/CommunityPluginSignInsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: List a community plugin's one-click sign-ins
+      tags:
+      - plugins
+  /api/v1/plugins/community/{namespace}/{name}/sign-ins/{field}/app:
+    delete:
+      description: Removes the app and every connection made through it, so pipelines
+        using it must be connected again.
+      operationId: deleteCommunityPluginOAuthApp
+      parameters:
+      - description: Plugin namespace
+        in: path
+        name: namespace
+        required: true
+        type: string
+      - description: Plugin name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: The setting the sign-in writes its token into
+        in: path
+        name: field
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Remove the OAuth app of a community plugin's sign-in
+      tags:
+      - plugins
+    put:
+      consumes:
+      - application/json
+      description: Stores the client ID and secret of the OAuth app an administrator
+        created at the provider for one oauth2 sign-in the approved plugin declares.
+        Refused unless both of the sign-in's URLs are covered by the plugin's approved
+        network rules. Replacing the app ends the connections made through the old
+        one.
+      operationId: setCommunityPluginOAuthApp
+      parameters:
+      - description: Plugin namespace
+        in: path
+        name: namespace
+        required: true
+        type: string
+      - description: Plugin name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: The setting the sign-in writes its token into
+        in: path
+        name: field
+        required: true
+        type: string
+      - description: OAuth app
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CommunityPluginOAuthAppRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Register the OAuth app for a community plugin's sign-in
       tags:
       - plugins
   /api/v1/plugins/community/{namespace}/{name}/update:

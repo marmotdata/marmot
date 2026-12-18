@@ -59,6 +59,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         Allow a pipeline's community plugin to reach a private endpoint or a local path
         """
 
+    async def test_delete_community_plugin_o_auth_app(self) -> None:
+        """Test case for delete_community_plugin_o_auth_app
+
+        Remove the OAuth app of a community plugin's sign-in
+        """
+
+    def test_delete_community_plugin_o_auth_app_sync(self) -> None:
+        """Test case for delete_community_plugin_o_auth_app (synchronous)
+
+        Remove the OAuth app of a community plugin's sign-in
+        """
+
     async def test_get_community_plugin_allowances(self) -> None:
         """Test case for get_community_plugin_allowances
 
@@ -119,6 +131,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         List the community plugins runners may run
         """
 
+    async def test_list_community_plugin_sign_ins(self) -> None:
+        """Test case for list_community_plugin_sign_ins
+
+        List a community plugin's one-click sign-ins
+        """
+
+    def test_list_community_plugin_sign_ins_sync(self) -> None:
+        """Test case for list_community_plugin_sign_ins (synchronous)
+
+        List a community plugin's one-click sign-ins
+        """
+
     async def test_list_community_plugins(self) -> None:
         """Test case for list_community_plugins
 
@@ -165,6 +189,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for pin_plugin_version (synchronous)
 
         Pin or unpin a core plugin at the version it runs
+        """
+
+    async def test_redeem_community_plugin_connect(self) -> None:
+        """Test case for redeem_community_plugin_connect
+
+        Finish a one-click sign-in for a community plugin
+        """
+
+    def test_redeem_community_plugin_connect_sync(self) -> None:
+        """Test case for redeem_community_plugin_connect (synchronous)
+
+        Finish a one-click sign-in for a community plugin
         """
 
     async def test_remove_community_plugin(self) -> None:
@@ -239,6 +275,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         Roll a core plugin back to the version it ran before its last change, and pin it
         """
 
+    async def test_set_community_plugin_o_auth_app(self) -> None:
+        """Test case for set_community_plugin_o_auth_app
+
+        Register the OAuth app for a community plugin's sign-in
+        """
+
+    def test_set_community_plugin_o_auth_app_sync(self) -> None:
+        """Test case for set_community_plugin_o_auth_app (synchronous)
+
+        Register the OAuth app for a community plugin's sign-in
+        """
+
     async def test_set_plugin_version(self) -> None:
         """Test case for set_plugin_version
 
@@ -249,6 +297,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for set_plugin_version (synchronous)
 
         Move a core plugin to a version from the plugin index
+        """
+
+    async def test_start_community_plugin_connect(self) -> None:
+        """Test case for start_community_plugin_connect
+
+        Start a one-click sign-in for a community plugin
+        """
+
+    def test_start_community_plugin_connect_sync(self) -> None:
+        """Test case for start_community_plugin_connect (synchronous)
+
+        Start a one-click sign-in for a community plugin
         """
 
     async def test_update_community_plugin(self) -> None:

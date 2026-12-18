@@ -74,6 +74,12 @@ type ClientService interface {
 	// ConfirmCommunityPluginAllowancesContext allow a pipeline s community plugin to reach a private endpoint or a local path.
 	ConfirmCommunityPluginAllowancesContext(ctx context.Context, params *ConfirmCommunityPluginAllowancesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ConfirmCommunityPluginAllowancesOK, error)
 
+	// DeleteCommunityPluginOAuthApp remove the o auth app of a community plugin s sign in.
+	DeleteCommunityPluginOAuthApp(params *DeleteCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteCommunityPluginOAuthAppNoContent, error)
+
+	// DeleteCommunityPluginOAuthAppContext remove the o auth app of a community plugin s sign in.
+	DeleteCommunityPluginOAuthAppContext(ctx context.Context, params *DeleteCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteCommunityPluginOAuthAppNoContent, error)
+
 	// GetCommunityPluginAllowances read what a pipeline s owner allowed a community plugin.
 	GetCommunityPluginAllowances(params *GetCommunityPluginAllowancesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetCommunityPluginAllowancesOK, error)
 
@@ -104,6 +110,12 @@ type ClientService interface {
 	// ListApprovedCommunityPluginsContext list the community plugins runners may run.
 	ListApprovedCommunityPluginsContext(ctx context.Context, params *ListApprovedCommunityPluginsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListApprovedCommunityPluginsOK, error)
 
+	// ListCommunityPluginSignIns list a community plugin s one click sign ins.
+	ListCommunityPluginSignIns(params *ListCommunityPluginSignInsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCommunityPluginSignInsOK, error)
+
+	// ListCommunityPluginSignInsContext list a community plugin s one click sign ins.
+	ListCommunityPluginSignInsContext(ctx context.Context, params *ListCommunityPluginSignInsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCommunityPluginSignInsOK, error)
+
 	// ListCommunityPlugins list approved community plugins.
 	ListCommunityPlugins(params *ListCommunityPluginsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCommunityPluginsOK, error)
 
@@ -127,6 +139,12 @@ type ClientService interface {
 
 	// PinPluginVersionContext pin or unpin a core plugin at the version it runs.
 	PinPluginVersionContext(ctx context.Context, params *PinPluginVersionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PinPluginVersionNoContent, error)
+
+	// RedeemCommunityPluginConnect finish a one click sign in for a community plugin.
+	RedeemCommunityPluginConnect(params *RedeemCommunityPluginConnectParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RedeemCommunityPluginConnectOK, error)
+
+	// RedeemCommunityPluginConnectContext finish a one click sign in for a community plugin.
+	RedeemCommunityPluginConnectContext(ctx context.Context, params *RedeemCommunityPluginConnectParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RedeemCommunityPluginConnectOK, error)
 
 	// RemoveCommunityPlugin remove a community plugin.
 	RemoveCommunityPlugin(params *RemoveCommunityPluginParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RemoveCommunityPluginNoContent, error)
@@ -164,11 +182,23 @@ type ClientService interface {
 	// RollbackPluginVersionContext roll a core plugin back to the version it ran before its last change and pin it.
 	RollbackPluginVersionContext(ctx context.Context, params *RollbackPluginVersionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RollbackPluginVersionNoContent, error)
 
+	// SetCommunityPluginOAuthApp register the o auth app for a community plugin s sign in.
+	SetCommunityPluginOAuthApp(params *SetCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetCommunityPluginOAuthAppNoContent, error)
+
+	// SetCommunityPluginOAuthAppContext register the o auth app for a community plugin s sign in.
+	SetCommunityPluginOAuthAppContext(ctx context.Context, params *SetCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetCommunityPluginOAuthAppNoContent, error)
+
 	// SetPluginVersion move a core plugin to a version from the plugin index.
 	SetPluginVersion(params *SetPluginVersionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetPluginVersionNoContent, error)
 
 	// SetPluginVersionContext move a core plugin to a version from the plugin index.
 	SetPluginVersionContext(ctx context.Context, params *SetPluginVersionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetPluginVersionNoContent, error)
+
+	// StartCommunityPluginConnect start a one click sign in for a community plugin.
+	StartCommunityPluginConnect(params *StartCommunityPluginConnectParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*StartCommunityPluginConnectOK, error)
+
+	// StartCommunityPluginConnectContext start a one click sign in for a community plugin.
+	StartCommunityPluginConnectContext(ctx context.Context, params *StartCommunityPluginConnectParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*StartCommunityPluginConnectOK, error)
 
 	// UpdateCommunityPlugin approve an update of a community plugin.
 	UpdateCommunityPlugin(params *UpdateCommunityPluginParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*UpdateCommunityPluginOK, error)
@@ -373,6 +403,73 @@ func (a *Client) ConfirmCommunityPluginAllowancesContext(ctx context.Context, pa
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for confirmCommunityPluginAllowances: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// DeleteCommunityPluginOAuthApp removes the o auth app of a community plugin s sign in.
+//
+// Removes the app and every connection made through it, so pipelines using it must be connected again..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.DeleteCommunityPluginOAuthAppContext] instead.
+func (a *Client) DeleteCommunityPluginOAuthApp(params *DeleteCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteCommunityPluginOAuthAppNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.DeleteCommunityPluginOAuthAppContext(ctx, params, authInfo, opts...)
+}
+
+// DeleteCommunityPluginOAuthAppContext removes the o auth app of a community plugin s sign in.
+//
+// Removes the app and every connection made through it, so pipelines using it must be connected again..
+//
+// Do not use the deprecated [DeleteCommunityPluginOAuthAppParams.Context] with this method: it would be ignored.
+func (a *Client) DeleteCommunityPluginOAuthAppContext(ctx context.Context, params *DeleteCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteCommunityPluginOAuthAppNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewDeleteCommunityPluginOAuthAppParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "deleteCommunityPluginOAuthApp",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/plugins/community/{namespace}/{name}/sign-ins/{field}/app",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &DeleteCommunityPluginOAuthAppReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*DeleteCommunityPluginOAuthAppNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for deleteCommunityPluginOAuthApp: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -697,6 +794,73 @@ func (a *Client) ListApprovedCommunityPluginsContext(ctx context.Context, params
 	panic(msg)
 }
 
+// ListCommunityPluginSignIns lists a community plugin s one click sign ins.
+//
+// The oauth2 sign-ins the approved plugin declares, whether an administrator registered an OAuth app for each, why one cannot be used, and the redirect URI to register with the provider. Client secrets are never returned..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.ListCommunityPluginSignInsContext] instead.
+func (a *Client) ListCommunityPluginSignIns(params *ListCommunityPluginSignInsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCommunityPluginSignInsOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.ListCommunityPluginSignInsContext(ctx, params, authInfo, opts...)
+}
+
+// ListCommunityPluginSignInsContext lists a community plugin s one click sign ins.
+//
+// The oauth2 sign-ins the approved plugin declares, whether an administrator registered an OAuth app for each, why one cannot be used, and the redirect URI to register with the provider. Client secrets are never returned..
+//
+// Do not use the deprecated [ListCommunityPluginSignInsParams.Context] with this method: it would be ignored.
+func (a *Client) ListCommunityPluginSignInsContext(ctx context.Context, params *ListCommunityPluginSignInsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCommunityPluginSignInsOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewListCommunityPluginSignInsParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "listCommunityPluginSignIns",
+		Method:             "GET",
+		PathPattern:        "/api/v1/plugins/community/{namespace}/{name}/sign-ins",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &ListCommunityPluginSignInsReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*ListCommunityPluginSignInsOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for listCommunityPluginSignIns: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // ListCommunityPlugins lists approved community plugins.
 //
 // The community plugins an administrator approved, each at its exact version, and whether this server can run community plugins: its sandbox level and platform..
@@ -953,6 +1117,73 @@ func (a *Client) PinPluginVersionContext(ctx context.Context, params *PinPluginV
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for pinPluginVersion: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// RedeemCommunityPluginConnect finishes a one click sign in for a community plugin.
+//
+// Trades the code the provider sent back for tokens, which Marmot keeps encrypted, and returns the grant to save in the plugin's token setting. The grant is a credential: save it with the pipeline and never show it..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.RedeemCommunityPluginConnectContext] instead.
+func (a *Client) RedeemCommunityPluginConnect(params *RedeemCommunityPluginConnectParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RedeemCommunityPluginConnectOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.RedeemCommunityPluginConnectContext(ctx, params, authInfo, opts...)
+}
+
+// RedeemCommunityPluginConnectContext finishes a one click sign in for a community plugin.
+//
+// Trades the code the provider sent back for tokens, which Marmot keeps encrypted, and returns the grant to save in the plugin's token setting. The grant is a credential: save it with the pipeline and never show it..
+//
+// Do not use the deprecated [RedeemCommunityPluginConnectParams.Context] with this method: it would be ignored.
+func (a *Client) RedeemCommunityPluginConnectContext(ctx context.Context, params *RedeemCommunityPluginConnectParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RedeemCommunityPluginConnectOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewRedeemCommunityPluginConnectParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "redeemCommunityPluginConnect",
+		Method:             "POST",
+		PathPattern:        "/api/v1/integrations/oauth/redeem",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &RedeemCommunityPluginConnectReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*RedeemCommunityPluginConnectOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for redeemCommunityPluginConnect: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -1346,6 +1577,73 @@ func (a *Client) RollbackPluginVersionContext(ctx context.Context, params *Rollb
 	panic(msg)
 }
 
+// SetCommunityPluginOAuthApp registers the o auth app for a community plugin s sign in.
+//
+// Stores the client ID and secret of the OAuth app an administrator created at the provider for one oauth2 sign-in the approved plugin declares. Refused unless both of the sign-in's URLs are covered by the plugin's approved network rules. Replacing the app ends the connections made through the old one..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.SetCommunityPluginOAuthAppContext] instead.
+func (a *Client) SetCommunityPluginOAuthApp(params *SetCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetCommunityPluginOAuthAppNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.SetCommunityPluginOAuthAppContext(ctx, params, authInfo, opts...)
+}
+
+// SetCommunityPluginOAuthAppContext registers the o auth app for a community plugin s sign in.
+//
+// Stores the client ID and secret of the OAuth app an administrator created at the provider for one oauth2 sign-in the approved plugin declares. Refused unless both of the sign-in's URLs are covered by the plugin's approved network rules. Replacing the app ends the connections made through the old one..
+//
+// Do not use the deprecated [SetCommunityPluginOAuthAppParams.Context] with this method: it would be ignored.
+func (a *Client) SetCommunityPluginOAuthAppContext(ctx context.Context, params *SetCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetCommunityPluginOAuthAppNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewSetCommunityPluginOAuthAppParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "setCommunityPluginOAuthApp",
+		Method:             "PUT",
+		PathPattern:        "/api/v1/plugins/community/{namespace}/{name}/sign-ins/{field}/app",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &SetCommunityPluginOAuthAppReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*SetCommunityPluginOAuthAppNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for setCommunityPluginOAuthApp: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
 // SetPluginVersion moves a core plugin to a version from the plugin index.
 //
 // This method does not support injected context.
@@ -1406,6 +1704,73 @@ func (a *Client) SetPluginVersionContext(ctx context.Context, params *SetPluginV
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for setPluginVersion: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// StartCommunityPluginConnect starts a one click sign in for a community plugin.
+//
+// Returns the provider's sign-in page for a popup and sets the cookie that binds the sign-in to this browser and user. Marmot runs the authorization code flow with PKCE and comes back to its own redirect URI..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.StartCommunityPluginConnectContext] instead.
+func (a *Client) StartCommunityPluginConnect(params *StartCommunityPluginConnectParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*StartCommunityPluginConnectOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.StartCommunityPluginConnectContext(ctx, params, authInfo, opts...)
+}
+
+// StartCommunityPluginConnectContext starts a one click sign in for a community plugin.
+//
+// Returns the provider's sign-in page for a popup and sets the cookie that binds the sign-in to this browser and user. Marmot runs the authorization code flow with PKCE and comes back to its own redirect URI..
+//
+// Do not use the deprecated [StartCommunityPluginConnectParams.Context] with this method: it would be ignored.
+func (a *Client) StartCommunityPluginConnectContext(ctx context.Context, params *StartCommunityPluginConnectParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*StartCommunityPluginConnectOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewStartCommunityPluginConnectParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "startCommunityPluginConnect",
+		Method:             "POST",
+		PathPattern:        "/api/v1/integrations/oauth/connect",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &StartCommunityPluginConnectReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*StartCommunityPluginConnectOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for startCommunityPluginConnect: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

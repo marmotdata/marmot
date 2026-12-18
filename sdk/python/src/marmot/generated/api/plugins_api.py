@@ -20,8 +20,18 @@ from marmot.generated.models.aws_credential_status import AWSCredentialStatus
 from marmot.generated.models.check_plugin_versions_response import CheckPluginVersionsResponse
 from marmot.generated.models.community_allowances_request import CommunityAllowancesRequest
 from marmot.generated.models.community_plugin_allowances import CommunityPluginAllowances
+from marmot.generated.models.community_plugin_connect_request import CommunityPluginConnectRequest
+from marmot.generated.models.community_plugin_connect_response import CommunityPluginConnectResponse
+from marmot.generated.models.community_plugin_connected import CommunityPluginConnected
+from marmot.generated.models.community_plugin_o_auth_app_request import (
+    CommunityPluginOAuthAppRequest,
+)
 from marmot.generated.models.community_plugin_record import CommunityPluginRecord
+from marmot.generated.models.community_plugin_redeem_request import CommunityPluginRedeemRequest
 from marmot.generated.models.community_plugin_review import CommunityPluginReview
+from marmot.generated.models.community_plugin_sign_ins_response import (
+    CommunityPluginSignInsResponse,
+)
 from marmot.generated.models.community_plugins_response import CommunityPluginsResponse
 from marmot.generated.models.community_registry_response import CommunityRegistryResponse
 from marmot.generated.models.host_identities import HostIdentities
@@ -994,6 +1004,373 @@ class PluginsApi:
         return self.api_client.param_serialize(
             method="POST",
             resource_path="/api/v1/plugins/community/allowances",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def delete_community_plugin_o_auth_app(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> None:
+        """Remove the OAuth app of a community plugin's sign-in
+
+        Removes the app and every connection made through it, so pipelines using it must be connected again.
+
+        :param namespace: Plugin namespace (required)
+        :type namespace: str
+        :param name: Plugin name (required)
+        :type name: str
+        :param var_field: The setting the sign-in writes its token into (required)
+        :type var_field: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._delete_community_plugin_o_auth_app_serialize(
+            namespace=namespace,
+            name=name,
+            var_field=var_field,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def delete_community_plugin_o_auth_app_with_http_info(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[None]:
+        """Remove the OAuth app of a community plugin's sign-in
+
+        Removes the app and every connection made through it, so pipelines using it must be connected again.
+
+        :param namespace: Plugin namespace (required)
+        :type namespace: str
+        :param name: Plugin name (required)
+        :type name: str
+        :param var_field: The setting the sign-in writes its token into (required)
+        :type var_field: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._delete_community_plugin_o_auth_app_serialize(
+            namespace=namespace,
+            name=name,
+            var_field=var_field,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def delete_community_plugin_o_auth_app_without_preload_content(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Remove the OAuth app of a community plugin's sign-in
+
+        Removes the app and every connection made through it, so pipelines using it must be connected again.
+
+        :param namespace: Plugin namespace (required)
+        :type namespace: str
+        :param name: Plugin name (required)
+        :type name: str
+        :param var_field: The setting the sign-in writes its token into (required)
+        :type var_field: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._delete_community_plugin_o_auth_app_serialize(
+            namespace=namespace,
+            name=name,
+            var_field=var_field,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def delete_community_plugin_o_auth_app_sync(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> None:
+        """Remove the OAuth app of a community plugin's sign-in (synchronous)
+
+        Synchronous variant of :meth:`delete_community_plugin_o_auth_app`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.delete_community_plugin_o_auth_app(
+                namespace=namespace,
+                name=name,
+                var_field=var_field,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def delete_community_plugin_o_auth_app_sync_with_http_info(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[None]:
+        """Remove the OAuth app of a community plugin's sign-in (synchronous)
+
+        Synchronous variant of :meth:`delete_community_plugin_o_auth_app_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.delete_community_plugin_o_auth_app_with_http_info(
+                namespace=namespace,
+                name=name,
+                var_field=var_field,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def delete_community_plugin_o_auth_app_sync_without_preload_content(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Remove the OAuth app of a community plugin's sign-in (synchronous)
+
+        Synchronous variant of :meth:`delete_community_plugin_o_auth_app_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.delete_community_plugin_o_auth_app_without_preload_content(
+                namespace=namespace,
+                name=name,
+                var_field=var_field,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _delete_community_plugin_o_auth_app_serialize(
+        self,
+        namespace,
+        name,
+        var_field,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, str | None] = _headers or {}
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if namespace is not None:
+            _path_params["namespace"] = namespace
+        if name is not None:
+            _path_params["name"] = name
+        if var_field is not None:
+            _path_params["field"] = var_field
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if "Accept" not in _header_params:
+            _header_params["Accept"] = self.api_client.select_header_accept(["*/*"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="DELETE",
+            resource_path="/api/v1/plugins/community/{namespace}/{name}/sign-ins/{field}/app",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,
@@ -2478,6 +2855,343 @@ class PluginsApi:
         )
 
     @validate_call
+    async def list_community_plugin_sign_ins(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> CommunityPluginSignInsResponse:
+        """List a community plugin's one-click sign-ins
+
+        The oauth2 sign-ins the approved plugin declares, whether an administrator registered an OAuth app for each, why one cannot be used, and the redirect URI to register with the provider. Client secrets are never returned.
+
+        :param namespace: Plugin namespace (required)
+        :type namespace: str
+        :param name: Plugin name (required)
+        :type name: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._list_community_plugin_sign_ins_serialize(
+            namespace=namespace,
+            name=name,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "CommunityPluginSignInsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def list_community_plugin_sign_ins_with_http_info(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[CommunityPluginSignInsResponse]:
+        """List a community plugin's one-click sign-ins
+
+        The oauth2 sign-ins the approved plugin declares, whether an administrator registered an OAuth app for each, why one cannot be used, and the redirect URI to register with the provider. Client secrets are never returned.
+
+        :param namespace: Plugin namespace (required)
+        :type namespace: str
+        :param name: Plugin name (required)
+        :type name: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._list_community_plugin_sign_ins_serialize(
+            namespace=namespace,
+            name=name,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "CommunityPluginSignInsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def list_community_plugin_sign_ins_without_preload_content(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """List a community plugin's one-click sign-ins
+
+        The oauth2 sign-ins the approved plugin declares, whether an administrator registered an OAuth app for each, why one cannot be used, and the redirect URI to register with the provider. Client secrets are never returned.
+
+        :param namespace: Plugin namespace (required)
+        :type namespace: str
+        :param name: Plugin name (required)
+        :type name: str
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._list_community_plugin_sign_ins_serialize(
+            namespace=namespace,
+            name=name,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "CommunityPluginSignInsResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def list_community_plugin_sign_ins_sync(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> CommunityPluginSignInsResponse:
+        """List a community plugin's one-click sign-ins (synchronous)
+
+        Synchronous variant of :meth:`list_community_plugin_sign_ins`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.list_community_plugin_sign_ins(
+                namespace=namespace,
+                name=name,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def list_community_plugin_sign_ins_sync_with_http_info(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[CommunityPluginSignInsResponse]:
+        """List a community plugin's one-click sign-ins (synchronous)
+
+        Synchronous variant of :meth:`list_community_plugin_sign_ins_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.list_community_plugin_sign_ins_with_http_info(
+                namespace=namespace,
+                name=name,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def list_community_plugin_sign_ins_sync_without_preload_content(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """List a community plugin's one-click sign-ins (synchronous)
+
+        Synchronous variant of :meth:`list_community_plugin_sign_ins_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.list_community_plugin_sign_ins_without_preload_content(
+                namespace=namespace,
+                name=name,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _list_community_plugin_sign_ins_serialize(
+        self,
+        namespace,
+        name,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, str | None] = _headers or {}
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if namespace is not None:
+            _path_params["namespace"] = namespace
+        if name is not None:
+            _path_params["name"] = name
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+
+        # set the HTTP header `Accept`
+        if "Accept" not in _header_params:
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="GET",
+            resource_path="/api/v1/plugins/community/{namespace}/{name}/sign-ins",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
     async def list_community_plugins(
         self,
         _request_timeout: None
@@ -3662,6 +4376,348 @@ class PluginsApi:
         return self.api_client.param_serialize(
             method="PUT",
             resource_path="/api/v1/plugins/versions/{id}/pin",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def redeem_community_plugin_connect(
+        self,
+        community_plugin_redeem_request: Annotated[
+            CommunityPluginRedeemRequest, Field(description="Code and state")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> CommunityPluginConnected:
+        """Finish a one-click sign-in for a community plugin
+
+        Trades the code the provider sent back for tokens, which Marmot keeps encrypted, and returns the grant to save in the plugin's token setting. The grant is a credential: save it with the pipeline and never show it.
+
+        :param community_plugin_redeem_request: Code and state (required)
+        :type community_plugin_redeem_request: CommunityPluginRedeemRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._redeem_community_plugin_connect_serialize(
+            community_plugin_redeem_request=community_plugin_redeem_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "CommunityPluginConnected",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "502": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def redeem_community_plugin_connect_with_http_info(
+        self,
+        community_plugin_redeem_request: Annotated[
+            CommunityPluginRedeemRequest, Field(description="Code and state")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[CommunityPluginConnected]:
+        """Finish a one-click sign-in for a community plugin
+
+        Trades the code the provider sent back for tokens, which Marmot keeps encrypted, and returns the grant to save in the plugin's token setting. The grant is a credential: save it with the pipeline and never show it.
+
+        :param community_plugin_redeem_request: Code and state (required)
+        :type community_plugin_redeem_request: CommunityPluginRedeemRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._redeem_community_plugin_connect_serialize(
+            community_plugin_redeem_request=community_plugin_redeem_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "CommunityPluginConnected",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "502": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def redeem_community_plugin_connect_without_preload_content(
+        self,
+        community_plugin_redeem_request: Annotated[
+            CommunityPluginRedeemRequest, Field(description="Code and state")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Finish a one-click sign-in for a community plugin
+
+        Trades the code the provider sent back for tokens, which Marmot keeps encrypted, and returns the grant to save in the plugin's token setting. The grant is a credential: save it with the pipeline and never show it.
+
+        :param community_plugin_redeem_request: Code and state (required)
+        :type community_plugin_redeem_request: CommunityPluginRedeemRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._redeem_community_plugin_connect_serialize(
+            community_plugin_redeem_request=community_plugin_redeem_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "CommunityPluginConnected",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "502": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def redeem_community_plugin_connect_sync(
+        self,
+        community_plugin_redeem_request: Annotated[
+            CommunityPluginRedeemRequest, Field(description="Code and state")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> CommunityPluginConnected:
+        """Finish a one-click sign-in for a community plugin (synchronous)
+
+        Synchronous variant of :meth:`redeem_community_plugin_connect`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.redeem_community_plugin_connect(
+                community_plugin_redeem_request=community_plugin_redeem_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def redeem_community_plugin_connect_sync_with_http_info(
+        self,
+        community_plugin_redeem_request: Annotated[
+            CommunityPluginRedeemRequest, Field(description="Code and state")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[CommunityPluginConnected]:
+        """Finish a one-click sign-in for a community plugin (synchronous)
+
+        Synchronous variant of :meth:`redeem_community_plugin_connect_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.redeem_community_plugin_connect_with_http_info(
+                community_plugin_redeem_request=community_plugin_redeem_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def redeem_community_plugin_connect_sync_without_preload_content(
+        self,
+        community_plugin_redeem_request: Annotated[
+            CommunityPluginRedeemRequest, Field(description="Code and state")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Finish a one-click sign-in for a community plugin (synchronous)
+
+        Synchronous variant of :meth:`redeem_community_plugin_connect_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.redeem_community_plugin_connect_without_preload_content(
+                community_plugin_redeem_request=community_plugin_redeem_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _redeem_community_plugin_connect_serialize(
+        self,
+        community_plugin_redeem_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, str | None] = _headers or {}
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if community_plugin_redeem_request is not None:
+            _body_params = community_plugin_redeem_request
+
+        # set the HTTP header `Accept`
+        if "Accept" not in _header_params:
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            _header_params["Content-Type"] = _content_type
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                _header_params["Content-Type"] = _default_content_type
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/integrations/oauth/redeem",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,
@@ -5667,6 +6723,423 @@ class PluginsApi:
         )
 
     @validate_call
+    async def set_community_plugin_o_auth_app(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        community_plugin_o_auth_app_request: Annotated[
+            CommunityPluginOAuthAppRequest, Field(description="OAuth app")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> None:
+        """Register the OAuth app for a community plugin's sign-in
+
+        Stores the client ID and secret of the OAuth app an administrator created at the provider for one oauth2 sign-in the approved plugin declares. Refused unless both of the sign-in's URLs are covered by the plugin's approved network rules. Replacing the app ends the connections made through the old one.
+
+        :param namespace: Plugin namespace (required)
+        :type namespace: str
+        :param name: Plugin name (required)
+        :type name: str
+        :param var_field: The setting the sign-in writes its token into (required)
+        :type var_field: str
+        :param community_plugin_o_auth_app_request: OAuth app (required)
+        :type community_plugin_o_auth_app_request: CommunityPluginOAuthAppRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._set_community_plugin_o_auth_app_serialize(
+            namespace=namespace,
+            name=name,
+            var_field=var_field,
+            community_plugin_o_auth_app_request=community_plugin_o_auth_app_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def set_community_plugin_o_auth_app_with_http_info(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        community_plugin_o_auth_app_request: Annotated[
+            CommunityPluginOAuthAppRequest, Field(description="OAuth app")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[None]:
+        """Register the OAuth app for a community plugin's sign-in
+
+        Stores the client ID and secret of the OAuth app an administrator created at the provider for one oauth2 sign-in the approved plugin declares. Refused unless both of the sign-in's URLs are covered by the plugin's approved network rules. Replacing the app ends the connections made through the old one.
+
+        :param namespace: Plugin namespace (required)
+        :type namespace: str
+        :param name: Plugin name (required)
+        :type name: str
+        :param var_field: The setting the sign-in writes its token into (required)
+        :type var_field: str
+        :param community_plugin_o_auth_app_request: OAuth app (required)
+        :type community_plugin_o_auth_app_request: CommunityPluginOAuthAppRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._set_community_plugin_o_auth_app_serialize(
+            namespace=namespace,
+            name=name,
+            var_field=var_field,
+            community_plugin_o_auth_app_request=community_plugin_o_auth_app_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def set_community_plugin_o_auth_app_without_preload_content(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        community_plugin_o_auth_app_request: Annotated[
+            CommunityPluginOAuthAppRequest, Field(description="OAuth app")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Register the OAuth app for a community plugin's sign-in
+
+        Stores the client ID and secret of the OAuth app an administrator created at the provider for one oauth2 sign-in the approved plugin declares. Refused unless both of the sign-in's URLs are covered by the plugin's approved network rules. Replacing the app ends the connections made through the old one.
+
+        :param namespace: Plugin namespace (required)
+        :type namespace: str
+        :param name: Plugin name (required)
+        :type name: str
+        :param var_field: The setting the sign-in writes its token into (required)
+        :type var_field: str
+        :param community_plugin_o_auth_app_request: OAuth app (required)
+        :type community_plugin_o_auth_app_request: CommunityPluginOAuthAppRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._set_community_plugin_o_auth_app_serialize(
+            namespace=namespace,
+            name=name,
+            var_field=var_field,
+            community_plugin_o_auth_app_request=community_plugin_o_auth_app_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "204": None,
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def set_community_plugin_o_auth_app_sync(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        community_plugin_o_auth_app_request: Annotated[
+            CommunityPluginOAuthAppRequest, Field(description="OAuth app")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> None:
+        """Register the OAuth app for a community plugin's sign-in (synchronous)
+
+        Synchronous variant of :meth:`set_community_plugin_o_auth_app`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.set_community_plugin_o_auth_app(
+                namespace=namespace,
+                name=name,
+                var_field=var_field,
+                community_plugin_o_auth_app_request=community_plugin_o_auth_app_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def set_community_plugin_o_auth_app_sync_with_http_info(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        community_plugin_o_auth_app_request: Annotated[
+            CommunityPluginOAuthAppRequest, Field(description="OAuth app")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[None]:
+        """Register the OAuth app for a community plugin's sign-in (synchronous)
+
+        Synchronous variant of :meth:`set_community_plugin_o_auth_app_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.set_community_plugin_o_auth_app_with_http_info(
+                namespace=namespace,
+                name=name,
+                var_field=var_field,
+                community_plugin_o_auth_app_request=community_plugin_o_auth_app_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def set_community_plugin_o_auth_app_sync_without_preload_content(
+        self,
+        namespace: Annotated[StrictStr, Field(description="Plugin namespace")],
+        name: Annotated[StrictStr, Field(description="Plugin name")],
+        var_field: Annotated[
+            StrictStr, Field(description="The setting the sign-in writes its token into")
+        ],
+        community_plugin_o_auth_app_request: Annotated[
+            CommunityPluginOAuthAppRequest, Field(description="OAuth app")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Register the OAuth app for a community plugin's sign-in (synchronous)
+
+        Synchronous variant of :meth:`set_community_plugin_o_auth_app_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.set_community_plugin_o_auth_app_without_preload_content(
+                namespace=namespace,
+                name=name,
+                var_field=var_field,
+                community_plugin_o_auth_app_request=community_plugin_o_auth_app_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _set_community_plugin_o_auth_app_serialize(
+        self,
+        namespace,
+        name,
+        var_field,
+        community_plugin_o_auth_app_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, str | None] = _headers or {}
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        if namespace is not None:
+            _path_params["namespace"] = namespace
+        if name is not None:
+            _path_params["name"] = name
+        if var_field is not None:
+            _path_params["field"] = var_field
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if community_plugin_o_auth_app_request is not None:
+            _body_params = community_plugin_o_auth_app_request
+
+        # set the HTTP header `Accept`
+        if "Accept" not in _header_params:
+            _header_params["Accept"] = self.api_client.select_header_accept(["*/*"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            _header_params["Content-Type"] = _content_type
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                _header_params["Content-Type"] = _default_content_type
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="PUT",
+            resource_path="/api/v1/plugins/community/{namespace}/{name}/sign-ins/{field}/app",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
     async def set_plugin_version(
         self,
         id: Annotated[StrictStr, Field(description="Plugin ID")],
@@ -6002,6 +7475,348 @@ class PluginsApi:
         return self.api_client.param_serialize(
             method="PUT",
             resource_path="/api/v1/plugins/versions/{id}",
+            path_params=_path_params,
+            query_params=_query_params,
+            header_params=_header_params,
+            body=_body_params,
+            post_params=_form_params,
+            files=_files,
+            auth_settings=_auth_settings,
+            collection_formats=_collection_formats,
+            _host=_host,
+            _request_auth=_request_auth,
+        )
+
+    @validate_call
+    async def start_community_plugin_connect(
+        self,
+        community_plugin_connect_request: Annotated[
+            CommunityPluginConnectRequest, Field(description="Sign-in")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> CommunityPluginConnectResponse:
+        """Start a one-click sign-in for a community plugin
+
+        Returns the provider's sign-in page for a popup and sets the cookie that binds the sign-in to this browser and user. Marmot runs the authorization code flow with PKCE and comes back to its own redirect URI.
+
+        :param community_plugin_connect_request: Sign-in (required)
+        :type community_plugin_connect_request: CommunityPluginConnectRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._start_community_plugin_connect_serialize(
+            community_plugin_connect_request=community_plugin_connect_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "CommunityPluginConnectResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        ).data
+
+    @validate_call
+    async def start_community_plugin_connect_with_http_info(
+        self,
+        community_plugin_connect_request: Annotated[
+            CommunityPluginConnectRequest, Field(description="Sign-in")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[CommunityPluginConnectResponse]:
+        """Start a one-click sign-in for a community plugin
+
+        Returns the provider's sign-in page for a popup and sets the cookie that binds the sign-in to this browser and user. Marmot runs the authorization code flow with PKCE and comes back to its own redirect URI.
+
+        :param community_plugin_connect_request: Sign-in (required)
+        :type community_plugin_connect_request: CommunityPluginConnectRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._start_community_plugin_connect_serialize(
+            community_plugin_connect_request=community_plugin_connect_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "CommunityPluginConnectResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        await response_data.read()
+        return self.api_client.response_deserialize(
+            response_data=response_data,
+            response_types_map=_response_types_map,
+        )
+
+    @validate_call
+    async def start_community_plugin_connect_without_preload_content(
+        self,
+        community_plugin_connect_request: Annotated[
+            CommunityPluginConnectRequest, Field(description="Sign-in")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Start a one-click sign-in for a community plugin
+
+        Returns the provider's sign-in page for a popup and sets the cookie that binds the sign-in to this browser and user. Marmot runs the authorization code flow with PKCE and comes back to its own redirect URI.
+
+        :param community_plugin_connect_request: Sign-in (required)
+        :type community_plugin_connect_request: CommunityPluginConnectRequest
+        :param _request_timeout: timeout setting for this request. If one
+                                 number provided, it will be total request
+                                 timeout. It can also be a pair (tuple) of
+                                 (connection, read) timeouts.
+        :type _request_timeout: int, tuple(int, int), optional
+        :param _request_auth: set to override the auth_settings for an a single
+                              request; this effectively ignores the
+                              authentication in the spec for a single request.
+        :type _request_auth: dict, optional
+        :param _content_type: force content-type for the request.
+        :type _content_type: str, Optional
+        :param _headers: set to override the headers for a single
+                         request; this effectively ignores the headers
+                         in the spec for a single request.
+        :type _headers: dict, optional
+        :param _host_index: set to override the host_index for a single
+                            request; this effectively ignores the host_index
+                            in the spec for a single request.
+        :type _host_index: int, optional
+        :return: Returns the result object.
+        """
+
+        _param = self._start_community_plugin_connect_serialize(
+            community_plugin_connect_request=community_plugin_connect_request,
+            _request_auth=_request_auth,
+            _content_type=_content_type,
+            _headers=_headers,
+            _host_index=_host_index,
+        )
+
+        _response_types_map: dict[str, str | None] = {
+            "200": "CommunityPluginConnectResponse",
+            "400": "ErrorResponse",
+            "401": "ErrorResponse",
+            "403": "ErrorResponse",
+            "404": "ErrorResponse",
+            "409": "ErrorResponse",
+            "503": "ErrorResponse",
+        }
+        response_data = await self.api_client.call_api(*_param, _request_timeout=_request_timeout)
+        return response_data.response
+
+    @validate_call
+    def start_community_plugin_connect_sync(
+        self,
+        community_plugin_connect_request: Annotated[
+            CommunityPluginConnectRequest, Field(description="Sign-in")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> CommunityPluginConnectResponse:
+        """Start a one-click sign-in for a community plugin (synchronous)
+
+        Synchronous variant of :meth:`start_community_plugin_connect`. It calls the asynchronous
+        method and blocks until it completes.
+        """
+        return run_sync(
+            self.start_community_plugin_connect(
+                community_plugin_connect_request=community_plugin_connect_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def start_community_plugin_connect_sync_with_http_info(
+        self,
+        community_plugin_connect_request: Annotated[
+            CommunityPluginConnectRequest, Field(description="Sign-in")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> ApiResponse[CommunityPluginConnectResponse]:
+        """Start a one-click sign-in for a community plugin (synchronous)
+
+        Synchronous variant of :meth:`start_community_plugin_connect_with_http_info`. It calls the
+        asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.start_community_plugin_connect_with_http_info(
+                community_plugin_connect_request=community_plugin_connect_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    @validate_call
+    def start_community_plugin_connect_sync_without_preload_content(
+        self,
+        community_plugin_connect_request: Annotated[
+            CommunityPluginConnectRequest, Field(description="Sign-in")
+        ],
+        _request_timeout: None
+        | Annotated[StrictFloat, Field(gt=0)]
+        | tuple[Annotated[StrictFloat, Field(gt=0)], Annotated[StrictFloat, Field(gt=0)]] = None,
+        _request_auth: dict[StrictStr, Any] | None = None,
+        _content_type: StrictStr | None = None,
+        _headers: dict[StrictStr, Any] | None = None,
+        _host_index: Annotated[StrictInt, Field(ge=0, le=0)] = 0,
+    ) -> RESTResponseType:
+        """Start a one-click sign-in for a community plugin (synchronous)
+
+        Synchronous variant of :meth:`start_community_plugin_connect_without_preload_content`. It calls
+        the asynchronous method and blocks until it completes.
+        """
+        return run_sync(
+            self.start_community_plugin_connect_without_preload_content(
+                community_plugin_connect_request=community_plugin_connect_request,
+                _request_timeout=_request_timeout,
+                _request_auth=_request_auth,
+                _content_type=_content_type,
+                _headers=_headers,
+                _host_index=_host_index,
+            )
+        )
+
+    def _start_community_plugin_connect_serialize(
+        self,
+        community_plugin_connect_request,
+        _request_auth,
+        _content_type,
+        _headers,
+        _host_index,
+    ) -> RequestSerialized:
+
+        _host = None
+
+        _collection_formats: dict[str, str] = {}
+
+        _path_params: dict[str, str] = {}
+        _query_params: list[tuple[str, str]] = []
+        _header_params: dict[str, str | None] = _headers or {}
+        _form_params: list[tuple[str, str]] = []
+        _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
+        _body_params: bytes | None = None
+
+        # process the path parameters
+        # process the query parameters
+        # process the header parameters
+        # process the form parameters
+        # process the body parameter
+        if community_plugin_connect_request is not None:
+            _body_params = community_plugin_connect_request
+
+        # set the HTTP header `Accept`
+        if "Accept" not in _header_params:
+            _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
+
+        # set the HTTP header `Content-Type`
+        if _content_type:
+            _header_params["Content-Type"] = _content_type
+        else:
+            _default_content_type = self.api_client.select_header_content_type(["application/json"])
+            if _default_content_type is not None:
+                _header_params["Content-Type"] = _default_content_type
+
+        # authentication setting
+        _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
+
+        return self.api_client.param_serialize(
+            method="POST",
+            resource_path="/api/v1/integrations/oauth/connect",
             path_params=_path_params,
             query_params=_query_params,
             header_params=_header_params,

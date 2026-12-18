@@ -75,9 +75,24 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.community_allowances_request import CommunityAllowancesRequest
     from marmot.generated.models.community_plugin_allowance import CommunityPluginAllowance
     from marmot.generated.models.community_plugin_allowances import CommunityPluginAllowances
+    from marmot.generated.models.community_plugin_connect_request import (
+        CommunityPluginConnectRequest,
+    )
+    from marmot.generated.models.community_plugin_connect_response import (
+        CommunityPluginConnectResponse,
+    )
+    from marmot.generated.models.community_plugin_connected import CommunityPluginConnected
+    from marmot.generated.models.community_plugin_o_auth_app_request import (
+        CommunityPluginOAuthAppRequest,
+    )
     from marmot.generated.models.community_plugin_record import CommunityPluginRecord
+    from marmot.generated.models.community_plugin_redeem_request import CommunityPluginRedeemRequest
     from marmot.generated.models.community_plugin_repository import CommunityPluginRepository
     from marmot.generated.models.community_plugin_review import CommunityPluginReview
+    from marmot.generated.models.community_plugin_sign_in import CommunityPluginSignIn
+    from marmot.generated.models.community_plugin_sign_ins_response import (
+        CommunityPluginSignInsResponse,
+    )
     from marmot.generated.models.community_plugin_status import CommunityPluginStatus
     from marmot.generated.models.community_plugins_response import CommunityPluginsResponse
     from marmot.generated.models.community_registry_entry import CommunityRegistryEntry
@@ -497,9 +512,16 @@ from marmot.generated.models.column_edge import ColumnEdge
 from marmot.generated.models.community_allowances_request import CommunityAllowancesRequest
 from marmot.generated.models.community_plugin_allowance import CommunityPluginAllowance
 from marmot.generated.models.community_plugin_allowances import CommunityPluginAllowances
+from marmot.generated.models.community_plugin_connect_request import CommunityPluginConnectRequest
+from marmot.generated.models.community_plugin_connect_response import CommunityPluginConnectResponse
+from marmot.generated.models.community_plugin_connected import CommunityPluginConnected
+from marmot.generated.models.community_plugin_o_auth_app_request import CommunityPluginOAuthAppRequest
 from marmot.generated.models.community_plugin_record import CommunityPluginRecord
+from marmot.generated.models.community_plugin_redeem_request import CommunityPluginRedeemRequest
 from marmot.generated.models.community_plugin_repository import CommunityPluginRepository
 from marmot.generated.models.community_plugin_review import CommunityPluginReview
+from marmot.generated.models.community_plugin_sign_in import CommunityPluginSignIn
+from marmot.generated.models.community_plugin_sign_ins_response import CommunityPluginSignInsResponse
 from marmot.generated.models.community_plugin_status import CommunityPluginStatus
 from marmot.generated.models.community_plugins_response import CommunityPluginsResponse
 from marmot.generated.models.community_registry_entry import CommunityRegistryEntry

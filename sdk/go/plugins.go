@@ -202,3 +202,33 @@ func (s *PluginsService) RevokeCommunityAllowances(ctx context.Context, req *Com
 	}
 	return resp.Payload, nil
 }
+
+// CommunityPluginSignIn is one one-click OAuth sign-in a community plugin declares, and whether an administrator registered an OAuth app for it.
+type CommunityPluginSignIn = models.CommunityPluginSignIn
+
+// CommunityPluginSignInsResponse lists a community plugin's one-click sign-ins and the redirect URI to register with the provider.
+type CommunityPluginSignInsResponse = models.CommunityPluginSignInsResponse
+
+// CommunitySignIns lists the one-click OAuth sign-ins a community plugin declares.
+func (s *PluginsService) CommunitySignIns(ctx context.Context, namespace, name string) (*CommunityPluginSignInsResponse, error) {
+	resp, err := s.gen.Plugins.ListCommunityPluginSignIns(plugins.NewListCommunityPluginSignInsParams().WithContext(ctx).WithNamespace(namespace).WithName(name), nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
+// SetCommunityOAuthApp registers the OAuth app for the sign-in of a community plugin that writes field. The secret is stored encrypted and never returned.
+func (s *PluginsService) SetCommunityOAuthApp(ctx context.Context, namespace, name, field, clientID, clientSecret string) error {
+	p := plugins.NewSetCommunityPluginOAuthAppParams().WithContext(ctx).WithNamespace(namespace).WithName(name).WithField(field).
+		WithBody(&models.CommunityPluginOAuthAppRequest{ClientID: clientID, ClientSecret: clientSecret})
+	_, err := s.gen.Plugins.SetCommunityPluginOAuthApp(p, nil)
+	return mapErr(err)
+}
+
+// DeleteCommunityOAuthApp removes the OAuth app of a community plugin's sign-in and every connection made through it.
+func (s *PluginsService) DeleteCommunityOAuthApp(ctx context.Context, namespace, name, field string) error {
+	p := plugins.NewDeleteCommunityPluginOAuthAppParams().WithContext(ctx).WithNamespace(namespace).WithName(name).WithField(field)
+	_, err := s.gen.Plugins.DeleteCommunityPluginOAuthApp(p, nil)
+	return mapErr(err)
+}

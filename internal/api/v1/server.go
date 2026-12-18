@@ -17,6 +17,8 @@ import (
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/integrations/githubapp"
 	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
+	"github.com/marmotdata/marmot/internal/integrations/oauthconnect"
+	"github.com/marmotdata/marmot/internal/integrations/signin"
 
 	"github.com/marmotdata/marmot/internal/api/auth"
 	adminAPI "github.com/marmotdata/marmot/internal/api/v1/admin"
@@ -34,6 +36,7 @@ import (
 	mcpAPI "github.com/marmotdata/marmot/internal/api/v1/mcp"
 	metricsAPI "github.com/marmotdata/marmot/internal/api/v1/metrics"
 	notificationsAPI "github.com/marmotdata/marmot/internal/api/v1/notifications"
+	oauthconnectAPI "github.com/marmotdata/marmot/internal/api/v1/oauthconnect"
 	"github.com/marmotdata/marmot/internal/api/v1/plugins"
 	serveAPI "github.com/marmotdata/marmot/internal/api/v1/pluginserve"
 	recentAPI "github.com/marmotdata/marmot/internal/api/v1/recent"
@@ -402,7 +405,15 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	pluginRegistry := plugin.GetRegistry()
 
 	githubApp, githubProviders := newGitHubConnect(config, settingsStore, scheduleEncryptor)
-	githubConnections := githubconnect.NewInjector(githubProviders)
+	// One-click OAuth sign-in for community plugins keeps client secrets and refresh tokens encrypted, so it needs the encryption key; without one it is nil and a pipeline connected through it fails with a clear error.
+	communityOAuth := oauthconnect.New(oauthconnect.Config{
+		DB:                db,
+		Encryptor:         scheduleEncryptor,
+		EncryptionKey:     encryptionKeyBytes(config),
+		Approvals:         communityPlugins,
+		AllowPrivateHosts: config.Plugins.Community.AllowPrivateHosts,
+	})
+	githubConnections := signin.New(githubconnect.NewInjector(githubProviders), communityOAuth, communityPlugins)
 
 	schedulerConfig := &runService.SchedulerConfig{
 		MaxWorkers:        config.Pipelines.MaxWorkers,
@@ -729,6 +740,7 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		knowledgeAPI.NewHandler(knowledgeSvc, userSvc, authSvc, config),
 		recentAPI.NewHandler(recentService.NewStore(db), userSvc, authSvc, config),
 		githubconnectAPI.NewHandler(config, userSvc, authSvc, githubProviders, githubApp, encryptionKeyBytes(config)),
+		oauthconnectAPI.NewHandler(config, userSvc, authSvc, communityOAuth),
 	}
 	if querySvc != nil {
 		server.pluginInstances = pluginInstances

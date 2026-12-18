@@ -51,7 +51,15 @@ func NewInjector(p *Providers) *Injector {
 //
 // The config must never be persisted after this: the token is a live credential.
 func (i *Injector) Inject(ctx context.Context, pluginID string, config map[string]any, write bool) ([]string, error) {
-	if pluginID != PluginID || config == nil {
+	if pluginID != PluginID {
+		return nil, nil
+	}
+	return i.InjectConnection(ctx, config, write)
+}
+
+// InjectConnection is Inject for any plugin whose config takes a GitHub connection the same way the GitHub plugin's does, in its connection and token settings: a community plugin that declares the github sign-in. The caller decides that the plugin may have one.
+func (i *Injector) InjectConnection(ctx context.Context, config map[string]any, write bool) ([]string, error) {
+	if config == nil {
 		return nil, nil
 	}
 	raw, present := config[ConnectionKey]

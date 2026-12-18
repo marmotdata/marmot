@@ -186,6 +186,13 @@ func (s *store) remove(ctx context.Context, id string, event Event) (bool, error
 		if _, err := tx.Exec(ctx, `DELETE FROM community_plugin_allowances WHERE plugin_id = $1`, id); err != nil {
 			return fmt.Errorf("removing the allowances of community plugin %s: %w", id, err)
 		}
+		// The OAuth apps registered for its sign-ins and the connections made through them go with it, refresh tokens included.
+		if _, err := tx.Exec(ctx, `DELETE FROM community_oauth_connections WHERE plugin_id = $1`, id); err != nil {
+			return fmt.Errorf("removing the sign-ins of community plugin %s: %w", id, err)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM community_oauth_apps WHERE plugin_id = $1`, id); err != nil {
+			return fmt.Errorf("removing the sign-ins of community plugin %s: %w", id, err)
+		}
 		if err := insertEvent(ctx, tx, event); err != nil {
 			return err
 		}

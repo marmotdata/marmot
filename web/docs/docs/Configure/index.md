@@ -301,3 +301,11 @@ runs:
   - kelp-data/warehouse:
       host: db.internal
 ```
+
+#### Signing in to a community plugin's service
+
+A community plugin can declare a sign-in that Marmot runs for it. For an OAuth sign-in, an administrator creates an OAuth app at the provider with the redirect URI `https://<your Marmot>/api/v1/integrations/oauth/callback`, then registers its client ID and secret with `PUT /api/v1/plugins/community/<namespace>/<name>/sign-ins/<setting>/app`. `GET /api/v1/plugins/community/<namespace>/<name>/sign-ins` lists the sign-ins a plugin declares and whether each is set up. Marmot refuses an OAuth app unless the plugin's approved network rules name both the provider's sign-in and token addresses.
+
+A pipeline's owner then connects once, and Marmot runs the sign-in with PKCE against its own redirect URI. Marmot keeps the client secret and the refresh token encrypted and gives the plugin only a fresh access token in the setting the sign-in names, before each run. Sign-in needs `server.encryption_key`. Replacing or removing the OAuth app, or removing the plugin, ends its connections.
+
+A plugin that declares the GitHub sign-in uses [GitHub connect](./github-app.md) the way the GitHub plugin does. Its token covers only the repositories and the access chosen when the pipeline was connected, and only a plugin whose approved network rules reach `api.github.com:443` gets one.

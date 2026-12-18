@@ -65,6 +65,17 @@ var (
 	teredo        = netip.MustParsePrefix("2001::/32")
 )
 
+// HostReachable reports whether Marmot itself may connect to addr on a community plugin's behalf, as when it signs a plugin in: never a link-local, metadata, multicast or reserved address, and a private, local or loopback one only when allowPrivate.
+func HostReachable(addr netip.Addr, allowPrivate bool) bool {
+	switch classify(addr) {
+	case addrPublic:
+		return true
+	case addrPrivate:
+		return allowPrivate
+	}
+	return false
+}
+
 // classify decides what an address is, after undoing every way of writing an IPv4 address as an IPv6 one.
 func classify(addr netip.Addr) addrClass {
 	if !addr.IsValid() || addr.Zone() != "" {

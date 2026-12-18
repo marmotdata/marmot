@@ -5,6 +5,7 @@ import type {
   CommunityPluginAllowances,
   CommunityPluginRecord,
   CommunityPluginReview,
+  CommunityPluginSignInsResponse,
   CommunityPluginsResponse,
   CommunityRegistryResponse,
   UpdateCommunityPluginRequest,
@@ -98,5 +99,32 @@ export class PluginsResource {
     req: CommunityAllowancesRequest,
   ): Promise<CommunityPluginAllowances> {
     return this.transport.post<CommunityPluginAllowances>(`${COMMUNITY}/allowances/revoke`, req);
+  }
+
+  /** The one-click OAuth sign-ins a community plugin declares, and the redirect URI to register with the provider. */
+  async communitySignIns(id: string): Promise<CommunityPluginSignInsResponse> {
+    return this.transport.get<CommunityPluginSignInsResponse>(
+      `${COMMUNITY}/${idPath(id)}/sign-ins`,
+    );
+  }
+
+  /** Registers the OAuth app for the sign-in that writes `field`. The secret is stored encrypted and never returned. */
+  async setCommunityOAuthApp(
+    id: string,
+    field: string,
+    clientId: string,
+    clientSecret: string,
+  ): Promise<void> {
+    await this.transport.put(
+      `${COMMUNITY}/${idPath(id)}/sign-ins/${encodeURIComponent(field)}/app`,
+      { client_id: clientId, client_secret: clientSecret },
+    );
+  }
+
+  /** Removes the OAuth app of a sign-in and every connection made through it. */
+  async deleteCommunityOAuthApp(id: string, field: string): Promise<void> {
+    await this.transport.delete(
+      `${COMMUNITY}/${idPath(id)}/sign-ins/${encodeURIComponent(field)}/app`,
+    );
   }
 }
