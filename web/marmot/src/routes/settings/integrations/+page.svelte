@@ -17,6 +17,7 @@
 		type GitHubApp,
 		type GitHubStatus
 	} from '#lib/integrations/github.ts';
+	import CommunitySignInApps from '#components/settings/integrations/CommunitySignInApps.svelte';
 
 	const canManage = $derived(holdsAtRoot($myAccess, 'ingestion:manage'));
 
@@ -257,6 +258,8 @@
 			{/if}
 		</mm-section>
 	{/if}
+
+	<CommunitySignInApps />
 </div>
 
 <style>

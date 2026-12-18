@@ -18,6 +18,8 @@
 	import PluginSummary from '#components/runs/PluginSummary.svelte';
 	import type { Owner } from '#lib/dataproducts/types.ts';
 	import ScheduleFields from '#components/runs/ScheduleFields.svelte';
+	import AllowanceConfirm from '#components/runs/AllowanceConfirm.svelte';
+	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
 	import {
 		AWS_PLUGINS,
 		cleanConfigForSubmit,
@@ -141,7 +143,11 @@
 		}
 	}
 
+	// A community plugin's private endpoints and local paths the settings now name are allowed once, when they are saved
+	const gate = new AllowanceGate();
+
 	function onConfigEdit(path: string) {
+		gate.reset();
 		if (fieldErrors[path]) {
 			const next = { ...fieldErrors };
 			delete next[path];
@@ -243,6 +249,10 @@
 		saving = true;
 		try {
 			if (!(await validateConfig())) return;
+			const cleaned = plugin?.config_spec
+				? cleanConfigForSubmit(config, plugin.config_spec)
+				: config;
+			if (!(await gate.check(name.trim(), pluginId, cleaned))) return;
 			const res = await fetchApi(`/ingestion/schedules/${encodeURIComponent(pipelineId)}`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
@@ -252,7 +262,7 @@
 					owner_type: owner?.type ?? '',
 					owner_id: owner?.id ?? '',
 					plugin_id: pluginId,
-					config: plugin?.config_spec ? cleanConfigForSubmit(config, plugin.config_spec) : config,
+					config: cleaned,
 					cron_expression: scheduled ? cronExpression.trim() : '',
 					// A pipeline without a schedule only runs when started, so it is always enabled
 					enabled: scheduled ? !disableSchedule : true,
@@ -345,6 +355,7 @@
 								data-field-path="name"
 								onmm-input={(e: CustomEvent<{ value: string }>) => {
 									name = e.detail.value;
+									gate.reset();
 									if (nameError && name.trim()) nameError = '';
 								}}
 							></mm-text-field>
@@ -379,6 +390,10 @@
 						/>
 					</mm-section>
 
+					{#if gate.needs}
+						<AllowanceConfirm needs={gate.needs} />
+					{/if}
+
 					<hr class="mm-rule" />
 					<div class="mm-cluster">
 						<mm-button variant="ghost" href={resolve('/runs/[id]', { id: pipelineId })}
@@ -386,7 +401,7 @@
 						>
 						<span class="mm-push"></span>
 						<mm-button variant="primary" type="submit" loading={saving} disabled={saving}
-							>{m.pipelines_save_changes()}</mm-button
+							>{gate.needs ? m.community_allow_and_save() : m.pipelines_save_changes()}</mm-button
 						>
 					</div>
 				</div>

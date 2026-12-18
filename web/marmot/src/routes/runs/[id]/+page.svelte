@@ -10,6 +10,7 @@
 	import type { DataTableColumn } from '@marmotdata/elements/classes/data-table.js';
 	import MrnValue from '#components/shared/MrnValue.svelte';
 	import RunDrawer from '#components/runs/RunDrawer.svelte';
+	import CommunityRunNotice from '#components/runs/CommunityRunNotice.svelte';
 	import {
 		BASE_FIELDS,
 		describeCron,
@@ -430,6 +431,7 @@
 				>
 			</mm-callout>
 		{/if}
+		<CommunityRunNotice {pipeline} failed={latest?.status === 'failed'} canEdit={canManage} />
 
 		{#if recent.length > 0}
 			<mm-kpi-row label={m.plugins_health_label()}>

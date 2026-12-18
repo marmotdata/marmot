@@ -5,6 +5,12 @@
 	import { formatList } from '#lib/utils/format.ts';
 	import ListInput from './ListInput.svelte';
 	import GitHubConnect from './GitHubConnect.svelte';
+	import CommunitySignIn from './CommunitySignIn.svelte';
+	import {
+		communitySignIns,
+		isCommunityId,
+		type CommunitySignIn as SignIn
+	} from '#lib/plugins/community.ts';
 	import { getGitHubStatus, type GitHubStatus } from '#lib/integrations/github.ts';
 	import {
 		AWS_PLUGINS,
@@ -45,6 +51,22 @@
 		if (githubConnect) getGitHubStatus().then((s) => (githubStatus = s));
 	});
 
+	// A community plugin's one-click OAuth sign-ins, by the setting each fills
+	let signIns = $state<Record<string, SignIn>>({});
+	$effect(() => {
+		const id = pluginId;
+		signIns = {};
+		if (!isCommunityId(id)) return;
+		communitySignIns(id)
+			.then((res) => {
+				if (id === pluginId)
+					signIns = Object.fromEntries(res.sign_ins.map((s) => [s.token_field, s]));
+			})
+			.catch(() => {
+				// Without them the plugin's own token field shows, which a pasted token fills
+			});
+	});
+
 	// A plugin's settings in the sections its spec names: the connection essentials first, then Authentication and Discovery, then the rarely touched groups folded
 	let layout = $derived(groupFields(spec));
 
@@ -83,6 +105,24 @@
 							{@render renderField(field, field.name, obj)}
 						{/snippet}
 					</GitHubConnect>
+				</div>
+			{:else if signIns[prefix ? `${prefix}.${field.name}` : field.name] && !shouldHideField(field, obj, config)}
+				{@const path = prefix ? `${prefix}.${field.name}` : field.name}
+				<div class="wide">
+					<CommunitySignIn
+						{pluginId}
+						signIn={signIns[path]}
+						value={obj[field.name]}
+						onchange={(value) => {
+							if (value === undefined) delete obj[field.name];
+							else obj[field.name] = value;
+							onedit(path);
+						}}
+					>
+						{#snippet token()}
+							{@render renderField(field, path, obj)}
+						{/snippet}
+					</CommunitySignIn>
 				</div>
 			{:else if !shouldHideField(field, obj, config)}
 				<div class={isWide(field) ? 'wide' : undefined}>

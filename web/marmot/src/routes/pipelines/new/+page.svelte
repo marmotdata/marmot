@@ -23,6 +23,10 @@
 	import PipelineDetailsFields from '#components/runs/PipelineDetailsFields.svelte';
 	import PluginSummary from '#components/runs/PluginSummary.svelte';
 	import ScheduleFields from '#components/runs/ScheduleFields.svelte';
+	import AllowanceConfirm from '#components/runs/AllowanceConfirm.svelte';
+	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
+	import TierBadge from '#components/settings/plugins/TierBadge.svelte';
+	import { isCommunityId, listCommunity } from '#lib/plugins/community.ts';
 	import {
 		AWS_PLUGINS,
 		cleanConfigForSubmit,
@@ -104,6 +108,11 @@
 	let testError = $state('');
 	let testing = $state(false);
 
+	// A community plugin's private endpoints and local paths are allowed once, when the pipeline is created
+	const gate = new AllowanceGate();
+	// The registry tier of each approved community plugin, for its badge in the list
+	let tiers = $state<Record<string, string>>({});
+
 	let index = $derived(STEPS.indexOf(step));
 	let selectedPlugin = $derived(plugins.find((p) => p.id === selectedPluginId) ?? null);
 	let queryCapable = $derived(selectedPlugin?.supports_query === true);
@@ -169,6 +178,15 @@
 		}
 	}
 
+	async function fetchTiers() {
+		try {
+			const res = await listCommunity();
+			tiers = Object.fromEntries(res.plugins.map((p) => [p.id, p.tier]));
+		} catch {
+			// Without them the badge says Community, which every approved plugin is unless installed from its image
+		}
+	}
+
 	async function fetchExisting() {
 		try {
 			const res = await fetchApi('/ingestion/schedules?limit=200');
@@ -230,6 +248,7 @@
 		configValidated = false;
 		connectionTest = null;
 		testError = '';
+		gate.reset();
 		detectSourceType(selectedPlugin?.config_spec, config);
 	}
 
@@ -356,6 +375,10 @@
 		}
 		saving = true;
 		try {
+			const cleaned = selectedPlugin?.config_spec
+				? cleanConfigForSubmit(config, selectedPlugin.config_spec)
+				: config;
+			if (!(await gate.check(name.trim(), selectedPluginId, cleaned))) return;
 			const res = await fetchApi('/ingestion/schedules', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
@@ -365,9 +388,7 @@
 					owner_type: owner?.type ?? '',
 					owner_id: owner?.id ?? '',
 					plugin_id: selectedPluginId,
-					config: selectedPlugin?.config_spec
-						? cleanConfigForSubmit(config, selectedPlugin.config_spec)
-						: config,
+					config: cleaned,
 					cron_expression: scheduled ? cronExpression.trim() : '',
 					enabled: true,
 					queryable: queryCapable && queryEnabled,
@@ -407,6 +428,7 @@
 		const params = page.url.searchParams;
 		if (params.get('query') === '1') queryOnly = true;
 		fetchExisting();
+		fetchTiers();
 		fetchPlugins().then(() => {
 			const preset = params.get('plugin');
 			if (preset && plugins.some((p) => p.id === preset)) {
@@ -528,6 +550,9 @@
 											decorative
 										></mm-provider-logo>
 										{p.name}
+										{#if isCommunityId(p.id)}
+											<span slot="badges"><TierBadge tier={tiers[p.id] ?? 'community'} /></span>
+										{/if}
 										{#if p.supports_query}
 											<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-1)">
 												<mm-icon name="terminal" aria-hidden="true"></mm-icon>
@@ -557,6 +582,7 @@
 							data-field-path="name"
 							onmm-input={(e: CustomEvent<{ value: string }>) => {
 								name = e.detail.value;
+								gate.reset();
 								if (nameError && name.trim()) nameError = '';
 							}}
 						></mm-text-field>
@@ -586,6 +612,10 @@
 				<ScheduleFields bind:cronExpression bind:scheduled bind:config {cronError} />
 			{/if}
 
+			{#if step === 'schedule' && gate.needs}
+				<AllowanceConfirm needs={gate.needs} />
+			{/if}
+
 			<hr class="mm-rule" />
 			<div class="mm-cluster">
 				<mm-button variant="ghost" href={resolve('/runs')}>{m.common_cancel()}</mm-button>
@@ -601,7 +631,9 @@
 					loading={validating || saving}
 					disabled={validating || saving || (step === 'plugin' && !selectedPluginId)}
 					>{step === 'schedule'
-						? m.pipelines_create_pipeline()
+						? gate.needs
+							? m.community_allow_and_create()
+							: m.pipelines_create_pipeline()
 						: step === 'configure'
 							? m.pipelines_check_and_continue()
 							: m.pipelines_continue()}</mm-button
