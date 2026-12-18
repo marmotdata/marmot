@@ -91,6 +91,7 @@ var commandAccess = map[string]Access{
 	"operator":                        AccessWrite,
 	"plugins check":                   AccessWrite,
 	"plugins check-release":           AccessRead,
+	"plugins dev":                     AccessWrite,
 	"plugins info":                    AccessRead,
 	"plugins install":                 AccessWrite,
 	"plugins remove":                  AccessWrite,

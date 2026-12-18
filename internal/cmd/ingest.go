@@ -556,51 +556,200 @@ func executeRun(parent context.Context, run plugin.SourceRun, client *apiClient,
 		if err != nil {
 			return fmt.Errorf("unknown source: %s", sourceName)
 		}
-
-		source := entry.Source
-
-		printSourceHeader(sourceName)
-
-		// A local file is a different database on every machine, so without a zone each machine gets its own and ten people ingesting their own dev.duckdb never land on one asset.
-		if entry.Meta.IdentityScope == pluginsdk.IdentityScopeFile && pluginsdk.RawZone(pluginsdk.RawConfig(rawConfig)) == "" {
-			rawConfig = maps.Clone(rawConfig)
-			rawConfig[pluginsdk.ZoneKey] = localZone()
-			printStep(fmt.Sprintf("Using zone %q for local files; set zone in the config to share one", rawConfig[pluginsdk.ZoneKey]))
-		}
-
-		_, err = plugin.ValidateConfig(ctx, source, rawConfig)
-		if err != nil {
-			printError(fmt.Sprintf("Config validation failed: %v", err))
+		if err := ingestSource(ctx, client, overallSummary, config.Name, sourceName, entry.Meta, entry.Source, rawConfig); err != nil {
 			return err
 		}
+	}
 
-		maskedConfig := plugin.MaskSensitiveFieldsFromSpec(rawConfig, entry.Meta.ConfigSpec)
-		// The server stores the error a run reports and shows it to everyone who can see the run, so the secrets this config holds are swept out of it first.
-		redactSecrets := plugin.SecretRedactor(plugin.SecretValues(rawConfig, entry.Meta.ConfigSpec))
+	return nil
+}
 
-		printStep("Starting run...")
-		startTime := time.Now()
+// ingestSource runs one source of a pipeline and sends what it discovers to the server as one run.
+func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summary, pipeline, sourceName string, meta pluginsdk.Meta, source plugin.Source, rawConfig plugin.RawPluginConfig) error {
+	printSourceHeader(sourceName)
 
-		runStartReq := StartRunRequest{
-			PipelineName: config.Name,
-			SourceName:   sourceName,
-			Config:       maskedConfig,
+	// A local file is a different database on every machine, so without a zone each machine gets its own and ten people ingesting their own dev.duckdb never land on one asset.
+	if meta.IdentityScope == pluginsdk.IdentityScopeFile && pluginsdk.RawZone(pluginsdk.RawConfig(rawConfig)) == "" {
+		rawConfig = maps.Clone(rawConfig)
+		rawConfig[pluginsdk.ZoneKey] = localZone()
+		printStep(fmt.Sprintf("Using zone %q for local files; set zone in the config to share one", rawConfig[pluginsdk.ZoneKey]))
+	}
+
+	if _, err := plugin.ValidateConfig(ctx, source, rawConfig); err != nil {
+		printError(fmt.Sprintf("Config validation failed: %v", err))
+		return err
+	}
+
+	maskedConfig := plugin.MaskSensitiveFieldsFromSpec(rawConfig, meta.ConfigSpec)
+	// The server stores the error a run reports and shows it to everyone who can see the run, so the secrets this config holds are swept out of it first.
+	redactSecrets := plugin.SecretRedactor(plugin.SecretValues(rawConfig, meta.ConfigSpec))
+
+	printStep("Starting run...")
+	startTime := time.Now()
+
+	runStartReq := StartRunRequest{
+		PipelineName: pipeline,
+		SourceName:   sourceName,
+		Config:       maskedConfig,
+	}
+
+	ingestionRun, err := client.startRun(ctx, runStartReq)
+	if err != nil {
+		printError(fmt.Sprintf("Failed to start run: %v", err))
+		return err
+	}
+
+	printSuccess(fmt.Sprintf("Run started (ID: %s)", ingestionRun.RunID))
+
+	printStep("Discovering assets...")
+	result, err := source.Discover(ctx, rawConfig)
+	discoveryTime := time.Since(startTime)
+
+	if err != nil {
+		printError(fmt.Sprintf("Discovery failed: %v", err))
+		_ = client.completeRun(ctx, CompleteRunRequest{
+			RunID:  ingestionRun.RunID,
+			Status: plugin.StatusFailed,
+			Error:  redactSecrets(err.Error()),
+		})
+		return err
+	}
+
+	plugin.FilterDiscoveryResult(result, rawConfig)
+
+	if len(result.Assets) == 0 {
+		printWarning("No assets discovered")
+		summary := &plugin.RunSummary{
+			TotalEntities:   0,
+			DurationSeconds: int(discoveryTime.Seconds()),
+		}
+		_ = client.completeRun(ctx, CompleteRunRequest{
+			RunID:   ingestionRun.RunID,
+			Status:  plugin.StatusCompleted,
+			Summary: summary,
+		})
+		return nil
+	}
+
+	printSuccess(fmt.Sprintf("Discovered %d assets in %v", len(result.Assets), discoveryTime))
+
+	runSummary := &plugin.RunSummary{
+		TotalEntities: len(result.Assets) + len(result.Lineage) + len(result.Documentation),
+	}
+
+	if len(result.Assets) > 0 {
+		printStep("Syncing assets...")
+
+		totalAssets := len(result.Assets)
+		assets := make([]CreateAssetRequest, 0, len(result.Assets))
+
+		for i, asset := range result.Assets {
+			printProgress(fmt.Sprintf("Preparing assets (%d/%d)", i+1, totalAssets))
+
+			name := ""
+			if asset.Name != nil {
+				name = *asset.Name
+			}
+
+			schema := make(map[string]interface{})
+			for k, v := range asset.Schema {
+				schema[k] = v
+			}
+
+			sources := make([]AssetSource, len(asset.Sources))
+			for j, source := range asset.Sources {
+				sources[j] = AssetSource{
+					Name:       source.Name,
+					LastSyncAt: source.LastSyncAt,
+					Properties: source.Properties,
+					Priority:   source.Priority,
+				}
+			}
+
+			assets = append(assets, CreateAssetRequest{
+				Name:          name,
+				MRN:           asset.MRN,
+				PreviousMRNs:  asset.PreviousMRNs,
+				Type:          asset.Type,
+				Providers:     asset.Providers,
+				Description:   asset.Description,
+				Metadata:      asset.Metadata,
+				Schema:        schema,
+				Tags:          asset.Tags,
+				Sources:       sources,
+				ExternalLinks: convertExternalLinks(asset.ExternalLinks),
+				Terms:         asset.Terms,
+			})
 		}
 
-		ingestionRun, err := client.startRun(ctx, runStartReq)
-		if err != nil {
-			printError(fmt.Sprintf("Failed to start run: %v", err))
-			return err
+		lineageBatch := make([]CreateLineageRequest, 0, len(result.Lineage))
+		for _, edge := range result.Lineage {
+			lineageBatch = append(lineageBatch, CreateLineageRequest{
+				Source:        edge.Source,
+				Target:        edge.Target,
+				Type:          edge.Type,
+				JobMRN:        edge.JobMRN,
+				ColumnLineage: edge.ColumnLineage,
+			})
 		}
 
-		printSuccess(fmt.Sprintf("Run started (ID: %s)", ingestionRun.RunID))
+		documentation := make([]CreateDocRequest, 0, len(result.Documentation))
+		for _, doc := range result.Documentation {
+			documentation = append(documentation, CreateDocRequest{
+				AssetMRN: doc.MRN,
+				Content:  doc.Content,
+				Type:     doc.Source,
+			})
+		}
 
-		printStep("Discovering assets...")
-		result, err := source.Discover(ctx, rawConfig)
-		discoveryTime := time.Since(startTime)
+		runHistory := make([]CreateRunHistoryRequest, 0)
+		for _, assetRuns := range result.RunHistory {
+			for _, event := range assetRuns.Runs {
+				runHistory = append(runHistory, CreateRunHistoryRequest{
+					AssetMRN:     assetRuns.AssetMRN,
+					RunID:        event.RunID,
+					JobNamespace: event.JobNamespace,
+					JobName:      event.JobName,
+					EventType:    event.EventType,
+					EventTime:    event.EventTime,
+					RunFacets:    event.RunFacets,
+					JobFacets:    event.JobFacets,
+				})
+			}
+		}
 
+		glossaryTerms := make([]CreateGlossaryTermRequest, 0, len(result.GlossaryTerms))
+		for _, term := range result.GlossaryTerms {
+			glossaryTerms = append(glossaryTerms, CreateGlossaryTermRequest{
+				Name:        term.Name,
+				Definition:  term.Definition,
+				Description: term.Description,
+				Parent:      term.Parent,
+				Synonyms:    term.Synonyms,
+				Tags:        term.Tags,
+				Metadata:    term.Metadata,
+			})
+		}
+
+		batchReq := BatchCreateRequest{
+			Assets:        assets,
+			Lineage:       lineageBatch,
+			Documentation: documentation,
+			Statistics:    statisticRequests(result.Statistics),
+			RunHistory:    runHistory,
+			GlossaryTerms: glossaryTerms,
+			ZoneBindings:  result.ZoneBindings,
+			Config:        maskedConfig,
+			PipelineName:  pipeline,
+			SourceName:    sourceName,
+			RunID:         ingestionRun.RunID,
+		}
+
+		printProgress("Syncing with server...")
+		assetResponse, err := client.batchCreateAssets(ctx, batchReq)
 		if err != nil {
-			printError(fmt.Sprintf("Discovery failed: %v", err))
+			clearProgress()
+			printError(fmt.Sprintf("Asset sync failed: %v", err))
 			_ = client.completeRun(ctx, CompleteRunRequest{
 				RunID:  ingestionRun.RunID,
 				Status: plugin.StatusFailed,
@@ -609,197 +758,52 @@ func executeRun(parent context.Context, run plugin.SourceRun, client *apiClient,
 			return err
 		}
 
-		plugin.FilterDiscoveryResult(result, rawConfig)
+		processAssetResults(assetResponse.Assets, runSummary, overallSummary)
+		processLineageResults(assetResponse.Lineage, runSummary, overallSummary)
+		processDocumentationResults(assetResponse.Documentation, runSummary, overallSummary)
+		processGlossaryResult(assetResponse.Glossary, runSummary, overallSummary)
 
-		if len(result.Assets) == 0 {
-			printWarning("No assets discovered")
-			summary := &plugin.RunSummary{
-				TotalEntities:   0,
-				DurationSeconds: int(discoveryTime.Seconds()),
-			}
-			_ = client.completeRun(ctx, CompleteRunRequest{
-				RunID:   ingestionRun.RunID,
-				Status:  plugin.StatusCompleted,
-				Summary: summary,
-			})
-			continue
+		runSummary.AssetsDeleted = len(assetResponse.StaleEntitiesRemoved)
+		overallSummary.AssetsDeleted += runSummary.AssetsDeleted
+
+		for _, staleMRN := range assetResponse.StaleEntitiesRemoved {
+			printChange(symbolDelete, "asset", "", staleMRN, statusDeleted)
+		}
+		if n := len(assetResponse.StaleContributionsWithdrawn); n > 0 {
+			printWarning(fmt.Sprintf("%d assets this run no longer found were kept because another source still describes them", n))
+		}
+		for _, warning := range assetResponse.Warnings {
+			printWarning(warning)
 		}
 
-		printSuccess(fmt.Sprintf("Discovered %d assets in %v", len(result.Assets), discoveryTime))
-
-		runSummary := &plugin.RunSummary{
-			TotalEntities: len(result.Assets) + len(result.Lineage) + len(result.Documentation),
-		}
-
-		if len(result.Assets) > 0 {
-			printStep("Syncing assets...")
-
-			totalAssets := len(result.Assets)
-			assets := make([]CreateAssetRequest, 0, len(result.Assets))
-
-			for i, asset := range result.Assets {
-				printProgress(fmt.Sprintf("Preparing assets (%d/%d)", i+1, totalAssets))
-
-				name := ""
-				if asset.Name != nil {
-					name = *asset.Name
-				}
-
-				schema := make(map[string]interface{})
-				for k, v := range asset.Schema {
-					schema[k] = v
-				}
-
-				sources := make([]AssetSource, len(asset.Sources))
-				for j, source := range asset.Sources {
-					sources[j] = AssetSource{
-						Name:       source.Name,
-						LastSyncAt: source.LastSyncAt,
-						Properties: source.Properties,
-						Priority:   source.Priority,
-					}
-				}
-
-				assets = append(assets, CreateAssetRequest{
-					Name:          name,
-					MRN:           asset.MRN,
-					PreviousMRNs:  asset.PreviousMRNs,
-					Type:          asset.Type,
-					Providers:     asset.Providers,
-					Description:   asset.Description,
-					Metadata:      asset.Metadata,
-					Schema:        schema,
-					Tags:          asset.Tags,
-					Sources:       sources,
-					ExternalLinks: convertExternalLinks(asset.ExternalLinks),
-					Terms:         asset.Terms,
-				})
-			}
-
-			lineageBatch := make([]CreateLineageRequest, 0, len(result.Lineage))
-			for _, edge := range result.Lineage {
-				lineageBatch = append(lineageBatch, CreateLineageRequest{
-					Source:        edge.Source,
-					Target:        edge.Target,
-					Type:          edge.Type,
-					JobMRN:        edge.JobMRN,
-					ColumnLineage: edge.ColumnLineage,
-				})
-			}
-
-			documentation := make([]CreateDocRequest, 0, len(result.Documentation))
-			for _, doc := range result.Documentation {
-				documentation = append(documentation, CreateDocRequest{
-					AssetMRN: doc.MRN,
-					Content:  doc.Content,
-					Type:     doc.Source,
-				})
-			}
-
-			runHistory := make([]CreateRunHistoryRequest, 0)
-			for _, assetRuns := range result.RunHistory {
-				for _, event := range assetRuns.Runs {
-					runHistory = append(runHistory, CreateRunHistoryRequest{
-						AssetMRN:     assetRuns.AssetMRN,
-						RunID:        event.RunID,
-						JobNamespace: event.JobNamespace,
-						JobName:      event.JobName,
-						EventType:    event.EventType,
-						EventTime:    event.EventTime,
-						RunFacets:    event.RunFacets,
-						JobFacets:    event.JobFacets,
-					})
-				}
-			}
-
-			glossaryTerms := make([]CreateGlossaryTermRequest, 0, len(result.GlossaryTerms))
-			for _, term := range result.GlossaryTerms {
-				glossaryTerms = append(glossaryTerms, CreateGlossaryTermRequest{
-					Name:        term.Name,
-					Definition:  term.Definition,
-					Description: term.Description,
-					Parent:      term.Parent,
-					Synonyms:    term.Synonyms,
-					Tags:        term.Tags,
-					Metadata:    term.Metadata,
-				})
-			}
-
-			batchReq := BatchCreateRequest{
-				Assets:        assets,
-				Lineage:       lineageBatch,
-				Documentation: documentation,
-				Statistics:    statisticRequests(result.Statistics),
-				RunHistory:    runHistory,
-				GlossaryTerms: glossaryTerms,
-				ZoneBindings:  result.ZoneBindings,
-				Config:        maskedConfig,
-				PipelineName:  config.Name,
-				SourceName:    sourceName,
-				RunID:         ingestionRun.RunID,
-			}
-
-			printProgress("Syncing with server...")
-			assetResponse, err := client.batchCreateAssets(ctx, batchReq)
-			if err != nil {
-				clearProgress()
-				printError(fmt.Sprintf("Asset sync failed: %v", err))
-				_ = client.completeRun(ctx, CompleteRunRequest{
-					RunID:  ingestionRun.RunID,
-					Status: plugin.StatusFailed,
-					Error:  redactSecrets(err.Error()),
-				})
-				return err
-			}
-
-			processAssetResults(assetResponse.Assets, runSummary, overallSummary)
-			processLineageResults(assetResponse.Lineage, runSummary, overallSummary)
-			processDocumentationResults(assetResponse.Documentation, runSummary, overallSummary)
-			processGlossaryResult(assetResponse.Glossary, runSummary, overallSummary)
-
-			runSummary.AssetsDeleted = len(assetResponse.StaleEntitiesRemoved)
-			overallSummary.AssetsDeleted += runSummary.AssetsDeleted
-
-			for _, staleMRN := range assetResponse.StaleEntitiesRemoved {
-				printChange(symbolDelete, "asset", "", staleMRN, statusDeleted)
-			}
-			if n := len(assetResponse.StaleContributionsWithdrawn); n > 0 {
-				printWarning(fmt.Sprintf("%d assets this run no longer found were kept because another source still describes them", n))
-			}
-			for _, warning := range assetResponse.Warnings {
-				printWarning(warning)
-			}
-
-			printAssetSummary(runSummary, overallSummary)
-		}
-
-		totalTime := time.Since(startTime)
-		runSummary.DurationSeconds = int(totalTime.Seconds())
-
-		status := plugin.StatusCompleted
-		if runSummary.ErrorsCount > 0 {
-			status = plugin.StatusFailed
-		}
-
-		err = client.completeRun(ctx, CompleteRunRequest{
-			RunID:   ingestionRun.RunID,
-			Status:  status,
-			Summary: runSummary,
-		})
-
-		if err != nil {
-			printWarning(fmt.Sprintf("Failed to complete run: %v", err))
-		}
-
-		printSuccess(fmt.Sprintf("Run completed in %v", totalTime))
-
-		if runSummary.ErrorsCount > 0 {
-			printWarning(fmt.Sprintf("%d errors encountered", runSummary.ErrorsCount))
-		}
-
-		fmt.Println()
+		printAssetSummary(runSummary, overallSummary)
 	}
 
+	totalTime := time.Since(startTime)
+	runSummary.DurationSeconds = int(totalTime.Seconds())
+
+	status := plugin.StatusCompleted
+	if runSummary.ErrorsCount > 0 {
+		status = plugin.StatusFailed
+	}
+
+	err = client.completeRun(ctx, CompleteRunRequest{
+		RunID:   ingestionRun.RunID,
+		Status:  status,
+		Summary: runSummary,
+	})
+
+	if err != nil {
+		printWarning(fmt.Sprintf("Failed to complete run: %v", err))
+	}
+
+	printSuccess(fmt.Sprintf("Run completed in %v", totalTime))
+
+	if runSummary.ErrorsCount > 0 {
+		printWarning(fmt.Sprintf("%d errors encountered", runSummary.ErrorsCount))
+	}
+
+	fmt.Println()
 	return nil
 }
 
