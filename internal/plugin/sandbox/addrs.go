@@ -59,8 +59,8 @@ var (
 		"fec0::/10",       // site-local
 		"2001:db8::/32",   // documentation
 	)
-	// embeddingPrefixes carry an IPv4 address in their last 32 bits or, for 6to4, after the first 16; the embedded address decides.
-	nat64Prefixes = mustPrefixes("64:ff9b::/96", "64:ff9b:1::/48", "::/96")
+	// embeddingPrefixes carry an IPv4 address in their last 32 bits or, for 6to4, after the first 16; the embedded address decides. IPv4-mapped addresses (::ffff:0:0/96) are undone before these are checked, and IPv4-translated ones (::ffff:0:0:0/96) are listed here.
+	nat64Prefixes = mustPrefixes("64:ff9b::/96", "64:ff9b:1::/48", "::/96", "::ffff:0:0:0/96")
 	sixToFour     = netip.MustParsePrefix("2002::/16")
 	teredo        = netip.MustParsePrefix("2001::/32")
 )
