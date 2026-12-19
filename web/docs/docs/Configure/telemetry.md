@@ -14,7 +14,7 @@ A self-hosted Marmot sends anonymous telemetry once a day so we can see how it's
 - The Marmot version, operating system, architecture and Go version
 - How it's deployed: Kubernetes, Docker or the binary
 - Uptime and when the report was sent
-- Counts: assets, users, lineage edges and runs per plugin. Runs of community plugins are counted together as `community_other`, never by name
+- Counts: assets, users, lineage edges and runs per plugin. Only the core plugins that ship with Marmot are named. Runs of community plugins are counted together as `community_other`, and runs of any other plugin or source, such as one you built yourself or a name a client sent, together as `other`
 - The ID and version of each enabled community plugin that the public plugin registry at `https://plugins.marmotdata.io` lists, such as `kelp-data/warehouse` at `0.2.0`. The registry turns these into the active install counts it shows. The version is left out when it is not one the registry lists. A plugin approved from an image the registry doesn't list, or read from a registry you run yourself, is never named
 - Counts of lookups (asset, lineage, glossary term and data product views) by where they came from: the web UI, the API, the CLI, an SDK or MCP
 

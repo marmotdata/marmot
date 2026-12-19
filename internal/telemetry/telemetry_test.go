@@ -18,3 +18,14 @@ func TestCountConnectorNeverReportsACommunityPluginName(t *testing.T) {
 		assert.NotContains(t, name, "/")
 	}
 }
+
+func TestCountConnectorNamesOnlyCorePluginsAndMarmotsOwnSources(t *testing.T) {
+	counts := map[string]int{}
+	countConnector(counts, "postgresql", 2)
+	countConnector(counts, "destroy", 1)
+	countConnector(counts, "acme-internal-billing", 4)
+	countConnector(counts, "nightly sync for the finance team", 1)
+	countConnector(counts, "", 1)
+
+	assert.Equal(t, map[string]int{"postgresql": 2, "destroy": 1, otherConnector: 6}, counts)
+}

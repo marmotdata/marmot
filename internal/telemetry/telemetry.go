@@ -8,9 +8,11 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/telemetry/lookups"
 	"github.com/rs/zerolog/log"
 )
@@ -141,10 +143,33 @@ func GetOrCreateInstallID(ctx context.Context, db *pgxpool.Pool) (string, error)
 // communityOther is the one name every community plugin's runs are counted under, since the name of a plugin someone published may say who uses it or what they run.
 const communityOther = "community_other"
 
-// countConnector adds the runs of one source to the counts. A community plugin's ID holds a slash, and is never reported.
+// otherConnector is the one name the runs of every other source are counted under: a plugin built locally or a source name a client sent may say who uses it or what they run.
+const otherConnector = "other"
+
+// builtinSources are the run sources Marmot itself writes that are not plugins.
+var builtinSources = []string{"destroy"}
+
+// reportedConnectors returns the source names reported by name: the core plugins this release ships and Marmot's own sources.
+var reportedConnectors = sync.OnceValue(func() map[string]bool {
+	names := make(map[string]bool)
+	if core, err := install.CoreManifest(); err == nil {
+		for name := range core.Plugins {
+			names[name] = true
+		}
+	}
+	for _, name := range builtinSources {
+		names[name] = true
+	}
+	return names
+})
+
+// countConnector adds the runs of one source to the counts. Only a core plugin or one of Marmot's own sources is reported by name; a community plugin's ID holds a slash and is counted as community_other, and anything else as other.
 func countConnector(counts map[string]int, name string, count int) {
-	if strings.Contains(name, "/") {
+	switch {
+	case strings.Contains(name, "/"):
 		name = communityOther
+	case !reportedConnectors()[name]:
+		name = otherConnector
 	}
 	counts[name] += count
 }
