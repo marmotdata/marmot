@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	_ "github.com/marmotdata/marmot/docs"
-	httpSwagger "github.com/swaggo/http-swagger"
+	httpSwagger "github.com/swaggo/http-swagger/v2"
 )
 
 func registerSwagger(mux *http.ServeMux) {
