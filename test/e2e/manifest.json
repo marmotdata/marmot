@@ -285,7 +285,7 @@
       "gate": true,
       "mem_mb": 2200,
       "images": [
-        "flink@sha256:ebdeccb7a5d9984d40f6d718787988141e4986527d90b4619c53750de2241977 # flink:1.20"
+        "flink@sha256:d2241f443a23b2283a8e95286cc604f48a6d6e3d721157c65f758e49d321bf11 # flink:2.3.1"
       ],
       "notes": "jobmanager+taskmanager, REST API"
     },
