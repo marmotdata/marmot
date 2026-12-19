@@ -18,6 +18,9 @@ type ApprovalError struct {
 
 func (e *ApprovalError) Error() string { return e.message }
 
+// readOnlyFilesystem is onReadOnlyFilesystem; tests replace it, since mounting a read-only filesystem needs privileges they do not have.
+var readOnlyFilesystem = onReadOnlyFilesystem
+
 // alwaysProtected are never granted to a plugin, whoever confirms them: the places a machine keeps the credentials of its own workloads, and the kernel's views of the machine.
 var alwaysProtected = []string{"/proc", "/sys", "/dev", "/run/secrets", "/var/run/secrets"}
 
@@ -130,6 +133,15 @@ func resolveFile(rule pluginsdk.FileRule, value string, run *Run, protected []st
 	}
 	if !pathConfirmed(run.AllowedPaths, cleaned, resolved) {
 		return nil, &ApprovalError{Approve: cleaned, message: fmt.Sprintf(`%s needs approval to %s %s: allow it when saving the pipeline, with "--allow-path %s" on marmot ingest, or with "allow: {paths: [%q]}" in the pipeline file`, upperFirst(run.pipelineLabel()), verb, cleaned, cleaned, cleaned)}
+	}
+	if rule.Writable() {
+		target := resolved
+		if created {
+			target = filepath.Dir(resolved)
+		}
+		if readOnlyFilesystem(target) {
+			return nil, fmt.Errorf("the %s setting names %s, which the plugin's permissions let it change, but it is on a read-only filesystem. Mount it read-write, such as with readOnly: false on the persistentVolumeClaim of a Kubernetes Run, or point the setting at a path the plugin can write to", rule.FromConfig, cleaned)
+		}
 	}
 	grant := &FileGrant{Path: resolved, Write: rule.Writable()}
 	if created {
