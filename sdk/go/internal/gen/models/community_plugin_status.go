@@ -35,8 +35,11 @@ type CommunityPluginStatus struct {
 	// registry url
 	RegistryURL string `json:"registry_url,omitempty"`
 
-	// resource limits
+	// ResourceLimits is how plugins' memory and processes are held to their limits, cgroup or watchdog; with watchdog the limits are best-effort, and ResourceLimitsReason says why and what gives exact ones.
 	ResourceLimits string `json:"resource_limits,omitempty"`
+
+	// resource limits reason
+	ResourceLimitsReason string `json:"resource_limits_reason,omitempty"`
 
 	// SandboxLevel is how strongly this machine confines a plugin, and SandboxReason why not more strongly.
 	SandboxLevel string `json:"sandbox_level,omitempty"`

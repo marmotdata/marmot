@@ -68,6 +68,13 @@ func launch() error {
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return fmt.Errorf("reading the launch configuration: %w", err)
 	}
+	if cfg.JoinCgroup {
+		// Before anything of the plugin's runs, so all of it is held by the cgroup; writing 0 moves the writer with every one of its threads.
+		if _, err := unix.Write(cgroupFD, []byte("0")); err != nil {
+			return fmt.Errorf("joining the plugin's cgroup: %w", err)
+		}
+		_ = unix.Close(cgroupFD)
+	}
 	abi, _ := llsyscall.LandlockGetABIVersion()
 	if abi < 1 {
 		return errors.New("this kernel has no Landlock, which the plugin sandbox needs (Linux 5.13 or later with Landlock enabled)")

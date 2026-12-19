@@ -394,6 +394,26 @@ func TestDisabledAndUnsandboxed(t *testing.T) {
 		require.ErrorIs(t, err, approvals.ErrSandbox)
 	})
 
+	t.Run("says when plugin limits are best-effort", func(t *testing.T) {
+		e.settings.Enabled = true
+		cfg := e.cfg
+		cfg.Settings = e.settings
+		cfg.Probe = func() sandbox.Status {
+			return sandbox.Status{Level: sandbox.LevelRestricted, Resources: sandbox.ResourcesWatchdog, ResourcesReason: "the cgroup filesystem is read-only here"}
+		}
+		status := approvals.New(cfg).Status()
+		assert.True(t, status.Ready, "best-effort limits do not stop community plugins: %s", status.Reason)
+		assert.Equal(t, "watchdog", status.ResourceLimits)
+		assert.Equal(t, "the cgroup filesystem is read-only here", status.ResourceLimitsReason)
+
+		cfg.Probe = func() sandbox.Status {
+			return sandbox.Status{Level: sandbox.LevelNamespaces, Resources: sandbox.ResourcesCgroup}
+		}
+		status = approvals.New(cfg).Status()
+		assert.Equal(t, "cgroup", status.ResourceLimits)
+		assert.Empty(t, status.ResourceLimitsReason)
+	})
+
 	t.Run("refused below the operator's minimum level", func(t *testing.T) {
 		e.settings.Sandbox.Minimum = "namespaces"
 		cfg := e.cfg

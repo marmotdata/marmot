@@ -18164,6 +18164,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "resource_limits": {
+                    "description": "ResourceLimits is how plugins' memory and processes are held to their limits, cgroup or watchdog; with watchdog the limits are best-effort, and ResourceLimitsReason says why and what gives exact ones.",
+                    "type": "string"
+                },
+                "resource_limits_reason": {
                     "type": "string"
                 },
                 "sandbox_level": {

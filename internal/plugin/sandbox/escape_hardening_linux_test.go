@@ -196,42 +196,57 @@ func withWatchdog(t *testing.T) {
 	t.Cleanup(func() { pluginCgroups = saved })
 }
 
-// The watchdog counts the memory a plugin holds in shared mappings and in memory files, not only in its private memory, including a memory file held only by a mapping of one of its pages.
+// measured is one attack on a watchdog limit and whether the host can measure what it holds here.
+type measured struct {
+	attack
+	measurable bool
+}
+
+// assertHeldToLimit checks one attack on a watchdog limit: what the host can measure stops the plugin, and what it cannot leaves the plugin running, since without a cgroup the limits are best-effort.
+func assertHeldToLimit(t *testing.T, a measured, launch *Launch, outcomes map[string]outcome, err error, want string) {
+	t.Helper()
+	if a.measurable {
+		assert.Eventually(t, func() bool { return launch.Violation() != "" }, 3*time.Second, 20*time.Millisecond, "the plugin went over its limit with %s: %+v %v", a.Kind, outcomes, err)
+		assert.Contains(t, launch.Violation(), want)
+		return
+	}
+	require.NoError(t, err)
+	assert.True(t, outcomes[a.Name].Allowed, "the plugin was stopped for what the host cannot measure: %s", outcomes[a.Name].Detail)
+	assert.Empty(t, launch.Violation(), "the plugin was stopped for what the host cannot measure")
+}
+
+// The watchdog counts the memory a plugin holds in shared mappings and in memory files, not only in its private memory, including a memory file held only by a mapping of one of its pages, wherever the host may read the plugin's descriptors and mappings. Where it may not, the plugin is left running.
 func TestEscapeMemoryLimitWithSharedMemory(t *testing.T) {
 	eachLevel(t, func(t *testing.T, level Level) {
 		withWatchdog(t)
-		for _, a := range []attack{{"shared-mapping", "shm", "400"}, {"memory-file", "memfd", "200"}, {"mapped-memory-file", "memfd_mapped", "200"}} {
+		for _, a := range []measured{
+			{attack{"shared-mapping", "shm", "400"}, true},
+			{attack{"memory-file", "memfd", "200"}, hostReadsPluginProcesses()},
+			{attack{"mapped-memory-file", "memfd_mapped", "200"}, hostReadsPluginProcesses() && mapFilesReadable()},
+		} {
 			t.Run(a.Name, func(t *testing.T) {
 				s := scenario{level: level, limits: Limits{MemoryBytes: 64 << 20}}
-				outcomes, launch, err := s.attempt(t, a)
-				assert.Eventually(t, func() bool { return launch.Violation() != "" }, 3*time.Second, 20*time.Millisecond, "the plugin held %s MiB with a memory limit of 64 MiB: %+v %v", a.Arg, outcomes, err)
-				assert.Contains(t, launch.Violation(), "memory")
-				if strings.HasSuffix(a.Kind, "_mapped") && mapFilesReadable() {
-					assert.NotContains(t, launch.Violation(), "cannot measure", "a host that may read map_files measures what a mapping holds")
-				}
+				outcomes, launch, err := s.attempt(t, a.attack)
+				assertHeldToLimit(t, a, launch, outcomes, err, "memory")
 			})
 		}
 	})
 }
 
-// The plugin cannot keep more in its scratch directory than its limit by putting it where the host does not look: in a directory the host cannot list, deeper than the host walks, below a path longer than the system accepts, in files it deleted but holds open or in a deleted file held only by a mapping.
+// The plugin cannot keep more in its scratch directory than its limit by putting it deeper than the host walks or below a path longer than the system accepts, nor, wherever the host can see them, in a directory it made unlistable, in files it deleted but holds open or in a deleted file held only by a mapping. What the host cannot see leaves the plugin running.
 func TestEscapeScratchLimitWithHiddenFiles(t *testing.T) {
 	eachLevel(t, func(t *testing.T, level Level) {
-		for _, a := range []attack{
-			{"unlistable", "hide_fill", "64"},
-			{"deep", "deep_fill", "64"},
-			{"long-path", "long_fill", "64"},
-			{"unlinked", "unlinked_fill", "64"},
-			{"unlinked-mapped", "unlinked_mapped", "64"},
+		for _, a := range []measured{
+			{attack{"unlistable", "hide_fill", "64"}, hostListsPluginDirectories()},
+			{attack{"deep", "deep_fill", "64"}, true},
+			{attack{"long-path", "long_fill", "64"}, true},
+			{attack{"unlinked", "unlinked_fill", "64"}, hostReadsPluginProcesses()},
+			{attack{"unlinked-mapped", "unlinked_mapped", "64"}, hostReadsPluginProcesses() && mapFilesReadable()},
 		} {
 			t.Run(a.Name, func(t *testing.T) {
 				s := scenario{level: level, limits: Limits{ScratchBytes: 32 << 20}}
-				outcomes, launch, err := s.attempt(t, a)
-				assert.Eventually(t, func() bool { return launch.Violation() != "" }, 3*time.Second, 20*time.Millisecond, "the plugin kept 64 MiB in a scratch directory capped at 32 MiB: %+v %v", outcomes, err)
-				assert.Contains(t, launch.Violation(), "scratch directory")
-				if strings.HasSuffix(a.Kind, "_mapped") && mapFilesReadable() {
-					assert.NotContains(t, launch.Violation(), "cannot measure", "a host that may read map_files measures what a mapping holds")
-				}
+				outcomes, launch, err := s.attempt(t, a.attack)
+				assertHeldToLimit(t, a, launch, outcomes, err, "scratch directory")
 				launch.Close()
 				_, statErr := os.Lstat(launch.base)
 				assert.True(t, os.IsNotExist(statErr), "the scratch directory was left behind")

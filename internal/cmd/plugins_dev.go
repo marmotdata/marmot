@@ -121,8 +121,11 @@ func runPluginsDev(cmd *cobra.Command, _ []string) error {
 		if _, err := exec.LookPath("docker"); err != nil {
 			return fmt.Errorf("--docker needs Docker, and docker is not on the PATH: %w", err)
 		}
-	} else if err := sandboxReadyForDev(); err != nil {
-		return err
+	} else {
+		if err := sandboxReadyForDev(); err != nil {
+			return err
+		}
+		printLimitsNote(os.Stdout, sandboxStatus())
 	}
 	var client *apiClient
 	if !o.dryRun {
@@ -233,6 +236,13 @@ func sandboxReadyForDev() error {
 		return withExitCode(ExitSandboxUnavailable, fmt.Errorf("%w. Run it in the Marmot container instead: marmot plugins dev --docker", err))
 	}
 	return nil
+}
+
+// printLimitsNote says once, before the first run, that the plugin's limits are best-effort on this machine and why, when they are.
+func printLimitsNote(w io.Writer, status sandbox.Status) {
+	if note := status.LimitsNote(); note != "" {
+		fmt.Fprintf(w, "  %s\n", note)
+	}
 }
 
 // devPipeline reads the run for the plugin called name from a pipeline file: its pipeline name, its config and what the file allows. With no file the pipeline is <name>-dev and the config is empty.

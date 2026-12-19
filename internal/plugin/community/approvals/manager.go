@@ -118,6 +118,8 @@ func New(cfg Config) *Manager {
 		m.sandboxErr = SandboxReady(m.status, m.opts.MinimumLevel)
 		if m.sandboxErr != nil {
 			log.Error().Err(m.sandboxErr).Msg("Community plugins are enabled but cannot run on this machine; approvals and runs of community plugins are refused")
+		} else if note := m.status.LimitsNote(); note != "" {
+			log.Info().Msg(note)
 		}
 	}
 	return m
@@ -144,10 +146,12 @@ type Status struct {
 	Ready  bool   `json:"ready"`
 	Reason string `json:"reason,omitempty"`
 	// SandboxLevel is how strongly this machine confines a plugin, and SandboxReason why not more strongly.
-	SandboxLevel   string `json:"sandbox_level,omitempty"`
-	SandboxReason  string `json:"sandbox_reason,omitempty"`
-	MinimumLevel   string `json:"minimum_level"`
-	ResourceLimits string `json:"resource_limits,omitempty"`
+	SandboxLevel  string `json:"sandbox_level,omitempty"`
+	SandboxReason string `json:"sandbox_reason,omitempty"`
+	MinimumLevel  string `json:"minimum_level"`
+	// ResourceLimits is how plugins' memory and processes are held to their limits, cgroup or watchdog; with watchdog the limits are best-effort, and ResourceLimitsReason says why and what gives exact ones.
+	ResourceLimits       string `json:"resource_limits,omitempty"`
+	ResourceLimitsReason string `json:"resource_limits_reason,omitempty"`
 	// Platform is the server's operating system and architecture; on one with no sandbox, DockerCommand is how to run community plugins instead.
 	Platform      string `json:"platform"`
 	DockerCommand string `json:"docker_command,omitempty"`
@@ -164,6 +168,9 @@ func (m *Manager) Status() Status {
 	}
 	if m.cfg.Settings.Enabled {
 		s.SandboxLevel, s.SandboxReason, s.ResourceLimits = string(m.status.Level), m.status.Reason, string(m.status.Resources)
+		if m.status.BestEffort() {
+			s.ResourceLimitsReason = m.status.ResourcesReason
+		}
 	}
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		s.DockerCommand = sandbox.DockerAdvice

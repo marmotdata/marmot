@@ -104,6 +104,8 @@ Every run is held to limits that stop a plugin that runs away, never one that do
 
 An operator changes them under [`plugins.community.limits`](../Configure/index.md#community-plugins).
 
+With a delegated cgroup the kernel holds each plugin process to its memory and process limits exactly. Without one they are [best-effort](../Configure/install-community-plugins.md#best-effort-limits): Marmot stops a plugin for what it can measure, and the console says so.
+
 ## Limitations
 
 - Marmot doesn't ask a community plugin for a data preview.

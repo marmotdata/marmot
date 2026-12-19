@@ -766,6 +766,8 @@
 	"community_installed_empty_body": "Choose one from the registry or install one by reference to review and approve it.",
 	"community_installed_empty_heading": "No community plugins are installed",
 	"community_installed_heading": "Installed",
+	"community_limits_best_effort": "Plugin limits are best-effort on this host.",
+	"community_limits_best_effort_link": "What this means and how to get exact limits",
 	"community_load_error": "Community plugins couldn't be loaded",
 	"community_no_access_thing": "community plugins",
 	"community_not_allowed": "Not allowed on this instance by its operator",

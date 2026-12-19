@@ -3,12 +3,14 @@
 package sandbox
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSelfCheckAtEachLevel(t *testing.T) {
@@ -42,7 +44,9 @@ func TestProbeReportsTheResourceControl(t *testing.T) {
 	case ResourcesCgroup:
 		assert.Empty(t, status.ResourcesReason)
 	case ResourcesWatchdog:
-		assert.NotEmpty(t, status.ResourcesReason)
+		assert.Regexp(t, `Delegate=yes|writable-cgroups=true`, status.ResourcesReason, "the reason says what gives Marmot a cgroup")
+		assert.True(t, status.BestEffort())
+		assert.Contains(t, status.LimitsNote(), status.ResourcesReason)
 	default:
 		t.Fatalf("Probe reported no resource control: %+v", status)
 	}
@@ -72,8 +76,35 @@ func TestAPluginsCgroupHoldsItsLimitsAndGoesWithIt(t *testing.T) {
 	assert.Equal(t, "67108864", read("memory.max"))
 	assert.Equal(t, "32", read("pids.max"))
 	assert.Equal(t, "50000 100000", read("cpu.max"))
-	assert.True(t, launch.Cmd.SysProcAttr.UseCgroupFD)
+	// Started straight into its cgroup, or, where clone3 is refused, told to move itself there with the cgroup's process list open for it.
+	assert.Equal(t, !pluginCgroupsJoin, launch.Cmd.SysProcAttr.UseCgroupFD)
+	assert.Equal(t, pluginCgroupsJoin, len(launch.Cmd.ExtraFiles) == 3)
 	launch.Close()
 	_, err = os.Stat(cg.dir)
 	assert.True(t, os.IsNotExist(err), "the plugin's cgroup was left behind")
+}
+
+// Where a process cannot be started straight into a cgroup, as under Docker's default seccomp profile, the launcher moves itself into the plugin's cgroup before the plugin runs.
+func TestALauncherJoinsItsCgroupWhereItCannotBeStartedInIt(t *testing.T) {
+	if Probe().Resources != ResourcesCgroup {
+		t.Skip("no delegated cgroup here; run the test binary under systemd-run --user --scope -p Delegate=yes")
+	}
+	saved := pluginCgroupsJoin
+	pluginCgroupsJoin = true
+	t.Cleanup(func() { pluginCgroupsJoin = saved })
+	launch, err := prepare(Spec{Binary: "/proc/self/exe", Limits: Limits{Processes: 32}}, Probe().Level, []string{checkArg})
+	require.NoError(t, err)
+	defer launch.Close()
+	cg, ok := launch.kernel.(*pluginCgroup)
+	require.True(t, ok, "the launch has no cgroup")
+	assert.False(t, launch.Cmd.SysProcAttr.UseCgroupFD)
+	var stdout bytes.Buffer
+	launch.Cmd.Stdout = &stdout
+	require.NoError(t, launch.Cmd.Run())
+	assert.Contains(t, stdout.String(), checkOK)
+	peak, err := os.ReadFile(filepath.Join(cg.dir, "pids.peak"))
+	if err != nil {
+		t.Skipf("this kernel has no pids.peak to show the cgroup held the process: %v", err)
+	}
+	assert.NotEqual(t, "0", strings.TrimSpace(string(peak)), "nothing ran in the plugin's cgroup")
 }

@@ -333,6 +333,26 @@ kubectl get run kelp-warehouse \
 
 The operator creates no NetworkPolicy for Run pods. You can add your own to limit where a Run's pods connect, but whether it is enforced depends on the cluster's network plugin: some don't enforce NetworkPolicy at all. The sandbox and Marmot's checks of each connection inside the pod apply either way.
 
+## Best-effort limits
+
+Marmot holds each plugin process to its memory, process and CPU limits. With a delegated cgroup v2 it gives every plugin process a cgroup of its own, and the kernel holds the plugin to its limits exactly. Without one the limits are best-effort: Marmot measures what the plugin uses and stops it once what it measures is over a limit, and the kernel caps the plugin's data segment at twice its memory limit. CPU isn't limited.
+
+Best-effort limits leave out what Marmot can't measure, and a plugin isn't stopped for it:
+
+- A memory file, or a deleted file in its scratch directory, that the plugin holds only through a mapping, unless Marmot has `CAP_CHECKPOINT_RESTORE` or `CAP_SYS_ADMIN`.
+- Memory files and deleted files the plugin holds open, when Marmot runs as root without `CAP_SYS_PTRACE`, as in Docker's default capabilities.
+- A directory in its scratch directory that Marmot may not list. Marmot always measures the scratch directory itself, so this applies with a cgroup too.
+
+The sandbox is the same either way: seccomp, Landlock, the process rlimits and the checks on every connection don't depend on a cgroup.
+
+Marmot logs `Plugin limits are best-effort on this host` once at startup, with the reason and the fix. The **Community** tab in **Settings**, **Plugins** shows the same line, and `marmot plugins dev` prints it before the first run. To get exact limits:
+
+| Where Marmot runs | What to do |
+| --- | --- |
+| Docker | Start the container with `--security-opt writable-cgroups=true`, on a host with cgroup v2. Marmot must be the container's first process, as it is in its image. Rootless Docker and user namespace remapping refuse this option |
+| systemd | Add `Delegate=yes` to the `[Service]` section of Marmot's unit |
+| Kubernetes | Kubernetes mounts a container's cgroups read-only, so limits stay best-effort. Set `resources.limits` on the pod, so the kernel holds Marmot and its plugins to that total |
+
 ## macOS and Windows
 
 On macOS, Marmot confines plugins with the system's own sandbox (Seatbelt), for both the server and the CLI, and `marmot ingest` runs community plugins with no extra setup. macOS has no cgroups, so Marmot counts a plugin's processes itself and holds its memory with a soft limit.
@@ -395,7 +415,8 @@ The plugin shows under **Installed** on the **Community** tab with its version, 
 | `community plugins are not supported on this platform (windows): Marmot can only confine plugins on Linux and macOS; run the pipeline in the Marmot container instead, which has one: docker run --rm -v "$PWD:/work" -w /work ghcr.io/marmotdata/marmot:latest ingest -c <pipeline-file>` | Run the pipeline in Marmot's Docker image, as in [macOS and Windows](#macos-and-windows) |
 | `/usr/bin/sandbox-exec is missing on this version of macOS, so plugins cannot be confined here; run the pipeline in the Marmot container instead, which has one: ...` | Run the pipeline in Marmot's Docker image |
 | `the plugin sandbox failed its self-test on this version of macOS (<reason>); run the pipeline in the Marmot container instead, which has one: ...` | Run the pipeline in Marmot's Docker image, and report the reason |
-| `Marmot's cgroup also holds other processes; run Marmot in a cgroup of its own with delegation, such as a systemd unit with Delegate=yes` | Run Marmot as a systemd unit with `Delegate=yes`, or in a container |
+| `Plugin limits are best-effort on this host: Marmot's cgroup also holds other processes; run Marmot in a cgroup of its own with delegation, such as a systemd unit with Delegate=yes, or as the first process of its container` | Run Marmot as a systemd unit with `Delegate=yes`, or as the container's entrypoint. See [Best-effort limits](#best-effort-limits) |
+| `Plugin limits are best-effort on this host: the cgroup filesystem is read-only here, as in a container; in Docker, start Marmot's container with --security-opt writable-cgroups=true` | Start the container with `--security-opt writable-cgroups=true`, or in Kubernetes set the pod's `resources.limits`. See [Best-effort limits](#best-effort-limits) |
 | `kelp-data/warehouse is not an approved community plugin on this Marmot. An administrator approves it with: marmot plugins install kelp-data/warehouse` | Ask an administrator to approve the plugin |
 | `community plugin not approved: plugin kelp-data/warehouse is disabled (<reason>). An administrator can approve a version of it again in Settings, Plugins` | Read the reason in the plugin's history, then approve a version that isn't affected |
 | `community plugin not approved: blocked by the plugin index: kelp-data/warehouse@0.2.0 cannot be approved or run, because <reason>` | Update to a version the index doesn't block |

@@ -41,6 +41,7 @@ class TestCommunityPluginStatus(unittest.TestCase):
                 reason = '',
                 registry_url = '',
                 resource_limits = '',
+                resource_limits_reason = '',
                 sandbox_level = '',
                 sandbox_reason = ''
             )

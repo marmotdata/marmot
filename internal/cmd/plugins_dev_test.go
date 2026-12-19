@@ -129,6 +129,17 @@ func TestUnreadPathSettingsWarnBeforeTheRun(t *testing.T) {
 	assert.Empty(t, unreadPathSettings(pluginsdk.Permissions{Files: []pluginsdk.FileRule{{FromConfig: "path"}}}, config))
 }
 
+// marmot plugins dev says when the plugin's limits are best-effort here, and says nothing when a cgroup holds them.
+func TestDevSaysWhenLimitsAreBestEffort(t *testing.T) {
+	var out bytes.Buffer
+	printLimitsNote(&out, sandbox.Status{Level: sandbox.LevelRestricted, Resources: sandbox.ResourcesWatchdog, ResourcesReason: "the cgroup filesystem is read-only here"})
+	assert.Equal(t, "  Plugin limits are best-effort on this host: the cgroup filesystem is read-only here. See "+sandbox.BestEffortDocs+"\n", out.String())
+
+	out.Reset()
+	printLimitsNote(&out, sandbox.Status{Level: sandbox.LevelNamespaces, Resources: sandbox.ResourcesCgroup})
+	assert.Empty(t, out.String())
+}
+
 func TestGithubOwner(t *testing.T) {
 	assert.Equal(t, "kelp-data", githubOwner("git@github.com:Kelp-Data/marmot-plugin-warehouse.git"))
 	assert.Equal(t, "kelp-data", githubOwner("https://github.com/kelp-data/marmot-plugin-warehouse"))

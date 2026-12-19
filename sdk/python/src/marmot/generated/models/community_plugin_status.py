@@ -39,7 +39,11 @@ class CommunityPluginStatus(BaseModel):
     )
     reason: StrictStr | None = None
     registry_url: StrictStr | None = None
-    resource_limits: StrictStr | None = None
+    resource_limits: StrictStr | None = Field(
+        default=None,
+        description="ResourceLimits is how plugins' memory and processes are held to their limits, cgroup or watchdog; with watchdog the limits are best-effort, and ResourceLimitsReason says why and what gives exact ones.",
+    )
+    resource_limits_reason: StrictStr | None = None
     sandbox_level: StrictStr | None = Field(
         default=None,
         description="SandboxLevel is how strongly this machine confines a plugin, and SandboxReason why not more strongly.",
@@ -54,6 +58,7 @@ class CommunityPluginStatus(BaseModel):
         "reason",
         "registry_url",
         "resource_limits",
+        "resource_limits_reason",
         "sandbox_level",
         "sandbox_reason",
     ]
@@ -115,6 +120,7 @@ class CommunityPluginStatus(BaseModel):
                 "reason": obj.get("reason"),
                 "registry_url": obj.get("registry_url"),
                 "resource_limits": obj.get("resource_limits"),
+                "resource_limits_reason": obj.get("resource_limits_reason"),
                 "sandbox_level": obj.get("sandbox_level"),
                 "sandbox_reason": obj.get("sandbox_reason"),
             }

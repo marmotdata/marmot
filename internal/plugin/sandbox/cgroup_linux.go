@@ -27,10 +27,22 @@ const hostLeaf = "marmot-host"
 // pluginCgroups, when set, is the delegated cgroup each plugin process gets a cgroup of its own under. Probe sets it.
 var pluginCgroups string
 
+// pluginCgroupsJoin is set when a process cannot be started straight into a cgroup, as under a seccomp profile that refuses clone3 such as Docker's default: the launcher then moves itself into its cgroup before anything of the plugin runs. Probe sets it.
+var pluginCgroupsJoin bool
+
+// cgroupFD is the descriptor the launcher finds the plugin's cgroup.procs on, open for writing, when it joins its cgroup itself.
+const cgroupFD = 5
+
+// cgroupFixSystemd and cgroupFixDocker are how an operator gives Marmot a delegated cgroup, as Probe's reasons say.
+const (
+	cgroupFixSystemd = "run Marmot as a systemd unit with Delegate=yes"
+	cgroupFixDocker  = "in Docker, start Marmot's container with --security-opt writable-cgroups=true"
+)
+
 // setUpCgroups finds a cgroup this process may create plugin cgroups under, with the memory and pids controllers on, and returns it, or the reason there is none in words an operator can act on.
 func setUpCgroups() (string, string) {
 	if _, err := os.Stat(filepath.Join(cgroupFS, "cgroup.controllers")); err != nil {
-		return "", "this machine has no cgroup v2 hierarchy at " + cgroupFS
+		return "", "this machine has no cgroup v2 hierarchy at " + cgroupFS + "; boot it with cgroup v2 and " + cgroupFixSystemd
 	}
 	own, err := ownCgroup()
 	if err != nil {
@@ -44,7 +56,7 @@ func setUpCgroups() (string, string) {
 	have := strings.Fields(string(controllers))
 	for _, want := range []string{"memory", "pids"} {
 		if !contains(have, want) {
-			return "", fmt.Sprintf("the %s controller is not delegated to Marmot's cgroup %s; run Marmot with a delegated cgroup, such as a systemd unit with Delegate=yes", want, own)
+			return "", fmt.Sprintf("the %s controller is not delegated to Marmot's cgroup %s; %s", want, own, cgroupFixSystemd)
 		}
 	}
 	if filepath.Base(dir) == hostLeaf {
@@ -87,12 +99,15 @@ func moveIntoLeaf(dir string) error {
 	self := strconv.Itoa(os.Getpid())
 	for _, pid := range strings.Fields(string(procs)) {
 		if pid != self {
-			return errors.New("Marmot's cgroup also holds other processes; run Marmot in a cgroup of its own with delegation, such as a systemd unit with Delegate=yes")
+			return errors.New("Marmot's cgroup also holds other processes; run Marmot in a cgroup of its own with delegation, such as a systemd unit with Delegate=yes, or as the first process of its container")
 		}
 	}
 	leaf := filepath.Join(dir, hostLeaf)
 	if err := os.Mkdir(leaf, 0o755); err != nil && !errors.Is(err, os.ErrExist) { //nolint:gosec // G301: cgroup directories are read by system tools
-		return fmt.Errorf("Marmot cannot create cgroups below its own (%v); run it with a delegated cgroup, such as a systemd unit with Delegate=yes", err)
+		if errors.Is(err, unix.EROFS) {
+			return errors.New("the cgroup filesystem is read-only here, as in a container; " + cgroupFixDocker)
+		}
+		return fmt.Errorf("Marmot cannot create cgroups below its own (%v); %s", err, cgroupFixSystemd)
 	}
 	if err := os.WriteFile(filepath.Join(leaf, "cgroup.procs"), []byte(self), 0o600); err != nil {
 		_ = os.Remove(leaf)

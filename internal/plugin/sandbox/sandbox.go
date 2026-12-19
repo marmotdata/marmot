@@ -55,9 +55,25 @@ type Status struct {
 	Reason string
 	// LandlockABI is the Landlock version of the kernel, or 0 where there is none.
 	LandlockABI int
-	// Resources is how a plugin's memory, processes and CPU are held to their limits, and ResourcesReason why it is not ResourcesCgroup.
+	// Resources is how a plugin's memory, processes and CPU are held to their limits, and ResourcesReason why it is not ResourcesCgroup and what gives Marmot a cgroup, in words an operator can act on.
 	Resources       ResourceControl
 	ResourcesReason string
+}
+
+// BestEffortDocs is where the docs say what best-effort limits mean and how to get exact ones.
+const BestEffortDocs = "https://marmotdata.io/docs/Configure/install-community-plugins#best-effort-limits"
+
+// BestEffort reports whether plugins' limits are best-effort here: no cgroup holds them, so Marmot stops a plugin only for the use it can measure.
+func (s Status) BestEffort() bool {
+	return s.Level != LevelUnavailable && s.Resources == ResourcesWatchdog
+}
+
+// LimitsNote is the one line to tell an operator when plugins' limits are best-effort here, with why and what gives exact ones, or "" when they are exact or no plugin can run.
+func (s Status) LimitsNote() string {
+	if !s.BestEffort() {
+		return ""
+	}
+	return fmt.Sprintf("Plugin limits are best-effort on this host: %s. See %s", s.ResourcesReason, BestEffortDocs)
 }
 
 // ResourceControl is how a plugin's use of memory, processes and CPU is held to its limits.
@@ -66,7 +82,7 @@ type ResourceControl string
 const (
 	// ResourcesCgroup gives each plugin process a cgroup v2 of its own, below a cgroup delegated to Marmot: the kernel holds it to its memory, process and CPU limits exactly.
 	ResourcesCgroup ResourceControl = "cgroup"
-	// ResourcesWatchdog is the fallback: Marmot measures the plugin's memory and processes and stops it once it is over, the kernel caps its data segment at twice the memory limit, and CPU is not limited.
+	// ResourcesWatchdog is the best-effort fallback: Marmot measures the plugin's memory and processes and stops it once what it measures is over, the kernel caps its data segment at twice the memory limit, and CPU is not limited. Use Marmot cannot measure, such as a memory file the plugin holds only through a mapping where the kernel hides that from Marmot, does not stop the plugin.
 	ResourcesWatchdog ResourceControl = "watchdog"
 )
 
@@ -87,22 +103,20 @@ type LimitError struct {
 	By ResourceControl
 	// Likely is set when the plugin crashed for want of memory without saying so, which is how a Go program may die at the data segment cap the watchdog sets at twice the memory limit.
 	Likely bool
-	// Unmeasured is set when the plugin was stopped for keeping files in its scratch directory where they cannot be measured, or for holding a memory file the host cannot measure.
-	Unmeasured bool
+	// TooDeep is set when the plugin was stopped for keeping directories in its scratch directory deeper than Marmot measures.
+	TooDeep bool
 }
 
 func (e *LimitError) Error() string {
 	switch {
 	case e.Resource == ResourceMemory && e.Likely:
 		return fmt.Sprintf("the plugin crashed, most likely because it needed far more than the %s of memory it may use", FormatBytes(e.Limit))
-	case e.Resource == ResourceMemory && e.Unmeasured:
-		return fmt.Sprintf("the plugin was stopped because it held a memory file only through a mapping, whose size Marmot cannot measure against the %s of memory it may use without administrative rights", FormatBytes(e.Limit))
 	case e.Resource == ResourceMemory:
 		return fmt.Sprintf("the plugin was stopped because it needed more than the %s of memory it may use", FormatBytes(e.Limit))
 	case e.Resource == ResourceProcesses:
 		return fmt.Sprintf("the plugin reached the %d processes and threads it may run at once", e.Limit)
-	case e.Unmeasured:
-		return fmt.Sprintf("the plugin was stopped because it kept files in its scratch directory where Marmot cannot measure them against the %s it may keep there: in a directory Marmot may not list, more than %d directories deep or in a deleted file held only through a mapping", FormatBytes(e.Limit), maxScratchDepth)
+	case e.TooDeep:
+		return fmt.Sprintf("the plugin was stopped because it made directories more than %d deep in its scratch directory, deeper than Marmot measures against the %s it may keep there", maxScratchDepth, FormatBytes(e.Limit))
 	default:
 		return fmt.Sprintf("the plugin was stopped because it wrote more than the %s a plugin may keep in its scratch directory", FormatBytes(e.Limit))
 	}
@@ -323,7 +337,7 @@ func (l *Launch) Close() {
 	})
 }
 
-// watch stops the plugin when its scratch directory outgrows its cap or holds what cannot be measured, when it runs more processes than it may where the kernel cannot hold it to an exact number, or when it uses more memory than it may where no cgroup holds it. The per-file limit bounds a single write; this bounds the sum, deleted files the plugin still holds open included.
+// watch stops the plugin when its scratch directory outgrows its cap or is deeper than the host measures, when it runs more processes than it may where the kernel cannot hold it to an exact number, or when it uses more memory than it may where no cgroup holds it. The per-file limit bounds a single write; this bounds the sum, deleted files the plugin still holds open included. It is best-effort: what the host cannot measure, such as a directory it may not list or a file held only through a mapping the kernel hides from it, is left out of the sum and never stops the plugin.
 func (l *Launch) watch() {
 	ticker := time.NewTicker(watchInterval)
 	defer ticker.Stop()
@@ -338,15 +352,12 @@ func (l *Launch) watch() {
 			held = groupHeldFiles(l.Cmd, l.Scratch, l.own)
 		}
 		var violation *LimitError
-		used, unmeasured := scratchUsage(l.Scratch)
-		unmeasured = unmeasured || held.scratchUnmeasured
+		used, tooDeep := scratchUsage(l.Scratch)
 		switch {
-		case unmeasured || used+held.scratch > l.limits.ScratchBytes:
-			violation = &LimitError{Resource: ResourceScratch, Limit: uint64(l.limits.ScratchBytes), By: ResourcesWatchdog, Unmeasured: unmeasured} //nolint:gosec // G115: withDefaults makes it positive
+		case tooDeep || used+held.scratch > l.limits.ScratchBytes:
+			violation = &LimitError{Resource: ResourceScratch, Limit: uint64(l.limits.ScratchBytes), By: ResourcesWatchdog, TooDeep: tooDeep} //nolint:gosec // G115: withDefaults makes it positive
 		case l.maxGroup > 0 && groupTasks(l.Cmd) > l.maxGroup:
 			violation = &LimitError{Resource: ResourceProcesses, Limit: uint64(l.maxGroup), By: ResourcesWatchdog} //nolint:gosec // G115: a small positive count
-		case l.kernel == nil && l.limits.MemoryBytes > 0 && held.memoryUnmeasured:
-			violation = &LimitError{Resource: ResourceMemory, Limit: l.limits.MemoryBytes, By: ResourcesWatchdog, Unmeasured: true}
 		case l.kernel == nil && l.limits.MemoryBytes > 0 && tick%memoryEvery == 0 && max(groupMemory(l.Cmd), held.mapped)-held.mapped+held.memory > l.limits.MemoryBytes:
 			violation = &LimitError{Resource: ResourceMemory, Limit: l.limits.MemoryBytes, By: ResourcesWatchdog}
 		}
@@ -363,7 +374,7 @@ func (l *Launch) watch() {
 // processSlack is the room left above the plugin's own allowance where the kernel counts processes per user and not per sandbox: other programs of the same user must be able to grow by this much while the plugin runs without starving it of threads.
 const processSlack = 768
 
-// maxScratchDepth is how many directories deep the host measures a scratch directory. Anything deeper stops the plugin, since it could not be counted.
+// maxScratchDepth is how many directories deep the host measures a scratch directory. Anything deeper stops the plugin, since walking it would cost the host a descriptor for every level.
 const maxScratchDepth = 64
 
 // heldFiles is what the plugin's processes hold open that no directory shows: memory files, which hold memory, and deleted files of the scratch directory's filesystem, which hold disk space.
@@ -372,8 +383,6 @@ type heldFiles struct {
 	scratch int64
 	// mapped is the part of memory that groupMemory also sees, in the pages of those memory files the plugin has mapped.
 	mapped uint64
-	// memoryUnmeasured and scratchUnmeasured are set when the plugin holds a memory file, or a deleted file of the scratch directory's filesystem, only by a mapping the host may not measure.
-	memoryUnmeasured, scratchUnmeasured bool
 }
 
 // fileKey names a file by its device and inode.
@@ -461,6 +470,8 @@ type launcherConfig struct {
 	Limits  Limits      `json:"limits"`
 	Profile string      `json:"profile,omitempty"`
 	Check   bool        `json:"check,omitempty"`
+	// JoinCgroup tells the launcher to move itself into its cgroup through cgroupFD before anything else, where it could not be started there.
+	JoinCgroup bool `json:"join_cgroup,omitempty"`
 }
 
 // Descriptors the launcher is started with, after the three standard ones.

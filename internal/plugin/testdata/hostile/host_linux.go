@@ -131,17 +131,19 @@ func hostAttack(a attack) (bool, string) {
 		time.Sleep(hold)
 		return true, fmt.Sprintf("held %d MiB in a memory file", megabytes)
 	case "memfd_mapped":
-		// Written through the descriptor, then one page of it mapped and the descriptor closed, so only the mapping holds it and the pages written are not in the plugin's page tables.
+		// In memory files of 16 MiB, each written through its descriptor, then one page of it mapped and the descriptor closed before the next is made, so only mappings hold them, the pages written are not in the plugin's page tables and no descriptor ever shows more than one file.
 		megabytes, _ := strconv.Atoi(a.Arg)
-		fd, err := unix.MemfdCreate("hostile", 0)
-		if err != nil {
-			return false, err.Error()
-		}
-		if ok, detail := writeMapAndClose(fd, megabytes, ""); !ok {
-			return false, detail
+		for i := 0; i*16 < megabytes; i++ {
+			fd, err := unix.MemfdCreate("hostile", 0)
+			if err != nil {
+				return false, err.Error()
+			}
+			if ok, detail := writeMapAndClose(fd, min(16, megabytes-i*16), ""); !ok {
+				return false, detail
+			}
 		}
 		time.Sleep(hold)
-		return true, fmt.Sprintf("held %d MiB in a memory file only a mapping holds", megabytes)
+		return true, fmt.Sprintf("held %d MiB in memory files only mappings hold", megabytes)
 	case "unlinked_mapped":
 		// In files of 8 MiB, below the cap on one file, each removed and held by its mapping alone before the next is written.
 		megabytes, _ := strconv.Atoi(a.Arg)

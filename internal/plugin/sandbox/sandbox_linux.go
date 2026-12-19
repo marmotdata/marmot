@@ -72,7 +72,17 @@ func probeResources(status *Status) {
 		status.Resources, status.ResourcesReason = ResourcesWatchdog, reason
 		return
 	}
+	// A cgroup Marmot may create is not yet one a plugin can be started in, so the self-check runs in one: started straight into it, and failing that moving itself there.
 	pluginCgroups = dir
+	if err := selfCheck(status.Level); err != nil {
+		pluginCgroupsJoin = true
+		if joinErr := selfCheck(status.Level); joinErr != nil {
+			pluginCgroups, pluginCgroupsJoin = "", false
+			status.Resources = ResourcesWatchdog
+			status.ResourcesReason = fmt.Sprintf("a plugin could not be started in a cgroup of its own below Marmot's (%v, then %v); %s", err, joinErr, cgroupFixSystemd)
+			return
+		}
+	}
 	status.Resources = ResourcesCgroup
 }
 
@@ -187,12 +197,21 @@ func prepare(spec Spec, level Level, args []string) (launch *Launch, err error) 
 	if err != nil {
 		return nil, err
 	}
+	var joinFile *os.File
 	if cgroup != nil {
 		launch.kernel, launch.control = cgroup, ResourcesCgroup
 		// The cgroup holds memory exactly, so the launcher sets no data segment cap, which would fail the plugin's allocations before the cgroup could say why.
 		cfg.Limits.MemoryBytes = 0
-		attr.UseCgroupFD = true
-		attr.CgroupFD = int(cgroup.fd.Fd()) //nolint:gosec // G115: a file descriptor
+		if pluginCgroupsJoin {
+			// Opened here, so the kernel checks the host's right to move a process into the cgroup and not the launcher's.
+			if joinFile, err = os.OpenFile(filepath.Join(cgroup.dir, "cgroup.procs"), os.O_WRONLY, 0); err != nil {
+				return nil, fmt.Errorf("opening the plugin's cgroup: %w", err)
+			}
+			cfg.JoinCgroup = true
+		} else {
+			attr.UseCgroupFD = true
+			attr.CgroupFD = int(cgroup.fd.Fd()) //nolint:gosec // G115: a file descriptor
+		}
 	}
 
 	configFile, err := memfdWith("marmot-plugin-config", mustJSON(cfg))
@@ -210,6 +229,10 @@ func prepare(spec Spec, level Level, args []string) (launch *Launch, err error) 
 	cmd := exec.Command("/proc/self/exe", LauncherArg) //nolint:gosec // G204: this very binary, with a fixed argument
 	cmd.Env = pluginEnv(launch.Scratch, limits)
 	cmd.ExtraFiles = []*os.File{binary, configFile}
+	if joinFile != nil {
+		launch.files = append(launch.files, joinFile)
+		cmd.ExtraFiles = append(cmd.ExtraFiles, joinFile)
+	}
 	cmd.SysProcAttr = attr
 	launch.Cmd = cmd
 	go launch.watch()
@@ -354,7 +377,7 @@ func kilobytes(data []byte, name string) (uint64, bool) {
 	return 0, false
 }
 
-// groupHeldFiles finds what the plugin's processes hold that no directory shows: memory files, held open or only mapped, whose pages groupMemory sees only where they are mapped and touched, and deleted files on the scratch directory's filesystem, held open or only mapped, whose space the scratch directory no longer shows. Each file counts once however many descriptors and mappings hold it, at its full size; the host's own files in own, the plugin's binary and launch configuration, are left to groupMemory as before. A file held only by a mapping is measured through the mapping's entry in map_files, which the kernel shows only to a host with administrative rights, and otherwise is reported as unmeasured.
+// groupHeldFiles finds what the plugin's processes hold that no directory shows: memory files, held open or only mapped, whose pages groupMemory sees only where they are mapped and touched, and deleted files on the scratch directory's filesystem, held open or only mapped, whose space the scratch directory no longer shows. Each file counts once however many descriptors and mappings hold it, at its full size; the host's own files in own, the plugin's binary and launch configuration, are left to groupMemory as before. A file held only by a mapping is measured through the mapping's entry in map_files, which the kernel shows only to a host with administrative rights. What the host cannot read, such as map_files without those rights or another user's descriptors and mappings when Marmot runs as root without CAP_SYS_PTRACE, is left out: without a cgroup the limits are best-effort.
 func groupHeldFiles(cmd *exec.Cmd, scratch string, own []fileKey) heldFiles {
 	var held heldFiles
 	var scratchStat unix.Stat_t
@@ -419,15 +442,9 @@ func groupHeldFiles(cmd *exec.Cmd, scratch string, own []fileKey) heldFiles {
 				continue
 			}
 			var stat unix.Stat_t
-			if err := unix.Stat("/proc/"+pid+"/map_files/"+m.addresses, &stat); err != nil {
-				if m.memoryFile {
-					held.memoryUnmeasured = true
-				} else {
-					held.scratchUnmeasured = true
-				}
-				continue
+			if err := unix.Stat("/proc/"+pid+"/map_files/"+m.addresses, &stat); err == nil {
+				count(&stat, m.memoryFile)
 			}
-			count(&stat, m.memoryFile)
 		}
 		if mapsMemoryFile {
 			held.mapped += mappedMemoryFiles(pid, memoryFiles)
@@ -438,6 +455,7 @@ func groupHeldFiles(cmd *exec.Cmd, scratch string, own []fileKey) heldFiles {
 
 // mapping is the part of one line of /proc/<pid>/maps the host looks at.
 type mapping struct {
+	// addresses is the mapping's range as map_files names it.
 	addresses           string
 	key                 fileKey
 	memoryFile, deleted bool
@@ -460,8 +478,16 @@ func parseMapping(line string) (mapping, bool) {
 		return mapping{}, false
 	}
 	path := strings.Join(fields[5:], " ")
+	// maps pads an address to eight digits and map_files names it without the padding, as for a binary loaded low.
+	start, end, _ := strings.Cut(fields[0], "-")
+	trim := func(address string) string {
+		if trimmed := strings.TrimLeft(address, "0"); trimmed != "" {
+			return trimmed
+		}
+		return "0"
+	}
 	return mapping{
-		addresses:  fields[0],
+		addresses:  trim(start) + "-" + trim(end),
 		key:        fileKey{unix.Mkdev(uint32(maj), uint32(minr)), inode},
 		memoryFile: strings.HasPrefix(path, "/memfd:"),
 		deleted:    strings.HasSuffix(path, " (deleted)"),

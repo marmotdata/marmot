@@ -28,6 +28,31 @@ func mapFilesReadable() bool {
 	return false
 }
 
+// hasEffectiveCap reports whether this process holds the capability now.
+func hasEffectiveCap(capability int) bool {
+	data, err := os.ReadFile("/proc/self/status")
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if rest, ok := strings.CutPrefix(line, "CapEff:"); ok {
+			mask, err := strconv.ParseUint(strings.TrimSpace(rest), 16, 64)
+			return err == nil && mask&(1<<capability) != 0
+		}
+	}
+	return false
+}
+
+// hostReadsPluginProcesses reports whether this process may read a plugin's descriptors and mappings in /proc: always as an unprivileged user, whose plugins run as itself, and as root only with CAP_SYS_PTRACE, since its plugins run as nobody.
+func hostReadsPluginProcesses() bool {
+	return os.Geteuid() != 0 || hasEffectiveCap(unix.CAP_SYS_PTRACE)
+}
+
+// hostListsPluginDirectories reports whether this process may list a directory a plugin made unlistable: only as root with the capability to override file permissions, since otherwise the plugin owns the directory as much as the host does.
+func hostListsPluginDirectories() bool {
+	return os.Geteuid() == 0 && (hasEffectiveCap(unix.CAP_DAC_OVERRIDE) || hasEffectiveCap(unix.CAP_DAC_READ_SEARCH))
+}
+
 func TestParseMapping(t *testing.T) {
 	m, ok := parseMapping("7f5dec2b3000-7f5dec2b4000 rw-s 00000000 00:01 6371                       /memfd:hostile (deleted)")
 	require.True(t, ok)
@@ -35,6 +60,10 @@ func TestParseMapping(t *testing.T) {
 	assert.Equal(t, fileKey{unix.Mkdev(0, 1), 6371}, m.key)
 	assert.True(t, m.memoryFile)
 	assert.True(t, m.deleted)
+
+	m, ok = parseMapping("00400000-004a9000 r-xp 00000000 00:2f 77 /work/sandbox.test")
+	require.True(t, ok)
+	assert.Equal(t, "400000-4a9000", m.addresses, "the range as map_files names it, without the padding maps gives it")
 
 	m, ok = parseMapping("55d0c0a00000-55d0c0a21000 r--p 00000000 fd:01 1234 /tmp/a file with spaces (deleted)")
 	require.True(t, ok)

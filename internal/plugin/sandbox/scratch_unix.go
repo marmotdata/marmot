@@ -3,7 +3,6 @@
 package sandbox
 
 import (
-	"errors"
 	"os"
 
 	"golang.org/x/sys/unix"
@@ -12,21 +11,17 @@ import (
 // openDirFlags open a directory to list it, never through a link.
 const openDirFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC
 
-// scratchUsage adds up the regular files under dir and reports whether some of it could not be measured: a directory the host may not list, or one deeper than maxScratchDepth. It walks one directory at a time from descriptors, so the length of a path never stops it. Files and directories that vanish mid-walk are the normal case and are skipped.
-func scratchUsage(dir string) (total int64, unmeasured bool) {
+// scratchUsage adds up the regular files under dir and reports whether it holds a directory deeper than maxScratchDepth. A directory the host may not list is left out, since the limit is best-effort where the host cannot measure. It walks one directory at a time from descriptors, so the length of a path never stops it. Files and directories that vanish mid-walk are the normal case and are skipped.
+func scratchUsage(dir string) (total int64, tooDeep bool) {
 	fd, err := unix.Open(dir, openDirFlags, 0)
 	if err != nil {
-		return 0, refused(err)
+		return 0, false
 	}
 	var walk func(fd, depth int)
 	walk = func(fd, depth int) {
 		f := os.NewFile(uintptr(fd), "scratch") //nolint:gosec // G115: a file descriptor
 		defer func() { _ = f.Close() }()
-		names, err := f.Readdirnames(-1)
-		if err != nil {
-			unmeasured = unmeasured || refused(err)
-			return
-		}
+		names, _ := f.Readdirnames(-1)
 		for _, name := range names {
 			var stat unix.Stat_t
 			if err := unix.Fstatat(fd, name, &stat, unix.AT_SYMLINK_NOFOLLOW); err != nil {
@@ -37,25 +32,17 @@ func scratchUsage(dir string) (total int64, unmeasured bool) {
 				total += stat.Size
 			case unix.S_IFDIR:
 				if depth >= maxScratchDepth {
-					unmeasured = true
+					tooDeep = true
 					continue
 				}
-				child, err := unix.Openat(fd, name, openDirFlags, 0)
-				if err != nil {
-					unmeasured = unmeasured || refused(err)
-					continue
+				if child, err := unix.Openat(fd, name, openDirFlags, 0); err == nil {
+					walk(child, depth+1)
 				}
-				walk(child, depth+1)
 			}
 		}
 	}
 	walk(fd, 0)
-	return total, unmeasured
-}
-
-// refused reports whether err is the host being refused, and not something that vanished.
-func refused(err error) bool {
-	return errors.Is(err, unix.EACCES) || errors.Is(err, unix.EPERM)
+	return total, tooDeep
 }
 
 // removeAll removes a scratch tree the plugin may have left unreadable.

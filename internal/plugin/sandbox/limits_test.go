@@ -36,4 +36,21 @@ func TestLimitErrorsSayWhatWasReached(t *testing.T) {
 	assert.Contains(t, (&LimitError{Resource: ResourceMemory, Limit: 256 << 20}).Error(), "256MiB of memory")
 	assert.Contains(t, (&LimitError{Resource: ResourceProcesses, Limit: 48}).Error(), "48 processes and threads")
 	assert.Contains(t, (&LimitError{Resource: ResourceScratch, Limit: 16 << 20}).Error(), "16MiB")
+	assert.Contains(t, (&LimitError{Resource: ResourceScratch, Limit: 16 << 20, TooDeep: true}).Error(), "more than 64 deep")
+}
+
+// Limits are best-effort wherever a plugin can run and no cgroup holds it, and the note says why and links the docs; where a cgroup holds it, or nothing can run, there is no note.
+func TestStatusSaysWhenLimitsAreBestEffort(t *testing.T) {
+	watchdog := Status{Level: LevelRestricted, Resources: ResourcesWatchdog, ResourcesReason: "the cgroup filesystem is read-only here, as in a container; " + "in Docker, start Marmot's container with --security-opt writable-cgroups=true"}
+	assert.True(t, watchdog.BestEffort())
+	assert.Equal(t, "Plugin limits are best-effort on this host: the cgroup filesystem is read-only here, as in a container; in Docker, start Marmot's container with --security-opt writable-cgroups=true. See "+BestEffortDocs, watchdog.LimitsNote())
+
+	for _, status := range []Status{
+		{Level: LevelNamespaces, Resources: ResourcesCgroup},
+		{Level: LevelRestricted, Resources: ResourcesCgroup},
+		{Level: LevelUnavailable, Reason: "no Landlock"},
+	} {
+		assert.False(t, status.BestEffort(), "%+v", status)
+		assert.Empty(t, status.LimitsNote(), "%+v", status)
+	}
 }

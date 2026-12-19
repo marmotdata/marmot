@@ -14,6 +14,7 @@ export interface CommunityStatus {
 	sandbox_reason?: string;
 	minimum_level: string;
 	resource_limits?: string;
+	resource_limits_reason?: string;
 	platform: string;
 	docker_command?: string;
 	registry_url: string;
@@ -294,6 +295,10 @@ export function compareVersions(a: string, b: string): number {
 
 /** The docs section on community plugins and the settings that govern them. */
 export const COMMUNITY_DOCS = 'https://marmotdata.io/docs/Configure#community-plugins';
+
+/** What best-effort plugin limits mean and how to get exact ones. */
+export const BEST_EFFORT_LIMITS_DOCS =
+	'https://marmotdata.io/docs/Configure/install-community-plugins#best-effort-limits';
 
 /** The release notes of a plugin version, on the GitHub repository that builds it. */
 export function changelogUrl(repository: string, version: string): string {
