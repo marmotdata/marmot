@@ -41,7 +41,7 @@ class PluginsdkPermissionGrowth(BaseModel):
     )
     network: list[PluginsdkNetworkRule] | None = Field(
         default=None,
-        description="Network holds the new version's rules that no approved rule covers: a new host, a wider wildcard or another port.",
+        description="Network holds the new version's rules that no approved rule covers: a new host, a wider wildcard, another port or any public host.",
     )
     resources: PluginsdkResources | None = Field(
         default=None,

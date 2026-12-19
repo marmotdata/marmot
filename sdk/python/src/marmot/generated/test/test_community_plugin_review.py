@@ -47,6 +47,7 @@ class TestCommunityPluginReview(unittest.TestCase):
                         ],
                     network = [
                         marmot.generated.models.pluginsdk/network_rule.pluginsdk.NetworkRule(
+                            any_public_host = True,
                             default_port = 56,
                             from_config = '',
                             host = '',
@@ -88,6 +89,7 @@ class TestCommunityPluginReview(unittest.TestCase):
                             ],
                         network = [
                             marmot.generated.models.pluginsdk/network_rule.pluginsdk.NetworkRule(
+                                any_public_host = True,
                                 default_port = 56,
                                 from_config = '',
                                 host = '',
@@ -137,6 +139,7 @@ class TestCommunityPluginReview(unittest.TestCase):
                         ],
                     network = [
                         marmot.generated.models.pluginsdk/network_rule.pluginsdk.NetworkRule(
+                            any_public_host = True,
                             default_port = 56,
                             from_config = '',
                             host = '',

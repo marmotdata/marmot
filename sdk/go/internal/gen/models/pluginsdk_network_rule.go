@@ -14,6 +14,9 @@ import (
 // swagger:model pluginsdk.NetworkRule
 type PluginsdkNetworkRule struct {
 
+	// AnyPublicHost allows connections to any public address, for a plugin that reaches hosts its author cannot list. The host decides which addresses are public: it holds a private, local or loopback address to the same approval it asks for any other host's, and never allows a link-local or metadata address.
+	AnyPublicHost bool `json:"any_public_host,omitempty"`
+
 	// default port
 	DefaultPort int64 `json:"default_port,omitempty"`
 

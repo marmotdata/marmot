@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -26,12 +26,17 @@ class PluginsdkNetworkRule(BaseModel):
     PluginsdkNetworkRule
     """
 
+    any_public_host: StrictBool | None = Field(
+        default=None,
+        description="AnyPublicHost allows connections to any public address, for a plugin that reaches hosts its author cannot list. The host decides which addresses are public: it holds a private, local or loopback address to the same approval it asks for any other host's, and never allows a link-local or metadata address.",
+    )
     default_port: StrictInt | None = None
     from_config: StrictStr | None = None
     host: StrictStr | None = None
     port: StrictInt | None = None
     port_from_config: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
+        "any_public_host",
         "default_port",
         "from_config",
         "host",
@@ -88,6 +93,7 @@ class PluginsdkNetworkRule(BaseModel):
 
         return cls.model_validate(
             {
+                "any_public_host": obj.get("any_public_host"),
                 "default_port": obj.get("default_port"),
                 "from_config": obj.get("from_config"),
                 "host": obj.get("host"),

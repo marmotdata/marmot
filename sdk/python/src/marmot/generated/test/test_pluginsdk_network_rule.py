@@ -33,6 +33,7 @@ class TestPluginsdkNetworkRule(unittest.TestCase):
         model = PluginsdkNetworkRule()
         if include_optional:
             return PluginsdkNetworkRule(
+                any_public_host = True,
                 default_port = 56,
                 from_config = '',
                 host = '',

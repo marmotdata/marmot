@@ -24,7 +24,7 @@ type PluginsdkPermissionGrowth struct {
 	// Files holds the new version's file rules that no approved rule covers: another setting, or write access where only reading was approved.
 	Files []*PluginsdkFileRule `json:"files"`
 
-	// Network holds the new version's rules that no approved rule covers: a new host, a wider wildcard or another port.
+	// Network holds the new version's rules that no approved rule covers: a new host, a wider wildcard, another port or any public host.
 	Network []*PluginsdkNetworkRule `json:"network"`
 
 	// Resources holds what the new version expects to need above what the approved one declared: more memory, more processes or both, each set only where it grew.

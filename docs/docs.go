@@ -25516,6 +25516,10 @@ const docTemplate = `{
         "pluginsdk.NetworkRule": {
             "type": "object",
             "properties": {
+                "any_public_host": {
+                    "description": "AnyPublicHost allows connections to any public address, for a plugin that reaches hosts its author cannot list. The host decides which addresses are public: it holds a private, local or loopback address to the same approval it asks for any other host's, and never allows a link-local or metadata address.",
+                    "type": "boolean"
+                },
                 "default_port": {
                     "type": "integer"
                 },
@@ -25570,7 +25574,7 @@ const docTemplate = `{
                     }
                 },
                 "network": {
-                    "description": "Network holds the new version's rules that no approved rule covers: a new host, a wider wildcard or another port.",
+                    "description": "Network holds the new version's rules that no approved rule covers: a new host, a wider wildcard, another port or any public host.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/pluginsdk.NetworkRule"
