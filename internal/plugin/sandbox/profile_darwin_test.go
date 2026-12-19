@@ -23,7 +23,7 @@ func TestWriteSeatbeltProfile(t *testing.T) {
 
 // TestSeatbeltProfileLeavesOnlyThePluginsOwnPathsOutOfThePrivateDenies checks the denies of private files: a later allow does not win over them, so they must leave out the plugin's binary, its scratch directory and its grants, and nothing else of its base directory.
 func TestSeatbeltProfileLeavesOnlyThePluginsOwnPathsOutOfThePrivateDenies(t *testing.T) {
-	base := "/private/var/folders/xy/abc/T/marmot-plugin-1"
+	base := "/private/tmp/marmot-plugin-1"
 	profile := seatbeltProfile(base+"/bin/mp-0123456789ab", base+"/s", []FileGrant{{Path: "/Users/someone/data", Dir: true}, {Path: "/private/var/folders/xy/abc/T/one.csv"}})
 	var denies []string
 	for _, line := range strings.Split(profile, "\n") {

@@ -135,9 +135,18 @@ func Prepare(spec Spec) (*Launch, error) {
 	return prepare(spec, level, nil)
 }
 
+// maxSocketPath is the longest Unix socket path Linux takes, the terminating NUL left out.
+const maxSocketPath = 107
+
+// baseRoot is the directory each plugin's base directory is made in: the host's temporary directory, where the plugin's scratch directory is found at the same path inside its namespaces.
+func baseRoot() string { return os.TempDir() }
+
 func prepare(spec Spec, level Level, args []string) (launch *Launch, err error) {
 	limits := spec.Limits.withDefaults()
-	base, err := os.MkdirTemp("", "marmot-plugin-")
+	if root := baseRoot(); worstSocketPath(root) > maxSocketPath {
+		return nil, fmt.Errorf("the temporary directory %s is too long a path for the Unix socket a plugin listens on, which Linux caps at %d bytes; set TMPDIR to a shorter one", root, maxSocketPath+1)
+	}
+	base, err := os.MkdirTemp(baseRoot(), basePrefix)
 	if err != nil {
 		return nil, fmt.Errorf("creating the plugin's scratch directory: %w", err)
 	}

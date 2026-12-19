@@ -227,8 +227,13 @@ func (s scenario) attempt(t *testing.T, attacks ...attack) (map[string]outcome, 
 func (s scenario) mustAttempt(t *testing.T, attacks ...attack) map[string]outcome {
 	t.Helper()
 	outcomes, _, err := s.attempt(t, attacks...)
-	require.NoError(t, err)
-	require.Len(t, outcomes, len(attacks))
+	// Plain messages: testify's layout of a long error spreads it over lines the CI log shows as blank.
+	if err != nil {
+		t.Fatalf("the plugin did not answer: %v", err)
+	}
+	if len(outcomes) != len(attacks) {
+		t.Fatalf("the plugin answered %d of %d attacks: %v", len(outcomes), len(attacks), outcomes)
+	}
 	return outcomes
 }
 

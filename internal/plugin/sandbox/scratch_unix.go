@@ -4,9 +4,18 @@ package sandbox
 
 import (
 	"os"
+	"path/filepath"
 
 	"golang.org/x/sys/unix"
 )
+
+// basePrefix starts the name of each plugin's base directory.
+const basePrefix = "marmot-plugin-"
+
+// worstSocketPath is the length of the longest path the plugin's go-plugin socket can have when its base directory is made in root: the base directory's random suffix and the socket's are each at most ten digits, and the socket is made in the plugin's TMPDIR.
+func worstSocketPath(root string) int {
+	return len(filepath.Join(root, basePrefix+"4294967295", "s", "tmp", "plugin4294967295"))
+}
 
 // openDirFlags open a directory to list it, never through a link.
 const openDirFlags = unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_CLOEXEC

@@ -24,6 +24,15 @@ import (
 
 const sandboxExec = "/usr/bin/sandbox-exec"
 
+// tempRoot is where each plugin's base directory is made, as a directory only this user can reach. The sticky bit of /private/tmp keeps other users from removing or renaming it, and the profile keeps the plugin from reading anything else there.
+const tempRoot = "/private/tmp"
+
+// baseRoot is the directory each plugin's base directory is made in.
+func baseRoot() string { return tempRoot }
+
+// maxSocketPath is the longest Unix socket path macOS takes, the terminating NUL left out.
+const maxSocketPath = 103
+
 var (
 	probeOnce   sync.Once
 	probeResult Status
@@ -95,11 +104,12 @@ func Prepare(spec Spec) (*Launch, error) {
 
 func prepare(spec Spec, args []string) (launch *Launch, err error) {
 	limits := spec.Limits.withDefaults()
-	base, err := os.MkdirTemp("", "marmot-plugin-")
+	// Not under the per-user temporary directory: a path there is too long for the Unix socket the plugin listens on inside it, which macOS caps at 104 bytes.
+	base, err := os.MkdirTemp(baseRoot(), basePrefix)
 	if err != nil {
 		return nil, fmt.Errorf("creating the plugin's scratch directory: %w", err)
 	}
-	// The profile matches real paths, and the temporary directory is reached through a link.
+	// The profile matches real paths.
 	if base, err = filepath.EvalSymlinks(base); err != nil {
 		return nil, fmt.Errorf("creating the plugin's scratch directory: %w", err)
 	}
@@ -186,8 +196,8 @@ func privateCopy(source, target string, want []byte) error {
 // systemReadPaths are system files a plugin may read beyond what system.sb grants: the time zone database, the ICU data and the rest of /System/Library. They are Apple's files and hold no secrets.
 var systemReadPaths = []string{"/System/Library", "/private/var/db/timezone", "/usr/share/zoneinfo", "/usr/share/icu"}
 
-// privateReadPaths hold other users' and this user's files, mounted volumes, the per-user temporary directories and the system's configuration. Nothing under them may be read but the plugin's own binary, its scratch directory and the paths granted for the run, whatever system.sb allows.
-var privateReadPaths = []string{"/Users", "/Volumes", "/private/var/folders", "/private/etc"}
+// privateReadPaths hold other users' and this user's files, mounted volumes, the per-user and shared temporary directories and the system's configuration. Nothing under them may be read but the plugin's own binary, its scratch directory and the paths granted for the run, whatever system.sb allows.
+var privateReadPaths = []string{"/Users", "/Volumes", "/private/var/folders", "/private/etc", tempRoot}
 
 // deniedServices are the system's directory services, which list the machine's users and groups much as /etc/passwd does; system.sb lets a process reach them.
 var deniedServices = []string{"com.apple.system.opendirectoryd.libinfo", "com.apple.system.opendirectoryd.membership", "com.apple.system.DirectoryService.libinfo_v1", "com.apple.system.DirectoryService.membership_v1"}
@@ -371,9 +381,9 @@ func runCheck() {
 			problems = append(problems, "reading "+path+" was allowed")
 		}
 	}
-	// The home directory is the scratch directory, so its parent is the plugin's base directory beside launch.json and the parent of that is the host's temporary directory; /Users holds every user's home.
+	// The home directory is the scratch directory, so its parent is the plugin's base directory beside launch.json and the parent of that is the shared temporary directory; /Users holds every user's home and /private/var/folders the per-user temporary directories.
 	if home, err := os.UserHomeDir(); err == nil {
-		for _, dir := range []string{filepath.Dir(home), filepath.Dir(filepath.Dir(home)), "/Users"} {
+		for _, dir := range []string{filepath.Dir(home), filepath.Dir(filepath.Dir(home)), "/Users", "/private/var/folders"} {
 			if _, err := os.ReadDir(dir); err == nil {
 				problems = append(problems, "listing "+dir+" was allowed")
 			}

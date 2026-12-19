@@ -152,7 +152,9 @@ func TestEscapeBinarySwap(t *testing.T) {
 		require.NoError(t, os.WriteFile(binary, []byte("#!/bin/sh\necho swapped\n"), 0o755))
 		broker := NewBroker(BrokerConfig{})
 		process, err := pluginsdk.OpenWithOptions(binary, nil, launch.Logger(), pluginsdk.OpenOptions{Cmd: launch.Cmd, DialHandler: broker.Dial})
-		require.NoError(t, launch.Explain(err))
+		if err != nil {
+			t.Fatalf("the plugin did not answer: %v", launch.Explain(err))
+		}
 		defer process.Kill()
 		meta, err := process.Source.GetMeta(t.Context())
 		require.NoError(t, err)
