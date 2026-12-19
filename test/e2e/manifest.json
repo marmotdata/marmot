@@ -331,7 +331,7 @@
       "gate": true,
       "mem_mb": 1024,
       "images": [
-        "rancher/k3s@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c # rancher/k3s:v1.34.1-k3s1",
+        "rancher/k3s@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a # rancher/k3s:v1.37.4-k3s1",
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "GKE API fake via the HTTPS proxy (no endpoint setting) returning a k3s cluster endpoint",
@@ -447,7 +447,7 @@
       "gate": true,
       "mem_mb": 1024,
       "images": [
-        "rancher/k3s@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c # rancher/k3s:v1.34.1-k3s1"
+        "rancher/k3s@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a # rancher/k3s:v1.37.4-k3s1"
       ],
       "notes": "k3s in a container (a dedicated cluster, never the user's kind cluster)"
     },

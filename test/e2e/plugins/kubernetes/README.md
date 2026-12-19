@@ -1,6 +1,6 @@
 # kubernetes
 
-The service is a real k3s control plane (`rancher/k3s:v1.34.1-k3s1`, pinned in `compose.yml`) in its own container. It
+The service is a real k3s control plane (`rancher/k3s:v1.37.4-k3s1`, pinned in `compose.yml`) in its own container. It
 runs with `--disable-agent` and with Traefik, the service load balancer, metrics-server, local-path and CoreDNS
 disabled. Nothing is ever scheduled or pulled. The kubelet is left out because the fixture runs no pods, and a nested
 kubelet fails on Docker hosts with user namespaces or cgroup v2.

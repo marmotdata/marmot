@@ -5,7 +5,7 @@
     "volatile_metadata kinds from the plugin source: cluster_ip nonempty (kubernetes/assets.go:108 svc.Spec.ClusterIP string); created_at timestamp (kubernetes/assets.go:254 CreationTimestamp.UTC().Format(RFC3339) (gke reuses the kubernetes package))",
     "plugins/gke/gke/source.go newClient + lookupCluster: a token from the service account key's token_uri (oauth2.googleapis.com, served by the proxy fake), then GET v1/projects/<p>/locations/<l>/clusters/<c> on container.googleapis.com (google.golang.org/api@v0.314.0 container/v1, discovery revision 20261027), whose endpoint and masterAuth.clusterCaCertificate point the Kubernetes client at the local k3s with that token as the bearer",
     "gke/source.go Discover: cluster_name defaults to the cluster, extra metadata cloud=GKE, gcp_project, gcp_location on every asset (kubernetes/assets.go newAsset fills keys an asset does not set)",
-    "plugins/kubernetes/kubernetes/source.go Discover: the test names namespaces [e2e-shop], so only that namespace is read; a Cluster asset (cluster, kubernetes_version and platform from /version: v1.34.1+k3s1, linux/amd64), the Namespace and its Deployments, StatefulSets (none), Services and CronJobs; pods off by default",
+    "plugins/kubernetes/kubernetes/source.go Discover: the test names namespaces [e2e-shop], so only that namespace is read; a Cluster asset (cluster, kubernetes_version and platform from /version: v1.37.4+k3s1, linux/amd64), the Namespace and its Deployments, StatefulSets (none), Services and CronJobs; pods off by default",
     "kubernetes/assets.go: names are <cluster>/<namespace>[/<name>]; addObjectMeta adds created_at (volatile), cluster, labels (labels_to_metadata defaults true, including the kubernetes.io/metadata.name label the API server sets on every namespace); deployment replica counts are 0 because replicas is 0; service cluster_ip is assigned by the cluster (volatile), ports 'name:port/PROTO', selector 'k=v'; cron job suspended, concurrency_policy, timezone, images; no descriptions",
     "kubernetes/source.go: CONTAINS cluster -> namespace and namespace -> each object (namespaceEdge), EXPOSES service -> deployment whose pod labels its selector matches; no owner references among the fixture's objects",
     "kubernetes/assets.go assetMRN + plugin-sdk mrn: mrn://asset/<type>/kubernetes@<zone>/<cluster>-<namespace>-<name> (slashes become dashes)",
@@ -23,7 +23,7 @@
       "tags": [],
       "metadata": {
         "cluster": "e2e-cluster",
-        "kubernetes_version": "v1.34.1+k3s1",
+        "kubernetes_version": "v1.37.4+k3s1",
         "platform": "linux/amd64",
         "cloud": "GKE",
         "gcp_project": "e2e-project",

@@ -23,7 +23,7 @@
       ],
       "metadata": {
         "cluster": "e2e",
-        "kubernetes_version": "v1.34.1+k3s1",
+        "kubernetes_version": "v1.37.4+k3s1",
         "platform": "${PLATFORM}"
       }
     },

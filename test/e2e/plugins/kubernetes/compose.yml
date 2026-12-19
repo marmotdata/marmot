@@ -1,7 +1,7 @@
 # A single-node k3s control plane for the kubernetes plugin test: its own container, never the developer's kind cluster. Pinned by digest; the tag is a note. It runs without an agent and with the image-pulling add-ons disabled, and the fixture schedules no pods, so the cluster needs no registry.
 services:
   k3s:
-    image: rancher/k3s@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c # rancher/k3s:v1.34.1-k3s1
+    image: rancher/k3s@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a # rancher/k3s:v1.37.4-k3s1
     command:
       - server
       - --disable=traefik,servicelb,metrics-server,local-storage,coredns
