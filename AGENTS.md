@@ -9,7 +9,7 @@ The rules, with ids, are in [RULES.md](RULES.md); if the two disagree, RULES.md 
 create databases, because without it the database tests skip. A throwaway one:
 
 ```
-docker run -d --rm --name marmot-test-pg -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:16-alpine
+docker run -d --rm --name marmot-test-pg -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgres:19-alpine
 export MARMOT_TEST_POSTGRES_DSN='postgres://postgres:postgres@localhost:55432/postgres?sslmode=disable'
 ```
 

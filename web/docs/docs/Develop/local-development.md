@@ -8,7 +8,7 @@ docker run --name postgres \
   -e POSTGRES_PASSWORD=postgres \
   -e POSTGRES_DB=marmot \
   -p 5432:5432 \
-  -d postgres:latest
+  -d postgres:19-alpine
 ```
 
 2. Start the frontend development server:

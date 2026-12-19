@@ -13,11 +13,11 @@ jobs:
   test:
     name: Server + Frontend
     runs-on: ubuntu-latest
-    # The OAuth repository tests run real SQL. Without a database they skip,
-    # which would leave the Postgres path uncovered.
+    # The database tests run real SQL. Without a database they skip, which would leave the Postgres path uncovered.
+    # This job runs them on the newest PostgreSQL major; db-compat runs them on the oldest supported one.
     services:
       postgres:
-        image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+        image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8 # postgres:19.0-alpine
         env:
           POSTGRES_USER: marmot
           POSTGRES_PASSWORD: marmot
@@ -70,6 +70,41 @@ jobs:
 
       - name: Run actionlint
         run: make actionlint
+
+      - name: Run Go tests
+        run: make test
+        env:
+          MARMOT_TEST_POSTGRES_DSN: postgres://marmot:marmot@localhost:5432/marmot_test?sslmode=disable
+
+  db-compat:
+    name: Go tests on PostgreSQL 15
+    runs-on: ubuntu-latest
+    # PostgreSQL 15 is the oldest version the docs support, so the Go tests run on it too.
+    services:
+      postgres:
+        image: postgres:15-alpine@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1 # postgres:15.20-alpine
+        env:
+          POSTGRES_USER: marmot
+          POSTGRES_PASSWORD: marmot
+          POSTGRES_DB: marmot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
 
       - name: Run Go tests
         run: make test
