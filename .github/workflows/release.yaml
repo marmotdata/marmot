@@ -137,8 +137,9 @@ jobs:
         with:
           app-id: ${{ secrets.MARMBOT_APP_ID }}
           private-key: ${{ secrets.MARMBOT_PRIVATE_KEY }}
-          # Only what the push below needs.
+          # Only what pushing the snapshot branch and opening its pull request need.
           permission-contents: write
+          permission-pull-requests: write
 
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,41 +147,72 @@ jobs:
           ref: main
           token: ${{ steps.app-token.outputs.token }}
 
+      - name: Extract minor version
+        id: version
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          VERSION="${REF_NAME#v}"
+          MINOR="${VERSION%.*}"
+          echo "minor=$MINOR" >> "$GITHUB_OUTPUT"
+          echo "full=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "branch=docs/snapshot-$MINOR" >> "$GITHUB_OUTPUT"
+          if [ -d "web/docs/versioned_docs/version-$MINOR" ]; then
+            echo "Docs version $MINOR is already on main"
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup Node.js
+        if: steps.version.outputs.needed == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
       - name: Setup pnpm
+        if: steps.version.outputs.needed == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.3.0
           run_install: false
 
       - name: Install docs dependencies
+        if: steps.version.outputs.needed == 'true'
         working-directory: web/docs
         run: pnpm install
 
-      - name: Extract minor version
-        id: version
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          MINOR="${VERSION%.*}"
-          echo "minor=$MINOR" >> "$GITHUB_OUTPUT"
-          echo "full=$VERSION" >> "$GITHUB_OUTPUT"
-
       - name: Snapshot docs version
+        if: steps.version.outputs.needed == 'true'
         working-directory: web/docs
-        run: |
-          if [ ! -d "versioned_docs/version-${{ steps.version.outputs.minor }}" ]; then
-            npx docusaurus docs:version "${{ steps.version.outputs.minor }}"
-          fi
+        env:
+          MINOR: ${{ steps.version.outputs.minor }}
+        run: npx docusaurus docs:version "$MINOR"
 
-      - name: Commit versioned docs to main
+      # main requires status checks, so the snapshot lands through a pull request that merges itself once they pass. The branch is rebuilt from main on every run, so a re-run updates the same branch and pull request.
+      - name: Open the snapshot pull request
+        if: steps.version.outputs.needed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          MINOR: ${{ steps.version.outputs.minor }}
+          FULL: ${{ steps.version.outputs.full }}
+          BRANCH: ${{ steps.version.outputs.branch }}
         run: |
-          git config user.name "marmbot[bot]"
-          git config user.email "${{ steps.app-token.outputs.app-slug }}[bot]@users.noreply.github.com"
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${APP_SLUG}[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
           git add web/docs/versioned_docs/ web/docs/versioned_sidebars/ web/docs/versions.json
-          git diff --cached --quiet && echo "No new docs version to commit" && exit 0
-          git commit -m "docs: snapshot version ${{ steps.version.outputs.minor }} for v${{ steps.version.outputs.full }}"
-          git push
+          if git diff --cached --quiet; then
+            echo "No new docs version to commit"
+            exit 0
+          fi
+          TITLE="docs: snapshot version $MINOR for v$FULL"
+          git commit -m "$TITLE"
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          PR=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -z "$PR" ]; then
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" \
+              --body "Snapshot of the docs for v$FULL, opened by the release workflow. It merges itself once the required checks pass."
+          fi
+          gh pr merge "$BRANCH" --auto --squash
