@@ -79,8 +79,7 @@ class ListSchedulesResponse(BaseModel):
         _items = []
         if self.schedules:
             for _item_schedules in self.schedules:
-                if _item_schedules:
-                    _items.append(_item_schedules.to_dict())
+                _items.append(_item_schedules.to_dict() if _item_schedules is not None else None)
             _dict["schedules"] = _items
         return _dict
 

@@ -76,8 +76,7 @@ class GetRuns200Response(BaseModel):
         _items = []
         if self.runs:
             for _item_runs in self.runs:
-                if _item_runs:
-                    _items.append(_item_runs.to_dict())
+                _items.append(_item_runs.to_dict() if _item_runs is not None else None)
             _dict["runs"] = _items
         return _dict
 

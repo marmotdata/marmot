@@ -40,7 +40,7 @@ class TestCommunityRegistryResponse(unittest.TestCase):
                     marmot.generated.models.community_registry_entry.CommunityRegistryEntry(
                         description = '',
                         display_name = '',
-                        identity = marmot.generated.models.community_registry_entry_identity.CommunityRegistryEntry_identity(
+                        identity = marmot.generated.models.community_registry_entry_identity.CommunityRegistryEntryIdentity(
                             issuer = '',
                             signer_workflow = '',
                             source_repository = '', ),
@@ -48,11 +48,11 @@ class TestCommunityRegistryResponse(unittest.TestCase):
                         namespace = '',
                         oci = '',
                         rank = 1.337,
-                        repository = marmot.generated.models.community_registry_entry_repository.CommunityRegistryEntry_repository(
+                        repository = marmot.generated.models.community_registry_entry_repository.CommunityRegistryEntryRepository(
                             id = '',
                             owner_id = '',
                             url = '', ),
-                        status = marmot.generated.models.community_registry_entry_status.CommunityRegistryEntry_status(
+                        status = marmot.generated.models.community_registry_entry_status.CommunityRegistryEntryStatus(
                             new_publisher = True,
                             problems = [
                                 ''

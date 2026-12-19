@@ -84,8 +84,7 @@ class PluginsdkFederatedSignIn(BaseModel):
         _items = []
         if self.trust:
             for _item_trust in self.trust:
-                if _item_trust:
-                    _items.append(_item_trust.to_dict())
+                _items.append(_item_trust.to_dict() if _item_trust is not None else None)
             _dict["trust"] = _items
         return _dict
 

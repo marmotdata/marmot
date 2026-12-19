@@ -76,8 +76,7 @@ class CommunityPluginAllowanceNeeds(BaseModel):
         _items = []
         if self.needs:
             for _item_needs in self.needs:
-                if _item_needs:
-                    _items.append(_item_needs.to_dict())
+                _items.append(_item_needs.to_dict() if _item_needs is not None else None)
             _dict["needs"] = _items
         return _dict
 

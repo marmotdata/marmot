@@ -91,15 +91,13 @@ class CommunityPluginAllowances(BaseModel):
         _items = []
         if self.hosts:
             for _item_hosts in self.hosts:
-                if _item_hosts:
-                    _items.append(_item_hosts.to_dict())
+                _items.append(_item_hosts.to_dict() if _item_hosts is not None else None)
             _dict["hosts"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in paths (list)
         _items = []
         if self.paths:
             for _item_paths in self.paths:
-                if _item_paths:
-                    _items.append(_item_paths.to_dict())
+                _items.append(_item_paths.to_dict() if _item_paths is not None else None)
             _dict["paths"] = _items
         return _dict
 

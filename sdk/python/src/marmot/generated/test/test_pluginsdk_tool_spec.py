@@ -37,7 +37,7 @@ class TestPluginsdkToolSpec(unittest.TestCase):
                 inverse = '',
                 name = '',
                 params = [
-                    marmot.generated.models.pluginsdk/tool_param.pluginsdk.ToolParam(
+                    marmot.generated.models.pluginsdk_tool_param.PluginsdkToolParam(
                         description = '',
                         enum = [
                             ''

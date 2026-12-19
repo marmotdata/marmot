@@ -39,7 +39,7 @@ class TestPluginsdkTriggerSpec(unittest.TestCase):
                 description = '',
                 name = '',
                 params = [
-                    marmot.generated.models.pluginsdk/tool_param.pluginsdk.ToolParam(
+                    marmot.generated.models.pluginsdk_tool_param.PluginsdkToolParam(
                         description = '',
                         enum = [
                             ''

@@ -73,6 +73,9 @@ class TestPluginUpdatesStatus(unittest.TestCase):
                         version = '',
                         versions = [
                             marmot.generated.models.plugin_published_version.PluginPublishedVersion(
+                                advisories = [
+                                    ''
+                                    ],
                                 changelog_url = '',
                                 compatible = True,
                                 digest = '',

@@ -37,11 +37,11 @@ class TestListPluginsResponse(unittest.TestCase):
                 plugins = [
                     marmot.generated.models.plugin_info.PluginInfo(
                         asset_schemas = [
-                            marmot.generated.models.pluginsdk/asset_schema.pluginsdk.AssetSchema(
+                            marmot.generated.models.pluginsdk_asset_schema.PluginsdkAssetSchema(
                                 description = '',
                                 display_name = '',
                                 fields = [
-                                    marmot.generated.models.pluginsdk/asset_field.pluginsdk.AssetField(
+                                    marmot.generated.models.pluginsdk_asset_field.PluginsdkAssetField(
                                         description = '',
                                         name = '',
                                         type = '', )
@@ -53,9 +53,39 @@ class TestListPluginsResponse(unittest.TestCase):
                             ],
                         category = '',
                         config_spec = [
-                            marmot.generated.models.pluginsdk/config_field.pluginsdk.ConfigField(
+                            marmot.generated.models.pluginsdk_config_field.PluginsdkConfigField(
                                 default = null,
                                 description = '',
+                                fields = [
+                                    marmot.generated.models.pluginsdk_config_field.PluginsdkConfigField(
+                                        default = null,
+                                        description = '',
+                                        file = True,
+                                        group = '',
+                                        hidden = True,
+                                        is_array = True,
+                                        label = '',
+                                        name = '',
+                                        options = [
+                                            marmot.generated.models.pluginsdk_field_option.PluginsdkFieldOption(
+                                                label = '',
+                                                value = '', )
+                                            ],
+                                        placeholder = '',
+                                        required = True,
+                                        sensitive = True,
+                                        show_when = marmot.generated.models.pluginsdk_show_when.PluginsdkShowWhen(
+                                            field = '',
+                                            operator = '',
+                                            value = '', ),
+                                        type = 'string',
+                                        validation = marmot.generated.models.pluginsdk_validation.PluginsdkValidation(
+                                            max = 56,
+                                            max_len = 56,
+                                            min = 56,
+                                            min_len = 56,
+                                            pattern = '', ), )
+                                    ],
                                 file = True,
                                 group = '',
                                 hidden = True,
@@ -63,19 +93,19 @@ class TestListPluginsResponse(unittest.TestCase):
                                 label = '',
                                 name = '',
                                 options = [
-                                    marmot.generated.models.pluginsdk/field_option.pluginsdk.FieldOption(
+                                    marmot.generated.models.pluginsdk_field_option.PluginsdkFieldOption(
                                         label = '',
                                         value = '', )
                                     ],
                                 placeholder = '',
                                 required = True,
                                 sensitive = True,
-                                show_when = marmot.generated.models.pluginsdk/show_when.pluginsdk.ShowWhen(
+                                show_when = marmot.generated.models.pluginsdk_show_when.PluginsdkShowWhen(
                                     field = '',
                                     operator = '',
                                     value = '', ),
                                 type = 'string',
-                                validation = marmot.generated.models.pluginsdk/validation.pluginsdk.Validation(
+                                validation = marmot.generated.models.pluginsdk_validation.PluginsdkValidation(
                                     max = 56,
                                     max_len = 56,
                                     min = 56,
@@ -100,9 +130,12 @@ class TestListPluginsResponse(unittest.TestCase):
                         produces_lineage = True,
                         protocol_version = 56,
                         sign_in = [
-                            marmot.generated.models.pluginsdk/sign_in_method.pluginsdk.SignInMethod(
+                            marmot.generated.models.pluginsdk_sign_in_method.PluginsdkSignInMethod(
                                 description = '',
                                 federation = null,
+                                fields = [
+                                    ''
+                                    ],
                                 id = '',
                                 identity = '',
                                 label = '',
@@ -117,12 +150,12 @@ class TestListPluginsResponse(unittest.TestCase):
                         supports_tools = True,
                         supports_triggers = True,
                         tools = [
-                            marmot.generated.models.pluginsdk/tool_spec.pluginsdk.ToolSpec(
+                            marmot.generated.models.pluginsdk_tool_spec.PluginsdkToolSpec(
                                 description = '',
                                 inverse = '',
                                 name = '',
                                 params = [
-                                    marmot.generated.models.pluginsdk/tool_param.pluginsdk.ToolParam(
+                                    marmot.generated.models.pluginsdk_tool_param.PluginsdkToolParam(
                                         description = '',
                                         enum = [
                                             ''
@@ -133,7 +166,9 @@ class TestListPluginsResponse(unittest.TestCase):
                                         min = 56,
                                         multiline = True,
                                         name = '',
-                                        pattern = '', )
+                                        pattern = '',
+                                        required = True,
+                                        type = 'string', )
                                     ],
                                 reversibility = 'reversible',
                                 risk = 0,
@@ -145,12 +180,31 @@ class TestListPluginsResponse(unittest.TestCase):
                             ],
                         tools_digest = '',
                         triggers = [
-                            marmot.generated.models.pluginsdk/trigger_spec.pluginsdk.TriggerSpec(
+                            marmot.generated.models.pluginsdk_trigger_spec.PluginsdkTriggerSpec(
                                 conditions = [
                                     ''
                                     ],
                                 description = '',
                                 name = '',
+                                params = [
+                                    marmot.generated.models.pluginsdk_tool_param.PluginsdkToolParam(
+                                        description = '',
+                                        enum = [
+                                            ''
+                                            ],
+                                        max = 56,
+                                        max_items = 56,
+                                        max_length = 56,
+                                        min = 56,
+                                        multiline = True,
+                                        name = '',
+                                        pattern = '',
+                                        required = True,
+                                        type = 'string', )
+                                    ],
+                                targets = [
+                                    ''
+                                    ],
                                 title = '',
                                 version = 56, )
                             ],

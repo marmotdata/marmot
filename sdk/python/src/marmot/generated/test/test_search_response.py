@@ -52,7 +52,9 @@ class TestSearchResponse(unittest.TestCase):
                             value = '', )
                         ],
                     tags = [
-
+                        marmot.generated.models.facet_value.FacetValue(
+                            count = 56,
+                            value = '', )
                         ],
                     types = {
                         'key' : 56

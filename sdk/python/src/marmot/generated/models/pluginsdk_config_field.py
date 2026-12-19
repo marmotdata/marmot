@@ -113,15 +113,13 @@ class PluginsdkConfigField(BaseModel):
         _items = []
         if self.fields:
             for _item_fields in self.fields:
-                if _item_fields:
-                    _items.append(_item_fields.to_dict())
+                _items.append(_item_fields.to_dict() if _item_fields is not None else None)
             _dict["fields"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in options (list)
         _items = []
         if self.options:
             for _item_options in self.options:
-                if _item_options:
-                    _items.append(_item_options.to_dict())
+                _items.append(_item_options.to_dict() if _item_options is not None else None)
             _dict["options"] = _items
         # override the default output from pydantic by calling `to_dict()` of show_when
         if self.show_when:

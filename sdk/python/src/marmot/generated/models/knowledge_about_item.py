@@ -107,8 +107,7 @@ class KnowledgeAboutItem(BaseModel):
         _items = []
         if self.owners:
             for _item_owners in self.owners:
-                if _item_owners:
-                    _items.append(_item_owners.to_dict())
+                _items.append(_item_owners.to_dict() if _item_owners is not None else None)
             _dict["owners"] = _items
         # override the default output from pydantic by calling `to_dict()` of rule
         if self.rule:

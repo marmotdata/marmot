@@ -545,7 +545,7 @@ class SearchApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -584,7 +584,7 @@ class SearchApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting

@@ -342,7 +342,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -356,16 +356,16 @@ class QueryApi:
             _body_params = query_access_request_input
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -673,7 +673,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -691,7 +691,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -1058,7 +1058,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -1079,7 +1079,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -1635,7 +1635,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -1683,7 +1683,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["text/csv"])
 
         # authentication setting
@@ -2509,7 +2509,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -2575,7 +2575,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -2871,7 +2871,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -2885,7 +2885,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -3178,7 +3178,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -3192,7 +3192,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -3485,7 +3485,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -3500,7 +3500,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -3854,7 +3854,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -3863,23 +3863,23 @@ class QueryApi:
         # process the query parameters
         # process the header parameters
         if x_marmot_client is not None:
-            _header_params["X-Marmot-Client"] = x_marmot_client
+            self.api_client._set_header(_header_params, "X-Marmot-Client", x_marmot_client)
         # process the form parameters
         # process the body parameter
         if query_run_input is not None:
             _body_params = query_run_input
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -4190,7 +4190,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -4208,7 +4208,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -4501,7 +4501,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -4515,7 +4515,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["*/*"])
 
         # authentication setting
@@ -4808,7 +4808,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -4822,7 +4822,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -5137,7 +5137,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -5153,16 +5153,16 @@ class QueryApi:
             _body_params = saved_query_input
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -5454,7 +5454,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -5468,7 +5468,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -5764,7 +5764,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -5778,16 +5778,16 @@ class QueryApi:
             _body_params = saved_query_input
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -6114,7 +6114,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -6135,7 +6135,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -6502,7 +6502,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -6522,7 +6522,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -6853,7 +6853,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -6873,7 +6873,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -7247,7 +7247,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -7271,7 +7271,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -7542,7 +7542,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -7554,7 +7554,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -7862,7 +7862,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -7876,16 +7876,16 @@ class QueryApi:
             _body_params = pluginserve_enrol_input
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -8155,7 +8155,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -8167,7 +8167,7 @@ class QueryApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -8460,7 +8460,7 @@ class QueryApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -8474,16 +8474,16 @@ class QueryApi:
             _body_params = serve_rotate_keys_request
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]

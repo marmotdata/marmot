@@ -138,8 +138,7 @@ class QueryRecord(BaseModel):
         _items = []
         if self.context:
             for _item_context in self.context:
-                if _item_context:
-                    _items.append(_item_context.to_dict())
+                _items.append(_item_context.to_dict() if _item_context is not None else None)
             _dict["context"] = _items
         # override the default output from pydantic by calling `to_dict()` of runner_receipt
         if self.runner_receipt:

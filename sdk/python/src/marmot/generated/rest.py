@@ -99,7 +99,7 @@ class RESTClientObject:
             raise ApiValueError("body parameter cannot be used with post_params parameter.")
 
         post_params = post_params or {}
-        headers = headers or {}
+        headers = httpx.Headers(headers or {})
         timeout = _request_timeout or 5 * 60
 
         if "Content-Type" not in headers:

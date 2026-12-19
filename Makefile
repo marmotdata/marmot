@@ -241,7 +241,7 @@ sdk-py-generate: swagger sdk-py-install $(SDK_OPENAPI3)
 # generate to tmp path with `generateSourceCodeOnly=true` and cross-reference marmots/generated pyproject.toml
 # when adding an API version, add namespacing
 	rm -rf sdk/python/src/marmot/generated && \
-	docker run --rm -v "$${PWD}:/local" openapitools/openapi-generator-cli:v7.24.0 generate \
+	docker run --rm -v "$${PWD}:/local" openapitools/openapi-generator-cli:v7.28.0@sha256:249e571fca62e542534772bbc20a9f9f76bccedd3632c865a9c12a0450cbfb30 generate \
 		-i /local/$(SDK_OPENAPI3) \
 		-g python \
 		-o /local/_tmp \

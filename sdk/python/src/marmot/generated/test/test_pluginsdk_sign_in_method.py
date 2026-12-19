@@ -34,12 +34,12 @@ class TestPluginsdkSignInMethod(unittest.TestCase):
         if include_optional:
             return PluginsdkSignInMethod(
                 description = '',
-                federation = marmot.generated.models.pluginsdk/federated_sign_in.pluginsdk.FederatedSignIn(
+                federation = marmot.generated.models.pluginsdk_federated_sign_in.PluginsdkFederatedSignIn(
                     audience_from = '',
                     cloud = '',
                     kind = '',
                     trust = [
-                        marmot.generated.models.pluginsdk/trust_step.pluginsdk.TrustStep(
+                        marmot.generated.models.pluginsdk_trust_step.PluginsdkTrustStep(
                             code = '',
                             filename = '',
                             language = '',

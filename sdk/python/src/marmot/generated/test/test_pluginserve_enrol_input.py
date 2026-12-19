@@ -35,7 +35,7 @@ class TestPluginserveEnrolInput(unittest.TestCase):
             return PluginserveEnrolInput(
                 csr = '',
                 sources = [
-                    marmot.generated.models.pluginserve/enrol_source.pluginserve.EnrolSource(
+                    marmot.generated.models.pluginserve_enrol_source.PluginserveEnrolSource(
                         config = {
                             'key' : null
                             },

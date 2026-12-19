@@ -72,8 +72,9 @@ class BatchDocumentationRequest(BaseModel):
         _items = []
         if self.documentation:
             for _item_documentation in self.documentation:
-                if _item_documentation:
-                    _items.append(_item_documentation.to_dict())
+                _items.append(
+                    _item_documentation.to_dict() if _item_documentation is not None else None
+                )
             _dict["documentation"] = _items
         return _dict
 

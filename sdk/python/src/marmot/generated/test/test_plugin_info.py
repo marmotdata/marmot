@@ -34,11 +34,11 @@ class TestPluginInfo(unittest.TestCase):
         if include_optional:
             return PluginInfo(
                 asset_schemas = [
-                    marmot.generated.models.pluginsdk/asset_schema.pluginsdk.AssetSchema(
+                    marmot.generated.models.pluginsdk_asset_schema.PluginsdkAssetSchema(
                         description = '',
                         display_name = '',
                         fields = [
-                            marmot.generated.models.pluginsdk/asset_field.pluginsdk.AssetField(
+                            marmot.generated.models.pluginsdk_asset_field.PluginsdkAssetField(
                                 description = '',
                                 name = '',
                                 type = '', )
@@ -50,11 +50,11 @@ class TestPluginInfo(unittest.TestCase):
                     ],
                 category = '',
                 config_spec = [
-                    marmot.generated.models.pluginsdk/config_field.pluginsdk.ConfigField(
+                    marmot.generated.models.pluginsdk_config_field.PluginsdkConfigField(
                         default = null,
                         description = '',
                         fields = [
-                            marmot.generated.models.pluginsdk/config_field.pluginsdk.ConfigField(
+                            marmot.generated.models.pluginsdk_config_field.PluginsdkConfigField(
                                 default = null,
                                 description = '',
                                 file = True,
@@ -64,19 +64,19 @@ class TestPluginInfo(unittest.TestCase):
                                 label = '',
                                 name = '',
                                 options = [
-                                    marmot.generated.models.pluginsdk/field_option.pluginsdk.FieldOption(
+                                    marmot.generated.models.pluginsdk_field_option.PluginsdkFieldOption(
                                         label = '',
                                         value = '', )
                                     ],
                                 placeholder = '',
                                 required = True,
                                 sensitive = True,
-                                show_when = marmot.generated.models.pluginsdk/show_when.pluginsdk.ShowWhen(
+                                show_when = marmot.generated.models.pluginsdk_show_when.PluginsdkShowWhen(
                                     field = '',
                                     operator = '',
                                     value = '', ),
                                 type = 'string',
-                                validation = marmot.generated.models.pluginsdk/validation.pluginsdk.Validation(
+                                validation = marmot.generated.models.pluginsdk_validation.PluginsdkValidation(
                                     max = 56,
                                     max_len = 56,
                                     min = 56,
@@ -90,19 +90,19 @@ class TestPluginInfo(unittest.TestCase):
                         label = '',
                         name = '',
                         options = [
-                            marmot.generated.models.pluginsdk/field_option.pluginsdk.FieldOption(
+                            marmot.generated.models.pluginsdk_field_option.PluginsdkFieldOption(
                                 label = '',
                                 value = '', )
                             ],
                         placeholder = '',
                         required = True,
                         sensitive = True,
-                        show_when = marmot.generated.models.pluginsdk/show_when.pluginsdk.ShowWhen(
+                        show_when = marmot.generated.models.pluginsdk_show_when.PluginsdkShowWhen(
                             field = '',
                             operator = '',
                             value = '', ),
                         type = 'string',
-                        validation = marmot.generated.models.pluginsdk/validation.pluginsdk.Validation(
+                        validation = marmot.generated.models.pluginsdk_validation.PluginsdkValidation(
                             max = 56,
                             max_len = 56,
                             min = 56,
@@ -123,17 +123,17 @@ class TestPluginInfo(unittest.TestCase):
                 identity_scope = 'network',
                 marmot_version = '',
                 name = '',
-                permissions = marmot.generated.models.pluginsdk/permissions.pluginsdk.Permissions(
+                permissions = marmot.generated.models.pluginsdk_permissions.PluginsdkPermissions(
                     capabilities = [
                         'documentation'
                         ],
                     files = [
-                        marmot.generated.models.pluginsdk/file_rule.pluginsdk.FileRule(
+                        marmot.generated.models.pluginsdk_file_rule.PluginsdkFileRule(
                             access = 'read',
                             from_config = '', )
                         ],
                     network = [
-                        marmot.generated.models.pluginsdk/network_rule.pluginsdk.NetworkRule(
+                        marmot.generated.models.pluginsdk_network_rule.PluginsdkNetworkRule(
                             any_public_host = True,
                             default_port = 56,
                             from_config = '',
@@ -143,7 +143,7 @@ class TestPluginInfo(unittest.TestCase):
                         ],
                     resources = null,
                     sign_in = [
-                        marmot.generated.models.pluginsdk/host_sign_in.pluginsdk.HostSignIn(
+                        marmot.generated.models.pluginsdk_host_sign_in.PluginsdkHostSignIn(
                             authorize_url = '',
                             scopes = [
                                 ''
@@ -155,7 +155,7 @@ class TestPluginInfo(unittest.TestCase):
                 produces_lineage = True,
                 protocol_version = 56,
                 sign_in = [
-                    marmot.generated.models.pluginsdk/sign_in_method.pluginsdk.SignInMethod(
+                    marmot.generated.models.pluginsdk_sign_in_method.PluginsdkSignInMethod(
                         description = '',
                         federation = null,
                         fields = [
@@ -175,12 +175,12 @@ class TestPluginInfo(unittest.TestCase):
                 supports_tools = True,
                 supports_triggers = True,
                 tools = [
-                    marmot.generated.models.pluginsdk/tool_spec.pluginsdk.ToolSpec(
+                    marmot.generated.models.pluginsdk_tool_spec.PluginsdkToolSpec(
                         description = '',
                         inverse = '',
                         name = '',
                         params = [
-                            marmot.generated.models.pluginsdk/tool_param.pluginsdk.ToolParam(
+                            marmot.generated.models.pluginsdk_tool_param.PluginsdkToolParam(
                                 description = '',
                                 enum = [
                                     ''
@@ -205,14 +205,14 @@ class TestPluginInfo(unittest.TestCase):
                     ],
                 tools_digest = '',
                 triggers = [
-                    marmot.generated.models.pluginsdk/trigger_spec.pluginsdk.TriggerSpec(
+                    marmot.generated.models.pluginsdk_trigger_spec.PluginsdkTriggerSpec(
                         conditions = [
                             ''
                             ],
                         description = '',
                         name = '',
                         params = [
-                            marmot.generated.models.pluginsdk/tool_param.pluginsdk.ToolParam(
+                            marmot.generated.models.pluginsdk_tool_param.PluginsdkToolParam(
                                 description = '',
                                 enum = [
                                     ''

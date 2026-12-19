@@ -72,8 +72,7 @@ class HostIdentities(BaseModel):
         _items = []
         if self.identities:
             for _item_identities in self.identities:
-                if _item_identities:
-                    _items.append(_item_identities.to_dict())
+                _items.append(_item_identities.to_dict() if _item_identities is not None else None)
             _dict["identities"] = _items
         return _dict
 

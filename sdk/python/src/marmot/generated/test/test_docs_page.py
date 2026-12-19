@@ -34,7 +34,7 @@ class TestDocsPage(unittest.TestCase):
         if include_optional:
             return DocsPage(
                 children = [
-                    marmot.generated.models.docs/page.docs.Page(
+                    marmot.generated.models.docs_page.DocsPage(
                         content = '',
                         created_at = '',
                         created_by = '',

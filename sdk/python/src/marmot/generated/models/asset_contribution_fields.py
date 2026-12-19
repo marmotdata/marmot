@@ -92,8 +92,9 @@ class AssetContributionFields(BaseModel):
         _items = []
         if self.external_links:
             for _item_external_links in self.external_links:
-                if _item_external_links:
-                    _items.append(_item_external_links.to_dict())
+                _items.append(
+                    _item_external_links.to_dict() if _item_external_links is not None else None
+                )
             _dict["external_links"] = _items
         return _dict
 

@@ -117,22 +117,21 @@ class DataProduct(BaseModel):
         _items = []
         if self.asset_types:
             for _item_asset_types in self.asset_types:
-                if _item_asset_types:
-                    _items.append(_item_asset_types.to_dict())
+                _items.append(
+                    _item_asset_types.to_dict() if _item_asset_types is not None else None
+                )
             _dict["asset_types"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in owners (list)
         _items = []
         if self.owners:
             for _item_owners in self.owners:
-                if _item_owners:
-                    _items.append(_item_owners.to_dict())
+                _items.append(_item_owners.to_dict() if _item_owners is not None else None)
             _dict["owners"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in rules (list)
         _items = []
         if self.rules:
             for _item_rules in self.rules:
-                if _item_rules:
-                    _items.append(_item_rules.to_dict())
+                _items.append(_item_rules.to_dict() if _item_rules is not None else None)
             _dict["rules"] = _items
         return _dict
 

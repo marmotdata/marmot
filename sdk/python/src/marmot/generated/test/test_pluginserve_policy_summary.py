@@ -37,7 +37,7 @@ class TestPluginservePolicySummary(unittest.TestCase):
                 approval_trust = '',
                 pinned_manifest = '',
                 tools = [
-                    marmot.generated.models.pluginserve/tool_summary.pluginserve.ToolSummary(
+                    marmot.generated.models.pluginserve_tool_summary.PluginserveToolSummary(
                         approvals = 56,
                         approvers = [
                             ''
@@ -47,7 +47,7 @@ class TestPluginservePolicySummary(unittest.TestCase):
                     ],
                 tools_allowed = True,
                 triggers = [
-                    marmot.generated.models.pluginserve/trigger_summary.pluginserve.TriggerSummary(
+                    marmot.generated.models.pluginserve_trigger_summary.PluginserveTriggerSummary(
                         cooldown = '',
                         name = '',
                         params = {

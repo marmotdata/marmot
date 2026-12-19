@@ -83,15 +83,13 @@ class PluginsdkPermissions(BaseModel):
         _items = []
         if self.files:
             for _item_files in self.files:
-                if _item_files:
-                    _items.append(_item_files.to_dict())
+                _items.append(_item_files.to_dict() if _item_files is not None else None)
             _dict["files"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in network (list)
         _items = []
         if self.network:
             for _item_network in self.network:
-                if _item_network:
-                    _items.append(_item_network.to_dict())
+                _items.append(_item_network.to_dict() if _item_network is not None else None)
             _dict["network"] = _items
         # override the default output from pydantic by calling `to_dict()` of resources
         if self.resources:
@@ -100,8 +98,7 @@ class PluginsdkPermissions(BaseModel):
         _items = []
         if self.sign_in:
             for _item_sign_in in self.sign_in:
-                if _item_sign_in:
-                    _items.append(_item_sign_in.to_dict())
+                _items.append(_item_sign_in.to_dict() if _item_sign_in is not None else None)
             _dict["sign_in"] = _items
         return _dict
 

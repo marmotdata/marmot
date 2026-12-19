@@ -103,50 +103,51 @@ class BatchCreateRequest(BaseModel):
         _items = []
         if self.assets:
             for _item_assets in self.assets:
-                if _item_assets:
-                    _items.append(_item_assets.to_dict())
+                _items.append(_item_assets.to_dict() if _item_assets is not None else None)
             _dict["assets"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in documentation (list)
         _items = []
         if self.documentation:
             for _item_documentation in self.documentation:
-                if _item_documentation:
-                    _items.append(_item_documentation.to_dict())
+                _items.append(
+                    _item_documentation.to_dict() if _item_documentation is not None else None
+                )
             _dict["documentation"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in glossary_terms (list)
         _items = []
         if self.glossary_terms:
             for _item_glossary_terms in self.glossary_terms:
-                if _item_glossary_terms:
-                    _items.append(_item_glossary_terms.to_dict())
+                _items.append(
+                    _item_glossary_terms.to_dict() if _item_glossary_terms is not None else None
+                )
             _dict["glossary_terms"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in lineage (list)
         _items = []
         if self.lineage:
             for _item_lineage in self.lineage:
-                if _item_lineage:
-                    _items.append(_item_lineage.to_dict())
+                _items.append(_item_lineage.to_dict() if _item_lineage is not None else None)
             _dict["lineage"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in run_history (list)
         _items = []
         if self.run_history:
             for _item_run_history in self.run_history:
-                if _item_run_history:
-                    _items.append(_item_run_history.to_dict())
+                _items.append(
+                    _item_run_history.to_dict() if _item_run_history is not None else None
+                )
             _dict["run_history"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in statistics (list)
         _items = []
         if self.statistics:
             for _item_statistics in self.statistics:
-                if _item_statistics:
-                    _items.append(_item_statistics.to_dict())
+                _items.append(_item_statistics.to_dict() if _item_statistics is not None else None)
             _dict["statistics"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in zone_bindings (list)
         _items = []
         if self.zone_bindings:
             for _item_zone_bindings in self.zone_bindings:
-                if _item_zone_bindings:
-                    _items.append(_item_zone_bindings.to_dict())
+                _items.append(
+                    _item_zone_bindings.to_dict() if _item_zone_bindings is not None else None
+                )
             _dict["zone_bindings"] = _items
         return _dict
 

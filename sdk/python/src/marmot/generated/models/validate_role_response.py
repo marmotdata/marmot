@@ -73,8 +73,7 @@ class ValidateRoleResponse(BaseModel):
         _items = []
         if self.problems:
             for _item_problems in self.problems:
-                if _item_problems:
-                    _items.append(_item_problems.to_dict())
+                _items.append(_item_problems.to_dict() if _item_problems is not None else None)
             _dict["problems"] = _items
         return _dict
 

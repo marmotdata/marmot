@@ -73,8 +73,7 @@ class HistogramResponse(BaseModel):
         _items = []
         if self.buckets:
             for _item_buckets in self.buckets:
-                if _item_buckets:
-                    _items.append(_item_buckets.to_dict())
+                _items.append(_item_buckets.to_dict() if _item_buckets is not None else None)
             _dict["buckets"] = _items
         return _dict
 

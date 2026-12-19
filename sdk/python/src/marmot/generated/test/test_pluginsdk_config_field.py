@@ -36,7 +36,7 @@ class TestPluginsdkConfigField(unittest.TestCase):
                 default = None,
                 description = '',
                 fields = [
-                    marmot.generated.models.pluginsdk/config_field.pluginsdk.ConfigField(
+                    marmot.generated.models.pluginsdk_config_field.PluginsdkConfigField(
                         default = null,
                         description = '',
                         file = True,
@@ -46,19 +46,19 @@ class TestPluginsdkConfigField(unittest.TestCase):
                         label = '',
                         name = '',
                         options = [
-                            marmot.generated.models.pluginsdk/field_option.pluginsdk.FieldOption(
+                            marmot.generated.models.pluginsdk_field_option.PluginsdkFieldOption(
                                 label = '',
                                 value = '', )
                             ],
                         placeholder = '',
                         required = True,
                         sensitive = True,
-                        show_when = marmot.generated.models.pluginsdk/show_when.pluginsdk.ShowWhen(
+                        show_when = marmot.generated.models.pluginsdk_show_when.PluginsdkShowWhen(
                             field = '',
                             operator = '',
                             value = '', ),
                         type = 'string',
-                        validation = marmot.generated.models.pluginsdk/validation.pluginsdk.Validation(
+                        validation = marmot.generated.models.pluginsdk_validation.PluginsdkValidation(
                             max = 56,
                             max_len = 56,
                             min = 56,
@@ -72,19 +72,19 @@ class TestPluginsdkConfigField(unittest.TestCase):
                 label = '',
                 name = '',
                 options = [
-                    marmot.generated.models.pluginsdk/field_option.pluginsdk.FieldOption(
+                    marmot.generated.models.pluginsdk_field_option.PluginsdkFieldOption(
                         label = '',
                         value = '', )
                     ],
                 placeholder = '',
                 required = True,
                 sensitive = True,
-                show_when = marmot.generated.models.pluginsdk/show_when.pluginsdk.ShowWhen(
+                show_when = marmot.generated.models.pluginsdk_show_when.PluginsdkShowWhen(
                     field = '',
                     operator = '',
                     value = '', ),
                 type = 'string',
-                validation = marmot.generated.models.pluginsdk/validation.pluginsdk.Validation(
+                validation = marmot.generated.models.pluginsdk_validation.PluginsdkValidation(
                     max = 56,
                     max_len = 56,
                     min = 56,

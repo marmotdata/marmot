@@ -37,12 +37,12 @@ class TestPluginsdkPermissionGrowth(unittest.TestCase):
                     'documentation'
                     ],
                 files = [
-                    marmot.generated.models.pluginsdk/file_rule.pluginsdk.FileRule(
+                    marmot.generated.models.pluginsdk_file_rule.PluginsdkFileRule(
                         access = 'read',
                         from_config = '', )
                     ],
                 network = [
-                    marmot.generated.models.pluginsdk/network_rule.pluginsdk.NetworkRule(
+                    marmot.generated.models.pluginsdk_network_rule.PluginsdkNetworkRule(
                         any_public_host = True,
                         default_port = 56,
                         from_config = '',
@@ -50,11 +50,11 @@ class TestPluginsdkPermissionGrowth(unittest.TestCase):
                         port = 56,
                         port_from_config = '', )
                     ],
-                resources = marmot.generated.models.pluginsdk/resources.pluginsdk.Resources(
+                resources = marmot.generated.models.pluginsdk_resources.PluginsdkResources(
                     memory = '',
                     processes = 56, ),
                 sign_in = [
-                    marmot.generated.models.pluginsdk/host_sign_in.pluginsdk.HostSignIn(
+                    marmot.generated.models.pluginsdk_host_sign_in.PluginsdkHostSignIn(
                         authorize_url = '',
                         scopes = [
                             ''

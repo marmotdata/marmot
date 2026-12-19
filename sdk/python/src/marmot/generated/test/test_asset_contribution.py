@@ -34,7 +34,7 @@ class TestAssetContribution(unittest.TestCase):
         if include_optional:
             return AssetContribution(
                 asset_id = '',
-                fields = marmot.generated.models.asset/contribution_fields.asset.ContributionFields(
+                fields = marmot.generated.models.asset_contribution_fields.AssetContributionFields(
                     description = '',
                     external_links = [
                         marmot.generated.models.asset_external_link.AssetExternalLink(

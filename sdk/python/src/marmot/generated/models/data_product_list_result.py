@@ -73,8 +73,9 @@ class DataProductListResult(BaseModel):
         _items = []
         if self.data_products:
             for _item_data_products in self.data_products:
-                if _item_data_products:
-                    _items.append(_item_data_products.to_dict())
+                _items.append(
+                    _item_data_products.to_dict() if _item_data_products is not None else None
+                )
             _dict["data_products"] = _items
         return _dict
 

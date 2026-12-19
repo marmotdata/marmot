@@ -74,8 +74,9 @@ class AssetSummaryResponse(BaseModel):
         _field_dict = {}
         if self.types:
             for _key_types in self.types:
-                if self.types[_key_types]:
-                    _field_dict[_key_types] = self.types[_key_types].to_dict()
+                _field_dict[_key_types] = (
+                    self.types[_key_types].to_dict() if self.types[_key_types] is not None else None
+                )
             _dict["types"] = _field_dict
         return _dict
 

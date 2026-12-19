@@ -120,15 +120,13 @@ class PluginVersionStatus(BaseModel):
         _items = []
         if self.advisories:
             for _item_advisories in self.advisories:
-                if _item_advisories:
-                    _items.append(_item_advisories.to_dict())
+                _items.append(_item_advisories.to_dict() if _item_advisories is not None else None)
             _dict["advisories"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in versions (list)
         _items = []
         if self.versions:
             for _item_versions in self.versions:
-                if _item_versions:
-                    _items.append(_item_versions.to_dict())
+                _items.append(_item_versions.to_dict() if _item_versions is not None else None)
             _dict["versions"] = _items
         return _dict
 

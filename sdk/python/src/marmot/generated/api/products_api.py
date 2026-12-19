@@ -345,7 +345,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -361,7 +361,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -660,7 +660,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -674,7 +674,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -989,7 +989,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -1005,7 +1005,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -1323,7 +1323,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -1339,7 +1339,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -1688,7 +1688,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -1708,7 +1708,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -1982,7 +1982,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -1994,7 +1994,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -2293,7 +2293,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -2307,7 +2307,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -2603,7 +2603,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -2617,7 +2617,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -2932,7 +2932,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -2948,7 +2948,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(
                 ["image/jpeg", "image/png", "image/gif", "image/webp"]
             )
@@ -3462,7 +3462,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -3495,7 +3495,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -3951,7 +3951,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -3986,7 +3986,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -4335,7 +4335,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -4355,7 +4355,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -4654,7 +4654,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -4668,7 +4668,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -5057,7 +5057,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -5081,7 +5081,7 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # authentication setting
@@ -5395,7 +5395,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -5409,16 +5409,16 @@ class ProductsApi:
             _body_params = create_data_product_request
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -5750,7 +5750,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -5766,16 +5766,16 @@ class ProductsApi:
             _body_params = add_data_product_assets_request
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -6123,7 +6123,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -6141,18 +6141,18 @@ class ProductsApi:
         # process the body parameter
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(
                 ["multipart/form-data"]
             )
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -6490,7 +6490,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -6507,16 +6507,16 @@ class ProductsApi:
             _body_params = data_product_rule_request
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -6845,7 +6845,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -6861,16 +6861,16 @@ class ProductsApi:
             _body_params = data_product_rule_request
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -7202,7 +7202,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -7218,16 +7218,16 @@ class ProductsApi:
             _body_params = update_data_product_request
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -7556,7 +7556,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -7572,16 +7572,16 @@ class ProductsApi:
             _body_params = reorder_data_product_rules_request
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]
@@ -7929,7 +7929,7 @@ class ProductsApi:
 
         _path_params: dict[str, str] = {}
         _query_params: list[tuple[str, str]] = []
-        _header_params: dict[str, str | None] = _headers or {}
+        _header_params: dict[str, Any] = self.api_client._merge_headers(_headers)
         _form_params: list[tuple[str, str]] = []
         _files: dict[str, str | bytes | list[str] | list[bytes] | list[tuple[str, bytes]]] = {}
         _body_params: bytes | None = None
@@ -7947,16 +7947,16 @@ class ProductsApi:
             _body_params = data_product_rule_request
 
         # set the HTTP header `Accept`
-        if "Accept" not in _header_params:
+        if not any(key.lower() == "accept" for key in _header_params):
             _header_params["Accept"] = self.api_client.select_header_accept(["application/json"])
 
         # set the HTTP header `Content-Type`
         if _content_type:
-            _header_params["Content-Type"] = _content_type
+            self.api_client._set_header(_header_params, "Content-Type", _content_type)
         else:
             _default_content_type = self.api_client.select_header_content_type(["application/json"])
             if _default_content_type is not None:
-                _header_params["Content-Type"] = _default_content_type
+                self.api_client._set_header(_header_params, "Content-Type", _default_content_type)
 
         # authentication setting
         _auth_settings: list[str] = ["ApiKeyAuth", "BearerAuth"]

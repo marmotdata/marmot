@@ -38,14 +38,14 @@ class TestPluginserveEnrolSource(unittest.TestCase):
                     },
                 name = '',
                 plugin_id = '',
-                tools = marmot.generated.models.pluginserve/served_tools.pluginserve.ServedTools(
+                tools = marmot.generated.models.pluginserve_served_tools.PluginserveServedTools(
                     manifest = [
-                        marmot.generated.models.pluginsdk/tool_spec.pluginsdk.ToolSpec(
+                        marmot.generated.models.pluginsdk_tool_spec.PluginsdkToolSpec(
                             description = '',
                             inverse = '',
                             name = '',
                             params = [
-                                marmot.generated.models.pluginsdk/tool_param.pluginsdk.ToolParam(
+                                marmot.generated.models.pluginsdk_tool_param.PluginsdkToolParam(
                                     description = '',
                                     enum = [
                                         ''
@@ -69,12 +69,12 @@ class TestPluginserveEnrolSource(unittest.TestCase):
                             version = 56, )
                         ],
                     manifest_digest = '',
-                    policy = marmot.generated.models.pluginserve/policy_summary.pluginserve.PolicySummary(
+                    policy = marmot.generated.models.pluginserve_policy_summary.PluginservePolicySummary(
                         approval_max_age = '',
                         approval_trust = '',
                         pinned_manifest = '',
                         tools = [
-                            marmot.generated.models.pluginserve/tool_summary.pluginserve.ToolSummary(
+                            marmot.generated.models.pluginserve_tool_summary.PluginserveToolSummary(
                                 approvals = 56,
                                 approvers = [
                                     ''
@@ -84,17 +84,39 @@ class TestPluginserveEnrolSource(unittest.TestCase):
                             ],
                         tools_allowed = True,
                         triggers = [
-                            marmot.generated.models.pluginserve/trigger_summary.pluginserve.TriggerSummary(
+                            marmot.generated.models.pluginserve_trigger_summary.PluginserveTriggerSummary(
                                 cooldown = '',
-                                name = '', )
+                                name = '',
+                                params = {
+                                    'key' : null
+                                    }, )
                             ], ),
                     triggers = [
-                        marmot.generated.models.pluginsdk/trigger_spec.pluginsdk.TriggerSpec(
+                        marmot.generated.models.pluginsdk_trigger_spec.PluginsdkTriggerSpec(
                             conditions = [
                                 ''
                                 ],
                             description = '',
                             name = '',
+                            params = [
+                                marmot.generated.models.pluginsdk_tool_param.PluginsdkToolParam(
+                                    description = '',
+                                    enum = [
+                                        ''
+                                        ],
+                                    max = 56,
+                                    max_items = 56,
+                                    max_length = 56,
+                                    min = 56,
+                                    multiline = True,
+                                    name = '',
+                                    pattern = '',
+                                    required = True,
+                                    type = 'string', )
+                                ],
+                            targets = [
+                                ''
+                                ],
                             title = '',
                             version = 56, )
                         ],

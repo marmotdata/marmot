@@ -75,8 +75,9 @@ class RunHistoryResponse(BaseModel):
         _items = []
         if self.run_history:
             for _item_run_history in self.run_history:
-                if _item_run_history:
-                    _items.append(_item_run_history.to_dict())
+                _items.append(
+                    _item_run_history.to_dict() if _item_run_history is not None else None
+                )
             _dict["run_history"] = _items
         return _dict
 

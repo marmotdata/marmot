@@ -34,7 +34,7 @@ class TestCommunityPluginAllowanceNeeds(unittest.TestCase):
         if include_optional:
             return CommunityPluginAllowanceNeeds(
                 needs = [
-                    marmot.generated.models.sandbox/need.sandbox.Need(
+                    marmot.generated.models.sandbox_need.SandboxNeed(
                         kind = '',
                         value = '',
                         write = True, )

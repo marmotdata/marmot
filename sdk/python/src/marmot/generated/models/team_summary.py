@@ -104,8 +104,7 @@ class TeamSummary(BaseModel):
         _items = []
         if self.sso_groups:
             for _item_sso_groups in self.sso_groups:
-                if _item_sso_groups:
-                    _items.append(_item_sso_groups.to_dict())
+                _items.append(_item_sso_groups.to_dict() if _item_sso_groups is not None else None)
             _dict["sso_groups"] = _items
         return _dict
 

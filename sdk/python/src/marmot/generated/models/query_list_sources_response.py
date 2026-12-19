@@ -73,8 +73,7 @@ class QueryListSourcesResponse(BaseModel):
         _items = []
         if self.sources:
             for _item_sources in self.sources:
-                if _item_sources:
-                    _items.append(_item_sources.to_dict())
+                _items.append(_item_sources.to_dict() if _item_sources is not None else None)
             _dict["sources"] = _items
         return _dict
 

@@ -33,13 +33,13 @@ class TestSystemResponse(unittest.TestCase):
         model = SystemResponse()
         if include_optional:
             return SystemResponse(
-                build = marmot.generated.models.sysinfo/build.sysinfo.Build(
+                build = marmot.generated.models.sysinfo_build.SysinfoBuild(
                     built_at = '',
                     commit = '',
                     go_version = '',
                     modified = True,
                     version = '', ),
-                database = marmot.generated.models.sysinfo/database.sysinfo.Database(
+                database = marmot.generated.models.sysinfo_database.SysinfoDatabase(
                     size_bytes = 56,
                     version = '', ),
                 search_index = marmot.generated.models.system_search_index.SystemSearchIndex(

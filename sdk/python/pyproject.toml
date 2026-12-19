@@ -26,7 +26,6 @@ dependencies = [
     "typing-extensions>=4.16.0",
     "python-dateutil>=2.9.0.post0",
     "pydantic>=2.14.4",
-    "lazy-imports (>=1.2.0,<2)",
     "pyyaml>=6.0.5",
     "strenum>=0.5.0",
 ]

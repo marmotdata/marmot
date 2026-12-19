@@ -73,8 +73,7 @@ class ListSavedQueriesResponse(BaseModel):
         _items = []
         if self.queries:
             for _item_queries in self.queries:
-                if _item_queries:
-                    _items.append(_item_queries.to_dict())
+                _items.append(_item_queries.to_dict() if _item_queries is not None else None)
             _dict["queries"] = _items
         return _dict
 

@@ -91,22 +91,21 @@ class BatchCreateResponse(BaseModel):
         _items = []
         if self.assets:
             for _item_assets in self.assets:
-                if _item_assets:
-                    _items.append(_item_assets.to_dict())
+                _items.append(_item_assets.to_dict() if _item_assets is not None else None)
             _dict["assets"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in documentation (list)
         _items = []
         if self.documentation:
             for _item_documentation in self.documentation:
-                if _item_documentation:
-                    _items.append(_item_documentation.to_dict())
+                _items.append(
+                    _item_documentation.to_dict() if _item_documentation is not None else None
+                )
             _dict["documentation"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in lineage (list)
         _items = []
         if self.lineage:
             for _item_lineage in self.lineage:
-                if _item_lineage:
-                    _items.append(_item_lineage.to_dict())
+                _items.append(_item_lineage.to_dict() if _item_lineage is not None else None)
             _dict["lineage"] = _items
         return _dict
 

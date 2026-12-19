@@ -84,8 +84,7 @@ class PluginserveServedTools(BaseModel):
         _items = []
         if self.manifest:
             for _item_manifest in self.manifest:
-                if _item_manifest:
-                    _items.append(_item_manifest.to_dict())
+                _items.append(_item_manifest.to_dict() if _item_manifest is not None else None)
             _dict["manifest"] = _items
         # override the default output from pydantic by calling `to_dict()` of policy
         if self.policy:
@@ -94,8 +93,7 @@ class PluginserveServedTools(BaseModel):
         _items = []
         if self.triggers:
             for _item_triggers in self.triggers:
-                if _item_triggers:
-                    _items.append(_item_triggers.to_dict())
+                _items.append(_item_triggers.to_dict() if _item_triggers is not None else None)
             _dict["triggers"] = _items
         return _dict
 

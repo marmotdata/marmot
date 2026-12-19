@@ -116,15 +116,13 @@ class User(BaseModel):
         _items = []
         if self.identities:
             for _item_identities in self.identities:
-                if _item_identities:
-                    _items.append(_item_identities.to_dict())
+                _items.append(_item_identities.to_dict() if _item_identities is not None else None)
             _dict["identities"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in roles (list)
         _items = []
         if self.roles:
             for _item_roles in self.roles:
-                if _item_roles:
-                    _items.append(_item_roles.to_dict())
+                _items.append(_item_roles.to_dict() if _item_roles is not None else None)
             _dict["roles"] = _items
         return _dict
 

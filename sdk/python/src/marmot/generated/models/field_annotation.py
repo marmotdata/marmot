@@ -94,8 +94,9 @@ class FieldAnnotation(BaseModel):
         _items = []
         if self.glossary_terms:
             for _item_glossary_terms in self.glossary_terms:
-                if _item_glossary_terms:
-                    _items.append(_item_glossary_terms.to_dict())
+                _items.append(
+                    _item_glossary_terms.to_dict() if _item_glossary_terms is not None else None
+                )
             _dict["glossary_terms"] = _items
         return _dict
 

@@ -124,15 +124,15 @@ class GlossaryTerm(BaseModel):
         _items = []
         if self.owners:
             for _item_owners in self.owners:
-                if _item_owners:
-                    _items.append(_item_owners.to_dict())
+                _items.append(_item_owners.to_dict() if _item_owners is not None else None)
             _dict["owners"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in related_terms (list)
         _items = []
         if self.related_terms:
             for _item_related_terms in self.related_terms:
-                if _item_related_terms:
-                    _items.append(_item_related_terms.to_dict())
+                _items.append(
+                    _item_related_terms.to_dict() if _item_related_terms is not None else None
+                )
             _dict["related_terms"] = _items
         return _dict
 

@@ -73,8 +73,7 @@ class CommunityPluginSignInsResponse(BaseModel):
         _items = []
         if self.sign_ins:
             for _item_sign_ins in self.sign_ins:
-                if _item_sign_ins:
-                    _items.append(_item_sign_ins.to_dict())
+                _items.append(_item_sign_ins.to_dict() if _item_sign_ins is not None else None)
             _dict["sign_ins"] = _items
         return _dict
 

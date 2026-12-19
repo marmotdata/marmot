@@ -72,8 +72,7 @@ class WorkloadidentityJWKS(BaseModel):
         _items = []
         if self.keys:
             for _item_keys in self.keys:
-                if _item_keys:
-                    _items.append(_item_keys.to_dict())
+                _items.append(_item_keys.to_dict() if _item_keys is not None else None)
             _dict["keys"] = _items
         return _dict
 

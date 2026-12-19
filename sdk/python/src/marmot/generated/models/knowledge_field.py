@@ -103,15 +103,13 @@ class KnowledgeField(BaseModel):
         _items = []
         if self.columns:
             for _item_columns in self.columns:
-                if _item_columns:
-                    _items.append(_item_columns.to_dict())
+                _items.append(_item_columns.to_dict() if _item_columns is not None else None)
             _dict["columns"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in options (list)
         _items = []
         if self.options:
             for _item_options in self.options:
-                if _item_options:
-                    _items.append(_item_options.to_dict())
+                _items.append(_item_options.to_dict() if _item_options is not None else None)
             _dict["options"] = _items
         return _dict
 

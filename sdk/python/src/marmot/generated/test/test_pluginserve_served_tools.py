@@ -34,12 +34,12 @@ class TestPluginserveServedTools(unittest.TestCase):
         if include_optional:
             return PluginserveServedTools(
                 manifest = [
-                    marmot.generated.models.pluginsdk/tool_spec.pluginsdk.ToolSpec(
+                    marmot.generated.models.pluginsdk_tool_spec.PluginsdkToolSpec(
                         description = '',
                         inverse = '',
                         name = '',
                         params = [
-                            marmot.generated.models.pluginsdk/tool_param.pluginsdk.ToolParam(
+                            marmot.generated.models.pluginsdk_tool_param.PluginsdkToolParam(
                                 description = '',
                                 enum = [
                                     ''
@@ -63,12 +63,12 @@ class TestPluginserveServedTools(unittest.TestCase):
                         version = 56, )
                     ],
                 manifest_digest = '',
-                policy = marmot.generated.models.pluginserve/policy_summary.pluginserve.PolicySummary(
+                policy = marmot.generated.models.pluginserve_policy_summary.PluginservePolicySummary(
                     approval_max_age = '',
                     approval_trust = '',
                     pinned_manifest = '',
                     tools = [
-                        marmot.generated.models.pluginserve/tool_summary.pluginserve.ToolSummary(
+                        marmot.generated.models.pluginserve_tool_summary.PluginserveToolSummary(
                             approvals = 56,
                             approvers = [
                                 ''
@@ -78,7 +78,7 @@ class TestPluginserveServedTools(unittest.TestCase):
                         ],
                     tools_allowed = True,
                     triggers = [
-                        marmot.generated.models.pluginserve/trigger_summary.pluginserve.TriggerSummary(
+                        marmot.generated.models.pluginserve_trigger_summary.PluginserveTriggerSummary(
                             cooldown = '',
                             name = '',
                             params = {
@@ -86,14 +86,14 @@ class TestPluginserveServedTools(unittest.TestCase):
                                 }, )
                         ], ),
                 triggers = [
-                    marmot.generated.models.pluginsdk/trigger_spec.pluginsdk.TriggerSpec(
+                    marmot.generated.models.pluginsdk_trigger_spec.PluginsdkTriggerSpec(
                         conditions = [
                             ''
                             ],
                         description = '',
                         name = '',
                         params = [
-                            marmot.generated.models.pluginsdk/tool_param.pluginsdk.ToolParam(
+                            marmot.generated.models.pluginsdk_tool_param.PluginsdkToolParam(
                                 description = '',
                                 enum = [
                                     ''

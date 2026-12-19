@@ -86,8 +86,7 @@ class KnowledgeCounts(BaseModel):
         _items = []
         if self.by_team:
             for _item_by_team in self.by_team:
-                if _item_by_team:
-                    _items.append(_item_by_team.to_dict())
+                _items.append(_item_by_team.to_dict() if _item_by_team is not None else None)
             _dict["by_team"] = _items
         return _dict
 

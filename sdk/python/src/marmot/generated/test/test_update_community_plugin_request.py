@@ -35,17 +35,17 @@ class TestUpdateCommunityPluginRequest(unittest.TestCase):
             return UpdateCommunityPluginRequest(
                 allow_downgrade = True,
                 digest = '',
-                permissions = marmot.generated.models.pluginsdk/permissions.pluginsdk.Permissions(
+                permissions = marmot.generated.models.pluginsdk_permissions.PluginsdkPermissions(
                     capabilities = [
                         'documentation'
                         ],
                     files = [
-                        marmot.generated.models.pluginsdk/file_rule.pluginsdk.FileRule(
+                        marmot.generated.models.pluginsdk_file_rule.PluginsdkFileRule(
                             access = 'read',
                             from_config = '', )
                         ],
                     network = [
-                        marmot.generated.models.pluginsdk/network_rule.pluginsdk.NetworkRule(
+                        marmot.generated.models.pluginsdk_network_rule.PluginsdkNetworkRule(
                             any_public_host = True,
                             default_port = 56,
                             from_config = '',
@@ -55,7 +55,7 @@ class TestUpdateCommunityPluginRequest(unittest.TestCase):
                         ],
                     resources = null,
                     sign_in = [
-                        marmot.generated.models.pluginsdk/host_sign_in.pluginsdk.HostSignIn(
+                        marmot.generated.models.pluginsdk_host_sign_in.PluginsdkHostSignIn(
                             authorize_url = '',
                             scopes = [
                                 ''

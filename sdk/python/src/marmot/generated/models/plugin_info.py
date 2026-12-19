@@ -156,15 +156,17 @@ class PluginInfo(BaseModel):
         _items = []
         if self.asset_schemas:
             for _item_asset_schemas in self.asset_schemas:
-                if _item_asset_schemas:
-                    _items.append(_item_asset_schemas.to_dict())
+                _items.append(
+                    _item_asset_schemas.to_dict() if _item_asset_schemas is not None else None
+                )
             _dict["asset_schemas"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in config_spec (list)
         _items = []
         if self.config_spec:
             for _item_config_spec in self.config_spec:
-                if _item_config_spec:
-                    _items.append(_item_config_spec.to_dict())
+                _items.append(
+                    _item_config_spec.to_dict() if _item_config_spec is not None else None
+                )
             _dict["config_spec"] = _items
         # override the default output from pydantic by calling `to_dict()` of permissions
         if self.permissions:
@@ -173,22 +175,19 @@ class PluginInfo(BaseModel):
         _items = []
         if self.sign_in:
             for _item_sign_in in self.sign_in:
-                if _item_sign_in:
-                    _items.append(_item_sign_in.to_dict())
+                _items.append(_item_sign_in.to_dict() if _item_sign_in is not None else None)
             _dict["sign_in"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in tools (list)
         _items = []
         if self.tools:
             for _item_tools in self.tools:
-                if _item_tools:
-                    _items.append(_item_tools.to_dict())
+                _items.append(_item_tools.to_dict() if _item_tools is not None else None)
             _dict["tools"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in triggers (list)
         _items = []
         if self.triggers:
             for _item_triggers in self.triggers:
-                if _item_triggers:
-                    _items.append(_item_triggers.to_dict())
+                _items.append(_item_triggers.to_dict() if _item_triggers is not None else None)
             _dict["triggers"] = _items
         return _dict
 

@@ -72,8 +72,7 @@ class SearchOwnersResponse(BaseModel):
         _items = []
         if self.owners:
             for _item_owners in self.owners:
-                if _item_owners:
-                    _items.append(_item_owners.to_dict())
+                _items.append(_item_owners.to_dict() if _item_owners is not None else None)
             _dict["owners"] = _items
         return _dict
 

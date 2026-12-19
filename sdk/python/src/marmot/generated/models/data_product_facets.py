@@ -74,15 +74,13 @@ class DataProductFacets(BaseModel):
         _items = []
         if self.owners:
             for _item_owners in self.owners:
-                if _item_owners:
-                    _items.append(_item_owners.to_dict())
+                _items.append(_item_owners.to_dict() if _item_owners is not None else None)
             _dict["owners"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in tags (list)
         _items = []
         if self.tags:
             for _item_tags in self.tags:
-                if _item_tags:
-                    _items.append(_item_tags.to_dict())
+                _items.append(_item_tags.to_dict() if _item_tags is not None else None)
             _dict["tags"] = _items
         return _dict
 

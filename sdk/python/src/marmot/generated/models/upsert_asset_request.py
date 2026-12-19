@@ -115,29 +115,31 @@ class UpsertAssetRequest(BaseModel):
         _field_dict = {}
         if self.environments:
             for _key_environments in self.environments:
-                if self.environments[_key_environments]:
-                    _field_dict[_key_environments] = self.environments[_key_environments].to_dict()
+                _field_dict[_key_environments] = (
+                    self.environments[_key_environments].to_dict()
+                    if self.environments[_key_environments] is not None
+                    else None
+                )
             _dict["environments"] = _field_dict
         # override the default output from pydantic by calling `to_dict()` of each item in external_links (list)
         _items = []
         if self.external_links:
             for _item_external_links in self.external_links:
-                if _item_external_links:
-                    _items.append(_item_external_links.to_dict())
+                _items.append(
+                    _item_external_links.to_dict() if _item_external_links is not None else None
+                )
             _dict["external_links"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in owners (list)
         _items = []
         if self.owners:
             for _item_owners in self.owners:
-                if _item_owners:
-                    _items.append(_item_owners.to_dict())
+                _items.append(_item_owners.to_dict() if _item_owners is not None else None)
             _dict["owners"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in sources (list)
         _items = []
         if self.sources:
             for _item_sources in self.sources:
-                if _item_sources:
-                    _items.append(_item_sources.to_dict())
+                _items.append(_item_sources.to_dict() if _item_sources is not None else None)
             _dict["sources"] = _items
         return _dict
 

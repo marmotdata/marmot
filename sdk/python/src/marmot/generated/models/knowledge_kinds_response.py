@@ -74,15 +74,13 @@ class KnowledgeKindsResponse(BaseModel):
         _items = []
         if self.kinds:
             for _item_kinds in self.kinds:
-                if _item_kinds:
-                    _items.append(_item_kinds.to_dict())
+                _items.append(_item_kinds.to_dict() if _item_kinds is not None else None)
             _dict["kinds"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in relations (list)
         _items = []
         if self.relations:
             for _item_relations in self.relations:
-                if _item_relations:
-                    _items.append(_item_relations.to_dict())
+                _items.append(_item_relations.to_dict() if _item_relations is not None else None)
             _dict["relations"] = _items
         return _dict
 

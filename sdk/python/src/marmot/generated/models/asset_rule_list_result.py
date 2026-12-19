@@ -73,8 +73,9 @@ class AssetRuleListResult(BaseModel):
         _items = []
         if self.asset_rules:
             for _item_asset_rules in self.asset_rules:
-                if _item_asset_rules:
-                    _items.append(_item_asset_rules.to_dict())
+                _items.append(
+                    _item_asset_rules.to_dict() if _item_asset_rules is not None else None
+                )
             _dict["asset_rules"] = _items
         return _dict
 

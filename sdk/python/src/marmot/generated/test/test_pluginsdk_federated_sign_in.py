@@ -37,7 +37,7 @@ class TestPluginsdkFederatedSignIn(unittest.TestCase):
                 cloud = '',
                 kind = '',
                 trust = [
-                    marmot.generated.models.pluginsdk/trust_step.pluginsdk.TrustStep(
+                    marmot.generated.models.pluginsdk_trust_step.PluginsdkTrustStep(
                         code = '',
                         filename = '',
                         language = '',

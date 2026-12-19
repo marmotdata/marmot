@@ -73,8 +73,7 @@ class GlossaryListResult(BaseModel):
         _items = []
         if self.terms:
             for _item_terms in self.terms:
-                if _item_terms:
-                    _items.append(_item_terms.to_dict())
+                _items.append(_item_terms.to_dict() if _item_terms is not None else None)
             _dict["terms"] = _items
         return _dict
 

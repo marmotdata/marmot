@@ -73,8 +73,9 @@ class RelatedTermsResponse(BaseModel):
         _items = []
         if self.related_terms:
             for _item_related_terms in self.related_terms:
-                if _item_related_terms:
-                    _items.append(_item_related_terms.to_dict())
+                _items.append(
+                    _item_related_terms.to_dict() if _item_related_terms is not None else None
+                )
             _dict["related_terms"] = _items
         return _dict
 

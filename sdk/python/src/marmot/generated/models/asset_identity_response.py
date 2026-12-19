@@ -77,8 +77,9 @@ class AssetIdentityResponse(BaseModel):
         _items = []
         if self.contributions:
             for _item_contributions in self.contributions:
-                if _item_contributions:
-                    _items.append(_item_contributions.to_dict())
+                _items.append(
+                    _item_contributions.to_dict() if _item_contributions is not None else None
+                )
             _dict["contributions"] = _items
         # override the default output from pydantic by calling `to_dict()` of mrn_parts
         if self.mrn_parts:

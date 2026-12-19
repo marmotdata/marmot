@@ -461,7 +461,9 @@ __all__ = [
     "ZoneBinding",
 ]
 
-if __import__("typing").TYPE_CHECKING:
+import typing as _typing
+
+if _typing.TYPE_CHECKING:
     # import apis into sdk package
     from marmot.generated.api.admin_api import AdminApi as AdminApi
     from marmot.generated.api.agents_api import AgentsApi as AgentsApi
@@ -1365,463 +1367,459 @@ if __import__("typing").TYPE_CHECKING:
     from marmot.generated.models.zone_binding import ZoneBinding as ZoneBinding
 
 else:
-    from lazy_imports import LazyModule, as_package, load
+    from importlib import import_module
 
-    load(
-        LazyModule(
-            *as_package(__file__),
-            ("__version__", __version__),
-            ("__all__", __all__),
-            """# import apis into sdk package
-from marmot.generated.api.admin_api import AdminApi as AdminApi
-from marmot.generated.api.agents_api import AgentsApi as AgentsApi
-from marmot.generated.api.asset_rules_api import AssetRulesApi as AssetRulesApi
-from marmot.generated.api.assets_api import AssetsApi as AssetsApi
-from marmot.generated.api.auth_api import AuthApi as AuthApi
-from marmot.generated.api.docs_api import DocsApi as DocsApi
-from marmot.generated.api.glossary_api import GlossaryApi as GlossaryApi
-from marmot.generated.api.ingestion_api import IngestionApi as IngestionApi
-from marmot.generated.api.knowledge_api import KnowledgeApi as KnowledgeApi
-from marmot.generated.api.lineage_api import LineageApi as LineageApi
-from marmot.generated.api.mcp_api import McpApi as McpApi
-from marmot.generated.api.metrics_api import MetricsApi as MetricsApi
-from marmot.generated.api.notifications_api import NotificationsApi as NotificationsApi
-from marmot.generated.api.owners_api import OwnersApi as OwnersApi
-from marmot.generated.api.pipelines_api import PipelinesApi as PipelinesApi
-from marmot.generated.api.plugins_api import PluginsApi as PluginsApi
-from marmot.generated.api.products_api import ProductsApi as ProductsApi
-from marmot.generated.api.query_api import QueryApi as QueryApi
-from marmot.generated.api.roles_api import RolesApi as RolesApi
-from marmot.generated.api.runs_api import RunsApi as RunsApi
-from marmot.generated.api.search_api import SearchApi as SearchApi
-from marmot.generated.api.service_accounts_api import ServiceAccountsApi as ServiceAccountsApi
-from marmot.generated.api.sso_api import SsoApi as SsoApi
-from marmot.generated.api.teams_api import TeamsApi as TeamsApi
-from marmot.generated.api.ui_api import UiApi as UiApi
-from marmot.generated.api.users_api import UsersApi as UsersApi
-from marmot.generated.api.workload_identity_api import WorkloadIdentityApi as WorkloadIdentityApi
+    _exports = {
+        "AdminApi": ".api.admin_api",
+        "AgentsApi": ".api.agents_api",
+        "AssetRulesApi": ".api.asset_rules_api",
+        "AssetsApi": ".api.assets_api",
+        "AuthApi": ".api.auth_api",
+        "DocsApi": ".api.docs_api",
+        "GlossaryApi": ".api.glossary_api",
+        "IngestionApi": ".api.ingestion_api",
+        "KnowledgeApi": ".api.knowledge_api",
+        "LineageApi": ".api.lineage_api",
+        "McpApi": ".api.mcp_api",
+        "MetricsApi": ".api.metrics_api",
+        "NotificationsApi": ".api.notifications_api",
+        "OwnersApi": ".api.owners_api",
+        "PipelinesApi": ".api.pipelines_api",
+        "PluginsApi": ".api.plugins_api",
+        "ProductsApi": ".api.products_api",
+        "QueryApi": ".api.query_api",
+        "RolesApi": ".api.roles_api",
+        "RunsApi": ".api.runs_api",
+        "SearchApi": ".api.search_api",
+        "ServiceAccountsApi": ".api.service_accounts_api",
+        "SsoApi": ".api.sso_api",
+        "TeamsApi": ".api.teams_api",
+        "UiApi": ".api.ui_api",
+        "UsersApi": ".api.users_api",
+        "WorkloadIdentityApi": ".api.workload_identity_api",
+        "ApiResponse": ".api_response",
+        "ApiClient": ".api_client",
+        "Configuration": ".configuration",
+        "OpenApiException": ".exceptions",
+        "ApiTypeError": ".exceptions",
+        "ApiValueError": ".exceptions",
+        "ApiKeyError": ".exceptions",
+        "ApiAttributeError": ".exceptions",
+        "ApiException": ".exceptions",
+        "APIKey": ".models.api_key",
+        "AWSCredentialStatus": ".models.aws_credential_status",
+        "AcceptInviteRequest": ".models.accept_invite_request",
+        "ActivityResponse": ".models.activity_response",
+        "AddAssetOwnerRequest": ".models.add_asset_owner_request",
+        "AddDataProductAssetsRequest": ".models.add_data_product_assets_request",
+        "AddMemberRequest": ".models.add_member_request",
+        "AddRelatedTermRequest": ".models.add_related_term_request",
+        "AddTermsRequest": ".models.add_terms_request",
+        "AgentRun": ".models.agent_run",
+        "AggregatedMetric": ".models.aggregated_metric",
+        "ApproveCommunityPluginRequest": ".models.approve_community_plugin_request",
+        "Asset": ".models.asset",
+        "AssetContribution": ".models.asset_contribution",
+        "AssetContributionFields": ".models.asset_contribution_fields",
+        "AssetCount": ".models.asset_count",
+        "AssetExternalLink": ".models.asset_external_link",
+        "AssetIdentityResponse": ".models.asset_identity_response",
+        "AssetOwnerMessageResponse": ".models.asset_owner_message_response",
+        "AssetOwnersResponse": ".models.asset_owners_response",
+        "AssetRule": ".models.asset_rule",
+        "AssetRuleAsset": ".models.asset_rule_asset",
+        "AssetRuleAssetsResponse": ".models.asset_rule_assets_response",
+        "AssetRuleExternalLink": ".models.asset_rule_external_link",
+        "AssetRuleListResult": ".models.asset_rule_list_result",
+        "AssetSearchResponse": ".models.asset_search_response",
+        "AssetSource": ".models.asset_source",
+        "AssetSummaryResponse": ".models.asset_summary_response",
+        "AssetTabCounts": ".models.asset_tab_counts",
+        "AssetTerm": ".models.asset_term",
+        "AssetTermLink": ".models.asset_term_link",
+        "AssetTermLinkField": ".models.asset_term_link_field",
+        "AssetTermLinkGroup": ".models.asset_term_link_group",
+        "AssetTypeSummary": ".models.asset_type_summary",
+        "AssetWriterInfo": ".models.asset_writer_info",
+        "AssetsByOwnerResponse": ".models.assets_by_owner_response",
+        "AssetsByProviderResponse": ".models.assets_by_provider_response",
+        "AssetsByTermResponse": ".models.assets_by_term_response",
+        "AssetsByTypeResponse": ".models.assets_by_type_response",
+        "AssetsOwnedResponse": ".models.assets_owned_response",
+        "AssetsWithSchemasResponse": ".models.assets_with_schemas_response",
+        "AuthConfig": ".models.auth_config",
+        "AvailableFilters": ".models.available_filters",
+        "BannerResponse": ".models.banner_response",
+        "BatchAssetResult": ".models.batch_asset_result",
+        "BatchCreateRequest": ".models.batch_create_request",
+        "BatchCreateResponse": ".models.batch_create_response",
+        "BatchDocumentationRequest": ".models.batch_documentation_request",
+        "BatchDocumentationResponse": ".models.batch_documentation_response",
+        "BatchDocumentationResult": ".models.batch_documentation_result",
+        "BatchGetAssetsRequest": ".models.batch_get_assets_request",
+        "BatchGetAssetsResponse": ".models.batch_get_assets_response",
+        "BatchLineageResult": ".models.batch_lineage_result",
+        "Bucket": ".models.bucket",
+        "CheckPluginVersionsResponse": ".models.check_plugin_versions_response",
+        "ColumnEdge": ".models.column_edge",
+        "CommunityAllowanceNeedsRequest": ".models.community_allowance_needs_request",
+        "CommunityAllowancesRequest": ".models.community_allowances_request",
+        "CommunityPluginAllowance": ".models.community_plugin_allowance",
+        "CommunityPluginAllowanceNeeds": ".models.community_plugin_allowance_needs",
+        "CommunityPluginAllowances": ".models.community_plugin_allowances",
+        "CommunityPluginConnectRequest": ".models.community_plugin_connect_request",
+        "CommunityPluginConnectResponse": ".models.community_plugin_connect_response",
+        "CommunityPluginConnected": ".models.community_plugin_connected",
+        "CommunityPluginOAuthAppRequest": ".models.community_plugin_o_auth_app_request",
+        "CommunityPluginRecord": ".models.community_plugin_record",
+        "CommunityPluginRedeemRequest": ".models.community_plugin_redeem_request",
+        "CommunityPluginRepository": ".models.community_plugin_repository",
+        "CommunityPluginReview": ".models.community_plugin_review",
+        "CommunityPluginReviewNotice": ".models.community_plugin_review_notice",
+        "CommunityPluginSignIn": ".models.community_plugin_sign_in",
+        "CommunityPluginSignInsResponse": ".models.community_plugin_sign_ins_response",
+        "CommunityPluginStatus": ".models.community_plugin_status",
+        "CommunityPluginsResponse": ".models.community_plugins_response",
+        "CommunityRegistryEntry": ".models.community_registry_entry",
+        "CommunityRegistryEntryIdentity": ".models.community_registry_entry_identity",
+        "CommunityRegistryEntryRepository": ".models.community_registry_entry_repository",
+        "CommunityRegistryEntryStatus": ".models.community_registry_entry_status",
+        "CommunityRegistryResponse": ".models.community_registry_response",
+        "CommunityRegistryVersion": ".models.community_registry_version",
+        "CompleteRunRequest": ".models.complete_run_request",
+        "ConnectedApp": ".models.connected_app",
+        "ConnectedAppsResponse": ".models.connected_apps_response",
+        "ConnectionTestResult": ".models.connection_test_result",
+        "CreateAPIKeyRequest": ".models.create_api_key_request",
+        "CreateAssetOwner": ".models.create_asset_owner",
+        "CreateAssetRequest": ".models.create_asset_request",
+        "CreateAssetRuleRequest": ".models.create_asset_rule_request",
+        "CreateDataProductRequest": ".models.create_data_product_request",
+        "CreateDocRequest": ".models.create_doc_request",
+        "CreateGlossaryTermRequest": ".models.create_glossary_term_request",
+        "CreateLineageRequest": ".models.create_lineage_request",
+        "CreateRunHistoryRequest": ".models.create_run_history_request",
+        "CreateSSOMappingRequest": ".models.create_sso_mapping_request",
+        "CreateScheduleRequest": ".models.create_schedule_request",
+        "CreateServiceAccountAPIKeyRequest": ".models.create_service_account_api_key_request",
+        "CreateServiceAccountRequest": ".models.create_service_account_request",
+        "CreateStatRequest": ".models.create_stat_request",
+        "CreateTeamRequest": ".models.create_team_request",
+        "CreateTermRequest": ".models.create_term_request",
+        "CreateUserInput": ".models.create_user_input",
+        "CurrentUser": ".models.current_user",
+        "DataProduct": ".models.data_product",
+        "DataProductAssetsResult": ".models.data_product_assets_result",
+        "DataProductFacets": ".models.data_product_facets",
+        "DataProductListResult": ".models.data_product_list_result",
+        "DataProductMember": ".models.data_product_member",
+        "DataProductMembersResult": ".models.data_product_members_result",
+        "DataProductOwner": ".models.data_product_owner",
+        "DataProductOwnerFacet": ".models.data_product_owner_facet",
+        "DataProductOwnerRequest": ".models.data_product_owner_request",
+        "DataProductResolvedAssets": ".models.data_product_resolved_assets",
+        "DataProductRule": ".models.data_product_rule",
+        "DataProductRulePreview": ".models.data_product_rule_preview",
+        "DataProductRuleRequest": ".models.data_product_rule_request",
+        "DataProductRuleType": ".models.data_product_rule_type",
+        "DataProductRulesResponse": ".models.data_product_rules_response",
+        "DataProductTagFacet": ".models.data_product_tag_facet",
+        "DataProductTypeCount": ".models.data_product_type_count",
+        "Dataset": ".models.dataset",
+        "DestroyRunResponse": ".models.destroy_run_response",
+        "DocsCreatePageRequest": ".models.docs_create_page_request",
+        "DocsEntityType": ".models.docs_entity_type",
+        "DocsImageMeta": ".models.docs_image_meta",
+        "DocsMovePageRequest": ".models.docs_move_page_request",
+        "DocsPage": ".models.docs_page",
+        "DocsPageTree": ".models.docs_page_tree",
+        "DocsSearchPagesResponse": ".models.docs_search_pages_response",
+        "DocsStorageStats": ".models.docs_storage_stats",
+        "DocsUpdatePageRequest": ".models.docs_update_page_request",
+        "DocsUploadImageRequest": ".models.docs_upload_image_request",
+        "DocumentErrorResponse": ".models.document_error_response",
+        "DocumentFieldError": ".models.document_field_error",
+        "Documentation": ".models.documentation",
+        "DocumentationCreateRequest": ".models.documentation_create_request",
+        "DocumentationResult": ".models.documentation_result",
+        "Environment": ".models.environment",
+        "ErrorResponse": ".models.error_response",
+        "FacetValue": ".models.facet_value",
+        "Facets": ".models.facets",
+        "FieldAnnotation": ".models.field_annotation",
+        "FieldAnnotationInput": ".models.field_annotation_input",
+        "FieldAnnotationTerm": ".models.field_annotation_term",
+        "FieldAnnotationsResponse": ".models.field_annotations_response",
+        "GetMetricsRequest": ".models.get_metrics_request",
+        "GetMetricsResponse": ".models.get_metrics_response",
+        "GetRuns200Response": ".models.get_runs200_response",
+        "GlossaryListResult": ".models.glossary_list_result",
+        "GlossaryOwner": ".models.glossary_owner",
+        "GlossaryRelatedTerm": ".models.glossary_related_term",
+        "GlossarySuggestedAsset": ".models.glossary_suggested_asset",
+        "GlossarySuggestedAssetsResponse": ".models.glossary_suggested_assets_response",
+        "GlossaryTerm": ".models.glossary_term",
+        "HistogramBucket": ".models.histogram_bucket",
+        "HistogramResponse": ".models.histogram_response",
+        "HostIdentities": ".models.host_identities",
+        "HostIdentity": ".models.host_identity",
+        "IdentityPreviewRequest": ".models.identity_preview_request",
+        "ImagePurpose": ".models.image_purpose",
+        "InviteInfo": ".models.invite_info",
+        "InviteRequest": ".models.invite_request",
+        "InviteResponse": ".models.invite_response",
+        "Job": ".models.job",
+        "JobRun": ".models.job_run",
+        "KnowledgeAboutItem": ".models.knowledge_about_item",
+        "KnowledgeAboutPage": ".models.knowledge_about_page",
+        "KnowledgeAssetRef": ".models.knowledge_asset_ref",
+        "KnowledgeCounts": ".models.knowledge_counts",
+        "KnowledgeEntriesResponse": ".models.knowledge_entries_response",
+        "KnowledgeEntry": ".models.knowledge_entry",
+        "KnowledgeField": ".models.knowledge_field",
+        "KnowledgeFieldType": ".models.knowledge_field_type",
+        "KnowledgeKind": ".models.knowledge_kind",
+        "KnowledgeKindsResponse": ".models.knowledge_kinds_response",
+        "KnowledgeLink": ".models.knowledge_link",
+        "KnowledgeLinkInput": ".models.knowledge_link_input",
+        "KnowledgeLinkPage": ".models.knowledge_link_page",
+        "KnowledgeOption": ".models.knowledge_option",
+        "KnowledgeOwner": ".models.knowledge_owner",
+        "KnowledgeRelation": ".models.knowledge_relation",
+        "KnowledgeReviewedRequest": ".models.knowledge_reviewed_request",
+        "KnowledgeRule": ".models.knowledge_rule",
+        "KnowledgeRuleInput": ".models.knowledge_rule_input",
+        "KnowledgeSaveInput": ".models.knowledge_save_input",
+        "KnowledgeState": ".models.knowledge_state",
+        "KnowledgeStatus": ".models.knowledge_status",
+        "KnowledgeStatusChange": ".models.knowledge_status_change",
+        "KnowledgeSummary": ".models.knowledge_summary",
+        "KnowledgeTeamCount": ".models.knowledge_team_count",
+        "KnowledgeTransitionInput": ".models.knowledge_transition_input",
+        "LineageEdge": ".models.lineage_edge",
+        "LineageNode": ".models.lineage_node",
+        "LineageResponse": ".models.lineage_response",
+        "LineageResult": ".models.lineage_result",
+        "LineageRun": ".models.lineage_run",
+        "ListJobRunsResponse": ".models.list_job_runs_response",
+        "ListMembersResponse": ".models.list_members_response",
+        "ListPluginsResponse": ".models.list_plugins_response",
+        "ListRecentResponse": ".models.list_recent_response",
+        "ListSSOMappingsResponse": ".models.list_sso_mappings_response",
+        "ListSSOSeenGroupsResponse": ".models.list_sso_seen_groups_response",
+        "ListSavedQueriesResponse": ".models.list_saved_queries_response",
+        "ListSchedulesResponse": ".models.list_schedules_response",
+        "ListTeamsResponse": ".models.list_teams_response",
+        "ListUsersResponse": ".models.list_users_response",
+        "LoginRequest": ".models.login_request",
+        "MRNParts": ".models.mrn_parts",
+        "MergeAssetRequest": ".models.merge_asset_request",
+        "MessageResponse": ".models.message_response",
+        "MetadataFieldSuggestion": ".models.metadata_field_suggestion",
+        "MetadataValueSuggestion": ".models.metadata_value_suggestion",
+        "MfaSetupResult": ".models.mfa_setup_result",
+        "MfaStatus": ".models.mfa_status",
+        "OAuthErrorResponse": ".models.o_auth_error_response",
+        "OAuthLinkRequest": ".models.o_auth_link_request",
+        "OAuthScopeDescription": ".models.o_auth_scope_description",
+        "OwnerFacetValue": ".models.owner_facet_value",
+        "OwnerRequest": ".models.owner_request",
+        "Permission": ".models.permission",
+        "PinPluginVersionRequest": ".models.pin_plugin_version_request",
+        "PipelineIdentity": ".models.pipeline_identity",
+        "PluginAdvisory": ".models.plugin_advisory",
+        "PluginIndexStatus": ".models.plugin_index_status",
+        "PluginInfo": ".models.plugin_info",
+        "PluginInstanceStatus": ".models.plugin_instance_status",
+        "PluginPublishedVersion": ".models.plugin_published_version",
+        "PluginRun": ".models.plugin_run",
+        "PluginUpdatesStatus": ".models.plugin_updates_status",
+        "PluginVersionStatus": ".models.plugin_version_status",
+        "PluginsdkAssetField": ".models.pluginsdk_asset_field",
+        "PluginsdkAssetSchema": ".models.pluginsdk_asset_schema",
+        "PluginsdkCapability": ".models.pluginsdk_capability",
+        "PluginsdkConfigField": ".models.pluginsdk_config_field",
+        "PluginsdkFederatedSignIn": ".models.pluginsdk_federated_sign_in",
+        "PluginsdkFieldOption": ".models.pluginsdk_field_option",
+        "PluginsdkFieldType": ".models.pluginsdk_field_type",
+        "PluginsdkFileAccess": ".models.pluginsdk_file_access",
+        "PluginsdkFileRule": ".models.pluginsdk_file_rule",
+        "PluginsdkHostSignIn": ".models.pluginsdk_host_sign_in",
+        "PluginsdkIdentityScope": ".models.pluginsdk_identity_scope",
+        "PluginsdkNetworkRule": ".models.pluginsdk_network_rule",
+        "PluginsdkParamType": ".models.pluginsdk_param_type",
+        "PluginsdkPermissionGrowth": ".models.pluginsdk_permission_growth",
+        "PluginsdkPermissions": ".models.pluginsdk_permissions",
+        "PluginsdkResources": ".models.pluginsdk_resources",
+        "PluginsdkReversibility": ".models.pluginsdk_reversibility",
+        "PluginsdkRiskTier": ".models.pluginsdk_risk_tier",
+        "PluginsdkShowWhen": ".models.pluginsdk_show_when",
+        "PluginsdkSignInMethod": ".models.pluginsdk_sign_in_method",
+        "PluginsdkToolParam": ".models.pluginsdk_tool_param",
+        "PluginsdkToolSpec": ".models.pluginsdk_tool_spec",
+        "PluginsdkTriggerSpec": ".models.pluginsdk_trigger_spec",
+        "PluginsdkTrustStep": ".models.pluginsdk_trust_step",
+        "PluginsdkValidation": ".models.pluginsdk_validation",
+        "PluginserveEnrolInput": ".models.pluginserve_enrol_input",
+        "PluginserveEnrolResult": ".models.pluginserve_enrol_result",
+        "PluginserveEnrolSource": ".models.pluginserve_enrol_source",
+        "PluginservePolicySummary": ".models.pluginserve_policy_summary",
+        "PluginserveServedTools": ".models.pluginserve_served_tools",
+        "PluginserveToolSummary": ".models.pluginserve_tool_summary",
+        "PluginserveTriggerSummary": ".models.pluginserve_trigger_summary",
+        "PreviewRequest": ".models.preview_request",
+        "ProductImageMeta": ".models.product_image_meta",
+        "ProfileRoleSource": ".models.profile_role_source",
+        "ProfileTeam": ".models.profile_team",
+        "QueryAccessRequest": ".models.query_access_request",
+        "QueryAccessRequestInput": ".models.query_access_request_input",
+        "QueryAgentSummariesResponse": ".models.query_agent_summaries_response",
+        "QueryAgentSummary": ".models.query_agent_summary",
+        "QueryAssetContext": ".models.query_asset_context",
+        "QueryAssetPreview": ".models.query_asset_preview",
+        "QueryAssetStats": ".models.query_asset_stats",
+        "QueryColumn": ".models.query_column",
+        "QueryCount": ".models.query_count",
+        "QueryHistoryResponse": ".models.query_history_response",
+        "QueryListSourcesResponse": ".models.query_list_sources_response",
+        "QueryPersonalDataColumn": ".models.query_personal_data_column",
+        "QueryRecord": ".models.query_record",
+        "QueryRefusal": ".models.query_refusal",
+        "QueryRefusedResponse": ".models.query_refused_response",
+        "QueryResult": ".models.query_result",
+        "QueryRunInput": ".models.query_run_input",
+        "QueryRunnerReceipt": ".models.query_runner_receipt",
+        "QuerySource": ".models.query_source",
+        "QuerySourceStats": ".models.query_source_stats",
+        "QuerySourceTable": ".models.query_source_table",
+        "QueryStats": ".models.query_stats",
+        "QueryStatsGroup": ".models.query_stats_group",
+        "QueryStatsPoint": ".models.query_stats_point",
+        "QueryStatsTotals": ".models.query_stats_totals",
+        "QueryStatusResponse": ".models.query_status_response",
+        "QueryUnavailableResponse": ".models.query_unavailable_response",
+        "RecentItem": ".models.recent_item",
+        "RecordRecentViewRequest": ".models.record_recent_view_request",
+        "RecordRunRequest": ".models.record_run_request",
+        "ReindexAcceptedResponse": ".models.reindex_accepted_response",
+        "ReindexStatusResponse": ".models.reindex_status_response",
+        "RelatedTermsResponse": ".models.related_terms_response",
+        "RemoveTermRequest": ".models.remove_term_request",
+        "ReorderDataProductRulesRequest": ".models.reorder_data_product_rules_request",
+        "ResolveCommunityPluginRequest": ".models.resolve_community_plugin_request",
+        "ResolveCommunityUpdateRequest": ".models.resolve_community_update_request",
+        "ResolveMRNResponse": ".models.resolve_mrn_response",
+        "Result": ".models.result",
+        "ResultType": ".models.result_type",
+        "Role": ".models.role",
+        "RoleDocumentProblem": ".models.role_document_problem",
+        "RolePermission": ".models.role_permission",
+        "RulePreview": ".models.rule_preview",
+        "RuleType": ".models.rule_type",
+        "RunCreateAssetRequest": ".models.run_create_asset_request",
+        "RunEntitiesResponse": ".models.run_entities_response",
+        "RunEntity": ".models.run_entity",
+        "RunEvent": ".models.run_event",
+        "RunHistory": ".models.run_history",
+        "RunHistoryResponse": ".models.run_history_response",
+        "RunStatus": ".models.run_status",
+        "RunSummary": ".models.run_summary",
+        "RunsResponse": ".models.runs_response",
+        "SSOGroupRef": ".models.sso_group_ref",
+        "SSOProvider": ".models.sso_provider",
+        "SSOProviderStatus": ".models.sso_provider_status",
+        "SSOProviderStatusList": ".models.sso_provider_status_list",
+        "SSOProvidersResponse": ".models.sso_providers_response",
+        "SSOSeenGroup": ".models.sso_seen_group",
+        "SSOTeamMapping": ".models.sso_team_mapping",
+        "SandboxNeed": ".models.sandbox_need",
+        "SavedQuery": ".models.saved_query",
+        "SavedQueryInput": ".models.saved_query_input",
+        "Schedule": ".models.schedule",
+        "SearchOwnersResponse": ".models.search_owners_response",
+        "SearchResponse": ".models.search_response",
+        "SearchResultOwner": ".models.search_result_owner",
+        "ServeKeyGeneration": ".models.serve_key_generation",
+        "ServeRotateKeysRequest": ".models.serve_rotate_keys_request",
+        "ServiceAccount": ".models.service_account",
+        "ServiceAccountAPIKey": ".models.service_account_api_key",
+        "ServiceAccountAgentRef": ".models.service_account_agent_ref",
+        "SetPluginVersionRequest": ".models.set_plugin_version_request",
+        "SignInSettings": ".models.sign_in_settings",
+        "StaleAsset": ".models.stale_asset",
+        "StaleAssetList": ".models.stale_asset_list",
+        "StartRunRequest": ".models.start_run_request",
+        "Stats": ".models.stats",
+        "StepUpErrorResponse": ".models.step_up_error_response",
+        "StepUpMethod": ".models.step_up_method",
+        "StepUpMethodsResponse": ".models.step_up_methods_response",
+        "StepUpPasswordRequest": ".models.step_up_password_request",
+        "StepUpSSORequest": ".models.step_up_sso_request",
+        "StepUpSSOResponse": ".models.step_up_sso_response",
+        "StepUpTOTPRequest": ".models.step_up_totp_request",
+        "StepUpTokenResponse": ".models.step_up_token_response",
+        "SysinfoBuild": ".models.sysinfo_build",
+        "SysinfoDatabase": ".models.sysinfo_database",
+        "SystemResponse": ".models.system_response",
+        "SystemSearchIndex": ".models.system_search_index",
+        "TagRequest": ".models.tag_request",
+        "Team": ".models.team",
+        "TeamMemberWithUser": ".models.team_member_with_user",
+        "TeamOwner": ".models.team_owner",
+        "TeamSummary": ".models.team_summary",
+        "TestConnectionRequest": ".models.test_connection_request",
+        "TestConnectionResponse": ".models.test_connection_response",
+        "TokenExchangeResponse": ".models.token_exchange_response",
+        "TokenResponse": ".models.token_response",
+        "ToolCall": ".models.tool_call",
+        "ToolCallPayload": ".models.tool_call_payload",
+        "TotalAssetsResponse": ".models.total_assets_response",
+        "UIConfigResponse": ".models.ui_config_response",
+        "UpdateAssetRequest": ".models.update_asset_request",
+        "UpdateAssetRuleRequest": ".models.update_asset_rule_request",
+        "UpdateCommunityPluginRequest": ".models.update_community_plugin_request",
+        "UpdateDataProductRequest": ".models.update_data_product_request",
+        "UpdateMemberRoleRequest": ".models.update_member_role_request",
+        "UpdatePasswordRequest": ".models.update_password_request",
+        "UpdateProfileRequest": ".models.update_profile_request",
+        "UpdateSSOMappingRequest": ".models.update_sso_mapping_request",
+        "UpdateSSOProviderRequest": ".models.update_sso_provider_request",
+        "UpdateScheduleRequest": ".models.update_schedule_request",
+        "UpdateServiceAccountRequest": ".models.update_service_account_request",
+        "UpdateTeamRequest": ".models.update_team_request",
+        "UpdateTermRequest": ".models.update_term_request",
+        "UpdateUserInput": ".models.update_user_input",
+        "UpsertAssetRequest": ".models.upsert_asset_request",
+        "User": ".models.user",
+        "UserIdentity": ".models.user_identity",
+        "UserRole": ".models.user_role",
+        "V1RolesCreateRoleRequest": ".models.v1_roles_create_role_request",
+        "V1RolesReplacePermissionsRequest": ".models.v1_roles_replace_permissions_request",
+        "V1RolesUpdateRoleRequest": ".models.v1_roles_update_role_request",
+        "V1UsersPreferencesUpdate": ".models.v1_users_preferences_update",
+        "V1UsersRecoveryResponse": ".models.v1_users_recovery_response",
+        "V1UsersTOTPRequest": ".models.v1_users_totp_request",
+        "V1UsersUpdatePreferencesRequest": ".models.v1_users_update_preferences_request",
+        "ValidateConfigRequest": ".models.validate_config_request",
+        "ValidateConfigResponse": ".models.validate_config_response",
+        "ValidateRoleResponse": ".models.validate_role_response",
+        "ValidationErrorDetail": ".models.validation_error_detail",
+        "ValidationErrorResponse": ".models.validation_error_response",
+        "WorkloadIdentity": ".models.workload_identity",
+        "WorkloadIdentityKey": ".models.workload_identity_key",
+        "WorkloadIdentityRotateRequest": ".models.workload_identity_rotate_request",
+        "WorkloadidentityDiscovery": ".models.workloadidentity_discovery",
+        "WorkloadidentityJWK": ".models.workloadidentity_jwk",
+        "WorkloadidentityJWKS": ".models.workloadidentity_jwks",
+        "ZoneBinding": ".models.zone_binding",
+    }
 
-# import ApiClient
-from marmot.generated.api_response import ApiResponse as ApiResponse
-from marmot.generated.api_client import ApiClient as ApiClient
-from marmot.generated.configuration import Configuration as Configuration
-from marmot.generated.exceptions import OpenApiException as OpenApiException
-from marmot.generated.exceptions import ApiTypeError as ApiTypeError
-from marmot.generated.exceptions import ApiValueError as ApiValueError
-from marmot.generated.exceptions import ApiKeyError as ApiKeyError
-from marmot.generated.exceptions import ApiAttributeError as ApiAttributeError
-from marmot.generated.exceptions import ApiException as ApiException
+    def __getattr__(name: str) -> object:
+        if (module_name := _exports.get(name)) is None:
+            raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        value = getattr(import_module(module_name, __name__), name)
+        globals()[name] = value
+        return value
 
-# import models into sdk package
-from marmot.generated.models.api_key import APIKey as APIKey
-from marmot.generated.models.aws_credential_status import AWSCredentialStatus as AWSCredentialStatus
-from marmot.generated.models.accept_invite_request import AcceptInviteRequest as AcceptInviteRequest
-from marmot.generated.models.activity_response import ActivityResponse as ActivityResponse
-from marmot.generated.models.add_asset_owner_request import AddAssetOwnerRequest as AddAssetOwnerRequest
-from marmot.generated.models.add_data_product_assets_request import AddDataProductAssetsRequest as AddDataProductAssetsRequest
-from marmot.generated.models.add_member_request import AddMemberRequest as AddMemberRequest
-from marmot.generated.models.add_related_term_request import AddRelatedTermRequest as AddRelatedTermRequest
-from marmot.generated.models.add_terms_request import AddTermsRequest as AddTermsRequest
-from marmot.generated.models.agent_run import AgentRun as AgentRun
-from marmot.generated.models.aggregated_metric import AggregatedMetric as AggregatedMetric
-from marmot.generated.models.approve_community_plugin_request import ApproveCommunityPluginRequest as ApproveCommunityPluginRequest
-from marmot.generated.models.asset import Asset as Asset
-from marmot.generated.models.asset_contribution import AssetContribution as AssetContribution
-from marmot.generated.models.asset_contribution_fields import AssetContributionFields as AssetContributionFields
-from marmot.generated.models.asset_count import AssetCount as AssetCount
-from marmot.generated.models.asset_external_link import AssetExternalLink as AssetExternalLink
-from marmot.generated.models.asset_identity_response import AssetIdentityResponse as AssetIdentityResponse
-from marmot.generated.models.asset_owner_message_response import AssetOwnerMessageResponse as AssetOwnerMessageResponse
-from marmot.generated.models.asset_owners_response import AssetOwnersResponse as AssetOwnersResponse
-from marmot.generated.models.asset_rule import AssetRule as AssetRule
-from marmot.generated.models.asset_rule_asset import AssetRuleAsset as AssetRuleAsset
-from marmot.generated.models.asset_rule_assets_response import AssetRuleAssetsResponse as AssetRuleAssetsResponse
-from marmot.generated.models.asset_rule_external_link import AssetRuleExternalLink as AssetRuleExternalLink
-from marmot.generated.models.asset_rule_list_result import AssetRuleListResult as AssetRuleListResult
-from marmot.generated.models.asset_search_response import AssetSearchResponse as AssetSearchResponse
-from marmot.generated.models.asset_source import AssetSource as AssetSource
-from marmot.generated.models.asset_summary_response import AssetSummaryResponse as AssetSummaryResponse
-from marmot.generated.models.asset_tab_counts import AssetTabCounts as AssetTabCounts
-from marmot.generated.models.asset_term import AssetTerm as AssetTerm
-from marmot.generated.models.asset_term_link import AssetTermLink as AssetTermLink
-from marmot.generated.models.asset_term_link_field import AssetTermLinkField as AssetTermLinkField
-from marmot.generated.models.asset_term_link_group import AssetTermLinkGroup as AssetTermLinkGroup
-from marmot.generated.models.asset_type_summary import AssetTypeSummary as AssetTypeSummary
-from marmot.generated.models.asset_writer_info import AssetWriterInfo as AssetWriterInfo
-from marmot.generated.models.assets_by_owner_response import AssetsByOwnerResponse as AssetsByOwnerResponse
-from marmot.generated.models.assets_by_provider_response import AssetsByProviderResponse as AssetsByProviderResponse
-from marmot.generated.models.assets_by_term_response import AssetsByTermResponse as AssetsByTermResponse
-from marmot.generated.models.assets_by_type_response import AssetsByTypeResponse as AssetsByTypeResponse
-from marmot.generated.models.assets_owned_response import AssetsOwnedResponse as AssetsOwnedResponse
-from marmot.generated.models.assets_with_schemas_response import AssetsWithSchemasResponse as AssetsWithSchemasResponse
-from marmot.generated.models.auth_config import AuthConfig as AuthConfig
-from marmot.generated.models.available_filters import AvailableFilters as AvailableFilters
-from marmot.generated.models.banner_response import BannerResponse as BannerResponse
-from marmot.generated.models.batch_asset_result import BatchAssetResult as BatchAssetResult
-from marmot.generated.models.batch_create_request import BatchCreateRequest as BatchCreateRequest
-from marmot.generated.models.batch_create_response import BatchCreateResponse as BatchCreateResponse
-from marmot.generated.models.batch_documentation_request import BatchDocumentationRequest as BatchDocumentationRequest
-from marmot.generated.models.batch_documentation_response import BatchDocumentationResponse as BatchDocumentationResponse
-from marmot.generated.models.batch_documentation_result import BatchDocumentationResult as BatchDocumentationResult
-from marmot.generated.models.batch_get_assets_request import BatchGetAssetsRequest as BatchGetAssetsRequest
-from marmot.generated.models.batch_get_assets_response import BatchGetAssetsResponse as BatchGetAssetsResponse
-from marmot.generated.models.batch_lineage_result import BatchLineageResult as BatchLineageResult
-from marmot.generated.models.bucket import Bucket as Bucket
-from marmot.generated.models.check_plugin_versions_response import CheckPluginVersionsResponse as CheckPluginVersionsResponse
-from marmot.generated.models.column_edge import ColumnEdge as ColumnEdge
-from marmot.generated.models.community_allowance_needs_request import CommunityAllowanceNeedsRequest as CommunityAllowanceNeedsRequest
-from marmot.generated.models.community_allowances_request import CommunityAllowancesRequest as CommunityAllowancesRequest
-from marmot.generated.models.community_plugin_allowance import CommunityPluginAllowance as CommunityPluginAllowance
-from marmot.generated.models.community_plugin_allowance_needs import CommunityPluginAllowanceNeeds as CommunityPluginAllowanceNeeds
-from marmot.generated.models.community_plugin_allowances import CommunityPluginAllowances as CommunityPluginAllowances
-from marmot.generated.models.community_plugin_connect_request import CommunityPluginConnectRequest as CommunityPluginConnectRequest
-from marmot.generated.models.community_plugin_connect_response import CommunityPluginConnectResponse as CommunityPluginConnectResponse
-from marmot.generated.models.community_plugin_connected import CommunityPluginConnected as CommunityPluginConnected
-from marmot.generated.models.community_plugin_o_auth_app_request import CommunityPluginOAuthAppRequest as CommunityPluginOAuthAppRequest
-from marmot.generated.models.community_plugin_record import CommunityPluginRecord as CommunityPluginRecord
-from marmot.generated.models.community_plugin_redeem_request import CommunityPluginRedeemRequest as CommunityPluginRedeemRequest
-from marmot.generated.models.community_plugin_repository import CommunityPluginRepository as CommunityPluginRepository
-from marmot.generated.models.community_plugin_review import CommunityPluginReview as CommunityPluginReview
-from marmot.generated.models.community_plugin_review_notice import CommunityPluginReviewNotice as CommunityPluginReviewNotice
-from marmot.generated.models.community_plugin_sign_in import CommunityPluginSignIn as CommunityPluginSignIn
-from marmot.generated.models.community_plugin_sign_ins_response import CommunityPluginSignInsResponse as CommunityPluginSignInsResponse
-from marmot.generated.models.community_plugin_status import CommunityPluginStatus as CommunityPluginStatus
-from marmot.generated.models.community_plugins_response import CommunityPluginsResponse as CommunityPluginsResponse
-from marmot.generated.models.community_registry_entry import CommunityRegistryEntry as CommunityRegistryEntry
-from marmot.generated.models.community_registry_entry_identity import CommunityRegistryEntryIdentity as CommunityRegistryEntryIdentity
-from marmot.generated.models.community_registry_entry_repository import CommunityRegistryEntryRepository as CommunityRegistryEntryRepository
-from marmot.generated.models.community_registry_entry_status import CommunityRegistryEntryStatus as CommunityRegistryEntryStatus
-from marmot.generated.models.community_registry_response import CommunityRegistryResponse as CommunityRegistryResponse
-from marmot.generated.models.community_registry_version import CommunityRegistryVersion as CommunityRegistryVersion
-from marmot.generated.models.complete_run_request import CompleteRunRequest as CompleteRunRequest
-from marmot.generated.models.connected_app import ConnectedApp as ConnectedApp
-from marmot.generated.models.connected_apps_response import ConnectedAppsResponse as ConnectedAppsResponse
-from marmot.generated.models.connection_test_result import ConnectionTestResult as ConnectionTestResult
-from marmot.generated.models.create_api_key_request import CreateAPIKeyRequest as CreateAPIKeyRequest
-from marmot.generated.models.create_asset_owner import CreateAssetOwner as CreateAssetOwner
-from marmot.generated.models.create_asset_request import CreateAssetRequest as CreateAssetRequest
-from marmot.generated.models.create_asset_rule_request import CreateAssetRuleRequest as CreateAssetRuleRequest
-from marmot.generated.models.create_data_product_request import CreateDataProductRequest as CreateDataProductRequest
-from marmot.generated.models.create_doc_request import CreateDocRequest as CreateDocRequest
-from marmot.generated.models.create_glossary_term_request import CreateGlossaryTermRequest as CreateGlossaryTermRequest
-from marmot.generated.models.create_lineage_request import CreateLineageRequest as CreateLineageRequest
-from marmot.generated.models.create_run_history_request import CreateRunHistoryRequest as CreateRunHistoryRequest
-from marmot.generated.models.create_sso_mapping_request import CreateSSOMappingRequest as CreateSSOMappingRequest
-from marmot.generated.models.create_schedule_request import CreateScheduleRequest as CreateScheduleRequest
-from marmot.generated.models.create_service_account_api_key_request import CreateServiceAccountAPIKeyRequest as CreateServiceAccountAPIKeyRequest
-from marmot.generated.models.create_service_account_request import CreateServiceAccountRequest as CreateServiceAccountRequest
-from marmot.generated.models.create_stat_request import CreateStatRequest as CreateStatRequest
-from marmot.generated.models.create_team_request import CreateTeamRequest as CreateTeamRequest
-from marmot.generated.models.create_term_request import CreateTermRequest as CreateTermRequest
-from marmot.generated.models.create_user_input import CreateUserInput as CreateUserInput
-from marmot.generated.models.current_user import CurrentUser as CurrentUser
-from marmot.generated.models.data_product import DataProduct as DataProduct
-from marmot.generated.models.data_product_assets_result import DataProductAssetsResult as DataProductAssetsResult
-from marmot.generated.models.data_product_facets import DataProductFacets as DataProductFacets
-from marmot.generated.models.data_product_list_result import DataProductListResult as DataProductListResult
-from marmot.generated.models.data_product_member import DataProductMember as DataProductMember
-from marmot.generated.models.data_product_members_result import DataProductMembersResult as DataProductMembersResult
-from marmot.generated.models.data_product_owner import DataProductOwner as DataProductOwner
-from marmot.generated.models.data_product_owner_facet import DataProductOwnerFacet as DataProductOwnerFacet
-from marmot.generated.models.data_product_owner_request import DataProductOwnerRequest as DataProductOwnerRequest
-from marmot.generated.models.data_product_resolved_assets import DataProductResolvedAssets as DataProductResolvedAssets
-from marmot.generated.models.data_product_rule import DataProductRule as DataProductRule
-from marmot.generated.models.data_product_rule_preview import DataProductRulePreview as DataProductRulePreview
-from marmot.generated.models.data_product_rule_request import DataProductRuleRequest as DataProductRuleRequest
-from marmot.generated.models.data_product_rule_type import DataProductRuleType as DataProductRuleType
-from marmot.generated.models.data_product_rules_response import DataProductRulesResponse as DataProductRulesResponse
-from marmot.generated.models.data_product_tag_facet import DataProductTagFacet as DataProductTagFacet
-from marmot.generated.models.data_product_type_count import DataProductTypeCount as DataProductTypeCount
-from marmot.generated.models.dataset import Dataset as Dataset
-from marmot.generated.models.destroy_run_response import DestroyRunResponse as DestroyRunResponse
-from marmot.generated.models.docs_create_page_request import DocsCreatePageRequest as DocsCreatePageRequest
-from marmot.generated.models.docs_entity_type import DocsEntityType as DocsEntityType
-from marmot.generated.models.docs_image_meta import DocsImageMeta as DocsImageMeta
-from marmot.generated.models.docs_move_page_request import DocsMovePageRequest as DocsMovePageRequest
-from marmot.generated.models.docs_page import DocsPage as DocsPage
-from marmot.generated.models.docs_page_tree import DocsPageTree as DocsPageTree
-from marmot.generated.models.docs_search_pages_response import DocsSearchPagesResponse as DocsSearchPagesResponse
-from marmot.generated.models.docs_storage_stats import DocsStorageStats as DocsStorageStats
-from marmot.generated.models.docs_update_page_request import DocsUpdatePageRequest as DocsUpdatePageRequest
-from marmot.generated.models.docs_upload_image_request import DocsUploadImageRequest as DocsUploadImageRequest
-from marmot.generated.models.document_error_response import DocumentErrorResponse as DocumentErrorResponse
-from marmot.generated.models.document_field_error import DocumentFieldError as DocumentFieldError
-from marmot.generated.models.documentation import Documentation as Documentation
-from marmot.generated.models.documentation_create_request import DocumentationCreateRequest as DocumentationCreateRequest
-from marmot.generated.models.documentation_result import DocumentationResult as DocumentationResult
-from marmot.generated.models.environment import Environment as Environment
-from marmot.generated.models.error_response import ErrorResponse as ErrorResponse
-from marmot.generated.models.facet_value import FacetValue as FacetValue
-from marmot.generated.models.facets import Facets as Facets
-from marmot.generated.models.field_annotation import FieldAnnotation as FieldAnnotation
-from marmot.generated.models.field_annotation_input import FieldAnnotationInput as FieldAnnotationInput
-from marmot.generated.models.field_annotation_term import FieldAnnotationTerm as FieldAnnotationTerm
-from marmot.generated.models.field_annotations_response import FieldAnnotationsResponse as FieldAnnotationsResponse
-from marmot.generated.models.get_metrics_request import GetMetricsRequest as GetMetricsRequest
-from marmot.generated.models.get_metrics_response import GetMetricsResponse as GetMetricsResponse
-from marmot.generated.models.get_runs200_response import GetRuns200Response as GetRuns200Response
-from marmot.generated.models.glossary_list_result import GlossaryListResult as GlossaryListResult
-from marmot.generated.models.glossary_owner import GlossaryOwner as GlossaryOwner
-from marmot.generated.models.glossary_related_term import GlossaryRelatedTerm as GlossaryRelatedTerm
-from marmot.generated.models.glossary_suggested_asset import GlossarySuggestedAsset as GlossarySuggestedAsset
-from marmot.generated.models.glossary_suggested_assets_response import GlossarySuggestedAssetsResponse as GlossarySuggestedAssetsResponse
-from marmot.generated.models.glossary_term import GlossaryTerm as GlossaryTerm
-from marmot.generated.models.histogram_bucket import HistogramBucket as HistogramBucket
-from marmot.generated.models.histogram_response import HistogramResponse as HistogramResponse
-from marmot.generated.models.host_identities import HostIdentities as HostIdentities
-from marmot.generated.models.host_identity import HostIdentity as HostIdentity
-from marmot.generated.models.identity_preview_request import IdentityPreviewRequest as IdentityPreviewRequest
-from marmot.generated.models.image_purpose import ImagePurpose as ImagePurpose
-from marmot.generated.models.invite_info import InviteInfo as InviteInfo
-from marmot.generated.models.invite_request import InviteRequest as InviteRequest
-from marmot.generated.models.invite_response import InviteResponse as InviteResponse
-from marmot.generated.models.job import Job as Job
-from marmot.generated.models.job_run import JobRun as JobRun
-from marmot.generated.models.knowledge_about_item import KnowledgeAboutItem as KnowledgeAboutItem
-from marmot.generated.models.knowledge_about_page import KnowledgeAboutPage as KnowledgeAboutPage
-from marmot.generated.models.knowledge_asset_ref import KnowledgeAssetRef as KnowledgeAssetRef
-from marmot.generated.models.knowledge_counts import KnowledgeCounts as KnowledgeCounts
-from marmot.generated.models.knowledge_entries_response import KnowledgeEntriesResponse as KnowledgeEntriesResponse
-from marmot.generated.models.knowledge_entry import KnowledgeEntry as KnowledgeEntry
-from marmot.generated.models.knowledge_field import KnowledgeField as KnowledgeField
-from marmot.generated.models.knowledge_field_type import KnowledgeFieldType as KnowledgeFieldType
-from marmot.generated.models.knowledge_kind import KnowledgeKind as KnowledgeKind
-from marmot.generated.models.knowledge_kinds_response import KnowledgeKindsResponse as KnowledgeKindsResponse
-from marmot.generated.models.knowledge_link import KnowledgeLink as KnowledgeLink
-from marmot.generated.models.knowledge_link_input import KnowledgeLinkInput as KnowledgeLinkInput
-from marmot.generated.models.knowledge_link_page import KnowledgeLinkPage as KnowledgeLinkPage
-from marmot.generated.models.knowledge_option import KnowledgeOption as KnowledgeOption
-from marmot.generated.models.knowledge_owner import KnowledgeOwner as KnowledgeOwner
-from marmot.generated.models.knowledge_relation import KnowledgeRelation as KnowledgeRelation
-from marmot.generated.models.knowledge_reviewed_request import KnowledgeReviewedRequest as KnowledgeReviewedRequest
-from marmot.generated.models.knowledge_rule import KnowledgeRule as KnowledgeRule
-from marmot.generated.models.knowledge_rule_input import KnowledgeRuleInput as KnowledgeRuleInput
-from marmot.generated.models.knowledge_save_input import KnowledgeSaveInput as KnowledgeSaveInput
-from marmot.generated.models.knowledge_state import KnowledgeState as KnowledgeState
-from marmot.generated.models.knowledge_status import KnowledgeStatus as KnowledgeStatus
-from marmot.generated.models.knowledge_status_change import KnowledgeStatusChange as KnowledgeStatusChange
-from marmot.generated.models.knowledge_summary import KnowledgeSummary as KnowledgeSummary
-from marmot.generated.models.knowledge_team_count import KnowledgeTeamCount as KnowledgeTeamCount
-from marmot.generated.models.knowledge_transition_input import KnowledgeTransitionInput as KnowledgeTransitionInput
-from marmot.generated.models.lineage_edge import LineageEdge as LineageEdge
-from marmot.generated.models.lineage_node import LineageNode as LineageNode
-from marmot.generated.models.lineage_response import LineageResponse as LineageResponse
-from marmot.generated.models.lineage_result import LineageResult as LineageResult
-from marmot.generated.models.lineage_run import LineageRun as LineageRun
-from marmot.generated.models.list_job_runs_response import ListJobRunsResponse as ListJobRunsResponse
-from marmot.generated.models.list_members_response import ListMembersResponse as ListMembersResponse
-from marmot.generated.models.list_plugins_response import ListPluginsResponse as ListPluginsResponse
-from marmot.generated.models.list_recent_response import ListRecentResponse as ListRecentResponse
-from marmot.generated.models.list_sso_mappings_response import ListSSOMappingsResponse as ListSSOMappingsResponse
-from marmot.generated.models.list_sso_seen_groups_response import ListSSOSeenGroupsResponse as ListSSOSeenGroupsResponse
-from marmot.generated.models.list_saved_queries_response import ListSavedQueriesResponse as ListSavedQueriesResponse
-from marmot.generated.models.list_schedules_response import ListSchedulesResponse as ListSchedulesResponse
-from marmot.generated.models.list_teams_response import ListTeamsResponse as ListTeamsResponse
-from marmot.generated.models.list_users_response import ListUsersResponse as ListUsersResponse
-from marmot.generated.models.login_request import LoginRequest as LoginRequest
-from marmot.generated.models.mrn_parts import MRNParts as MRNParts
-from marmot.generated.models.merge_asset_request import MergeAssetRequest as MergeAssetRequest
-from marmot.generated.models.message_response import MessageResponse as MessageResponse
-from marmot.generated.models.metadata_field_suggestion import MetadataFieldSuggestion as MetadataFieldSuggestion
-from marmot.generated.models.metadata_value_suggestion import MetadataValueSuggestion as MetadataValueSuggestion
-from marmot.generated.models.mfa_setup_result import MfaSetupResult as MfaSetupResult
-from marmot.generated.models.mfa_status import MfaStatus as MfaStatus
-from marmot.generated.models.o_auth_error_response import OAuthErrorResponse as OAuthErrorResponse
-from marmot.generated.models.o_auth_link_request import OAuthLinkRequest as OAuthLinkRequest
-from marmot.generated.models.o_auth_scope_description import OAuthScopeDescription as OAuthScopeDescription
-from marmot.generated.models.owner_facet_value import OwnerFacetValue as OwnerFacetValue
-from marmot.generated.models.owner_request import OwnerRequest as OwnerRequest
-from marmot.generated.models.permission import Permission as Permission
-from marmot.generated.models.pin_plugin_version_request import PinPluginVersionRequest as PinPluginVersionRequest
-from marmot.generated.models.pipeline_identity import PipelineIdentity as PipelineIdentity
-from marmot.generated.models.plugin_advisory import PluginAdvisory as PluginAdvisory
-from marmot.generated.models.plugin_index_status import PluginIndexStatus as PluginIndexStatus
-from marmot.generated.models.plugin_info import PluginInfo as PluginInfo
-from marmot.generated.models.plugin_instance_status import PluginInstanceStatus as PluginInstanceStatus
-from marmot.generated.models.plugin_published_version import PluginPublishedVersion as PluginPublishedVersion
-from marmot.generated.models.plugin_run import PluginRun as PluginRun
-from marmot.generated.models.plugin_updates_status import PluginUpdatesStatus as PluginUpdatesStatus
-from marmot.generated.models.plugin_version_status import PluginVersionStatus as PluginVersionStatus
-from marmot.generated.models.pluginsdk_asset_field import PluginsdkAssetField as PluginsdkAssetField
-from marmot.generated.models.pluginsdk_asset_schema import PluginsdkAssetSchema as PluginsdkAssetSchema
-from marmot.generated.models.pluginsdk_capability import PluginsdkCapability as PluginsdkCapability
-from marmot.generated.models.pluginsdk_config_field import PluginsdkConfigField as PluginsdkConfigField
-from marmot.generated.models.pluginsdk_federated_sign_in import PluginsdkFederatedSignIn as PluginsdkFederatedSignIn
-from marmot.generated.models.pluginsdk_field_option import PluginsdkFieldOption as PluginsdkFieldOption
-from marmot.generated.models.pluginsdk_field_type import PluginsdkFieldType as PluginsdkFieldType
-from marmot.generated.models.pluginsdk_file_access import PluginsdkFileAccess as PluginsdkFileAccess
-from marmot.generated.models.pluginsdk_file_rule import PluginsdkFileRule as PluginsdkFileRule
-from marmot.generated.models.pluginsdk_host_sign_in import PluginsdkHostSignIn as PluginsdkHostSignIn
-from marmot.generated.models.pluginsdk_identity_scope import PluginsdkIdentityScope as PluginsdkIdentityScope
-from marmot.generated.models.pluginsdk_network_rule import PluginsdkNetworkRule as PluginsdkNetworkRule
-from marmot.generated.models.pluginsdk_param_type import PluginsdkParamType as PluginsdkParamType
-from marmot.generated.models.pluginsdk_permission_growth import PluginsdkPermissionGrowth as PluginsdkPermissionGrowth
-from marmot.generated.models.pluginsdk_permissions import PluginsdkPermissions as PluginsdkPermissions
-from marmot.generated.models.pluginsdk_resources import PluginsdkResources as PluginsdkResources
-from marmot.generated.models.pluginsdk_reversibility import PluginsdkReversibility as PluginsdkReversibility
-from marmot.generated.models.pluginsdk_risk_tier import PluginsdkRiskTier as PluginsdkRiskTier
-from marmot.generated.models.pluginsdk_show_when import PluginsdkShowWhen as PluginsdkShowWhen
-from marmot.generated.models.pluginsdk_sign_in_method import PluginsdkSignInMethod as PluginsdkSignInMethod
-from marmot.generated.models.pluginsdk_tool_param import PluginsdkToolParam as PluginsdkToolParam
-from marmot.generated.models.pluginsdk_tool_spec import PluginsdkToolSpec as PluginsdkToolSpec
-from marmot.generated.models.pluginsdk_trigger_spec import PluginsdkTriggerSpec as PluginsdkTriggerSpec
-from marmot.generated.models.pluginsdk_trust_step import PluginsdkTrustStep as PluginsdkTrustStep
-from marmot.generated.models.pluginsdk_validation import PluginsdkValidation as PluginsdkValidation
-from marmot.generated.models.pluginserve_enrol_input import PluginserveEnrolInput as PluginserveEnrolInput
-from marmot.generated.models.pluginserve_enrol_result import PluginserveEnrolResult as PluginserveEnrolResult
-from marmot.generated.models.pluginserve_enrol_source import PluginserveEnrolSource as PluginserveEnrolSource
-from marmot.generated.models.pluginserve_policy_summary import PluginservePolicySummary as PluginservePolicySummary
-from marmot.generated.models.pluginserve_served_tools import PluginserveServedTools as PluginserveServedTools
-from marmot.generated.models.pluginserve_tool_summary import PluginserveToolSummary as PluginserveToolSummary
-from marmot.generated.models.pluginserve_trigger_summary import PluginserveTriggerSummary as PluginserveTriggerSummary
-from marmot.generated.models.preview_request import PreviewRequest as PreviewRequest
-from marmot.generated.models.product_image_meta import ProductImageMeta as ProductImageMeta
-from marmot.generated.models.profile_role_source import ProfileRoleSource as ProfileRoleSource
-from marmot.generated.models.profile_team import ProfileTeam as ProfileTeam
-from marmot.generated.models.query_access_request import QueryAccessRequest as QueryAccessRequest
-from marmot.generated.models.query_access_request_input import QueryAccessRequestInput as QueryAccessRequestInput
-from marmot.generated.models.query_agent_summaries_response import QueryAgentSummariesResponse as QueryAgentSummariesResponse
-from marmot.generated.models.query_agent_summary import QueryAgentSummary as QueryAgentSummary
-from marmot.generated.models.query_asset_context import QueryAssetContext as QueryAssetContext
-from marmot.generated.models.query_asset_preview import QueryAssetPreview as QueryAssetPreview
-from marmot.generated.models.query_asset_stats import QueryAssetStats as QueryAssetStats
-from marmot.generated.models.query_column import QueryColumn as QueryColumn
-from marmot.generated.models.query_count import QueryCount as QueryCount
-from marmot.generated.models.query_history_response import QueryHistoryResponse as QueryHistoryResponse
-from marmot.generated.models.query_list_sources_response import QueryListSourcesResponse as QueryListSourcesResponse
-from marmot.generated.models.query_personal_data_column import QueryPersonalDataColumn as QueryPersonalDataColumn
-from marmot.generated.models.query_record import QueryRecord as QueryRecord
-from marmot.generated.models.query_refusal import QueryRefusal as QueryRefusal
-from marmot.generated.models.query_refused_response import QueryRefusedResponse as QueryRefusedResponse
-from marmot.generated.models.query_result import QueryResult as QueryResult
-from marmot.generated.models.query_run_input import QueryRunInput as QueryRunInput
-from marmot.generated.models.query_runner_receipt import QueryRunnerReceipt as QueryRunnerReceipt
-from marmot.generated.models.query_source import QuerySource as QuerySource
-from marmot.generated.models.query_source_stats import QuerySourceStats as QuerySourceStats
-from marmot.generated.models.query_source_table import QuerySourceTable as QuerySourceTable
-from marmot.generated.models.query_stats import QueryStats as QueryStats
-from marmot.generated.models.query_stats_group import QueryStatsGroup as QueryStatsGroup
-from marmot.generated.models.query_stats_point import QueryStatsPoint as QueryStatsPoint
-from marmot.generated.models.query_stats_totals import QueryStatsTotals as QueryStatsTotals
-from marmot.generated.models.query_status_response import QueryStatusResponse as QueryStatusResponse
-from marmot.generated.models.query_unavailable_response import QueryUnavailableResponse as QueryUnavailableResponse
-from marmot.generated.models.recent_item import RecentItem as RecentItem
-from marmot.generated.models.record_recent_view_request import RecordRecentViewRequest as RecordRecentViewRequest
-from marmot.generated.models.record_run_request import RecordRunRequest as RecordRunRequest
-from marmot.generated.models.reindex_accepted_response import ReindexAcceptedResponse as ReindexAcceptedResponse
-from marmot.generated.models.reindex_status_response import ReindexStatusResponse as ReindexStatusResponse
-from marmot.generated.models.related_terms_response import RelatedTermsResponse as RelatedTermsResponse
-from marmot.generated.models.remove_term_request import RemoveTermRequest as RemoveTermRequest
-from marmot.generated.models.reorder_data_product_rules_request import ReorderDataProductRulesRequest as ReorderDataProductRulesRequest
-from marmot.generated.models.resolve_community_plugin_request import ResolveCommunityPluginRequest as ResolveCommunityPluginRequest
-from marmot.generated.models.resolve_community_update_request import ResolveCommunityUpdateRequest as ResolveCommunityUpdateRequest
-from marmot.generated.models.resolve_mrn_response import ResolveMRNResponse as ResolveMRNResponse
-from marmot.generated.models.result import Result as Result
-from marmot.generated.models.result_type import ResultType as ResultType
-from marmot.generated.models.role import Role as Role
-from marmot.generated.models.role_document_problem import RoleDocumentProblem as RoleDocumentProblem
-from marmot.generated.models.role_permission import RolePermission as RolePermission
-from marmot.generated.models.rule_preview import RulePreview as RulePreview
-from marmot.generated.models.rule_type import RuleType as RuleType
-from marmot.generated.models.run_create_asset_request import RunCreateAssetRequest as RunCreateAssetRequest
-from marmot.generated.models.run_entities_response import RunEntitiesResponse as RunEntitiesResponse
-from marmot.generated.models.run_entity import RunEntity as RunEntity
-from marmot.generated.models.run_event import RunEvent as RunEvent
-from marmot.generated.models.run_history import RunHistory as RunHistory
-from marmot.generated.models.run_history_response import RunHistoryResponse as RunHistoryResponse
-from marmot.generated.models.run_status import RunStatus as RunStatus
-from marmot.generated.models.run_summary import RunSummary as RunSummary
-from marmot.generated.models.runs_response import RunsResponse as RunsResponse
-from marmot.generated.models.sso_group_ref import SSOGroupRef as SSOGroupRef
-from marmot.generated.models.sso_provider import SSOProvider as SSOProvider
-from marmot.generated.models.sso_provider_status import SSOProviderStatus as SSOProviderStatus
-from marmot.generated.models.sso_provider_status_list import SSOProviderStatusList as SSOProviderStatusList
-from marmot.generated.models.sso_providers_response import SSOProvidersResponse as SSOProvidersResponse
-from marmot.generated.models.sso_seen_group import SSOSeenGroup as SSOSeenGroup
-from marmot.generated.models.sso_team_mapping import SSOTeamMapping as SSOTeamMapping
-from marmot.generated.models.sandbox_need import SandboxNeed as SandboxNeed
-from marmot.generated.models.saved_query import SavedQuery as SavedQuery
-from marmot.generated.models.saved_query_input import SavedQueryInput as SavedQueryInput
-from marmot.generated.models.schedule import Schedule as Schedule
-from marmot.generated.models.search_owners_response import SearchOwnersResponse as SearchOwnersResponse
-from marmot.generated.models.search_response import SearchResponse as SearchResponse
-from marmot.generated.models.search_result_owner import SearchResultOwner as SearchResultOwner
-from marmot.generated.models.serve_key_generation import ServeKeyGeneration as ServeKeyGeneration
-from marmot.generated.models.serve_rotate_keys_request import ServeRotateKeysRequest as ServeRotateKeysRequest
-from marmot.generated.models.service_account import ServiceAccount as ServiceAccount
-from marmot.generated.models.service_account_api_key import ServiceAccountAPIKey as ServiceAccountAPIKey
-from marmot.generated.models.service_account_agent_ref import ServiceAccountAgentRef as ServiceAccountAgentRef
-from marmot.generated.models.set_plugin_version_request import SetPluginVersionRequest as SetPluginVersionRequest
-from marmot.generated.models.sign_in_settings import SignInSettings as SignInSettings
-from marmot.generated.models.stale_asset import StaleAsset as StaleAsset
-from marmot.generated.models.stale_asset_list import StaleAssetList as StaleAssetList
-from marmot.generated.models.start_run_request import StartRunRequest as StartRunRequest
-from marmot.generated.models.stats import Stats as Stats
-from marmot.generated.models.step_up_error_response import StepUpErrorResponse as StepUpErrorResponse
-from marmot.generated.models.step_up_method import StepUpMethod as StepUpMethod
-from marmot.generated.models.step_up_methods_response import StepUpMethodsResponse as StepUpMethodsResponse
-from marmot.generated.models.step_up_password_request import StepUpPasswordRequest as StepUpPasswordRequest
-from marmot.generated.models.step_up_sso_request import StepUpSSORequest as StepUpSSORequest
-from marmot.generated.models.step_up_sso_response import StepUpSSOResponse as StepUpSSOResponse
-from marmot.generated.models.step_up_totp_request import StepUpTOTPRequest as StepUpTOTPRequest
-from marmot.generated.models.step_up_token_response import StepUpTokenResponse as StepUpTokenResponse
-from marmot.generated.models.sysinfo_build import SysinfoBuild as SysinfoBuild
-from marmot.generated.models.sysinfo_database import SysinfoDatabase as SysinfoDatabase
-from marmot.generated.models.system_response import SystemResponse as SystemResponse
-from marmot.generated.models.system_search_index import SystemSearchIndex as SystemSearchIndex
-from marmot.generated.models.tag_request import TagRequest as TagRequest
-from marmot.generated.models.team import Team as Team
-from marmot.generated.models.team_member_with_user import TeamMemberWithUser as TeamMemberWithUser
-from marmot.generated.models.team_owner import TeamOwner as TeamOwner
-from marmot.generated.models.team_summary import TeamSummary as TeamSummary
-from marmot.generated.models.test_connection_request import TestConnectionRequest as TestConnectionRequest
-from marmot.generated.models.test_connection_response import TestConnectionResponse as TestConnectionResponse
-from marmot.generated.models.token_exchange_response import TokenExchangeResponse as TokenExchangeResponse
-from marmot.generated.models.token_response import TokenResponse as TokenResponse
-from marmot.generated.models.tool_call import ToolCall as ToolCall
-from marmot.generated.models.tool_call_payload import ToolCallPayload as ToolCallPayload
-from marmot.generated.models.total_assets_response import TotalAssetsResponse as TotalAssetsResponse
-from marmot.generated.models.ui_config_response import UIConfigResponse as UIConfigResponse
-from marmot.generated.models.update_asset_request import UpdateAssetRequest as UpdateAssetRequest
-from marmot.generated.models.update_asset_rule_request import UpdateAssetRuleRequest as UpdateAssetRuleRequest
-from marmot.generated.models.update_community_plugin_request import UpdateCommunityPluginRequest as UpdateCommunityPluginRequest
-from marmot.generated.models.update_data_product_request import UpdateDataProductRequest as UpdateDataProductRequest
-from marmot.generated.models.update_member_role_request import UpdateMemberRoleRequest as UpdateMemberRoleRequest
-from marmot.generated.models.update_password_request import UpdatePasswordRequest as UpdatePasswordRequest
-from marmot.generated.models.update_profile_request import UpdateProfileRequest as UpdateProfileRequest
-from marmot.generated.models.update_sso_mapping_request import UpdateSSOMappingRequest as UpdateSSOMappingRequest
-from marmot.generated.models.update_sso_provider_request import UpdateSSOProviderRequest as UpdateSSOProviderRequest
-from marmot.generated.models.update_schedule_request import UpdateScheduleRequest as UpdateScheduleRequest
-from marmot.generated.models.update_service_account_request import UpdateServiceAccountRequest as UpdateServiceAccountRequest
-from marmot.generated.models.update_team_request import UpdateTeamRequest as UpdateTeamRequest
-from marmot.generated.models.update_term_request import UpdateTermRequest as UpdateTermRequest
-from marmot.generated.models.update_user_input import UpdateUserInput as UpdateUserInput
-from marmot.generated.models.upsert_asset_request import UpsertAssetRequest as UpsertAssetRequest
-from marmot.generated.models.user import User as User
-from marmot.generated.models.user_identity import UserIdentity as UserIdentity
-from marmot.generated.models.user_role import UserRole as UserRole
-from marmot.generated.models.v1_roles_create_role_request import V1RolesCreateRoleRequest as V1RolesCreateRoleRequest
-from marmot.generated.models.v1_roles_replace_permissions_request import V1RolesReplacePermissionsRequest as V1RolesReplacePermissionsRequest
-from marmot.generated.models.v1_roles_update_role_request import V1RolesUpdateRoleRequest as V1RolesUpdateRoleRequest
-from marmot.generated.models.v1_users_preferences_update import V1UsersPreferencesUpdate as V1UsersPreferencesUpdate
-from marmot.generated.models.v1_users_recovery_response import V1UsersRecoveryResponse as V1UsersRecoveryResponse
-from marmot.generated.models.v1_users_totp_request import V1UsersTOTPRequest as V1UsersTOTPRequest
-from marmot.generated.models.v1_users_update_preferences_request import V1UsersUpdatePreferencesRequest as V1UsersUpdatePreferencesRequest
-from marmot.generated.models.validate_config_request import ValidateConfigRequest as ValidateConfigRequest
-from marmot.generated.models.validate_config_response import ValidateConfigResponse as ValidateConfigResponse
-from marmot.generated.models.validate_role_response import ValidateRoleResponse as ValidateRoleResponse
-from marmot.generated.models.validation_error_detail import ValidationErrorDetail as ValidationErrorDetail
-from marmot.generated.models.validation_error_response import ValidationErrorResponse as ValidationErrorResponse
-from marmot.generated.models.workload_identity import WorkloadIdentity as WorkloadIdentity
-from marmot.generated.models.workload_identity_key import WorkloadIdentityKey as WorkloadIdentityKey
-from marmot.generated.models.workload_identity_rotate_request import WorkloadIdentityRotateRequest as WorkloadIdentityRotateRequest
-from marmot.generated.models.workloadidentity_discovery import WorkloadidentityDiscovery as WorkloadidentityDiscovery
-from marmot.generated.models.workloadidentity_jwk import WorkloadidentityJWK as WorkloadidentityJWK
-from marmot.generated.models.workloadidentity_jwks import WorkloadidentityJWKS as WorkloadidentityJWKS
-from marmot.generated.models.zone_binding import ZoneBinding as ZoneBinding
-
-""",
-            name=__name__,
-            doc=__doc__,
-        )
-    )
+    def __dir__() -> list[str]:
+        return sorted(globals().keys() | _exports.keys())

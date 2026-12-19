@@ -90,29 +90,29 @@ class QueryStats(BaseModel):
         _items = []
         if self.series:
             for _item_series in self.series:
-                if _item_series:
-                    _items.append(_item_series.to_dict())
+                _items.append(_item_series.to_dict() if _item_series is not None else None)
             _dict["series"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in top_callers (list)
         _items = []
         if self.top_callers:
             for _item_top_callers in self.top_callers:
-                if _item_top_callers:
-                    _items.append(_item_top_callers.to_dict())
+                _items.append(
+                    _item_top_callers.to_dict() if _item_top_callers is not None else None
+                )
             _dict["top_callers"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in top_sources (list)
         _items = []
         if self.top_sources:
             for _item_top_sources in self.top_sources:
-                if _item_top_sources:
-                    _items.append(_item_top_sources.to_dict())
+                _items.append(
+                    _item_top_sources.to_dict() if _item_top_sources is not None else None
+                )
             _dict["top_sources"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in top_tables (list)
         _items = []
         if self.top_tables:
             for _item_top_tables in self.top_tables:
-                if _item_top_tables:
-                    _items.append(_item_top_tables.to_dict())
+                _items.append(_item_top_tables.to_dict() if _item_top_tables is not None else None)
             _dict["top_tables"] = _items
         # override the default output from pydantic by calling `to_dict()` of totals
         if self.totals:

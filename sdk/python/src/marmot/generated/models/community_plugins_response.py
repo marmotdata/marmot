@@ -74,8 +74,7 @@ class CommunityPluginsResponse(BaseModel):
         _items = []
         if self.plugins:
             for _item_plugins in self.plugins:
-                if _item_plugins:
-                    _items.append(_item_plugins.to_dict())
+                _items.append(_item_plugins.to_dict() if _item_plugins is not None else None)
             _dict["plugins"] = _items
         # override the default output from pydantic by calling `to_dict()` of status
         if self.status:

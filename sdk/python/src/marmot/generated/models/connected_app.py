@@ -91,8 +91,11 @@ class ConnectedApp(BaseModel):
         _items = []
         if self.scope_descriptions:
             for _item_scope_descriptions in self.scope_descriptions:
-                if _item_scope_descriptions:
-                    _items.append(_item_scope_descriptions.to_dict())
+                _items.append(
+                    _item_scope_descriptions.to_dict()
+                    if _item_scope_descriptions is not None
+                    else None
+                )
             _dict["scope_descriptions"] = _items
         return _dict
 

@@ -36,7 +36,7 @@ class TestPluginsdkAssetSchema(unittest.TestCase):
                 description = '',
                 display_name = '',
                 fields = [
-                    marmot.generated.models.pluginsdk/asset_field.pluginsdk.AssetField(
+                    marmot.generated.models.pluginsdk_asset_field.PluginsdkAssetField(
                         description = '',
                         name = '',
                         type = '', )

@@ -77,29 +77,27 @@ class Facets(BaseModel):
         _items = []
         if self.asset_types:
             for _item_asset_types in self.asset_types:
-                if _item_asset_types:
-                    _items.append(_item_asset_types.to_dict())
+                _items.append(
+                    _item_asset_types.to_dict() if _item_asset_types is not None else None
+                )
             _dict["asset_types"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in owners (list)
         _items = []
         if self.owners:
             for _item_owners in self.owners:
-                if _item_owners:
-                    _items.append(_item_owners.to_dict())
+                _items.append(_item_owners.to_dict() if _item_owners is not None else None)
             _dict["owners"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in providers (list)
         _items = []
         if self.providers:
             for _item_providers in self.providers:
-                if _item_providers:
-                    _items.append(_item_providers.to_dict())
+                _items.append(_item_providers.to_dict() if _item_providers is not None else None)
             _dict["providers"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in tags (list)
         _items = []
         if self.tags:
             for _item_tags in self.tags:
-                if _item_tags:
-                    _items.append(_item_tags.to_dict())
+                _items.append(_item_tags.to_dict() if _item_tags is not None else None)
             _dict["tags"] = _items
         return _dict
 

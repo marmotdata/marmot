@@ -110,15 +110,13 @@ class ServiceAccount(BaseModel):
         _items = []
         if self.roles:
             for _item_roles in self.roles:
-                if _item_roles:
-                    _items.append(_item_roles.to_dict())
+                _items.append(_item_roles.to_dict() if _item_roles is not None else None)
             _dict["roles"] = _items
         # override the default output from pydantic by calling `to_dict()` of each item in used_by (list)
         _items = []
         if self.used_by:
             for _item_used_by in self.used_by:
-                if _item_used_by:
-                    _items.append(_item_used_by.to_dict())
+                _items.append(_item_used_by.to_dict() if _item_used_by is not None else None)
             _dict["used_by"] = _items
         return _dict
 

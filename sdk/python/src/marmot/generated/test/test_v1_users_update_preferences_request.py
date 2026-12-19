@@ -35,7 +35,7 @@ class TestV1UsersUpdatePreferencesRequest(unittest.TestCase):
         model = V1UsersUpdatePreferencesRequest()
         if include_optional:
             return V1UsersUpdatePreferencesRequest(
-                preferences = marmot.generated.models.v1_users/preferences_update.v1_users.PreferencesUpdate(
+                preferences = marmot.generated.models.v1_users_preferences_update.V1UsersPreferencesUpdate(
                     language = 'en',
                     notifications = {
                         'key' : True
@@ -44,7 +44,7 @@ class TestV1UsersUpdatePreferencesRequest(unittest.TestCase):
             )
         else:
             return V1UsersUpdatePreferencesRequest(
-                preferences = marmot.generated.models.v1_users/preferences_update.v1_users.PreferencesUpdate(
+                preferences = marmot.generated.models.v1_users_preferences_update.V1UsersPreferencesUpdate(
                     language = 'en',
                     notifications = {
                         'key' : True

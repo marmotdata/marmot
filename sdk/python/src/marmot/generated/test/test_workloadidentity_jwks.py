@@ -34,7 +34,7 @@ class TestWorkloadidentityJWKS(unittest.TestCase):
         if include_optional:
             return WorkloadidentityJWKS(
                 keys = [
-                    marmot.generated.models.workloadidentity/jwk.workloadidentity.JWK(
+                    marmot.generated.models.workloadidentity_jwk.WorkloadidentityJWK(
                         alg = '',
                         e = '',
                         kid = '',

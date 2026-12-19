@@ -34,9 +34,9 @@ class TestDocsPageTree(unittest.TestCase):
         if include_optional:
             return DocsPageTree(
                 pages = [
-                    marmot.generated.models.docs/page.docs.Page(
+                    marmot.generated.models.docs_page.DocsPage(
                         children = [
-                            marmot.generated.models.docs/page.docs.Page(
+                            marmot.generated.models.docs_page.DocsPage(
                                 content = '',
                                 created_at = '',
                                 created_by = '',
@@ -63,7 +63,7 @@ class TestDocsPageTree(unittest.TestCase):
                         title = '',
                         updated_at = '', )
                     ],
-                stats = marmot.generated.models.docs/storage_stats.docs.StorageStats(
+                stats = marmot.generated.models.docs_storage_stats.DocsStorageStats(
                     entity_id = '',
                     entity_type = 'asset',
                     image_count = 56,

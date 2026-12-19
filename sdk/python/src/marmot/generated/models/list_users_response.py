@@ -75,8 +75,7 @@ class ListUsersResponse(BaseModel):
         _items = []
         if self.users:
             for _item_users in self.users:
-                if _item_users:
-                    _items.append(_item_users.to_dict())
+                _items.append(_item_users.to_dict() if _item_users is not None else None)
             _dict["users"] = _items
         return _dict
 

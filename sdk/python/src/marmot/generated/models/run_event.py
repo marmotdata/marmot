@@ -97,8 +97,7 @@ class RunEvent(BaseModel):
         _items = []
         if self.inputs:
             for _item_inputs in self.inputs:
-                if _item_inputs:
-                    _items.append(_item_inputs.to_dict())
+                _items.append(_item_inputs.to_dict() if _item_inputs is not None else None)
             _dict["inputs"] = _items
         # override the default output from pydantic by calling `to_dict()` of job
         if self.job:
@@ -107,8 +106,7 @@ class RunEvent(BaseModel):
         _items = []
         if self.outputs:
             for _item_outputs in self.outputs:
-                if _item_outputs:
-                    _items.append(_item_outputs.to_dict())
+                _items.append(_item_outputs.to_dict() if _item_outputs is not None else None)
             _dict["outputs"] = _items
         # override the default output from pydantic by calling `to_dict()` of run
         if self.run:

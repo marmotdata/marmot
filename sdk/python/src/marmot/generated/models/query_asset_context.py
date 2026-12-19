@@ -101,8 +101,9 @@ class QueryAssetContext(BaseModel):
         _items = []
         if self.personal_data:
             for _item_personal_data in self.personal_data:
-                if _item_personal_data:
-                    _items.append(_item_personal_data.to_dict())
+                _items.append(
+                    _item_personal_data.to_dict() if _item_personal_data is not None else None
+                )
             _dict["personal_data"] = _items
         return _dict
 

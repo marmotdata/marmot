@@ -94,8 +94,7 @@ class CreateAssetRuleRequest(BaseModel):
         _items = []
         if self.links:
             for _item_links in self.links:
-                if _item_links:
-                    _items.append(_item_links.to_dict())
+                _items.append(_item_links.to_dict() if _item_links is not None else None)
             _dict["links"] = _items
         return _dict
 

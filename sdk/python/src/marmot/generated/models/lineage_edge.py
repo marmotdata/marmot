@@ -95,8 +95,9 @@ class LineageEdge(BaseModel):
         _items = []
         if self.column_lineage:
             for _item_column_lineage in self.column_lineage:
-                if _item_column_lineage:
-                    _items.append(_item_column_lineage.to_dict())
+                _items.append(
+                    _item_column_lineage.to_dict() if _item_column_lineage is not None else None
+                )
             _dict["column_lineage"] = _items
         return _dict
 
