@@ -58,32 +58,31 @@ type DAGCollection struct {
 
 // Task represents an Airflow task from the REST API
 type Task struct {
-	TaskID              string                 `json:"task_id"`
-	TaskDisplayName     string                 `json:"task_display_name,omitempty"`
-	OperatorName        string                 `json:"operator_name"`
-	ClassRef            *ClassRef              `json:"class_ref,omitempty"`
-	Pool                string                 `json:"pool"`
-	PoolSlots           float64                `json:"pool_slots"`        // a decimal such as 1.0 from Airflow 2
-	ExecutionTimeout    *RetryDelay            `json:"execution_timeout"` // a TimeDelta object like retry_delay
-	TriggerRule         string                 `json:"trigger_rule"`
-	Retries             float64                `json:"retries"` // Airflow 2 sends a decimal such as 2.0, which an int refuses
-	RetryDelay          *RetryDelay            `json:"retry_delay"`
-	RetryExponentialBac bool                   `json:"retry_exponential_backoff"`
-	PriorityWeight      float64                `json:"priority_weight"` // a decimal such as 1.0 from Airflow 2
-	Weight              string                 `json:"weight_rule"`
-	Queue               string                 `json:"queue"`
-	DownstreamTaskIDs   []string               `json:"downstream_task_ids"`
-	UpstreamTaskIDs     []string               `json:"upstream_task_ids"`
-	DependsOnPast       bool                   `json:"depends_on_past"`
-	WaitForDownstream   bool                   `json:"wait_for_downstream"`
-	StartDate           *string                `json:"start_date"`
-	EndDate             *string                `json:"end_date"`
-	UIColor             string                 `json:"ui_color"`
-	UIFgcolor           string                 `json:"ui_fgcolor"`
-	TemplateFields      []string               `json:"template_fields"`
-	ExtraLinks          []ExtraLink            `json:"extra_links"`
-	SubDag              *SubDAG                `json:"sub_dag,omitempty"`
-	Params              map[string]interface{} `json:"params,omitempty"`
+	TaskID            string                 `json:"task_id"`
+	TaskDisplayName   string                 `json:"task_display_name,omitempty"`
+	OperatorName      string                 `json:"operator_name"`
+	ClassRef          *ClassRef              `json:"class_ref,omitempty"`
+	Pool              string                 `json:"pool"`
+	PoolSlots         float64                `json:"pool_slots"`        // a decimal such as 1.0 from Airflow 2
+	ExecutionTimeout  *RetryDelay            `json:"execution_timeout"` // a TimeDelta object like retry_delay
+	TriggerRule       string                 `json:"trigger_rule"`
+	Retries           float64                `json:"retries"` // Airflow 2 sends a decimal such as 2.0, which an int refuses
+	RetryDelay        *RetryDelay            `json:"retry_delay"`
+	PriorityWeight    float64                `json:"priority_weight"` // a decimal such as 1.0 from Airflow 2
+	Weight            string                 `json:"weight_rule"`
+	Queue             string                 `json:"queue"`
+	DownstreamTaskIDs []string               `json:"downstream_task_ids"`
+	UpstreamTaskIDs   []string               `json:"upstream_task_ids"`
+	DependsOnPast     bool                   `json:"depends_on_past"`
+	WaitForDownstream bool                   `json:"wait_for_downstream"`
+	StartDate         *string                `json:"start_date"`
+	EndDate           *string                `json:"end_date"`
+	UIColor           string                 `json:"ui_color"`
+	UIFgcolor         string                 `json:"ui_fgcolor"`
+	TemplateFields    []string               `json:"template_fields"`
+	ExtraLinks        []ExtraLink            `json:"extra_links"`
+	SubDag            *SubDAG                `json:"sub_dag,omitempty"`
+	Params            map[string]interface{} `json:"params,omitempty"`
 }
 
 // ClassRef is the operator class Airflow 2 reports for a task.

@@ -64,6 +64,17 @@ func TestTaskCollectionDecodesAirflow210(t *testing.T) {
 	assert.Equal(t, "EmptyOperator", tasks.Tasks[0].ClassRef.ClassName)
 }
 
+// TestTaskCollectionDecodesAirflow34 checks a tasks response recorded from Airflow 3.4.1, which sends retry_exponential_backoff as a number (0.0) where earlier releases sent a bool, decodes with every task.
+func TestTaskCollectionDecodesAirflow34(t *testing.T) {
+	body, err := os.ReadFile("testdata/airflow-3.4-tasks.json")
+	require.NoError(t, err)
+	var tasks TaskCollection
+	require.NoError(t, json.Unmarshal(body, &tasks))
+	require.Len(t, tasks.Tasks, 3)
+	assert.Equal(t, "extract", tasks.Tasks[0].TaskID)
+	assert.Equal(t, []string{"transform"}, tasks.Tasks[0].DownstreamTaskIDs)
+}
+
 // TestDiscoverDecimalRetries checks a task whose retries arrives as a decimal, as Airflow 2 sends it, is still discovered with its retry count.
 func TestDiscoverDecimalRetries(t *testing.T) {
 	srv, _ := airflow2Server(t)
