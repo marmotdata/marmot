@@ -152,7 +152,7 @@ The release action, `marmot plugins check-release` and the plugin registry check
 
 | Code | Means | Fix |
 | --- | --- | --- |
-| `image-unavailable` | The image or its signatures can't be read, or after 5 hourly checks the registry still couldn't pull the release | Push the release with the plugin release action and make the package public. The registry checks again when you tag a new version |
+| `image-unavailable` | The image or its signatures can't be read, or the registry still couldn't pull the release after 5 checks, which it spaces further apart each time | Push the release with the plugin release action and make the package public. The registry checks again when you tag a new version |
 | `image-invalid` | The reference isn't an OCI image index, or the index is far larger or not valid JSON | Release with the plugin release action |
 | `version-missing` | The image index has no version annotation | Release with the plugin release action, which sets it from the tag |
 | `version-invalid` | The version isn't of the form `1.2.0` | Tag releases `v<major>.<minor>.<patch>`, such as `v0.1.0` |

@@ -154,7 +154,7 @@ gh repo edit --add-topic marmot-plugin
   </Step>
   <Step title="See it listed">
 
-The registry looks for new releases every hour, checks each one and lists it. A release whose image it can't pull yet stays pending for 5 hourly checks before it fails. Read its result for your plugin:
+The registry looks for new releases every hour, checks each one and lists it. A release whose image it can't pull yet stays pending for 5 checks before it fails. The registry waits longer between those checks each time, starting at an hour. Read its result for your plugin:
 
 ```bash
 marmot plugins status kelp-data/warehouse
