@@ -1,7 +1,7 @@
 # Metabase with its default H2 application database and bundled Sample Database, seeded by the metabase plugin test through the REST API. Pinned by digest; the tag is a note.
 services:
   metabase:
-    image: metabase/metabase@sha256:e3452160d3985c27e45ef4b0894dcae165d0d0f82a227cd7dd4c2afe4cb4f13a # metabase/metabase:latest
+    image: metabase/metabase@sha256:1bbd05c2b96eb3010a9334dbc203e7ca073c32f8e6a2562449cc5d0316f0989c # metabase/metabase:v0.66.2
     environment:
       JAVA_OPTS: "-Xmx1g"
       MB_LOAD_SAMPLE_CONTENT: "false"
