@@ -634,7 +634,7 @@ func (tc *ToolContext) fetch(ctx context.Context, req *mcpsdk.CallToolRequest, i
 	}
 	if len(out.Items) == 0 {
 		if failed {
-			return unavailable("read that"), out, nil
+			return withOutput(unavailable("read that"), out), out, nil
 		}
 		var next []step
 		for _, c := range candidates {
@@ -643,7 +643,7 @@ func (tc *ToolContext) fetch(ctx context.Context, req *mcpsdk.CallToolRequest, i
 		if len(next) == 0 {
 			next = append(next, step{"search for it", "search", map[string]any{"query": ids[0]}})
 		}
-		return toolError(codeNotFound, fmt.Sprintf("Nothing in Marmot matches %s.", strings.Join(quoteAll(out.NotFound), ", ")), next...), out, nil
+		return withOutput(toolError(codeNotFound, fmt.Sprintf("Nothing in Marmot matches %s.", strings.Join(quoteAll(out.NotFound), ", ")), next...), out), out, nil
 	}
 	text := strings.Join(texts, "\n\n---\n\n")
 	if len(out.NotFound) > 0 {

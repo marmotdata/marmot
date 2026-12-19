@@ -99,7 +99,8 @@ func (tc *ToolContext) updateEntity(ctx context.Context, _ *mcpsdk.CallToolReque
 	var done []string
 	fail := func(what string, err error) (*mcpsdk.CallToolResult, UpdateEntityOutput, error) {
 		log.Warn().Err(err).Msg("MCP update_entity " + what)
-		return toolError(codeUnavailable, partialFailureDetail(what, done)), UpdateEntityOutput{Changes: done}, nil
+		out := UpdateEntityOutput{Changes: done}
+		return withOutput(toolError(codeUnavailable, partialFailureDetail(what, done)), out), out, nil
 	}
 	by := ""
 	if tc.principal != nil {

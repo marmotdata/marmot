@@ -106,6 +106,14 @@ func toolError(code, message string, next ...step) *mcpsdk.CallToolResult {
 	return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: scrubAnswer(b.String())}}, IsError: true}
 }
 
+// withOutput attaches out as the structured content of an error result: the MCP SDK leaves an error result's structured content empty, so a tool whose error still carries data an agent should read, such as which ids were not found, sets it here.
+func withOutput(res *mcpsdk.CallToolResult, out any) *mcpsdk.CallToolResult {
+	if b, err := json.Marshal(out); err == nil {
+		res.StructuredContent = json.RawMessage(b)
+	}
+	return res
+}
+
 // unavailable is the answer when a backend call failed; the cause is logged by the caller, never shown, and the agent is told a retry may work.
 func unavailable(what string) *mcpsdk.CallToolResult {
 	return toolError(codeUnavailable, fmt.Sprintf("Marmot couldn't %s just now. Retry the same call once; if it fails again, tell the user Marmot is having trouble.", what))
