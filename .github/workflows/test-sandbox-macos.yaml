@@ -44,6 +44,42 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # Runs a small Go program under profiles from the most open to the one plugins get and prints how each ended, so a failure of the tests below shows which layer stops a program from starting. It never fails the job.
+      - name: Bisect the sandbox profile
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          set +e
+          sysctl kern.osproductversion
+          for dir in /System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/ /System/Cryptexes/OS /System/Volumes/Preboot; do
+            echo "== ls -la $dir"
+            ls -la "$dir"
+          done
+          echo "::group::system.sb"
+          cat /System/Library/Sandbox/Profiles/system.sb
+          echo "::endgroup::"
+          # The same kind of place a plugin runs from: a private temporary directory, with links resolved as the profile matches real paths.
+          dir="$(cd "$(mktemp -d)" && pwd -P)"
+          mkdir -p "$dir/s" "$dir/bin" "$dir/src"
+          printf 'package main\n\nimport "fmt"\n\nfunc main() { fmt.Println("hello from inside the sandbox") }\n' > "$dir/src/main.go"
+          (cd "$dir/src" && go mod init hello >/dev/null 2>&1 && go build -o "$dir/bin/mp-bisect" .)
+          hello="$dir/bin/mp-bisect"
+          MARMOT_SANDBOX_PROFILE_OUT="$dir/generated.sb" MARMOT_SANDBOX_PROFILE_BINARY="$hello" MARMOT_SANDBOX_PROFILE_SCRATCH="$dir/s" \
+            go test -count=1 -run '^TestWriteSeatbeltProfile$' ./internal/plugin/sandbox/
+          echo "::group::Generated profile"
+          cat "$dir/generated.sb"
+          echo "::endgroup::"
+          run() {
+            echo "== $1"
+            (cd "$dir/s" && /usr/bin/sandbox-exec -p "$2" "$hello")
+            echo "exit status $?"
+          }
+          run "allow default" '(version 1)(allow default)'
+          run "system.sb with exec and reads" '(version 1)(deny default)(import "system.sb")(allow process-exec*)(allow file-read*)'
+          run "no system.sb, exec, reads, code maps and system values" '(version 1)(deny default)(allow process-exec*)(allow process-fork)(allow file-read*)(allow file-map-executable)(allow sysctl-read)(allow signal (target self))(allow process-info* (target self))'
+          run "generated profile" "$(cat "$dir/generated.sb")"
+          exit 0
+
       - name: Run the adversarial tests
         run: go test -v -count=1 ./internal/plugin/sandbox/ ./internal/plugin/ -run 'Escape|SelfCheck|Cgo|Community|ResolveFiles|Broker|ParseTarget|Classify'
         env:
