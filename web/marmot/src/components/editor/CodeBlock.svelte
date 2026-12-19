@@ -46,8 +46,8 @@
 	}
 </script>
 
-<div class="code-block relative rounded-md">
-	<div class="absolute top-space-2 right-space-2 z-10">
+<div class="code-block relative rounded-mm-md">
+	<div class="absolute top-mm-space-2 right-mm-space-2 z-10">
 		<mm-button
 			variant="ghost"
 			size="sm"

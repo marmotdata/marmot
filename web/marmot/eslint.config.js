@@ -101,20 +101,20 @@ export default ts.config(
 		}
 	},
 	{
-		// R-DS-2: Tailwind classes come from the token preset, so arbitrary values (`bg-[#fff]`, `p-[13px]`) are refused. Existing ones are in eslint-suppressions.json, which can only shrink.
+		// R-DS-2: Tailwind classes come from the token theme, so arbitrary values (`bg-[#fff]`, `p-[13px]`) are refused. Existing ones are in eslint-suppressions.json, which can only shrink.
 		files: ['src/**/*.svelte', 'src/**/*.ts'],
 		ignores: ['src/lib/paraglide/**', 'src/lib/icon-*', 'src/lib/schema/generated/**', '**/*.d.ts'],
 		plugins: { 'better-tailwindcss': betterTailwind },
-		settings: { 'better-tailwindcss': { tailwindConfig: 'tailwind.config.js' } },
+		settings: { 'better-tailwindcss': { entryPoint: 'src/app.css' } },
 		rules: {
 			'better-tailwindcss/no-restricted-classes': [
 				'error',
 				{
 					restrict: [
 						{
-							pattern: '^(?:[\\w-]+:)*!?-?[\\w-]+-\\[[^\\]]+\\]$',
+							pattern: '^(?:[\\w-]+:)*!?-?[\\w-]+-\\[[^\\]]+\\]!?$',
 							message:
-								'Arbitrary Tailwind value "$0": use a class from the token preset or a component from the library.'
+								'Arbitrary Tailwind value "$0": use a class from the token theme or a component from the library.'
 						}
 					]
 				}

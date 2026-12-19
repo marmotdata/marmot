@@ -42,7 +42,10 @@
 		<mm-code-sample language="json" filename=".cursor/mcp.json" code={cursor}></mm-code-sample>
 		<mm-text variant="caption" tone="secondary" block>{m.home_connect_cursor_signin()}</mm-text>
 	{:else}
-		<ol class="mm-stack list-decimal ps-5 text-dense text-mm-text" style="--mm-gap: var(--space-1)">
+		<ol
+			class="mm-stack list-decimal ps-5 text-mm-dense text-mm-text"
+			style="--mm-gap: var(--space-1)"
+		>
 			<li>{m.home_connect_claude_ai_step1()}</li>
 			<li>{m.home_connect_claude_ai_step2()}</li>
 		</ol>

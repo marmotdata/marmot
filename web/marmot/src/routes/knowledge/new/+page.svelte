@@ -273,7 +273,7 @@
 					heading={m.knowledge_new_writeup_heading()}
 					description={m.knowledge_new_writeup_description()}
 				>
-					<ol class="outline">
+					<ol class="writeup-outline">
 						{#each outline as h (h)}
 							<li>{h}</li>
 						{/each}
@@ -299,13 +299,13 @@
 	.pull-up {
 		margin-block-start: calc(-1 * var(--space-3));
 	}
-	.outline {
+	.writeup-outline {
 		margin: 0;
 		padding-inline-start: var(--space-5);
 		color: var(--mm-text-2);
 		font: var(--text-dense);
 	}
-	.outline li + li {
+	.writeup-outline li + li {
 		margin-block-start: var(--space-1);
 	}
 	.footer {

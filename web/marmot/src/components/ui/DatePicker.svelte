@@ -126,7 +126,7 @@
 		onclick={toggle}
 		aria-haspopup="dialog"
 		aria-expanded={open}
-		class="flex h-[var(--mm-control)] items-center gap-2 rounded-sm border border-mm-control-border bg-mm-surface px-[10px] text-dense hover:border-mm-text {selectedLabel
+		class="flex h-[var(--mm-control)] items-center gap-2 rounded-mm-sm border border-mm-control-border bg-mm-surface px-[10px] text-mm-dense hover:border-mm-text {selectedLabel
 			? 'text-mm-text'
 			: 'text-mm-text-3'}"
 	>
@@ -138,7 +138,7 @@
 
 	{#if open}
 		<div
-			class="absolute left-0 top-full mt-2 z-20 w-64 p-3 bg-mm-raised border border-mm-rule rounded-md shadow-float"
+			class="absolute left-0 top-full mt-2 z-20 w-64 p-3 bg-mm-raised border border-mm-rule rounded-mm-md shadow-mm-float"
 			role="dialog"
 			aria-label={m.ui_datepicker_choose_date_aria()}
 		>
@@ -147,16 +147,16 @@
 					type="button"
 					onclick={previousMonth}
 					aria-label={m.ui_datepicker_previous_month_aria()}
-					class="p-1 rounded-md text-mm-text-2 hover:bg-mm-sunken hover:text-mm-text"
+					class="p-1 rounded-mm-md text-mm-text-2 hover:bg-mm-sunken hover:text-mm-text"
 				>
 					<span class="block w-4 h-4"><Icon icon="material-symbols:chevron-left" /></span>
 				</button>
-				<span class="text-dense font-semibold text-mm-text">{monthLabel}</span>
+				<span class="text-mm-dense font-semibold text-mm-text">{monthLabel}</span>
 				<button
 					type="button"
 					onclick={nextMonth}
 					aria-label={m.ui_datepicker_next_month_aria()}
-					class="p-1 rounded-md text-mm-text-2 hover:bg-mm-sunken hover:text-mm-text"
+					class="p-1 rounded-mm-md text-mm-text-2 hover:bg-mm-sunken hover:text-mm-text"
 				>
 					<span class="block w-4 h-4"><Icon icon="material-symbols:chevron-right" /></span>
 				</button>
@@ -164,7 +164,7 @@
 
 			<div class="grid grid-cols-7 gap-y-1 text-center">
 				{#each weekdays as weekday (weekday)}
-					<span class="text-caption font-semibold text-mm-text-2 py-1">{weekday}</span>
+					<span class="text-mm-caption font-semibold text-mm-text-2 py-1">{weekday}</span>
 				{/each}
 				{#each Array(leadingBlanks) as _, i (i)}
 					<span></span>
@@ -175,7 +175,7 @@
 						type="button"
 						onclick={() => select(day)}
 						disabled={isDisabled(day)}
-						class="w-8 h-8 mx-auto flex items-center justify-center rounded-sm text-dense tabular-nums transition-colors
+						class="w-8 h-8 mx-auto flex items-center justify-center rounded-mm-sm text-mm-dense tabular-nums transition-colors
 							{isSelected(day)
 							? 'bg-mm-text text-mm-on-inverse font-semibold'
 							: isToday(day)

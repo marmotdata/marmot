@@ -283,7 +283,7 @@
 			},
 			editorProps: {
 				attributes: {
-					class: 'max-w-none focus:outline-none min-h-[100px] px-3 py-2'
+					class: 'max-w-none focus:outline-hidden min-h-[100px] px-3 py-2'
 				}
 			}
 		});
@@ -360,7 +360,7 @@
 </script>
 
 <div
-	class="rte border border-mm-control-border rounded-sm bg-mm-surface {disabled
+	class="rte border border-mm-control-border rounded-mm-sm bg-mm-surface {disabled
 		? 'opacity-50'
 		: ''}"
 >
@@ -518,12 +518,12 @@
 
 		{#if enableMentions}
 			<div class="w-px h-6 bg-mm-rule mx-1" aria-hidden="true"></div>
-			<span class="px-2 py-1 text-caption text-mm-text-2">{m.editor_mention_hint()}</span>
+			<span class="px-2 py-1 text-mm-caption text-mm-text-2">{m.editor_mention_hint()}</span>
 		{/if}
 	</div>
 
 	<!-- Editor -->
-	<div bind:this={element} class="bg-mm-surface rounded-b-sm text-mm-text"></div>
+	<div bind:this={element} class="bg-mm-surface rounded-b-mm-sm text-mm-text"></div>
 </div>
 
 <style>

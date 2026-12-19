@@ -117,7 +117,7 @@
 		{/each}
 
 		{#if showTagInput}
-			<span class="inline-flex items-center gap-space-1">
+			<span class="inline-flex items-center gap-mm-space-1">
 				<input
 					type="text"
 					bind:value={newTag}
@@ -127,7 +127,7 @@
 					}}
 					placeholder={m.tags_new_tag_placeholder()}
 					aria-label={m.tags_enter_new_tag_aria()}
-					class="{INPUT} h-[var(--control-h-sm)] !w-32 py-0"
+					class="{INPUT} h-[var(--control-h-sm)] w-32! py-0"
 					autofocus
 				/>
 				<mm-button
@@ -163,6 +163,6 @@
 	</div>
 
 	{#if tags.length === 0 && !canEdit}
-		<p class="text-caption text-mm-text-2">{m.tags_none()}</p>
+		<p class="text-mm-caption text-mm-text-2">{m.tags_none()}</p>
 	{/if}
 </div>

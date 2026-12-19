@@ -18,12 +18,12 @@
 	let warnings = $derived(diagnostics.length - errors);
 </script>
 
-<div class="rounded-md border border-mm-rule" aria-live="polite">
+<div class="rounded-mm-md border border-mm-rule" aria-live="polite">
 	<div class="flex items-center justify-between gap-3 border-b border-mm-rule px-3 py-2">
-		<h4 class="text-label text-mm-text-2">
+		<h4 class="text-mm-label text-mm-text-2">
 			{m.ui_document_problems_heading()}
 		</h4>
-		<span class="flex items-center gap-3 text-caption tabular-nums text-mm-text-2">
+		<span class="flex items-center gap-3 text-mm-caption tabular-nums text-mm-text-2">
 			{#if checking}
 				<span class="flex items-center gap-1">
 					<IconifyIcon icon="material-symbols:progress-activity" class="h-3.5 w-3.5 animate-spin" />
@@ -45,7 +45,7 @@
 		</span>
 	</div>
 	{#if diagnostics.length === 0}
-		<p class="flex items-center gap-1.5 px-3 py-2.5 text-caption text-mm-text-2">
+		<p class="flex items-center gap-1.5 px-3 py-2.5 text-mm-caption text-mm-text-2">
 			<IconifyIcon
 				icon="material-symbols:check-circle-outline"
 				class="h-3.5 w-3.5 text-mm-success"
@@ -58,7 +58,7 @@
 				<li>
 					<button
 						type="button"
-						class="flex w-full items-start gap-2 px-3 py-2 text-left text-caption transition-colors hover:bg-mm-sunken focus-visible:bg-mm-sunken"
+						class="flex w-full items-start gap-2 px-3 py-2 text-left text-mm-caption transition-colors hover:bg-mm-sunken focus-visible:bg-mm-sunken"
 						onclick={() => onSelect?.(diagnostic)}
 					>
 						<IconifyIcon
@@ -72,7 +72,9 @@
 						<span class="min-w-0 flex-1 text-mm-text">
 							{diagnostic.message}
 							{#if diagnostic.path}
-								<code class="ml-1 font-mono text-mono-dense text-mm-text-2">{diagnostic.path}</code>
+								<code class="ml-1 font-mm-mono text-mm-mono-dense text-mm-text-2">
+									{diagnostic.path}
+								</code>
 							{/if}
 						</span>
 						{#if diagnostic.line}

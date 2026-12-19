@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { sveltekit } from '@sveltejs/kit/vite';
+import tailwindcss from '@tailwindcss/vite';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import adapter from '@sveltejs/adapter-static';
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
@@ -33,6 +34,7 @@ export default defineConfig(({ command }) => ({
 			// One module per message tree-shakes best for production, but the dev server serves modules unbundled, so it would fetch thousands of them on every page load. One module per locale keeps dev to a handful of requests.
 			outputStructure: command === 'build' ? 'message-modules' : 'locale-modules'
 		}),
+		tailwindcss(),
 		sveltekit({
 			preprocess: vitePreprocess(),
 			compilerOptions: {

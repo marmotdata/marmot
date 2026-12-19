@@ -263,7 +263,7 @@
 		open={expandedDetails[key]}
 		ontoggle={(e) => (expandedDetails[key] = e.currentTarget.open)}
 	>
-		<summary class="flex cursor-pointer list-none items-start gap-space-1 text-mm-text">
+		<summary class="flex cursor-pointer list-none items-start gap-mm-space-1 text-mm-text">
 			<mm-icon
 				name="chevron-right"
 				class="mt-[3px] flex-none text-mm-text-2 transition-transform group-open/details:rotate-90"
@@ -274,14 +274,14 @@
 				<span
 					class="metadata-preview block max-w-full {preview.includes('\n')
 						? 'line-clamp-2 whitespace-pre-line'
-						: 'truncate'} break-all text-caption text-mm-text-2"
+						: 'truncate'} break-all text-mm-caption text-mm-text-2"
 				>
 					{preview}
 				</span>
 			</span>
 		</summary>
 		<pre
-			class="mt-space-2 whitespace-pre-wrap break-all rounded-sm bg-mm-sunken p-space-2 font-mono text-mono-dense text-mm-text">{content}</pre>
+			class="mt-mm-space-2 whitespace-pre-wrap break-all rounded-mm-sm bg-mm-sunken p-mm-space-2 font-mm-mono text-mm-mono-dense text-mm-text">{content}</pre>
 	</details>
 {/snippet}
 
@@ -294,14 +294,14 @@
 		hide-toolbar={metadataEntries.length < 8}
 	></mm-metadata-viewer>
 {:else}
-	<div class="rounded-md border border-mm-rule bg-mm-surface">
+	<div class="rounded-mm-md border border-mm-rule bg-mm-surface">
 		{#if metadataEntries.length === 0 && !showAddRow}
-			<p class="px-space-5 py-space-6 text-center text-caption text-mm-text-2">
+			<p class="px-mm-space-5 py-mm-space-6 text-center text-mm-caption text-mm-text-2">
 				{m.shared_metadata_none_yet()}
 			</p>
 		{:else}
 			<div class="overflow-x-auto" tabindex="-1">
-				<table class="min-w-full text-dense">
+				<table class="min-w-full text-mm-dense">
 					<thead>
 						<tr class="border-b border-mm-rule">
 							<th scope="col" class="{TH} w-1/3">{m.shared_metadata_key_header()}</th>
@@ -316,10 +316,10 @@
 					<tbody class={TBODY}>
 						{#each metadataEntries as [key, value] (key)}
 							<tr class="group">
-								<td class="{TD} align-top font-mono text-mono-dense text-mm-text-2">{key}</td>
+								<td class="{TD} align-top font-mm-mono text-mm-mono-dense text-mm-text-2">{key}</td>
 								<td class="{TD} align-top">
 									{#if editingKey === key}
-										<div class="flex flex-wrap items-center gap-space-2">
+										<div class="flex flex-wrap items-center gap-mm-space-2">
 											<input
 												type="text"
 												bind:value={editingValue}
@@ -409,12 +409,12 @@
 										bind:value={newKey}
 										placeholder={m.shared_metadata_key_placeholder()}
 										aria-label={m.shared_metadata_key_header()}
-										class="{INPUT} font-mono"
+										class="{INPUT} font-mm-mono"
 										autofocus
 									/>
 								</td>
 								<td class="{TD} align-top" colspan={canEdit() ? 2 : 1}>
-									<div class="flex flex-wrap items-center gap-space-2">
+									<div class="flex flex-wrap items-center gap-mm-space-2">
 										<input
 											type="text"
 											bind:value={newValue}
@@ -447,7 +447,7 @@
 		{/if}
 
 		{#if canEdit() && !showAddRow}
-			<div class="border-t border-mm-rule p-space-2">
+			<div class="border-t border-mm-rule p-mm-space-2">
 				<mm-button size="sm" variant="ghost" icon="add" onclick={() => (showAddRow = true)}>
 					{m.shared_metadata_add_field()}
 				</mm-button>

@@ -90,7 +90,7 @@
 					{/each}
 				</mm-list>
 			{:else}
-				<p class="mm-caption m-0 px-space-4" role="status">{m.settings_search_empty()}</p>
+				<p class="mm-caption m-0 px-mm-space-4" role="status">{m.settings_search_empty()}</p>
 			{/if}
 		{:else}
 			<mm-list dense>
@@ -98,7 +98,7 @@
 			</mm-list>
 			{#each groups as group (group.id)}
 				<div class="mm-stack" style="--mm-gap: var(--space-1)">
-					<p class="mm-label m-0 px-space-4" id="settings-nav-{group.id}">{group.label()}</p>
+					<p class="mm-label m-0 px-mm-space-4" id="settings-nav-{group.id}">{group.label()}</p>
 					<mm-list dense aria-labelledby="settings-nav-{group.id}">
 						{#each group.items as item (item.id)}
 							{@render navItem(

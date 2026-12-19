@@ -1,13 +1,81 @@
-/* Tailwind's preflight reset sits in the lowest cascade layer: emitted unlayered it outranked every @marmotdata/css layer and flattened .mm-prose headings, lists and spacing back to plain text */
-@layer tw-preflight, mm-base, mm-components, mm-layouts, mm-docs, mm-marketing;
+/* Tailwind's preflight reset sits in the lowest cascade layer, below every @marmotdata/css layer: placed above them it flattened .mm-prose headings, lists and spacing back to plain text. Tailwind's utilities are imported without a layer, as Tailwind 3 emitted them, so they keep winning over the layered design-system classes and keep tying with component styles on specificity */
+@layer theme, tw-preflight, mm-base, mm-components, mm-layouts, mm-docs, mm-marketing;
 @import '@marmotdata/tokens/index.css';
 @import '@marmotdata/css';
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(tw-preflight);
+@import 'tailwindcss/utilities.css' source(none);
+@import '@marmotdata/tokens/tailwind.css';
+
+@source './**/*.{html,js,svelte,ts}';
+@source not './lib/paraglide';
+@plugin '@tailwindcss/typography';
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+	/* Preflight's default font, as the Tailwind 3 preset set it */
+	--font-sans: var(--font-text);
+}
 
 @layer tw-preflight {
-	@tailwind base;
+	/* Tailwind 3's preflight defaults that Tailwind 4 changed: the hairline colour of a border with no colour class, the placeholder colour and the pointer on buttons */
+	*,
+	::after,
+	::before,
+	::backdrop,
+	::file-selector-button {
+		border-color: var(--mm-rule);
+	}
+	input::placeholder,
+	textarea::placeholder {
+		color: var(--mm-text-3);
+	}
+	button:not(:disabled),
+	[role='button']:not(:disabled) {
+		cursor: pointer;
+	}
+	/* Tailwind 4 resets margin and padding on every element, and a page rule on a custom element outranks that element's own :host rules whatever its layer, so the reset flattened the spacing of the design system's elements; revert-layer hands the spacing back, and the elements Tailwind 3 reset are reset by name as it did */
+	*,
+	::after,
+	::before,
+	::backdrop,
+	::file-selector-button {
+		margin: revert-layer;
+		padding: revert-layer;
+	}
+	body,
+	blockquote,
+	dl,
+	dd,
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6,
+	hr,
+	figure,
+	p,
+	pre {
+		margin: 0;
+	}
+	button,
+	input,
+	optgroup,
+	select,
+	textarea,
+	fieldset,
+	ol,
+	ul,
+	menu {
+		margin: 0;
+		padding: 0;
+	}
+	legend,
+	dialog {
+		padding: 0;
+	}
 }
-@tailwind components;
-@tailwind utilities;
 
 html {
 	color-scheme: light;
@@ -45,37 +113,7 @@ body {
 	visibility: hidden;
 }
 
-@layer components {
-	/* The old translucent surfaces now resolve to flat token surfaces: the design system has no glass or blur. Remove these classes as screens are rebuilt. */
-	.glass,
-	.glass-card,
-	.glass-card-interactive {
-		background: var(--mm-surface);
-		border: 1px solid var(--mm-rule);
-	}
-	.glass-card-interactive {
-		transition: border-color var(--mm-dur-press) var(--mm-ease);
-	}
-	.glass-card-interactive:hover {
-		border-color: var(--mm-control-border);
-	}
-	.glass-navbar {
-		background: var(--mm-paper);
-		border-bottom: 1px solid var(--mm-rule);
-	}
-	.glass-dropdown {
-		background: var(--mm-raised);
-		border: 1px solid var(--mm-rule);
-		box-shadow: var(--shadow-float);
-	}
-	.glass-modal {
-		background: var(--mm-raised);
-		border: 1px solid var(--mm-rule);
-		box-shadow: var(--shadow-dialog);
-	}
-}
-
-@layer base {
+@layer tw-preflight {
 	/* Native checkboxes not yet moved to mm-checkbox share its look: control border, ink when checked, ink focus ring. */
 	input[type='checkbox'] {
 		appearance: none;

@@ -307,7 +307,7 @@
 	></mm-kpi-tile>
 </mm-kpi-row>
 
-<div class="grid items-start gap-space-6 lg:grid-cols-3">
+<div class="grid items-start gap-mm-space-6 lg:grid-cols-3">
 	<RankedPanel
 		heading={m.metrics_most_viewed_assets_title()}
 		icon="visibility"

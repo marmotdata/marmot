@@ -142,7 +142,7 @@
 	<Alert tone="error">{m.ui_document_load_error()}</Alert>
 {:else}
 	<div
-		class="relative overflow-hidden rounded-md border border-mm-control-border focus-within:border-mm-text focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-mm-text"
+		class="relative overflow-hidden rounded-mm-md border border-mm-control-border focus-within:border-mm-text focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-mm-text"
 		style:height
 	>
 		<div bind:this={host} class="h-full"></div>
@@ -150,7 +150,7 @@
 			<button
 				type="button"
 				onclick={copy}
-				class="absolute right-2 top-2 z-10 inline-flex h-[var(--control-h-sm)] items-center gap-space-1 rounded-md border border-mm-control-border bg-mm-surface px-[10px] text-label text-mm-text transition-colors hover:border-mm-text"
+				class="absolute right-2 top-2 z-10 inline-flex h-[var(--control-h-sm)] items-center gap-mm-space-1 rounded-mm-md border border-mm-control-border bg-mm-surface px-[10px] text-mm-label text-mm-text transition-colors hover:border-mm-text"
 				aria-live="polite"
 			>
 				<IconifyIcon

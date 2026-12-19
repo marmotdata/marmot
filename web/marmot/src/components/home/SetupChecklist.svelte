@@ -111,7 +111,7 @@
 			<mm-menu-item value="remove" icon="visibility-off">{m.home_setup_remove()}</mm-menu-item>
 		</mm-menu>
 	</mm-menu-button>
-	<div class="px-space-4 pb-space-2 pt-space-3">
+	<div class="px-mm-space-4 pb-mm-space-2 pt-mm-space-3">
 		<mm-progress
 			label={m.home_setup_progress_label()}
 			value={completed}

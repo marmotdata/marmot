@@ -384,7 +384,7 @@
 					inline: false,
 					allowBase64: true,
 					HTMLAttributes: {
-						class: 'max-w-full h-auto rounded-md my-4'
+						class: 'max-w-full h-auto rounded-mm-md my-4'
 					}
 				}),
 				// Code block with syntax highlighting and markdown input rules
@@ -465,7 +465,7 @@
 			},
 			editorProps: {
 				attributes: {
-					class: 'max-w-none focus:outline-none min-h-[200px] px-3 py-2'
+					class: 'max-w-none focus:outline-hidden min-h-[200px] px-3 py-2'
 				},
 				handlePaste: (view, event) => {
 					const items = event.clipboardData?.items;
@@ -819,7 +819,7 @@
 />
 
 <div
-	class="doc-editor border border-mm-control-border rounded-sm bg-mm-surface {disabled
+	class="doc-editor border border-mm-control-border rounded-mm-sm bg-mm-surface {disabled
 		? 'opacity-50'
 		: ''}"
 >
@@ -1109,12 +1109,12 @@
 		</button>
 
 		{#if uploadError}
-			<span class="text-caption text-mm-danger ml-2" role="alert">{uploadError}</span>
+			<span class="text-mm-caption text-mm-danger ml-2" role="alert">{uploadError}</span>
 		{/if}
 	</div>
 
 	<!-- Editor -->
-	<div bind:this={element} class="bg-mm-surface rounded-b-sm text-mm-text"></div>
+	<div bind:this={element} class="bg-mm-surface rounded-b-mm-sm text-mm-text"></div>
 </div>
 
 <style>

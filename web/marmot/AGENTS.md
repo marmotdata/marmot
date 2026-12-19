@@ -12,7 +12,7 @@ What differs in the SvelteKit console. Package manager: pnpm.
 
 `make verify-web` runs the last three.
 
-- Svelte 5 with runes and SvelteKit. Tailwind 3 with the `@marmotdata/tokens` preset.
+- Svelte 5 with runes and SvelteKit. Tailwind 4 with the `@marmotdata/tokens` theme.
 - Components come from the published `@marmotdata/svelte` and `@marmotdata/elements` packages, wrapped where
   needed in `src/lib`; helpers for the app shell are in `src/lib/mm`. Never re-implement one (R-DS-1) and use
   tokens, not raw values (R-DS-2). Local ESLint rules live in `eslint-rules/`.

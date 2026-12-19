@@ -55,23 +55,25 @@
 </script>
 
 <div
-	class="bg-mm-raised border border-mm-rule rounded-md shadow-float overflow-hidden max-h-64 overflow-y-auto py-space-1"
+	class="bg-mm-raised border border-mm-rule rounded-mm-md shadow-mm-float overflow-hidden max-h-64 overflow-y-auto py-mm-space-1"
 	role="listbox"
 >
 	{#if items.length === 0}
-		<div class="px-space-3 py-space-2 text-dense text-mm-text-2">{m.common_no_results()}</div>
+		<div class="px-mm-space-3 py-mm-space-2 text-mm-dense text-mm-text-2">
+			{m.common_no_results()}
+		</div>
 	{:else}
 		{#each items as item, index (item.id)}
 			<button
 				type="button"
 				role="option"
 				aria-selected={index === selectedIndex}
-				class="mention-option w-full px-space-3 py-space-2 flex items-center gap-space-2 text-left text-mm-text"
+				class="mention-option w-full px-mm-space-3 py-mm-space-2 flex items-center gap-mm-space-2 text-left text-mm-text"
 				class:is-selected={index === selectedIndex}
 				onclick={() => selectItem(index)}
 			>
 				{#if item.profile_picture}
-					<img src={item.profile_picture} alt="" class="w-6 h-6 rounded-full object-cover" />
+					<img src={item.profile_picture} alt="" class="w-6 h-6 rounded-mm-full object-cover" />
 				{:else}
 					<mm-icon
 						name={item.type === 'team' ? 'groups' : 'person'}
@@ -80,13 +82,13 @@
 					></mm-icon>
 				{/if}
 				<div class="flex-1 min-w-0">
-					<div class="text-dense font-semibold truncate">
+					<div class="text-mm-dense font-semibold truncate">
 						{item.name}
 					</div>
 					{#if item.type === 'user' && item.username}
-						<div class="text-caption text-mm-text-2 truncate">@{item.username}</div>
+						<div class="text-mm-caption text-mm-text-2 truncate">@{item.username}</div>
 					{:else if item.type === 'team'}
-						<div class="text-caption text-mm-text-2 truncate">
+						<div class="text-mm-caption text-mm-text-2 truncate">
 							{m.editor_mention_team_label()}
 						</div>
 					{/if}

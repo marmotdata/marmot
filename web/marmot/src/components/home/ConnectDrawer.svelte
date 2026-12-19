@@ -68,7 +68,7 @@
 		<mm-tab value="api" icon="api">{m.home_connect_tab_api()}</mm-tab>
 
 		<mm-tab-panel value="agent">
-			<div class="mm-stack py-space-4" style="--mm-gap: var(--space-4)">
+			<div class="mm-stack py-mm-space-4" style="--mm-gap: var(--space-4)">
 				<mm-text variant="dense" block>{m.home_connect_agent_intro()}</mm-text>
 				<AgentClientSnippet />
 				<mm-text variant="dense" tone="secondary" block>
@@ -89,7 +89,7 @@
 		</mm-tab-panel>
 
 		<mm-tab-panel value="source">
-			<div class="mm-stack py-space-4" style="--mm-gap: var(--space-4)">
+			<div class="mm-stack py-mm-space-4" style="--mm-gap: var(--space-4)">
 				{#if canManageIngestion}
 					{#if featured.length > 0}
 						<mm-list aria-label={m.home_connect_tab_source()}>
@@ -122,7 +122,7 @@
 		</mm-tab-panel>
 
 		<mm-tab-panel value="cli">
-			<div class="mm-stack py-space-4" style="--mm-gap: var(--space-4)">
+			<div class="mm-stack py-mm-space-4" style="--mm-gap: var(--space-4)">
 				<mm-text variant="dense" block>{m.home_connect_cli_intro()}</mm-text>
 				<mm-code-sample language="shell" wrap label={m.home_connect_cli_install()} code={install}
 				></mm-code-sample>
@@ -132,7 +132,7 @@
 		</mm-tab-panel>
 
 		<mm-tab-panel value="api">
-			<div class="mm-stack py-space-4" style="--mm-gap: var(--space-4)">
+			<div class="mm-stack py-mm-space-4" style="--mm-gap: var(--space-4)">
 				<mm-text variant="dense" block>{m.home_connect_api_intro()}</mm-text>
 				<mm-code-sample language="shell" wrap label={m.home_connect_api_sample()} code={curl}
 				></mm-code-sample>
