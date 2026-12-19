@@ -33,6 +33,74 @@ archives:
       - README.md
       - LICENSE
 
+# deb, rpm and apk packages attached to the release. The checksum file lists
+# them, so the signed checksum bundle covers them too.
+nfpms:
+  - id: marmot
+    ids: [marmot]
+    package_name: marmot
+    file_name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [deb, rpm, apk]
+    bindir: /usr/bin
+    vendor: Marmot
+    homepage: https://marmotdata.io
+    maintainer: Marmot <noreply@marmotdata.io>
+    description: Open-source data catalog with a CLI and server in one binary.
+    license: MIT
+    section: utils
+    contents:
+      # docker, crane and oras run docker-credential-marmot to fetch the token
+      # from `marmot login`, as install.sh links it.
+      - src: /usr/bin/marmot
+        dst: /usr/bin/docker-credential-marmot
+        type: symlink
+      - src: README.md
+        dst: /usr/share/doc/marmot/README.md
+        file_info:
+          mode: 0644
+      - src: LICENSE
+        dst: /usr/share/doc/marmot/copyright
+        packager: deb
+        file_info:
+          mode: 0644
+      - src: LICENSE
+        dst: /usr/share/licenses/marmot/LICENSE
+        packager: rpm
+        type: license
+        file_info:
+          mode: 0644
+      - src: LICENSE
+        dst: /usr/share/licenses/marmot/LICENSE
+        packager: apk
+        file_info:
+          mode: 0644
+
+# Prebuilt-binary AUR package, pushed over SSH with the AUR_KEY secret. The
+# push is skipped when the secret is unset and for prereleases.
+aurs:
+  - name: marmotdata-bin
+    ids: [marmot]
+    homepage: https://marmotdata.io
+    description: Open-source data catalog with a CLI and server in one binary
+    maintainers:
+      - "Marmot <noreply@marmotdata.io>"
+    license: MIT
+    provides: [marmotdata]
+    # maxpert/marmot is a different project that also installs /usr/bin/marmot.
+    conflicts: [marmotdata, marmot]
+    private_key: '{{ index .Env "AUR_KEY" }}'
+    git_url: "ssh://aur@aur.archlinux.org/marmotdata-bin.git"
+    skip_upload: '{{ if or (not (index .Env "AUR_KEY")) .Prerelease }}true{{ end }}'
+    commit_author:
+      name: Marmot
+      email: noreply@marmotdata.io
+    commit_msg_template: "Update to {{ .Tag }}"
+    package: |-
+      install -Dm755 "./marmot" "${pkgdir}/usr/bin/marmot"
+      ln -s marmot "${pkgdir}/usr/bin/docker-credential-marmot"
+      install -Dm644 "./LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+      install -Dm644 "./README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+
 checksum:
   name_template: "{{ .ProjectName }}_{{ .Version }}_checksums.txt"
   algorithm: sha256

@@ -97,6 +97,8 @@ jobs:
           args: release --clean --skip=before
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # SSH key for the AUR package; the AUR push is skipped when it is unset.
+          AUR_KEY: ${{ secrets.AUR_KEY }}
 
       - name: Update server.json version
         run: |
