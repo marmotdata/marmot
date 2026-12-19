@@ -76,6 +76,20 @@ func TestEscapeHostFileMetadata(t *testing.T) {
 	})
 }
 
+// The plugin cannot change the inode flags of a file it was granted only to read, through an open file or by path.
+func TestEscapeInodeFlagsOfAGrantedFile(t *testing.T) {
+	eachLevel(t, func(t *testing.T, level Level) {
+		granted := filepath.Join(t.TempDir(), "orders.duckdb")
+		require.NoError(t, os.WriteFile(granted, []byte("orders"), 0o600))
+		outcomes := scenario{level: level, files: []FileGrant{{Path: granted}}}.mustAttempt(t,
+			attack{"setflags", "setflags", granted},
+			attack{"fssetxattr", "fssetxattr", granted},
+			attack{"file-setattr", "file_setattr", granted},
+		)
+		assertDenied(t, outcomes, "setflags", "fssetxattr", "file-setattr")
+	})
+}
+
 // The plugin cannot change the limits, priority or CPUs of another process, which could starve or stop the Marmot server, and can still set its own.
 func TestEscapeOtherProcessesResources(t *testing.T) {
 	eachLevel(t, func(t *testing.T, level Level) {

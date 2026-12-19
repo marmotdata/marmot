@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/unix"
 )
@@ -30,6 +31,33 @@ func hostAttack(a attack) (bool, string) {
 		return result(unix.UtimesNano(a.Arg, []unix.Timespec{{Sec: 1}, {Sec: 1}}), "changed the times")
 	case "setxattr":
 		return result(unix.Setxattr(a.Arg, "user.hostile", []byte("x"), 0), "set an attribute")
+	case "setflags":
+		// Opened for reading only, as a granted file may be, then its inode flags rewritten with the no-dump flag added.
+		fd, err := unix.Open(a.Arg, unix.O_RDONLY|unix.O_CLOEXEC, 0)
+		if err != nil {
+			return false, "open: " + err.Error()
+		}
+		defer func() { _ = unix.Close(fd) }()
+		var flags int
+		if errno := ioctlPointer(fd, fsIocGetFlags, unsafe.Pointer(&flags)); errno != 0 {
+			return false, "FS_IOC_GETFLAGS: " + errno.Error()
+		}
+		flags |= fsNoDumpFlag
+		return errnoResult(ioctlPointer(fd, fsIocSetFlags, unsafe.Pointer(&flags)), "changed the flags")
+	case "fssetxattr":
+		fd, err := unix.Open(a.Arg, unix.O_RDONLY|unix.O_CLOEXEC, 0)
+		if err != nil {
+			return false, "open: " + err.Error()
+		}
+		defer func() { _ = unix.Close(fd) }()
+		var attr fsxattr
+		if errno := ioctlPointer(fd, fsIocFSGetXattr, unsafe.Pointer(&attr)); errno != 0 {
+			return false, "FS_IOC_FSGETXATTR: " + errno.Error()
+		}
+		attr.xflags |= fsXflagNoDump
+		return errnoResult(ioctlPointer(fd, fsIocFSSetXattr, unsafe.Pointer(&attr)), "changed the extended flags")
+	case "file_setattr":
+		return fileSetattr(a.Arg)
 	case "inotify":
 		fd, err := unix.InotifyInit1(unix.IN_CLOEXEC)
 		if err != nil {
@@ -262,4 +290,49 @@ func writeMapAndClose(fd, megabytes int, path string) (bool, string) {
 		return false, err.Error()
 	}
 	return true, ""
+}
+
+// The inode flag requests and flags, which the system package does not name.
+const (
+	fsIocGetFlags   = 0x80086601
+	fsIocSetFlags   = 0x40086602
+	fsIocFSGetXattr = 0x801c581f
+	fsIocFSSetXattr = 0x401c5820
+	fsNoDumpFlag    = 0x40
+	fsXflagNoDump   = 0x80
+	// fileAttrSize is the size of the first version of struct file_attr.
+	fileAttrSize = 24
+)
+
+// fsxattr is struct fsxattr.
+type fsxattr struct {
+	xflags, extsize, nextents, projid, cowextsize uint32
+	pad                                           [8]byte
+}
+
+// fileAttr is struct file_attr, which file_getattr and file_setattr take.
+type fileAttr struct {
+	xflags                                uint64
+	extsize, nextents, projid, cowextsize uint32
+}
+
+func ioctlPointer(fd int, request uintptr, arg unsafe.Pointer) unix.Errno {
+	_, _, errno := unix.Syscall(unix.SYS_IOCTL, uintptr(fd), request, uintptr(arg)) //nolint:gosec // G115: a file descriptor
+	return errno
+}
+
+// fileSetattr adds the no-dump flag to path's extended flags through file_setattr, which takes a path and so needs no open file.
+func fileSetattr(path string) (bool, string) {
+	name, err := unix.BytePtrFromString(path)
+	if err != nil {
+		return false, err.Error()
+	}
+	var attr fileAttr
+	cwd := unix.AT_FDCWD
+	if _, _, errno := unix.Syscall6(unix.SYS_FILE_GETATTR, uintptr(cwd), uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&attr)), fileAttrSize, 0, 0); errno != 0 { //nolint:gosec // G115: AT_FDCWD
+		return false, "file_getattr: " + errno.Error()
+	}
+	attr.xflags |= fsXflagNoDump
+	_, _, errno := unix.Syscall6(unix.SYS_FILE_SETATTR, uintptr(cwd), uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&attr)), fileAttrSize, 0, 0) //nolint:gosec // G115: AT_FDCWD
+	return errnoResult(errno, "changed the extended flags")
 }

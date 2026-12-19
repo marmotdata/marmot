@@ -51,11 +51,19 @@ var deniedSyscalls = []uintptr{
 	unix.SYS_SHMGET, unix.SYS_SEMGET, unix.SYS_MSGGET,
 }
 
-// metadataSyscalls change the mode, owner, times or extended attributes of a file. Landlock does not cover them, so where the plugin shares the host's filesystem they are refused: they would reach any file of the host's user the plugin can name. Inside its own filesystem they reach only its scratch directory and the paths granted to it, which are mounted read-only unless granted for writing.
+// metadataSyscalls change the mode, owner, times, extended attributes or inode flags of a file. Landlock does not cover them, so where the plugin shares the host's filesystem they are refused: they would reach any file of the host's user the plugin can name. Inside its own filesystem they reach only its scratch directory and the paths granted to it, which are mounted read-only unless granted for writing.
 var metadataSyscalls = append([]uintptr{
 	unix.SYS_FCHMOD, unix.SYS_FCHMODAT, unix.SYS_FCHMODAT2, unix.SYS_FCHOWN, unix.SYS_FCHOWNAT, unix.SYS_UTIMENSAT,
 	unix.SYS_SETXATTR, unix.SYS_LSETXATTR, unix.SYS_FSETXATTR, unix.SYS_SETXATTRAT, unix.SYS_REMOVEXATTR, unix.SYS_LREMOVEXATTR, unix.SYS_FREMOVEXATTR, unix.SYS_REMOVEXATTRAT,
+	unix.SYS_FILE_SETATTR,
 }, legacyMetadataSyscalls...)
+
+// metadataIoctls are the ioctl requests that change a file's inode flags or extended flags, refused with metadataSyscalls since they work on a file opened only for reading. The system package does not name them; the 32-bit form of the flags request is refused too, in case a filesystem takes it from a 64-bit program.
+var metadataIoctls = []uint32{
+	0x40086602, // FS_IOC_SETFLAGS
+	0x40046602, // FS_IOC32_SETFLAGS
+	0x401c5820, // FS_IOC_FSSETXATTR
+}
 
 // signalSyscalls are refused as well when nothing else keeps the plugin's signals inside its sandbox; see buildFilter.
 var signalSyscalls = []uintptr{unix.SYS_TKILL, unix.SYS_PIDFD_OPEN}
@@ -181,6 +189,9 @@ func buildFilter(opts filterOptions) []bpf.Instruction {
 	if opts.confineSignals {
 		ioctlDenied = append(ioctlDenied, fioSetOwn, unix.SIOCSPGRP)
 	}
+	if opts.sharedFilesystem {
+		ioctlDenied = append(ioctlDenied, metadataIoctls...)
+	}
 	ioctlBody := []step{loadArg(1)}
 	for _, request := range ioctlDenied {
 		ioctlBody = append(ioctlBody, ifEqual(request, labelDeny))
@@ -197,7 +208,7 @@ func buildFilter(opts filterOptions) []bpf.Instruction {
 		{nr: unix.SYS_SOCKETPAIR, body: []step{loadArg(0), ifEqual(unix.AF_UNIX, labelAllow), jump(labelDeny)}},
 		// Threads and processes, but no new namespaces.
 		{nr: unix.SYS_CLONE, body: []step{loadArg(0), ifAnyBit(namespaceFlags, labelDeny), jump(labelAllow)}},
-		// No typing into a terminal, and without other confinement of signals no making another process the owner of a file.
+		// No typing into a terminal, without other confinement of signals no making another process the owner of a file, and on the host's filesystem no changing a file's inode flags.
 		{nr: unix.SYS_IOCTL, body: ioctlBody},
 		// Only the default execution domain, or asking what it is.
 		{nr: unix.SYS_PERSONALITY, body: []step{loadArg(0), ifEqual(0, labelAllow), ifEqual(0xffffffff, labelAllow), jump(labelDeny)}},
