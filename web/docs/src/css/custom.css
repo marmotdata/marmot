@@ -4,9 +4,25 @@
  * tokens, so Light and Peat follow from data-theme without a separate dark block.
  */
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss/theme.css" layer(theme) theme(inline);
+@import "tailwindcss/utilities.css" source(none);
+@source "../**/*.{js,jsx,ts,tsx}";
+
+@custom-variant dark (&:is([data-theme="dark"] *));
+
+/* The site's own grey scale, which replaces Tailwind's default greys as the Tailwind 3 config did */
+@theme inline {
+  --color-gray-50: #f9f9f9;
+  --color-gray-100: #ececec;
+  --color-gray-200: #dfdfdf;
+  --color-gray-300: #cccccc;
+  --color-gray-400: #b0b0b0;
+  --color-gray-500: #8f8f8f;
+  --color-gray-600: #696969;
+  --color-gray-700: #4d4d4d;
+  --color-gray-800: #2e2e2e;
+  --color-gray-900: #1a1a1a;
+}
 
 /*
  * Infima's variables, pointed at the tokens. Declared for the dark theme too, because Infima's own
