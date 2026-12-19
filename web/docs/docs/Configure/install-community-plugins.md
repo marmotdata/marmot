@@ -122,7 +122,7 @@ A pipeline whose run needs a host allowed first:
 
 ## Allow local hosts and files
 
-A community plugin reaches a public host its permissions name with no more questions. A private, local or loopback endpoint, a Unix socket or a local file needs the pipeline's owner to allow it once, for that pipeline. Marmot keeps the answer, with who gave it and when, until the pipeline's settings name something else. Scheduled runs use the stored answer.
+A community plugin reaches a public host its permissions name with no more questions. A plugin whose review says **Can connect to any host on the public internet** reaches every public host that way, and a private one once you allow it. A private, local or loopback endpoint, a Unix socket or a local file needs the pipeline's owner to allow it once, for that pipeline. Marmot keeps the answer, with who gave it and when, until the pipeline's settings name something else. Scheduled runs use the stored answer.
 
 <Tabs groupId="method" queryString>
   <TabItem value="ui" label="UI" default>

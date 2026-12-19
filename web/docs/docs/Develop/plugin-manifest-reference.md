@@ -50,16 +50,19 @@ Each entry under `permissions.network` lets the plugin open TCP connections to o
 | Key | Value |
 | --- | --- |
 | `host` | One DNS name, with an optional leading `*.` label that matches every name under it but never the name itself. Needs `port` |
-| `port` | The TCP port of a `host` rule, or a fixed port for a `from_config` rule |
+| `port` | The TCP port of a `host` rule, a fixed port for a `from_config` rule, or the only port of an `any_public_host` rule |
 | `from_config` | The config setting that holds the host: a name or address, `host:port`, a URL, or several of those as a list or separated by commas. Name a nested setting by its path, such as `connection.host` |
 | `port_from_config` | The config setting that holds the port of a `from_config` rule |
 | `default_port` | The port of a `from_config` rule when neither `port`, `port_from_config` nor the host setting names one |
+| `any_public_host` | `true` lets the plugin connect to any host on the public internet, on `port` or on any port when the rule has none, and to a private host the pipeline's owner allows. It takes no other key |
 
 A `from_config` rule takes its port from `port`, then the `port_from_config` setting, then the port written in the host setting, then `default_port`. The setting of a `from_config` rule can also hold a Unix socket, written as `unix:` and an absolute path, or as the directory the socket is in.
 
 A rule may not name a bare `*`, a wildcard at or directly under a public suffix such as `*.co.uk` or `*.github.io`, an IP address in any spelling, a range or a URL. Public suffixes include hosting services that give each customer a name, such as `herokuapp.com` and `workers.dev`. A host the user chooses comes through `from_config`.
 
-The same rules decide the plugin's DNS questions through `LookupHost`, `LookupSRV` and `LookupTXT`: Marmot answers only for names a rule covers.
+Use `any_public_host` for a plugin that reaches hosts you can't list, such as any website or any vendor's API. When you know the hosts, name them with `host` rules instead: the administrator sees exactly where the plugin connects, and a narrower rule is easier to approve. Under an `any_public_host` rule, a private, local or loopback address needs the pipeline's owner to allow it, as for any other rule. A sign-in endpoint or a `workload_identity` sign-in needs a rule that names its host.
+
+The same rules decide the plugin's DNS questions through `LookupHost`, `LookupSRV` and `LookupTXT`: Marmot answers only for names a rule covers. With `any_public_host` it answers for any name, with its private addresses only when the pipeline allows the host.
 
 | Rule | What the administrator sees |
 | --- | --- |
@@ -67,6 +70,8 @@ The same rules decide the plugin's DNS questions through `LookupHost`, `LookupSR
 | `{host: "*.kelp-data.com", port: 443}` | Connects to any host under kelp-data.com, port 443 |
 | `{from_config: host, default_port: 5432}` | Connects to the host you set in each pipeline, port 5432 unless the host names one |
 | `{from_config: url, port_from_config: port}` | Connects to the host and port you set in each pipeline |
+| `{any_public_host: true, port: 443}` | Can connect to any host on the public internet, port 443 |
+| `{any_public_host: true}` | Can connect to any host on the public internet |
 
 A private, local or loopback address, or a Unix socket, also needs the pipeline's owner to [allow it for the pipeline](../Configure/install-community-plugins.md#allow-local-hosts-and-files). A link-local or cloud metadata address and Marmot's own API, database and search backend are refused whatever the rules say.
 

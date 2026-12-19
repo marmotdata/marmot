@@ -65,7 +65,7 @@ In the sandbox a plugin:
 - sees only its own binary, a scratch directory and, read-only, the system's shared libraries
 - opens a local file or directory only when a `files` rule names the setting that holds it and the pipeline's owner confirmed the path
 - gets an empty environment, so none of Marmot's variables, credentials or tokens
-- has no network of its own: Marmot opens each connection for it after checking the host and port against its `network` rules, and resolves each name itself
+- has no network of its own: Marmot opens each connection for it after checking the host and port against its `network` rules, and resolves each name itself. A plugin that declares `any_public_host` may connect to any public address
 - reaches a private, local or loopback address, or a Unix socket, only after the pipeline's owner allows it for that pipeline
 - never reaches a link-local or cloud metadata address, or Marmot's own API, database and search backend
 - can't trace, signal or read the memory of other processes, or change their limits or priority
