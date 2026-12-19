@@ -16,7 +16,7 @@
 		"check:watch": "svelte-kit sync && pnpm run i18n:compile && svelte-check --tsconfig ./tsconfig.json --watch",
 		"format": "prettier --write .",
 		"lint": "prettier --check . && eslint . && node scripts/test-lint-rules.mjs && pnpm run -s test:unit",
-		"test:unit": "node --experimental-strip-types --no-warnings --test 'src/**/*.test.ts'"
+		"test:unit": "pnpm run -s i18n:compile && node --experimental-strip-types --no-warnings --test 'src/**/*.test.ts'"
 	},
 	"devDependencies": {
 		"@eslint/js": "^9.39.5",
