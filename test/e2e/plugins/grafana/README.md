@@ -1,6 +1,6 @@
 # grafana
 
-Grafana 12.3.1 from the pinned image, with plugin preinstalls, update checks and reporting turned off so it makes no outbound calls.
+Grafana 13.4.0 from the pinned image, with plugin preinstalls, update checks and reporting turned off so it makes no outbound calls.
 
 The test seeds it through the HTTP API as the admin, from `fixture/`:
 

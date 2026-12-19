@@ -1,7 +1,7 @@
 # The Grafana the grafana plugin test seeds through its HTTP API and discovers. Pinned by digest; the tag is a note.
 services:
   grafana:
-    image: grafana/grafana@sha256:2175aaa91c96733d86d31cf270d5310b278654b03f5718c59de12a865380a31f # grafana/grafana:12.3.1
+    image: grafana/grafana@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2 # grafana/grafana:13.4.0
     environment:
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: admin
