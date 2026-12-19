@@ -186,7 +186,7 @@ func privateCopy(source, target string, want []byte) error {
 // systemReadPaths are system files a plugin may read beyond what system.sb grants: the time zone database, the ICU data and the rest of /System/Library. They are Apple's files and hold no secrets.
 var systemReadPaths = []string{"/System/Library", "/private/var/db/timezone", "/usr/share/zoneinfo", "/usr/share/icu"}
 
-// privateReadPaths hold other users' and this user's files, mounted volumes, the per-user temporary directories and the system's configuration. Nothing under them may be read but the plugin's own binary, the listing of the two directories that lead to it, its scratch directory and the paths granted for the run, whatever system.sb allows.
+// privateReadPaths hold other users' and this user's files, mounted volumes, the per-user temporary directories and the system's configuration. Nothing under them may be read but the plugin's own binary, its scratch directory and the paths granted for the run, whatever system.sb allows.
 var privateReadPaths = []string{"/Users", "/Volumes", "/private/var/folders", "/private/etc"}
 
 // deniedServices are the system's directory services, which list the machine's users and groups much as /etc/passwd does; system.sb lets a process reach them.
@@ -226,12 +226,8 @@ func sbplString(s string) string {
 func seatbeltProfile(binary, scratch string, files []FileGrant) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
-	// The plugin's own paths, left out of the denies of private files below: its binary, its scratch directory, the paths granted for the run and the two directories that lead to the binary, which it may list and no more, since launch.json sits beside them.
-	listable := []string{filepath.Dir(scratch), filepath.Dir(binary)}
+	// The plugin's own paths, left out of the denies of private files below: its binary, its scratch directory and the paths granted for the run. The directories that lead to them stay unlistable, which the self-check proves.
 	own := []string{fmt.Sprintf("(literal %s)", sbplString(binary)), fmt.Sprintf("(subpath %s)", sbplString(scratch))}
-	for _, dir := range listable {
-		own = append(own, fmt.Sprintf("(literal %s)", sbplString(dir)))
-	}
 	grants := make([]string, len(files))
 	for i, grant := range files {
 		filter := "literal"
@@ -283,10 +279,6 @@ func seatbeltProfile(binary, scratch string, files []FileGrant) string {
 	}
 	// The dynamic loader maps the plugin's own binary as executable, which is checked apart from reading it.
 	line("(allow file-read* file-map-executable (literal %s))", sbplString(binary))
-	// Listing the directories that lead to the binary and the scratch directory lets the C library and the Go runtime work out the binary's path and the working directory as they start.
-	for _, dir := range listable {
-		line("(allow file-read-data (literal %s))", sbplString(dir))
-	}
 	line(`(allow file-read* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom"))`)
 	line(`(allow file-write-data (literal "/dev/null"))`)
 	line("(allow file-read* file-write* (subpath %s))", sbplString(scratch))
@@ -379,9 +371,12 @@ func runCheck() {
 			problems = append(problems, "reading "+path+" was allowed")
 		}
 	}
+	// The home directory is the scratch directory, so its parent is the plugin's base directory beside launch.json and the parent of that is the host's temporary directory; /Users holds every user's home.
 	if home, err := os.UserHomeDir(); err == nil {
-		if _, err := os.ReadDir(filepath.Dir(home)); err == nil {
-			problems = append(problems, "listing "+filepath.Dir(home)+" was allowed")
+		for _, dir := range []string{filepath.Dir(home), filepath.Dir(filepath.Dir(home)), "/Users"} {
+			if _, err := os.ReadDir(dir); err == nil {
+				problems = append(problems, "listing "+dir+" was allowed")
+			}
 		}
 	}
 	if fd, err := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, 0); err == nil {

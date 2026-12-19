@@ -21,7 +21,7 @@ func TestWriteSeatbeltProfile(t *testing.T) {
 	}
 }
 
-// TestSeatbeltProfileLeavesOnlyThePluginsOwnPathsOutOfThePrivateDenies checks the denies of private files: a later allow does not win over them, so they must leave out the plugin's binary, the two directories that lead to it, its scratch directory and its grants, and nothing else of its base directory.
+// TestSeatbeltProfileLeavesOnlyThePluginsOwnPathsOutOfThePrivateDenies checks the denies of private files: a later allow does not win over them, so they must leave out the plugin's binary, its scratch directory and its grants, and nothing else of its base directory.
 func TestSeatbeltProfileLeavesOnlyThePluginsOwnPathsOutOfThePrivateDenies(t *testing.T) {
 	base := "/private/var/folders/xy/abc/T/marmot-plugin-1"
 	profile := seatbeltProfile(base+"/bin/mp-0123456789ab", base+"/s", []FileGrant{{Path: "/Users/someone/data", Dir: true}, {Path: "/private/var/folders/xy/abc/T/one.csv"}})
@@ -36,8 +36,6 @@ func TestSeatbeltProfileLeavesOnlyThePluginsOwnPathsOutOfThePrivateDenies(t *tes
 		assert.Contains(t, deny, "(subpath "+sbplString(privateReadPaths[i])+")")
 		for _, own := range []string{
 			`(require-not (literal "` + base + `/bin/mp-0123456789ab"))`,
-			`(require-not (literal "` + base + `/bin"))`,
-			`(require-not (literal "` + base + `"))`,
 			`(require-not (subpath "` + base + `/s"))`,
 			`(require-not (subpath "/Users/someone/data"))`,
 			`(require-not (literal "/private/var/folders/xy/abc/T/one.csv"))`,
@@ -47,7 +45,7 @@ func TestSeatbeltProfileLeavesOnlyThePluginsOwnPathsOutOfThePrivateDenies(t *tes
 		assert.NotContains(t, deny, `(subpath "`+base+`")`, "the whole base directory, launch.json with it, was left out of a deny")
 		assert.NotContains(t, deny, "launch.json")
 	}
-	assert.Contains(t, profile, `(allow file-read-data (literal "`+base+`"))`)
-	assert.Contains(t, profile, `(allow file-read-data (literal "`+base+`/bin"))`)
+	assert.NotContains(t, profile, `(literal "`+base+`")`, "the base directory was made listable")
+	assert.NotContains(t, profile, `(literal "`+base+`/bin")`, "the directory of the binary was made listable")
 	assert.NotContains(t, profile, `(allow file-read* (subpath "`+base+`"))`)
 }
