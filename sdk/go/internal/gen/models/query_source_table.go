@@ -14,7 +14,7 @@ import (
 // swagger:model QuerySourceTable
 type QuerySourceTable struct {
 
-	// asset id
+	// asset ID
 	AssetID string `json:"asset_id,omitempty"`
 
 	// description

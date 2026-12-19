@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // UpdateAssetRuleRequest update asset rule request
@@ -48,8 +49,8 @@ type UpdateAssetRuleRequest struct {
 	// rule type
 	RuleType string `json:"rule_type,omitempty"`
 
-	// term ids
-	TermIds []string `json:"term_ids"`
+	// term IDs
+	TermIDs []string `json:"term_ids"`
 }
 
 // Validate validates this update asset rule request
@@ -72,8 +73,8 @@ func (m *UpdateAssetRuleRequest) validateLinks(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Links); i++ {
-		if typeutils.IsZero(m.Links[i]) { // not required
-			continue
+		if m.Links[i] == nil {
+			return validate.Required("links"+"."+strconv.Itoa(i), "body", m.Links[i])
 		}
 
 		if m.Links[i] != nil {
@@ -117,7 +118,7 @@ func (m *UpdateAssetRuleRequest) contextValidateLinks(ctx context.Context, forma
 		if m.Links[i] != nil {
 
 			if typeutils.IsZero(m.Links[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Links[i].ContextValidate(ctx, formats); err != nil {

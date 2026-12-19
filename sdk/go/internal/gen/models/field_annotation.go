@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // FieldAnnotation field annotation
@@ -63,8 +64,8 @@ func (m *FieldAnnotation) validateGlossaryTerms(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.GlossaryTerms); i++ {
-		if typeutils.IsZero(m.GlossaryTerms[i]) { // not required
-			continue
+		if m.GlossaryTerms[i] == nil {
+			return validate.Required("glossary_terms"+"."+strconv.Itoa(i), "body", m.GlossaryTerms[i])
 		}
 
 		if m.GlossaryTerms[i] != nil {
@@ -108,7 +109,7 @@ func (m *FieldAnnotation) contextValidateGlossaryTerms(ctx context.Context, form
 		if m.GlossaryTerms[i] != nil {
 
 			if typeutils.IsZero(m.GlossaryTerms[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.GlossaryTerms[i].ContextValidate(ctx, formats); err != nil {

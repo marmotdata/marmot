@@ -22,7 +22,7 @@ type PluginserveEnrolSource struct {
 	// name
 	Name string `json:"name,omitempty"`
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
 	// Tools is the process's report of the source's tools and triggers, when it serves any. Informative only: see ServedTools.

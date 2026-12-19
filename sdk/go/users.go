@@ -60,7 +60,7 @@ func (s *UsersService) List(ctx context.Context, opts UsersListOptions) (*UserLi
 		p = p.WithActive(opts.Active)
 	}
 	if len(opts.RoleIDs) > 0 {
-		p = p.WithRoleIds(opts.RoleIDs)
+		p = p.WithRoleIDs(opts.RoleIDs)
 	}
 	if opts.Limit > 0 {
 		p = p.WithLimit(&opts.Limit)

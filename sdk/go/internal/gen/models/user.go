@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // User user
@@ -24,7 +25,7 @@ type User struct {
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// identities
@@ -91,8 +92,8 @@ func (m *User) validateIdentities(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Identities); i++ {
-		if typeutils.IsZero(m.Identities[i]) { // not required
-			continue
+		if m.Identities[i] == nil {
+			return validate.Required("identities"+"."+strconv.Itoa(i), "body", m.Identities[i])
 		}
 
 		if m.Identities[i] != nil {
@@ -121,8 +122,8 @@ func (m *User) validateRoles(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Roles); i++ {
-		if typeutils.IsZero(m.Roles[i]) { // not required
-			continue
+		if m.Roles[i] == nil {
+			return validate.Required("roles"+"."+strconv.Itoa(i), "body", m.Roles[i])
 		}
 
 		if m.Roles[i] != nil {
@@ -170,7 +171,7 @@ func (m *User) contextValidateIdentities(ctx context.Context, formats strfmt.Reg
 		if m.Identities[i] != nil {
 
 			if typeutils.IsZero(m.Identities[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Identities[i].ContextValidate(ctx, formats); err != nil {
@@ -199,7 +200,7 @@ func (m *User) contextValidateRoles(ctx context.Context, formats strfmt.Registry
 		if m.Roles[i] != nil {
 
 			if typeutils.IsZero(m.Roles[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Roles[i].ContextValidate(ctx, formats); err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // AssetIdentityResponse asset identity response
@@ -24,7 +25,7 @@ type AssetIdentityResponse struct {
 	// contributions
 	Contributions []*AssetContribution `json:"contributions"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// mrn
@@ -58,8 +59,8 @@ func (m *AssetIdentityResponse) validateContributions(formats strfmt.Registry) e
 	}
 
 	for i := 0; i < len(m.Contributions); i++ {
-		if typeutils.IsZero(m.Contributions[i]) { // not required
-			continue
+		if m.Contributions[i] == nil {
+			return validate.Required("contributions"+"."+strconv.Itoa(i), "body", m.Contributions[i])
 		}
 
 		if m.Contributions[i] != nil {
@@ -130,7 +131,7 @@ func (m *AssetIdentityResponse) contextValidateContributions(ctx context.Context
 		if m.Contributions[i] != nil {
 
 			if typeutils.IsZero(m.Contributions[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Contributions[i].ContextValidate(ctx, formats); err != nil {

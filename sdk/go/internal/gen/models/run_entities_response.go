@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // RunEntitiesResponse run entities response
@@ -51,8 +52,8 @@ func (m *RunEntitiesResponse) validateEntities(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Entities); i++ {
-		if typeutils.IsZero(m.Entities[i]) { // not required
-			continue
+		if m.Entities[i] == nil {
+			return validate.Required("entities"+"."+strconv.Itoa(i), "body", m.Entities[i])
 		}
 
 		if m.Entities[i] != nil {
@@ -96,7 +97,7 @@ func (m *RunEntitiesResponse) contextValidateEntities(ctx context.Context, forma
 		if m.Entities[i] != nil {
 
 			if typeutils.IsZero(m.Entities[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Entities[i].ContextValidate(ctx, formats); err != nil {

@@ -20,8 +20,8 @@ type V1RolesCreateRoleRequest struct {
 	// name
 	Name string `json:"name,omitempty"`
 
-	// permission ids
-	PermissionIds []string `json:"permission_ids"`
+	// permission IDs
+	PermissionIDs []string `json:"permission_ids"`
 
 	// PermissionKeys names permissions as resource_type:action keys, the form a hand-written role document uses.
 	PermissionKeys []string `json:"permission_keys"`

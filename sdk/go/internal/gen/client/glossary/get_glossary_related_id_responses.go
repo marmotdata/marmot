@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type GetGlossaryRelatedIDOK struct {
 	Payload *models.RelatedTermsResponse
 }
 
-// IsSuccess returns true when this get glossary related Id o k response has a 2xx status code
+// IsSuccess returns true when this get glossary related ID OK response has a 2xx status code
 func (o *GetGlossaryRelatedIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get glossary related Id o k response has a 3xx status code
+// IsRedirect returns true when this get glossary related ID OK response has a 3xx status code
 func (o *GetGlossaryRelatedIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get glossary related Id o k response has a 4xx status code
+// IsClientError returns true when this get glossary related ID OK response has a 4xx status code
 func (o *GetGlossaryRelatedIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get glossary related Id o k response has a 5xx status code
+// IsServerError returns true when this get glossary related ID OK response has a 5xx status code
 func (o *GetGlossaryRelatedIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get glossary related Id o k response a status code equal to that given
+// IsCode returns true when this get glossary related ID OK response a status code equal to that given
 func (o *GetGlossaryRelatedIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get glossary related Id o k response
+// Code gets the status code for the get glossary related ID OK response
 func (o *GetGlossaryRelatedIDOK) Code() int {
 	return 200
 }
 
 func (o *GetGlossaryRelatedIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIDOK %s", 200, payload)
 }
 
 func (o *GetGlossaryRelatedIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIDOK %s", 200, payload)
 }
 
 func (o *GetGlossaryRelatedIDOK) GetPayload() *models.RelatedTermsResponse {
@@ -124,44 +125,44 @@ type GetGlossaryRelatedIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get glossary related Id not found response has a 2xx status code
+// IsSuccess returns true when this get glossary related ID not found response has a 2xx status code
 func (o *GetGlossaryRelatedIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get glossary related Id not found response has a 3xx status code
+// IsRedirect returns true when this get glossary related ID not found response has a 3xx status code
 func (o *GetGlossaryRelatedIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get glossary related Id not found response has a 4xx status code
+// IsClientError returns true when this get glossary related ID not found response has a 4xx status code
 func (o *GetGlossaryRelatedIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get glossary related Id not found response has a 5xx status code
+// IsServerError returns true when this get glossary related ID not found response has a 5xx status code
 func (o *GetGlossaryRelatedIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get glossary related Id not found response a status code equal to that given
+// IsCode returns true when this get glossary related ID not found response a status code equal to that given
 func (o *GetGlossaryRelatedIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get glossary related Id not found response
+// Code gets the status code for the get glossary related ID not found response
 func (o *GetGlossaryRelatedIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetGlossaryRelatedIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIDNotFound %s", 404, payload)
 }
 
 func (o *GetGlossaryRelatedIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIDNotFound %s", 404, payload)
 }
 
 func (o *GetGlossaryRelatedIDNotFound) GetPayload() *models.ErrorResponse {
@@ -192,44 +193,44 @@ type GetGlossaryRelatedIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get glossary related Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get glossary related ID internal server error response has a 2xx status code
 func (o *GetGlossaryRelatedIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get glossary related Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get glossary related ID internal server error response has a 3xx status code
 func (o *GetGlossaryRelatedIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get glossary related Id internal server error response has a 4xx status code
+// IsClientError returns true when this get glossary related ID internal server error response has a 4xx status code
 func (o *GetGlossaryRelatedIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get glossary related Id internal server error response has a 5xx status code
+// IsServerError returns true when this get glossary related ID internal server error response has a 5xx status code
 func (o *GetGlossaryRelatedIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get glossary related Id internal server error response a status code equal to that given
+// IsCode returns true when this get glossary related ID internal server error response a status code equal to that given
 func (o *GetGlossaryRelatedIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get glossary related Id internal server error response
+// Code gets the status code for the get glossary related ID internal server error response
 func (o *GetGlossaryRelatedIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetGlossaryRelatedIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetGlossaryRelatedIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/related/{id}][%d] getGlossaryRelatedIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetGlossaryRelatedIDInternalServerError) GetPayload() *models.ErrorResponse {

@@ -21,9 +21,9 @@ type InviteResponse struct {
 	ExpiresAt string `json:"expires_at,omitempty"`
 
 	// FailedTeamIDs are the teams the person could not be added to, such as teams whose membership comes from single sign-on.
-	FailedTeamIds []string `json:"failed_team_ids"`
+	FailedTeamIDs []string `json:"failed_team_ids"`
 
-	// invite url
+	// invite URL
 	InviteURL string `json:"invite_url,omitempty"`
 
 	// token

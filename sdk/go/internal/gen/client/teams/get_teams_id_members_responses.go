@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,44 +51,44 @@ type GetTeamsIDMembersOK struct {
 	Payload *models.ListMembersResponse
 }
 
-// IsSuccess returns true when this get teams Id members o k response has a 2xx status code
+// IsSuccess returns true when this get teams ID members OK response has a 2xx status code
 func (o *GetTeamsIDMembersOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get teams Id members o k response has a 3xx status code
+// IsRedirect returns true when this get teams ID members OK response has a 3xx status code
 func (o *GetTeamsIDMembersOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get teams Id members o k response has a 4xx status code
+// IsClientError returns true when this get teams ID members OK response has a 4xx status code
 func (o *GetTeamsIDMembersOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get teams Id members o k response has a 5xx status code
+// IsServerError returns true when this get teams ID members OK response has a 5xx status code
 func (o *GetTeamsIDMembersOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get teams Id members o k response a status code equal to that given
+// IsCode returns true when this get teams ID members OK response a status code equal to that given
 func (o *GetTeamsIDMembersOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get teams Id members o k response
+// Code gets the status code for the get teams ID members OK response
 func (o *GetTeamsIDMembersOK) Code() int {
 	return 200
 }
 
 func (o *GetTeamsIDMembersOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/teams/{id}/members][%d] getTeamsIdMembersOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/teams/{id}/members][%d] getTeamsIDMembersOK %s", 200, payload)
 }
 
 func (o *GetTeamsIDMembersOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/teams/{id}/members][%d] getTeamsIdMembersOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/teams/{id}/members][%d] getTeamsIDMembersOK %s", 200, payload)
 }
 
 func (o *GetTeamsIDMembersOK) GetPayload() *models.ListMembersResponse {
@@ -118,44 +119,44 @@ type GetTeamsIDMembersInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get teams Id members internal server error response has a 2xx status code
+// IsSuccess returns true when this get teams ID members internal server error response has a 2xx status code
 func (o *GetTeamsIDMembersInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get teams Id members internal server error response has a 3xx status code
+// IsRedirect returns true when this get teams ID members internal server error response has a 3xx status code
 func (o *GetTeamsIDMembersInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get teams Id members internal server error response has a 4xx status code
+// IsClientError returns true when this get teams ID members internal server error response has a 4xx status code
 func (o *GetTeamsIDMembersInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get teams Id members internal server error response has a 5xx status code
+// IsServerError returns true when this get teams ID members internal server error response has a 5xx status code
 func (o *GetTeamsIDMembersInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get teams Id members internal server error response a status code equal to that given
+// IsCode returns true when this get teams ID members internal server error response a status code equal to that given
 func (o *GetTeamsIDMembersInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get teams Id members internal server error response
+// Code gets the status code for the get teams ID members internal server error response
 func (o *GetTeamsIDMembersInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetTeamsIDMembersInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/teams/{id}/members][%d] getTeamsIdMembersInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/teams/{id}/members][%d] getTeamsIDMembersInternalServerError %s", 500, payload)
 }
 
 func (o *GetTeamsIDMembersInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/teams/{id}/members][%d] getTeamsIdMembersInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/teams/{id}/members][%d] getTeamsIDMembersInternalServerError %s", 500, payload)
 }
 
 func (o *GetTeamsIDMembersInternalServerError) GetPayload() *models.ErrorResponse {

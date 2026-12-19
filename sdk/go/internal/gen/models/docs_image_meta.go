@@ -23,16 +23,16 @@ type DocsImageMeta struct {
 	// filename
 	Filename string `json:"filename,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
-	// page id
+	// page ID
 	PageID string `json:"page_id,omitempty"`
 
 	// size bytes
 	SizeBytes int64 `json:"size_bytes,omitempty"`
 
-	// url
+	// URL
 	URL string `json:"url,omitempty"`
 }
 

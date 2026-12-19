@@ -23,7 +23,7 @@ type Documentation struct {
 	// global docs
 	GlobalDocs []string `json:"global_docs"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// mrn

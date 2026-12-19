@@ -32,7 +32,7 @@ type CommunityPluginStatus struct {
 	// reason
 	Reason string `json:"reason,omitempty"`
 
-	// registry url
+	// registry URL
 	RegistryURL string `json:"registry_url,omitempty"`
 
 	// ResourceLimits is how plugins' memory and processes are held to their limits, cgroup or watchdog; with watchdog the limits are best-effort, and ResourceLimitsReason says why and what gives exact ones.

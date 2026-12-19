@@ -80,10 +80,10 @@ type ClientService interface {
 	// GetKnowledgeEntryContext get a knowledge entry.
 	GetKnowledgeEntryContext(ctx context.Context, params *GetKnowledgeEntryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetKnowledgeEntryOK, error)
 
-	// GetKnowledgeEntryLinks list a knowledge entry s links.
+	// GetKnowledgeEntryLinks list a knowledge entrys links.
 	GetKnowledgeEntryLinks(params *GetKnowledgeEntryLinksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetKnowledgeEntryLinksOK, error)
 
-	// GetKnowledgeEntryLinksContext list a knowledge entry s links.
+	// GetKnowledgeEntryLinksContext list a knowledge entrys links.
 	GetKnowledgeEntryLinksContext(ctx context.Context, params *GetKnowledgeEntryLinksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetKnowledgeEntryLinksOK, error)
 
 	// GetKnowledgeKinds list knowledge kinds.
@@ -98,10 +98,10 @@ type ClientService interface {
 	// PostKnowledgeEntryReviewedContext mark a knowledge entry reviewed.
 	PostKnowledgeEntryReviewedContext(ctx context.Context, params *PostKnowledgeEntryReviewedParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryReviewedOK, error)
 
-	// PostKnowledgeEntryStatus change a knowledge entry s status.
+	// PostKnowledgeEntryStatus change a knowledge entrys status.
 	PostKnowledgeEntryStatus(params *PostKnowledgeEntryStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryStatusOK, error)
 
-	// PostKnowledgeEntryStatusContext change a knowledge entry s status.
+	// PostKnowledgeEntryStatusContext change a knowledge entrys status.
 	PostKnowledgeEntryStatusContext(ctx context.Context, params *PostKnowledgeEntryStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryStatusOK, error)
 
 	// PutKnowledgeEntry save a knowledge entry.
@@ -365,7 +365,7 @@ func (a *Client) GetKnowledgeEntryContext(ctx context.Context, params *GetKnowle
 	panic(msg)
 }
 
-// GetKnowledgeEntryLinks lists a knowledge entry s links.
+// GetKnowledgeEntryLinks lists a knowledge entrys links.
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -382,7 +382,7 @@ func (a *Client) GetKnowledgeEntryLinks(params *GetKnowledgeEntryLinksParams, au
 	return a.GetKnowledgeEntryLinksContext(ctx, params, authInfo, opts...)
 }
 
-// GetKnowledgeEntryLinksContext lists a knowledge entry s links.
+// GetKnowledgeEntryLinksContext lists a knowledge entrys links.
 //
 // Do not use the deprecated [GetKnowledgeEntryLinksParams.Context] with this method: it would be ignored.
 func (a *Client) GetKnowledgeEntryLinksContext(ctx context.Context, params *GetKnowledgeEntryLinksParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetKnowledgeEntryLinksOK, error) {
@@ -554,7 +554,7 @@ func (a *Client) PostKnowledgeEntryReviewedContext(ctx context.Context, params *
 	panic(msg)
 }
 
-// PostKnowledgeEntryStatus changes a knowledge entry s status.
+// PostKnowledgeEntryStatus changes a knowledge entrys status.
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -571,7 +571,7 @@ func (a *Client) PostKnowledgeEntryStatus(params *PostKnowledgeEntryStatusParams
 	return a.PostKnowledgeEntryStatusContext(ctx, params, authInfo, opts...)
 }
 
-// PostKnowledgeEntryStatusContext changes a knowledge entry s status.
+// PostKnowledgeEntryStatusContext changes a knowledge entrys status.
 //
 // Do not use the deprecated [PostKnowledgeEntryStatusParams.Context] with this method: it would be ignored.
 func (a *Client) PostKnowledgeEntryStatusContext(ctx context.Context, params *PostKnowledgeEntryStatusParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostKnowledgeEntryStatusOK, error) {

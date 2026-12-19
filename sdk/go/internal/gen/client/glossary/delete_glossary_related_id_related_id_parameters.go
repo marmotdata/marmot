@@ -146,7 +146,7 @@ func (o *DeleteGlossaryRelatedIDRelatedIDParams) WithRelatedID(relatedID string)
 	return o
 }
 
-// SetRelatedID adds the relatedId to the delete glossary related ID related ID params.
+// SetRelatedID adds the relatedID to the delete glossary related ID related ID params.
 func (o *DeleteGlossaryRelatedIDRelatedIDParams) SetRelatedID(relatedID string) {
 	o.RelatedID = relatedID
 }

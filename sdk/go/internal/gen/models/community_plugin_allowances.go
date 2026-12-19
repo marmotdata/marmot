@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // CommunityPluginAllowances community plugin allowances
@@ -30,7 +31,7 @@ type CommunityPluginAllowances struct {
 	// pipeline
 	Pipeline string `json:"pipeline,omitempty"`
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
 	// processes
@@ -67,8 +68,8 @@ func (m *CommunityPluginAllowances) validateHosts(formats strfmt.Registry) error
 	}
 
 	for i := 0; i < len(m.Hosts); i++ {
-		if typeutils.IsZero(m.Hosts[i]) { // not required
-			continue
+		if m.Hosts[i] == nil {
+			return validate.Required("hosts"+"."+strconv.Itoa(i), "body", m.Hosts[i])
 		}
 
 		if m.Hosts[i] != nil {
@@ -97,8 +98,8 @@ func (m *CommunityPluginAllowances) validatePaths(formats strfmt.Registry) error
 	}
 
 	for i := 0; i < len(m.Paths); i++ {
-		if typeutils.IsZero(m.Paths[i]) { // not required
-			continue
+		if m.Paths[i] == nil {
+			return validate.Required("paths"+"."+strconv.Itoa(i), "body", m.Paths[i])
 		}
 
 		if m.Paths[i] != nil {
@@ -146,7 +147,7 @@ func (m *CommunityPluginAllowances) contextValidateHosts(ctx context.Context, fo
 		if m.Hosts[i] != nil {
 
 			if typeutils.IsZero(m.Hosts[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Hosts[i].ContextValidate(ctx, formats); err != nil {
@@ -175,7 +176,7 @@ func (m *CommunityPluginAllowances) contextValidatePaths(ctx context.Context, fo
 		if m.Paths[i] != nil {
 
 			if typeutils.IsZero(m.Paths[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Paths[i].ContextValidate(ctx, formats); err != nil {

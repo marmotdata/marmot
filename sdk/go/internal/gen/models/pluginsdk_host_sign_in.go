@@ -23,7 +23,7 @@ type PluginsdkHostSignIn struct {
 	// TokenField is the config setting the host writes the access token into.
 	TokenField string `json:"token_field,omitempty"`
 
-	// token url
+	// token URL
 	TokenURL string `json:"token_url,omitempty"`
 
 	// type

@@ -17,7 +17,7 @@ type TeamMemberWithUser struct {
 	// email
 	Email string `json:"email,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// joined at
@@ -38,10 +38,10 @@ type TeamMemberWithUser struct {
 	// sso provider
 	SsoProvider string `json:"sso_provider,omitempty"`
 
-	// team id
+	// team ID
 	TeamID string `json:"team_id,omitempty"`
 
-	// user id
+	// user ID
 	UserID string `json:"user_id,omitempty"`
 
 	// username

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type GetProductsRulesIDOK struct {
 	Payload *models.DataProductRulesResponse
 }
 
-// IsSuccess returns true when this get products rules Id o k response has a 2xx status code
+// IsSuccess returns true when this get products rules ID OK response has a 2xx status code
 func (o *GetProductsRulesIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get products rules Id o k response has a 3xx status code
+// IsRedirect returns true when this get products rules ID OK response has a 3xx status code
 func (o *GetProductsRulesIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products rules Id o k response has a 4xx status code
+// IsClientError returns true when this get products rules ID OK response has a 4xx status code
 func (o *GetProductsRulesIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get products rules Id o k response has a 5xx status code
+// IsServerError returns true when this get products rules ID OK response has a 5xx status code
 func (o *GetProductsRulesIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get products rules Id o k response a status code equal to that given
+// IsCode returns true when this get products rules ID OK response a status code equal to that given
 func (o *GetProductsRulesIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get products rules Id o k response
+// Code gets the status code for the get products rules ID OK response
 func (o *GetProductsRulesIDOK) Code() int {
 	return 200
 }
 
 func (o *GetProductsRulesIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIDOK %s", 200, payload)
 }
 
 func (o *GetProductsRulesIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIDOK %s", 200, payload)
 }
 
 func (o *GetProductsRulesIDOK) GetPayload() *models.DataProductRulesResponse {
@@ -130,44 +131,44 @@ type GetProductsRulesIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get products rules Id bad request response has a 2xx status code
+// IsSuccess returns true when this get products rules ID bad request response has a 2xx status code
 func (o *GetProductsRulesIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get products rules Id bad request response has a 3xx status code
+// IsRedirect returns true when this get products rules ID bad request response has a 3xx status code
 func (o *GetProductsRulesIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products rules Id bad request response has a 4xx status code
+// IsClientError returns true when this get products rules ID bad request response has a 4xx status code
 func (o *GetProductsRulesIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get products rules Id bad request response has a 5xx status code
+// IsServerError returns true when this get products rules ID bad request response has a 5xx status code
 func (o *GetProductsRulesIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get products rules Id bad request response a status code equal to that given
+// IsCode returns true when this get products rules ID bad request response a status code equal to that given
 func (o *GetProductsRulesIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the get products rules Id bad request response
+// Code gets the status code for the get products rules ID bad request response
 func (o *GetProductsRulesIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *GetProductsRulesIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIDBadRequest %s", 400, payload)
 }
 
 func (o *GetProductsRulesIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIDBadRequest %s", 400, payload)
 }
 
 func (o *GetProductsRulesIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type GetProductsRulesIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get products rules Id not found response has a 2xx status code
+// IsSuccess returns true when this get products rules ID not found response has a 2xx status code
 func (o *GetProductsRulesIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get products rules Id not found response has a 3xx status code
+// IsRedirect returns true when this get products rules ID not found response has a 3xx status code
 func (o *GetProductsRulesIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products rules Id not found response has a 4xx status code
+// IsClientError returns true when this get products rules ID not found response has a 4xx status code
 func (o *GetProductsRulesIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get products rules Id not found response has a 5xx status code
+// IsServerError returns true when this get products rules ID not found response has a 5xx status code
 func (o *GetProductsRulesIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get products rules Id not found response a status code equal to that given
+// IsCode returns true when this get products rules ID not found response a status code equal to that given
 func (o *GetProductsRulesIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get products rules Id not found response
+// Code gets the status code for the get products rules ID not found response
 func (o *GetProductsRulesIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetProductsRulesIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIDNotFound %s", 404, payload)
 }
 
 func (o *GetProductsRulesIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIDNotFound %s", 404, payload)
 }
 
 func (o *GetProductsRulesIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type GetProductsRulesIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get products rules Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get products rules ID internal server error response has a 2xx status code
 func (o *GetProductsRulesIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get products rules Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get products rules ID internal server error response has a 3xx status code
 func (o *GetProductsRulesIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products rules Id internal server error response has a 4xx status code
+// IsClientError returns true when this get products rules ID internal server error response has a 4xx status code
 func (o *GetProductsRulesIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get products rules Id internal server error response has a 5xx status code
+// IsServerError returns true when this get products rules ID internal server error response has a 5xx status code
 func (o *GetProductsRulesIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get products rules Id internal server error response a status code equal to that given
+// IsCode returns true when this get products rules ID internal server error response a status code equal to that given
 func (o *GetProductsRulesIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get products rules Id internal server error response
+// Code gets the status code for the get products rules ID internal server error response
 func (o *GetProductsRulesIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetProductsRulesIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetProductsRulesIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/products/rules/{id}][%d] getProductsRulesIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetProductsRulesIDInternalServerError) GetPayload() *models.ErrorResponse {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type GetProductsMembersIDOK struct {
 	Payload *models.DataProductMembersResult
 }
 
-// IsSuccess returns true when this get products members Id o k response has a 2xx status code
+// IsSuccess returns true when this get products members ID OK response has a 2xx status code
 func (o *GetProductsMembersIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get products members Id o k response has a 3xx status code
+// IsRedirect returns true when this get products members ID OK response has a 3xx status code
 func (o *GetProductsMembersIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products members Id o k response has a 4xx status code
+// IsClientError returns true when this get products members ID OK response has a 4xx status code
 func (o *GetProductsMembersIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get products members Id o k response has a 5xx status code
+// IsServerError returns true when this get products members ID OK response has a 5xx status code
 func (o *GetProductsMembersIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get products members Id o k response a status code equal to that given
+// IsCode returns true when this get products members ID OK response a status code equal to that given
 func (o *GetProductsMembersIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get products members Id o k response
+// Code gets the status code for the get products members ID OK response
 func (o *GetProductsMembersIDOK) Code() int {
 	return 200
 }
 
 func (o *GetProductsMembersIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIDOK %s", 200, payload)
 }
 
 func (o *GetProductsMembersIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIDOK %s", 200, payload)
 }
 
 func (o *GetProductsMembersIDOK) GetPayload() *models.DataProductMembersResult {
@@ -130,44 +131,44 @@ type GetProductsMembersIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get products members Id bad request response has a 2xx status code
+// IsSuccess returns true when this get products members ID bad request response has a 2xx status code
 func (o *GetProductsMembersIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get products members Id bad request response has a 3xx status code
+// IsRedirect returns true when this get products members ID bad request response has a 3xx status code
 func (o *GetProductsMembersIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products members Id bad request response has a 4xx status code
+// IsClientError returns true when this get products members ID bad request response has a 4xx status code
 func (o *GetProductsMembersIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get products members Id bad request response has a 5xx status code
+// IsServerError returns true when this get products members ID bad request response has a 5xx status code
 func (o *GetProductsMembersIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get products members Id bad request response a status code equal to that given
+// IsCode returns true when this get products members ID bad request response a status code equal to that given
 func (o *GetProductsMembersIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the get products members Id bad request response
+// Code gets the status code for the get products members ID bad request response
 func (o *GetProductsMembersIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *GetProductsMembersIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIDBadRequest %s", 400, payload)
 }
 
 func (o *GetProductsMembersIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIDBadRequest %s", 400, payload)
 }
 
 func (o *GetProductsMembersIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type GetProductsMembersIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get products members Id not found response has a 2xx status code
+// IsSuccess returns true when this get products members ID not found response has a 2xx status code
 func (o *GetProductsMembersIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get products members Id not found response has a 3xx status code
+// IsRedirect returns true when this get products members ID not found response has a 3xx status code
 func (o *GetProductsMembersIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products members Id not found response has a 4xx status code
+// IsClientError returns true when this get products members ID not found response has a 4xx status code
 func (o *GetProductsMembersIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get products members Id not found response has a 5xx status code
+// IsServerError returns true when this get products members ID not found response has a 5xx status code
 func (o *GetProductsMembersIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get products members Id not found response a status code equal to that given
+// IsCode returns true when this get products members ID not found response a status code equal to that given
 func (o *GetProductsMembersIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get products members Id not found response
+// Code gets the status code for the get products members ID not found response
 func (o *GetProductsMembersIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetProductsMembersIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIDNotFound %s", 404, payload)
 }
 
 func (o *GetProductsMembersIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIDNotFound %s", 404, payload)
 }
 
 func (o *GetProductsMembersIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type GetProductsMembersIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get products members Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get products members ID internal server error response has a 2xx status code
 func (o *GetProductsMembersIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get products members Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get products members ID internal server error response has a 3xx status code
 func (o *GetProductsMembersIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products members Id internal server error response has a 4xx status code
+// IsClientError returns true when this get products members ID internal server error response has a 4xx status code
 func (o *GetProductsMembersIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get products members Id internal server error response has a 5xx status code
+// IsServerError returns true when this get products members ID internal server error response has a 5xx status code
 func (o *GetProductsMembersIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get products members Id internal server error response a status code equal to that given
+// IsCode returns true when this get products members ID internal server error response a status code equal to that given
 func (o *GetProductsMembersIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get products members Id internal server error response
+// Code gets the status code for the get products members ID internal server error response
 func (o *GetProductsMembersIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetProductsMembersIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetProductsMembersIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/products/members/{id}][%d] getProductsMembersIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetProductsMembersIDInternalServerError) GetPayload() *models.ErrorResponse {

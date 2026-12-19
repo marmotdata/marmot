@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PostIngestionSchedulesIDTriggerCreated struct {
 	Payload *models.JobRun
 }
 
-// IsSuccess returns true when this post ingestion schedules Id trigger created response has a 2xx status code
+// IsSuccess returns true when this post ingestion schedules ID trigger created response has a 2xx status code
 func (o *PostIngestionSchedulesIDTriggerCreated) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post ingestion schedules Id trigger created response has a 3xx status code
+// IsRedirect returns true when this post ingestion schedules ID trigger created response has a 3xx status code
 func (o *PostIngestionSchedulesIDTriggerCreated) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post ingestion schedules Id trigger created response has a 4xx status code
+// IsClientError returns true when this post ingestion schedules ID trigger created response has a 4xx status code
 func (o *PostIngestionSchedulesIDTriggerCreated) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post ingestion schedules Id trigger created response has a 5xx status code
+// IsServerError returns true when this post ingestion schedules ID trigger created response has a 5xx status code
 func (o *PostIngestionSchedulesIDTriggerCreated) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post ingestion schedules Id trigger created response a status code equal to that given
+// IsCode returns true when this post ingestion schedules ID trigger created response a status code equal to that given
 func (o *PostIngestionSchedulesIDTriggerCreated) IsCode(code int) bool {
 	return code == 201
 }
 
-// Code gets the status code for the post ingestion schedules Id trigger created response
+// Code gets the status code for the post ingestion schedules ID trigger created response
 func (o *PostIngestionSchedulesIDTriggerCreated) Code() int {
 	return 201
 }
 
 func (o *PostIngestionSchedulesIDTriggerCreated) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIdTriggerCreated %s", 201, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIDTriggerCreated %s", 201, payload)
 }
 
 func (o *PostIngestionSchedulesIDTriggerCreated) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIdTriggerCreated %s", 201, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIDTriggerCreated %s", 201, payload)
 }
 
 func (o *PostIngestionSchedulesIDTriggerCreated) GetPayload() *models.JobRun {
@@ -130,44 +131,44 @@ type PostIngestionSchedulesIDTriggerUnauthorized struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post ingestion schedules Id trigger unauthorized response has a 2xx status code
+// IsSuccess returns true when this post ingestion schedules ID trigger unauthorized response has a 2xx status code
 func (o *PostIngestionSchedulesIDTriggerUnauthorized) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post ingestion schedules Id trigger unauthorized response has a 3xx status code
+// IsRedirect returns true when this post ingestion schedules ID trigger unauthorized response has a 3xx status code
 func (o *PostIngestionSchedulesIDTriggerUnauthorized) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post ingestion schedules Id trigger unauthorized response has a 4xx status code
+// IsClientError returns true when this post ingestion schedules ID trigger unauthorized response has a 4xx status code
 func (o *PostIngestionSchedulesIDTriggerUnauthorized) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post ingestion schedules Id trigger unauthorized response has a 5xx status code
+// IsServerError returns true when this post ingestion schedules ID trigger unauthorized response has a 5xx status code
 func (o *PostIngestionSchedulesIDTriggerUnauthorized) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post ingestion schedules Id trigger unauthorized response a status code equal to that given
+// IsCode returns true when this post ingestion schedules ID trigger unauthorized response a status code equal to that given
 func (o *PostIngestionSchedulesIDTriggerUnauthorized) IsCode(code int) bool {
 	return code == 401
 }
 
-// Code gets the status code for the post ingestion schedules Id trigger unauthorized response
+// Code gets the status code for the post ingestion schedules ID trigger unauthorized response
 func (o *PostIngestionSchedulesIDTriggerUnauthorized) Code() int {
 	return 401
 }
 
 func (o *PostIngestionSchedulesIDTriggerUnauthorized) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIdTriggerUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIDTriggerUnauthorized %s", 401, payload)
 }
 
 func (o *PostIngestionSchedulesIDTriggerUnauthorized) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIdTriggerUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIDTriggerUnauthorized %s", 401, payload)
 }
 
 func (o *PostIngestionSchedulesIDTriggerUnauthorized) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type PostIngestionSchedulesIDTriggerNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post ingestion schedules Id trigger not found response has a 2xx status code
+// IsSuccess returns true when this post ingestion schedules ID trigger not found response has a 2xx status code
 func (o *PostIngestionSchedulesIDTriggerNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post ingestion schedules Id trigger not found response has a 3xx status code
+// IsRedirect returns true when this post ingestion schedules ID trigger not found response has a 3xx status code
 func (o *PostIngestionSchedulesIDTriggerNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post ingestion schedules Id trigger not found response has a 4xx status code
+// IsClientError returns true when this post ingestion schedules ID trigger not found response has a 4xx status code
 func (o *PostIngestionSchedulesIDTriggerNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post ingestion schedules Id trigger not found response has a 5xx status code
+// IsServerError returns true when this post ingestion schedules ID trigger not found response has a 5xx status code
 func (o *PostIngestionSchedulesIDTriggerNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post ingestion schedules Id trigger not found response a status code equal to that given
+// IsCode returns true when this post ingestion schedules ID trigger not found response a status code equal to that given
 func (o *PostIngestionSchedulesIDTriggerNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post ingestion schedules Id trigger not found response
+// Code gets the status code for the post ingestion schedules ID trigger not found response
 func (o *PostIngestionSchedulesIDTriggerNotFound) Code() int {
 	return 404
 }
 
 func (o *PostIngestionSchedulesIDTriggerNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIdTriggerNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIDTriggerNotFound %s", 404, payload)
 }
 
 func (o *PostIngestionSchedulesIDTriggerNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIdTriggerNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIDTriggerNotFound %s", 404, payload)
 }
 
 func (o *PostIngestionSchedulesIDTriggerNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PostIngestionSchedulesIDTriggerInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post ingestion schedules Id trigger internal server error response has a 2xx status code
+// IsSuccess returns true when this post ingestion schedules ID trigger internal server error response has a 2xx status code
 func (o *PostIngestionSchedulesIDTriggerInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post ingestion schedules Id trigger internal server error response has a 3xx status code
+// IsRedirect returns true when this post ingestion schedules ID trigger internal server error response has a 3xx status code
 func (o *PostIngestionSchedulesIDTriggerInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post ingestion schedules Id trigger internal server error response has a 4xx status code
+// IsClientError returns true when this post ingestion schedules ID trigger internal server error response has a 4xx status code
 func (o *PostIngestionSchedulesIDTriggerInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post ingestion schedules Id trigger internal server error response has a 5xx status code
+// IsServerError returns true when this post ingestion schedules ID trigger internal server error response has a 5xx status code
 func (o *PostIngestionSchedulesIDTriggerInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this post ingestion schedules Id trigger internal server error response a status code equal to that given
+// IsCode returns true when this post ingestion schedules ID trigger internal server error response a status code equal to that given
 func (o *PostIngestionSchedulesIDTriggerInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the post ingestion schedules Id trigger internal server error response
+// Code gets the status code for the post ingestion schedules ID trigger internal server error response
 func (o *PostIngestionSchedulesIDTriggerInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PostIngestionSchedulesIDTriggerInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIdTriggerInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIDTriggerInternalServerError %s", 500, payload)
 }
 
 func (o *PostIngestionSchedulesIDTriggerInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIdTriggerInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/schedules/{id}/trigger][%d] postIngestionSchedulesIDTriggerInternalServerError %s", 500, payload)
 }
 
 func (o *PostIngestionSchedulesIDTriggerInternalServerError) GetPayload() *models.ErrorResponse {

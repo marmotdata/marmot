@@ -135,7 +135,7 @@ func (o *DeleteProductsAssetsIDAssetIDParams) WithAssetID(assetID string) *Delet
 	return o
 }
 
-// SetAssetID adds the assetId to the delete products assets ID asset ID params.
+// SetAssetID adds the assetID to the delete products assets ID asset ID params.
 func (o *DeleteProductsAssetsIDAssetIDParams) SetAssetID(assetID string) {
 	o.AssetID = assetID
 }

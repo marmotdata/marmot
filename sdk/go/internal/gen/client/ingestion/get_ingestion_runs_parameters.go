@@ -168,7 +168,7 @@ func (o *GetIngestionRunsParams) WithScheduleID(scheduleID *string) *GetIngestio
 	return o
 }
 
-// SetScheduleID adds the scheduleId to the get ingestion runs params.
+// SetScheduleID adds the scheduleID to the get ingestion runs params.
 func (o *GetIngestionRunsParams) SetScheduleID(scheduleID *string) {
 	o.ScheduleID = scheduleID
 }

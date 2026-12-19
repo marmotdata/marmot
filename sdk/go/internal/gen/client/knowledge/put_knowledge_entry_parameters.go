@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -136,7 +137,7 @@ func (o *PutKnowledgeEntryParams) WithAssetID(assetID string) *PutKnowledgeEntry
 	return o
 }
 
-// SetAssetID adds the assetId to the put knowledge entry params.
+// SetAssetID adds the assetID to the put knowledge entry params.
 func (o *PutKnowledgeEntryParams) SetAssetID(assetID string) {
 	o.AssetID = assetID
 }

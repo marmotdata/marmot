@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PostAPIV1QueryAccessRequestsOK struct {
 	Payload *models.QueryAccessRequest
 }
 
-// IsSuccess returns true when this post Api v1 query access requests o k response has a 2xx status code
+// IsSuccess returns true when this post API v1 query access requests OK response has a 2xx status code
 func (o *PostAPIV1QueryAccessRequestsOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post Api v1 query access requests o k response has a 3xx status code
+// IsRedirect returns true when this post API v1 query access requests OK response has a 3xx status code
 func (o *PostAPIV1QueryAccessRequestsOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query access requests o k response has a 4xx status code
+// IsClientError returns true when this post API v1 query access requests OK response has a 4xx status code
 func (o *PostAPIV1QueryAccessRequestsOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post Api v1 query access requests o k response has a 5xx status code
+// IsServerError returns true when this post API v1 query access requests OK response has a 5xx status code
 func (o *PostAPIV1QueryAccessRequestsOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query access requests o k response a status code equal to that given
+// IsCode returns true when this post API v1 query access requests OK response a status code equal to that given
 func (o *PostAPIV1QueryAccessRequestsOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post Api v1 query access requests o k response
+// Code gets the status code for the post API v1 query access requests OK response
 func (o *PostAPIV1QueryAccessRequestsOK) Code() int {
 	return 200
 }
 
 func (o *PostAPIV1QueryAccessRequestsOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postApiV1QueryAccessRequestsOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postAPIV1QueryAccessRequestsOK %s", 200, payload)
 }
 
 func (o *PostAPIV1QueryAccessRequestsOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postApiV1QueryAccessRequestsOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postAPIV1QueryAccessRequestsOK %s", 200, payload)
 }
 
 func (o *PostAPIV1QueryAccessRequestsOK) GetPayload() *models.QueryAccessRequest {
@@ -130,44 +131,44 @@ type PostAPIV1QueryAccessRequestsCreated struct {
 	Payload *models.QueryAccessRequest
 }
 
-// IsSuccess returns true when this post Api v1 query access requests created response has a 2xx status code
+// IsSuccess returns true when this post API v1 query access requests created response has a 2xx status code
 func (o *PostAPIV1QueryAccessRequestsCreated) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post Api v1 query access requests created response has a 3xx status code
+// IsRedirect returns true when this post API v1 query access requests created response has a 3xx status code
 func (o *PostAPIV1QueryAccessRequestsCreated) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query access requests created response has a 4xx status code
+// IsClientError returns true when this post API v1 query access requests created response has a 4xx status code
 func (o *PostAPIV1QueryAccessRequestsCreated) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post Api v1 query access requests created response has a 5xx status code
+// IsServerError returns true when this post API v1 query access requests created response has a 5xx status code
 func (o *PostAPIV1QueryAccessRequestsCreated) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query access requests created response a status code equal to that given
+// IsCode returns true when this post API v1 query access requests created response a status code equal to that given
 func (o *PostAPIV1QueryAccessRequestsCreated) IsCode(code int) bool {
 	return code == 201
 }
 
-// Code gets the status code for the post Api v1 query access requests created response
+// Code gets the status code for the post API v1 query access requests created response
 func (o *PostAPIV1QueryAccessRequestsCreated) Code() int {
 	return 201
 }
 
 func (o *PostAPIV1QueryAccessRequestsCreated) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postApiV1QueryAccessRequestsCreated %s", 201, payload)
+	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postAPIV1QueryAccessRequestsCreated %s", 201, payload)
 }
 
 func (o *PostAPIV1QueryAccessRequestsCreated) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postApiV1QueryAccessRequestsCreated %s", 201, payload)
+	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postAPIV1QueryAccessRequestsCreated %s", 201, payload)
 }
 
 func (o *PostAPIV1QueryAccessRequestsCreated) GetPayload() *models.QueryAccessRequest {
@@ -198,44 +199,44 @@ type PostAPIV1QueryAccessRequestsBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post Api v1 query access requests bad request response has a 2xx status code
+// IsSuccess returns true when this post API v1 query access requests bad request response has a 2xx status code
 func (o *PostAPIV1QueryAccessRequestsBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post Api v1 query access requests bad request response has a 3xx status code
+// IsRedirect returns true when this post API v1 query access requests bad request response has a 3xx status code
 func (o *PostAPIV1QueryAccessRequestsBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query access requests bad request response has a 4xx status code
+// IsClientError returns true when this post API v1 query access requests bad request response has a 4xx status code
 func (o *PostAPIV1QueryAccessRequestsBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post Api v1 query access requests bad request response has a 5xx status code
+// IsServerError returns true when this post API v1 query access requests bad request response has a 5xx status code
 func (o *PostAPIV1QueryAccessRequestsBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query access requests bad request response a status code equal to that given
+// IsCode returns true when this post API v1 query access requests bad request response a status code equal to that given
 func (o *PostAPIV1QueryAccessRequestsBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the post Api v1 query access requests bad request response
+// Code gets the status code for the post API v1 query access requests bad request response
 func (o *PostAPIV1QueryAccessRequestsBadRequest) Code() int {
 	return 400
 }
 
 func (o *PostAPIV1QueryAccessRequestsBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postApiV1QueryAccessRequestsBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postAPIV1QueryAccessRequestsBadRequest %s", 400, payload)
 }
 
 func (o *PostAPIV1QueryAccessRequestsBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postApiV1QueryAccessRequestsBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postAPIV1QueryAccessRequestsBadRequest %s", 400, payload)
 }
 
 func (o *PostAPIV1QueryAccessRequestsBadRequest) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PostAPIV1QueryAccessRequestsNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post Api v1 query access requests not found response has a 2xx status code
+// IsSuccess returns true when this post API v1 query access requests not found response has a 2xx status code
 func (o *PostAPIV1QueryAccessRequestsNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post Api v1 query access requests not found response has a 3xx status code
+// IsRedirect returns true when this post API v1 query access requests not found response has a 3xx status code
 func (o *PostAPIV1QueryAccessRequestsNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query access requests not found response has a 4xx status code
+// IsClientError returns true when this post API v1 query access requests not found response has a 4xx status code
 func (o *PostAPIV1QueryAccessRequestsNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post Api v1 query access requests not found response has a 5xx status code
+// IsServerError returns true when this post API v1 query access requests not found response has a 5xx status code
 func (o *PostAPIV1QueryAccessRequestsNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query access requests not found response a status code equal to that given
+// IsCode returns true when this post API v1 query access requests not found response a status code equal to that given
 func (o *PostAPIV1QueryAccessRequestsNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post Api v1 query access requests not found response
+// Code gets the status code for the post API v1 query access requests not found response
 func (o *PostAPIV1QueryAccessRequestsNotFound) Code() int {
 	return 404
 }
 
 func (o *PostAPIV1QueryAccessRequestsNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postApiV1QueryAccessRequestsNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postAPIV1QueryAccessRequestsNotFound %s", 404, payload)
 }
 
 func (o *PostAPIV1QueryAccessRequestsNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postApiV1QueryAccessRequestsNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/query/access-requests][%d] postAPIV1QueryAccessRequestsNotFound %s", 404, payload)
 }
 
 func (o *PostAPIV1QueryAccessRequestsNotFound) GetPayload() *models.ErrorResponse {

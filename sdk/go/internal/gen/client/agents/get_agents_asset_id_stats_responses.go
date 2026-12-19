@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -44,44 +45,44 @@ type GetAgentsAssetIDStatsOK struct {
 	Payload *models.Stats
 }
 
-// IsSuccess returns true when this get agents asset Id stats o k response has a 2xx status code
+// IsSuccess returns true when this get agents asset ID stats OK response has a 2xx status code
 func (o *GetAgentsAssetIDStatsOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get agents asset Id stats o k response has a 3xx status code
+// IsRedirect returns true when this get agents asset ID stats OK response has a 3xx status code
 func (o *GetAgentsAssetIDStatsOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get agents asset Id stats o k response has a 4xx status code
+// IsClientError returns true when this get agents asset ID stats OK response has a 4xx status code
 func (o *GetAgentsAssetIDStatsOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get agents asset Id stats o k response has a 5xx status code
+// IsServerError returns true when this get agents asset ID stats OK response has a 5xx status code
 func (o *GetAgentsAssetIDStatsOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get agents asset Id stats o k response a status code equal to that given
+// IsCode returns true when this get agents asset ID stats OK response a status code equal to that given
 func (o *GetAgentsAssetIDStatsOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get agents asset Id stats o k response
+// Code gets the status code for the get agents asset ID stats OK response
 func (o *GetAgentsAssetIDStatsOK) Code() int {
 	return 200
 }
 
 func (o *GetAgentsAssetIDStatsOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/agents/{asset_id}/stats][%d] getAgentsAssetIdStatsOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/agents/{asset_id}/stats][%d] getAgentsAssetIDStatsOK %s", 200, payload)
 }
 
 func (o *GetAgentsAssetIDStatsOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/agents/{asset_id}/stats][%d] getAgentsAssetIdStatsOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/agents/{asset_id}/stats][%d] getAgentsAssetIDStatsOK %s", 200, payload)
 }
 
 func (o *GetAgentsAssetIDStatsOK) GetPayload() *models.Stats {

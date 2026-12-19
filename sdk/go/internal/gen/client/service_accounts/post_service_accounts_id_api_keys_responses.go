@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,44 +51,44 @@ type PostServiceAccountsIDAPIKeysCreated struct {
 	Payload *models.ServiceAccountAPIKey
 }
 
-// IsSuccess returns true when this post service accounts Id Api keys created response has a 2xx status code
+// IsSuccess returns true when this post service accounts ID API keys created response has a 2xx status code
 func (o *PostServiceAccountsIDAPIKeysCreated) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post service accounts Id Api keys created response has a 3xx status code
+// IsRedirect returns true when this post service accounts ID API keys created response has a 3xx status code
 func (o *PostServiceAccountsIDAPIKeysCreated) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post service accounts Id Api keys created response has a 4xx status code
+// IsClientError returns true when this post service accounts ID API keys created response has a 4xx status code
 func (o *PostServiceAccountsIDAPIKeysCreated) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post service accounts Id Api keys created response has a 5xx status code
+// IsServerError returns true when this post service accounts ID API keys created response has a 5xx status code
 func (o *PostServiceAccountsIDAPIKeysCreated) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post service accounts Id Api keys created response a status code equal to that given
+// IsCode returns true when this post service accounts ID API keys created response a status code equal to that given
 func (o *PostServiceAccountsIDAPIKeysCreated) IsCode(code int) bool {
 	return code == 201
 }
 
-// Code gets the status code for the post service accounts Id Api keys created response
+// Code gets the status code for the post service accounts ID API keys created response
 func (o *PostServiceAccountsIDAPIKeysCreated) Code() int {
 	return 201
 }
 
 func (o *PostServiceAccountsIDAPIKeysCreated) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys][%d] postServiceAccountsIdApiKeysCreated %s", 201, payload)
+	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys][%d] postServiceAccountsIDAPIKeysCreated %s", 201, payload)
 }
 
 func (o *PostServiceAccountsIDAPIKeysCreated) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys][%d] postServiceAccountsIdApiKeysCreated %s", 201, payload)
+	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys][%d] postServiceAccountsIDAPIKeysCreated %s", 201, payload)
 }
 
 func (o *PostServiceAccountsIDAPIKeysCreated) GetPayload() *models.ServiceAccountAPIKey {
@@ -118,44 +119,44 @@ type PostServiceAccountsIDAPIKeysBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post service accounts Id Api keys bad request response has a 2xx status code
+// IsSuccess returns true when this post service accounts ID API keys bad request response has a 2xx status code
 func (o *PostServiceAccountsIDAPIKeysBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post service accounts Id Api keys bad request response has a 3xx status code
+// IsRedirect returns true when this post service accounts ID API keys bad request response has a 3xx status code
 func (o *PostServiceAccountsIDAPIKeysBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post service accounts Id Api keys bad request response has a 4xx status code
+// IsClientError returns true when this post service accounts ID API keys bad request response has a 4xx status code
 func (o *PostServiceAccountsIDAPIKeysBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post service accounts Id Api keys bad request response has a 5xx status code
+// IsServerError returns true when this post service accounts ID API keys bad request response has a 5xx status code
 func (o *PostServiceAccountsIDAPIKeysBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post service accounts Id Api keys bad request response a status code equal to that given
+// IsCode returns true when this post service accounts ID API keys bad request response a status code equal to that given
 func (o *PostServiceAccountsIDAPIKeysBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the post service accounts Id Api keys bad request response
+// Code gets the status code for the post service accounts ID API keys bad request response
 func (o *PostServiceAccountsIDAPIKeysBadRequest) Code() int {
 	return 400
 }
 
 func (o *PostServiceAccountsIDAPIKeysBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys][%d] postServiceAccountsIdApiKeysBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys][%d] postServiceAccountsIDAPIKeysBadRequest %s", 400, payload)
 }
 
 func (o *PostServiceAccountsIDAPIKeysBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys][%d] postServiceAccountsIdApiKeysBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys][%d] postServiceAccountsIDAPIKeysBadRequest %s", 400, payload)
 }
 
 func (o *PostServiceAccountsIDAPIKeysBadRequest) GetPayload() *models.ErrorResponse {

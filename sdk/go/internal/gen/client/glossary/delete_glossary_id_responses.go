@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type DeleteGlossaryIDOK struct {
 	Payload map[string]string
 }
 
-// IsSuccess returns true when this delete glossary Id o k response has a 2xx status code
+// IsSuccess returns true when this delete glossary ID OK response has a 2xx status code
 func (o *DeleteGlossaryIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete glossary Id o k response has a 3xx status code
+// IsRedirect returns true when this delete glossary ID OK response has a 3xx status code
 func (o *DeleteGlossaryIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete glossary Id o k response has a 4xx status code
+// IsClientError returns true when this delete glossary ID OK response has a 4xx status code
 func (o *DeleteGlossaryIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete glossary Id o k response has a 5xx status code
+// IsServerError returns true when this delete glossary ID OK response has a 5xx status code
 func (o *DeleteGlossaryIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete glossary Id o k response a status code equal to that given
+// IsCode returns true when this delete glossary ID OK response a status code equal to that given
 func (o *DeleteGlossaryIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the delete glossary Id o k response
+// Code gets the status code for the delete glossary ID OK response
 func (o *DeleteGlossaryIDOK) Code() int {
 	return 200
 }
 
 func (o *DeleteGlossaryIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIdOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIDOK %s", 200, payload)
 }
 
 func (o *DeleteGlossaryIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIdOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIDOK %s", 200, payload)
 }
 
 func (o *DeleteGlossaryIDOK) GetPayload() map[string]string {
@@ -128,44 +129,44 @@ type DeleteGlossaryIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete glossary Id bad request response has a 2xx status code
+// IsSuccess returns true when this delete glossary ID bad request response has a 2xx status code
 func (o *DeleteGlossaryIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete glossary Id bad request response has a 3xx status code
+// IsRedirect returns true when this delete glossary ID bad request response has a 3xx status code
 func (o *DeleteGlossaryIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete glossary Id bad request response has a 4xx status code
+// IsClientError returns true when this delete glossary ID bad request response has a 4xx status code
 func (o *DeleteGlossaryIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete glossary Id bad request response has a 5xx status code
+// IsServerError returns true when this delete glossary ID bad request response has a 5xx status code
 func (o *DeleteGlossaryIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete glossary Id bad request response a status code equal to that given
+// IsCode returns true when this delete glossary ID bad request response a status code equal to that given
 func (o *DeleteGlossaryIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the delete glossary Id bad request response
+// Code gets the status code for the delete glossary ID bad request response
 func (o *DeleteGlossaryIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *DeleteGlossaryIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteGlossaryIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteGlossaryIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -196,44 +197,44 @@ type DeleteGlossaryIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete glossary Id not found response has a 2xx status code
+// IsSuccess returns true when this delete glossary ID not found response has a 2xx status code
 func (o *DeleteGlossaryIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete glossary Id not found response has a 3xx status code
+// IsRedirect returns true when this delete glossary ID not found response has a 3xx status code
 func (o *DeleteGlossaryIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete glossary Id not found response has a 4xx status code
+// IsClientError returns true when this delete glossary ID not found response has a 4xx status code
 func (o *DeleteGlossaryIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete glossary Id not found response has a 5xx status code
+// IsServerError returns true when this delete glossary ID not found response has a 5xx status code
 func (o *DeleteGlossaryIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete glossary Id not found response a status code equal to that given
+// IsCode returns true when this delete glossary ID not found response a status code equal to that given
 func (o *DeleteGlossaryIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete glossary Id not found response
+// Code gets the status code for the delete glossary ID not found response
 func (o *DeleteGlossaryIDNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteGlossaryIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteGlossaryIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteGlossaryIDNotFound) GetPayload() *models.ErrorResponse {
@@ -264,44 +265,44 @@ type DeleteGlossaryIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete glossary Id internal server error response has a 2xx status code
+// IsSuccess returns true when this delete glossary ID internal server error response has a 2xx status code
 func (o *DeleteGlossaryIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete glossary Id internal server error response has a 3xx status code
+// IsRedirect returns true when this delete glossary ID internal server error response has a 3xx status code
 func (o *DeleteGlossaryIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete glossary Id internal server error response has a 4xx status code
+// IsClientError returns true when this delete glossary ID internal server error response has a 4xx status code
 func (o *DeleteGlossaryIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete glossary Id internal server error response has a 5xx status code
+// IsServerError returns true when this delete glossary ID internal server error response has a 5xx status code
 func (o *DeleteGlossaryIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this delete glossary Id internal server error response a status code equal to that given
+// IsCode returns true when this delete glossary ID internal server error response a status code equal to that given
 func (o *DeleteGlossaryIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the delete glossary Id internal server error response
+// Code gets the status code for the delete glossary ID internal server error response
 func (o *DeleteGlossaryIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *DeleteGlossaryIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteGlossaryIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/glossary/{id}][%d] deleteGlossaryIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteGlossaryIDInternalServerError) GetPayload() *models.ErrorResponse {

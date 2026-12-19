@@ -15,6 +15,8 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -49,32 +51,32 @@ type GetRunsOK struct {
 	Payload *GetRunsOKBody
 }
 
-// IsSuccess returns true when this get runs o k response has a 2xx status code
+// IsSuccess returns true when this get runs OK response has a 2xx status code
 func (o *GetRunsOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get runs o k response has a 3xx status code
+// IsRedirect returns true when this get runs OK response has a 3xx status code
 func (o *GetRunsOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get runs o k response has a 4xx status code
+// IsClientError returns true when this get runs OK response has a 4xx status code
 func (o *GetRunsOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get runs o k response has a 5xx status code
+// IsServerError returns true when this get runs OK response has a 5xx status code
 func (o *GetRunsOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get runs o k response a status code equal to that given
+// IsCode returns true when this get runs OK response a status code equal to that given
 func (o *GetRunsOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get runs o k response
+// Code gets the status code for the get runs OK response
 func (o *GetRunsOK) Code() int {
 	return 200
 }
@@ -105,7 +107,7 @@ func (o *GetRunsOK) readResponse(response runtime.ClientResponse, consumer runti
 	return nil
 }
 
-// GetRunsOKBody get runs o k body
+// GetRunsOKBody get runs OK body
 //
 // swagger:model GetRunsOKBody
 type GetRunsOKBody struct {
@@ -126,7 +128,7 @@ type GetRunsOKBody struct {
 	Total int64 `json:"total,omitempty"`
 }
 
-// Validate validates this get runs o k body
+// Validate validates this get runs OK body
 func (o *GetRunsOKBody) Validate(formats strfmt.Registry) error {
 	var res []error
 
@@ -146,8 +148,8 @@ func (o *GetRunsOKBody) validateRuns(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(o.Runs); i++ {
-		if typeutils.IsZero(o.Runs[i]) { // not required
-			continue
+		if o.Runs[i] == nil {
+			return validate.Required("getRunsOK"+"."+"runs"+"."+strconv.Itoa(i), "body", o.Runs[i])
 		}
 
 		if o.Runs[i] != nil {
@@ -170,7 +172,7 @@ func (o *GetRunsOKBody) validateRuns(formats strfmt.Registry) error {
 	return nil
 }
 
-// ContextValidate validate this get runs o k body based on the context it is used
+// ContextValidate validate this get runs OK body based on the context it is used
 func (o *GetRunsOKBody) ContextValidate(ctx context.Context, formats strfmt.Registry) error {
 	var res []error
 
@@ -191,7 +193,7 @@ func (o *GetRunsOKBody) contextValidateRuns(ctx context.Context, formats strfmt.
 		if o.Runs[i] != nil {
 
 			if typeutils.IsZero(o.Runs[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := o.Runs[i].ContextValidate(ctx, formats); err != nil {

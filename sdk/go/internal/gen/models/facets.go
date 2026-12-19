@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // Facets facets
@@ -66,8 +67,8 @@ func (m *Facets) validateAssetTypes(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.AssetTypes); i++ {
-		if typeutils.IsZero(m.AssetTypes[i]) { // not required
-			continue
+		if m.AssetTypes[i] == nil {
+			return validate.Required("asset_types"+"."+strconv.Itoa(i), "body", m.AssetTypes[i])
 		}
 
 		if m.AssetTypes[i] != nil {
@@ -96,8 +97,8 @@ func (m *Facets) validateOwners(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Owners); i++ {
-		if typeutils.IsZero(m.Owners[i]) { // not required
-			continue
+		if m.Owners[i] == nil {
+			return validate.Required("owners"+"."+strconv.Itoa(i), "body", m.Owners[i])
 		}
 
 		if m.Owners[i] != nil {
@@ -126,8 +127,8 @@ func (m *Facets) validateProviders(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Providers); i++ {
-		if typeutils.IsZero(m.Providers[i]) { // not required
-			continue
+		if m.Providers[i] == nil {
+			return validate.Required("providers"+"."+strconv.Itoa(i), "body", m.Providers[i])
 		}
 
 		if m.Providers[i] != nil {
@@ -156,8 +157,8 @@ func (m *Facets) validateTags(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Tags); i++ {
-		if typeutils.IsZero(m.Tags[i]) { // not required
-			continue
+		if m.Tags[i] == nil {
+			return validate.Required("tags"+"."+strconv.Itoa(i), "body", m.Tags[i])
 		}
 
 		if m.Tags[i] != nil {
@@ -213,7 +214,7 @@ func (m *Facets) contextValidateAssetTypes(ctx context.Context, formats strfmt.R
 		if m.AssetTypes[i] != nil {
 
 			if typeutils.IsZero(m.AssetTypes[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.AssetTypes[i].ContextValidate(ctx, formats); err != nil {
@@ -242,7 +243,7 @@ func (m *Facets) contextValidateOwners(ctx context.Context, formats strfmt.Regis
 		if m.Owners[i] != nil {
 
 			if typeutils.IsZero(m.Owners[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Owners[i].ContextValidate(ctx, formats); err != nil {
@@ -271,7 +272,7 @@ func (m *Facets) contextValidateProviders(ctx context.Context, formats strfmt.Re
 		if m.Providers[i] != nil {
 
 			if typeutils.IsZero(m.Providers[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Providers[i].ContextValidate(ctx, formats); err != nil {
@@ -300,7 +301,7 @@ func (m *Facets) contextValidateTags(ctx context.Context, formats strfmt.Registr
 		if m.Tags[i] != nil {
 
 			if typeutils.IsZero(m.Tags[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Tags[i].ContextValidate(ctx, formats); err != nil {

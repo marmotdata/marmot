@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // QueryStatusResponse query status response
@@ -42,8 +43,8 @@ func (m *QueryStatusResponse) validateInstances(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Instances); i++ {
-		if typeutils.IsZero(m.Instances[i]) { // not required
-			continue
+		if m.Instances[i] == nil {
+			return validate.Required("instances"+"."+strconv.Itoa(i), "body", m.Instances[i])
 		}
 
 		if m.Instances[i] != nil {
@@ -87,7 +88,7 @@ func (m *QueryStatusResponse) contextValidateInstances(ctx context.Context, form
 		if m.Instances[i] != nil {
 
 			if typeutils.IsZero(m.Instances[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Instances[i].ContextValidate(ctx, formats); err != nil {

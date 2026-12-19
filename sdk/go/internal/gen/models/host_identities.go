@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // HostIdentities host identities
@@ -42,8 +43,8 @@ func (m *HostIdentities) validateIdentities(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Identities); i++ {
-		if typeutils.IsZero(m.Identities[i]) { // not required
-			continue
+		if m.Identities[i] == nil {
+			return validate.Required("identities"+"."+strconv.Itoa(i), "body", m.Identities[i])
 		}
 
 		if m.Identities[i] != nil {
@@ -87,7 +88,7 @@ func (m *HostIdentities) contextValidateIdentities(ctx context.Context, formats 
 		if m.Identities[i] != nil {
 
 			if typeutils.IsZero(m.Identities[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Identities[i].ContextValidate(ctx, formats); err != nil {

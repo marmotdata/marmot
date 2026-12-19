@@ -14,7 +14,7 @@ import (
 // swagger:model FieldAnnotationTerm
 type FieldAnnotationTerm struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// name

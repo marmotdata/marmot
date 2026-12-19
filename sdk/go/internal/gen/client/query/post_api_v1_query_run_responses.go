@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -74,44 +75,44 @@ type PostAPIV1QueryRunOK struct {
 	Payload *models.QueryResult
 }
 
-// IsSuccess returns true when this post Api v1 query run o k response has a 2xx status code
+// IsSuccess returns true when this post API v1 query run OK response has a 2xx status code
 func (o *PostAPIV1QueryRunOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post Api v1 query run o k response has a 3xx status code
+// IsRedirect returns true when this post API v1 query run OK response has a 3xx status code
 func (o *PostAPIV1QueryRunOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query run o k response has a 4xx status code
+// IsClientError returns true when this post API v1 query run OK response has a 4xx status code
 func (o *PostAPIV1QueryRunOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post Api v1 query run o k response has a 5xx status code
+// IsServerError returns true when this post API v1 query run OK response has a 5xx status code
 func (o *PostAPIV1QueryRunOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query run o k response a status code equal to that given
+// IsCode returns true when this post API v1 query run OK response a status code equal to that given
 func (o *PostAPIV1QueryRunOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post Api v1 query run o k response
+// Code gets the status code for the post API v1 query run OK response
 func (o *PostAPIV1QueryRunOK) Code() int {
 	return 200
 }
 
 func (o *PostAPIV1QueryRunOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunOK %s", 200, payload)
 }
 
 func (o *PostAPIV1QueryRunOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunOK %s", 200, payload)
 }
 
 func (o *PostAPIV1QueryRunOK) GetPayload() *models.QueryResult {
@@ -142,44 +143,44 @@ type PostAPIV1QueryRunBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post Api v1 query run bad request response has a 2xx status code
+// IsSuccess returns true when this post API v1 query run bad request response has a 2xx status code
 func (o *PostAPIV1QueryRunBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post Api v1 query run bad request response has a 3xx status code
+// IsRedirect returns true when this post API v1 query run bad request response has a 3xx status code
 func (o *PostAPIV1QueryRunBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query run bad request response has a 4xx status code
+// IsClientError returns true when this post API v1 query run bad request response has a 4xx status code
 func (o *PostAPIV1QueryRunBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post Api v1 query run bad request response has a 5xx status code
+// IsServerError returns true when this post API v1 query run bad request response has a 5xx status code
 func (o *PostAPIV1QueryRunBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query run bad request response a status code equal to that given
+// IsCode returns true when this post API v1 query run bad request response a status code equal to that given
 func (o *PostAPIV1QueryRunBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the post Api v1 query run bad request response
+// Code gets the status code for the post API v1 query run bad request response
 func (o *PostAPIV1QueryRunBadRequest) Code() int {
 	return 400
 }
 
 func (o *PostAPIV1QueryRunBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunBadRequest %s", 400, payload)
 }
 
 func (o *PostAPIV1QueryRunBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunBadRequest %s", 400, payload)
 }
 
 func (o *PostAPIV1QueryRunBadRequest) GetPayload() *models.ErrorResponse {
@@ -210,44 +211,44 @@ type PostAPIV1QueryRunForbidden struct {
 	Payload *models.QueryRefusedResponse
 }
 
-// IsSuccess returns true when this post Api v1 query run forbidden response has a 2xx status code
+// IsSuccess returns true when this post API v1 query run forbidden response has a 2xx status code
 func (o *PostAPIV1QueryRunForbidden) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post Api v1 query run forbidden response has a 3xx status code
+// IsRedirect returns true when this post API v1 query run forbidden response has a 3xx status code
 func (o *PostAPIV1QueryRunForbidden) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query run forbidden response has a 4xx status code
+// IsClientError returns true when this post API v1 query run forbidden response has a 4xx status code
 func (o *PostAPIV1QueryRunForbidden) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post Api v1 query run forbidden response has a 5xx status code
+// IsServerError returns true when this post API v1 query run forbidden response has a 5xx status code
 func (o *PostAPIV1QueryRunForbidden) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query run forbidden response a status code equal to that given
+// IsCode returns true when this post API v1 query run forbidden response a status code equal to that given
 func (o *PostAPIV1QueryRunForbidden) IsCode(code int) bool {
 	return code == 403
 }
 
-// Code gets the status code for the post Api v1 query run forbidden response
+// Code gets the status code for the post API v1 query run forbidden response
 func (o *PostAPIV1QueryRunForbidden) Code() int {
 	return 403
 }
 
 func (o *PostAPIV1QueryRunForbidden) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunForbidden %s", 403, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunForbidden %s", 403, payload)
 }
 
 func (o *PostAPIV1QueryRunForbidden) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunForbidden %s", 403, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunForbidden %s", 403, payload)
 }
 
 func (o *PostAPIV1QueryRunForbidden) GetPayload() *models.QueryRefusedResponse {
@@ -278,44 +279,44 @@ type PostAPIV1QueryRunNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post Api v1 query run not found response has a 2xx status code
+// IsSuccess returns true when this post API v1 query run not found response has a 2xx status code
 func (o *PostAPIV1QueryRunNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post Api v1 query run not found response has a 3xx status code
+// IsRedirect returns true when this post API v1 query run not found response has a 3xx status code
 func (o *PostAPIV1QueryRunNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query run not found response has a 4xx status code
+// IsClientError returns true when this post API v1 query run not found response has a 4xx status code
 func (o *PostAPIV1QueryRunNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post Api v1 query run not found response has a 5xx status code
+// IsServerError returns true when this post API v1 query run not found response has a 5xx status code
 func (o *PostAPIV1QueryRunNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query run not found response a status code equal to that given
+// IsCode returns true when this post API v1 query run not found response a status code equal to that given
 func (o *PostAPIV1QueryRunNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post Api v1 query run not found response
+// Code gets the status code for the post API v1 query run not found response
 func (o *PostAPIV1QueryRunNotFound) Code() int {
 	return 404
 }
 
 func (o *PostAPIV1QueryRunNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunNotFound %s", 404, payload)
 }
 
 func (o *PostAPIV1QueryRunNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunNotFound %s", 404, payload)
 }
 
 func (o *PostAPIV1QueryRunNotFound) GetPayload() *models.ErrorResponse {
@@ -346,44 +347,44 @@ type PostAPIV1QueryRunConflict struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post Api v1 query run conflict response has a 2xx status code
+// IsSuccess returns true when this post API v1 query run conflict response has a 2xx status code
 func (o *PostAPIV1QueryRunConflict) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post Api v1 query run conflict response has a 3xx status code
+// IsRedirect returns true when this post API v1 query run conflict response has a 3xx status code
 func (o *PostAPIV1QueryRunConflict) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query run conflict response has a 4xx status code
+// IsClientError returns true when this post API v1 query run conflict response has a 4xx status code
 func (o *PostAPIV1QueryRunConflict) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post Api v1 query run conflict response has a 5xx status code
+// IsServerError returns true when this post API v1 query run conflict response has a 5xx status code
 func (o *PostAPIV1QueryRunConflict) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query run conflict response a status code equal to that given
+// IsCode returns true when this post API v1 query run conflict response a status code equal to that given
 func (o *PostAPIV1QueryRunConflict) IsCode(code int) bool {
 	return code == 409
 }
 
-// Code gets the status code for the post Api v1 query run conflict response
+// Code gets the status code for the post API v1 query run conflict response
 func (o *PostAPIV1QueryRunConflict) Code() int {
 	return 409
 }
 
 func (o *PostAPIV1QueryRunConflict) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunConflict %s", 409, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunConflict %s", 409, payload)
 }
 
 func (o *PostAPIV1QueryRunConflict) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunConflict %s", 409, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunConflict %s", 409, payload)
 }
 
 func (o *PostAPIV1QueryRunConflict) GetPayload() *models.ErrorResponse {
@@ -414,44 +415,44 @@ type PostAPIV1QueryRunServiceUnavailable struct {
 	Payload *models.QueryUnavailableResponse
 }
 
-// IsSuccess returns true when this post Api v1 query run service unavailable response has a 2xx status code
+// IsSuccess returns true when this post API v1 query run service unavailable response has a 2xx status code
 func (o *PostAPIV1QueryRunServiceUnavailable) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post Api v1 query run service unavailable response has a 3xx status code
+// IsRedirect returns true when this post API v1 query run service unavailable response has a 3xx status code
 func (o *PostAPIV1QueryRunServiceUnavailable) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query run service unavailable response has a 4xx status code
+// IsClientError returns true when this post API v1 query run service unavailable response has a 4xx status code
 func (o *PostAPIV1QueryRunServiceUnavailable) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post Api v1 query run service unavailable response has a 5xx status code
+// IsServerError returns true when this post API v1 query run service unavailable response has a 5xx status code
 func (o *PostAPIV1QueryRunServiceUnavailable) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this post Api v1 query run service unavailable response a status code equal to that given
+// IsCode returns true when this post API v1 query run service unavailable response a status code equal to that given
 func (o *PostAPIV1QueryRunServiceUnavailable) IsCode(code int) bool {
 	return code == 503
 }
 
-// Code gets the status code for the post Api v1 query run service unavailable response
+// Code gets the status code for the post API v1 query run service unavailable response
 func (o *PostAPIV1QueryRunServiceUnavailable) Code() int {
 	return 503
 }
 
 func (o *PostAPIV1QueryRunServiceUnavailable) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunServiceUnavailable %s", 503, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunServiceUnavailable %s", 503, payload)
 }
 
 func (o *PostAPIV1QueryRunServiceUnavailable) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/run][%d] postApiV1QueryRunServiceUnavailable %s", 503, payload)
+	return fmt.Sprintf("[POST /api/v1/query/run][%d] postAPIV1QueryRunServiceUnavailable %s", 503, payload)
 }
 
 func (o *PostAPIV1QueryRunServiceUnavailable) GetPayload() *models.QueryUnavailableResponse {

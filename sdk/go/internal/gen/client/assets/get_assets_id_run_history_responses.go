@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type GetAssetsIDRunHistoryOK struct {
 	Payload *models.RunHistoryResponse
 }
 
-// IsSuccess returns true when this get assets Id run history o k response has a 2xx status code
+// IsSuccess returns true when this get assets ID run history OK response has a 2xx status code
 func (o *GetAssetsIDRunHistoryOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get assets Id run history o k response has a 3xx status code
+// IsRedirect returns true when this get assets ID run history OK response has a 3xx status code
 func (o *GetAssetsIDRunHistoryOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get assets Id run history o k response has a 4xx status code
+// IsClientError returns true when this get assets ID run history OK response has a 4xx status code
 func (o *GetAssetsIDRunHistoryOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get assets Id run history o k response has a 5xx status code
+// IsServerError returns true when this get assets ID run history OK response has a 5xx status code
 func (o *GetAssetsIDRunHistoryOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get assets Id run history o k response a status code equal to that given
+// IsCode returns true when this get assets ID run history OK response a status code equal to that given
 func (o *GetAssetsIDRunHistoryOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get assets Id run history o k response
+// Code gets the status code for the get assets ID run history OK response
 func (o *GetAssetsIDRunHistoryOK) Code() int {
 	return 200
 }
 
 func (o *GetAssetsIDRunHistoryOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIdRunHistoryOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIDRunHistoryOK %s", 200, payload)
 }
 
 func (o *GetAssetsIDRunHistoryOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIdRunHistoryOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIDRunHistoryOK %s", 200, payload)
 }
 
 func (o *GetAssetsIDRunHistoryOK) GetPayload() *models.RunHistoryResponse {
@@ -130,44 +131,44 @@ type GetAssetsIDRunHistoryBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get assets Id run history bad request response has a 2xx status code
+// IsSuccess returns true when this get assets ID run history bad request response has a 2xx status code
 func (o *GetAssetsIDRunHistoryBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get assets Id run history bad request response has a 3xx status code
+// IsRedirect returns true when this get assets ID run history bad request response has a 3xx status code
 func (o *GetAssetsIDRunHistoryBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get assets Id run history bad request response has a 4xx status code
+// IsClientError returns true when this get assets ID run history bad request response has a 4xx status code
 func (o *GetAssetsIDRunHistoryBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get assets Id run history bad request response has a 5xx status code
+// IsServerError returns true when this get assets ID run history bad request response has a 5xx status code
 func (o *GetAssetsIDRunHistoryBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get assets Id run history bad request response a status code equal to that given
+// IsCode returns true when this get assets ID run history bad request response a status code equal to that given
 func (o *GetAssetsIDRunHistoryBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the get assets Id run history bad request response
+// Code gets the status code for the get assets ID run history bad request response
 func (o *GetAssetsIDRunHistoryBadRequest) Code() int {
 	return 400
 }
 
 func (o *GetAssetsIDRunHistoryBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIdRunHistoryBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIDRunHistoryBadRequest %s", 400, payload)
 }
 
 func (o *GetAssetsIDRunHistoryBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIdRunHistoryBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIDRunHistoryBadRequest %s", 400, payload)
 }
 
 func (o *GetAssetsIDRunHistoryBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type GetAssetsIDRunHistoryNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get assets Id run history not found response has a 2xx status code
+// IsSuccess returns true when this get assets ID run history not found response has a 2xx status code
 func (o *GetAssetsIDRunHistoryNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get assets Id run history not found response has a 3xx status code
+// IsRedirect returns true when this get assets ID run history not found response has a 3xx status code
 func (o *GetAssetsIDRunHistoryNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get assets Id run history not found response has a 4xx status code
+// IsClientError returns true when this get assets ID run history not found response has a 4xx status code
 func (o *GetAssetsIDRunHistoryNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get assets Id run history not found response has a 5xx status code
+// IsServerError returns true when this get assets ID run history not found response has a 5xx status code
 func (o *GetAssetsIDRunHistoryNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get assets Id run history not found response a status code equal to that given
+// IsCode returns true when this get assets ID run history not found response a status code equal to that given
 func (o *GetAssetsIDRunHistoryNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get assets Id run history not found response
+// Code gets the status code for the get assets ID run history not found response
 func (o *GetAssetsIDRunHistoryNotFound) Code() int {
 	return 404
 }
 
 func (o *GetAssetsIDRunHistoryNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIdRunHistoryNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIDRunHistoryNotFound %s", 404, payload)
 }
 
 func (o *GetAssetsIDRunHistoryNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIdRunHistoryNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIDRunHistoryNotFound %s", 404, payload)
 }
 
 func (o *GetAssetsIDRunHistoryNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type GetAssetsIDRunHistoryInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get assets Id run history internal server error response has a 2xx status code
+// IsSuccess returns true when this get assets ID run history internal server error response has a 2xx status code
 func (o *GetAssetsIDRunHistoryInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get assets Id run history internal server error response has a 3xx status code
+// IsRedirect returns true when this get assets ID run history internal server error response has a 3xx status code
 func (o *GetAssetsIDRunHistoryInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get assets Id run history internal server error response has a 4xx status code
+// IsClientError returns true when this get assets ID run history internal server error response has a 4xx status code
 func (o *GetAssetsIDRunHistoryInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get assets Id run history internal server error response has a 5xx status code
+// IsServerError returns true when this get assets ID run history internal server error response has a 5xx status code
 func (o *GetAssetsIDRunHistoryInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get assets Id run history internal server error response a status code equal to that given
+// IsCode returns true when this get assets ID run history internal server error response a status code equal to that given
 func (o *GetAssetsIDRunHistoryInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get assets Id run history internal server error response
+// Code gets the status code for the get assets ID run history internal server error response
 func (o *GetAssetsIDRunHistoryInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetAssetsIDRunHistoryInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIdRunHistoryInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIDRunHistoryInternalServerError %s", 500, payload)
 }
 
 func (o *GetAssetsIDRunHistoryInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIdRunHistoryInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history/{id}][%d] getAssetsIDRunHistoryInternalServerError %s", 500, payload)
 }
 
 func (o *GetAssetsIDRunHistoryInternalServerError) GetPayload() *models.ErrorResponse {

@@ -20,7 +20,7 @@ type PluginAdvisory struct {
 	// fixed
 	Fixed string `json:"fixed,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// published
@@ -32,7 +32,7 @@ type PluginAdvisory struct {
 	// summary
 	Summary string `json:"summary,omitempty"`
 
-	// url
+	// URL
 	URL string `json:"url,omitempty"`
 }
 

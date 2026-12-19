@@ -43,32 +43,32 @@ type PostRunsCleanupOK struct {
 	Payload map[string]int64
 }
 
-// IsSuccess returns true when this post runs cleanup o k response has a 2xx status code
+// IsSuccess returns true when this post runs cleanup OK response has a 2xx status code
 func (o *PostRunsCleanupOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post runs cleanup o k response has a 3xx status code
+// IsRedirect returns true when this post runs cleanup OK response has a 3xx status code
 func (o *PostRunsCleanupOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post runs cleanup o k response has a 4xx status code
+// IsClientError returns true when this post runs cleanup OK response has a 4xx status code
 func (o *PostRunsCleanupOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post runs cleanup o k response has a 5xx status code
+// IsServerError returns true when this post runs cleanup OK response has a 5xx status code
 func (o *PostRunsCleanupOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post runs cleanup o k response a status code equal to that given
+// IsCode returns true when this post runs cleanup OK response a status code equal to that given
 func (o *PostRunsCleanupOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post runs cleanup o k response
+// Code gets the status code for the post runs cleanup OK response
 func (o *PostRunsCleanupOK) Code() int {
 	return 200
 }

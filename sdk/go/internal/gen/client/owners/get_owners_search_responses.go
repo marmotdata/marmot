@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,32 +57,32 @@ type GetOwnersSearchOK struct {
 	Payload *models.SearchOwnersResponse
 }
 
-// IsSuccess returns true when this get owners search o k response has a 2xx status code
+// IsSuccess returns true when this get owners search OK response has a 2xx status code
 func (o *GetOwnersSearchOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get owners search o k response has a 3xx status code
+// IsRedirect returns true when this get owners search OK response has a 3xx status code
 func (o *GetOwnersSearchOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get owners search o k response has a 4xx status code
+// IsClientError returns true when this get owners search OK response has a 4xx status code
 func (o *GetOwnersSearchOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get owners search o k response has a 5xx status code
+// IsServerError returns true when this get owners search OK response has a 5xx status code
 func (o *GetOwnersSearchOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get owners search o k response a status code equal to that given
+// IsCode returns true when this get owners search OK response a status code equal to that given
 func (o *GetOwnersSearchOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get owners search o k response
+// Code gets the status code for the get owners search OK response
 func (o *GetOwnersSearchOK) Code() int {
 	return 200
 }

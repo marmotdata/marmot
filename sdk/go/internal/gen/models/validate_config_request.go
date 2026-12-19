@@ -17,7 +17,7 @@ type ValidateConfigRequest struct {
 	// config
 	Config any `json:"config,omitempty"`
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 }
 

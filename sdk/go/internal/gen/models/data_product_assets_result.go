@@ -14,8 +14,8 @@ import (
 // swagger:model DataProductAssetsResult
 type DataProductAssetsResult struct {
 
-	// asset ids
-	AssetIds []string `json:"asset_ids"`
+	// asset IDs
+	AssetIDs []string `json:"asset_ids"`
 
 	// total
 	Total int64 `json:"total,omitempty"`

@@ -14,7 +14,7 @@ import (
 // swagger:model CommunityPluginOAuthAppRequest
 type CommunityPluginOAuthAppRequest struct {
 
-	// client id
+	// client ID
 	ClientID string `json:"client_id,omitempty"`
 
 	// client secret

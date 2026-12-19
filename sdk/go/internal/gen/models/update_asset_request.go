@@ -111,8 +111,8 @@ func (m *UpdateAssetRequest) validateExternalLinks(formats strfmt.Registry) erro
 	}
 
 	for i := 0; i < len(m.ExternalLinks); i++ {
-		if typeutils.IsZero(m.ExternalLinks[i]) { // not required
-			continue
+		if m.ExternalLinks[i] == nil {
+			return validate.Required("external_links"+"."+strconv.Itoa(i), "body", m.ExternalLinks[i])
 		}
 
 		if m.ExternalLinks[i] != nil {
@@ -141,8 +141,8 @@ func (m *UpdateAssetRequest) validateSources(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Sources); i++ {
-		if typeutils.IsZero(m.Sources[i]) { // not required
-			continue
+		if m.Sources[i] == nil {
+			return validate.Required("sources"+"."+strconv.Itoa(i), "body", m.Sources[i])
 		}
 
 		if m.Sources[i] != nil {
@@ -209,7 +209,7 @@ func (m *UpdateAssetRequest) contextValidateExternalLinks(ctx context.Context, f
 		if m.ExternalLinks[i] != nil {
 
 			if typeutils.IsZero(m.ExternalLinks[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ExternalLinks[i].ContextValidate(ctx, formats); err != nil {
@@ -238,7 +238,7 @@ func (m *UpdateAssetRequest) contextValidateSources(ctx context.Context, formats
 		if m.Sources[i] != nil {
 
 			if typeutils.IsZero(m.Sources[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Sources[i].ContextValidate(ctx, formats); err != nil {

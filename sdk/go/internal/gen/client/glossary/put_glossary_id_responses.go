@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PutGlossaryIDOK struct {
 	Payload *models.GlossaryTerm
 }
 
-// IsSuccess returns true when this put glossary Id o k response has a 2xx status code
+// IsSuccess returns true when this put glossary ID OK response has a 2xx status code
 func (o *PutGlossaryIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this put glossary Id o k response has a 3xx status code
+// IsRedirect returns true when this put glossary ID OK response has a 3xx status code
 func (o *PutGlossaryIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put glossary Id o k response has a 4xx status code
+// IsClientError returns true when this put glossary ID OK response has a 4xx status code
 func (o *PutGlossaryIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put glossary Id o k response has a 5xx status code
+// IsServerError returns true when this put glossary ID OK response has a 5xx status code
 func (o *PutGlossaryIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put glossary Id o k response a status code equal to that given
+// IsCode returns true when this put glossary ID OK response a status code equal to that given
 func (o *PutGlossaryIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the put glossary Id o k response
+// Code gets the status code for the put glossary ID OK response
 func (o *PutGlossaryIDOK) Code() int {
 	return 200
 }
 
 func (o *PutGlossaryIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIDOK %s", 200, payload)
 }
 
 func (o *PutGlossaryIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIDOK %s", 200, payload)
 }
 
 func (o *PutGlossaryIDOK) GetPayload() *models.GlossaryTerm {
@@ -130,44 +131,44 @@ type PutGlossaryIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put glossary Id bad request response has a 2xx status code
+// IsSuccess returns true when this put glossary ID bad request response has a 2xx status code
 func (o *PutGlossaryIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put glossary Id bad request response has a 3xx status code
+// IsRedirect returns true when this put glossary ID bad request response has a 3xx status code
 func (o *PutGlossaryIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put glossary Id bad request response has a 4xx status code
+// IsClientError returns true when this put glossary ID bad request response has a 4xx status code
 func (o *PutGlossaryIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put glossary Id bad request response has a 5xx status code
+// IsServerError returns true when this put glossary ID bad request response has a 5xx status code
 func (o *PutGlossaryIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put glossary Id bad request response a status code equal to that given
+// IsCode returns true when this put glossary ID bad request response a status code equal to that given
 func (o *PutGlossaryIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the put glossary Id bad request response
+// Code gets the status code for the put glossary ID bad request response
 func (o *PutGlossaryIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *PutGlossaryIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIDBadRequest %s", 400, payload)
 }
 
 func (o *PutGlossaryIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIDBadRequest %s", 400, payload)
 }
 
 func (o *PutGlossaryIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type PutGlossaryIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put glossary Id not found response has a 2xx status code
+// IsSuccess returns true when this put glossary ID not found response has a 2xx status code
 func (o *PutGlossaryIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put glossary Id not found response has a 3xx status code
+// IsRedirect returns true when this put glossary ID not found response has a 3xx status code
 func (o *PutGlossaryIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put glossary Id not found response has a 4xx status code
+// IsClientError returns true when this put glossary ID not found response has a 4xx status code
 func (o *PutGlossaryIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put glossary Id not found response has a 5xx status code
+// IsServerError returns true when this put glossary ID not found response has a 5xx status code
 func (o *PutGlossaryIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put glossary Id not found response a status code equal to that given
+// IsCode returns true when this put glossary ID not found response a status code equal to that given
 func (o *PutGlossaryIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the put glossary Id not found response
+// Code gets the status code for the put glossary ID not found response
 func (o *PutGlossaryIDNotFound) Code() int {
 	return 404
 }
 
 func (o *PutGlossaryIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIDNotFound %s", 404, payload)
 }
 
 func (o *PutGlossaryIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIDNotFound %s", 404, payload)
 }
 
 func (o *PutGlossaryIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PutGlossaryIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put glossary Id internal server error response has a 2xx status code
+// IsSuccess returns true when this put glossary ID internal server error response has a 2xx status code
 func (o *PutGlossaryIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put glossary Id internal server error response has a 3xx status code
+// IsRedirect returns true when this put glossary ID internal server error response has a 3xx status code
 func (o *PutGlossaryIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put glossary Id internal server error response has a 4xx status code
+// IsClientError returns true when this put glossary ID internal server error response has a 4xx status code
 func (o *PutGlossaryIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put glossary Id internal server error response has a 5xx status code
+// IsServerError returns true when this put glossary ID internal server error response has a 5xx status code
 func (o *PutGlossaryIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this put glossary Id internal server error response a status code equal to that given
+// IsCode returns true when this put glossary ID internal server error response a status code equal to that given
 func (o *PutGlossaryIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the put glossary Id internal server error response
+// Code gets the status code for the put glossary ID internal server error response
 func (o *PutGlossaryIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PutGlossaryIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutGlossaryIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/glossary/{id}][%d] putGlossaryIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutGlossaryIDInternalServerError) GetPayload() *models.ErrorResponse {

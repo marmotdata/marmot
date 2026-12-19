@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // KnowledgeEntriesResponse knowledge entries response
@@ -45,8 +46,8 @@ func (m *KnowledgeEntriesResponse) validateEntries(formats strfmt.Registry) erro
 	}
 
 	for i := 0; i < len(m.Entries); i++ {
-		if typeutils.IsZero(m.Entries[i]) { // not required
-			continue
+		if m.Entries[i] == nil {
+			return validate.Required("entries"+"."+strconv.Itoa(i), "body", m.Entries[i])
 		}
 
 		if m.Entries[i] != nil {
@@ -90,7 +91,7 @@ func (m *KnowledgeEntriesResponse) contextValidateEntries(ctx context.Context, f
 		if m.Entries[i] != nil {
 
 			if typeutils.IsZero(m.Entries[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Entries[i].ContextValidate(ctx, formats); err != nil {

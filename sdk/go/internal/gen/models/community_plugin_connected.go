@@ -17,7 +17,7 @@ type CommunityPluginConnected struct {
 	// Grant is a credential: it goes into the plugin's TokenField setting and is never shown.
 	Grant string `json:"grant,omitempty"`
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
 	// token field

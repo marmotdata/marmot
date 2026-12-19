@@ -53,7 +53,7 @@ type JobRun struct {
 	// finished at
 	FinishedAt string `json:"finished_at,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// lineage created
@@ -65,13 +65,13 @@ type JobRun struct {
 	// pipeline name
 	PipelineName string `json:"pipeline_name,omitempty"`
 
-	// plugin run id
+	// plugin run ID
 	PluginRunID string `json:"plugin_run_id,omitempty"`
 
-	// run id
+	// run ID
 	RunID string `json:"run_id,omitempty"`
 
-	// schedule id
+	// schedule ID
 	ScheduleID string `json:"schedule_id,omitempty"`
 
 	// source name

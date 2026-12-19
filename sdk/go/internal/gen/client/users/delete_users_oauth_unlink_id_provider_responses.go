@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -49,42 +50,42 @@ func NewDeleteUsersOauthUnlinkIDProviderNoContent() *DeleteUsersOauthUnlinkIDPro
 type DeleteUsersOauthUnlinkIDProviderNoContent struct {
 }
 
-// IsSuccess returns true when this delete users oauth unlink Id provider no content response has a 2xx status code
+// IsSuccess returns true when this delete users oauth unlink ID provider no content response has a 2xx status code
 func (o *DeleteUsersOauthUnlinkIDProviderNoContent) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete users oauth unlink Id provider no content response has a 3xx status code
+// IsRedirect returns true when this delete users oauth unlink ID provider no content response has a 3xx status code
 func (o *DeleteUsersOauthUnlinkIDProviderNoContent) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete users oauth unlink Id provider no content response has a 4xx status code
+// IsClientError returns true when this delete users oauth unlink ID provider no content response has a 4xx status code
 func (o *DeleteUsersOauthUnlinkIDProviderNoContent) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete users oauth unlink Id provider no content response has a 5xx status code
+// IsServerError returns true when this delete users oauth unlink ID provider no content response has a 5xx status code
 func (o *DeleteUsersOauthUnlinkIDProviderNoContent) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete users oauth unlink Id provider no content response a status code equal to that given
+// IsCode returns true when this delete users oauth unlink ID provider no content response a status code equal to that given
 func (o *DeleteUsersOauthUnlinkIDProviderNoContent) IsCode(code int) bool {
 	return code == 204
 }
 
-// Code gets the status code for the delete users oauth unlink Id provider no content response
+// Code gets the status code for the delete users oauth unlink ID provider no content response
 func (o *DeleteUsersOauthUnlinkIDProviderNoContent) Code() int {
 	return 204
 }
 
 func (o *DeleteUsersOauthUnlinkIDProviderNoContent) Error() string {
-	return fmt.Sprintf("[DELETE /api/v1/users/oauth/unlink/{id}/{provider}][%d] deleteUsersOauthUnlinkIdProviderNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/users/oauth/unlink/{id}/{provider}][%d] deleteUsersOauthUnlinkIDProviderNoContent", 204)
 }
 
 func (o *DeleteUsersOauthUnlinkIDProviderNoContent) String() string {
-	return fmt.Sprintf("[DELETE /api/v1/users/oauth/unlink/{id}/{provider}][%d] deleteUsersOauthUnlinkIdProviderNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/users/oauth/unlink/{id}/{provider}][%d] deleteUsersOauthUnlinkIDProviderNoContent", 204)
 }
 
 func (o *DeleteUsersOauthUnlinkIDProviderNoContent) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -104,44 +105,44 @@ type DeleteUsersOauthUnlinkIDProviderBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete users oauth unlink Id provider bad request response has a 2xx status code
+// IsSuccess returns true when this delete users oauth unlink ID provider bad request response has a 2xx status code
 func (o *DeleteUsersOauthUnlinkIDProviderBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete users oauth unlink Id provider bad request response has a 3xx status code
+// IsRedirect returns true when this delete users oauth unlink ID provider bad request response has a 3xx status code
 func (o *DeleteUsersOauthUnlinkIDProviderBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete users oauth unlink Id provider bad request response has a 4xx status code
+// IsClientError returns true when this delete users oauth unlink ID provider bad request response has a 4xx status code
 func (o *DeleteUsersOauthUnlinkIDProviderBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete users oauth unlink Id provider bad request response has a 5xx status code
+// IsServerError returns true when this delete users oauth unlink ID provider bad request response has a 5xx status code
 func (o *DeleteUsersOauthUnlinkIDProviderBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete users oauth unlink Id provider bad request response a status code equal to that given
+// IsCode returns true when this delete users oauth unlink ID provider bad request response a status code equal to that given
 func (o *DeleteUsersOauthUnlinkIDProviderBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the delete users oauth unlink Id provider bad request response
+// Code gets the status code for the delete users oauth unlink ID provider bad request response
 func (o *DeleteUsersOauthUnlinkIDProviderBadRequest) Code() int {
 	return 400
 }
 
 func (o *DeleteUsersOauthUnlinkIDProviderBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/users/oauth/unlink/{id}/{provider}][%d] deleteUsersOauthUnlinkIdProviderBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/users/oauth/unlink/{id}/{provider}][%d] deleteUsersOauthUnlinkIDProviderBadRequest %s", 400, payload)
 }
 
 func (o *DeleteUsersOauthUnlinkIDProviderBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/users/oauth/unlink/{id}/{provider}][%d] deleteUsersOauthUnlinkIdProviderBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/users/oauth/unlink/{id}/{provider}][%d] deleteUsersOauthUnlinkIDProviderBadRequest %s", 400, payload)
 }
 
 func (o *DeleteUsersOauthUnlinkIDProviderBadRequest) GetPayload() *models.ErrorResponse {

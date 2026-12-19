@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -49,42 +50,42 @@ func NewDeleteServiceAccountsIDAPIKeysKeyIDNoContent() *DeleteServiceAccountsIDA
 type DeleteServiceAccountsIDAPIKeysKeyIDNoContent struct {
 }
 
-// IsSuccess returns true when this delete service accounts Id Api keys key Id no content response has a 2xx status code
+// IsSuccess returns true when this delete service accounts ID API keys key ID no content response has a 2xx status code
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNoContent) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete service accounts Id Api keys key Id no content response has a 3xx status code
+// IsRedirect returns true when this delete service accounts ID API keys key ID no content response has a 3xx status code
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNoContent) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete service accounts Id Api keys key Id no content response has a 4xx status code
+// IsClientError returns true when this delete service accounts ID API keys key ID no content response has a 4xx status code
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNoContent) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete service accounts Id Api keys key Id no content response has a 5xx status code
+// IsServerError returns true when this delete service accounts ID API keys key ID no content response has a 5xx status code
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNoContent) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete service accounts Id Api keys key Id no content response a status code equal to that given
+// IsCode returns true when this delete service accounts ID API keys key ID no content response a status code equal to that given
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNoContent) IsCode(code int) bool {
 	return code == 204
 }
 
-// Code gets the status code for the delete service accounts Id Api keys key Id no content response
+// Code gets the status code for the delete service accounts ID API keys key ID no content response
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNoContent) Code() int {
 	return 204
 }
 
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNoContent) Error() string {
-	return fmt.Sprintf("[DELETE /api/v1/service-accounts/{id}/api-keys/{keyId}][%d] deleteServiceAccountsIdApiKeysKeyIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/service-accounts/{id}/api-keys/{keyId}][%d] deleteServiceAccountsIDAPIKeysKeyIDNoContent", 204)
 }
 
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNoContent) String() string {
-	return fmt.Sprintf("[DELETE /api/v1/service-accounts/{id}/api-keys/{keyId}][%d] deleteServiceAccountsIdApiKeysKeyIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/service-accounts/{id}/api-keys/{keyId}][%d] deleteServiceAccountsIDAPIKeysKeyIDNoContent", 204)
 }
 
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNoContent) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -104,44 +105,44 @@ type DeleteServiceAccountsIDAPIKeysKeyIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete service accounts Id Api keys key Id not found response has a 2xx status code
+// IsSuccess returns true when this delete service accounts ID API keys key ID not found response has a 2xx status code
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete service accounts Id Api keys key Id not found response has a 3xx status code
+// IsRedirect returns true when this delete service accounts ID API keys key ID not found response has a 3xx status code
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete service accounts Id Api keys key Id not found response has a 4xx status code
+// IsClientError returns true when this delete service accounts ID API keys key ID not found response has a 4xx status code
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete service accounts Id Api keys key Id not found response has a 5xx status code
+// IsServerError returns true when this delete service accounts ID API keys key ID not found response has a 5xx status code
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete service accounts Id Api keys key Id not found response a status code equal to that given
+// IsCode returns true when this delete service accounts ID API keys key ID not found response a status code equal to that given
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete service accounts Id Api keys key Id not found response
+// Code gets the status code for the delete service accounts ID API keys key ID not found response
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/service-accounts/{id}/api-keys/{keyId}][%d] deleteServiceAccountsIdApiKeysKeyIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/service-accounts/{id}/api-keys/{keyId}][%d] deleteServiceAccountsIDAPIKeysKeyIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/service-accounts/{id}/api-keys/{keyId}][%d] deleteServiceAccountsIdApiKeysKeyIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/service-accounts/{id}/api-keys/{keyId}][%d] deleteServiceAccountsIDAPIKeysKeyIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDNotFound) GetPayload() *models.ErrorResponse {

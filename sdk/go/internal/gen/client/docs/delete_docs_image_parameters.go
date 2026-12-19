@@ -130,7 +130,7 @@ func (o *DeleteDocsImageParams) WithImageID(imageID string) *DeleteDocsImagePara
 	return o
 }
 
-// SetImageID adds the imageId to the delete docs image params.
+// SetImageID adds the imageID to the delete docs image params.
 func (o *DeleteDocsImageParams) SetImageID(imageID string) {
 	o.ImageID = imageID
 }

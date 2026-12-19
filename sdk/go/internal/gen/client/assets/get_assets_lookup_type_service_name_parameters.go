@@ -162,7 +162,7 @@ func (o *GetAssetsLookupTypeServiceNameParams) WithType(typeVar string) *GetAsse
 	return o
 }
 
-// SetType adds the type to the get assets lookup type service name params.
+// SetType adds the typeVar to the get assets lookup type service name params.
 func (o *GetAssetsLookupTypeServiceNameParams) SetType(typeVar string) {
 	o.Type = typeVar
 }

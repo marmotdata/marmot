@@ -23,8 +23,8 @@ type InviteRequest struct {
 	// role names
 	RoleNames []string `json:"role_names"`
 
-	// team ids
-	TeamIds []string `json:"team_ids"`
+	// team IDs
+	TeamIDs []string `json:"team_ids"`
 }
 
 // Validate validates this invite request

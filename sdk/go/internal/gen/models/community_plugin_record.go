@@ -32,7 +32,7 @@ type CommunityPluginRecord struct {
 	// enabled
 	Enabled bool `json:"enabled,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// manifest
@@ -41,13 +41,13 @@ type CommunityPluginRecord struct {
 	// oci repository
 	OciRepository string `json:"oci_repository,omitempty"`
 
-	// owner id
+	// owner ID
 	OwnerID string `json:"owner_id,omitempty"`
 
 	// permissions
 	Permissions *PluginsdkPermissions `json:"permissions,omitempty"`
 
-	// repository id
+	// repository ID
 	RepositoryID string `json:"repository_id,omitempty"`
 
 	// signer workflow

@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // ListSavedQueriesResponse list saved queries response
@@ -45,8 +46,8 @@ func (m *ListSavedQueriesResponse) validateQueries(formats strfmt.Registry) erro
 	}
 
 	for i := 0; i < len(m.Queries); i++ {
-		if typeutils.IsZero(m.Queries[i]) { // not required
-			continue
+		if m.Queries[i] == nil {
+			return validate.Required("queries"+"."+strconv.Itoa(i), "body", m.Queries[i])
 		}
 
 		if m.Queries[i] != nil {
@@ -90,7 +91,7 @@ func (m *ListSavedQueriesResponse) contextValidateQueries(ctx context.Context, f
 		if m.Queries[i] != nil {
 
 			if typeutils.IsZero(m.Queries[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Queries[i].ContextValidate(ctx, formats); err != nil {

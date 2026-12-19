@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // CommunityPluginAllowanceNeeds community plugin allowance needs
@@ -45,8 +46,8 @@ func (m *CommunityPluginAllowanceNeeds) validateNeeds(formats strfmt.Registry) e
 	}
 
 	for i := 0; i < len(m.Needs); i++ {
-		if typeutils.IsZero(m.Needs[i]) { // not required
-			continue
+		if m.Needs[i] == nil {
+			return validate.Required("needs"+"."+strconv.Itoa(i), "body", m.Needs[i])
 		}
 
 		if m.Needs[i] != nil {
@@ -90,7 +91,7 @@ func (m *CommunityPluginAllowanceNeeds) contextValidateNeeds(ctx context.Context
 		if m.Needs[i] != nil {
 
 			if typeutils.IsZero(m.Needs[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Needs[i].ContextValidate(ctx, formats); err != nil {

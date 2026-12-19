@@ -45,7 +45,7 @@ type QueryRunnerReceipt struct {
 	// Problem says why a receipt is invalid or missing.
 	Problem string `json:"problem,omitempty"`
 
-	// query id
+	// query ID
 	QueryID string `json:"query_id,omitempty"`
 
 	// rows

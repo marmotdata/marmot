@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type GetLineageAssetsIDOK struct {
 	Payload *models.LineageResponse
 }
 
-// IsSuccess returns true when this get lineage assets Id o k response has a 2xx status code
+// IsSuccess returns true when this get lineage assets ID OK response has a 2xx status code
 func (o *GetLineageAssetsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get lineage assets Id o k response has a 3xx status code
+// IsRedirect returns true when this get lineage assets ID OK response has a 3xx status code
 func (o *GetLineageAssetsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get lineage assets Id o k response has a 4xx status code
+// IsClientError returns true when this get lineage assets ID OK response has a 4xx status code
 func (o *GetLineageAssetsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get lineage assets Id o k response has a 5xx status code
+// IsServerError returns true when this get lineage assets ID OK response has a 5xx status code
 func (o *GetLineageAssetsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get lineage assets Id o k response a status code equal to that given
+// IsCode returns true when this get lineage assets ID OK response a status code equal to that given
 func (o *GetLineageAssetsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get lineage assets Id o k response
+// Code gets the status code for the get lineage assets ID OK response
 func (o *GetLineageAssetsIDOK) Code() int {
 	return 200
 }
 
 func (o *GetLineageAssetsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIDOK %s", 200, payload)
 }
 
 func (o *GetLineageAssetsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIDOK %s", 200, payload)
 }
 
 func (o *GetLineageAssetsIDOK) GetPayload() *models.LineageResponse {
@@ -130,44 +131,44 @@ type GetLineageAssetsIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get lineage assets Id bad request response has a 2xx status code
+// IsSuccess returns true when this get lineage assets ID bad request response has a 2xx status code
 func (o *GetLineageAssetsIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get lineage assets Id bad request response has a 3xx status code
+// IsRedirect returns true when this get lineage assets ID bad request response has a 3xx status code
 func (o *GetLineageAssetsIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get lineage assets Id bad request response has a 4xx status code
+// IsClientError returns true when this get lineage assets ID bad request response has a 4xx status code
 func (o *GetLineageAssetsIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get lineage assets Id bad request response has a 5xx status code
+// IsServerError returns true when this get lineage assets ID bad request response has a 5xx status code
 func (o *GetLineageAssetsIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get lineage assets Id bad request response a status code equal to that given
+// IsCode returns true when this get lineage assets ID bad request response a status code equal to that given
 func (o *GetLineageAssetsIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the get lineage assets Id bad request response
+// Code gets the status code for the get lineage assets ID bad request response
 func (o *GetLineageAssetsIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *GetLineageAssetsIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIDBadRequest %s", 400, payload)
 }
 
 func (o *GetLineageAssetsIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIDBadRequest %s", 400, payload)
 }
 
 func (o *GetLineageAssetsIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type GetLineageAssetsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get lineage assets Id not found response has a 2xx status code
+// IsSuccess returns true when this get lineage assets ID not found response has a 2xx status code
 func (o *GetLineageAssetsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get lineage assets Id not found response has a 3xx status code
+// IsRedirect returns true when this get lineage assets ID not found response has a 3xx status code
 func (o *GetLineageAssetsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get lineage assets Id not found response has a 4xx status code
+// IsClientError returns true when this get lineage assets ID not found response has a 4xx status code
 func (o *GetLineageAssetsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get lineage assets Id not found response has a 5xx status code
+// IsServerError returns true when this get lineage assets ID not found response has a 5xx status code
 func (o *GetLineageAssetsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get lineage assets Id not found response a status code equal to that given
+// IsCode returns true when this get lineage assets ID not found response a status code equal to that given
 func (o *GetLineageAssetsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get lineage assets Id not found response
+// Code gets the status code for the get lineage assets ID not found response
 func (o *GetLineageAssetsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetLineageAssetsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIDNotFound %s", 404, payload)
 }
 
 func (o *GetLineageAssetsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIDNotFound %s", 404, payload)
 }
 
 func (o *GetLineageAssetsIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type GetLineageAssetsIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get lineage assets Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get lineage assets ID internal server error response has a 2xx status code
 func (o *GetLineageAssetsIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get lineage assets Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get lineage assets ID internal server error response has a 3xx status code
 func (o *GetLineageAssetsIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get lineage assets Id internal server error response has a 4xx status code
+// IsClientError returns true when this get lineage assets ID internal server error response has a 4xx status code
 func (o *GetLineageAssetsIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get lineage assets Id internal server error response has a 5xx status code
+// IsServerError returns true when this get lineage assets ID internal server error response has a 5xx status code
 func (o *GetLineageAssetsIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get lineage assets Id internal server error response a status code equal to that given
+// IsCode returns true when this get lineage assets ID internal server error response a status code equal to that given
 func (o *GetLineageAssetsIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get lineage assets Id internal server error response
+// Code gets the status code for the get lineage assets ID internal server error response
 func (o *GetLineageAssetsIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetLineageAssetsIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetLineageAssetsIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/assets/{id}][%d] getLineageAssetsIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetLineageAssetsIDInternalServerError) GetPayload() *models.ErrorResponse {

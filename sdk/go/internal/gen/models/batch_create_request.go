@@ -43,7 +43,7 @@ type BatchCreateRequest struct {
 	// run history
 	RunHistory []*CreateRunHistoryRequest `json:"run_history"`
 
-	// run id
+	// run ID
 	// Required: true
 	RunID *string `json:"run_id"`
 
@@ -121,8 +121,8 @@ func (m *BatchCreateRequest) validateAssets(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Assets); i++ {
-		if typeutils.IsZero(m.Assets[i]) { // not required
-			continue
+		if m.Assets[i] == nil {
+			return validate.Required("assets"+"."+strconv.Itoa(i), "body", m.Assets[i])
 		}
 
 		if m.Assets[i] != nil {
@@ -151,8 +151,8 @@ func (m *BatchCreateRequest) validateDocumentation(formats strfmt.Registry) erro
 	}
 
 	for i := 0; i < len(m.Documentation); i++ {
-		if typeutils.IsZero(m.Documentation[i]) { // not required
-			continue
+		if m.Documentation[i] == nil {
+			return validate.Required("documentation"+"."+strconv.Itoa(i), "body", m.Documentation[i])
 		}
 
 		if m.Documentation[i] != nil {
@@ -181,8 +181,8 @@ func (m *BatchCreateRequest) validateGlossaryTerms(formats strfmt.Registry) erro
 	}
 
 	for i := 0; i < len(m.GlossaryTerms); i++ {
-		if typeutils.IsZero(m.GlossaryTerms[i]) { // not required
-			continue
+		if m.GlossaryTerms[i] == nil {
+			return validate.Required("glossary_terms"+"."+strconv.Itoa(i), "body", m.GlossaryTerms[i])
 		}
 
 		if m.GlossaryTerms[i] != nil {
@@ -211,8 +211,8 @@ func (m *BatchCreateRequest) validateLineage(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Lineage); i++ {
-		if typeutils.IsZero(m.Lineage[i]) { // not required
-			continue
+		if m.Lineage[i] == nil {
+			return validate.Required("lineage"+"."+strconv.Itoa(i), "body", m.Lineage[i])
 		}
 
 		if m.Lineage[i] != nil {
@@ -250,8 +250,8 @@ func (m *BatchCreateRequest) validateRunHistory(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.RunHistory); i++ {
-		if typeutils.IsZero(m.RunHistory[i]) { // not required
-			continue
+		if m.RunHistory[i] == nil {
+			return validate.Required("run_history"+"."+strconv.Itoa(i), "body", m.RunHistory[i])
 		}
 
 		if m.RunHistory[i] != nil {
@@ -298,8 +298,8 @@ func (m *BatchCreateRequest) validateStatistics(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Statistics); i++ {
-		if typeutils.IsZero(m.Statistics[i]) { // not required
-			continue
+		if m.Statistics[i] == nil {
+			return validate.Required("statistics"+"."+strconv.Itoa(i), "body", m.Statistics[i])
 		}
 
 		if m.Statistics[i] != nil {
@@ -328,8 +328,8 @@ func (m *BatchCreateRequest) validateZoneBindings(formats strfmt.Registry) error
 	}
 
 	for i := 0; i < len(m.ZoneBindings); i++ {
-		if typeutils.IsZero(m.ZoneBindings[i]) { // not required
-			continue
+		if m.ZoneBindings[i] == nil {
+			return validate.Required("zone_bindings"+"."+strconv.Itoa(i), "body", m.ZoneBindings[i])
 		}
 
 		if m.ZoneBindings[i] != nil {
@@ -397,7 +397,7 @@ func (m *BatchCreateRequest) contextValidateAssets(ctx context.Context, formats 
 		if m.Assets[i] != nil {
 
 			if typeutils.IsZero(m.Assets[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Assets[i].ContextValidate(ctx, formats); err != nil {
@@ -426,7 +426,7 @@ func (m *BatchCreateRequest) contextValidateDocumentation(ctx context.Context, f
 		if m.Documentation[i] != nil {
 
 			if typeutils.IsZero(m.Documentation[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Documentation[i].ContextValidate(ctx, formats); err != nil {
@@ -455,7 +455,7 @@ func (m *BatchCreateRequest) contextValidateGlossaryTerms(ctx context.Context, f
 		if m.GlossaryTerms[i] != nil {
 
 			if typeutils.IsZero(m.GlossaryTerms[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.GlossaryTerms[i].ContextValidate(ctx, formats); err != nil {
@@ -484,7 +484,7 @@ func (m *BatchCreateRequest) contextValidateLineage(ctx context.Context, formats
 		if m.Lineage[i] != nil {
 
 			if typeutils.IsZero(m.Lineage[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Lineage[i].ContextValidate(ctx, formats); err != nil {
@@ -513,7 +513,7 @@ func (m *BatchCreateRequest) contextValidateRunHistory(ctx context.Context, form
 		if m.RunHistory[i] != nil {
 
 			if typeutils.IsZero(m.RunHistory[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.RunHistory[i].ContextValidate(ctx, formats); err != nil {
@@ -542,7 +542,7 @@ func (m *BatchCreateRequest) contextValidateStatistics(ctx context.Context, form
 		if m.Statistics[i] != nil {
 
 			if typeutils.IsZero(m.Statistics[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Statistics[i].ContextValidate(ctx, formats); err != nil {
@@ -571,7 +571,7 @@ func (m *BatchCreateRequest) contextValidateZoneBindings(ctx context.Context, fo
 		if m.ZoneBindings[i] != nil {
 
 			if typeutils.IsZero(m.ZoneBindings[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ZoneBindings[i].ContextValidate(ctx, formats); err != nil {

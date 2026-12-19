@@ -76,8 +76,8 @@ func (m *CreateDataProductRequest) validateOwners(formats strfmt.Registry) error
 	}
 
 	for i := 0; i < len(m.Owners); i++ {
-		if typeutils.IsZero(m.Owners[i]) { // not required
-			continue
+		if m.Owners[i] == nil {
+			return validate.Required("owners"+"."+strconv.Itoa(i), "body", m.Owners[i])
 		}
 
 		if m.Owners[i] != nil {
@@ -106,8 +106,8 @@ func (m *CreateDataProductRequest) validateRules(formats strfmt.Registry) error 
 	}
 
 	for i := 0; i < len(m.Rules); i++ {
-		if typeutils.IsZero(m.Rules[i]) { // not required
-			continue
+		if m.Rules[i] == nil {
+			return validate.Required("rules"+"."+strconv.Itoa(i), "body", m.Rules[i])
 		}
 
 		if m.Rules[i] != nil {
@@ -155,7 +155,7 @@ func (m *CreateDataProductRequest) contextValidateOwners(ctx context.Context, fo
 		if m.Owners[i] != nil {
 
 			if typeutils.IsZero(m.Owners[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Owners[i].ContextValidate(ctx, formats); err != nil {
@@ -184,7 +184,7 @@ func (m *CreateDataProductRequest) contextValidateRules(ctx context.Context, for
 		if m.Rules[i] != nil {
 
 			if typeutils.IsZero(m.Rules[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Rules[i].ContextValidate(ctx, formats); err != nil {

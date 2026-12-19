@@ -14,8 +14,8 @@ import (
 // swagger:model v1_roles.replacePermissionsRequest
 type V1RolesReplacePermissionsRequest struct {
 
-	// permission ids
-	PermissionIds []string `json:"permission_ids"`
+	// permission IDs
+	PermissionIDs []string `json:"permission_ids"`
 
 	// PermissionKeys names permissions as resource_type:action keys. They are added to PermIDs.
 	PermissionKeys []string `json:"permission_keys"`

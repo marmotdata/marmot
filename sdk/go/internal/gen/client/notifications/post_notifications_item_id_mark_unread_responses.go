@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type PostNotificationsItemIDMarkUnreadOK struct {
 	Payload map[string]string
 }
 
-// IsSuccess returns true when this post notifications item Id mark unread o k response has a 2xx status code
+// IsSuccess returns true when this post notifications item ID mark unread OK response has a 2xx status code
 func (o *PostNotificationsItemIDMarkUnreadOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post notifications item Id mark unread o k response has a 3xx status code
+// IsRedirect returns true when this post notifications item ID mark unread OK response has a 3xx status code
 func (o *PostNotificationsItemIDMarkUnreadOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post notifications item Id mark unread o k response has a 4xx status code
+// IsClientError returns true when this post notifications item ID mark unread OK response has a 4xx status code
 func (o *PostNotificationsItemIDMarkUnreadOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post notifications item Id mark unread o k response has a 5xx status code
+// IsServerError returns true when this post notifications item ID mark unread OK response has a 5xx status code
 func (o *PostNotificationsItemIDMarkUnreadOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post notifications item Id mark unread o k response a status code equal to that given
+// IsCode returns true when this post notifications item ID mark unread OK response a status code equal to that given
 func (o *PostNotificationsItemIDMarkUnreadOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post notifications item Id mark unread o k response
+// Code gets the status code for the post notifications item ID mark unread OK response
 func (o *PostNotificationsItemIDMarkUnreadOK) Code() int {
 	return 200
 }
 
 func (o *PostNotificationsItemIDMarkUnreadOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIdMarkUnreadOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIDMarkUnreadOK %s", 200, payload)
 }
 
 func (o *PostNotificationsItemIDMarkUnreadOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIdMarkUnreadOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIDMarkUnreadOK %s", 200, payload)
 }
 
 func (o *PostNotificationsItemIDMarkUnreadOK) GetPayload() map[string]string {
@@ -122,44 +123,44 @@ type PostNotificationsItemIDMarkUnreadForbidden struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post notifications item Id mark unread forbidden response has a 2xx status code
+// IsSuccess returns true when this post notifications item ID mark unread forbidden response has a 2xx status code
 func (o *PostNotificationsItemIDMarkUnreadForbidden) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post notifications item Id mark unread forbidden response has a 3xx status code
+// IsRedirect returns true when this post notifications item ID mark unread forbidden response has a 3xx status code
 func (o *PostNotificationsItemIDMarkUnreadForbidden) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post notifications item Id mark unread forbidden response has a 4xx status code
+// IsClientError returns true when this post notifications item ID mark unread forbidden response has a 4xx status code
 func (o *PostNotificationsItemIDMarkUnreadForbidden) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post notifications item Id mark unread forbidden response has a 5xx status code
+// IsServerError returns true when this post notifications item ID mark unread forbidden response has a 5xx status code
 func (o *PostNotificationsItemIDMarkUnreadForbidden) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post notifications item Id mark unread forbidden response a status code equal to that given
+// IsCode returns true when this post notifications item ID mark unread forbidden response a status code equal to that given
 func (o *PostNotificationsItemIDMarkUnreadForbidden) IsCode(code int) bool {
 	return code == 403
 }
 
-// Code gets the status code for the post notifications item Id mark unread forbidden response
+// Code gets the status code for the post notifications item ID mark unread forbidden response
 func (o *PostNotificationsItemIDMarkUnreadForbidden) Code() int {
 	return 403
 }
 
 func (o *PostNotificationsItemIDMarkUnreadForbidden) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIdMarkUnreadForbidden %s", 403, payload)
+	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIDMarkUnreadForbidden %s", 403, payload)
 }
 
 func (o *PostNotificationsItemIDMarkUnreadForbidden) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIdMarkUnreadForbidden %s", 403, payload)
+	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIDMarkUnreadForbidden %s", 403, payload)
 }
 
 func (o *PostNotificationsItemIDMarkUnreadForbidden) GetPayload() *models.ErrorResponse {
@@ -190,44 +191,44 @@ type PostNotificationsItemIDMarkUnreadNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post notifications item Id mark unread not found response has a 2xx status code
+// IsSuccess returns true when this post notifications item ID mark unread not found response has a 2xx status code
 func (o *PostNotificationsItemIDMarkUnreadNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post notifications item Id mark unread not found response has a 3xx status code
+// IsRedirect returns true when this post notifications item ID mark unread not found response has a 3xx status code
 func (o *PostNotificationsItemIDMarkUnreadNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post notifications item Id mark unread not found response has a 4xx status code
+// IsClientError returns true when this post notifications item ID mark unread not found response has a 4xx status code
 func (o *PostNotificationsItemIDMarkUnreadNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post notifications item Id mark unread not found response has a 5xx status code
+// IsServerError returns true when this post notifications item ID mark unread not found response has a 5xx status code
 func (o *PostNotificationsItemIDMarkUnreadNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post notifications item Id mark unread not found response a status code equal to that given
+// IsCode returns true when this post notifications item ID mark unread not found response a status code equal to that given
 func (o *PostNotificationsItemIDMarkUnreadNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post notifications item Id mark unread not found response
+// Code gets the status code for the post notifications item ID mark unread not found response
 func (o *PostNotificationsItemIDMarkUnreadNotFound) Code() int {
 	return 404
 }
 
 func (o *PostNotificationsItemIDMarkUnreadNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIdMarkUnreadNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIDMarkUnreadNotFound %s", 404, payload)
 }
 
 func (o *PostNotificationsItemIDMarkUnreadNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIdMarkUnreadNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/notifications/item/{id}/mark-unread][%d] postNotificationsItemIDMarkUnreadNotFound %s", 404, payload)
 }
 
 func (o *PostNotificationsItemIDMarkUnreadNotFound) GetPayload() *models.ErrorResponse {

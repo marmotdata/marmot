@@ -16,16 +16,16 @@ import (
 // swagger:model ReorderDataProductRulesRequest
 type ReorderDataProductRulesRequest struct {
 
-	// rule ids
+	// rule IDs
 	// Required: true
-	RuleIds []string `json:"rule_ids"`
+	RuleIDs []string `json:"rule_ids"`
 }
 
 // Validate validates this reorder data product rules request
 func (m *ReorderDataProductRulesRequest) Validate(formats strfmt.Registry) error {
 	var res []error
 
-	if err := m.validateRuleIds(formats); err != nil {
+	if err := m.validateRuleIDs(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -35,9 +35,9 @@ func (m *ReorderDataProductRulesRequest) Validate(formats strfmt.Registry) error
 	return nil
 }
 
-func (m *ReorderDataProductRulesRequest) validateRuleIds(formats strfmt.Registry) error {
+func (m *ReorderDataProductRulesRequest) validateRuleIDs(formats strfmt.Registry) error {
 
-	if err := validate.Required("rule_ids", "body", m.RuleIds); err != nil {
+	if err := validate.Required("rule_ids", "body", m.RuleIDs); err != nil {
 		return err
 	}
 

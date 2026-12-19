@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // PluginsdkConfigField pluginsdk config field
@@ -109,8 +110,8 @@ func (m *PluginsdkConfigField) validateFields(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Fields); i++ {
-		if typeutils.IsZero(m.Fields[i]) { // not required
-			continue
+		if m.Fields[i] == nil {
+			return validate.Required("fields"+"."+strconv.Itoa(i), "body", m.Fields[i])
 		}
 
 		if m.Fields[i] != nil {
@@ -139,8 +140,8 @@ func (m *PluginsdkConfigField) validateOptions(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Options); i++ {
-		if typeutils.IsZero(m.Options[i]) { // not required
-			continue
+		if m.Options[i] == nil {
+			return validate.Required("options"+"."+strconv.Itoa(i), "body", m.Options[i])
 		}
 
 		if m.Options[i] != nil {
@@ -267,7 +268,7 @@ func (m *PluginsdkConfigField) contextValidateFields(ctx context.Context, format
 		if m.Fields[i] != nil {
 
 			if typeutils.IsZero(m.Fields[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Fields[i].ContextValidate(ctx, formats); err != nil {
@@ -296,7 +297,7 @@ func (m *PluginsdkConfigField) contextValidateOptions(ctx context.Context, forma
 		if m.Options[i] != nil {
 
 			if typeutils.IsZero(m.Options[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Options[i].ContextValidate(ctx, formats); err != nil {

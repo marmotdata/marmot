@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PostGlossaryRelatedIDOK struct {
 	Payload *models.RelatedTermsResponse
 }
 
-// IsSuccess returns true when this post glossary related Id o k response has a 2xx status code
+// IsSuccess returns true when this post glossary related ID OK response has a 2xx status code
 func (o *PostGlossaryRelatedIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post glossary related Id o k response has a 3xx status code
+// IsRedirect returns true when this post glossary related ID OK response has a 3xx status code
 func (o *PostGlossaryRelatedIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post glossary related Id o k response has a 4xx status code
+// IsClientError returns true when this post glossary related ID OK response has a 4xx status code
 func (o *PostGlossaryRelatedIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post glossary related Id o k response has a 5xx status code
+// IsServerError returns true when this post glossary related ID OK response has a 5xx status code
 func (o *PostGlossaryRelatedIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post glossary related Id o k response a status code equal to that given
+// IsCode returns true when this post glossary related ID OK response a status code equal to that given
 func (o *PostGlossaryRelatedIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post glossary related Id o k response
+// Code gets the status code for the post glossary related ID OK response
 func (o *PostGlossaryRelatedIDOK) Code() int {
 	return 200
 }
 
 func (o *PostGlossaryRelatedIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIdOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIDOK %s", 200, payload)
 }
 
 func (o *PostGlossaryRelatedIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIdOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIDOK %s", 200, payload)
 }
 
 func (o *PostGlossaryRelatedIDOK) GetPayload() *models.RelatedTermsResponse {
@@ -130,44 +131,44 @@ type PostGlossaryRelatedIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post glossary related Id bad request response has a 2xx status code
+// IsSuccess returns true when this post glossary related ID bad request response has a 2xx status code
 func (o *PostGlossaryRelatedIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post glossary related Id bad request response has a 3xx status code
+// IsRedirect returns true when this post glossary related ID bad request response has a 3xx status code
 func (o *PostGlossaryRelatedIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post glossary related Id bad request response has a 4xx status code
+// IsClientError returns true when this post glossary related ID bad request response has a 4xx status code
 func (o *PostGlossaryRelatedIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post glossary related Id bad request response has a 5xx status code
+// IsServerError returns true when this post glossary related ID bad request response has a 5xx status code
 func (o *PostGlossaryRelatedIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post glossary related Id bad request response a status code equal to that given
+// IsCode returns true when this post glossary related ID bad request response a status code equal to that given
 func (o *PostGlossaryRelatedIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the post glossary related Id bad request response
+// Code gets the status code for the post glossary related ID bad request response
 func (o *PostGlossaryRelatedIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *PostGlossaryRelatedIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIDBadRequest %s", 400, payload)
 }
 
 func (o *PostGlossaryRelatedIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIDBadRequest %s", 400, payload)
 }
 
 func (o *PostGlossaryRelatedIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type PostGlossaryRelatedIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post glossary related Id not found response has a 2xx status code
+// IsSuccess returns true when this post glossary related ID not found response has a 2xx status code
 func (o *PostGlossaryRelatedIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post glossary related Id not found response has a 3xx status code
+// IsRedirect returns true when this post glossary related ID not found response has a 3xx status code
 func (o *PostGlossaryRelatedIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post glossary related Id not found response has a 4xx status code
+// IsClientError returns true when this post glossary related ID not found response has a 4xx status code
 func (o *PostGlossaryRelatedIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post glossary related Id not found response has a 5xx status code
+// IsServerError returns true when this post glossary related ID not found response has a 5xx status code
 func (o *PostGlossaryRelatedIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post glossary related Id not found response a status code equal to that given
+// IsCode returns true when this post glossary related ID not found response a status code equal to that given
 func (o *PostGlossaryRelatedIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post glossary related Id not found response
+// Code gets the status code for the post glossary related ID not found response
 func (o *PostGlossaryRelatedIDNotFound) Code() int {
 	return 404
 }
 
 func (o *PostGlossaryRelatedIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIDNotFound %s", 404, payload)
 }
 
 func (o *PostGlossaryRelatedIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIDNotFound %s", 404, payload)
 }
 
 func (o *PostGlossaryRelatedIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PostGlossaryRelatedIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post glossary related Id internal server error response has a 2xx status code
+// IsSuccess returns true when this post glossary related ID internal server error response has a 2xx status code
 func (o *PostGlossaryRelatedIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post glossary related Id internal server error response has a 3xx status code
+// IsRedirect returns true when this post glossary related ID internal server error response has a 3xx status code
 func (o *PostGlossaryRelatedIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post glossary related Id internal server error response has a 4xx status code
+// IsClientError returns true when this post glossary related ID internal server error response has a 4xx status code
 func (o *PostGlossaryRelatedIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post glossary related Id internal server error response has a 5xx status code
+// IsServerError returns true when this post glossary related ID internal server error response has a 5xx status code
 func (o *PostGlossaryRelatedIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this post glossary related Id internal server error response a status code equal to that given
+// IsCode returns true when this post glossary related ID internal server error response a status code equal to that given
 func (o *PostGlossaryRelatedIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the post glossary related Id internal server error response
+// Code gets the status code for the post glossary related ID internal server error response
 func (o *PostGlossaryRelatedIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PostGlossaryRelatedIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIDInternalServerError %s", 500, payload)
 }
 
 func (o *PostGlossaryRelatedIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/glossary/related/{id}][%d] postGlossaryRelatedIDInternalServerError %s", 500, payload)
 }
 
 func (o *PostGlossaryRelatedIDInternalServerError) GetPayload() *models.ErrorResponse {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PatchRolesIDOK struct {
 	Payload *models.Role
 }
 
-// IsSuccess returns true when this patch roles Id o k response has a 2xx status code
+// IsSuccess returns true when this patch roles ID OK response has a 2xx status code
 func (o *PatchRolesIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this patch roles Id o k response has a 3xx status code
+// IsRedirect returns true when this patch roles ID OK response has a 3xx status code
 func (o *PatchRolesIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this patch roles Id o k response has a 4xx status code
+// IsClientError returns true when this patch roles ID OK response has a 4xx status code
 func (o *PatchRolesIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this patch roles Id o k response has a 5xx status code
+// IsServerError returns true when this patch roles ID OK response has a 5xx status code
 func (o *PatchRolesIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this patch roles Id o k response a status code equal to that given
+// IsCode returns true when this patch roles ID OK response a status code equal to that given
 func (o *PatchRolesIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the patch roles Id o k response
+// Code gets the status code for the patch roles ID OK response
 func (o *PatchRolesIDOK) Code() int {
 	return 200
 }
 
 func (o *PatchRolesIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIdOK %s", 200, payload)
+	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIDOK %s", 200, payload)
 }
 
 func (o *PatchRolesIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIdOK %s", 200, payload)
+	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIDOK %s", 200, payload)
 }
 
 func (o *PatchRolesIDOK) GetPayload() *models.Role {
@@ -130,44 +131,44 @@ type PatchRolesIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this patch roles Id bad request response has a 2xx status code
+// IsSuccess returns true when this patch roles ID bad request response has a 2xx status code
 func (o *PatchRolesIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this patch roles Id bad request response has a 3xx status code
+// IsRedirect returns true when this patch roles ID bad request response has a 3xx status code
 func (o *PatchRolesIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this patch roles Id bad request response has a 4xx status code
+// IsClientError returns true when this patch roles ID bad request response has a 4xx status code
 func (o *PatchRolesIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this patch roles Id bad request response has a 5xx status code
+// IsServerError returns true when this patch roles ID bad request response has a 5xx status code
 func (o *PatchRolesIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this patch roles Id bad request response a status code equal to that given
+// IsCode returns true when this patch roles ID bad request response a status code equal to that given
 func (o *PatchRolesIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the patch roles Id bad request response
+// Code gets the status code for the patch roles ID bad request response
 func (o *PatchRolesIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *PatchRolesIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIDBadRequest %s", 400, payload)
 }
 
 func (o *PatchRolesIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIDBadRequest %s", 400, payload)
 }
 
 func (o *PatchRolesIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type PatchRolesIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this patch roles Id not found response has a 2xx status code
+// IsSuccess returns true when this patch roles ID not found response has a 2xx status code
 func (o *PatchRolesIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this patch roles Id not found response has a 3xx status code
+// IsRedirect returns true when this patch roles ID not found response has a 3xx status code
 func (o *PatchRolesIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this patch roles Id not found response has a 4xx status code
+// IsClientError returns true when this patch roles ID not found response has a 4xx status code
 func (o *PatchRolesIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this patch roles Id not found response has a 5xx status code
+// IsServerError returns true when this patch roles ID not found response has a 5xx status code
 func (o *PatchRolesIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this patch roles Id not found response a status code equal to that given
+// IsCode returns true when this patch roles ID not found response a status code equal to that given
 func (o *PatchRolesIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the patch roles Id not found response
+// Code gets the status code for the patch roles ID not found response
 func (o *PatchRolesIDNotFound) Code() int {
 	return 404
 }
 
 func (o *PatchRolesIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIDNotFound %s", 404, payload)
 }
 
 func (o *PatchRolesIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIDNotFound %s", 404, payload)
 }
 
 func (o *PatchRolesIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PatchRolesIDUnprocessableEntity struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this patch roles Id unprocessable entity response has a 2xx status code
+// IsSuccess returns true when this patch roles ID unprocessable entity response has a 2xx status code
 func (o *PatchRolesIDUnprocessableEntity) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this patch roles Id unprocessable entity response has a 3xx status code
+// IsRedirect returns true when this patch roles ID unprocessable entity response has a 3xx status code
 func (o *PatchRolesIDUnprocessableEntity) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this patch roles Id unprocessable entity response has a 4xx status code
+// IsClientError returns true when this patch roles ID unprocessable entity response has a 4xx status code
 func (o *PatchRolesIDUnprocessableEntity) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this patch roles Id unprocessable entity response has a 5xx status code
+// IsServerError returns true when this patch roles ID unprocessable entity response has a 5xx status code
 func (o *PatchRolesIDUnprocessableEntity) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this patch roles Id unprocessable entity response a status code equal to that given
+// IsCode returns true when this patch roles ID unprocessable entity response a status code equal to that given
 func (o *PatchRolesIDUnprocessableEntity) IsCode(code int) bool {
 	return code == 422
 }
 
-// Code gets the status code for the patch roles Id unprocessable entity response
+// Code gets the status code for the patch roles ID unprocessable entity response
 func (o *PatchRolesIDUnprocessableEntity) Code() int {
 	return 422
 }
 
 func (o *PatchRolesIDUnprocessableEntity) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIdUnprocessableEntity %s", 422, payload)
+	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIDUnprocessableEntity %s", 422, payload)
 }
 
 func (o *PatchRolesIDUnprocessableEntity) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIdUnprocessableEntity %s", 422, payload)
+	return fmt.Sprintf("[PATCH /api/v1/roles/{id}][%d] patchRolesIDUnprocessableEntity %s", 422, payload)
 }
 
 func (o *PatchRolesIDUnprocessableEntity) GetPayload() *models.ErrorResponse {

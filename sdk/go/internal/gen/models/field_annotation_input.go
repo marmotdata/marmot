@@ -20,8 +20,8 @@ type FieldAnnotationInput struct {
 	// description
 	Description string `json:"description,omitempty"`
 
-	// glossary term ids
-	GlossaryTermIds []string `json:"glossary_term_ids"`
+	// glossary term IDs
+	GlossaryTermIDs []string `json:"glossary_term_ids"`
 
 	// path
 	Path string `json:"path,omitempty"`

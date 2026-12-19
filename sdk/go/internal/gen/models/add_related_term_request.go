@@ -16,7 +16,7 @@ import (
 // swagger:model AddRelatedTermRequest
 type AddRelatedTermRequest struct {
 
-	// term id
+	// term ID
 	// Required: true
 	TermID *string `json:"term_id"`
 }

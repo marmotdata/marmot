@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // LineageResponse lineage response
@@ -49,8 +50,8 @@ func (m *LineageResponse) validateEdges(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Edges); i++ {
-		if typeutils.IsZero(m.Edges[i]) { // not required
-			continue
+		if m.Edges[i] == nil {
+			return validate.Required("edges"+"."+strconv.Itoa(i), "body", m.Edges[i])
 		}
 
 		if m.Edges[i] != nil {
@@ -79,8 +80,8 @@ func (m *LineageResponse) validateNodes(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Nodes); i++ {
-		if typeutils.IsZero(m.Nodes[i]) { // not required
-			continue
+		if m.Nodes[i] == nil {
+			return validate.Required("nodes"+"."+strconv.Itoa(i), "body", m.Nodes[i])
 		}
 
 		if m.Nodes[i] != nil {
@@ -128,7 +129,7 @@ func (m *LineageResponse) contextValidateEdges(ctx context.Context, formats strf
 		if m.Edges[i] != nil {
 
 			if typeutils.IsZero(m.Edges[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Edges[i].ContextValidate(ctx, formats); err != nil {
@@ -157,7 +158,7 @@ func (m *LineageResponse) contextValidateNodes(ctx context.Context, formats strf
 		if m.Nodes[i] != nil {
 
 			if typeutils.IsZero(m.Nodes[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Nodes[i].ContextValidate(ctx, formats); err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type PutAPIV1QuerySavedIDOK struct {
 	Payload *models.SavedQuery
 }
 
-// IsSuccess returns true when this put Api v1 query saved Id o k response has a 2xx status code
+// IsSuccess returns true when this put API v1 query saved ID OK response has a 2xx status code
 func (o *PutAPIV1QuerySavedIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this put Api v1 query saved Id o k response has a 3xx status code
+// IsRedirect returns true when this put API v1 query saved ID OK response has a 3xx status code
 func (o *PutAPIV1QuerySavedIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put Api v1 query saved Id o k response has a 4xx status code
+// IsClientError returns true when this put API v1 query saved ID OK response has a 4xx status code
 func (o *PutAPIV1QuerySavedIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put Api v1 query saved Id o k response has a 5xx status code
+// IsServerError returns true when this put API v1 query saved ID OK response has a 5xx status code
 func (o *PutAPIV1QuerySavedIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put Api v1 query saved Id o k response a status code equal to that given
+// IsCode returns true when this put API v1 query saved ID OK response a status code equal to that given
 func (o *PutAPIV1QuerySavedIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the put Api v1 query saved Id o k response
+// Code gets the status code for the put API v1 query saved ID OK response
 func (o *PutAPIV1QuerySavedIDOK) Code() int {
 	return 200
 }
 
 func (o *PutAPIV1QuerySavedIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putApiV1QuerySavedIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putAPIV1QuerySavedIDOK %s", 200, payload)
 }
 
 func (o *PutAPIV1QuerySavedIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putApiV1QuerySavedIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putAPIV1QuerySavedIDOK %s", 200, payload)
 }
 
 func (o *PutAPIV1QuerySavedIDOK) GetPayload() *models.SavedQuery {
@@ -124,44 +125,44 @@ type PutAPIV1QuerySavedIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put Api v1 query saved Id bad request response has a 2xx status code
+// IsSuccess returns true when this put API v1 query saved ID bad request response has a 2xx status code
 func (o *PutAPIV1QuerySavedIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put Api v1 query saved Id bad request response has a 3xx status code
+// IsRedirect returns true when this put API v1 query saved ID bad request response has a 3xx status code
 func (o *PutAPIV1QuerySavedIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put Api v1 query saved Id bad request response has a 4xx status code
+// IsClientError returns true when this put API v1 query saved ID bad request response has a 4xx status code
 func (o *PutAPIV1QuerySavedIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put Api v1 query saved Id bad request response has a 5xx status code
+// IsServerError returns true when this put API v1 query saved ID bad request response has a 5xx status code
 func (o *PutAPIV1QuerySavedIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put Api v1 query saved Id bad request response a status code equal to that given
+// IsCode returns true when this put API v1 query saved ID bad request response a status code equal to that given
 func (o *PutAPIV1QuerySavedIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the put Api v1 query saved Id bad request response
+// Code gets the status code for the put API v1 query saved ID bad request response
 func (o *PutAPIV1QuerySavedIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *PutAPIV1QuerySavedIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putApiV1QuerySavedIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putAPIV1QuerySavedIDBadRequest %s", 400, payload)
 }
 
 func (o *PutAPIV1QuerySavedIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putApiV1QuerySavedIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putAPIV1QuerySavedIDBadRequest %s", 400, payload)
 }
 
 func (o *PutAPIV1QuerySavedIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -192,44 +193,44 @@ type PutAPIV1QuerySavedIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put Api v1 query saved Id not found response has a 2xx status code
+// IsSuccess returns true when this put API v1 query saved ID not found response has a 2xx status code
 func (o *PutAPIV1QuerySavedIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put Api v1 query saved Id not found response has a 3xx status code
+// IsRedirect returns true when this put API v1 query saved ID not found response has a 3xx status code
 func (o *PutAPIV1QuerySavedIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put Api v1 query saved Id not found response has a 4xx status code
+// IsClientError returns true when this put API v1 query saved ID not found response has a 4xx status code
 func (o *PutAPIV1QuerySavedIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put Api v1 query saved Id not found response has a 5xx status code
+// IsServerError returns true when this put API v1 query saved ID not found response has a 5xx status code
 func (o *PutAPIV1QuerySavedIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put Api v1 query saved Id not found response a status code equal to that given
+// IsCode returns true when this put API v1 query saved ID not found response a status code equal to that given
 func (o *PutAPIV1QuerySavedIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the put Api v1 query saved Id not found response
+// Code gets the status code for the put API v1 query saved ID not found response
 func (o *PutAPIV1QuerySavedIDNotFound) Code() int {
 	return 404
 }
 
 func (o *PutAPIV1QuerySavedIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putApiV1QuerySavedIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putAPIV1QuerySavedIDNotFound %s", 404, payload)
 }
 
 func (o *PutAPIV1QuerySavedIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putApiV1QuerySavedIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/query/saved/{id}][%d] putAPIV1QuerySavedIDNotFound %s", 404, payload)
 }
 
 func (o *PutAPIV1QuerySavedIDNotFound) GetPayload() *models.ErrorResponse {

@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // QueryStats query stats
@@ -79,8 +80,8 @@ func (m *QueryStats) validateSeries(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Series); i++ {
-		if typeutils.IsZero(m.Series[i]) { // not required
-			continue
+		if m.Series[i] == nil {
+			return validate.Required("series"+"."+strconv.Itoa(i), "body", m.Series[i])
 		}
 
 		if m.Series[i] != nil {
@@ -109,8 +110,8 @@ func (m *QueryStats) validateTopCallers(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.TopCallers); i++ {
-		if typeutils.IsZero(m.TopCallers[i]) { // not required
-			continue
+		if m.TopCallers[i] == nil {
+			return validate.Required("top_callers"+"."+strconv.Itoa(i), "body", m.TopCallers[i])
 		}
 
 		if m.TopCallers[i] != nil {
@@ -139,8 +140,8 @@ func (m *QueryStats) validateTopSources(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.TopSources); i++ {
-		if typeutils.IsZero(m.TopSources[i]) { // not required
-			continue
+		if m.TopSources[i] == nil {
+			return validate.Required("top_sources"+"."+strconv.Itoa(i), "body", m.TopSources[i])
 		}
 
 		if m.TopSources[i] != nil {
@@ -169,8 +170,8 @@ func (m *QueryStats) validateTopTables(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.TopTables); i++ {
-		if typeutils.IsZero(m.TopTables[i]) { // not required
-			continue
+		if m.TopTables[i] == nil {
+			return validate.Required("top_tables"+"."+strconv.Itoa(i), "body", m.TopTables[i])
 		}
 
 		if m.TopTables[i] != nil {
@@ -253,7 +254,7 @@ func (m *QueryStats) contextValidateSeries(ctx context.Context, formats strfmt.R
 		if m.Series[i] != nil {
 
 			if typeutils.IsZero(m.Series[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Series[i].ContextValidate(ctx, formats); err != nil {
@@ -282,7 +283,7 @@ func (m *QueryStats) contextValidateTopCallers(ctx context.Context, formats strf
 		if m.TopCallers[i] != nil {
 
 			if typeutils.IsZero(m.TopCallers[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.TopCallers[i].ContextValidate(ctx, formats); err != nil {
@@ -311,7 +312,7 @@ func (m *QueryStats) contextValidateTopSources(ctx context.Context, formats strf
 		if m.TopSources[i] != nil {
 
 			if typeutils.IsZero(m.TopSources[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.TopSources[i].ContextValidate(ctx, formats); err != nil {
@@ -340,7 +341,7 @@ func (m *QueryStats) contextValidateTopTables(ctx context.Context, formats strfm
 		if m.TopTables[i] != nil {
 
 			if typeutils.IsZero(m.TopTables[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.TopTables[i].ContextValidate(ctx, formats); err != nil {

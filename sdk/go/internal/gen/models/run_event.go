@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // RunEvent run event
@@ -92,8 +93,8 @@ func (m *RunEvent) validateInputs(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Inputs); i++ {
-		if typeutils.IsZero(m.Inputs[i]) { // not required
-			continue
+		if m.Inputs[i] == nil {
+			return validate.Required("inputs"+"."+strconv.Itoa(i), "body", m.Inputs[i])
 		}
 
 		if m.Inputs[i] != nil {
@@ -145,8 +146,8 @@ func (m *RunEvent) validateOutputs(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Outputs); i++ {
-		if typeutils.IsZero(m.Outputs[i]) { // not required
-			continue
+		if m.Outputs[i] == nil {
+			return validate.Required("outputs"+"."+strconv.Itoa(i), "body", m.Outputs[i])
 		}
 
 		if m.Outputs[i] != nil {
@@ -234,7 +235,7 @@ func (m *RunEvent) contextValidateInputs(ctx context.Context, formats strfmt.Reg
 		if m.Inputs[i] != nil {
 
 			if typeutils.IsZero(m.Inputs[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Inputs[i].ContextValidate(ctx, formats); err != nil {
@@ -288,7 +289,7 @@ func (m *RunEvent) contextValidateOutputs(ctx context.Context, formats strfmt.Re
 		if m.Outputs[i] != nil {
 
 			if typeutils.IsZero(m.Outputs[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Outputs[i].ContextValidate(ctx, formats); err != nil {

@@ -12,6 +12,7 @@ import (
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/conv"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 

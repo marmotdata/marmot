@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // ListUsersResponse list users response
@@ -51,8 +52,8 @@ func (m *ListUsersResponse) validateUsers(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Users); i++ {
-		if typeutils.IsZero(m.Users[i]) { // not required
-			continue
+		if m.Users[i] == nil {
+			return validate.Required("users"+"."+strconv.Itoa(i), "body", m.Users[i])
 		}
 
 		if m.Users[i] != nil {
@@ -96,7 +97,7 @@ func (m *ListUsersResponse) contextValidateUsers(ctx context.Context, formats st
 		if m.Users[i] != nil {
 
 			if typeutils.IsZero(m.Users[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Users[i].ContextValidate(ctx, formats); err != nil {

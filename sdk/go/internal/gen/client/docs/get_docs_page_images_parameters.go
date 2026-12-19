@@ -130,7 +130,7 @@ func (o *GetDocsPageImagesParams) WithPageID(pageID string) *GetDocsPageImagesPa
 	return o
 }
 
-// SetPageID adds the pageId to the get docs page images params.
+// SetPageID adds the pageID to the get docs page images params.
 func (o *GetDocsPageImagesParams) SetPageID(pageID string) {
 	o.PageID = pageID
 }

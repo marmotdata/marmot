@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // CreateLineageRequest create lineage request
@@ -54,8 +55,8 @@ func (m *CreateLineageRequest) validateColumnLineage(formats strfmt.Registry) er
 	}
 
 	for i := 0; i < len(m.ColumnLineage); i++ {
-		if typeutils.IsZero(m.ColumnLineage[i]) { // not required
-			continue
+		if m.ColumnLineage[i] == nil {
+			return validate.Required("column_lineage"+"."+strconv.Itoa(i), "body", m.ColumnLineage[i])
 		}
 
 		if m.ColumnLineage[i] != nil {
@@ -99,7 +100,7 @@ func (m *CreateLineageRequest) contextValidateColumnLineage(ctx context.Context,
 		if m.ColumnLineage[i] != nil {
 
 			if typeutils.IsZero(m.ColumnLineage[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ColumnLineage[i].ContextValidate(ctx, formats); err != nil {

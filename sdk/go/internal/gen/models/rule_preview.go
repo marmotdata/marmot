@@ -17,8 +17,8 @@ type RulePreview struct {
 	// asset count
 	AssetCount int64 `json:"asset_count,omitempty"`
 
-	// asset ids
-	AssetIds []string `json:"asset_ids"`
+	// asset IDs
+	AssetIDs []string `json:"asset_ids"`
 
 	// errors
 	Errors []string `json:"errors"`

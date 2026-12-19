@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // PluginInfo plugin info
@@ -48,7 +49,7 @@ type PluginInfo struct {
 	// icon
 	Icon string `json:"icon,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// IdentityScope says how the systems this plugin reads are told apart,
@@ -150,8 +151,8 @@ func (m *PluginInfo) validateAssetSchemas(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.AssetSchemas); i++ {
-		if typeutils.IsZero(m.AssetSchemas[i]) { // not required
-			continue
+		if m.AssetSchemas[i] == nil {
+			return validate.Required("asset_schemas"+"."+strconv.Itoa(i), "body", m.AssetSchemas[i])
 		}
 
 		if m.AssetSchemas[i] != nil {
@@ -180,8 +181,8 @@ func (m *PluginInfo) validateConfigSpec(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.ConfigSpec); i++ {
-		if typeutils.IsZero(m.ConfigSpec[i]) { // not required
-			continue
+		if m.ConfigSpec[i] == nil {
+			return validate.Required("config_spec"+"."+strconv.Itoa(i), "body", m.ConfigSpec[i])
 		}
 
 		if m.ConfigSpec[i] != nil {
@@ -226,8 +227,8 @@ func (m *PluginInfo) validateSignIn(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.SignIn); i++ {
-		if typeutils.IsZero(m.SignIn[i]) { // not required
-			continue
+		if m.SignIn[i] == nil {
+			return validate.Required("sign_in"+"."+strconv.Itoa(i), "body", m.SignIn[i])
 		}
 
 		if m.SignIn[i] != nil {
@@ -256,8 +257,8 @@ func (m *PluginInfo) validateTools(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Tools); i++ {
-		if typeutils.IsZero(m.Tools[i]) { // not required
-			continue
+		if m.Tools[i] == nil {
+			return validate.Required("tools"+"."+strconv.Itoa(i), "body", m.Tools[i])
 		}
 
 		if m.Tools[i] != nil {
@@ -286,8 +287,8 @@ func (m *PluginInfo) validateTriggers(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Triggers); i++ {
-		if typeutils.IsZero(m.Triggers[i]) { // not required
-			continue
+		if m.Triggers[i] == nil {
+			return validate.Required("triggers"+"."+strconv.Itoa(i), "body", m.Triggers[i])
 		}
 
 		if m.Triggers[i] != nil {
@@ -355,7 +356,7 @@ func (m *PluginInfo) contextValidateAssetSchemas(ctx context.Context, formats st
 		if m.AssetSchemas[i] != nil {
 
 			if typeutils.IsZero(m.AssetSchemas[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.AssetSchemas[i].ContextValidate(ctx, formats); err != nil {
@@ -384,7 +385,7 @@ func (m *PluginInfo) contextValidateConfigSpec(ctx context.Context, formats strf
 		if m.ConfigSpec[i] != nil {
 
 			if typeutils.IsZero(m.ConfigSpec[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ConfigSpec[i].ContextValidate(ctx, formats); err != nil {
@@ -423,7 +424,7 @@ func (m *PluginInfo) contextValidateSignIn(ctx context.Context, formats strfmt.R
 		if m.SignIn[i] != nil {
 
 			if typeutils.IsZero(m.SignIn[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.SignIn[i].ContextValidate(ctx, formats); err != nil {
@@ -452,7 +453,7 @@ func (m *PluginInfo) contextValidateTools(ctx context.Context, formats strfmt.Re
 		if m.Tools[i] != nil {
 
 			if typeutils.IsZero(m.Tools[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Tools[i].ContextValidate(ctx, formats); err != nil {
@@ -481,7 +482,7 @@ func (m *PluginInfo) contextValidateTriggers(ctx context.Context, formats strfmt
 		if m.Triggers[i] != nil {
 
 			if typeutils.IsZero(m.Triggers[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Triggers[i].ContextValidate(ctx, formats); err != nil {

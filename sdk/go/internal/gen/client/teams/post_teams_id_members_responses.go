@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -68,44 +69,44 @@ type PostTeamsIDMembersCreated struct {
 	Payload *models.MessageResponse
 }
 
-// IsSuccess returns true when this post teams Id members created response has a 2xx status code
+// IsSuccess returns true when this post teams ID members created response has a 2xx status code
 func (o *PostTeamsIDMembersCreated) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post teams Id members created response has a 3xx status code
+// IsRedirect returns true when this post teams ID members created response has a 3xx status code
 func (o *PostTeamsIDMembersCreated) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post teams Id members created response has a 4xx status code
+// IsClientError returns true when this post teams ID members created response has a 4xx status code
 func (o *PostTeamsIDMembersCreated) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post teams Id members created response has a 5xx status code
+// IsServerError returns true when this post teams ID members created response has a 5xx status code
 func (o *PostTeamsIDMembersCreated) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post teams Id members created response a status code equal to that given
+// IsCode returns true when this post teams ID members created response a status code equal to that given
 func (o *PostTeamsIDMembersCreated) IsCode(code int) bool {
 	return code == 201
 }
 
-// Code gets the status code for the post teams Id members created response
+// Code gets the status code for the post teams ID members created response
 func (o *PostTeamsIDMembersCreated) Code() int {
 	return 201
 }
 
 func (o *PostTeamsIDMembersCreated) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIdMembersCreated %s", 201, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIDMembersCreated %s", 201, payload)
 }
 
 func (o *PostTeamsIDMembersCreated) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIdMembersCreated %s", 201, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIDMembersCreated %s", 201, payload)
 }
 
 func (o *PostTeamsIDMembersCreated) GetPayload() *models.MessageResponse {
@@ -136,44 +137,44 @@ type PostTeamsIDMembersBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post teams Id members bad request response has a 2xx status code
+// IsSuccess returns true when this post teams ID members bad request response has a 2xx status code
 func (o *PostTeamsIDMembersBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post teams Id members bad request response has a 3xx status code
+// IsRedirect returns true when this post teams ID members bad request response has a 3xx status code
 func (o *PostTeamsIDMembersBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post teams Id members bad request response has a 4xx status code
+// IsClientError returns true when this post teams ID members bad request response has a 4xx status code
 func (o *PostTeamsIDMembersBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post teams Id members bad request response has a 5xx status code
+// IsServerError returns true when this post teams ID members bad request response has a 5xx status code
 func (o *PostTeamsIDMembersBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post teams Id members bad request response a status code equal to that given
+// IsCode returns true when this post teams ID members bad request response a status code equal to that given
 func (o *PostTeamsIDMembersBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the post teams Id members bad request response
+// Code gets the status code for the post teams ID members bad request response
 func (o *PostTeamsIDMembersBadRequest) Code() int {
 	return 400
 }
 
 func (o *PostTeamsIDMembersBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIdMembersBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIDMembersBadRequest %s", 400, payload)
 }
 
 func (o *PostTeamsIDMembersBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIdMembersBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIDMembersBadRequest %s", 400, payload)
 }
 
 func (o *PostTeamsIDMembersBadRequest) GetPayload() *models.ErrorResponse {
@@ -204,44 +205,44 @@ type PostTeamsIDMembersForbidden struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post teams Id members forbidden response has a 2xx status code
+// IsSuccess returns true when this post teams ID members forbidden response has a 2xx status code
 func (o *PostTeamsIDMembersForbidden) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post teams Id members forbidden response has a 3xx status code
+// IsRedirect returns true when this post teams ID members forbidden response has a 3xx status code
 func (o *PostTeamsIDMembersForbidden) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post teams Id members forbidden response has a 4xx status code
+// IsClientError returns true when this post teams ID members forbidden response has a 4xx status code
 func (o *PostTeamsIDMembersForbidden) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post teams Id members forbidden response has a 5xx status code
+// IsServerError returns true when this post teams ID members forbidden response has a 5xx status code
 func (o *PostTeamsIDMembersForbidden) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post teams Id members forbidden response a status code equal to that given
+// IsCode returns true when this post teams ID members forbidden response a status code equal to that given
 func (o *PostTeamsIDMembersForbidden) IsCode(code int) bool {
 	return code == 403
 }
 
-// Code gets the status code for the post teams Id members forbidden response
+// Code gets the status code for the post teams ID members forbidden response
 func (o *PostTeamsIDMembersForbidden) Code() int {
 	return 403
 }
 
 func (o *PostTeamsIDMembersForbidden) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIdMembersForbidden %s", 403, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIDMembersForbidden %s", 403, payload)
 }
 
 func (o *PostTeamsIDMembersForbidden) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIdMembersForbidden %s", 403, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIDMembersForbidden %s", 403, payload)
 }
 
 func (o *PostTeamsIDMembersForbidden) GetPayload() *models.ErrorResponse {
@@ -272,44 +273,44 @@ type PostTeamsIDMembersConflict struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post teams Id members conflict response has a 2xx status code
+// IsSuccess returns true when this post teams ID members conflict response has a 2xx status code
 func (o *PostTeamsIDMembersConflict) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post teams Id members conflict response has a 3xx status code
+// IsRedirect returns true when this post teams ID members conflict response has a 3xx status code
 func (o *PostTeamsIDMembersConflict) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post teams Id members conflict response has a 4xx status code
+// IsClientError returns true when this post teams ID members conflict response has a 4xx status code
 func (o *PostTeamsIDMembersConflict) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post teams Id members conflict response has a 5xx status code
+// IsServerError returns true when this post teams ID members conflict response has a 5xx status code
 func (o *PostTeamsIDMembersConflict) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post teams Id members conflict response a status code equal to that given
+// IsCode returns true when this post teams ID members conflict response a status code equal to that given
 func (o *PostTeamsIDMembersConflict) IsCode(code int) bool {
 	return code == 409
 }
 
-// Code gets the status code for the post teams Id members conflict response
+// Code gets the status code for the post teams ID members conflict response
 func (o *PostTeamsIDMembersConflict) Code() int {
 	return 409
 }
 
 func (o *PostTeamsIDMembersConflict) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIdMembersConflict %s", 409, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIDMembersConflict %s", 409, payload)
 }
 
 func (o *PostTeamsIDMembersConflict) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIdMembersConflict %s", 409, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIDMembersConflict %s", 409, payload)
 }
 
 func (o *PostTeamsIDMembersConflict) GetPayload() *models.ErrorResponse {
@@ -340,44 +341,44 @@ type PostTeamsIDMembersInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post teams Id members internal server error response has a 2xx status code
+// IsSuccess returns true when this post teams ID members internal server error response has a 2xx status code
 func (o *PostTeamsIDMembersInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post teams Id members internal server error response has a 3xx status code
+// IsRedirect returns true when this post teams ID members internal server error response has a 3xx status code
 func (o *PostTeamsIDMembersInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post teams Id members internal server error response has a 4xx status code
+// IsClientError returns true when this post teams ID members internal server error response has a 4xx status code
 func (o *PostTeamsIDMembersInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post teams Id members internal server error response has a 5xx status code
+// IsServerError returns true when this post teams ID members internal server error response has a 5xx status code
 func (o *PostTeamsIDMembersInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this post teams Id members internal server error response a status code equal to that given
+// IsCode returns true when this post teams ID members internal server error response a status code equal to that given
 func (o *PostTeamsIDMembersInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the post teams Id members internal server error response
+// Code gets the status code for the post teams ID members internal server error response
 func (o *PostTeamsIDMembersInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PostTeamsIDMembersInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIdMembersInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIDMembersInternalServerError %s", 500, payload)
 }
 
 func (o *PostTeamsIDMembersInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIdMembersInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members][%d] postTeamsIDMembersInternalServerError %s", 500, payload)
 }
 
 func (o *PostTeamsIDMembersInternalServerError) GetPayload() *models.ErrorResponse {

@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // PluginVersionStatus plugin version status
@@ -27,7 +28,7 @@ type PluginVersionStatus struct {
 	// icon
 	Icon string `json:"icon,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// Latest is the newest version that supports this Marmot and has no advisory against it.
@@ -91,8 +92,8 @@ func (m *PluginVersionStatus) validateAdvisories(formats strfmt.Registry) error 
 	}
 
 	for i := 0; i < len(m.Advisories); i++ {
-		if typeutils.IsZero(m.Advisories[i]) { // not required
-			continue
+		if m.Advisories[i] == nil {
+			return validate.Required("advisories"+"."+strconv.Itoa(i), "body", m.Advisories[i])
 		}
 
 		if m.Advisories[i] != nil {
@@ -121,8 +122,8 @@ func (m *PluginVersionStatus) validateVersions(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Versions); i++ {
-		if typeutils.IsZero(m.Versions[i]) { // not required
-			continue
+		if m.Versions[i] == nil {
+			return validate.Required("versions"+"."+strconv.Itoa(i), "body", m.Versions[i])
 		}
 
 		if m.Versions[i] != nil {
@@ -170,7 +171,7 @@ func (m *PluginVersionStatus) contextValidateAdvisories(ctx context.Context, for
 		if m.Advisories[i] != nil {
 
 			if typeutils.IsZero(m.Advisories[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Advisories[i].ContextValidate(ctx, formats); err != nil {
@@ -199,7 +200,7 @@ func (m *PluginVersionStatus) contextValidateVersions(ctx context.Context, forma
 		if m.Versions[i] != nil {
 
 			if typeutils.IsZero(m.Versions[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Versions[i].ContextValidate(ctx, formats); err != nil {

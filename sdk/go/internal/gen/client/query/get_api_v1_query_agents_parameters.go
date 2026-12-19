@@ -160,7 +160,7 @@ func (o *GetAPIV1QueryAgentsParams) WithPrincipalID(principalID *string) *GetAPI
 	return o
 }
 
-// SetPrincipalID adds the principalId to the get API v1 query agents params.
+// SetPrincipalID adds the principalID to the get API v1 query agents params.
 func (o *GetAPIV1QueryAgentsParams) SetPrincipalID(principalID *string) {
 	o.PrincipalID = principalID
 }

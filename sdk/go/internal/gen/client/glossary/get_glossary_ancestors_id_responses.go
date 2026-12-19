@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type GetGlossaryAncestorsIDOK struct {
 	Payload any
 }
 
-// IsSuccess returns true when this get glossary ancestors Id o k response has a 2xx status code
+// IsSuccess returns true when this get glossary ancestors ID OK response has a 2xx status code
 func (o *GetGlossaryAncestorsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get glossary ancestors Id o k response has a 3xx status code
+// IsRedirect returns true when this get glossary ancestors ID OK response has a 3xx status code
 func (o *GetGlossaryAncestorsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get glossary ancestors Id o k response has a 4xx status code
+// IsClientError returns true when this get glossary ancestors ID OK response has a 4xx status code
 func (o *GetGlossaryAncestorsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get glossary ancestors Id o k response has a 5xx status code
+// IsServerError returns true when this get glossary ancestors ID OK response has a 5xx status code
 func (o *GetGlossaryAncestorsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get glossary ancestors Id o k response a status code equal to that given
+// IsCode returns true when this get glossary ancestors ID OK response a status code equal to that given
 func (o *GetGlossaryAncestorsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get glossary ancestors Id o k response
+// Code gets the status code for the get glossary ancestors ID OK response
 func (o *GetGlossaryAncestorsIDOK) Code() int {
 	return 200
 }
 
 func (o *GetGlossaryAncestorsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIDOK %s", 200, payload)
 }
 
 func (o *GetGlossaryAncestorsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIDOK %s", 200, payload)
 }
 
 func (o *GetGlossaryAncestorsIDOK) GetPayload() any {
@@ -128,44 +129,44 @@ type GetGlossaryAncestorsIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get glossary ancestors Id bad request response has a 2xx status code
+// IsSuccess returns true when this get glossary ancestors ID bad request response has a 2xx status code
 func (o *GetGlossaryAncestorsIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get glossary ancestors Id bad request response has a 3xx status code
+// IsRedirect returns true when this get glossary ancestors ID bad request response has a 3xx status code
 func (o *GetGlossaryAncestorsIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get glossary ancestors Id bad request response has a 4xx status code
+// IsClientError returns true when this get glossary ancestors ID bad request response has a 4xx status code
 func (o *GetGlossaryAncestorsIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get glossary ancestors Id bad request response has a 5xx status code
+// IsServerError returns true when this get glossary ancestors ID bad request response has a 5xx status code
 func (o *GetGlossaryAncestorsIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get glossary ancestors Id bad request response a status code equal to that given
+// IsCode returns true when this get glossary ancestors ID bad request response a status code equal to that given
 func (o *GetGlossaryAncestorsIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the get glossary ancestors Id bad request response
+// Code gets the status code for the get glossary ancestors ID bad request response
 func (o *GetGlossaryAncestorsIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *GetGlossaryAncestorsIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIDBadRequest %s", 400, payload)
 }
 
 func (o *GetGlossaryAncestorsIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIDBadRequest %s", 400, payload)
 }
 
 func (o *GetGlossaryAncestorsIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -196,44 +197,44 @@ type GetGlossaryAncestorsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get glossary ancestors Id not found response has a 2xx status code
+// IsSuccess returns true when this get glossary ancestors ID not found response has a 2xx status code
 func (o *GetGlossaryAncestorsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get glossary ancestors Id not found response has a 3xx status code
+// IsRedirect returns true when this get glossary ancestors ID not found response has a 3xx status code
 func (o *GetGlossaryAncestorsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get glossary ancestors Id not found response has a 4xx status code
+// IsClientError returns true when this get glossary ancestors ID not found response has a 4xx status code
 func (o *GetGlossaryAncestorsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get glossary ancestors Id not found response has a 5xx status code
+// IsServerError returns true when this get glossary ancestors ID not found response has a 5xx status code
 func (o *GetGlossaryAncestorsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get glossary ancestors Id not found response a status code equal to that given
+// IsCode returns true when this get glossary ancestors ID not found response a status code equal to that given
 func (o *GetGlossaryAncestorsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get glossary ancestors Id not found response
+// Code gets the status code for the get glossary ancestors ID not found response
 func (o *GetGlossaryAncestorsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetGlossaryAncestorsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIDNotFound %s", 404, payload)
 }
 
 func (o *GetGlossaryAncestorsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIDNotFound %s", 404, payload)
 }
 
 func (o *GetGlossaryAncestorsIDNotFound) GetPayload() *models.ErrorResponse {
@@ -264,44 +265,44 @@ type GetGlossaryAncestorsIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get glossary ancestors Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get glossary ancestors ID internal server error response has a 2xx status code
 func (o *GetGlossaryAncestorsIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get glossary ancestors Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get glossary ancestors ID internal server error response has a 3xx status code
 func (o *GetGlossaryAncestorsIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get glossary ancestors Id internal server error response has a 4xx status code
+// IsClientError returns true when this get glossary ancestors ID internal server error response has a 4xx status code
 func (o *GetGlossaryAncestorsIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get glossary ancestors Id internal server error response has a 5xx status code
+// IsServerError returns true when this get glossary ancestors ID internal server error response has a 5xx status code
 func (o *GetGlossaryAncestorsIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get glossary ancestors Id internal server error response a status code equal to that given
+// IsCode returns true when this get glossary ancestors ID internal server error response a status code equal to that given
 func (o *GetGlossaryAncestorsIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get glossary ancestors Id internal server error response
+// Code gets the status code for the get glossary ancestors ID internal server error response
 func (o *GetGlossaryAncestorsIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetGlossaryAncestorsIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetGlossaryAncestorsIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/ancestors/{id}][%d] getGlossaryAncestorsIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetGlossaryAncestorsIDInternalServerError) GetPayload() *models.ErrorResponse {

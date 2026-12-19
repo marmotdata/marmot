@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type GetLineageDirectIDOK struct {
 	Payload *models.LineageEdge
 }
 
-// IsSuccess returns true when this get lineage direct Id o k response has a 2xx status code
+// IsSuccess returns true when this get lineage direct ID OK response has a 2xx status code
 func (o *GetLineageDirectIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get lineage direct Id o k response has a 3xx status code
+// IsRedirect returns true when this get lineage direct ID OK response has a 3xx status code
 func (o *GetLineageDirectIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get lineage direct Id o k response has a 4xx status code
+// IsClientError returns true when this get lineage direct ID OK response has a 4xx status code
 func (o *GetLineageDirectIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get lineage direct Id o k response has a 5xx status code
+// IsServerError returns true when this get lineage direct ID OK response has a 5xx status code
 func (o *GetLineageDirectIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get lineage direct Id o k response a status code equal to that given
+// IsCode returns true when this get lineage direct ID OK response a status code equal to that given
 func (o *GetLineageDirectIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get lineage direct Id o k response
+// Code gets the status code for the get lineage direct ID OK response
 func (o *GetLineageDirectIDOK) Code() int {
 	return 200
 }
 
 func (o *GetLineageDirectIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIDOK %s", 200, payload)
 }
 
 func (o *GetLineageDirectIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIDOK %s", 200, payload)
 }
 
 func (o *GetLineageDirectIDOK) GetPayload() *models.LineageEdge {
@@ -124,44 +125,44 @@ type GetLineageDirectIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get lineage direct Id not found response has a 2xx status code
+// IsSuccess returns true when this get lineage direct ID not found response has a 2xx status code
 func (o *GetLineageDirectIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get lineage direct Id not found response has a 3xx status code
+// IsRedirect returns true when this get lineage direct ID not found response has a 3xx status code
 func (o *GetLineageDirectIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get lineage direct Id not found response has a 4xx status code
+// IsClientError returns true when this get lineage direct ID not found response has a 4xx status code
 func (o *GetLineageDirectIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get lineage direct Id not found response has a 5xx status code
+// IsServerError returns true when this get lineage direct ID not found response has a 5xx status code
 func (o *GetLineageDirectIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get lineage direct Id not found response a status code equal to that given
+// IsCode returns true when this get lineage direct ID not found response a status code equal to that given
 func (o *GetLineageDirectIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get lineage direct Id not found response
+// Code gets the status code for the get lineage direct ID not found response
 func (o *GetLineageDirectIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetLineageDirectIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIDNotFound %s", 404, payload)
 }
 
 func (o *GetLineageDirectIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIDNotFound %s", 404, payload)
 }
 
 func (o *GetLineageDirectIDNotFound) GetPayload() *models.ErrorResponse {
@@ -192,44 +193,44 @@ type GetLineageDirectIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get lineage direct Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get lineage direct ID internal server error response has a 2xx status code
 func (o *GetLineageDirectIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get lineage direct Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get lineage direct ID internal server error response has a 3xx status code
 func (o *GetLineageDirectIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get lineage direct Id internal server error response has a 4xx status code
+// IsClientError returns true when this get lineage direct ID internal server error response has a 4xx status code
 func (o *GetLineageDirectIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get lineage direct Id internal server error response has a 5xx status code
+// IsServerError returns true when this get lineage direct ID internal server error response has a 5xx status code
 func (o *GetLineageDirectIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get lineage direct Id internal server error response a status code equal to that given
+// IsCode returns true when this get lineage direct ID internal server error response a status code equal to that given
 func (o *GetLineageDirectIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get lineage direct Id internal server error response
+// Code gets the status code for the get lineage direct ID internal server error response
 func (o *GetLineageDirectIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetLineageDirectIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetLineageDirectIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/lineage/direct/{id}][%d] getLineageDirectIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetLineageDirectIDInternalServerError) GetPayload() *models.ErrorResponse {

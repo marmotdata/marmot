@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type GetProductsImagesIDOK struct {
 	Payload any
 }
 
-// IsSuccess returns true when this get products images Id o k response has a 2xx status code
+// IsSuccess returns true when this get products images ID OK response has a 2xx status code
 func (o *GetProductsImagesIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get products images Id o k response has a 3xx status code
+// IsRedirect returns true when this get products images ID OK response has a 3xx status code
 func (o *GetProductsImagesIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products images Id o k response has a 4xx status code
+// IsClientError returns true when this get products images ID OK response has a 4xx status code
 func (o *GetProductsImagesIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get products images Id o k response has a 5xx status code
+// IsServerError returns true when this get products images ID OK response has a 5xx status code
 func (o *GetProductsImagesIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get products images Id o k response a status code equal to that given
+// IsCode returns true when this get products images ID OK response a status code equal to that given
 func (o *GetProductsImagesIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get products images Id o k response
+// Code gets the status code for the get products images ID OK response
 func (o *GetProductsImagesIDOK) Code() int {
 	return 200
 }
 
 func (o *GetProductsImagesIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIDOK %s", 200, payload)
 }
 
 func (o *GetProductsImagesIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIDOK %s", 200, payload)
 }
 
 func (o *GetProductsImagesIDOK) GetPayload() any {
@@ -122,44 +123,44 @@ type GetProductsImagesIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get products images Id not found response has a 2xx status code
+// IsSuccess returns true when this get products images ID not found response has a 2xx status code
 func (o *GetProductsImagesIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get products images Id not found response has a 3xx status code
+// IsRedirect returns true when this get products images ID not found response has a 3xx status code
 func (o *GetProductsImagesIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products images Id not found response has a 4xx status code
+// IsClientError returns true when this get products images ID not found response has a 4xx status code
 func (o *GetProductsImagesIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get products images Id not found response has a 5xx status code
+// IsServerError returns true when this get products images ID not found response has a 5xx status code
 func (o *GetProductsImagesIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get products images Id not found response a status code equal to that given
+// IsCode returns true when this get products images ID not found response a status code equal to that given
 func (o *GetProductsImagesIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get products images Id not found response
+// Code gets the status code for the get products images ID not found response
 func (o *GetProductsImagesIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetProductsImagesIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIDNotFound %s", 404, payload)
 }
 
 func (o *GetProductsImagesIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIDNotFound %s", 404, payload)
 }
 
 func (o *GetProductsImagesIDNotFound) GetPayload() *models.ErrorResponse {
@@ -190,44 +191,44 @@ type GetProductsImagesIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get products images Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get products images ID internal server error response has a 2xx status code
 func (o *GetProductsImagesIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get products images Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get products images ID internal server error response has a 3xx status code
 func (o *GetProductsImagesIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products images Id internal server error response has a 4xx status code
+// IsClientError returns true when this get products images ID internal server error response has a 4xx status code
 func (o *GetProductsImagesIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get products images Id internal server error response has a 5xx status code
+// IsServerError returns true when this get products images ID internal server error response has a 5xx status code
 func (o *GetProductsImagesIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get products images Id internal server error response a status code equal to that given
+// IsCode returns true when this get products images ID internal server error response a status code equal to that given
 func (o *GetProductsImagesIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get products images Id internal server error response
+// Code gets the status code for the get products images ID internal server error response
 func (o *GetProductsImagesIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetProductsImagesIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetProductsImagesIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/products/images/{id}][%d] getProductsImagesIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetProductsImagesIDInternalServerError) GetPayload() *models.ErrorResponse {

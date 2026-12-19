@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // WorkloadIdentity workload identity
@@ -21,7 +22,7 @@ type WorkloadIdentity struct {
 	// issuer
 	Issuer string `json:"issuer,omitempty"`
 
-	// jwks uri
+	// jwks URI
 	JwksURI string `json:"jwks_uri,omitempty"`
 
 	// keys
@@ -52,8 +53,8 @@ func (m *WorkloadIdentity) validateKeys(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Keys); i++ {
-		if typeutils.IsZero(m.Keys[i]) { // not required
-			continue
+		if m.Keys[i] == nil {
+			return validate.Required("keys"+"."+strconv.Itoa(i), "body", m.Keys[i])
 		}
 
 		if m.Keys[i] != nil {
@@ -97,7 +98,7 @@ func (m *WorkloadIdentity) contextValidateKeys(ctx context.Context, formats strf
 		if m.Keys[i] != nil {
 
 			if typeutils.IsZero(m.Keys[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Keys[i].ContextValidate(ctx, formats); err != nil {

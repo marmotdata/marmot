@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,32 +51,32 @@ type PostUsersApikeysOK struct {
 	Payload *models.APIKey
 }
 
-// IsSuccess returns true when this post users apikeys o k response has a 2xx status code
+// IsSuccess returns true when this post users apikeys OK response has a 2xx status code
 func (o *PostUsersApikeysOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post users apikeys o k response has a 3xx status code
+// IsRedirect returns true when this post users apikeys OK response has a 3xx status code
 func (o *PostUsersApikeysOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post users apikeys o k response has a 4xx status code
+// IsClientError returns true when this post users apikeys OK response has a 4xx status code
 func (o *PostUsersApikeysOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post users apikeys o k response has a 5xx status code
+// IsServerError returns true when this post users apikeys OK response has a 5xx status code
 func (o *PostUsersApikeysOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post users apikeys o k response a status code equal to that given
+// IsCode returns true when this post users apikeys OK response a status code equal to that given
 func (o *PostUsersApikeysOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post users apikeys o k response
+// Code gets the status code for the post users apikeys OK response
 func (o *PostUsersApikeysOK) Code() int {
 	return 200
 }

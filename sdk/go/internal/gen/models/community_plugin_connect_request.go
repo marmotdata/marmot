@@ -14,7 +14,7 @@ import (
 // swagger:model CommunityPluginConnectRequest
 type CommunityPluginConnectRequest struct {
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
 	// token field

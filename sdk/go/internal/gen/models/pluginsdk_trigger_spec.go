@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // PluginsdkTriggerSpec pluginsdk trigger spec
@@ -65,8 +66,8 @@ func (m *PluginsdkTriggerSpec) validateParams(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Params); i++ {
-		if typeutils.IsZero(m.Params[i]) { // not required
-			continue
+		if m.Params[i] == nil {
+			return validate.Required("params"+"."+strconv.Itoa(i), "body", m.Params[i])
 		}
 
 		if m.Params[i] != nil {
@@ -110,7 +111,7 @@ func (m *PluginsdkTriggerSpec) contextValidateParams(ctx context.Context, format
 		if m.Params[i] != nil {
 
 			if typeutils.IsZero(m.Params[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Params[i].ContextValidate(ctx, formats); err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type PostAssetsMergeIDOK struct {
 	Payload *models.Asset
 }
 
-// IsSuccess returns true when this post assets merge Id o k response has a 2xx status code
+// IsSuccess returns true when this post assets merge ID OK response has a 2xx status code
 func (o *PostAssetsMergeIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post assets merge Id o k response has a 3xx status code
+// IsRedirect returns true when this post assets merge ID OK response has a 3xx status code
 func (o *PostAssetsMergeIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post assets merge Id o k response has a 4xx status code
+// IsClientError returns true when this post assets merge ID OK response has a 4xx status code
 func (o *PostAssetsMergeIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post assets merge Id o k response has a 5xx status code
+// IsServerError returns true when this post assets merge ID OK response has a 5xx status code
 func (o *PostAssetsMergeIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post assets merge Id o k response a status code equal to that given
+// IsCode returns true when this post assets merge ID OK response a status code equal to that given
 func (o *PostAssetsMergeIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post assets merge Id o k response
+// Code gets the status code for the post assets merge ID OK response
 func (o *PostAssetsMergeIDOK) Code() int {
 	return 200
 }
 
 func (o *PostAssetsMergeIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIdOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIDOK %s", 200, payload)
 }
 
 func (o *PostAssetsMergeIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIdOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIDOK %s", 200, payload)
 }
 
 func (o *PostAssetsMergeIDOK) GetPayload() *models.Asset {
@@ -124,44 +125,44 @@ type PostAssetsMergeIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post assets merge Id bad request response has a 2xx status code
+// IsSuccess returns true when this post assets merge ID bad request response has a 2xx status code
 func (o *PostAssetsMergeIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post assets merge Id bad request response has a 3xx status code
+// IsRedirect returns true when this post assets merge ID bad request response has a 3xx status code
 func (o *PostAssetsMergeIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post assets merge Id bad request response has a 4xx status code
+// IsClientError returns true when this post assets merge ID bad request response has a 4xx status code
 func (o *PostAssetsMergeIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post assets merge Id bad request response has a 5xx status code
+// IsServerError returns true when this post assets merge ID bad request response has a 5xx status code
 func (o *PostAssetsMergeIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post assets merge Id bad request response a status code equal to that given
+// IsCode returns true when this post assets merge ID bad request response a status code equal to that given
 func (o *PostAssetsMergeIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the post assets merge Id bad request response
+// Code gets the status code for the post assets merge ID bad request response
 func (o *PostAssetsMergeIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *PostAssetsMergeIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIDBadRequest %s", 400, payload)
 }
 
 func (o *PostAssetsMergeIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIDBadRequest %s", 400, payload)
 }
 
 func (o *PostAssetsMergeIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -192,44 +193,44 @@ type PostAssetsMergeIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post assets merge Id not found response has a 2xx status code
+// IsSuccess returns true when this post assets merge ID not found response has a 2xx status code
 func (o *PostAssetsMergeIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post assets merge Id not found response has a 3xx status code
+// IsRedirect returns true when this post assets merge ID not found response has a 3xx status code
 func (o *PostAssetsMergeIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post assets merge Id not found response has a 4xx status code
+// IsClientError returns true when this post assets merge ID not found response has a 4xx status code
 func (o *PostAssetsMergeIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post assets merge Id not found response has a 5xx status code
+// IsServerError returns true when this post assets merge ID not found response has a 5xx status code
 func (o *PostAssetsMergeIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post assets merge Id not found response a status code equal to that given
+// IsCode returns true when this post assets merge ID not found response a status code equal to that given
 func (o *PostAssetsMergeIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post assets merge Id not found response
+// Code gets the status code for the post assets merge ID not found response
 func (o *PostAssetsMergeIDNotFound) Code() int {
 	return 404
 }
 
 func (o *PostAssetsMergeIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIDNotFound %s", 404, payload)
 }
 
 func (o *PostAssetsMergeIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/merge/{id}][%d] postAssetsMergeIDNotFound %s", 404, payload)
 }
 
 func (o *PostAssetsMergeIDNotFound) GetPayload() *models.ErrorResponse {

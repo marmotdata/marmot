@@ -146,7 +146,7 @@ func (o *DeleteTeamsIDMembersUserIDParams) WithUserID(userID string) *DeleteTeam
 	return o
 }
 
-// SetUserID adds the userId to the delete teams ID members user ID params.
+// SetUserID adds the userID to the delete teams ID members user ID params.
 func (o *DeleteTeamsIDMembersUserIDParams) SetUserID(userID string) {
 	o.UserID = userID
 }

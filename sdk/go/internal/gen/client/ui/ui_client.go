@@ -12,12 +12,12 @@ import (
 	"github.com/go-openapi/strfmt"
 )
 
-// New creates a new ui API client.
+// New creates a new UI API client.
 func New(transport runtime.ContextualTransport, formats strfmt.Registry) ClientService {
 	return &Client{transport: transport, formats: formats}
 }
 
-// New creates a new ui API client with basic auth credentials.
+// New creates a new UI API client with basic auth credentials.
 //
 // It takes the following parameters:
 // - host: http host (github.com).
@@ -31,7 +31,7 @@ func NewClientWithBasicAuth(host, basePath, scheme, user, password string) Clien
 	return &Client{transport: transport, formats: strfmt.Default}
 }
 
-// New creates a new ui API client with a bearer token for authentication.
+// New creates a new UI API client with a bearer token for authentication.
 //
 // It takes the following parameters:
 // - host: http host (github.com).
@@ -44,7 +44,7 @@ func NewClientWithBearerToken(host, basePath, scheme, bearerToken string) Client
 	return &Client{transport: transport, formats: strfmt.Default}
 }
 
-// Client for ui API.
+// Client for UI API.
 type Client struct {
 	transport runtime.ContextualTransport
 	formats   strfmt.Registry

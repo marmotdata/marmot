@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // KnowledgeLinkPage knowledge link page
@@ -48,8 +49,8 @@ func (m *KnowledgeLinkPage) validateLinks(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Links); i++ {
-		if typeutils.IsZero(m.Links[i]) { // not required
-			continue
+		if m.Links[i] == nil {
+			return validate.Required("links"+"."+strconv.Itoa(i), "body", m.Links[i])
 		}
 
 		if m.Links[i] != nil {
@@ -93,7 +94,7 @@ func (m *KnowledgeLinkPage) contextValidateLinks(ctx context.Context, formats st
 		if m.Links[i] != nil {
 
 			if typeutils.IsZero(m.Links[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Links[i].ContextValidate(ctx, formats); err != nil {

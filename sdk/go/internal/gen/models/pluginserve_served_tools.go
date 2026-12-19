@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // PluginserveServedTools pluginserve served tools
@@ -62,8 +63,8 @@ func (m *PluginserveServedTools) validateManifest(formats strfmt.Registry) error
 	}
 
 	for i := 0; i < len(m.Manifest); i++ {
-		if typeutils.IsZero(m.Manifest[i]) { // not required
-			continue
+		if m.Manifest[i] == nil {
+			return validate.Required("manifest"+"."+strconv.Itoa(i), "body", m.Manifest[i])
 		}
 
 		if m.Manifest[i] != nil {
@@ -115,8 +116,8 @@ func (m *PluginserveServedTools) validateTriggers(formats strfmt.Registry) error
 	}
 
 	for i := 0; i < len(m.Triggers); i++ {
-		if typeutils.IsZero(m.Triggers[i]) { // not required
-			continue
+		if m.Triggers[i] == nil {
+			return validate.Required("triggers"+"."+strconv.Itoa(i), "body", m.Triggers[i])
 		}
 
 		if m.Triggers[i] != nil {
@@ -168,7 +169,7 @@ func (m *PluginserveServedTools) contextValidateManifest(ctx context.Context, fo
 		if m.Manifest[i] != nil {
 
 			if typeutils.IsZero(m.Manifest[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Manifest[i].ContextValidate(ctx, formats); err != nil {
@@ -222,7 +223,7 @@ func (m *PluginserveServedTools) contextValidateTriggers(ctx context.Context, fo
 		if m.Triggers[i] != nil {
 
 			if typeutils.IsZero(m.Triggers[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Triggers[i].ContextValidate(ctx, formats); err != nil {

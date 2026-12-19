@@ -14,7 +14,7 @@ import (
 // swagger:model SearchResultOwner
 type SearchResultOwner struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// "user" or "team"

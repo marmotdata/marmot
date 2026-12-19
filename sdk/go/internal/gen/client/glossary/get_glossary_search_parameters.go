@@ -184,7 +184,7 @@ func (o *GetGlossarySearchParams) WithParentTermID(parentTermID *string) *GetGlo
 	return o
 }
 
-// SetParentTermID adds the parentTermId to the get glossary search params.
+// SetParentTermID adds the parentTermID to the get glossary search params.
 func (o *GetGlossarySearchParams) SetParentTermID(parentTermID *string) {
 	o.ParentTermID = parentTermID
 }

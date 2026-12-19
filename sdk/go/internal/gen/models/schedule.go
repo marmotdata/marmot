@@ -40,7 +40,7 @@ type Schedule struct {
 	// enabled
 	Enabled bool `json:"enabled,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// Identity is what a system must trust to accept this pipeline's
@@ -71,7 +71,7 @@ type Schedule struct {
 	// next run at
 	NextRunAt string `json:"next_run_at,omitempty"`
 
-	// owner id
+	// owner ID
 	OwnerID string `json:"owner_id,omitempty"`
 
 	// owner name
@@ -80,13 +80,13 @@ type Schedule struct {
 	// OwnerType is "user" or "team" and names, with OwnerID, who is told when a run fails; both are nil for an unowned pipeline.
 	OwnerType string `json:"owner_type,omitempty"`
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
 	// queryable
 	Queryable bool `json:"queryable,omitempty"`
 
-	// served by id
+	// served by ID
 	ServedByID string `json:"served_by_id,omitempty"`
 
 	// ServedByType and ServedByID name the principal whose plugin, running outside Marmot, serves this source's queries; nil when Marmot runs the plugin itself.

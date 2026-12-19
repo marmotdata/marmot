@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PostRolesIDPermissionsOK struct {
 	Payload *models.Role
 }
 
-// IsSuccess returns true when this post roles Id permissions o k response has a 2xx status code
+// IsSuccess returns true when this post roles ID permissions OK response has a 2xx status code
 func (o *PostRolesIDPermissionsOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post roles Id permissions o k response has a 3xx status code
+// IsRedirect returns true when this post roles ID permissions OK response has a 3xx status code
 func (o *PostRolesIDPermissionsOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post roles Id permissions o k response has a 4xx status code
+// IsClientError returns true when this post roles ID permissions OK response has a 4xx status code
 func (o *PostRolesIDPermissionsOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post roles Id permissions o k response has a 5xx status code
+// IsServerError returns true when this post roles ID permissions OK response has a 5xx status code
 func (o *PostRolesIDPermissionsOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post roles Id permissions o k response a status code equal to that given
+// IsCode returns true when this post roles ID permissions OK response a status code equal to that given
 func (o *PostRolesIDPermissionsOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post roles Id permissions o k response
+// Code gets the status code for the post roles ID permissions OK response
 func (o *PostRolesIDPermissionsOK) Code() int {
 	return 200
 }
 
 func (o *PostRolesIDPermissionsOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIdPermissionsOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIDPermissionsOK %s", 200, payload)
 }
 
 func (o *PostRolesIDPermissionsOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIdPermissionsOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIDPermissionsOK %s", 200, payload)
 }
 
 func (o *PostRolesIDPermissionsOK) GetPayload() *models.Role {
@@ -130,44 +131,44 @@ type PostRolesIDPermissionsBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post roles Id permissions bad request response has a 2xx status code
+// IsSuccess returns true when this post roles ID permissions bad request response has a 2xx status code
 func (o *PostRolesIDPermissionsBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post roles Id permissions bad request response has a 3xx status code
+// IsRedirect returns true when this post roles ID permissions bad request response has a 3xx status code
 func (o *PostRolesIDPermissionsBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post roles Id permissions bad request response has a 4xx status code
+// IsClientError returns true when this post roles ID permissions bad request response has a 4xx status code
 func (o *PostRolesIDPermissionsBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post roles Id permissions bad request response has a 5xx status code
+// IsServerError returns true when this post roles ID permissions bad request response has a 5xx status code
 func (o *PostRolesIDPermissionsBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post roles Id permissions bad request response a status code equal to that given
+// IsCode returns true when this post roles ID permissions bad request response a status code equal to that given
 func (o *PostRolesIDPermissionsBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the post roles Id permissions bad request response
+// Code gets the status code for the post roles ID permissions bad request response
 func (o *PostRolesIDPermissionsBadRequest) Code() int {
 	return 400
 }
 
 func (o *PostRolesIDPermissionsBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIdPermissionsBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIDPermissionsBadRequest %s", 400, payload)
 }
 
 func (o *PostRolesIDPermissionsBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIdPermissionsBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIDPermissionsBadRequest %s", 400, payload)
 }
 
 func (o *PostRolesIDPermissionsBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type PostRolesIDPermissionsNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post roles Id permissions not found response has a 2xx status code
+// IsSuccess returns true when this post roles ID permissions not found response has a 2xx status code
 func (o *PostRolesIDPermissionsNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post roles Id permissions not found response has a 3xx status code
+// IsRedirect returns true when this post roles ID permissions not found response has a 3xx status code
 func (o *PostRolesIDPermissionsNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post roles Id permissions not found response has a 4xx status code
+// IsClientError returns true when this post roles ID permissions not found response has a 4xx status code
 func (o *PostRolesIDPermissionsNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post roles Id permissions not found response has a 5xx status code
+// IsServerError returns true when this post roles ID permissions not found response has a 5xx status code
 func (o *PostRolesIDPermissionsNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post roles Id permissions not found response a status code equal to that given
+// IsCode returns true when this post roles ID permissions not found response a status code equal to that given
 func (o *PostRolesIDPermissionsNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post roles Id permissions not found response
+// Code gets the status code for the post roles ID permissions not found response
 func (o *PostRolesIDPermissionsNotFound) Code() int {
 	return 404
 }
 
 func (o *PostRolesIDPermissionsNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIdPermissionsNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIDPermissionsNotFound %s", 404, payload)
 }
 
 func (o *PostRolesIDPermissionsNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIdPermissionsNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIDPermissionsNotFound %s", 404, payload)
 }
 
 func (o *PostRolesIDPermissionsNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PostRolesIDPermissionsUnprocessableEntity struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post roles Id permissions unprocessable entity response has a 2xx status code
+// IsSuccess returns true when this post roles ID permissions unprocessable entity response has a 2xx status code
 func (o *PostRolesIDPermissionsUnprocessableEntity) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post roles Id permissions unprocessable entity response has a 3xx status code
+// IsRedirect returns true when this post roles ID permissions unprocessable entity response has a 3xx status code
 func (o *PostRolesIDPermissionsUnprocessableEntity) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post roles Id permissions unprocessable entity response has a 4xx status code
+// IsClientError returns true when this post roles ID permissions unprocessable entity response has a 4xx status code
 func (o *PostRolesIDPermissionsUnprocessableEntity) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post roles Id permissions unprocessable entity response has a 5xx status code
+// IsServerError returns true when this post roles ID permissions unprocessable entity response has a 5xx status code
 func (o *PostRolesIDPermissionsUnprocessableEntity) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post roles Id permissions unprocessable entity response a status code equal to that given
+// IsCode returns true when this post roles ID permissions unprocessable entity response a status code equal to that given
 func (o *PostRolesIDPermissionsUnprocessableEntity) IsCode(code int) bool {
 	return code == 422
 }
 
-// Code gets the status code for the post roles Id permissions unprocessable entity response
+// Code gets the status code for the post roles ID permissions unprocessable entity response
 func (o *PostRolesIDPermissionsUnprocessableEntity) Code() int {
 	return 422
 }
 
 func (o *PostRolesIDPermissionsUnprocessableEntity) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIdPermissionsUnprocessableEntity %s", 422, payload)
+	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIDPermissionsUnprocessableEntity %s", 422, payload)
 }
 
 func (o *PostRolesIDPermissionsUnprocessableEntity) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIdPermissionsUnprocessableEntity %s", 422, payload)
+	return fmt.Sprintf("[POST /api/v1/roles/{id}/permissions][%d] postRolesIDPermissionsUnprocessableEntity %s", 422, payload)
 }
 
 func (o *PostRolesIDPermissionsUnprocessableEntity) GetPayload() *models.ErrorResponse {

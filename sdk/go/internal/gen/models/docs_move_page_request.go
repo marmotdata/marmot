@@ -14,7 +14,7 @@ import (
 // swagger:model DocsMovePageRequest
 type DocsMovePageRequest struct {
 
-	// parent id
+	// parent ID
 	ParentID string `json:"parent_id,omitempty"`
 
 	// position

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type GetAssetsIDRunHistoryHistogramOK struct {
 	Payload *models.HistogramResponse
 }
 
-// IsSuccess returns true when this get assets Id run history histogram o k response has a 2xx status code
+// IsSuccess returns true when this get assets ID run history histogram OK response has a 2xx status code
 func (o *GetAssetsIDRunHistoryHistogramOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get assets Id run history histogram o k response has a 3xx status code
+// IsRedirect returns true when this get assets ID run history histogram OK response has a 3xx status code
 func (o *GetAssetsIDRunHistoryHistogramOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get assets Id run history histogram o k response has a 4xx status code
+// IsClientError returns true when this get assets ID run history histogram OK response has a 4xx status code
 func (o *GetAssetsIDRunHistoryHistogramOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get assets Id run history histogram o k response has a 5xx status code
+// IsServerError returns true when this get assets ID run history histogram OK response has a 5xx status code
 func (o *GetAssetsIDRunHistoryHistogramOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get assets Id run history histogram o k response a status code equal to that given
+// IsCode returns true when this get assets ID run history histogram OK response a status code equal to that given
 func (o *GetAssetsIDRunHistoryHistogramOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get assets Id run history histogram o k response
+// Code gets the status code for the get assets ID run history histogram OK response
 func (o *GetAssetsIDRunHistoryHistogramOK) Code() int {
 	return 200
 }
 
 func (o *GetAssetsIDRunHistoryHistogramOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIdRunHistoryHistogramOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIDRunHistoryHistogramOK %s", 200, payload)
 }
 
 func (o *GetAssetsIDRunHistoryHistogramOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIdRunHistoryHistogramOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIDRunHistoryHistogramOK %s", 200, payload)
 }
 
 func (o *GetAssetsIDRunHistoryHistogramOK) GetPayload() *models.HistogramResponse {
@@ -130,44 +131,44 @@ type GetAssetsIDRunHistoryHistogramBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get assets Id run history histogram bad request response has a 2xx status code
+// IsSuccess returns true when this get assets ID run history histogram bad request response has a 2xx status code
 func (o *GetAssetsIDRunHistoryHistogramBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get assets Id run history histogram bad request response has a 3xx status code
+// IsRedirect returns true when this get assets ID run history histogram bad request response has a 3xx status code
 func (o *GetAssetsIDRunHistoryHistogramBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get assets Id run history histogram bad request response has a 4xx status code
+// IsClientError returns true when this get assets ID run history histogram bad request response has a 4xx status code
 func (o *GetAssetsIDRunHistoryHistogramBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get assets Id run history histogram bad request response has a 5xx status code
+// IsServerError returns true when this get assets ID run history histogram bad request response has a 5xx status code
 func (o *GetAssetsIDRunHistoryHistogramBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get assets Id run history histogram bad request response a status code equal to that given
+// IsCode returns true when this get assets ID run history histogram bad request response a status code equal to that given
 func (o *GetAssetsIDRunHistoryHistogramBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the get assets Id run history histogram bad request response
+// Code gets the status code for the get assets ID run history histogram bad request response
 func (o *GetAssetsIDRunHistoryHistogramBadRequest) Code() int {
 	return 400
 }
 
 func (o *GetAssetsIDRunHistoryHistogramBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIdRunHistoryHistogramBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIDRunHistoryHistogramBadRequest %s", 400, payload)
 }
 
 func (o *GetAssetsIDRunHistoryHistogramBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIdRunHistoryHistogramBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIDRunHistoryHistogramBadRequest %s", 400, payload)
 }
 
 func (o *GetAssetsIDRunHistoryHistogramBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type GetAssetsIDRunHistoryHistogramNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get assets Id run history histogram not found response has a 2xx status code
+// IsSuccess returns true when this get assets ID run history histogram not found response has a 2xx status code
 func (o *GetAssetsIDRunHistoryHistogramNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get assets Id run history histogram not found response has a 3xx status code
+// IsRedirect returns true when this get assets ID run history histogram not found response has a 3xx status code
 func (o *GetAssetsIDRunHistoryHistogramNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get assets Id run history histogram not found response has a 4xx status code
+// IsClientError returns true when this get assets ID run history histogram not found response has a 4xx status code
 func (o *GetAssetsIDRunHistoryHistogramNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get assets Id run history histogram not found response has a 5xx status code
+// IsServerError returns true when this get assets ID run history histogram not found response has a 5xx status code
 func (o *GetAssetsIDRunHistoryHistogramNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get assets Id run history histogram not found response a status code equal to that given
+// IsCode returns true when this get assets ID run history histogram not found response a status code equal to that given
 func (o *GetAssetsIDRunHistoryHistogramNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get assets Id run history histogram not found response
+// Code gets the status code for the get assets ID run history histogram not found response
 func (o *GetAssetsIDRunHistoryHistogramNotFound) Code() int {
 	return 404
 }
 
 func (o *GetAssetsIDRunHistoryHistogramNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIdRunHistoryHistogramNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIDRunHistoryHistogramNotFound %s", 404, payload)
 }
 
 func (o *GetAssetsIDRunHistoryHistogramNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIdRunHistoryHistogramNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIDRunHistoryHistogramNotFound %s", 404, payload)
 }
 
 func (o *GetAssetsIDRunHistoryHistogramNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type GetAssetsIDRunHistoryHistogramInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get assets Id run history histogram internal server error response has a 2xx status code
+// IsSuccess returns true when this get assets ID run history histogram internal server error response has a 2xx status code
 func (o *GetAssetsIDRunHistoryHistogramInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get assets Id run history histogram internal server error response has a 3xx status code
+// IsRedirect returns true when this get assets ID run history histogram internal server error response has a 3xx status code
 func (o *GetAssetsIDRunHistoryHistogramInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get assets Id run history histogram internal server error response has a 4xx status code
+// IsClientError returns true when this get assets ID run history histogram internal server error response has a 4xx status code
 func (o *GetAssetsIDRunHistoryHistogramInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get assets Id run history histogram internal server error response has a 5xx status code
+// IsServerError returns true when this get assets ID run history histogram internal server error response has a 5xx status code
 func (o *GetAssetsIDRunHistoryHistogramInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get assets Id run history histogram internal server error response a status code equal to that given
+// IsCode returns true when this get assets ID run history histogram internal server error response a status code equal to that given
 func (o *GetAssetsIDRunHistoryHistogramInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get assets Id run history histogram internal server error response
+// Code gets the status code for the get assets ID run history histogram internal server error response
 func (o *GetAssetsIDRunHistoryHistogramInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetAssetsIDRunHistoryHistogramInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIdRunHistoryHistogramInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIDRunHistoryHistogramInternalServerError %s", 500, payload)
 }
 
 func (o *GetAssetsIDRunHistoryHistogramInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIdRunHistoryHistogramInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/assets/run-history-histogram/{id}][%d] getAssetsIDRunHistoryHistogramInternalServerError %s", 500, payload)
 }
 
 func (o *GetAssetsIDRunHistoryHistogramInternalServerError) GetPayload() *models.ErrorResponse {

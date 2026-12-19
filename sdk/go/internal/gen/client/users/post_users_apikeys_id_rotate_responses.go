@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,44 +51,44 @@ type PostUsersApikeysIDRotateOK struct {
 	Payload *models.APIKey
 }
 
-// IsSuccess returns true when this post users apikeys Id rotate o k response has a 2xx status code
+// IsSuccess returns true when this post users apikeys ID rotate OK response has a 2xx status code
 func (o *PostUsersApikeysIDRotateOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post users apikeys Id rotate o k response has a 3xx status code
+// IsRedirect returns true when this post users apikeys ID rotate OK response has a 3xx status code
 func (o *PostUsersApikeysIDRotateOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post users apikeys Id rotate o k response has a 4xx status code
+// IsClientError returns true when this post users apikeys ID rotate OK response has a 4xx status code
 func (o *PostUsersApikeysIDRotateOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post users apikeys Id rotate o k response has a 5xx status code
+// IsServerError returns true when this post users apikeys ID rotate OK response has a 5xx status code
 func (o *PostUsersApikeysIDRotateOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post users apikeys Id rotate o k response a status code equal to that given
+// IsCode returns true when this post users apikeys ID rotate OK response a status code equal to that given
 func (o *PostUsersApikeysIDRotateOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post users apikeys Id rotate o k response
+// Code gets the status code for the post users apikeys ID rotate OK response
 func (o *PostUsersApikeysIDRotateOK) Code() int {
 	return 200
 }
 
 func (o *PostUsersApikeysIDRotateOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/apikeys/{id}/rotate][%d] postUsersApikeysIdRotateOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/users/apikeys/{id}/rotate][%d] postUsersApikeysIDRotateOK %s", 200, payload)
 }
 
 func (o *PostUsersApikeysIDRotateOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/apikeys/{id}/rotate][%d] postUsersApikeysIdRotateOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/users/apikeys/{id}/rotate][%d] postUsersApikeysIDRotateOK %s", 200, payload)
 }
 
 func (o *PostUsersApikeysIDRotateOK) GetPayload() *models.APIKey {
@@ -118,44 +119,44 @@ type PostUsersApikeysIDRotateNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post users apikeys Id rotate not found response has a 2xx status code
+// IsSuccess returns true when this post users apikeys ID rotate not found response has a 2xx status code
 func (o *PostUsersApikeysIDRotateNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post users apikeys Id rotate not found response has a 3xx status code
+// IsRedirect returns true when this post users apikeys ID rotate not found response has a 3xx status code
 func (o *PostUsersApikeysIDRotateNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post users apikeys Id rotate not found response has a 4xx status code
+// IsClientError returns true when this post users apikeys ID rotate not found response has a 4xx status code
 func (o *PostUsersApikeysIDRotateNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post users apikeys Id rotate not found response has a 5xx status code
+// IsServerError returns true when this post users apikeys ID rotate not found response has a 5xx status code
 func (o *PostUsersApikeysIDRotateNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post users apikeys Id rotate not found response a status code equal to that given
+// IsCode returns true when this post users apikeys ID rotate not found response a status code equal to that given
 func (o *PostUsersApikeysIDRotateNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post users apikeys Id rotate not found response
+// Code gets the status code for the post users apikeys ID rotate not found response
 func (o *PostUsersApikeysIDRotateNotFound) Code() int {
 	return 404
 }
 
 func (o *PostUsersApikeysIDRotateNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/apikeys/{id}/rotate][%d] postUsersApikeysIdRotateNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/users/apikeys/{id}/rotate][%d] postUsersApikeysIDRotateNotFound %s", 404, payload)
 }
 
 func (o *PostUsersApikeysIDRotateNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/apikeys/{id}/rotate][%d] postUsersApikeysIdRotateNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/users/apikeys/{id}/rotate][%d] postUsersApikeysIDRotateNotFound %s", 404, payload)
 }
 
 func (o *PostUsersApikeysIDRotateNotFound) GetPayload() *models.ErrorResponse {

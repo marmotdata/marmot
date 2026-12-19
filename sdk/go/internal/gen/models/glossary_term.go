@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // GlossaryTerm glossary term
@@ -38,7 +39,7 @@ type GlossaryTerm struct {
 	// description
 	Description string `json:"description,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// LinkedAssetCount counts every asset linked to the term, by hand or by an asset rule, so a tree can show it without a request per term.
@@ -56,7 +57,7 @@ type GlossaryTerm struct {
 	// owners
 	Owners []*GlossaryOwner `json:"owners"`
 
-	// parent term id
+	// parent term ID
 	ParentTermID string `json:"parent_term_id,omitempty"`
 
 	// RelatedTerms is only filled in when a single term is read.
@@ -97,8 +98,8 @@ func (m *GlossaryTerm) validateOwners(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Owners); i++ {
-		if typeutils.IsZero(m.Owners[i]) { // not required
-			continue
+		if m.Owners[i] == nil {
+			return validate.Required("owners"+"."+strconv.Itoa(i), "body", m.Owners[i])
 		}
 
 		if m.Owners[i] != nil {
@@ -127,8 +128,8 @@ func (m *GlossaryTerm) validateRelatedTerms(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.RelatedTerms); i++ {
-		if typeutils.IsZero(m.RelatedTerms[i]) { // not required
-			continue
+		if m.RelatedTerms[i] == nil {
+			return validate.Required("related_terms"+"."+strconv.Itoa(i), "body", m.RelatedTerms[i])
 		}
 
 		if m.RelatedTerms[i] != nil {
@@ -176,7 +177,7 @@ func (m *GlossaryTerm) contextValidateOwners(ctx context.Context, formats strfmt
 		if m.Owners[i] != nil {
 
 			if typeutils.IsZero(m.Owners[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Owners[i].ContextValidate(ctx, formats); err != nil {
@@ -205,7 +206,7 @@ func (m *GlossaryTerm) contextValidateRelatedTerms(ctx context.Context, formats 
 		if m.RelatedTerms[i] != nil {
 
 			if typeutils.IsZero(m.RelatedTerms[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.RelatedTerms[i].ContextValidate(ctx, formats); err != nil {

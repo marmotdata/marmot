@@ -20,7 +20,7 @@ type DocsCreatePageRequest struct {
 	// emoji
 	Emoji string `json:"emoji,omitempty"`
 
-	// parent id
+	// parent ID
 	ParentID string `json:"parent_id,omitempty"`
 
 	// title

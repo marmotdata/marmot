@@ -140,7 +140,7 @@ func (o *DeleteAssetsOwnersParams) WithAssetID(assetID string) *DeleteAssetsOwne
 	return o
 }
 
-// SetAssetID adds the assetId to the delete assets owners params.
+// SetAssetID adds the assetID to the delete assets owners params.
 func (o *DeleteAssetsOwnersParams) SetAssetID(assetID string) {
 	o.AssetID = assetID
 }
@@ -151,7 +151,7 @@ func (o *DeleteAssetsOwnersParams) WithOwnerID(ownerID string) *DeleteAssetsOwne
 	return o
 }
 
-// SetOwnerID adds the ownerId to the delete assets owners params.
+// SetOwnerID adds the ownerID to the delete assets owners params.
 func (o *DeleteAssetsOwnersParams) SetOwnerID(ownerID string) {
 	o.OwnerID = ownerID
 }

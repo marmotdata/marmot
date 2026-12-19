@@ -68,22 +68,22 @@ type ClientService interface {
 	// CheckPluginVersionsContext check the plugin index for new versions and advisories now.
 	CheckPluginVersionsContext(ctx context.Context, params *CheckPluginVersionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*CheckPluginVersionsOK, error)
 
-	// ConfirmCommunityPluginAllowances allow a pipeline s community plugin to reach a private endpoint or a local path.
+	// ConfirmCommunityPluginAllowances allow a pipelines community plugin to reach a private endpoint or a local path.
 	ConfirmCommunityPluginAllowances(params *ConfirmCommunityPluginAllowancesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ConfirmCommunityPluginAllowancesOK, error)
 
-	// ConfirmCommunityPluginAllowancesContext allow a pipeline s community plugin to reach a private endpoint or a local path.
+	// ConfirmCommunityPluginAllowancesContext allow a pipelines community plugin to reach a private endpoint or a local path.
 	ConfirmCommunityPluginAllowancesContext(ctx context.Context, params *ConfirmCommunityPluginAllowancesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ConfirmCommunityPluginAllowancesOK, error)
 
-	// DeleteCommunityPluginOAuthApp remove the o auth app of a community plugin s sign in.
+	// DeleteCommunityPluginOAuthApp remove the o auth app of a community plugins sign in.
 	DeleteCommunityPluginOAuthApp(params *DeleteCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteCommunityPluginOAuthAppNoContent, error)
 
-	// DeleteCommunityPluginOAuthAppContext remove the o auth app of a community plugin s sign in.
+	// DeleteCommunityPluginOAuthAppContext remove the o auth app of a community plugins sign in.
 	DeleteCommunityPluginOAuthAppContext(ctx context.Context, params *DeleteCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteCommunityPluginOAuthAppNoContent, error)
 
-	// GetCommunityPluginAllowances read what a pipeline s owner allowed a community plugin.
+	// GetCommunityPluginAllowances read what a pipelines owner allowed a community plugin.
 	GetCommunityPluginAllowances(params *GetCommunityPluginAllowancesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetCommunityPluginAllowancesOK, error)
 
-	// GetCommunityPluginAllowancesContext read what a pipeline s owner allowed a community plugin.
+	// GetCommunityPluginAllowancesContext read what a pipelines owner allowed a community plugin.
 	GetCommunityPluginAllowancesContext(ctx context.Context, params *GetCommunityPluginAllowancesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetCommunityPluginAllowancesOK, error)
 
 	// GetPluginVersions list core plugin versions available updates and advisories.
@@ -98,10 +98,10 @@ type ClientService interface {
 	// GetPluginsContext list registered plugins.
 	GetPluginsContext(ctx context.Context, params *GetPluginsParams, opts ...ClientOption) (*GetPluginsOK, error)
 
-	// GetPluginsAwsCredentialsStatus get a w s credential detection status.
+	// GetPluginsAwsCredentialsStatus get aws credential detection status.
 	GetPluginsAwsCredentialsStatus(params *GetPluginsAwsCredentialsStatusParams, opts ...ClientOption) (*GetPluginsAwsCredentialsStatusOK, error)
 
-	// GetPluginsAwsCredentialsStatusContext get a w s credential detection status.
+	// GetPluginsAwsCredentialsStatusContext get aws credential detection status.
 	GetPluginsAwsCredentialsStatusContext(ctx context.Context, params *GetPluginsAwsCredentialsStatusParams, opts ...ClientOption) (*GetPluginsAwsCredentialsStatusOK, error)
 
 	// ListApprovedCommunityPlugins list the community plugins runners may run.
@@ -110,16 +110,16 @@ type ClientService interface {
 	// ListApprovedCommunityPluginsContext list the community plugins runners may run.
 	ListApprovedCommunityPluginsContext(ctx context.Context, params *ListApprovedCommunityPluginsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListApprovedCommunityPluginsOK, error)
 
-	// ListCommunityPluginAllowanceNeeds list what a pipeline s settings point a community plugin at that its owner has not allowed yet.
+	// ListCommunityPluginAllowanceNeeds list what a pipelines settings point a community plugin at that its owner has not allowed yet.
 	ListCommunityPluginAllowanceNeeds(params *ListCommunityPluginAllowanceNeedsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCommunityPluginAllowanceNeedsOK, error)
 
-	// ListCommunityPluginAllowanceNeedsContext list what a pipeline s settings point a community plugin at that its owner has not allowed yet.
+	// ListCommunityPluginAllowanceNeedsContext list what a pipelines settings point a community plugin at that its owner has not allowed yet.
 	ListCommunityPluginAllowanceNeedsContext(ctx context.Context, params *ListCommunityPluginAllowanceNeedsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCommunityPluginAllowanceNeedsOK, error)
 
-	// ListCommunityPluginSignIns list a community plugin s one click sign ins.
+	// ListCommunityPluginSignIns list a community plugins one click sign ins.
 	ListCommunityPluginSignIns(params *ListCommunityPluginSignInsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCommunityPluginSignInsOK, error)
 
-	// ListCommunityPluginSignInsContext list a community plugin s one click sign ins.
+	// ListCommunityPluginSignInsContext list a community plugins one click sign ins.
 	ListCommunityPluginSignInsContext(ctx context.Context, params *ListCommunityPluginSignInsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListCommunityPluginSignInsOK, error)
 
 	// ListCommunityPlugins list approved community plugins.
@@ -176,10 +176,10 @@ type ClientService interface {
 	// ResolveCommunityPluginUpdateContext review an update of a community plugin.
 	ResolveCommunityPluginUpdateContext(ctx context.Context, params *ResolveCommunityPluginUpdateParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ResolveCommunityPluginUpdateOK, error)
 
-	// RevokeCommunityPluginAllowances take allowances away from a pipeline s community plugin.
+	// RevokeCommunityPluginAllowances take allowances away from a pipelines community plugin.
 	RevokeCommunityPluginAllowances(params *RevokeCommunityPluginAllowancesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RevokeCommunityPluginAllowancesOK, error)
 
-	// RevokeCommunityPluginAllowancesContext take allowances away from a pipeline s community plugin.
+	// RevokeCommunityPluginAllowancesContext take allowances away from a pipelines community plugin.
 	RevokeCommunityPluginAllowancesContext(ctx context.Context, params *RevokeCommunityPluginAllowancesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RevokeCommunityPluginAllowancesOK, error)
 
 	// RollbackPluginVersion roll a core plugin back to the version it ran before its last change and pin it.
@@ -188,10 +188,10 @@ type ClientService interface {
 	// RollbackPluginVersionContext roll a core plugin back to the version it ran before its last change and pin it.
 	RollbackPluginVersionContext(ctx context.Context, params *RollbackPluginVersionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RollbackPluginVersionNoContent, error)
 
-	// SetCommunityPluginOAuthApp register the o auth app for a community plugin s sign in.
+	// SetCommunityPluginOAuthApp register the o auth app for a community plugins sign in.
 	SetCommunityPluginOAuthApp(params *SetCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetCommunityPluginOAuthAppNoContent, error)
 
-	// SetCommunityPluginOAuthAppContext register the o auth app for a community plugin s sign in.
+	// SetCommunityPluginOAuthAppContext register the o auth app for a community plugins sign in.
 	SetCommunityPluginOAuthAppContext(ctx context.Context, params *SetCommunityPluginOAuthAppParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetCommunityPluginOAuthAppNoContent, error)
 
 	// SetPluginVersion move a core plugin to a version from the plugin index.
@@ -345,7 +345,7 @@ func (a *Client) CheckPluginVersionsContext(ctx context.Context, params *CheckPl
 	panic(msg)
 }
 
-// ConfirmCommunityPluginAllowances allows a pipeline s community plugin to reach a private endpoint or a local path.
+// ConfirmCommunityPluginAllowances allows a pipelines community plugin to reach a private endpoint or a local path.
 //
 // Records that the pipeline's owner allows the plugin to connect to each private, local or loopback endpoint (host:port) or Unix socket (unix:/path), and to open each local path, and who allowed it. Changing the host or path in the pipeline's settings drops the allowance at its next run..
 //
@@ -364,7 +364,7 @@ func (a *Client) ConfirmCommunityPluginAllowances(params *ConfirmCommunityPlugin
 	return a.ConfirmCommunityPluginAllowancesContext(ctx, params, authInfo, opts...)
 }
 
-// ConfirmCommunityPluginAllowancesContext allows a pipeline s community plugin to reach a private endpoint or a local path.
+// ConfirmCommunityPluginAllowancesContext allows a pipelines community plugin to reach a private endpoint or a local path.
 //
 // Records that the pipeline's owner allows the plugin to connect to each private, local or loopback endpoint (host:port) or Unix socket (unix:/path), and to open each local path, and who allowed it. Changing the host or path in the pipeline's settings drops the allowance at its next run..
 //
@@ -412,7 +412,7 @@ func (a *Client) ConfirmCommunityPluginAllowancesContext(ctx context.Context, pa
 	panic(msg)
 }
 
-// DeleteCommunityPluginOAuthApp removes the o auth app of a community plugin s sign in.
+// DeleteCommunityPluginOAuthApp removes the o auth app of a community plugins sign in.
 //
 // Removes the app and every connection made through it, so pipelines using it must be connected again..
 //
@@ -431,7 +431,7 @@ func (a *Client) DeleteCommunityPluginOAuthApp(params *DeleteCommunityPluginOAut
 	return a.DeleteCommunityPluginOAuthAppContext(ctx, params, authInfo, opts...)
 }
 
-// DeleteCommunityPluginOAuthAppContext removes the o auth app of a community plugin s sign in.
+// DeleteCommunityPluginOAuthAppContext removes the o auth app of a community plugins sign in.
 //
 // Removes the app and every connection made through it, so pipelines using it must be connected again..
 //
@@ -479,7 +479,7 @@ func (a *Client) DeleteCommunityPluginOAuthAppContext(ctx context.Context, param
 	panic(msg)
 }
 
-// GetCommunityPluginAllowances reads what a pipeline s owner allowed a community plugin.
+// GetCommunityPluginAllowances reads what a pipelines owner allowed a community plugin.
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -496,7 +496,7 @@ func (a *Client) GetCommunityPluginAllowances(params *GetCommunityPluginAllowanc
 	return a.GetCommunityPluginAllowancesContext(ctx, params, authInfo, opts...)
 }
 
-// GetCommunityPluginAllowancesContext reads what a pipeline s owner allowed a community plugin.
+// GetCommunityPluginAllowancesContext reads what a pipelines owner allowed a community plugin.
 //
 // Do not use the deprecated [GetCommunityPluginAllowancesParams.Context] with this method: it would be ignored.
 func (a *Client) GetCommunityPluginAllowancesContext(ctx context.Context, params *GetCommunityPluginAllowancesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetCommunityPluginAllowancesOK, error) {
@@ -667,7 +667,7 @@ func (a *Client) GetPluginsContext(ctx context.Context, params *GetPluginsParams
 	panic(msg)
 }
 
-// GetPluginsAwsCredentialsStatus gets a w s credential detection status.
+// GetPluginsAwsCredentialsStatus gets aws credential detection status.
 //
 // Detects if AWS credentials are available from environment or config files.
 //
@@ -686,7 +686,7 @@ func (a *Client) GetPluginsAwsCredentialsStatus(params *GetPluginsAwsCredentials
 	return a.GetPluginsAwsCredentialsStatusContext(ctx, params, opts...)
 }
 
-// GetPluginsAwsCredentialsStatusContext gets a w s credential detection status.
+// GetPluginsAwsCredentialsStatusContext gets aws credential detection status.
 //
 // Detects if AWS credentials are available from environment or config files.
 //
@@ -800,7 +800,7 @@ func (a *Client) ListApprovedCommunityPluginsContext(ctx context.Context, params
 	panic(msg)
 }
 
-// ListCommunityPluginAllowanceNeeds lists what a pipeline s settings point a community plugin at that its owner has not allowed yet.
+// ListCommunityPluginAllowanceNeeds lists what a pipelines settings point a community plugin at that its owner has not allowed yet.
 //
 // The private, local or loopback endpoints, Unix sockets and local paths the settings name that the pipeline's owner has not allowed the plugin, so a form can ask once when the pipeline is saved rather than the run failing. Names are looked up to tell a private endpoint from a public one; public endpoints need nothing..
 //
@@ -819,7 +819,7 @@ func (a *Client) ListCommunityPluginAllowanceNeeds(params *ListCommunityPluginAl
 	return a.ListCommunityPluginAllowanceNeedsContext(ctx, params, authInfo, opts...)
 }
 
-// ListCommunityPluginAllowanceNeedsContext lists what a pipeline s settings point a community plugin at that its owner has not allowed yet.
+// ListCommunityPluginAllowanceNeedsContext lists what a pipelines settings point a community plugin at that its owner has not allowed yet.
 //
 // The private, local or loopback endpoints, Unix sockets and local paths the settings name that the pipeline's owner has not allowed the plugin, so a form can ask once when the pipeline is saved rather than the run failing. Names are looked up to tell a private endpoint from a public one; public endpoints need nothing..
 //
@@ -867,7 +867,7 @@ func (a *Client) ListCommunityPluginAllowanceNeedsContext(ctx context.Context, p
 	panic(msg)
 }
 
-// ListCommunityPluginSignIns lists a community plugin s one click sign ins.
+// ListCommunityPluginSignIns lists a community plugins one click sign ins.
 //
 // The oauth2 sign-ins the approved plugin declares, whether an administrator registered an OAuth app for each, why one cannot be used, and the redirect URI to register with the provider. Client secrets are never returned..
 //
@@ -886,7 +886,7 @@ func (a *Client) ListCommunityPluginSignIns(params *ListCommunityPluginSignInsPa
 	return a.ListCommunityPluginSignInsContext(ctx, params, authInfo, opts...)
 }
 
-// ListCommunityPluginSignInsContext lists a community plugin s one click sign ins.
+// ListCommunityPluginSignInsContext lists a community plugins one click sign ins.
 //
 // The oauth2 sign-ins the approved plugin declares, whether an administrator registered an OAuth app for each, why one cannot be used, and the redirect URI to register with the provider. Client secrets are never returned..
 //
@@ -1524,7 +1524,7 @@ func (a *Client) ResolveCommunityPluginUpdateContext(ctx context.Context, params
 	panic(msg)
 }
 
-// RevokeCommunityPluginAllowances takes allowances away from a pipeline s community plugin.
+// RevokeCommunityPluginAllowances takes allowances away from a pipelines community plugin.
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -1541,7 +1541,7 @@ func (a *Client) RevokeCommunityPluginAllowances(params *RevokeCommunityPluginAl
 	return a.RevokeCommunityPluginAllowancesContext(ctx, params, authInfo, opts...)
 }
 
-// RevokeCommunityPluginAllowancesContext takes allowances away from a pipeline s community plugin.
+// RevokeCommunityPluginAllowancesContext takes allowances away from a pipelines community plugin.
 //
 // Do not use the deprecated [RevokeCommunityPluginAllowancesParams.Context] with this method: it would be ignored.
 func (a *Client) RevokeCommunityPluginAllowancesContext(ctx context.Context, params *RevokeCommunityPluginAllowancesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RevokeCommunityPluginAllowancesOK, error) {
@@ -1650,7 +1650,7 @@ func (a *Client) RollbackPluginVersionContext(ctx context.Context, params *Rollb
 	panic(msg)
 }
 
-// SetCommunityPluginOAuthApp registers the o auth app for a community plugin s sign in.
+// SetCommunityPluginOAuthApp registers the o auth app for a community plugins sign in.
 //
 // Stores the client ID and secret of the OAuth app an administrator created at the provider for one oauth2 sign-in the approved plugin declares. Refused unless both of the sign-in's URLs are covered by the plugin's approved network rules. Replacing the app ends the connections made through the old one..
 //
@@ -1669,7 +1669,7 @@ func (a *Client) SetCommunityPluginOAuthApp(params *SetCommunityPluginOAuthAppPa
 	return a.SetCommunityPluginOAuthAppContext(ctx, params, authInfo, opts...)
 }
 
-// SetCommunityPluginOAuthAppContext registers the o auth app for a community plugin s sign in.
+// SetCommunityPluginOAuthAppContext registers the o auth app for a community plugins sign in.
 //
 // Stores the client ID and secret of the OAuth app an administrator created at the provider for one oauth2 sign-in the approved plugin declares. Refused unless both of the sign-in's URLs are covered by the plugin's approved network rules. Replacing the app ends the connections made through the old one..
 //

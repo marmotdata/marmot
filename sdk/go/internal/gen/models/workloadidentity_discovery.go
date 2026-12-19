@@ -17,13 +17,13 @@ type WorkloadidentityDiscovery struct {
 	// claims supported
 	ClaimsSupported []string `json:"claims_supported"`
 
-	// id token signing alg values supported
+	// ID token signing alg values supported
 	IDTokenSigningAlgValuesSupported []string `json:"id_token_signing_alg_values_supported"`
 
 	// issuer
 	Issuer string `json:"issuer,omitempty"`
 
-	// jwks uri
+	// jwks URI
 	JwksURI string `json:"jwks_uri,omitempty"`
 
 	// response types supported

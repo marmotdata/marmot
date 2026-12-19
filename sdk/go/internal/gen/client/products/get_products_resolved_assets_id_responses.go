@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type GetProductsResolvedAssetsIDOK struct {
 	Payload *models.DataProductResolvedAssets
 }
 
-// IsSuccess returns true when this get products resolved assets Id o k response has a 2xx status code
+// IsSuccess returns true when this get products resolved assets ID OK response has a 2xx status code
 func (o *GetProductsResolvedAssetsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get products resolved assets Id o k response has a 3xx status code
+// IsRedirect returns true when this get products resolved assets ID OK response has a 3xx status code
 func (o *GetProductsResolvedAssetsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products resolved assets Id o k response has a 4xx status code
+// IsClientError returns true when this get products resolved assets ID OK response has a 4xx status code
 func (o *GetProductsResolvedAssetsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get products resolved assets Id o k response has a 5xx status code
+// IsServerError returns true when this get products resolved assets ID OK response has a 5xx status code
 func (o *GetProductsResolvedAssetsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get products resolved assets Id o k response a status code equal to that given
+// IsCode returns true when this get products resolved assets ID OK response a status code equal to that given
 func (o *GetProductsResolvedAssetsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get products resolved assets Id o k response
+// Code gets the status code for the get products resolved assets ID OK response
 func (o *GetProductsResolvedAssetsIDOK) Code() int {
 	return 200
 }
 
 func (o *GetProductsResolvedAssetsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIDOK %s", 200, payload)
 }
 
 func (o *GetProductsResolvedAssetsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIDOK %s", 200, payload)
 }
 
 func (o *GetProductsResolvedAssetsIDOK) GetPayload() *models.DataProductResolvedAssets {
@@ -130,44 +131,44 @@ type GetProductsResolvedAssetsIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get products resolved assets Id bad request response has a 2xx status code
+// IsSuccess returns true when this get products resolved assets ID bad request response has a 2xx status code
 func (o *GetProductsResolvedAssetsIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get products resolved assets Id bad request response has a 3xx status code
+// IsRedirect returns true when this get products resolved assets ID bad request response has a 3xx status code
 func (o *GetProductsResolvedAssetsIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products resolved assets Id bad request response has a 4xx status code
+// IsClientError returns true when this get products resolved assets ID bad request response has a 4xx status code
 func (o *GetProductsResolvedAssetsIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get products resolved assets Id bad request response has a 5xx status code
+// IsServerError returns true when this get products resolved assets ID bad request response has a 5xx status code
 func (o *GetProductsResolvedAssetsIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get products resolved assets Id bad request response a status code equal to that given
+// IsCode returns true when this get products resolved assets ID bad request response a status code equal to that given
 func (o *GetProductsResolvedAssetsIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the get products resolved assets Id bad request response
+// Code gets the status code for the get products resolved assets ID bad request response
 func (o *GetProductsResolvedAssetsIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *GetProductsResolvedAssetsIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIDBadRequest %s", 400, payload)
 }
 
 func (o *GetProductsResolvedAssetsIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIDBadRequest %s", 400, payload)
 }
 
 func (o *GetProductsResolvedAssetsIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type GetProductsResolvedAssetsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get products resolved assets Id not found response has a 2xx status code
+// IsSuccess returns true when this get products resolved assets ID not found response has a 2xx status code
 func (o *GetProductsResolvedAssetsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get products resolved assets Id not found response has a 3xx status code
+// IsRedirect returns true when this get products resolved assets ID not found response has a 3xx status code
 func (o *GetProductsResolvedAssetsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products resolved assets Id not found response has a 4xx status code
+// IsClientError returns true when this get products resolved assets ID not found response has a 4xx status code
 func (o *GetProductsResolvedAssetsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get products resolved assets Id not found response has a 5xx status code
+// IsServerError returns true when this get products resolved assets ID not found response has a 5xx status code
 func (o *GetProductsResolvedAssetsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get products resolved assets Id not found response a status code equal to that given
+// IsCode returns true when this get products resolved assets ID not found response a status code equal to that given
 func (o *GetProductsResolvedAssetsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get products resolved assets Id not found response
+// Code gets the status code for the get products resolved assets ID not found response
 func (o *GetProductsResolvedAssetsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetProductsResolvedAssetsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIDNotFound %s", 404, payload)
 }
 
 func (o *GetProductsResolvedAssetsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIDNotFound %s", 404, payload)
 }
 
 func (o *GetProductsResolvedAssetsIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type GetProductsResolvedAssetsIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get products resolved assets Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get products resolved assets ID internal server error response has a 2xx status code
 func (o *GetProductsResolvedAssetsIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get products resolved assets Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get products resolved assets ID internal server error response has a 3xx status code
 func (o *GetProductsResolvedAssetsIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get products resolved assets Id internal server error response has a 4xx status code
+// IsClientError returns true when this get products resolved assets ID internal server error response has a 4xx status code
 func (o *GetProductsResolvedAssetsIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get products resolved assets Id internal server error response has a 5xx status code
+// IsServerError returns true when this get products resolved assets ID internal server error response has a 5xx status code
 func (o *GetProductsResolvedAssetsIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get products resolved assets Id internal server error response a status code equal to that given
+// IsCode returns true when this get products resolved assets ID internal server error response a status code equal to that given
 func (o *GetProductsResolvedAssetsIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get products resolved assets Id internal server error response
+// Code gets the status code for the get products resolved assets ID internal server error response
 func (o *GetProductsResolvedAssetsIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetProductsResolvedAssetsIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetProductsResolvedAssetsIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/products/resolved-assets/{id}][%d] getProductsResolvedAssetsIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetProductsResolvedAssetsIDInternalServerError) GetPayload() *models.ErrorResponse {

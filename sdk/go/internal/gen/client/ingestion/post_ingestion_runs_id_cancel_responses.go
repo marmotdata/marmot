@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -61,42 +62,42 @@ func NewPostIngestionRunsIDCancelNoContent() *PostIngestionRunsIDCancelNoContent
 type PostIngestionRunsIDCancelNoContent struct {
 }
 
-// IsSuccess returns true when this post ingestion runs Id cancel no content response has a 2xx status code
+// IsSuccess returns true when this post ingestion runs ID cancel no content response has a 2xx status code
 func (o *PostIngestionRunsIDCancelNoContent) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post ingestion runs Id cancel no content response has a 3xx status code
+// IsRedirect returns true when this post ingestion runs ID cancel no content response has a 3xx status code
 func (o *PostIngestionRunsIDCancelNoContent) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post ingestion runs Id cancel no content response has a 4xx status code
+// IsClientError returns true when this post ingestion runs ID cancel no content response has a 4xx status code
 func (o *PostIngestionRunsIDCancelNoContent) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post ingestion runs Id cancel no content response has a 5xx status code
+// IsServerError returns true when this post ingestion runs ID cancel no content response has a 5xx status code
 func (o *PostIngestionRunsIDCancelNoContent) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post ingestion runs Id cancel no content response a status code equal to that given
+// IsCode returns true when this post ingestion runs ID cancel no content response a status code equal to that given
 func (o *PostIngestionRunsIDCancelNoContent) IsCode(code int) bool {
 	return code == 204
 }
 
-// Code gets the status code for the post ingestion runs Id cancel no content response
+// Code gets the status code for the post ingestion runs ID cancel no content response
 func (o *PostIngestionRunsIDCancelNoContent) Code() int {
 	return 204
 }
 
 func (o *PostIngestionRunsIDCancelNoContent) Error() string {
-	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIdCancelNoContent", 204)
+	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIDCancelNoContent", 204)
 }
 
 func (o *PostIngestionRunsIDCancelNoContent) String() string {
-	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIdCancelNoContent", 204)
+	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIDCancelNoContent", 204)
 }
 
 func (o *PostIngestionRunsIDCancelNoContent) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -116,44 +117,44 @@ type PostIngestionRunsIDCancelUnauthorized struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post ingestion runs Id cancel unauthorized response has a 2xx status code
+// IsSuccess returns true when this post ingestion runs ID cancel unauthorized response has a 2xx status code
 func (o *PostIngestionRunsIDCancelUnauthorized) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post ingestion runs Id cancel unauthorized response has a 3xx status code
+// IsRedirect returns true when this post ingestion runs ID cancel unauthorized response has a 3xx status code
 func (o *PostIngestionRunsIDCancelUnauthorized) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post ingestion runs Id cancel unauthorized response has a 4xx status code
+// IsClientError returns true when this post ingestion runs ID cancel unauthorized response has a 4xx status code
 func (o *PostIngestionRunsIDCancelUnauthorized) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post ingestion runs Id cancel unauthorized response has a 5xx status code
+// IsServerError returns true when this post ingestion runs ID cancel unauthorized response has a 5xx status code
 func (o *PostIngestionRunsIDCancelUnauthorized) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post ingestion runs Id cancel unauthorized response a status code equal to that given
+// IsCode returns true when this post ingestion runs ID cancel unauthorized response a status code equal to that given
 func (o *PostIngestionRunsIDCancelUnauthorized) IsCode(code int) bool {
 	return code == 401
 }
 
-// Code gets the status code for the post ingestion runs Id cancel unauthorized response
+// Code gets the status code for the post ingestion runs ID cancel unauthorized response
 func (o *PostIngestionRunsIDCancelUnauthorized) Code() int {
 	return 401
 }
 
 func (o *PostIngestionRunsIDCancelUnauthorized) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIdCancelUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIDCancelUnauthorized %s", 401, payload)
 }
 
 func (o *PostIngestionRunsIDCancelUnauthorized) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIdCancelUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIDCancelUnauthorized %s", 401, payload)
 }
 
 func (o *PostIngestionRunsIDCancelUnauthorized) GetPayload() *models.ErrorResponse {
@@ -184,44 +185,44 @@ type PostIngestionRunsIDCancelNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post ingestion runs Id cancel not found response has a 2xx status code
+// IsSuccess returns true when this post ingestion runs ID cancel not found response has a 2xx status code
 func (o *PostIngestionRunsIDCancelNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post ingestion runs Id cancel not found response has a 3xx status code
+// IsRedirect returns true when this post ingestion runs ID cancel not found response has a 3xx status code
 func (o *PostIngestionRunsIDCancelNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post ingestion runs Id cancel not found response has a 4xx status code
+// IsClientError returns true when this post ingestion runs ID cancel not found response has a 4xx status code
 func (o *PostIngestionRunsIDCancelNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post ingestion runs Id cancel not found response has a 5xx status code
+// IsServerError returns true when this post ingestion runs ID cancel not found response has a 5xx status code
 func (o *PostIngestionRunsIDCancelNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post ingestion runs Id cancel not found response a status code equal to that given
+// IsCode returns true when this post ingestion runs ID cancel not found response a status code equal to that given
 func (o *PostIngestionRunsIDCancelNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post ingestion runs Id cancel not found response
+// Code gets the status code for the post ingestion runs ID cancel not found response
 func (o *PostIngestionRunsIDCancelNotFound) Code() int {
 	return 404
 }
 
 func (o *PostIngestionRunsIDCancelNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIdCancelNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIDCancelNotFound %s", 404, payload)
 }
 
 func (o *PostIngestionRunsIDCancelNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIdCancelNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIDCancelNotFound %s", 404, payload)
 }
 
 func (o *PostIngestionRunsIDCancelNotFound) GetPayload() *models.ErrorResponse {
@@ -252,44 +253,44 @@ type PostIngestionRunsIDCancelInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post ingestion runs Id cancel internal server error response has a 2xx status code
+// IsSuccess returns true when this post ingestion runs ID cancel internal server error response has a 2xx status code
 func (o *PostIngestionRunsIDCancelInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post ingestion runs Id cancel internal server error response has a 3xx status code
+// IsRedirect returns true when this post ingestion runs ID cancel internal server error response has a 3xx status code
 func (o *PostIngestionRunsIDCancelInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post ingestion runs Id cancel internal server error response has a 4xx status code
+// IsClientError returns true when this post ingestion runs ID cancel internal server error response has a 4xx status code
 func (o *PostIngestionRunsIDCancelInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post ingestion runs Id cancel internal server error response has a 5xx status code
+// IsServerError returns true when this post ingestion runs ID cancel internal server error response has a 5xx status code
 func (o *PostIngestionRunsIDCancelInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this post ingestion runs Id cancel internal server error response a status code equal to that given
+// IsCode returns true when this post ingestion runs ID cancel internal server error response a status code equal to that given
 func (o *PostIngestionRunsIDCancelInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the post ingestion runs Id cancel internal server error response
+// Code gets the status code for the post ingestion runs ID cancel internal server error response
 func (o *PostIngestionRunsIDCancelInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PostIngestionRunsIDCancelInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIdCancelInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIDCancelInternalServerError %s", 500, payload)
 }
 
 func (o *PostIngestionRunsIDCancelInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIdCancelInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/ingestion/runs/{id}/cancel][%d] postIngestionRunsIDCancelInternalServerError %s", 500, payload)
 }
 
 func (o *PostIngestionRunsIDCancelInternalServerError) GetPayload() *models.ErrorResponse {

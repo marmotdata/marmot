@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -61,42 +62,42 @@ func NewDeleteAssetsFieldAnnotationsIDNoContent() *DeleteAssetsFieldAnnotationsI
 type DeleteAssetsFieldAnnotationsIDNoContent struct {
 }
 
-// IsSuccess returns true when this delete assets field annotations Id no content response has a 2xx status code
+// IsSuccess returns true when this delete assets field annotations ID no content response has a 2xx status code
 func (o *DeleteAssetsFieldAnnotationsIDNoContent) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete assets field annotations Id no content response has a 3xx status code
+// IsRedirect returns true when this delete assets field annotations ID no content response has a 3xx status code
 func (o *DeleteAssetsFieldAnnotationsIDNoContent) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete assets field annotations Id no content response has a 4xx status code
+// IsClientError returns true when this delete assets field annotations ID no content response has a 4xx status code
 func (o *DeleteAssetsFieldAnnotationsIDNoContent) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete assets field annotations Id no content response has a 5xx status code
+// IsServerError returns true when this delete assets field annotations ID no content response has a 5xx status code
 func (o *DeleteAssetsFieldAnnotationsIDNoContent) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete assets field annotations Id no content response a status code equal to that given
+// IsCode returns true when this delete assets field annotations ID no content response a status code equal to that given
 func (o *DeleteAssetsFieldAnnotationsIDNoContent) IsCode(code int) bool {
 	return code == 204
 }
 
-// Code gets the status code for the delete assets field annotations Id no content response
+// Code gets the status code for the delete assets field annotations ID no content response
 func (o *DeleteAssetsFieldAnnotationsIDNoContent) Code() int {
 	return 204
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDNoContent) Error() string {
-	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIDNoContent", 204)
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDNoContent) String() string {
-	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIDNoContent", 204)
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDNoContent) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -116,44 +117,44 @@ type DeleteAssetsFieldAnnotationsIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete assets field annotations Id bad request response has a 2xx status code
+// IsSuccess returns true when this delete assets field annotations ID bad request response has a 2xx status code
 func (o *DeleteAssetsFieldAnnotationsIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete assets field annotations Id bad request response has a 3xx status code
+// IsRedirect returns true when this delete assets field annotations ID bad request response has a 3xx status code
 func (o *DeleteAssetsFieldAnnotationsIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete assets field annotations Id bad request response has a 4xx status code
+// IsClientError returns true when this delete assets field annotations ID bad request response has a 4xx status code
 func (o *DeleteAssetsFieldAnnotationsIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete assets field annotations Id bad request response has a 5xx status code
+// IsServerError returns true when this delete assets field annotations ID bad request response has a 5xx status code
 func (o *DeleteAssetsFieldAnnotationsIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete assets field annotations Id bad request response a status code equal to that given
+// IsCode returns true when this delete assets field annotations ID bad request response a status code equal to that given
 func (o *DeleteAssetsFieldAnnotationsIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the delete assets field annotations Id bad request response
+// Code gets the status code for the delete assets field annotations ID bad request response
 func (o *DeleteAssetsFieldAnnotationsIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -184,44 +185,44 @@ type DeleteAssetsFieldAnnotationsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete assets field annotations Id not found response has a 2xx status code
+// IsSuccess returns true when this delete assets field annotations ID not found response has a 2xx status code
 func (o *DeleteAssetsFieldAnnotationsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete assets field annotations Id not found response has a 3xx status code
+// IsRedirect returns true when this delete assets field annotations ID not found response has a 3xx status code
 func (o *DeleteAssetsFieldAnnotationsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete assets field annotations Id not found response has a 4xx status code
+// IsClientError returns true when this delete assets field annotations ID not found response has a 4xx status code
 func (o *DeleteAssetsFieldAnnotationsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete assets field annotations Id not found response has a 5xx status code
+// IsServerError returns true when this delete assets field annotations ID not found response has a 5xx status code
 func (o *DeleteAssetsFieldAnnotationsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete assets field annotations Id not found response a status code equal to that given
+// IsCode returns true when this delete assets field annotations ID not found response a status code equal to that given
 func (o *DeleteAssetsFieldAnnotationsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete assets field annotations Id not found response
+// Code gets the status code for the delete assets field annotations ID not found response
 func (o *DeleteAssetsFieldAnnotationsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDNotFound) GetPayload() *models.ErrorResponse {
@@ -252,44 +253,44 @@ type DeleteAssetsFieldAnnotationsIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete assets field annotations Id internal server error response has a 2xx status code
+// IsSuccess returns true when this delete assets field annotations ID internal server error response has a 2xx status code
 func (o *DeleteAssetsFieldAnnotationsIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete assets field annotations Id internal server error response has a 3xx status code
+// IsRedirect returns true when this delete assets field annotations ID internal server error response has a 3xx status code
 func (o *DeleteAssetsFieldAnnotationsIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete assets field annotations Id internal server error response has a 4xx status code
+// IsClientError returns true when this delete assets field annotations ID internal server error response has a 4xx status code
 func (o *DeleteAssetsFieldAnnotationsIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete assets field annotations Id internal server error response has a 5xx status code
+// IsServerError returns true when this delete assets field annotations ID internal server error response has a 5xx status code
 func (o *DeleteAssetsFieldAnnotationsIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this delete assets field annotations Id internal server error response a status code equal to that given
+// IsCode returns true when this delete assets field annotations ID internal server error response a status code equal to that given
 func (o *DeleteAssetsFieldAnnotationsIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the delete assets field annotations Id internal server error response
+// Code gets the status code for the delete assets field annotations ID internal server error response
 func (o *DeleteAssetsFieldAnnotationsIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/assets/field-annotations/{id}][%d] deleteAssetsFieldAnnotationsIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteAssetsFieldAnnotationsIDInternalServerError) GetPayload() *models.ErrorResponse {

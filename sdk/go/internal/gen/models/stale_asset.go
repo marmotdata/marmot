@@ -14,7 +14,7 @@ import (
 // swagger:model StaleAsset
 type StaleAsset struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// last refreshed at

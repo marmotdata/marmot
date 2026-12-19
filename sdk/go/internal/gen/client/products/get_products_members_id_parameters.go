@@ -226,7 +226,7 @@ func (o *GetProductsMembersIDParams) WithRuleID(ruleID *string) *GetProductsMemb
 	return o
 }
 
-// SetRuleID adds the ruleId to the get products members ID params.
+// SetRuleID adds the ruleID to the get products members ID params.
 func (o *GetProductsMembersIDParams) SetRuleID(ruleID *string) {
 	o.RuleID = ruleID
 }
@@ -259,7 +259,7 @@ func (o *GetProductsMembersIDParams) WithType(typeVar *string) *GetProductsMembe
 	return o
 }
 
-// SetType adds the type to the get products members ID params.
+// SetType adds the typeVar to the get products members ID params.
 func (o *GetProductsMembersIDParams) SetType(typeVar *string) {
 	o.Type = typeVar
 }

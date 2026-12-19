@@ -17,7 +17,7 @@ import (
 // swagger:model DataProductOwnerRequest
 type DataProductOwnerRequest struct {
 
-	// id
+	// ID
 	// Required: true
 	ID *string `json:"id"`
 

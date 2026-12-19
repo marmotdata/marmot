@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,32 +51,32 @@ type ListRecentItemsOK struct {
 	Payload *models.ListRecentResponse
 }
 
-// IsSuccess returns true when this list recent items o k response has a 2xx status code
+// IsSuccess returns true when this list recent items OK response has a 2xx status code
 func (o *ListRecentItemsOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this list recent items o k response has a 3xx status code
+// IsRedirect returns true when this list recent items OK response has a 3xx status code
 func (o *ListRecentItemsOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this list recent items o k response has a 4xx status code
+// IsClientError returns true when this list recent items OK response has a 4xx status code
 func (o *ListRecentItemsOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this list recent items o k response has a 5xx status code
+// IsServerError returns true when this list recent items OK response has a 5xx status code
 func (o *ListRecentItemsOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this list recent items o k response a status code equal to that given
+// IsCode returns true when this list recent items OK response a status code equal to that given
 func (o *ListRecentItemsOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the list recent items o k response
+// Code gets the status code for the list recent items OK response
 func (o *ListRecentItemsOK) Code() int {
 	return 200
 }

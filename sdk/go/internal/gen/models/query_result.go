@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // QueryResult query result
@@ -24,7 +25,7 @@ type QueryResult struct {
 	// context
 	Context []*QueryAssetContext `json:"context"`
 
-	// query id
+	// query ID
 	QueryID string `json:"query_id,omitempty"`
 
 	// referenced mrns
@@ -64,8 +65,8 @@ func (m *QueryResult) validateColumns(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Columns); i++ {
-		if typeutils.IsZero(m.Columns[i]) { // not required
-			continue
+		if m.Columns[i] == nil {
+			return validate.Required("columns"+"."+strconv.Itoa(i), "body", m.Columns[i])
 		}
 
 		if m.Columns[i] != nil {
@@ -94,8 +95,8 @@ func (m *QueryResult) validateContext(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Context); i++ {
-		if typeutils.IsZero(m.Context[i]) { // not required
-			continue
+		if m.Context[i] == nil {
+			return validate.Required("context"+"."+strconv.Itoa(i), "body", m.Context[i])
 		}
 
 		if m.Context[i] != nil {
@@ -143,7 +144,7 @@ func (m *QueryResult) contextValidateColumns(ctx context.Context, formats strfmt
 		if m.Columns[i] != nil {
 
 			if typeutils.IsZero(m.Columns[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Columns[i].ContextValidate(ctx, formats); err != nil {
@@ -172,7 +173,7 @@ func (m *QueryResult) contextValidateContext(ctx context.Context, formats strfmt
 		if m.Context[i] != nil {
 
 			if typeutils.IsZero(m.Context[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Context[i].ContextValidate(ctx, formats); err != nil {

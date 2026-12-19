@@ -17,7 +17,7 @@ type AssetTermLinkGroup struct {
 	// count
 	Count int64 `json:"count,omitempty"`
 
-	// rule id
+	// rule ID
 	RuleID string `json:"rule_id,omitempty"`
 
 	// rule name

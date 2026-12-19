@@ -17,7 +17,7 @@ type UserIdentity struct {
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// provider
@@ -29,13 +29,13 @@ type UserIdentity struct {
 	// provider email
 	ProviderEmail string `json:"provider_email,omitempty"`
 
-	// provider user id
+	// provider user ID
 	ProviderUserID string `json:"provider_user_id,omitempty"`
 
 	// updated at
 	UpdatedAt string `json:"updated_at,omitempty"`
 
-	// user id
+	// user ID
 	UserID string `json:"user_id,omitempty"`
 }
 

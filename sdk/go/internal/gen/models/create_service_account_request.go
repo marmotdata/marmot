@@ -20,8 +20,8 @@ type CreateServiceAccountRequest struct {
 	// name
 	Name string `json:"name,omitempty"`
 
-	// role ids
-	RoleIds []string `json:"role_ids"`
+	// role IDs
+	RoleIDs []string `json:"role_ids"`
 }
 
 // Validate validates this create service account request

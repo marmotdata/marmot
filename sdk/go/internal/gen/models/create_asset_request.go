@@ -142,8 +142,8 @@ func (m *CreateAssetRequest) validateExternalLinks(formats strfmt.Registry) erro
 	}
 
 	for i := 0; i < len(m.ExternalLinks); i++ {
-		if typeutils.IsZero(m.ExternalLinks[i]) { // not required
-			continue
+		if m.ExternalLinks[i] == nil {
+			return validate.Required("external_links"+"."+strconv.Itoa(i), "body", m.ExternalLinks[i])
 		}
 
 		if m.ExternalLinks[i] != nil {
@@ -181,8 +181,8 @@ func (m *CreateAssetRequest) validateOwners(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Owners); i++ {
-		if typeutils.IsZero(m.Owners[i]) { // not required
-			continue
+		if m.Owners[i] == nil {
+			return validate.Required("owners"+"."+strconv.Itoa(i), "body", m.Owners[i])
 		}
 
 		if m.Owners[i] != nil {
@@ -220,8 +220,8 @@ func (m *CreateAssetRequest) validateSources(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Sources); i++ {
-		if typeutils.IsZero(m.Sources[i]) { // not required
-			continue
+		if m.Sources[i] == nil {
+			return validate.Required("sources"+"."+strconv.Itoa(i), "body", m.Sources[i])
 		}
 
 		if m.Sources[i] != nil {
@@ -301,7 +301,7 @@ func (m *CreateAssetRequest) contextValidateExternalLinks(ctx context.Context, f
 		if m.ExternalLinks[i] != nil {
 
 			if typeutils.IsZero(m.ExternalLinks[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ExternalLinks[i].ContextValidate(ctx, formats); err != nil {
@@ -330,7 +330,7 @@ func (m *CreateAssetRequest) contextValidateOwners(ctx context.Context, formats 
 		if m.Owners[i] != nil {
 
 			if typeutils.IsZero(m.Owners[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Owners[i].ContextValidate(ctx, formats); err != nil {
@@ -359,7 +359,7 @@ func (m *CreateAssetRequest) contextValidateSources(ctx context.Context, formats
 		if m.Sources[i] != nil {
 
 			if typeutils.IsZero(m.Sources[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Sources[i].ContextValidate(ctx, formats); err != nil {

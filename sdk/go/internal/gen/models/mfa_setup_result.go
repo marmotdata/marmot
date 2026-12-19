@@ -20,7 +20,7 @@ type MfaSetupResult struct {
 	// secret
 	Secret string `json:"secret,omitempty"`
 
-	// uri
+	// URI
 	URI string `json:"uri,omitempty"`
 }
 

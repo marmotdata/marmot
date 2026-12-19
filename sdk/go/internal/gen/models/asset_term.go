@@ -29,7 +29,7 @@ type AssetTerm struct {
 	// "user" or "plugin:name"
 	Source string `json:"source,omitempty"`
 
-	// term id
+	// term ID
 	TermID string `json:"term_id,omitempty"`
 
 	// term name

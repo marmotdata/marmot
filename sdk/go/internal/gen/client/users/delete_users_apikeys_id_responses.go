@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -55,42 +56,42 @@ func NewDeleteUsersApikeysIDNoContent() *DeleteUsersApikeysIDNoContent {
 type DeleteUsersApikeysIDNoContent struct {
 }
 
-// IsSuccess returns true when this delete users apikeys Id no content response has a 2xx status code
+// IsSuccess returns true when this delete users apikeys ID no content response has a 2xx status code
 func (o *DeleteUsersApikeysIDNoContent) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete users apikeys Id no content response has a 3xx status code
+// IsRedirect returns true when this delete users apikeys ID no content response has a 3xx status code
 func (o *DeleteUsersApikeysIDNoContent) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete users apikeys Id no content response has a 4xx status code
+// IsClientError returns true when this delete users apikeys ID no content response has a 4xx status code
 func (o *DeleteUsersApikeysIDNoContent) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete users apikeys Id no content response has a 5xx status code
+// IsServerError returns true when this delete users apikeys ID no content response has a 5xx status code
 func (o *DeleteUsersApikeysIDNoContent) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete users apikeys Id no content response a status code equal to that given
+// IsCode returns true when this delete users apikeys ID no content response a status code equal to that given
 func (o *DeleteUsersApikeysIDNoContent) IsCode(code int) bool {
 	return code == 204
 }
 
-// Code gets the status code for the delete users apikeys Id no content response
+// Code gets the status code for the delete users apikeys ID no content response
 func (o *DeleteUsersApikeysIDNoContent) Code() int {
 	return 204
 }
 
 func (o *DeleteUsersApikeysIDNoContent) Error() string {
-	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIDNoContent", 204)
 }
 
 func (o *DeleteUsersApikeysIDNoContent) String() string {
-	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIDNoContent", 204)
 }
 
 func (o *DeleteUsersApikeysIDNoContent) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -110,44 +111,44 @@ type DeleteUsersApikeysIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete users apikeys Id bad request response has a 2xx status code
+// IsSuccess returns true when this delete users apikeys ID bad request response has a 2xx status code
 func (o *DeleteUsersApikeysIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete users apikeys Id bad request response has a 3xx status code
+// IsRedirect returns true when this delete users apikeys ID bad request response has a 3xx status code
 func (o *DeleteUsersApikeysIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete users apikeys Id bad request response has a 4xx status code
+// IsClientError returns true when this delete users apikeys ID bad request response has a 4xx status code
 func (o *DeleteUsersApikeysIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete users apikeys Id bad request response has a 5xx status code
+// IsServerError returns true when this delete users apikeys ID bad request response has a 5xx status code
 func (o *DeleteUsersApikeysIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete users apikeys Id bad request response a status code equal to that given
+// IsCode returns true when this delete users apikeys ID bad request response a status code equal to that given
 func (o *DeleteUsersApikeysIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the delete users apikeys Id bad request response
+// Code gets the status code for the delete users apikeys ID bad request response
 func (o *DeleteUsersApikeysIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *DeleteUsersApikeysIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteUsersApikeysIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteUsersApikeysIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -178,44 +179,44 @@ type DeleteUsersApikeysIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete users apikeys Id not found response has a 2xx status code
+// IsSuccess returns true when this delete users apikeys ID not found response has a 2xx status code
 func (o *DeleteUsersApikeysIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete users apikeys Id not found response has a 3xx status code
+// IsRedirect returns true when this delete users apikeys ID not found response has a 3xx status code
 func (o *DeleteUsersApikeysIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete users apikeys Id not found response has a 4xx status code
+// IsClientError returns true when this delete users apikeys ID not found response has a 4xx status code
 func (o *DeleteUsersApikeysIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete users apikeys Id not found response has a 5xx status code
+// IsServerError returns true when this delete users apikeys ID not found response has a 5xx status code
 func (o *DeleteUsersApikeysIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete users apikeys Id not found response a status code equal to that given
+// IsCode returns true when this delete users apikeys ID not found response a status code equal to that given
 func (o *DeleteUsersApikeysIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete users apikeys Id not found response
+// Code gets the status code for the delete users apikeys ID not found response
 func (o *DeleteUsersApikeysIDNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteUsersApikeysIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteUsersApikeysIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/users/apikeys/{id}][%d] deleteUsersApikeysIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteUsersApikeysIDNotFound) GetPayload() *models.ErrorResponse {

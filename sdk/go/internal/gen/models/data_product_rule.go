@@ -20,13 +20,13 @@ type DataProductRule struct {
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 
-	// data product id
+	// data product ID
 	DataProductID string `json:"data_product_id,omitempty"`
 
 	// description
 	Description string `json:"description,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// is enabled

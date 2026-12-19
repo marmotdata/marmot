@@ -20,7 +20,7 @@ type AssetWriterInfo struct {
 	// pipeline
 	Pipeline string `json:"pipeline,omitempty"`
 
-	// principal id
+	// principal ID
 	PrincipalID string `json:"principal_id,omitempty"`
 
 	// principal name

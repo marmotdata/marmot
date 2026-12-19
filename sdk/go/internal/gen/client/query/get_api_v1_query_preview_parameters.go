@@ -130,7 +130,7 @@ func (o *GetAPIV1QueryPreviewParams) WithAssetID(assetID string) *GetAPIV1QueryP
 	return o
 }
 
-// SetAssetID adds the assetId to the get API v1 query preview params.
+// SetAssetID adds the assetID to the get API v1 query preview params.
 func (o *GetAPIV1QueryPreviewParams) SetAssetID(assetID string) {
 	o.AssetID = assetID
 }

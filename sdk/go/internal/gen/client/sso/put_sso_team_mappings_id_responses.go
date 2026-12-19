@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PutSsoTeamMappingsIDOK struct {
 	Payload *models.MessageResponse
 }
 
-// IsSuccess returns true when this put sso team mappings Id o k response has a 2xx status code
+// IsSuccess returns true when this put sso team mappings ID OK response has a 2xx status code
 func (o *PutSsoTeamMappingsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this put sso team mappings Id o k response has a 3xx status code
+// IsRedirect returns true when this put sso team mappings ID OK response has a 3xx status code
 func (o *PutSsoTeamMappingsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put sso team mappings Id o k response has a 4xx status code
+// IsClientError returns true when this put sso team mappings ID OK response has a 4xx status code
 func (o *PutSsoTeamMappingsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put sso team mappings Id o k response has a 5xx status code
+// IsServerError returns true when this put sso team mappings ID OK response has a 5xx status code
 func (o *PutSsoTeamMappingsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put sso team mappings Id o k response a status code equal to that given
+// IsCode returns true when this put sso team mappings ID OK response a status code equal to that given
 func (o *PutSsoTeamMappingsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the put sso team mappings Id o k response
+// Code gets the status code for the put sso team mappings ID OK response
 func (o *PutSsoTeamMappingsIDOK) Code() int {
 	return 200
 }
 
 func (o *PutSsoTeamMappingsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIDOK %s", 200, payload)
 }
 
 func (o *PutSsoTeamMappingsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIDOK %s", 200, payload)
 }
 
 func (o *PutSsoTeamMappingsIDOK) GetPayload() *models.MessageResponse {
@@ -130,44 +131,44 @@ type PutSsoTeamMappingsIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put sso team mappings Id bad request response has a 2xx status code
+// IsSuccess returns true when this put sso team mappings ID bad request response has a 2xx status code
 func (o *PutSsoTeamMappingsIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put sso team mappings Id bad request response has a 3xx status code
+// IsRedirect returns true when this put sso team mappings ID bad request response has a 3xx status code
 func (o *PutSsoTeamMappingsIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put sso team mappings Id bad request response has a 4xx status code
+// IsClientError returns true when this put sso team mappings ID bad request response has a 4xx status code
 func (o *PutSsoTeamMappingsIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put sso team mappings Id bad request response has a 5xx status code
+// IsServerError returns true when this put sso team mappings ID bad request response has a 5xx status code
 func (o *PutSsoTeamMappingsIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put sso team mappings Id bad request response a status code equal to that given
+// IsCode returns true when this put sso team mappings ID bad request response a status code equal to that given
 func (o *PutSsoTeamMappingsIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the put sso team mappings Id bad request response
+// Code gets the status code for the put sso team mappings ID bad request response
 func (o *PutSsoTeamMappingsIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *PutSsoTeamMappingsIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIDBadRequest %s", 400, payload)
 }
 
 func (o *PutSsoTeamMappingsIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIDBadRequest %s", 400, payload)
 }
 
 func (o *PutSsoTeamMappingsIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type PutSsoTeamMappingsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put sso team mappings Id not found response has a 2xx status code
+// IsSuccess returns true when this put sso team mappings ID not found response has a 2xx status code
 func (o *PutSsoTeamMappingsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put sso team mappings Id not found response has a 3xx status code
+// IsRedirect returns true when this put sso team mappings ID not found response has a 3xx status code
 func (o *PutSsoTeamMappingsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put sso team mappings Id not found response has a 4xx status code
+// IsClientError returns true when this put sso team mappings ID not found response has a 4xx status code
 func (o *PutSsoTeamMappingsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put sso team mappings Id not found response has a 5xx status code
+// IsServerError returns true when this put sso team mappings ID not found response has a 5xx status code
 func (o *PutSsoTeamMappingsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put sso team mappings Id not found response a status code equal to that given
+// IsCode returns true when this put sso team mappings ID not found response a status code equal to that given
 func (o *PutSsoTeamMappingsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the put sso team mappings Id not found response
+// Code gets the status code for the put sso team mappings ID not found response
 func (o *PutSsoTeamMappingsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *PutSsoTeamMappingsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIDNotFound %s", 404, payload)
 }
 
 func (o *PutSsoTeamMappingsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIDNotFound %s", 404, payload)
 }
 
 func (o *PutSsoTeamMappingsIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PutSsoTeamMappingsIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put sso team mappings Id internal server error response has a 2xx status code
+// IsSuccess returns true when this put sso team mappings ID internal server error response has a 2xx status code
 func (o *PutSsoTeamMappingsIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put sso team mappings Id internal server error response has a 3xx status code
+// IsRedirect returns true when this put sso team mappings ID internal server error response has a 3xx status code
 func (o *PutSsoTeamMappingsIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put sso team mappings Id internal server error response has a 4xx status code
+// IsClientError returns true when this put sso team mappings ID internal server error response has a 4xx status code
 func (o *PutSsoTeamMappingsIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put sso team mappings Id internal server error response has a 5xx status code
+// IsServerError returns true when this put sso team mappings ID internal server error response has a 5xx status code
 func (o *PutSsoTeamMappingsIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this put sso team mappings Id internal server error response a status code equal to that given
+// IsCode returns true when this put sso team mappings ID internal server error response a status code equal to that given
 func (o *PutSsoTeamMappingsIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the put sso team mappings Id internal server error response
+// Code gets the status code for the put sso team mappings ID internal server error response
 func (o *PutSsoTeamMappingsIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PutSsoTeamMappingsIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutSsoTeamMappingsIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/sso/team-mappings/{id}][%d] putSsoTeamMappingsIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutSsoTeamMappingsIDInternalServerError) GetPayload() *models.ErrorResponse {

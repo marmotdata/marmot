@@ -20,7 +20,7 @@ type SavedQueryInput struct {
 	// source
 	Source string `json:"source,omitempty"`
 
-	// sql
+	// SQL
 	SQL string `json:"sql,omitempty"`
 }
 

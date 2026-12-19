@@ -14,7 +14,7 @@ import (
 // swagger:model AssetRuleAsset
 type AssetRuleAsset struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// mrn

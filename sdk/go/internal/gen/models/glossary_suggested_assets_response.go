@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // GlossarySuggestedAssetsResponse glossary suggested assets response
@@ -45,8 +46,8 @@ func (m *GlossarySuggestedAssetsResponse) validateAssets(formats strfmt.Registry
 	}
 
 	for i := 0; i < len(m.Assets); i++ {
-		if typeutils.IsZero(m.Assets[i]) { // not required
-			continue
+		if m.Assets[i] == nil {
+			return validate.Required("assets"+"."+strconv.Itoa(i), "body", m.Assets[i])
 		}
 
 		if m.Assets[i] != nil {
@@ -90,7 +91,7 @@ func (m *GlossarySuggestedAssetsResponse) contextValidateAssets(ctx context.Cont
 		if m.Assets[i] != nil {
 
 			if typeutils.IsZero(m.Assets[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Assets[i].ContextValidate(ctx, formats); err != nil {

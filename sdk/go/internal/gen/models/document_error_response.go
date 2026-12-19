@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // DocumentErrorResponse document error response
@@ -45,8 +46,8 @@ func (m *DocumentErrorResponse) validateFields(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Fields); i++ {
-		if typeutils.IsZero(m.Fields[i]) { // not required
-			continue
+		if m.Fields[i] == nil {
+			return validate.Required("fields"+"."+strconv.Itoa(i), "body", m.Fields[i])
 		}
 
 		if m.Fields[i] != nil {
@@ -90,7 +91,7 @@ func (m *DocumentErrorResponse) contextValidateFields(ctx context.Context, forma
 		if m.Fields[i] != nil {
 
 			if typeutils.IsZero(m.Fields[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Fields[i].ContextValidate(ctx, formats); err != nil {

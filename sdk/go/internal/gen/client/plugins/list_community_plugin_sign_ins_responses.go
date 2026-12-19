@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -68,32 +69,32 @@ type ListCommunityPluginSignInsOK struct {
 	Payload *models.CommunityPluginSignInsResponse
 }
 
-// IsSuccess returns true when this list community plugin sign ins o k response has a 2xx status code
+// IsSuccess returns true when this list community plugin sign ins OK response has a 2xx status code
 func (o *ListCommunityPluginSignInsOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this list community plugin sign ins o k response has a 3xx status code
+// IsRedirect returns true when this list community plugin sign ins OK response has a 3xx status code
 func (o *ListCommunityPluginSignInsOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this list community plugin sign ins o k response has a 4xx status code
+// IsClientError returns true when this list community plugin sign ins OK response has a 4xx status code
 func (o *ListCommunityPluginSignInsOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this list community plugin sign ins o k response has a 5xx status code
+// IsServerError returns true when this list community plugin sign ins OK response has a 5xx status code
 func (o *ListCommunityPluginSignInsOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this list community plugin sign ins o k response a status code equal to that given
+// IsCode returns true when this list community plugin sign ins OK response a status code equal to that given
 func (o *ListCommunityPluginSignInsOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the list community plugin sign ins o k response
+// Code gets the status code for the list community plugin sign ins OK response
 func (o *ListCommunityPluginSignInsOK) Code() int {
 	return 200
 }

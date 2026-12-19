@@ -52,8 +52,8 @@ func (m *BatchDocumentationRequest) validateDocumentation(formats strfmt.Registr
 	}
 
 	for i := 0; i < len(m.Documentation); i++ {
-		if typeutils.IsZero(m.Documentation[i]) { // not required
-			continue
+		if m.Documentation[i] == nil {
+			return validate.Required("documentation"+"."+strconv.Itoa(i), "body", m.Documentation[i])
 		}
 
 		if m.Documentation[i] != nil {
@@ -97,7 +97,7 @@ func (m *BatchDocumentationRequest) contextValidateDocumentation(ctx context.Con
 		if m.Documentation[i] != nil {
 
 			if typeutils.IsZero(m.Documentation[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Documentation[i].ContextValidate(ctx, formats); err != nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // BatchGetAssetsResponse batch get assets response
@@ -42,8 +43,8 @@ func (m *BatchGetAssetsResponse) validateAssets(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Assets); i++ {
-		if typeutils.IsZero(m.Assets[i]) { // not required
-			continue
+		if m.Assets[i] == nil {
+			return validate.Required("assets"+"."+strconv.Itoa(i), "body", m.Assets[i])
 		}
 
 		if m.Assets[i] != nil {
@@ -87,7 +88,7 @@ func (m *BatchGetAssetsResponse) contextValidateAssets(ctx context.Context, form
 		if m.Assets[i] != nil {
 
 			if typeutils.IsZero(m.Assets[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Assets[i].ContextValidate(ctx, formats); err != nil {

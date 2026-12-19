@@ -17,7 +17,7 @@ type DataProductMember struct {
 	// added at
 	AddedAt string `json:"added_at,omitempty"`
 
-	// asset id
+	// asset ID
 	AssetID string `json:"asset_id,omitempty"`
 
 	// description
@@ -38,7 +38,7 @@ type DataProductMember struct {
 	// providers
 	Providers []string `json:"providers"`
 
-	// rule id
+	// rule ID
 	RuleID string `json:"rule_id,omitempty"`
 
 	// rule name

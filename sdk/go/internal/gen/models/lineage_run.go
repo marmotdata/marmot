@@ -17,7 +17,7 @@ type LineageRun struct {
 	// facets
 	Facets any `json:"facets,omitempty"`
 
-	// run Id
+	// run ID
 	RunID string `json:"runId,omitempty"`
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // DataProductRulesResponse data product rules response
@@ -45,8 +46,8 @@ func (m *DataProductRulesResponse) validateRules(formats strfmt.Registry) error 
 	}
 
 	for i := 0; i < len(m.Rules); i++ {
-		if typeutils.IsZero(m.Rules[i]) { // not required
-			continue
+		if m.Rules[i] == nil {
+			return validate.Required("rules"+"."+strconv.Itoa(i), "body", m.Rules[i])
 		}
 
 		if m.Rules[i] != nil {
@@ -90,7 +91,7 @@ func (m *DataProductRulesResponse) contextValidateRules(ctx context.Context, for
 		if m.Rules[i] != nil {
 
 			if typeutils.IsZero(m.Rules[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Rules[i].ContextValidate(ctx, formats); err != nil {

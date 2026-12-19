@@ -29,7 +29,7 @@ type PluginRun struct {
 	// error message
 	ErrorMessage string `json:"error_message,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// Owner is who started the run: the schedule for a scheduled run, the principal for a CLI or API run. Checkpoints and the run's contributions to assets belong to the pipeline, source and owner together, so two people running the same pipeline file never treat each other's assets as stale.
@@ -38,7 +38,7 @@ type PluginRun struct {
 	// pipeline name
 	PipelineName string `json:"pipeline_name,omitempty"`
 
-	// run id
+	// run ID
 	RunID string `json:"run_id,omitempty"`
 
 	// source name

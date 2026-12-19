@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,32 +57,32 @@ type PostUsersLoginOK struct {
 	Payload *models.TokenResponse
 }
 
-// IsSuccess returns true when this post users login o k response has a 2xx status code
+// IsSuccess returns true when this post users login OK response has a 2xx status code
 func (o *PostUsersLoginOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post users login o k response has a 3xx status code
+// IsRedirect returns true when this post users login OK response has a 3xx status code
 func (o *PostUsersLoginOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post users login o k response has a 4xx status code
+// IsClientError returns true when this post users login OK response has a 4xx status code
 func (o *PostUsersLoginOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post users login o k response has a 5xx status code
+// IsServerError returns true when this post users login OK response has a 5xx status code
 func (o *PostUsersLoginOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post users login o k response a status code equal to that given
+// IsCode returns true when this post users login OK response a status code equal to that given
 func (o *PostUsersLoginOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post users login o k response
+// Code gets the status code for the post users login OK response
 func (o *PostUsersLoginOK) Code() int {
 	return 200
 }

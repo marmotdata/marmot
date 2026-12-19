@@ -21,7 +21,7 @@ type CompleteRunRequest struct {
 	// error
 	Error string `json:"error,omitempty"`
 
-	// run id
+	// run ID
 	// Required: true
 	RunID *string `json:"run_id"`
 

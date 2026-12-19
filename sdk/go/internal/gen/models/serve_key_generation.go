@@ -26,7 +26,7 @@ type ServeKeyGeneration struct {
 	// CAFingerprint is the SHA-256 of the generation's CA certificate, as sha256:<hex>, to give a serving process with --ca-fingerprint so it checks the CA before it first trusts it.
 	CaFingerprint string `json:"ca_fingerprint,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// retires at

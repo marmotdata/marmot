@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PutTeamsIDMembersUserIDRoleOK struct {
 	Payload *models.MessageResponse
 }
 
-// IsSuccess returns true when this put teams Id members user Id role o k response has a 2xx status code
+// IsSuccess returns true when this put teams ID members user ID role OK response has a 2xx status code
 func (o *PutTeamsIDMembersUserIDRoleOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this put teams Id members user Id role o k response has a 3xx status code
+// IsRedirect returns true when this put teams ID members user ID role OK response has a 3xx status code
 func (o *PutTeamsIDMembersUserIDRoleOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put teams Id members user Id role o k response has a 4xx status code
+// IsClientError returns true when this put teams ID members user ID role OK response has a 4xx status code
 func (o *PutTeamsIDMembersUserIDRoleOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put teams Id members user Id role o k response has a 5xx status code
+// IsServerError returns true when this put teams ID members user ID role OK response has a 5xx status code
 func (o *PutTeamsIDMembersUserIDRoleOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put teams Id members user Id role o k response a status code equal to that given
+// IsCode returns true when this put teams ID members user ID role OK response a status code equal to that given
 func (o *PutTeamsIDMembersUserIDRoleOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the put teams Id members user Id role o k response
+// Code gets the status code for the put teams ID members user ID role OK response
 func (o *PutTeamsIDMembersUserIDRoleOK) Code() int {
 	return 200
 }
 
 func (o *PutTeamsIDMembersUserIDRoleOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIdMembersUserIdRoleOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIDMembersUserIDRoleOK %s", 200, payload)
 }
 
 func (o *PutTeamsIDMembersUserIDRoleOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIdMembersUserIdRoleOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIDMembersUserIDRoleOK %s", 200, payload)
 }
 
 func (o *PutTeamsIDMembersUserIDRoleOK) GetPayload() *models.MessageResponse {
@@ -130,44 +131,44 @@ type PutTeamsIDMembersUserIDRoleBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put teams Id members user Id role bad request response has a 2xx status code
+// IsSuccess returns true when this put teams ID members user ID role bad request response has a 2xx status code
 func (o *PutTeamsIDMembersUserIDRoleBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put teams Id members user Id role bad request response has a 3xx status code
+// IsRedirect returns true when this put teams ID members user ID role bad request response has a 3xx status code
 func (o *PutTeamsIDMembersUserIDRoleBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put teams Id members user Id role bad request response has a 4xx status code
+// IsClientError returns true when this put teams ID members user ID role bad request response has a 4xx status code
 func (o *PutTeamsIDMembersUserIDRoleBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put teams Id members user Id role bad request response has a 5xx status code
+// IsServerError returns true when this put teams ID members user ID role bad request response has a 5xx status code
 func (o *PutTeamsIDMembersUserIDRoleBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put teams Id members user Id role bad request response a status code equal to that given
+// IsCode returns true when this put teams ID members user ID role bad request response a status code equal to that given
 func (o *PutTeamsIDMembersUserIDRoleBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the put teams Id members user Id role bad request response
+// Code gets the status code for the put teams ID members user ID role bad request response
 func (o *PutTeamsIDMembersUserIDRoleBadRequest) Code() int {
 	return 400
 }
 
 func (o *PutTeamsIDMembersUserIDRoleBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIdMembersUserIdRoleBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIDMembersUserIDRoleBadRequest %s", 400, payload)
 }
 
 func (o *PutTeamsIDMembersUserIDRoleBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIdMembersUserIdRoleBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIDMembersUserIDRoleBadRequest %s", 400, payload)
 }
 
 func (o *PutTeamsIDMembersUserIDRoleBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type PutTeamsIDMembersUserIDRoleNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put teams Id members user Id role not found response has a 2xx status code
+// IsSuccess returns true when this put teams ID members user ID role not found response has a 2xx status code
 func (o *PutTeamsIDMembersUserIDRoleNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put teams Id members user Id role not found response has a 3xx status code
+// IsRedirect returns true when this put teams ID members user ID role not found response has a 3xx status code
 func (o *PutTeamsIDMembersUserIDRoleNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put teams Id members user Id role not found response has a 4xx status code
+// IsClientError returns true when this put teams ID members user ID role not found response has a 4xx status code
 func (o *PutTeamsIDMembersUserIDRoleNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put teams Id members user Id role not found response has a 5xx status code
+// IsServerError returns true when this put teams ID members user ID role not found response has a 5xx status code
 func (o *PutTeamsIDMembersUserIDRoleNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put teams Id members user Id role not found response a status code equal to that given
+// IsCode returns true when this put teams ID members user ID role not found response a status code equal to that given
 func (o *PutTeamsIDMembersUserIDRoleNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the put teams Id members user Id role not found response
+// Code gets the status code for the put teams ID members user ID role not found response
 func (o *PutTeamsIDMembersUserIDRoleNotFound) Code() int {
 	return 404
 }
 
 func (o *PutTeamsIDMembersUserIDRoleNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIdMembersUserIdRoleNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIDMembersUserIDRoleNotFound %s", 404, payload)
 }
 
 func (o *PutTeamsIDMembersUserIDRoleNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIdMembersUserIdRoleNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIDMembersUserIDRoleNotFound %s", 404, payload)
 }
 
 func (o *PutTeamsIDMembersUserIDRoleNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PutTeamsIDMembersUserIDRoleInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put teams Id members user Id role internal server error response has a 2xx status code
+// IsSuccess returns true when this put teams ID members user ID role internal server error response has a 2xx status code
 func (o *PutTeamsIDMembersUserIDRoleInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put teams Id members user Id role internal server error response has a 3xx status code
+// IsRedirect returns true when this put teams ID members user ID role internal server error response has a 3xx status code
 func (o *PutTeamsIDMembersUserIDRoleInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put teams Id members user Id role internal server error response has a 4xx status code
+// IsClientError returns true when this put teams ID members user ID role internal server error response has a 4xx status code
 func (o *PutTeamsIDMembersUserIDRoleInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put teams Id members user Id role internal server error response has a 5xx status code
+// IsServerError returns true when this put teams ID members user ID role internal server error response has a 5xx status code
 func (o *PutTeamsIDMembersUserIDRoleInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this put teams Id members user Id role internal server error response a status code equal to that given
+// IsCode returns true when this put teams ID members user ID role internal server error response a status code equal to that given
 func (o *PutTeamsIDMembersUserIDRoleInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the put teams Id members user Id role internal server error response
+// Code gets the status code for the put teams ID members user ID role internal server error response
 func (o *PutTeamsIDMembersUserIDRoleInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PutTeamsIDMembersUserIDRoleInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIdMembersUserIdRoleInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIDMembersUserIDRoleInternalServerError %s", 500, payload)
 }
 
 func (o *PutTeamsIDMembersUserIDRoleInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIdMembersUserIdRoleInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/teams/{id}/members/{userId}/role][%d] putTeamsIDMembersUserIDRoleInternalServerError %s", 500, payload)
 }
 
 func (o *PutTeamsIDMembersUserIDRoleInternalServerError) GetPayload() *models.ErrorResponse {

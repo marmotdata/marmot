@@ -146,7 +146,7 @@ func (o *PostServiceAccountsIDAPIKeysKeyIDRotateParams) WithKeyID(keyID string) 
 	return o
 }
 
-// SetKeyID adds the keyId to the post service accounts ID API keys key ID rotate params.
+// SetKeyID adds the keyID to the post service accounts ID API keys key ID rotate params.
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateParams) SetKeyID(keyID string) {
 	o.KeyID = keyID
 }

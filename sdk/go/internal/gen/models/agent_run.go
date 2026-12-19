@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // AgentRun agent run
@@ -18,7 +19,7 @@ import (
 // swagger:model AgentRun
 type AgentRun struct {
 
-	// agent id
+	// agent ID
 	AgentID string `json:"agent_id,omitempty"`
 
 	// created at
@@ -33,7 +34,7 @@ type AgentRun struct {
 	// error
 	Error string `json:"error,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// model
@@ -42,7 +43,7 @@ type AgentRun struct {
 	// Prompt is what the run was asked, such as a ticket's subject, so a list of runs reads as the questions they answered.
 	Prompt string `json:"prompt,omitempty"`
 
-	// run id
+	// run ID
 	RunID string `json:"run_id,omitempty"`
 
 	// started at
@@ -81,8 +82,8 @@ func (m *AgentRun) validateToolCalls(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.ToolCalls); i++ {
-		if typeutils.IsZero(m.ToolCalls[i]) { // not required
-			continue
+		if m.ToolCalls[i] == nil {
+			return validate.Required("tool_calls"+"."+strconv.Itoa(i), "body", m.ToolCalls[i])
 		}
 
 		if m.ToolCalls[i] != nil {
@@ -126,7 +127,7 @@ func (m *AgentRun) contextValidateToolCalls(ctx context.Context, formats strfmt.
 		if m.ToolCalls[i] != nil {
 
 			if typeutils.IsZero(m.ToolCalls[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ToolCalls[i].ContextValidate(ctx, formats); err != nil {

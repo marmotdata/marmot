@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -55,42 +56,42 @@ func NewDeleteRolesIDNoContent() *DeleteRolesIDNoContent {
 type DeleteRolesIDNoContent struct {
 }
 
-// IsSuccess returns true when this delete roles Id no content response has a 2xx status code
+// IsSuccess returns true when this delete roles ID no content response has a 2xx status code
 func (o *DeleteRolesIDNoContent) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete roles Id no content response has a 3xx status code
+// IsRedirect returns true when this delete roles ID no content response has a 3xx status code
 func (o *DeleteRolesIDNoContent) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete roles Id no content response has a 4xx status code
+// IsClientError returns true when this delete roles ID no content response has a 4xx status code
 func (o *DeleteRolesIDNoContent) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete roles Id no content response has a 5xx status code
+// IsServerError returns true when this delete roles ID no content response has a 5xx status code
 func (o *DeleteRolesIDNoContent) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete roles Id no content response a status code equal to that given
+// IsCode returns true when this delete roles ID no content response a status code equal to that given
 func (o *DeleteRolesIDNoContent) IsCode(code int) bool {
 	return code == 204
 }
 
-// Code gets the status code for the delete roles Id no content response
+// Code gets the status code for the delete roles ID no content response
 func (o *DeleteRolesIDNoContent) Code() int {
 	return 204
 }
 
 func (o *DeleteRolesIDNoContent) Error() string {
-	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIDNoContent", 204)
 }
 
 func (o *DeleteRolesIDNoContent) String() string {
-	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIDNoContent", 204)
 }
 
 func (o *DeleteRolesIDNoContent) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -110,44 +111,44 @@ type DeleteRolesIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete roles Id not found response has a 2xx status code
+// IsSuccess returns true when this delete roles ID not found response has a 2xx status code
 func (o *DeleteRolesIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete roles Id not found response has a 3xx status code
+// IsRedirect returns true when this delete roles ID not found response has a 3xx status code
 func (o *DeleteRolesIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete roles Id not found response has a 4xx status code
+// IsClientError returns true when this delete roles ID not found response has a 4xx status code
 func (o *DeleteRolesIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete roles Id not found response has a 5xx status code
+// IsServerError returns true when this delete roles ID not found response has a 5xx status code
 func (o *DeleteRolesIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete roles Id not found response a status code equal to that given
+// IsCode returns true when this delete roles ID not found response a status code equal to that given
 func (o *DeleteRolesIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete roles Id not found response
+// Code gets the status code for the delete roles ID not found response
 func (o *DeleteRolesIDNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteRolesIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteRolesIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteRolesIDNotFound) GetPayload() *models.ErrorResponse {
@@ -178,44 +179,44 @@ type DeleteRolesIDUnprocessableEntity struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete roles Id unprocessable entity response has a 2xx status code
+// IsSuccess returns true when this delete roles ID unprocessable entity response has a 2xx status code
 func (o *DeleteRolesIDUnprocessableEntity) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete roles Id unprocessable entity response has a 3xx status code
+// IsRedirect returns true when this delete roles ID unprocessable entity response has a 3xx status code
 func (o *DeleteRolesIDUnprocessableEntity) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete roles Id unprocessable entity response has a 4xx status code
+// IsClientError returns true when this delete roles ID unprocessable entity response has a 4xx status code
 func (o *DeleteRolesIDUnprocessableEntity) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete roles Id unprocessable entity response has a 5xx status code
+// IsServerError returns true when this delete roles ID unprocessable entity response has a 5xx status code
 func (o *DeleteRolesIDUnprocessableEntity) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete roles Id unprocessable entity response a status code equal to that given
+// IsCode returns true when this delete roles ID unprocessable entity response a status code equal to that given
 func (o *DeleteRolesIDUnprocessableEntity) IsCode(code int) bool {
 	return code == 422
 }
 
-// Code gets the status code for the delete roles Id unprocessable entity response
+// Code gets the status code for the delete roles ID unprocessable entity response
 func (o *DeleteRolesIDUnprocessableEntity) Code() int {
 	return 422
 }
 
 func (o *DeleteRolesIDUnprocessableEntity) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIdUnprocessableEntity %s", 422, payload)
+	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIDUnprocessableEntity %s", 422, payload)
 }
 
 func (o *DeleteRolesIDUnprocessableEntity) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIdUnprocessableEntity %s", 422, payload)
+	return fmt.Sprintf("[DELETE /api/v1/roles/{id}][%d] deleteRolesIDUnprocessableEntity %s", 422, payload)
 }
 
 func (o *DeleteRolesIDUnprocessableEntity) GetPayload() *models.ErrorResponse {

@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // QueryListSourcesResponse query list sources response
@@ -45,8 +46,8 @@ func (m *QueryListSourcesResponse) validateSources(formats strfmt.Registry) erro
 	}
 
 	for i := 0; i < len(m.Sources); i++ {
-		if typeutils.IsZero(m.Sources[i]) { // not required
-			continue
+		if m.Sources[i] == nil {
+			return validate.Required("sources"+"."+strconv.Itoa(i), "body", m.Sources[i])
 		}
 
 		if m.Sources[i] != nil {
@@ -90,7 +91,7 @@ func (m *QueryListSourcesResponse) contextValidateSources(ctx context.Context, f
 		if m.Sources[i] != nil {
 
 			if typeutils.IsZero(m.Sources[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Sources[i].ContextValidate(ctx, formats); err != nil {

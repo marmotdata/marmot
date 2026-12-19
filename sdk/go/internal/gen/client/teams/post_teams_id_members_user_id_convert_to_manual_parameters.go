@@ -146,7 +146,7 @@ func (o *PostTeamsIDMembersUserIDConvertToManualParams) WithUserID(userID string
 	return o
 }
 
-// SetUserID adds the userId to the post teams ID members user ID convert to manual params.
+// SetUserID adds the userID to the post teams ID members user ID convert to manual params.
 func (o *PostTeamsIDMembersUserIDConvertToManualParams) SetUserID(userID string) {
 	o.UserID = userID
 }

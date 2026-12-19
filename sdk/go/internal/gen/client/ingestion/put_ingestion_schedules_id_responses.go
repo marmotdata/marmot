@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -68,44 +69,44 @@ type PutIngestionSchedulesIDOK struct {
 	Payload *models.Schedule
 }
 
-// IsSuccess returns true when this put ingestion schedules Id o k response has a 2xx status code
+// IsSuccess returns true when this put ingestion schedules ID OK response has a 2xx status code
 func (o *PutIngestionSchedulesIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this put ingestion schedules Id o k response has a 3xx status code
+// IsRedirect returns true when this put ingestion schedules ID OK response has a 3xx status code
 func (o *PutIngestionSchedulesIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put ingestion schedules Id o k response has a 4xx status code
+// IsClientError returns true when this put ingestion schedules ID OK response has a 4xx status code
 func (o *PutIngestionSchedulesIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put ingestion schedules Id o k response has a 5xx status code
+// IsServerError returns true when this put ingestion schedules ID OK response has a 5xx status code
 func (o *PutIngestionSchedulesIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put ingestion schedules Id o k response a status code equal to that given
+// IsCode returns true when this put ingestion schedules ID OK response a status code equal to that given
 func (o *PutIngestionSchedulesIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the put ingestion schedules Id o k response
+// Code gets the status code for the put ingestion schedules ID OK response
 func (o *PutIngestionSchedulesIDOK) Code() int {
 	return 200
 }
 
 func (o *PutIngestionSchedulesIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDOK %s", 200, payload)
 }
 
 func (o *PutIngestionSchedulesIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDOK %s", 200, payload)
 }
 
 func (o *PutIngestionSchedulesIDOK) GetPayload() *models.Schedule {
@@ -136,44 +137,44 @@ type PutIngestionSchedulesIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put ingestion schedules Id bad request response has a 2xx status code
+// IsSuccess returns true when this put ingestion schedules ID bad request response has a 2xx status code
 func (o *PutIngestionSchedulesIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put ingestion schedules Id bad request response has a 3xx status code
+// IsRedirect returns true when this put ingestion schedules ID bad request response has a 3xx status code
 func (o *PutIngestionSchedulesIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put ingestion schedules Id bad request response has a 4xx status code
+// IsClientError returns true when this put ingestion schedules ID bad request response has a 4xx status code
 func (o *PutIngestionSchedulesIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put ingestion schedules Id bad request response has a 5xx status code
+// IsServerError returns true when this put ingestion schedules ID bad request response has a 5xx status code
 func (o *PutIngestionSchedulesIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put ingestion schedules Id bad request response a status code equal to that given
+// IsCode returns true when this put ingestion schedules ID bad request response a status code equal to that given
 func (o *PutIngestionSchedulesIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the put ingestion schedules Id bad request response
+// Code gets the status code for the put ingestion schedules ID bad request response
 func (o *PutIngestionSchedulesIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *PutIngestionSchedulesIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDBadRequest %s", 400, payload)
 }
 
 func (o *PutIngestionSchedulesIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDBadRequest %s", 400, payload)
 }
 
 func (o *PutIngestionSchedulesIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -204,44 +205,44 @@ type PutIngestionSchedulesIDUnauthorized struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put ingestion schedules Id unauthorized response has a 2xx status code
+// IsSuccess returns true when this put ingestion schedules ID unauthorized response has a 2xx status code
 func (o *PutIngestionSchedulesIDUnauthorized) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put ingestion schedules Id unauthorized response has a 3xx status code
+// IsRedirect returns true when this put ingestion schedules ID unauthorized response has a 3xx status code
 func (o *PutIngestionSchedulesIDUnauthorized) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put ingestion schedules Id unauthorized response has a 4xx status code
+// IsClientError returns true when this put ingestion schedules ID unauthorized response has a 4xx status code
 func (o *PutIngestionSchedulesIDUnauthorized) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put ingestion schedules Id unauthorized response has a 5xx status code
+// IsServerError returns true when this put ingestion schedules ID unauthorized response has a 5xx status code
 func (o *PutIngestionSchedulesIDUnauthorized) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put ingestion schedules Id unauthorized response a status code equal to that given
+// IsCode returns true when this put ingestion schedules ID unauthorized response a status code equal to that given
 func (o *PutIngestionSchedulesIDUnauthorized) IsCode(code int) bool {
 	return code == 401
 }
 
-// Code gets the status code for the put ingestion schedules Id unauthorized response
+// Code gets the status code for the put ingestion schedules ID unauthorized response
 func (o *PutIngestionSchedulesIDUnauthorized) Code() int {
 	return 401
 }
 
 func (o *PutIngestionSchedulesIDUnauthorized) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIdUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDUnauthorized %s", 401, payload)
 }
 
 func (o *PutIngestionSchedulesIDUnauthorized) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIdUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDUnauthorized %s", 401, payload)
 }
 
 func (o *PutIngestionSchedulesIDUnauthorized) GetPayload() *models.ErrorResponse {
@@ -272,44 +273,44 @@ type PutIngestionSchedulesIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put ingestion schedules Id not found response has a 2xx status code
+// IsSuccess returns true when this put ingestion schedules ID not found response has a 2xx status code
 func (o *PutIngestionSchedulesIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put ingestion schedules Id not found response has a 3xx status code
+// IsRedirect returns true when this put ingestion schedules ID not found response has a 3xx status code
 func (o *PutIngestionSchedulesIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put ingestion schedules Id not found response has a 4xx status code
+// IsClientError returns true when this put ingestion schedules ID not found response has a 4xx status code
 func (o *PutIngestionSchedulesIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put ingestion schedules Id not found response has a 5xx status code
+// IsServerError returns true when this put ingestion schedules ID not found response has a 5xx status code
 func (o *PutIngestionSchedulesIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put ingestion schedules Id not found response a status code equal to that given
+// IsCode returns true when this put ingestion schedules ID not found response a status code equal to that given
 func (o *PutIngestionSchedulesIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the put ingestion schedules Id not found response
+// Code gets the status code for the put ingestion schedules ID not found response
 func (o *PutIngestionSchedulesIDNotFound) Code() int {
 	return 404
 }
 
 func (o *PutIngestionSchedulesIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDNotFound %s", 404, payload)
 }
 
 func (o *PutIngestionSchedulesIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDNotFound %s", 404, payload)
 }
 
 func (o *PutIngestionSchedulesIDNotFound) GetPayload() *models.ErrorResponse {
@@ -340,44 +341,44 @@ type PutIngestionSchedulesIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put ingestion schedules Id internal server error response has a 2xx status code
+// IsSuccess returns true when this put ingestion schedules ID internal server error response has a 2xx status code
 func (o *PutIngestionSchedulesIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put ingestion schedules Id internal server error response has a 3xx status code
+// IsRedirect returns true when this put ingestion schedules ID internal server error response has a 3xx status code
 func (o *PutIngestionSchedulesIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put ingestion schedules Id internal server error response has a 4xx status code
+// IsClientError returns true when this put ingestion schedules ID internal server error response has a 4xx status code
 func (o *PutIngestionSchedulesIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put ingestion schedules Id internal server error response has a 5xx status code
+// IsServerError returns true when this put ingestion schedules ID internal server error response has a 5xx status code
 func (o *PutIngestionSchedulesIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this put ingestion schedules Id internal server error response a status code equal to that given
+// IsCode returns true when this put ingestion schedules ID internal server error response a status code equal to that given
 func (o *PutIngestionSchedulesIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the put ingestion schedules Id internal server error response
+// Code gets the status code for the put ingestion schedules ID internal server error response
 func (o *PutIngestionSchedulesIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PutIngestionSchedulesIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutIngestionSchedulesIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/ingestion/schedules/{id}][%d] putIngestionSchedulesIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutIngestionSchedulesIDInternalServerError) GetPayload() *models.ErrorResponse {

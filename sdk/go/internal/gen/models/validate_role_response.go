@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // ValidateRoleResponse validate role response
@@ -45,8 +46,8 @@ func (m *ValidateRoleResponse) validateProblems(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Problems); i++ {
-		if typeutils.IsZero(m.Problems[i]) { // not required
-			continue
+		if m.Problems[i] == nil {
+			return validate.Required("problems"+"."+strconv.Itoa(i), "body", m.Problems[i])
 		}
 
 		if m.Problems[i] != nil {
@@ -90,7 +91,7 @@ func (m *ValidateRoleResponse) contextValidateProblems(ctx context.Context, form
 		if m.Problems[i] != nil {
 
 			if typeutils.IsZero(m.Problems[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Problems[i].ContextValidate(ctx, formats); err != nil {

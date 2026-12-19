@@ -20,7 +20,7 @@ type PipelineIdentity struct {
 	// issuer
 	Issuer string `json:"issuer,omitempty"`
 
-	// jwks uri
+	// jwks URI
 	JwksURI string `json:"jwks_uri,omitempty"`
 
 	// Subject is empty for a pipeline not yet saved on a server that names

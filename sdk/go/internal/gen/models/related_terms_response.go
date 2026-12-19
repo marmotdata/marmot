@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // RelatedTermsResponse related terms response
@@ -45,8 +46,8 @@ func (m *RelatedTermsResponse) validateRelatedTerms(formats strfmt.Registry) err
 	}
 
 	for i := 0; i < len(m.RelatedTerms); i++ {
-		if typeutils.IsZero(m.RelatedTerms[i]) { // not required
-			continue
+		if m.RelatedTerms[i] == nil {
+			return validate.Required("related_terms"+"."+strconv.Itoa(i), "body", m.RelatedTerms[i])
 		}
 
 		if m.RelatedTerms[i] != nil {
@@ -90,7 +91,7 @@ func (m *RelatedTermsResponse) contextValidateRelatedTerms(ctx context.Context, 
 		if m.RelatedTerms[i] != nil {
 
 			if typeutils.IsZero(m.RelatedTerms[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.RelatedTerms[i].ContextValidate(ctx, formats); err != nil {

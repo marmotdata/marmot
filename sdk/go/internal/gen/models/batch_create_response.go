@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // BatchCreateResponse batch create response
@@ -65,8 +66,8 @@ func (m *BatchCreateResponse) validateAssets(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Assets); i++ {
-		if typeutils.IsZero(m.Assets[i]) { // not required
-			continue
+		if m.Assets[i] == nil {
+			return validate.Required("assets"+"."+strconv.Itoa(i), "body", m.Assets[i])
 		}
 
 		if m.Assets[i] != nil {
@@ -95,8 +96,8 @@ func (m *BatchCreateResponse) validateDocumentation(formats strfmt.Registry) err
 	}
 
 	for i := 0; i < len(m.Documentation); i++ {
-		if typeutils.IsZero(m.Documentation[i]) { // not required
-			continue
+		if m.Documentation[i] == nil {
+			return validate.Required("documentation"+"."+strconv.Itoa(i), "body", m.Documentation[i])
 		}
 
 		if m.Documentation[i] != nil {
@@ -125,8 +126,8 @@ func (m *BatchCreateResponse) validateLineage(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Lineage); i++ {
-		if typeutils.IsZero(m.Lineage[i]) { // not required
-			continue
+		if m.Lineage[i] == nil {
+			return validate.Required("lineage"+"."+strconv.Itoa(i), "body", m.Lineage[i])
 		}
 
 		if m.Lineage[i] != nil {
@@ -178,7 +179,7 @@ func (m *BatchCreateResponse) contextValidateAssets(ctx context.Context, formats
 		if m.Assets[i] != nil {
 
 			if typeutils.IsZero(m.Assets[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Assets[i].ContextValidate(ctx, formats); err != nil {
@@ -207,7 +208,7 @@ func (m *BatchCreateResponse) contextValidateDocumentation(ctx context.Context, 
 		if m.Documentation[i] != nil {
 
 			if typeutils.IsZero(m.Documentation[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Documentation[i].ContextValidate(ctx, formats); err != nil {
@@ -236,7 +237,7 @@ func (m *BatchCreateResponse) contextValidateLineage(ctx context.Context, format
 		if m.Lineage[i] != nil {
 
 			if typeutils.IsZero(m.Lineage[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Lineage[i].ContextValidate(ctx, formats); err != nil {

@@ -29,10 +29,10 @@ type RunEntity struct {
 	// error message
 	ErrorMessage string `json:"error_message,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
-	// run id
+	// run ID
 	RunID string `json:"run_id,omitempty"`
 
 	// status

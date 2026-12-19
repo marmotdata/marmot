@@ -17,7 +17,7 @@ import (
 // swagger:model docs.StorageStats
 type DocsStorageStats struct {
 
-	// entity id
+	// entity ID
 	EntityID string `json:"entity_id,omitempty"`
 
 	// entity type

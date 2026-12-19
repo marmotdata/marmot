@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // TeamSummary team summary
@@ -33,7 +34,7 @@ type TeamSummary struct {
 	// description
 	Description string `json:"description,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// member count
@@ -84,8 +85,8 @@ func (m *TeamSummary) validateSsoGroups(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.SsoGroups); i++ {
-		if typeutils.IsZero(m.SsoGroups[i]) { // not required
-			continue
+		if m.SsoGroups[i] == nil {
+			return validate.Required("sso_groups"+"."+strconv.Itoa(i), "body", m.SsoGroups[i])
 		}
 
 		if m.SsoGroups[i] != nil {
@@ -129,7 +130,7 @@ func (m *TeamSummary) contextValidateSsoGroups(ctx context.Context, formats strf
 		if m.SsoGroups[i] != nil {
 
 			if typeutils.IsZero(m.SsoGroups[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.SsoGroups[i].ContextValidate(ctx, formats); err != nil {

@@ -16,17 +16,17 @@ import (
 // swagger:model BatchGetAssetsRequest
 type BatchGetAssetsRequest struct {
 
-	// ids
+	// IDs
 	// Required: true
 	// Max Items: 200
-	Ids []string `json:"ids"`
+	IDs []string `json:"ids"`
 }
 
 // Validate validates this batch get assets request
 func (m *BatchGetAssetsRequest) Validate(formats strfmt.Registry) error {
 	var res []error
 
-	if err := m.validateIds(formats); err != nil {
+	if err := m.validateIDs(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -36,15 +36,15 @@ func (m *BatchGetAssetsRequest) Validate(formats strfmt.Registry) error {
 	return nil
 }
 
-func (m *BatchGetAssetsRequest) validateIds(formats strfmt.Registry) error {
+func (m *BatchGetAssetsRequest) validateIDs(formats strfmt.Registry) error {
 
-	if err := validate.Required("ids", "body", m.Ids); err != nil {
+	if err := validate.Required("ids", "body", m.IDs); err != nil {
 		return err
 	}
 
-	iIdsSize := int64(len(m.Ids))
+	iIDsSize := int64(len(m.IDs))
 
-	if err := validate.MaxItems("ids", "body", iIdsSize, 200); err != nil {
+	if err := validate.MaxItems("ids", "body", iIDsSize, 200); err != nil {
 		return err
 	}
 

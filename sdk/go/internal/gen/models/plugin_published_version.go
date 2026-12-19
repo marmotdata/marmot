@@ -17,7 +17,7 @@ type PluginPublishedVersion struct {
 	// advisories
 	Advisories []string `json:"advisories"`
 
-	// changelog url
+	// changelog URL
 	ChangelogURL string `json:"changelog_url,omitempty"`
 
 	// compatible

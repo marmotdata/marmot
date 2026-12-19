@@ -14,7 +14,7 @@ import (
 // swagger:model RecentItem
 type RecentItem struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// kind

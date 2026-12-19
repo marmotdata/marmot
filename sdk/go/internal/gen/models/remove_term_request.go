@@ -16,7 +16,7 @@ import (
 // swagger:model RemoveTermRequest
 type RemoveTermRequest struct {
 
-	// term id
+	// term ID
 	// Required: true
 	TermID *string `json:"term_id"`
 }

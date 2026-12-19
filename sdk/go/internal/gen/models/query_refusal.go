@@ -26,7 +26,7 @@ type QueryRefusal struct {
 	// policy
 	Policy string `json:"policy,omitempty"`
 
-	// query id
+	// query ID
 	QueryID string `json:"query_id,omitempty"`
 
 	// reason

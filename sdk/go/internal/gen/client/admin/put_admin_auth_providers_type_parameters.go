@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -147,7 +148,7 @@ func (o *PutAdminAuthProvidersTypeParams) WithType(typeVar string) *PutAdminAuth
 	return o
 }
 
-// SetType adds the type to the put admin auth providers type params.
+// SetType adds the typeVar to the put admin auth providers type params.
 func (o *PutAdminAuthProvidersTypeParams) SetType(typeVar string) {
 	o.Type = typeVar
 }

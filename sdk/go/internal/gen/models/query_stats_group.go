@@ -26,7 +26,7 @@ type QueryStatsGroup struct {
 	// label
 	Label string `json:"label,omitempty"`
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
 	// principal type

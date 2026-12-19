@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // AssetRuleListResult asset rule list result
@@ -45,8 +46,8 @@ func (m *AssetRuleListResult) validateAssetRules(formats strfmt.Registry) error 
 	}
 
 	for i := 0; i < len(m.AssetRules); i++ {
-		if typeutils.IsZero(m.AssetRules[i]) { // not required
-			continue
+		if m.AssetRules[i] == nil {
+			return validate.Required("asset_rules"+"."+strconv.Itoa(i), "body", m.AssetRules[i])
 		}
 
 		if m.AssetRules[i] != nil {
@@ -90,7 +91,7 @@ func (m *AssetRuleListResult) contextValidateAssetRules(ctx context.Context, for
 		if m.AssetRules[i] != nil {
 
 			if typeutils.IsZero(m.AssetRules[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.AssetRules[i].ContextValidate(ctx, formats); err != nil {

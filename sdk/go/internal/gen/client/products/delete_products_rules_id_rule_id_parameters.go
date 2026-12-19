@@ -146,7 +146,7 @@ func (o *DeleteProductsRulesIDRuleIDParams) WithRuleID(ruleID string) *DeletePro
 	return o
 }
 
-// SetRuleID adds the ruleId to the delete products rules ID rule ID params.
+// SetRuleID adds the ruleID to the delete products rules ID rule ID params.
 func (o *DeleteProductsRulesIDRuleIDParams) SetRuleID(ruleID string) {
 	o.RuleID = ruleID
 }

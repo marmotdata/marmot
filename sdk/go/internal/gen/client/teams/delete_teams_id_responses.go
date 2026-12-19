@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type DeleteTeamsIDOK struct {
 	Payload *models.MessageResponse
 }
 
-// IsSuccess returns true when this delete teams Id o k response has a 2xx status code
+// IsSuccess returns true when this delete teams ID OK response has a 2xx status code
 func (o *DeleteTeamsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete teams Id o k response has a 3xx status code
+// IsRedirect returns true when this delete teams ID OK response has a 3xx status code
 func (o *DeleteTeamsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete teams Id o k response has a 4xx status code
+// IsClientError returns true when this delete teams ID OK response has a 4xx status code
 func (o *DeleteTeamsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete teams Id o k response has a 5xx status code
+// IsServerError returns true when this delete teams ID OK response has a 5xx status code
 func (o *DeleteTeamsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete teams Id o k response a status code equal to that given
+// IsCode returns true when this delete teams ID OK response a status code equal to that given
 func (o *DeleteTeamsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the delete teams Id o k response
+// Code gets the status code for the delete teams ID OK response
 func (o *DeleteTeamsIDOK) Code() int {
 	return 200
 }
 
 func (o *DeleteTeamsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIdOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIDOK %s", 200, payload)
 }
 
 func (o *DeleteTeamsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIdOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIDOK %s", 200, payload)
 }
 
 func (o *DeleteTeamsIDOK) GetPayload() *models.MessageResponse {
@@ -130,44 +131,44 @@ type DeleteTeamsIDForbidden struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete teams Id forbidden response has a 2xx status code
+// IsSuccess returns true when this delete teams ID forbidden response has a 2xx status code
 func (o *DeleteTeamsIDForbidden) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete teams Id forbidden response has a 3xx status code
+// IsRedirect returns true when this delete teams ID forbidden response has a 3xx status code
 func (o *DeleteTeamsIDForbidden) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete teams Id forbidden response has a 4xx status code
+// IsClientError returns true when this delete teams ID forbidden response has a 4xx status code
 func (o *DeleteTeamsIDForbidden) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete teams Id forbidden response has a 5xx status code
+// IsServerError returns true when this delete teams ID forbidden response has a 5xx status code
 func (o *DeleteTeamsIDForbidden) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete teams Id forbidden response a status code equal to that given
+// IsCode returns true when this delete teams ID forbidden response a status code equal to that given
 func (o *DeleteTeamsIDForbidden) IsCode(code int) bool {
 	return code == 403
 }
 
-// Code gets the status code for the delete teams Id forbidden response
+// Code gets the status code for the delete teams ID forbidden response
 func (o *DeleteTeamsIDForbidden) Code() int {
 	return 403
 }
 
 func (o *DeleteTeamsIDForbidden) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIdForbidden %s", 403, payload)
+	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIDForbidden %s", 403, payload)
 }
 
 func (o *DeleteTeamsIDForbidden) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIdForbidden %s", 403, payload)
+	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIDForbidden %s", 403, payload)
 }
 
 func (o *DeleteTeamsIDForbidden) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type DeleteTeamsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete teams Id not found response has a 2xx status code
+// IsSuccess returns true when this delete teams ID not found response has a 2xx status code
 func (o *DeleteTeamsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete teams Id not found response has a 3xx status code
+// IsRedirect returns true when this delete teams ID not found response has a 3xx status code
 func (o *DeleteTeamsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete teams Id not found response has a 4xx status code
+// IsClientError returns true when this delete teams ID not found response has a 4xx status code
 func (o *DeleteTeamsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete teams Id not found response has a 5xx status code
+// IsServerError returns true when this delete teams ID not found response has a 5xx status code
 func (o *DeleteTeamsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete teams Id not found response a status code equal to that given
+// IsCode returns true when this delete teams ID not found response a status code equal to that given
 func (o *DeleteTeamsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete teams Id not found response
+// Code gets the status code for the delete teams ID not found response
 func (o *DeleteTeamsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteTeamsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteTeamsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteTeamsIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type DeleteTeamsIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete teams Id internal server error response has a 2xx status code
+// IsSuccess returns true when this delete teams ID internal server error response has a 2xx status code
 func (o *DeleteTeamsIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete teams Id internal server error response has a 3xx status code
+// IsRedirect returns true when this delete teams ID internal server error response has a 3xx status code
 func (o *DeleteTeamsIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete teams Id internal server error response has a 4xx status code
+// IsClientError returns true when this delete teams ID internal server error response has a 4xx status code
 func (o *DeleteTeamsIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete teams Id internal server error response has a 5xx status code
+// IsServerError returns true when this delete teams ID internal server error response has a 5xx status code
 func (o *DeleteTeamsIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this delete teams Id internal server error response a status code equal to that given
+// IsCode returns true when this delete teams ID internal server error response a status code equal to that given
 func (o *DeleteTeamsIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the delete teams Id internal server error response
+// Code gets the status code for the delete teams ID internal server error response
 func (o *DeleteTeamsIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *DeleteTeamsIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteTeamsIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/teams/{id}][%d] deleteTeamsIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteTeamsIDInternalServerError) GetPayload() *models.ErrorResponse {

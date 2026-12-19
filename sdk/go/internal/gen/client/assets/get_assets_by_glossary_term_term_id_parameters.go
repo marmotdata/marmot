@@ -195,7 +195,7 @@ func (o *GetAssetsByGlossaryTermTermIDParams) WithTermID(termID string) *GetAsse
 	return o
 }
 
-// SetTermID adds the termId to the get assets by glossary term term ID params.
+// SetTermID adds the termID to the get assets by glossary term term ID params.
 func (o *GetAssetsByGlossaryTermTermIDParams) SetTermID(termID string) {
 	o.TermID = termID
 }

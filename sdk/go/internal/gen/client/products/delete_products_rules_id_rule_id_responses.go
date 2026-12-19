@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type DeleteProductsRulesIDRuleIDOK struct {
 	Payload map[string]string
 }
 
-// IsSuccess returns true when this delete products rules Id rule Id o k response has a 2xx status code
+// IsSuccess returns true when this delete products rules ID rule ID OK response has a 2xx status code
 func (o *DeleteProductsRulesIDRuleIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete products rules Id rule Id o k response has a 3xx status code
+// IsRedirect returns true when this delete products rules ID rule ID OK response has a 3xx status code
 func (o *DeleteProductsRulesIDRuleIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete products rules Id rule Id o k response has a 4xx status code
+// IsClientError returns true when this delete products rules ID rule ID OK response has a 4xx status code
 func (o *DeleteProductsRulesIDRuleIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete products rules Id rule Id o k response has a 5xx status code
+// IsServerError returns true when this delete products rules ID rule ID OK response has a 5xx status code
 func (o *DeleteProductsRulesIDRuleIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete products rules Id rule Id o k response a status code equal to that given
+// IsCode returns true when this delete products rules ID rule ID OK response a status code equal to that given
 func (o *DeleteProductsRulesIDRuleIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the delete products rules Id rule Id o k response
+// Code gets the status code for the delete products rules ID rule ID OK response
 func (o *DeleteProductsRulesIDRuleIDOK) Code() int {
 	return 200
 }
 
 func (o *DeleteProductsRulesIDRuleIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIdRuleIdOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIDRuleIDOK %s", 200, payload)
 }
 
 func (o *DeleteProductsRulesIDRuleIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIdRuleIdOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIDRuleIDOK %s", 200, payload)
 }
 
 func (o *DeleteProductsRulesIDRuleIDOK) GetPayload() map[string]string {
@@ -128,44 +129,44 @@ type DeleteProductsRulesIDRuleIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete products rules Id rule Id bad request response has a 2xx status code
+// IsSuccess returns true when this delete products rules ID rule ID bad request response has a 2xx status code
 func (o *DeleteProductsRulesIDRuleIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete products rules Id rule Id bad request response has a 3xx status code
+// IsRedirect returns true when this delete products rules ID rule ID bad request response has a 3xx status code
 func (o *DeleteProductsRulesIDRuleIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete products rules Id rule Id bad request response has a 4xx status code
+// IsClientError returns true when this delete products rules ID rule ID bad request response has a 4xx status code
 func (o *DeleteProductsRulesIDRuleIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete products rules Id rule Id bad request response has a 5xx status code
+// IsServerError returns true when this delete products rules ID rule ID bad request response has a 5xx status code
 func (o *DeleteProductsRulesIDRuleIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete products rules Id rule Id bad request response a status code equal to that given
+// IsCode returns true when this delete products rules ID rule ID bad request response a status code equal to that given
 func (o *DeleteProductsRulesIDRuleIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the delete products rules Id rule Id bad request response
+// Code gets the status code for the delete products rules ID rule ID bad request response
 func (o *DeleteProductsRulesIDRuleIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *DeleteProductsRulesIDRuleIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIdRuleIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIDRuleIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteProductsRulesIDRuleIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIdRuleIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIDRuleIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteProductsRulesIDRuleIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -196,44 +197,44 @@ type DeleteProductsRulesIDRuleIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete products rules Id rule Id not found response has a 2xx status code
+// IsSuccess returns true when this delete products rules ID rule ID not found response has a 2xx status code
 func (o *DeleteProductsRulesIDRuleIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete products rules Id rule Id not found response has a 3xx status code
+// IsRedirect returns true when this delete products rules ID rule ID not found response has a 3xx status code
 func (o *DeleteProductsRulesIDRuleIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete products rules Id rule Id not found response has a 4xx status code
+// IsClientError returns true when this delete products rules ID rule ID not found response has a 4xx status code
 func (o *DeleteProductsRulesIDRuleIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete products rules Id rule Id not found response has a 5xx status code
+// IsServerError returns true when this delete products rules ID rule ID not found response has a 5xx status code
 func (o *DeleteProductsRulesIDRuleIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete products rules Id rule Id not found response a status code equal to that given
+// IsCode returns true when this delete products rules ID rule ID not found response a status code equal to that given
 func (o *DeleteProductsRulesIDRuleIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete products rules Id rule Id not found response
+// Code gets the status code for the delete products rules ID rule ID not found response
 func (o *DeleteProductsRulesIDRuleIDNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteProductsRulesIDRuleIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIdRuleIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIDRuleIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteProductsRulesIDRuleIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIdRuleIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIDRuleIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteProductsRulesIDRuleIDNotFound) GetPayload() *models.ErrorResponse {
@@ -264,44 +265,44 @@ type DeleteProductsRulesIDRuleIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete products rules Id rule Id internal server error response has a 2xx status code
+// IsSuccess returns true when this delete products rules ID rule ID internal server error response has a 2xx status code
 func (o *DeleteProductsRulesIDRuleIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete products rules Id rule Id internal server error response has a 3xx status code
+// IsRedirect returns true when this delete products rules ID rule ID internal server error response has a 3xx status code
 func (o *DeleteProductsRulesIDRuleIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete products rules Id rule Id internal server error response has a 4xx status code
+// IsClientError returns true when this delete products rules ID rule ID internal server error response has a 4xx status code
 func (o *DeleteProductsRulesIDRuleIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete products rules Id rule Id internal server error response has a 5xx status code
+// IsServerError returns true when this delete products rules ID rule ID internal server error response has a 5xx status code
 func (o *DeleteProductsRulesIDRuleIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this delete products rules Id rule Id internal server error response a status code equal to that given
+// IsCode returns true when this delete products rules ID rule ID internal server error response a status code equal to that given
 func (o *DeleteProductsRulesIDRuleIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the delete products rules Id rule Id internal server error response
+// Code gets the status code for the delete products rules ID rule ID internal server error response
 func (o *DeleteProductsRulesIDRuleIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *DeleteProductsRulesIDRuleIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIdRuleIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIDRuleIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteProductsRulesIDRuleIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIdRuleIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/rules/{id}/{ruleId}][%d] deleteProductsRulesIDRuleIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteProductsRulesIDRuleIDInternalServerError) GetPayload() *models.ErrorResponse {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type GetIngestionSchedulesIDOK struct {
 	Payload *models.Schedule
 }
 
-// IsSuccess returns true when this get ingestion schedules Id o k response has a 2xx status code
+// IsSuccess returns true when this get ingestion schedules ID OK response has a 2xx status code
 func (o *GetIngestionSchedulesIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get ingestion schedules Id o k response has a 3xx status code
+// IsRedirect returns true when this get ingestion schedules ID OK response has a 3xx status code
 func (o *GetIngestionSchedulesIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion schedules Id o k response has a 4xx status code
+// IsClientError returns true when this get ingestion schedules ID OK response has a 4xx status code
 func (o *GetIngestionSchedulesIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get ingestion schedules Id o k response has a 5xx status code
+// IsServerError returns true when this get ingestion schedules ID OK response has a 5xx status code
 func (o *GetIngestionSchedulesIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get ingestion schedules Id o k response a status code equal to that given
+// IsCode returns true when this get ingestion schedules ID OK response a status code equal to that given
 func (o *GetIngestionSchedulesIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get ingestion schedules Id o k response
+// Code gets the status code for the get ingestion schedules ID OK response
 func (o *GetIngestionSchedulesIDOK) Code() int {
 	return 200
 }
 
 func (o *GetIngestionSchedulesIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIDOK %s", 200, payload)
 }
 
 func (o *GetIngestionSchedulesIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIDOK %s", 200, payload)
 }
 
 func (o *GetIngestionSchedulesIDOK) GetPayload() *models.Schedule {
@@ -130,44 +131,44 @@ type GetIngestionSchedulesIDUnauthorized struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get ingestion schedules Id unauthorized response has a 2xx status code
+// IsSuccess returns true when this get ingestion schedules ID unauthorized response has a 2xx status code
 func (o *GetIngestionSchedulesIDUnauthorized) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get ingestion schedules Id unauthorized response has a 3xx status code
+// IsRedirect returns true when this get ingestion schedules ID unauthorized response has a 3xx status code
 func (o *GetIngestionSchedulesIDUnauthorized) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion schedules Id unauthorized response has a 4xx status code
+// IsClientError returns true when this get ingestion schedules ID unauthorized response has a 4xx status code
 func (o *GetIngestionSchedulesIDUnauthorized) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get ingestion schedules Id unauthorized response has a 5xx status code
+// IsServerError returns true when this get ingestion schedules ID unauthorized response has a 5xx status code
 func (o *GetIngestionSchedulesIDUnauthorized) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get ingestion schedules Id unauthorized response a status code equal to that given
+// IsCode returns true when this get ingestion schedules ID unauthorized response a status code equal to that given
 func (o *GetIngestionSchedulesIDUnauthorized) IsCode(code int) bool {
 	return code == 401
 }
 
-// Code gets the status code for the get ingestion schedules Id unauthorized response
+// Code gets the status code for the get ingestion schedules ID unauthorized response
 func (o *GetIngestionSchedulesIDUnauthorized) Code() int {
 	return 401
 }
 
 func (o *GetIngestionSchedulesIDUnauthorized) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIdUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIDUnauthorized %s", 401, payload)
 }
 
 func (o *GetIngestionSchedulesIDUnauthorized) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIdUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIDUnauthorized %s", 401, payload)
 }
 
 func (o *GetIngestionSchedulesIDUnauthorized) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type GetIngestionSchedulesIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get ingestion schedules Id not found response has a 2xx status code
+// IsSuccess returns true when this get ingestion schedules ID not found response has a 2xx status code
 func (o *GetIngestionSchedulesIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get ingestion schedules Id not found response has a 3xx status code
+// IsRedirect returns true when this get ingestion schedules ID not found response has a 3xx status code
 func (o *GetIngestionSchedulesIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion schedules Id not found response has a 4xx status code
+// IsClientError returns true when this get ingestion schedules ID not found response has a 4xx status code
 func (o *GetIngestionSchedulesIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get ingestion schedules Id not found response has a 5xx status code
+// IsServerError returns true when this get ingestion schedules ID not found response has a 5xx status code
 func (o *GetIngestionSchedulesIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get ingestion schedules Id not found response a status code equal to that given
+// IsCode returns true when this get ingestion schedules ID not found response a status code equal to that given
 func (o *GetIngestionSchedulesIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get ingestion schedules Id not found response
+// Code gets the status code for the get ingestion schedules ID not found response
 func (o *GetIngestionSchedulesIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetIngestionSchedulesIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIDNotFound %s", 404, payload)
 }
 
 func (o *GetIngestionSchedulesIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIDNotFound %s", 404, payload)
 }
 
 func (o *GetIngestionSchedulesIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type GetIngestionSchedulesIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get ingestion schedules Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get ingestion schedules ID internal server error response has a 2xx status code
 func (o *GetIngestionSchedulesIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get ingestion schedules Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get ingestion schedules ID internal server error response has a 3xx status code
 func (o *GetIngestionSchedulesIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion schedules Id internal server error response has a 4xx status code
+// IsClientError returns true when this get ingestion schedules ID internal server error response has a 4xx status code
 func (o *GetIngestionSchedulesIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get ingestion schedules Id internal server error response has a 5xx status code
+// IsServerError returns true when this get ingestion schedules ID internal server error response has a 5xx status code
 func (o *GetIngestionSchedulesIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get ingestion schedules Id internal server error response a status code equal to that given
+// IsCode returns true when this get ingestion schedules ID internal server error response a status code equal to that given
 func (o *GetIngestionSchedulesIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get ingestion schedules Id internal server error response
+// Code gets the status code for the get ingestion schedules ID internal server error response
 func (o *GetIngestionSchedulesIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetIngestionSchedulesIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetIngestionSchedulesIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/schedules/{id}][%d] getIngestionSchedulesIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetIngestionSchedulesIDInternalServerError) GetPayload() *models.ErrorResponse {

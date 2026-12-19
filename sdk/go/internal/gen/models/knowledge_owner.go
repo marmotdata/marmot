@@ -14,7 +14,7 @@ import (
 // swagger:model KnowledgeOwner
 type KnowledgeOwner struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// name

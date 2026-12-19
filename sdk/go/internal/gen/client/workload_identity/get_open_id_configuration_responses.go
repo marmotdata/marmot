@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -44,44 +45,44 @@ type GetOpenIDConfigurationOK struct {
 	Payload *models.WorkloadidentityDiscovery
 }
 
-// IsSuccess returns true when this get open Id configuration o k response has a 2xx status code
+// IsSuccess returns true when this get open ID configuration OK response has a 2xx status code
 func (o *GetOpenIDConfigurationOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get open Id configuration o k response has a 3xx status code
+// IsRedirect returns true when this get open ID configuration OK response has a 3xx status code
 func (o *GetOpenIDConfigurationOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get open Id configuration o k response has a 4xx status code
+// IsClientError returns true when this get open ID configuration OK response has a 4xx status code
 func (o *GetOpenIDConfigurationOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get open Id configuration o k response has a 5xx status code
+// IsServerError returns true when this get open ID configuration OK response has a 5xx status code
 func (o *GetOpenIDConfigurationOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get open Id configuration o k response a status code equal to that given
+// IsCode returns true when this get open ID configuration OK response a status code equal to that given
 func (o *GetOpenIDConfigurationOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get open Id configuration o k response
+// Code gets the status code for the get open ID configuration OK response
 func (o *GetOpenIDConfigurationOK) Code() int {
 	return 200
 }
 
 func (o *GetOpenIDConfigurationOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /.well-known/openid-configuration][%d] getOpenIdConfigurationOK %s", 200, payload)
+	return fmt.Sprintf("[GET /.well-known/openid-configuration][%d] getOpenIDConfigurationOK %s", 200, payload)
 }
 
 func (o *GetOpenIDConfigurationOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /.well-known/openid-configuration][%d] getOpenIdConfigurationOK %s", 200, payload)
+	return fmt.Sprintf("[GET /.well-known/openid-configuration][%d] getOpenIDConfigurationOK %s", 200, payload)
 }
 
 func (o *GetOpenIDConfigurationOK) GetPayload() *models.WorkloadidentityDiscovery {

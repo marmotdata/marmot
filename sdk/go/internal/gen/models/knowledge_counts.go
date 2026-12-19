@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // KnowledgeCounts knowledge counts
@@ -57,8 +58,8 @@ func (m *KnowledgeCounts) validateByTeam(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.ByTeam); i++ {
-		if typeutils.IsZero(m.ByTeam[i]) { // not required
-			continue
+		if m.ByTeam[i] == nil {
+			return validate.Required("by_team"+"."+strconv.Itoa(i), "body", m.ByTeam[i])
 		}
 
 		if m.ByTeam[i] != nil {
@@ -102,7 +103,7 @@ func (m *KnowledgeCounts) contextValidateByTeam(ctx context.Context, formats str
 		if m.ByTeam[i] != nil {
 
 			if typeutils.IsZero(m.ByTeam[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ByTeam[i].ContextValidate(ctx, formats); err != nil {

@@ -14,7 +14,7 @@ import (
 // swagger:model QuerySource
 type QuerySource struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// ingest on query
@@ -26,7 +26,7 @@ type QuerySource struct {
 	// name
 	Name string `json:"name,omitempty"`
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
 	// queries last week

@@ -130,7 +130,7 @@ func (o *DeleteUsersMeConnectedAppsClientIDParams) WithClientID(clientID string)
 	return o
 }
 
-// SetClientID adds the clientId to the delete users me connected apps client ID params.
+// SetClientID adds the clientID to the delete users me connected apps client ID params.
 func (o *DeleteUsersMeConnectedAppsClientIDParams) SetClientID(clientID string) {
 	o.ClientID = clientID
 }

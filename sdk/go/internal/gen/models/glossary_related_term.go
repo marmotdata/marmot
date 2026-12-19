@@ -14,7 +14,7 @@ import (
 // swagger:model GlossaryRelatedTerm
 type GlossaryRelatedTerm struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// name

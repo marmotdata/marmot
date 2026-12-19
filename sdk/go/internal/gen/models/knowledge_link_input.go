@@ -17,7 +17,7 @@ type KnowledgeLinkInput struct {
 	// relation
 	Relation string `json:"relation,omitempty"`
 
-	// target id
+	// target ID
 	TargetID string `json:"target_id,omitempty"`
 }
 

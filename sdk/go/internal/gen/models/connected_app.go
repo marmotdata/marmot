@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // ConnectedApp connected app
@@ -18,7 +19,7 @@ import (
 // swagger:model ConnectedApp
 type ConnectedApp struct {
 
-	// client id
+	// client ID
 	ClientID string `json:"client_id,omitempty"`
 
 	// client name
@@ -33,7 +34,7 @@ type ConnectedApp struct {
 	// last authorised at
 	LastAuthorisedAt string `json:"last_authorised_at,omitempty"`
 
-	// redirect uri
+	// redirect URI
 	RedirectURI string `json:"redirect_uri,omitempty"`
 
 	// scope descriptions
@@ -63,8 +64,8 @@ func (m *ConnectedApp) validateScopeDescriptions(formats strfmt.Registry) error 
 	}
 
 	for i := 0; i < len(m.ScopeDescriptions); i++ {
-		if typeutils.IsZero(m.ScopeDescriptions[i]) { // not required
-			continue
+		if m.ScopeDescriptions[i] == nil {
+			return validate.Required("scope_descriptions"+"."+strconv.Itoa(i), "body", m.ScopeDescriptions[i])
 		}
 
 		if m.ScopeDescriptions[i] != nil {
@@ -108,7 +109,7 @@ func (m *ConnectedApp) contextValidateScopeDescriptions(ctx context.Context, for
 		if m.ScopeDescriptions[i] != nil {
 
 			if typeutils.IsZero(m.ScopeDescriptions[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ScopeDescriptions[i].ContextValidate(ctx, formats); err != nil {

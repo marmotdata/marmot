@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PostProductsImagesIDPurposeOK struct {
 	Payload *models.ProductImageMeta
 }
 
-// IsSuccess returns true when this post products images Id purpose o k response has a 2xx status code
+// IsSuccess returns true when this post products images ID purpose OK response has a 2xx status code
 func (o *PostProductsImagesIDPurposeOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post products images Id purpose o k response has a 3xx status code
+// IsRedirect returns true when this post products images ID purpose OK response has a 3xx status code
 func (o *PostProductsImagesIDPurposeOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post products images Id purpose o k response has a 4xx status code
+// IsClientError returns true when this post products images ID purpose OK response has a 4xx status code
 func (o *PostProductsImagesIDPurposeOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post products images Id purpose o k response has a 5xx status code
+// IsServerError returns true when this post products images ID purpose OK response has a 5xx status code
 func (o *PostProductsImagesIDPurposeOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post products images Id purpose o k response a status code equal to that given
+// IsCode returns true when this post products images ID purpose OK response a status code equal to that given
 func (o *PostProductsImagesIDPurposeOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post products images Id purpose o k response
+// Code gets the status code for the post products images ID purpose OK response
 func (o *PostProductsImagesIDPurposeOK) Code() int {
 	return 200
 }
 
 func (o *PostProductsImagesIDPurposeOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIdPurposeOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIDPurposeOK %s", 200, payload)
 }
 
 func (o *PostProductsImagesIDPurposeOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIdPurposeOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIDPurposeOK %s", 200, payload)
 }
 
 func (o *PostProductsImagesIDPurposeOK) GetPayload() *models.ProductImageMeta {
@@ -130,44 +131,44 @@ type PostProductsImagesIDPurposeBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post products images Id purpose bad request response has a 2xx status code
+// IsSuccess returns true when this post products images ID purpose bad request response has a 2xx status code
 func (o *PostProductsImagesIDPurposeBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post products images Id purpose bad request response has a 3xx status code
+// IsRedirect returns true when this post products images ID purpose bad request response has a 3xx status code
 func (o *PostProductsImagesIDPurposeBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post products images Id purpose bad request response has a 4xx status code
+// IsClientError returns true when this post products images ID purpose bad request response has a 4xx status code
 func (o *PostProductsImagesIDPurposeBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post products images Id purpose bad request response has a 5xx status code
+// IsServerError returns true when this post products images ID purpose bad request response has a 5xx status code
 func (o *PostProductsImagesIDPurposeBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post products images Id purpose bad request response a status code equal to that given
+// IsCode returns true when this post products images ID purpose bad request response a status code equal to that given
 func (o *PostProductsImagesIDPurposeBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the post products images Id purpose bad request response
+// Code gets the status code for the post products images ID purpose bad request response
 func (o *PostProductsImagesIDPurposeBadRequest) Code() int {
 	return 400
 }
 
 func (o *PostProductsImagesIDPurposeBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIdPurposeBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIDPurposeBadRequest %s", 400, payload)
 }
 
 func (o *PostProductsImagesIDPurposeBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIdPurposeBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIDPurposeBadRequest %s", 400, payload)
 }
 
 func (o *PostProductsImagesIDPurposeBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type PostProductsImagesIDPurposeNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post products images Id purpose not found response has a 2xx status code
+// IsSuccess returns true when this post products images ID purpose not found response has a 2xx status code
 func (o *PostProductsImagesIDPurposeNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post products images Id purpose not found response has a 3xx status code
+// IsRedirect returns true when this post products images ID purpose not found response has a 3xx status code
 func (o *PostProductsImagesIDPurposeNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post products images Id purpose not found response has a 4xx status code
+// IsClientError returns true when this post products images ID purpose not found response has a 4xx status code
 func (o *PostProductsImagesIDPurposeNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post products images Id purpose not found response has a 5xx status code
+// IsServerError returns true when this post products images ID purpose not found response has a 5xx status code
 func (o *PostProductsImagesIDPurposeNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post products images Id purpose not found response a status code equal to that given
+// IsCode returns true when this post products images ID purpose not found response a status code equal to that given
 func (o *PostProductsImagesIDPurposeNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post products images Id purpose not found response
+// Code gets the status code for the post products images ID purpose not found response
 func (o *PostProductsImagesIDPurposeNotFound) Code() int {
 	return 404
 }
 
 func (o *PostProductsImagesIDPurposeNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIdPurposeNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIDPurposeNotFound %s", 404, payload)
 }
 
 func (o *PostProductsImagesIDPurposeNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIdPurposeNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIDPurposeNotFound %s", 404, payload)
 }
 
 func (o *PostProductsImagesIDPurposeNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PostProductsImagesIDPurposeInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post products images Id purpose internal server error response has a 2xx status code
+// IsSuccess returns true when this post products images ID purpose internal server error response has a 2xx status code
 func (o *PostProductsImagesIDPurposeInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post products images Id purpose internal server error response has a 3xx status code
+// IsRedirect returns true when this post products images ID purpose internal server error response has a 3xx status code
 func (o *PostProductsImagesIDPurposeInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post products images Id purpose internal server error response has a 4xx status code
+// IsClientError returns true when this post products images ID purpose internal server error response has a 4xx status code
 func (o *PostProductsImagesIDPurposeInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post products images Id purpose internal server error response has a 5xx status code
+// IsServerError returns true when this post products images ID purpose internal server error response has a 5xx status code
 func (o *PostProductsImagesIDPurposeInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this post products images Id purpose internal server error response a status code equal to that given
+// IsCode returns true when this post products images ID purpose internal server error response a status code equal to that given
 func (o *PostProductsImagesIDPurposeInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the post products images Id purpose internal server error response
+// Code gets the status code for the post products images ID purpose internal server error response
 func (o *PostProductsImagesIDPurposeInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PostProductsImagesIDPurposeInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIdPurposeInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIDPurposeInternalServerError %s", 500, payload)
 }
 
 func (o *PostProductsImagesIDPurposeInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIdPurposeInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/products/images/{id}/{purpose}][%d] postProductsImagesIDPurposeInternalServerError %s", 500, payload)
 }
 
 func (o *PostProductsImagesIDPurposeInternalServerError) GetPayload() *models.ErrorResponse {

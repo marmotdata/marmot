@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type PostAssetsTagsIDOK struct {
 	Payload *models.Asset
 }
 
-// IsSuccess returns true when this post assets tags Id o k response has a 2xx status code
+// IsSuccess returns true when this post assets tags ID OK response has a 2xx status code
 func (o *PostAssetsTagsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post assets tags Id o k response has a 3xx status code
+// IsRedirect returns true when this post assets tags ID OK response has a 3xx status code
 func (o *PostAssetsTagsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post assets tags Id o k response has a 4xx status code
+// IsClientError returns true when this post assets tags ID OK response has a 4xx status code
 func (o *PostAssetsTagsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post assets tags Id o k response has a 5xx status code
+// IsServerError returns true when this post assets tags ID OK response has a 5xx status code
 func (o *PostAssetsTagsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post assets tags Id o k response a status code equal to that given
+// IsCode returns true when this post assets tags ID OK response a status code equal to that given
 func (o *PostAssetsTagsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post assets tags Id o k response
+// Code gets the status code for the post assets tags ID OK response
 func (o *PostAssetsTagsIDOK) Code() int {
 	return 200
 }
 
 func (o *PostAssetsTagsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIdOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIDOK %s", 200, payload)
 }
 
 func (o *PostAssetsTagsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIdOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIDOK %s", 200, payload)
 }
 
 func (o *PostAssetsTagsIDOK) GetPayload() *models.Asset {
@@ -124,44 +125,44 @@ type PostAssetsTagsIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post assets tags Id bad request response has a 2xx status code
+// IsSuccess returns true when this post assets tags ID bad request response has a 2xx status code
 func (o *PostAssetsTagsIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post assets tags Id bad request response has a 3xx status code
+// IsRedirect returns true when this post assets tags ID bad request response has a 3xx status code
 func (o *PostAssetsTagsIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post assets tags Id bad request response has a 4xx status code
+// IsClientError returns true when this post assets tags ID bad request response has a 4xx status code
 func (o *PostAssetsTagsIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post assets tags Id bad request response has a 5xx status code
+// IsServerError returns true when this post assets tags ID bad request response has a 5xx status code
 func (o *PostAssetsTagsIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post assets tags Id bad request response a status code equal to that given
+// IsCode returns true when this post assets tags ID bad request response a status code equal to that given
 func (o *PostAssetsTagsIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the post assets tags Id bad request response
+// Code gets the status code for the post assets tags ID bad request response
 func (o *PostAssetsTagsIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *PostAssetsTagsIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIDBadRequest %s", 400, payload)
 }
 
 func (o *PostAssetsTagsIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIDBadRequest %s", 400, payload)
 }
 
 func (o *PostAssetsTagsIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -192,44 +193,44 @@ type PostAssetsTagsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post assets tags Id not found response has a 2xx status code
+// IsSuccess returns true when this post assets tags ID not found response has a 2xx status code
 func (o *PostAssetsTagsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post assets tags Id not found response has a 3xx status code
+// IsRedirect returns true when this post assets tags ID not found response has a 3xx status code
 func (o *PostAssetsTagsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post assets tags Id not found response has a 4xx status code
+// IsClientError returns true when this post assets tags ID not found response has a 4xx status code
 func (o *PostAssetsTagsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post assets tags Id not found response has a 5xx status code
+// IsServerError returns true when this post assets tags ID not found response has a 5xx status code
 func (o *PostAssetsTagsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post assets tags Id not found response a status code equal to that given
+// IsCode returns true when this post assets tags ID not found response a status code equal to that given
 func (o *PostAssetsTagsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post assets tags Id not found response
+// Code gets the status code for the post assets tags ID not found response
 func (o *PostAssetsTagsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *PostAssetsTagsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIDNotFound %s", 404, payload)
 }
 
 func (o *PostAssetsTagsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/assets/tags/{id}][%d] postAssetsTagsIDNotFound %s", 404, payload)
 }
 
 func (o *PostAssetsTagsIDNotFound) GetPayload() *models.ErrorResponse {

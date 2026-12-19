@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // CommunityPluginSignInsResponse community plugin sign ins response
@@ -18,7 +19,7 @@ import (
 // swagger:model CommunityPluginSignInsResponse
 type CommunityPluginSignInsResponse struct {
 
-	// redirect uri
+	// redirect URI
 	RedirectURI string `json:"redirect_uri,omitempty"`
 
 	// sign ins
@@ -45,8 +46,8 @@ func (m *CommunityPluginSignInsResponse) validateSignIns(formats strfmt.Registry
 	}
 
 	for i := 0; i < len(m.SignIns); i++ {
-		if typeutils.IsZero(m.SignIns[i]) { // not required
-			continue
+		if m.SignIns[i] == nil {
+			return validate.Required("sign_ins"+"."+strconv.Itoa(i), "body", m.SignIns[i])
 		}
 
 		if m.SignIns[i] != nil {
@@ -90,7 +91,7 @@ func (m *CommunityPluginSignInsResponse) contextValidateSignIns(ctx context.Cont
 		if m.SignIns[i] != nil {
 
 			if typeutils.IsZero(m.SignIns[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.SignIns[i].ContextValidate(ctx, formats); err != nil {

@@ -146,7 +146,7 @@ func (o *GetAssetsMatchPatternParams) WithType(typeVar string) *GetAssetsMatchPa
 	return o
 }
 
-// SetType adds the type to the get assets match pattern params.
+// SetType adds the typeVar to the get assets match pattern params.
 func (o *GetAssetsMatchPatternParams) SetType(typeVar string) {
 	o.Type = typeVar
 }

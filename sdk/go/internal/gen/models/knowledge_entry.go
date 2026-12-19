@@ -20,7 +20,7 @@ import (
 // swagger:model KnowledgeEntry
 type KnowledgeEntry struct {
 
-	// asset id
+	// asset ID
 	AssetID string `json:"asset_id,omitempty"`
 
 	// EffectiveFrom and ReviewBy are dates written as YYYY-MM-DD.
@@ -128,8 +128,8 @@ func (m *KnowledgeEntry) validateLinks(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Links); i++ {
-		if typeutils.IsZero(m.Links[i]) { // not required
-			continue
+		if m.Links[i] == nil {
+			return validate.Required("links"+"."+strconv.Itoa(i), "body", m.Links[i])
 		}
 
 		if m.Links[i] != nil {
@@ -158,8 +158,8 @@ func (m *KnowledgeEntry) validateRules(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Rules); i++ {
-		if typeutils.IsZero(m.Rules[i]) { // not required
-			continue
+		if m.Rules[i] == nil {
+			return validate.Required("rules"+"."+strconv.Itoa(i), "body", m.Rules[i])
 		}
 
 		if m.Rules[i] != nil {
@@ -233,8 +233,8 @@ func (m *KnowledgeEntry) validateSupersededBy(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.SupersededBy); i++ {
-		if typeutils.IsZero(m.SupersededBy[i]) { // not required
-			continue
+		if m.SupersededBy[i] == nil {
+			return validate.Required("superseded_by"+"."+strconv.Itoa(i), "body", m.SupersededBy[i])
 		}
 
 		if m.SupersededBy[i] != nil {
@@ -307,7 +307,7 @@ func (m *KnowledgeEntry) contextValidateLinks(ctx context.Context, formats strfm
 		if m.Links[i] != nil {
 
 			if typeutils.IsZero(m.Links[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Links[i].ContextValidate(ctx, formats); err != nil {
@@ -336,7 +336,7 @@ func (m *KnowledgeEntry) contextValidateRules(ctx context.Context, formats strfm
 		if m.Rules[i] != nil {
 
 			if typeutils.IsZero(m.Rules[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Rules[i].ContextValidate(ctx, formats); err != nil {
@@ -365,7 +365,7 @@ func (m *KnowledgeEntry) contextValidateSupersededBy(ctx context.Context, format
 		if m.SupersededBy[i] != nil {
 
 			if typeutils.IsZero(m.SupersededBy[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.SupersededBy[i].ContextValidate(ctx, formats); err != nil {

@@ -17,7 +17,7 @@ type KnowledgeRelation struct {
 	// description
 	Description string `json:"description,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// inverse label

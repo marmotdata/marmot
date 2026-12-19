@@ -56,10 +56,10 @@ type ClientOption func(*runtime.ClientOperation)
 // ClientService is the interface for Client methods.
 type ClientService interface {
 
-	// GetWorkloadIdentity show marmot s workload identity issuer.
+	// GetWorkloadIdentity show marmots workload identity issuer.
 	GetWorkloadIdentity(params *GetWorkloadIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetWorkloadIdentityOK, error)
 
-	// GetWorkloadIdentityContext show marmot s workload identity issuer.
+	// GetWorkloadIdentityContext show marmots workload identity issuer.
 	GetWorkloadIdentityContext(ctx context.Context, params *GetWorkloadIdentityParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetWorkloadIdentityOK, error)
 
 	// PostWorkloadIdentityKeysRotate rotate the workload identity signing key.
@@ -83,7 +83,7 @@ type ClientService interface {
 	SetTransport(transport runtime.ContextualTransport)
 }
 
-// GetWorkloadIdentity shows marmot s workload identity issuer.
+// GetWorkloadIdentity shows marmots workload identity issuer.
 //
 // The issuer URL and key set URL a system trusts to accept Marmot's identity tokens, how pipelines are named in them, and the published keys. Never returns a private key..
 //
@@ -102,7 +102,7 @@ func (a *Client) GetWorkloadIdentity(params *GetWorkloadIdentityParams, authInfo
 	return a.GetWorkloadIdentityContext(ctx, params, authInfo, opts...)
 }
 
-// GetWorkloadIdentityContext shows marmot s workload identity issuer.
+// GetWorkloadIdentityContext shows marmots workload identity issuer.
 //
 // The issuer URL and key set URL a system trusts to accept Marmot's identity tokens, how pipelines are named in them, and the published keys. Never returns a private key..
 //

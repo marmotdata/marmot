@@ -146,7 +146,7 @@ func (o *DeleteServiceAccountsIDAPIKeysKeyIDParams) WithKeyID(keyID string) *Del
 	return o
 }
 
-// SetKeyID adds the keyId to the delete service accounts ID API keys key ID params.
+// SetKeyID adds the keyID to the delete service accounts ID API keys key ID params.
 func (o *DeleteServiceAccountsIDAPIKeysKeyIDParams) SetKeyID(keyID string) {
 	o.KeyID = keyID
 }

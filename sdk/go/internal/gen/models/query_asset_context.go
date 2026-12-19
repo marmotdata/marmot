@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // QueryAssetContext query asset context
@@ -18,7 +19,7 @@ import (
 // swagger:model QueryAssetContext
 type QueryAssetContext struct {
 
-	// asset id
+	// asset ID
 	AssetID string `json:"asset_id,omitempty"`
 
 	// certified
@@ -78,8 +79,8 @@ func (m *QueryAssetContext) validatePersonalData(formats strfmt.Registry) error 
 	}
 
 	for i := 0; i < len(m.PersonalData); i++ {
-		if typeutils.IsZero(m.PersonalData[i]) { // not required
-			continue
+		if m.PersonalData[i] == nil {
+			return validate.Required("personal_data"+"."+strconv.Itoa(i), "body", m.PersonalData[i])
 		}
 
 		if m.PersonalData[i] != nil {
@@ -123,7 +124,7 @@ func (m *QueryAssetContext) contextValidatePersonalData(ctx context.Context, for
 		if m.PersonalData[i] != nil {
 
 			if typeutils.IsZero(m.PersonalData[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.PersonalData[i].ContextValidate(ctx, formats); err != nil {

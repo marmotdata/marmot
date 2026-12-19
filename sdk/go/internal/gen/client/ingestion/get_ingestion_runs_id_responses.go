@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type GetIngestionRunsIDOK struct {
 	Payload *models.JobRun
 }
 
-// IsSuccess returns true when this get ingestion runs Id o k response has a 2xx status code
+// IsSuccess returns true when this get ingestion runs ID OK response has a 2xx status code
 func (o *GetIngestionRunsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get ingestion runs Id o k response has a 3xx status code
+// IsRedirect returns true when this get ingestion runs ID OK response has a 3xx status code
 func (o *GetIngestionRunsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion runs Id o k response has a 4xx status code
+// IsClientError returns true when this get ingestion runs ID OK response has a 4xx status code
 func (o *GetIngestionRunsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get ingestion runs Id o k response has a 5xx status code
+// IsServerError returns true when this get ingestion runs ID OK response has a 5xx status code
 func (o *GetIngestionRunsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get ingestion runs Id o k response a status code equal to that given
+// IsCode returns true when this get ingestion runs ID OK response a status code equal to that given
 func (o *GetIngestionRunsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get ingestion runs Id o k response
+// Code gets the status code for the get ingestion runs ID OK response
 func (o *GetIngestionRunsIDOK) Code() int {
 	return 200
 }
 
 func (o *GetIngestionRunsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIDOK %s", 200, payload)
 }
 
 func (o *GetIngestionRunsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIDOK %s", 200, payload)
 }
 
 func (o *GetIngestionRunsIDOK) GetPayload() *models.JobRun {
@@ -130,44 +131,44 @@ type GetIngestionRunsIDUnauthorized struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get ingestion runs Id unauthorized response has a 2xx status code
+// IsSuccess returns true when this get ingestion runs ID unauthorized response has a 2xx status code
 func (o *GetIngestionRunsIDUnauthorized) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get ingestion runs Id unauthorized response has a 3xx status code
+// IsRedirect returns true when this get ingestion runs ID unauthorized response has a 3xx status code
 func (o *GetIngestionRunsIDUnauthorized) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion runs Id unauthorized response has a 4xx status code
+// IsClientError returns true when this get ingestion runs ID unauthorized response has a 4xx status code
 func (o *GetIngestionRunsIDUnauthorized) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get ingestion runs Id unauthorized response has a 5xx status code
+// IsServerError returns true when this get ingestion runs ID unauthorized response has a 5xx status code
 func (o *GetIngestionRunsIDUnauthorized) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get ingestion runs Id unauthorized response a status code equal to that given
+// IsCode returns true when this get ingestion runs ID unauthorized response a status code equal to that given
 func (o *GetIngestionRunsIDUnauthorized) IsCode(code int) bool {
 	return code == 401
 }
 
-// Code gets the status code for the get ingestion runs Id unauthorized response
+// Code gets the status code for the get ingestion runs ID unauthorized response
 func (o *GetIngestionRunsIDUnauthorized) Code() int {
 	return 401
 }
 
 func (o *GetIngestionRunsIDUnauthorized) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIdUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIDUnauthorized %s", 401, payload)
 }
 
 func (o *GetIngestionRunsIDUnauthorized) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIdUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIDUnauthorized %s", 401, payload)
 }
 
 func (o *GetIngestionRunsIDUnauthorized) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type GetIngestionRunsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get ingestion runs Id not found response has a 2xx status code
+// IsSuccess returns true when this get ingestion runs ID not found response has a 2xx status code
 func (o *GetIngestionRunsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get ingestion runs Id not found response has a 3xx status code
+// IsRedirect returns true when this get ingestion runs ID not found response has a 3xx status code
 func (o *GetIngestionRunsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion runs Id not found response has a 4xx status code
+// IsClientError returns true when this get ingestion runs ID not found response has a 4xx status code
 func (o *GetIngestionRunsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get ingestion runs Id not found response has a 5xx status code
+// IsServerError returns true when this get ingestion runs ID not found response has a 5xx status code
 func (o *GetIngestionRunsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get ingestion runs Id not found response a status code equal to that given
+// IsCode returns true when this get ingestion runs ID not found response a status code equal to that given
 func (o *GetIngestionRunsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get ingestion runs Id not found response
+// Code gets the status code for the get ingestion runs ID not found response
 func (o *GetIngestionRunsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetIngestionRunsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIDNotFound %s", 404, payload)
 }
 
 func (o *GetIngestionRunsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIDNotFound %s", 404, payload)
 }
 
 func (o *GetIngestionRunsIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type GetIngestionRunsIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get ingestion runs Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get ingestion runs ID internal server error response has a 2xx status code
 func (o *GetIngestionRunsIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get ingestion runs Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get ingestion runs ID internal server error response has a 3xx status code
 func (o *GetIngestionRunsIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion runs Id internal server error response has a 4xx status code
+// IsClientError returns true when this get ingestion runs ID internal server error response has a 4xx status code
 func (o *GetIngestionRunsIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get ingestion runs Id internal server error response has a 5xx status code
+// IsServerError returns true when this get ingestion runs ID internal server error response has a 5xx status code
 func (o *GetIngestionRunsIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get ingestion runs Id internal server error response a status code equal to that given
+// IsCode returns true when this get ingestion runs ID internal server error response a status code equal to that given
 func (o *GetIngestionRunsIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get ingestion runs Id internal server error response
+// Code gets the status code for the get ingestion runs ID internal server error response
 func (o *GetIngestionRunsIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetIngestionRunsIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetIngestionRunsIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}][%d] getIngestionRunsIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetIngestionRunsIDInternalServerError) GetPayload() *models.ErrorResponse {

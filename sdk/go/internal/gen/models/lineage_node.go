@@ -23,7 +23,7 @@ type LineageNode struct {
 	// depth
 	Depth int64 `json:"depth,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// LastRunStatus is the outcome of the latest run recorded against the asset: succeeded, failed or running. Empty when it has no runs.

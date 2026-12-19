@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // CurrentUser current user
@@ -24,7 +25,7 @@ type CurrentUser struct {
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// identities
@@ -108,8 +109,8 @@ func (m *CurrentUser) validateIdentities(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Identities); i++ {
-		if typeutils.IsZero(m.Identities[i]) { // not required
-			continue
+		if m.Identities[i] == nil {
+			return validate.Required("identities"+"."+strconv.Itoa(i), "body", m.Identities[i])
 		}
 
 		if m.Identities[i] != nil {
@@ -138,8 +139,8 @@ func (m *CurrentUser) validateRoleSources(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.RoleSources); i++ {
-		if typeutils.IsZero(m.RoleSources[i]) { // not required
-			continue
+		if m.RoleSources[i] == nil {
+			return validate.Required("role_sources"+"."+strconv.Itoa(i), "body", m.RoleSources[i])
 		}
 
 		if m.RoleSources[i] != nil {
@@ -168,8 +169,8 @@ func (m *CurrentUser) validateRoles(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Roles); i++ {
-		if typeutils.IsZero(m.Roles[i]) { // not required
-			continue
+		if m.Roles[i] == nil {
+			return validate.Required("roles"+"."+strconv.Itoa(i), "body", m.Roles[i])
 		}
 
 		if m.Roles[i] != nil {
@@ -198,8 +199,8 @@ func (m *CurrentUser) validateTeams(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Teams); i++ {
-		if typeutils.IsZero(m.Teams[i]) { // not required
-			continue
+		if m.Teams[i] == nil {
+			return validate.Required("teams"+"."+strconv.Itoa(i), "body", m.Teams[i])
 		}
 
 		if m.Teams[i] != nil {
@@ -255,7 +256,7 @@ func (m *CurrentUser) contextValidateIdentities(ctx context.Context, formats str
 		if m.Identities[i] != nil {
 
 			if typeutils.IsZero(m.Identities[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Identities[i].ContextValidate(ctx, formats); err != nil {
@@ -284,7 +285,7 @@ func (m *CurrentUser) contextValidateRoleSources(ctx context.Context, formats st
 		if m.RoleSources[i] != nil {
 
 			if typeutils.IsZero(m.RoleSources[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.RoleSources[i].ContextValidate(ctx, formats); err != nil {
@@ -313,7 +314,7 @@ func (m *CurrentUser) contextValidateRoles(ctx context.Context, formats strfmt.R
 		if m.Roles[i] != nil {
 
 			if typeutils.IsZero(m.Roles[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Roles[i].ContextValidate(ctx, formats); err != nil {
@@ -342,7 +343,7 @@ func (m *CurrentUser) contextValidateTeams(ctx context.Context, formats strfmt.R
 		if m.Teams[i] != nil {
 
 			if typeutils.IsZero(m.Teams[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Teams[i].ContextValidate(ctx, formats); err != nil {

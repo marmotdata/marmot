@@ -26,13 +26,13 @@ type PluginserveEnrolResult struct {
 	// certificate
 	Certificate string `json:"certificate,omitempty"`
 
-	// enrolment id
+	// enrolment ID
 	EnrolmentID string `json:"enrolment_id,omitempty"`
 
 	// expires at
 	ExpiresAt string `json:"expires_at,omitempty"`
 
-	// instance id
+	// instance ID
 	InstanceID string `json:"instance_id,omitempty"`
 
 	// port

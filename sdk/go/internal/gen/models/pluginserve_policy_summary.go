@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // PluginservePolicySummary pluginserve policy summary
@@ -61,8 +62,8 @@ func (m *PluginservePolicySummary) validateTools(formats strfmt.Registry) error 
 	}
 
 	for i := 0; i < len(m.Tools); i++ {
-		if typeutils.IsZero(m.Tools[i]) { // not required
-			continue
+		if m.Tools[i] == nil {
+			return validate.Required("tools"+"."+strconv.Itoa(i), "body", m.Tools[i])
 		}
 
 		if m.Tools[i] != nil {
@@ -91,8 +92,8 @@ func (m *PluginservePolicySummary) validateTriggers(formats strfmt.Registry) err
 	}
 
 	for i := 0; i < len(m.Triggers); i++ {
-		if typeutils.IsZero(m.Triggers[i]) { // not required
-			continue
+		if m.Triggers[i] == nil {
+			return validate.Required("triggers"+"."+strconv.Itoa(i), "body", m.Triggers[i])
 		}
 
 		if m.Triggers[i] != nil {
@@ -140,7 +141,7 @@ func (m *PluginservePolicySummary) contextValidateTools(ctx context.Context, for
 		if m.Tools[i] != nil {
 
 			if typeutils.IsZero(m.Tools[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Tools[i].ContextValidate(ctx, formats); err != nil {
@@ -169,7 +170,7 @@ func (m *PluginservePolicySummary) contextValidateTriggers(ctx context.Context, 
 		if m.Triggers[i] != nil {
 
 			if typeutils.IsZero(m.Triggers[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Triggers[i].ContextValidate(ctx, formats); err != nil {

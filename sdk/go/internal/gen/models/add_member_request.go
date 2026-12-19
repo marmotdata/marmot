@@ -17,7 +17,7 @@ type AddMemberRequest struct {
 	// role
 	Role string `json:"role,omitempty"`
 
-	// user id
+	// user ID
 	UserID string `json:"user_id,omitempty"`
 }
 

@@ -20,7 +20,7 @@ type PluginInstanceStatus struct {
 	// last used at
 	LastUsedAt string `json:"last_used_at,omitempty"`
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
 	// restarts

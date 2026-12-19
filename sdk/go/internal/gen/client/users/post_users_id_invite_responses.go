@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,44 +51,44 @@ type PostUsersIDInviteOK struct {
 	Payload *models.InviteResponse
 }
 
-// IsSuccess returns true when this post users Id invite o k response has a 2xx status code
+// IsSuccess returns true when this post users ID invite OK response has a 2xx status code
 func (o *PostUsersIDInviteOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post users Id invite o k response has a 3xx status code
+// IsRedirect returns true when this post users ID invite OK response has a 3xx status code
 func (o *PostUsersIDInviteOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post users Id invite o k response has a 4xx status code
+// IsClientError returns true when this post users ID invite OK response has a 4xx status code
 func (o *PostUsersIDInviteOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post users Id invite o k response has a 5xx status code
+// IsServerError returns true when this post users ID invite OK response has a 5xx status code
 func (o *PostUsersIDInviteOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post users Id invite o k response a status code equal to that given
+// IsCode returns true when this post users ID invite OK response a status code equal to that given
 func (o *PostUsersIDInviteOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post users Id invite o k response
+// Code gets the status code for the post users ID invite OK response
 func (o *PostUsersIDInviteOK) Code() int {
 	return 200
 }
 
 func (o *PostUsersIDInviteOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/invites/{id}/renew][%d] postUsersIdInviteOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/users/invites/{id}/renew][%d] postUsersIDInviteOK %s", 200, payload)
 }
 
 func (o *PostUsersIDInviteOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/invites/{id}/renew][%d] postUsersIdInviteOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/users/invites/{id}/renew][%d] postUsersIDInviteOK %s", 200, payload)
 }
 
 func (o *PostUsersIDInviteOK) GetPayload() *models.InviteResponse {
@@ -118,44 +119,44 @@ type PostUsersIDInviteConflict struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post users Id invite conflict response has a 2xx status code
+// IsSuccess returns true when this post users ID invite conflict response has a 2xx status code
 func (o *PostUsersIDInviteConflict) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post users Id invite conflict response has a 3xx status code
+// IsRedirect returns true when this post users ID invite conflict response has a 3xx status code
 func (o *PostUsersIDInviteConflict) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post users Id invite conflict response has a 4xx status code
+// IsClientError returns true when this post users ID invite conflict response has a 4xx status code
 func (o *PostUsersIDInviteConflict) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post users Id invite conflict response has a 5xx status code
+// IsServerError returns true when this post users ID invite conflict response has a 5xx status code
 func (o *PostUsersIDInviteConflict) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post users Id invite conflict response a status code equal to that given
+// IsCode returns true when this post users ID invite conflict response a status code equal to that given
 func (o *PostUsersIDInviteConflict) IsCode(code int) bool {
 	return code == 409
 }
 
-// Code gets the status code for the post users Id invite conflict response
+// Code gets the status code for the post users ID invite conflict response
 func (o *PostUsersIDInviteConflict) Code() int {
 	return 409
 }
 
 func (o *PostUsersIDInviteConflict) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/invites/{id}/renew][%d] postUsersIdInviteConflict %s", 409, payload)
+	return fmt.Sprintf("[POST /api/v1/users/invites/{id}/renew][%d] postUsersIDInviteConflict %s", 409, payload)
 }
 
 func (o *PostUsersIDInviteConflict) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/invites/{id}/renew][%d] postUsersIdInviteConflict %s", 409, payload)
+	return fmt.Sprintf("[POST /api/v1/users/invites/{id}/renew][%d] postUsersIDInviteConflict %s", 409, payload)
 }
 
 func (o *PostUsersIDInviteConflict) GetPayload() *models.ErrorResponse {

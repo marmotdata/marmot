@@ -20,7 +20,7 @@ type BannerResponse struct {
 	// enabled
 	Enabled bool `json:"enabled,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// message

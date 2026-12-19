@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type GetGlossarySuggestedAssetsIDOK struct {
 	Payload *models.GlossarySuggestedAssetsResponse
 }
 
-// IsSuccess returns true when this get glossary suggested assets Id o k response has a 2xx status code
+// IsSuccess returns true when this get glossary suggested assets ID OK response has a 2xx status code
 func (o *GetGlossarySuggestedAssetsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get glossary suggested assets Id o k response has a 3xx status code
+// IsRedirect returns true when this get glossary suggested assets ID OK response has a 3xx status code
 func (o *GetGlossarySuggestedAssetsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get glossary suggested assets Id o k response has a 4xx status code
+// IsClientError returns true when this get glossary suggested assets ID OK response has a 4xx status code
 func (o *GetGlossarySuggestedAssetsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get glossary suggested assets Id o k response has a 5xx status code
+// IsServerError returns true when this get glossary suggested assets ID OK response has a 5xx status code
 func (o *GetGlossarySuggestedAssetsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get glossary suggested assets Id o k response a status code equal to that given
+// IsCode returns true when this get glossary suggested assets ID OK response a status code equal to that given
 func (o *GetGlossarySuggestedAssetsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get glossary suggested assets Id o k response
+// Code gets the status code for the get glossary suggested assets ID OK response
 func (o *GetGlossarySuggestedAssetsIDOK) Code() int {
 	return 200
 }
 
 func (o *GetGlossarySuggestedAssetsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIDOK %s", 200, payload)
 }
 
 func (o *GetGlossarySuggestedAssetsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIDOK %s", 200, payload)
 }
 
 func (o *GetGlossarySuggestedAssetsIDOK) GetPayload() *models.GlossarySuggestedAssetsResponse {
@@ -124,44 +125,44 @@ type GetGlossarySuggestedAssetsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get glossary suggested assets Id not found response has a 2xx status code
+// IsSuccess returns true when this get glossary suggested assets ID not found response has a 2xx status code
 func (o *GetGlossarySuggestedAssetsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get glossary suggested assets Id not found response has a 3xx status code
+// IsRedirect returns true when this get glossary suggested assets ID not found response has a 3xx status code
 func (o *GetGlossarySuggestedAssetsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get glossary suggested assets Id not found response has a 4xx status code
+// IsClientError returns true when this get glossary suggested assets ID not found response has a 4xx status code
 func (o *GetGlossarySuggestedAssetsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get glossary suggested assets Id not found response has a 5xx status code
+// IsServerError returns true when this get glossary suggested assets ID not found response has a 5xx status code
 func (o *GetGlossarySuggestedAssetsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get glossary suggested assets Id not found response a status code equal to that given
+// IsCode returns true when this get glossary suggested assets ID not found response a status code equal to that given
 func (o *GetGlossarySuggestedAssetsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get glossary suggested assets Id not found response
+// Code gets the status code for the get glossary suggested assets ID not found response
 func (o *GetGlossarySuggestedAssetsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetGlossarySuggestedAssetsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIDNotFound %s", 404, payload)
 }
 
 func (o *GetGlossarySuggestedAssetsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIDNotFound %s", 404, payload)
 }
 
 func (o *GetGlossarySuggestedAssetsIDNotFound) GetPayload() *models.ErrorResponse {
@@ -192,44 +193,44 @@ type GetGlossarySuggestedAssetsIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get glossary suggested assets Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get glossary suggested assets ID internal server error response has a 2xx status code
 func (o *GetGlossarySuggestedAssetsIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get glossary suggested assets Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get glossary suggested assets ID internal server error response has a 3xx status code
 func (o *GetGlossarySuggestedAssetsIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get glossary suggested assets Id internal server error response has a 4xx status code
+// IsClientError returns true when this get glossary suggested assets ID internal server error response has a 4xx status code
 func (o *GetGlossarySuggestedAssetsIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get glossary suggested assets Id internal server error response has a 5xx status code
+// IsServerError returns true when this get glossary suggested assets ID internal server error response has a 5xx status code
 func (o *GetGlossarySuggestedAssetsIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get glossary suggested assets Id internal server error response a status code equal to that given
+// IsCode returns true when this get glossary suggested assets ID internal server error response a status code equal to that given
 func (o *GetGlossarySuggestedAssetsIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get glossary suggested assets Id internal server error response
+// Code gets the status code for the get glossary suggested assets ID internal server error response
 func (o *GetGlossarySuggestedAssetsIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetGlossarySuggestedAssetsIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetGlossarySuggestedAssetsIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/glossary/suggested-assets/{id}][%d] getGlossarySuggestedAssetsIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetGlossarySuggestedAssetsIDInternalServerError) GetPayload() *models.ErrorResponse {

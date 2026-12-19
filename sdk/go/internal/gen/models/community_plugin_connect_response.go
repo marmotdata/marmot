@@ -14,7 +14,7 @@ import (
 // swagger:model CommunityPluginConnectResponse
 type CommunityPluginConnectResponse struct {
 
-	// url
+	// URL
 	URL string `json:"url,omitempty"`
 }
 

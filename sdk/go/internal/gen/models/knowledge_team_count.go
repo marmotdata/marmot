@@ -17,7 +17,7 @@ type KnowledgeTeamCount struct {
 	// count
 	Count int64 `json:"count,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// name

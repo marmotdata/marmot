@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // KnowledgeSaveInput knowledge save input
@@ -64,8 +65,8 @@ func (m *KnowledgeSaveInput) validateLinks(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Links); i++ {
-		if typeutils.IsZero(m.Links[i]) { // not required
-			continue
+		if m.Links[i] == nil {
+			return validate.Required("links"+"."+strconv.Itoa(i), "body", m.Links[i])
 		}
 
 		if m.Links[i] != nil {
@@ -94,8 +95,8 @@ func (m *KnowledgeSaveInput) validateRules(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Rules); i++ {
-		if typeutils.IsZero(m.Rules[i]) { // not required
-			continue
+		if m.Rules[i] == nil {
+			return validate.Required("rules"+"."+strconv.Itoa(i), "body", m.Rules[i])
 		}
 
 		if m.Rules[i] != nil {
@@ -143,7 +144,7 @@ func (m *KnowledgeSaveInput) contextValidateLinks(ctx context.Context, formats s
 		if m.Links[i] != nil {
 
 			if typeutils.IsZero(m.Links[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Links[i].ContextValidate(ctx, formats); err != nil {
@@ -172,7 +173,7 @@ func (m *KnowledgeSaveInput) contextValidateRules(ctx context.Context, formats s
 		if m.Rules[i] != nil {
 
 			if typeutils.IsZero(m.Rules[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Rules[i].ContextValidate(ctx, formats); err != nil {

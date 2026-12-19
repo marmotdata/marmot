@@ -14,7 +14,7 @@ import (
 // swagger:model ProfileTeam
 type ProfileTeam struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// name

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type DeleteSsoTeamMappingsIDOK struct {
 	Payload *models.MessageResponse
 }
 
-// IsSuccess returns true when this delete sso team mappings Id o k response has a 2xx status code
+// IsSuccess returns true when this delete sso team mappings ID OK response has a 2xx status code
 func (o *DeleteSsoTeamMappingsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete sso team mappings Id o k response has a 3xx status code
+// IsRedirect returns true when this delete sso team mappings ID OK response has a 3xx status code
 func (o *DeleteSsoTeamMappingsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete sso team mappings Id o k response has a 4xx status code
+// IsClientError returns true when this delete sso team mappings ID OK response has a 4xx status code
 func (o *DeleteSsoTeamMappingsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete sso team mappings Id o k response has a 5xx status code
+// IsServerError returns true when this delete sso team mappings ID OK response has a 5xx status code
 func (o *DeleteSsoTeamMappingsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete sso team mappings Id o k response a status code equal to that given
+// IsCode returns true when this delete sso team mappings ID OK response a status code equal to that given
 func (o *DeleteSsoTeamMappingsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the delete sso team mappings Id o k response
+// Code gets the status code for the delete sso team mappings ID OK response
 func (o *DeleteSsoTeamMappingsIDOK) Code() int {
 	return 200
 }
 
 func (o *DeleteSsoTeamMappingsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIdOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIDOK %s", 200, payload)
 }
 
 func (o *DeleteSsoTeamMappingsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIdOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIDOK %s", 200, payload)
 }
 
 func (o *DeleteSsoTeamMappingsIDOK) GetPayload() *models.MessageResponse {
@@ -124,44 +125,44 @@ type DeleteSsoTeamMappingsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete sso team mappings Id not found response has a 2xx status code
+// IsSuccess returns true when this delete sso team mappings ID not found response has a 2xx status code
 func (o *DeleteSsoTeamMappingsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete sso team mappings Id not found response has a 3xx status code
+// IsRedirect returns true when this delete sso team mappings ID not found response has a 3xx status code
 func (o *DeleteSsoTeamMappingsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete sso team mappings Id not found response has a 4xx status code
+// IsClientError returns true when this delete sso team mappings ID not found response has a 4xx status code
 func (o *DeleteSsoTeamMappingsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete sso team mappings Id not found response has a 5xx status code
+// IsServerError returns true when this delete sso team mappings ID not found response has a 5xx status code
 func (o *DeleteSsoTeamMappingsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete sso team mappings Id not found response a status code equal to that given
+// IsCode returns true when this delete sso team mappings ID not found response a status code equal to that given
 func (o *DeleteSsoTeamMappingsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete sso team mappings Id not found response
+// Code gets the status code for the delete sso team mappings ID not found response
 func (o *DeleteSsoTeamMappingsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteSsoTeamMappingsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteSsoTeamMappingsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteSsoTeamMappingsIDNotFound) GetPayload() *models.ErrorResponse {
@@ -192,44 +193,44 @@ type DeleteSsoTeamMappingsIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete sso team mappings Id internal server error response has a 2xx status code
+// IsSuccess returns true when this delete sso team mappings ID internal server error response has a 2xx status code
 func (o *DeleteSsoTeamMappingsIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete sso team mappings Id internal server error response has a 3xx status code
+// IsRedirect returns true when this delete sso team mappings ID internal server error response has a 3xx status code
 func (o *DeleteSsoTeamMappingsIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete sso team mappings Id internal server error response has a 4xx status code
+// IsClientError returns true when this delete sso team mappings ID internal server error response has a 4xx status code
 func (o *DeleteSsoTeamMappingsIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete sso team mappings Id internal server error response has a 5xx status code
+// IsServerError returns true when this delete sso team mappings ID internal server error response has a 5xx status code
 func (o *DeleteSsoTeamMappingsIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this delete sso team mappings Id internal server error response a status code equal to that given
+// IsCode returns true when this delete sso team mappings ID internal server error response a status code equal to that given
 func (o *DeleteSsoTeamMappingsIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the delete sso team mappings Id internal server error response
+// Code gets the status code for the delete sso team mappings ID internal server error response
 func (o *DeleteSsoTeamMappingsIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *DeleteSsoTeamMappingsIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteSsoTeamMappingsIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/sso/team-mappings/{id}][%d] deleteSsoTeamMappingsIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteSsoTeamMappingsIDInternalServerError) GetPayload() *models.ErrorResponse {

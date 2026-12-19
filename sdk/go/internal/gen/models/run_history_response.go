@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // RunHistoryResponse run history response
@@ -51,8 +52,8 @@ func (m *RunHistoryResponse) validateRunHistory(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.RunHistory); i++ {
-		if typeutils.IsZero(m.RunHistory[i]) { // not required
-			continue
+		if m.RunHistory[i] == nil {
+			return validate.Required("run_history"+"."+strconv.Itoa(i), "body", m.RunHistory[i])
 		}
 
 		if m.RunHistory[i] != nil {
@@ -96,7 +97,7 @@ func (m *RunHistoryResponse) contextValidateRunHistory(ctx context.Context, form
 		if m.RunHistory[i] != nil {
 
 			if typeutils.IsZero(m.RunHistory[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.RunHistory[i].ContextValidate(ctx, formats); err != nil {

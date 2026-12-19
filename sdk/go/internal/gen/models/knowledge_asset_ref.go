@@ -14,7 +14,7 @@ import (
 // swagger:model KnowledgeAssetRef
 type KnowledgeAssetRef struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// mrn

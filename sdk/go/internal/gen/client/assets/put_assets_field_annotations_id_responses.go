@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PutAssetsFieldAnnotationsIDOK struct {
 	Payload *models.FieldAnnotationsResponse
 }
 
-// IsSuccess returns true when this put assets field annotations Id o k response has a 2xx status code
+// IsSuccess returns true when this put assets field annotations ID OK response has a 2xx status code
 func (o *PutAssetsFieldAnnotationsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this put assets field annotations Id o k response has a 3xx status code
+// IsRedirect returns true when this put assets field annotations ID OK response has a 3xx status code
 func (o *PutAssetsFieldAnnotationsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put assets field annotations Id o k response has a 4xx status code
+// IsClientError returns true when this put assets field annotations ID OK response has a 4xx status code
 func (o *PutAssetsFieldAnnotationsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put assets field annotations Id o k response has a 5xx status code
+// IsServerError returns true when this put assets field annotations ID OK response has a 5xx status code
 func (o *PutAssetsFieldAnnotationsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put assets field annotations Id o k response a status code equal to that given
+// IsCode returns true when this put assets field annotations ID OK response a status code equal to that given
 func (o *PutAssetsFieldAnnotationsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the put assets field annotations Id o k response
+// Code gets the status code for the put assets field annotations ID OK response
 func (o *PutAssetsFieldAnnotationsIDOK) Code() int {
 	return 200
 }
 
 func (o *PutAssetsFieldAnnotationsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIDOK %s", 200, payload)
 }
 
 func (o *PutAssetsFieldAnnotationsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIDOK %s", 200, payload)
 }
 
 func (o *PutAssetsFieldAnnotationsIDOK) GetPayload() *models.FieldAnnotationsResponse {
@@ -130,44 +131,44 @@ type PutAssetsFieldAnnotationsIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put assets field annotations Id bad request response has a 2xx status code
+// IsSuccess returns true when this put assets field annotations ID bad request response has a 2xx status code
 func (o *PutAssetsFieldAnnotationsIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put assets field annotations Id bad request response has a 3xx status code
+// IsRedirect returns true when this put assets field annotations ID bad request response has a 3xx status code
 func (o *PutAssetsFieldAnnotationsIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put assets field annotations Id bad request response has a 4xx status code
+// IsClientError returns true when this put assets field annotations ID bad request response has a 4xx status code
 func (o *PutAssetsFieldAnnotationsIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put assets field annotations Id bad request response has a 5xx status code
+// IsServerError returns true when this put assets field annotations ID bad request response has a 5xx status code
 func (o *PutAssetsFieldAnnotationsIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put assets field annotations Id bad request response a status code equal to that given
+// IsCode returns true when this put assets field annotations ID bad request response a status code equal to that given
 func (o *PutAssetsFieldAnnotationsIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the put assets field annotations Id bad request response
+// Code gets the status code for the put assets field annotations ID bad request response
 func (o *PutAssetsFieldAnnotationsIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *PutAssetsFieldAnnotationsIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIDBadRequest %s", 400, payload)
 }
 
 func (o *PutAssetsFieldAnnotationsIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIDBadRequest %s", 400, payload)
 }
 
 func (o *PutAssetsFieldAnnotationsIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type PutAssetsFieldAnnotationsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put assets field annotations Id not found response has a 2xx status code
+// IsSuccess returns true when this put assets field annotations ID not found response has a 2xx status code
 func (o *PutAssetsFieldAnnotationsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put assets field annotations Id not found response has a 3xx status code
+// IsRedirect returns true when this put assets field annotations ID not found response has a 3xx status code
 func (o *PutAssetsFieldAnnotationsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put assets field annotations Id not found response has a 4xx status code
+// IsClientError returns true when this put assets field annotations ID not found response has a 4xx status code
 func (o *PutAssetsFieldAnnotationsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put assets field annotations Id not found response has a 5xx status code
+// IsServerError returns true when this put assets field annotations ID not found response has a 5xx status code
 func (o *PutAssetsFieldAnnotationsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put assets field annotations Id not found response a status code equal to that given
+// IsCode returns true when this put assets field annotations ID not found response a status code equal to that given
 func (o *PutAssetsFieldAnnotationsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the put assets field annotations Id not found response
+// Code gets the status code for the put assets field annotations ID not found response
 func (o *PutAssetsFieldAnnotationsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *PutAssetsFieldAnnotationsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIDNotFound %s", 404, payload)
 }
 
 func (o *PutAssetsFieldAnnotationsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIDNotFound %s", 404, payload)
 }
 
 func (o *PutAssetsFieldAnnotationsIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PutAssetsFieldAnnotationsIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put assets field annotations Id internal server error response has a 2xx status code
+// IsSuccess returns true when this put assets field annotations ID internal server error response has a 2xx status code
 func (o *PutAssetsFieldAnnotationsIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put assets field annotations Id internal server error response has a 3xx status code
+// IsRedirect returns true when this put assets field annotations ID internal server error response has a 3xx status code
 func (o *PutAssetsFieldAnnotationsIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put assets field annotations Id internal server error response has a 4xx status code
+// IsClientError returns true when this put assets field annotations ID internal server error response has a 4xx status code
 func (o *PutAssetsFieldAnnotationsIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put assets field annotations Id internal server error response has a 5xx status code
+// IsServerError returns true when this put assets field annotations ID internal server error response has a 5xx status code
 func (o *PutAssetsFieldAnnotationsIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this put assets field annotations Id internal server error response a status code equal to that given
+// IsCode returns true when this put assets field annotations ID internal server error response a status code equal to that given
 func (o *PutAssetsFieldAnnotationsIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the put assets field annotations Id internal server error response
+// Code gets the status code for the put assets field annotations ID internal server error response
 func (o *PutAssetsFieldAnnotationsIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PutAssetsFieldAnnotationsIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutAssetsFieldAnnotationsIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/field-annotations/{id}][%d] putAssetsFieldAnnotationsIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutAssetsFieldAnnotationsIDInternalServerError) GetPayload() *models.ErrorResponse {

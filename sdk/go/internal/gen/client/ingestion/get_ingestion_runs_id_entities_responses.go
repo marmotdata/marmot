@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type GetIngestionRunsIDEntitiesOK struct {
 	Payload any
 }
 
-// IsSuccess returns true when this get ingestion runs Id entities o k response has a 2xx status code
+// IsSuccess returns true when this get ingestion runs ID entities OK response has a 2xx status code
 func (o *GetIngestionRunsIDEntitiesOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get ingestion runs Id entities o k response has a 3xx status code
+// IsRedirect returns true when this get ingestion runs ID entities OK response has a 3xx status code
 func (o *GetIngestionRunsIDEntitiesOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion runs Id entities o k response has a 4xx status code
+// IsClientError returns true when this get ingestion runs ID entities OK response has a 4xx status code
 func (o *GetIngestionRunsIDEntitiesOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get ingestion runs Id entities o k response has a 5xx status code
+// IsServerError returns true when this get ingestion runs ID entities OK response has a 5xx status code
 func (o *GetIngestionRunsIDEntitiesOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get ingestion runs Id entities o k response a status code equal to that given
+// IsCode returns true when this get ingestion runs ID entities OK response a status code equal to that given
 func (o *GetIngestionRunsIDEntitiesOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get ingestion runs Id entities o k response
+// Code gets the status code for the get ingestion runs ID entities OK response
 func (o *GetIngestionRunsIDEntitiesOK) Code() int {
 	return 200
 }
 
 func (o *GetIngestionRunsIDEntitiesOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIdEntitiesOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIDEntitiesOK %s", 200, payload)
 }
 
 func (o *GetIngestionRunsIDEntitiesOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIdEntitiesOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIDEntitiesOK %s", 200, payload)
 }
 
 func (o *GetIngestionRunsIDEntitiesOK) GetPayload() any {
@@ -128,44 +129,44 @@ type GetIngestionRunsIDEntitiesUnauthorized struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get ingestion runs Id entities unauthorized response has a 2xx status code
+// IsSuccess returns true when this get ingestion runs ID entities unauthorized response has a 2xx status code
 func (o *GetIngestionRunsIDEntitiesUnauthorized) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get ingestion runs Id entities unauthorized response has a 3xx status code
+// IsRedirect returns true when this get ingestion runs ID entities unauthorized response has a 3xx status code
 func (o *GetIngestionRunsIDEntitiesUnauthorized) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion runs Id entities unauthorized response has a 4xx status code
+// IsClientError returns true when this get ingestion runs ID entities unauthorized response has a 4xx status code
 func (o *GetIngestionRunsIDEntitiesUnauthorized) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get ingestion runs Id entities unauthorized response has a 5xx status code
+// IsServerError returns true when this get ingestion runs ID entities unauthorized response has a 5xx status code
 func (o *GetIngestionRunsIDEntitiesUnauthorized) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get ingestion runs Id entities unauthorized response a status code equal to that given
+// IsCode returns true when this get ingestion runs ID entities unauthorized response a status code equal to that given
 func (o *GetIngestionRunsIDEntitiesUnauthorized) IsCode(code int) bool {
 	return code == 401
 }
 
-// Code gets the status code for the get ingestion runs Id entities unauthorized response
+// Code gets the status code for the get ingestion runs ID entities unauthorized response
 func (o *GetIngestionRunsIDEntitiesUnauthorized) Code() int {
 	return 401
 }
 
 func (o *GetIngestionRunsIDEntitiesUnauthorized) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIdEntitiesUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIDEntitiesUnauthorized %s", 401, payload)
 }
 
 func (o *GetIngestionRunsIDEntitiesUnauthorized) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIdEntitiesUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIDEntitiesUnauthorized %s", 401, payload)
 }
 
 func (o *GetIngestionRunsIDEntitiesUnauthorized) GetPayload() *models.ErrorResponse {
@@ -196,44 +197,44 @@ type GetIngestionRunsIDEntitiesNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get ingestion runs Id entities not found response has a 2xx status code
+// IsSuccess returns true when this get ingestion runs ID entities not found response has a 2xx status code
 func (o *GetIngestionRunsIDEntitiesNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get ingestion runs Id entities not found response has a 3xx status code
+// IsRedirect returns true when this get ingestion runs ID entities not found response has a 3xx status code
 func (o *GetIngestionRunsIDEntitiesNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion runs Id entities not found response has a 4xx status code
+// IsClientError returns true when this get ingestion runs ID entities not found response has a 4xx status code
 func (o *GetIngestionRunsIDEntitiesNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get ingestion runs Id entities not found response has a 5xx status code
+// IsServerError returns true when this get ingestion runs ID entities not found response has a 5xx status code
 func (o *GetIngestionRunsIDEntitiesNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get ingestion runs Id entities not found response a status code equal to that given
+// IsCode returns true when this get ingestion runs ID entities not found response a status code equal to that given
 func (o *GetIngestionRunsIDEntitiesNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get ingestion runs Id entities not found response
+// Code gets the status code for the get ingestion runs ID entities not found response
 func (o *GetIngestionRunsIDEntitiesNotFound) Code() int {
 	return 404
 }
 
 func (o *GetIngestionRunsIDEntitiesNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIdEntitiesNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIDEntitiesNotFound %s", 404, payload)
 }
 
 func (o *GetIngestionRunsIDEntitiesNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIdEntitiesNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIDEntitiesNotFound %s", 404, payload)
 }
 
 func (o *GetIngestionRunsIDEntitiesNotFound) GetPayload() *models.ErrorResponse {
@@ -264,44 +265,44 @@ type GetIngestionRunsIDEntitiesInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get ingestion runs Id entities internal server error response has a 2xx status code
+// IsSuccess returns true when this get ingestion runs ID entities internal server error response has a 2xx status code
 func (o *GetIngestionRunsIDEntitiesInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get ingestion runs Id entities internal server error response has a 3xx status code
+// IsRedirect returns true when this get ingestion runs ID entities internal server error response has a 3xx status code
 func (o *GetIngestionRunsIDEntitiesInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion runs Id entities internal server error response has a 4xx status code
+// IsClientError returns true when this get ingestion runs ID entities internal server error response has a 4xx status code
 func (o *GetIngestionRunsIDEntitiesInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get ingestion runs Id entities internal server error response has a 5xx status code
+// IsServerError returns true when this get ingestion runs ID entities internal server error response has a 5xx status code
 func (o *GetIngestionRunsIDEntitiesInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get ingestion runs Id entities internal server error response a status code equal to that given
+// IsCode returns true when this get ingestion runs ID entities internal server error response a status code equal to that given
 func (o *GetIngestionRunsIDEntitiesInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get ingestion runs Id entities internal server error response
+// Code gets the status code for the get ingestion runs ID entities internal server error response
 func (o *GetIngestionRunsIDEntitiesInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetIngestionRunsIDEntitiesInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIdEntitiesInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIDEntitiesInternalServerError %s", 500, payload)
 }
 
 func (o *GetIngestionRunsIDEntitiesInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIdEntitiesInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/ingestion/runs/{id}/entities][%d] getIngestionRunsIDEntitiesInternalServerError %s", 500, payload)
 }
 
 func (o *GetIngestionRunsIDEntitiesInternalServerError) GetPayload() *models.ErrorResponse {

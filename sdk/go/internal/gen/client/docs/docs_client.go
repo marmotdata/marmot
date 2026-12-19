@@ -156,10 +156,10 @@ type ClientService interface {
 	// GetDocsPageContext get a documentation page.
 	GetDocsPageContext(ctx context.Context, params *GetDocsPageParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsPageOK, error)
 
-	// GetDocsPageImages list a page s images.
+	// GetDocsPageImages list a pages images.
 	GetDocsPageImages(params *GetDocsPageImagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsPageImagesOK, error)
 
-	// GetDocsPageImagesContext list a page s images.
+	// GetDocsPageImagesContext list a pages images.
 	GetDocsPageImagesContext(ctx context.Context, params *GetDocsPageImagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsPageImagesOK, error)
 
 	// PostDocsEntityPages create a documentation page.
@@ -861,7 +861,7 @@ func (a *Client) GetDocsPageContext(ctx context.Context, params *GetDocsPagePara
 	panic(msg)
 }
 
-// GetDocsPageImages lists a page s images.
+// GetDocsPageImages lists a pages images.
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -878,7 +878,7 @@ func (a *Client) GetDocsPageImages(params *GetDocsPageImagesParams, authInfo run
 	return a.GetDocsPageImagesContext(ctx, params, authInfo, opts...)
 }
 
-// GetDocsPageImagesContext lists a page s images.
+// GetDocsPageImagesContext lists a pages images.
 //
 // Do not use the deprecated [GetDocsPageImagesParams.Context] with this method: it would be ignored.
 func (a *Client) GetDocsPageImagesContext(ctx context.Context, params *GetDocsPageImagesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetDocsPageImagesOK, error) {

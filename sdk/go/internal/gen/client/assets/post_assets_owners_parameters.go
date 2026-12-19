@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -136,7 +137,7 @@ func (o *PostAssetsOwnersParams) WithAssetID(assetID string) *PostAssetsOwnersPa
 	return o
 }
 
-// SetAssetID adds the assetId to the post assets owners params.
+// SetAssetID adds the assetID to the post assets owners params.
 func (o *PostAssetsOwnersParams) SetAssetID(assetID string) {
 	o.AssetID = assetID
 }

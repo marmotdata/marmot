@@ -130,7 +130,7 @@ func (o *GetDocsImageParams) WithImageID(imageID string) *GetDocsImageParams {
 	return o
 }
 
-// SetImageID adds the imageId to the get docs image params.
+// SetImageID adds the imageID to the get docs image params.
 func (o *GetDocsImageParams) SetImageID(imageID string) {
 	o.ImageID = imageID
 }

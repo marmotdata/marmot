@@ -17,7 +17,7 @@ type WorkloadIdentityKey struct {
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// retires at

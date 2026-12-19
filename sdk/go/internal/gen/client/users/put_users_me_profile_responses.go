@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,32 +57,32 @@ type PutUsersMeProfileOK struct {
 	Payload *models.CurrentUser
 }
 
-// IsSuccess returns true when this put users me profile o k response has a 2xx status code
+// IsSuccess returns true when this put users me profile OK response has a 2xx status code
 func (o *PutUsersMeProfileOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this put users me profile o k response has a 3xx status code
+// IsRedirect returns true when this put users me profile OK response has a 3xx status code
 func (o *PutUsersMeProfileOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put users me profile o k response has a 4xx status code
+// IsClientError returns true when this put users me profile OK response has a 4xx status code
 func (o *PutUsersMeProfileOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put users me profile o k response has a 5xx status code
+// IsServerError returns true when this put users me profile OK response has a 5xx status code
 func (o *PutUsersMeProfileOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put users me profile o k response a status code equal to that given
+// IsCode returns true when this put users me profile OK response a status code equal to that given
 func (o *PutUsersMeProfileOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the put users me profile o k response
+// Code gets the status code for the put users me profile OK response
 func (o *PutUsersMeProfileOK) Code() int {
 	return 200
 }

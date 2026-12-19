@@ -86,10 +86,10 @@ type GetUsersParams struct {
 	// Search query for username or email
 	Query *string
 
-	// RoleIds.
+	// RoleIDs.
 	//
 	// Filter by role IDs
-	RoleIds []string
+	RoleIDs []string
 
 	// Status.
 	//
@@ -216,15 +216,15 @@ func (o *GetUsersParams) SetQuery(query *string) {
 	o.Query = query
 }
 
-// WithRoleIds adds the roleIds to the get users params.
-func (o *GetUsersParams) WithRoleIds(roleIds []string) *GetUsersParams {
-	o.SetRoleIds(roleIds)
+// WithRoleIDs adds the roleIDs to the get users params.
+func (o *GetUsersParams) WithRoleIDs(roleIDs []string) *GetUsersParams {
+	o.SetRoleIDs(roleIDs)
 	return o
 }
 
-// SetRoleIds adds the roleIds to the get users params.
-func (o *GetUsersParams) SetRoleIds(roleIds []string) {
-	o.RoleIds = roleIds
+// SetRoleIDs adds the roleIDs to the get users params.
+func (o *GetUsersParams) SetRoleIDs(roleIDs []string) {
+	o.RoleIDs = roleIDs
 }
 
 // WithStatus adds the status to the get users params.
@@ -324,13 +324,13 @@ func (o *GetUsersParams) WriteToRequest(r runtime.ClientRequest, reg strfmt.Regi
 		}
 	}
 
-	if o.RoleIds != nil {
+	if o.RoleIDs != nil {
 
 		// binding items for role_ids
-		joinedRoleIds := o.bindParamRoleIds(reg)
+		joinedRoleIDs := o.bindParamRoleIDs(reg)
 
 		// query array param role_ids
-		if err := r.SetQueryParam("role_ids", joinedRoleIds...); err != nil {
+		if err := r.SetQueryParam("role_ids", joinedRoleIDs...); err != nil {
 			return err
 		}
 	}
@@ -376,18 +376,18 @@ func (o *GetUsersParams) WriteToRequest(r runtime.ClientRequest, reg strfmt.Regi
 }
 
 // bindParamGetUsers binds the parameter role_ids.
-func (o *GetUsersParams) bindParamRoleIds(formats strfmt.Registry) []string {
-	roleIdsIR := o.RoleIds
+func (o *GetUsersParams) bindParamRoleIDs(formats strfmt.Registry) []string {
+	roleIDsIR := o.RoleIDs
 
-	var roleIdsIC []string
-	for _, roleIdsIIR := range roleIdsIR { // explode []string
+	var roleIDsIC []string
+	for _, roleIDsIIR := range roleIDsIR { // explode []string
 
-		roleIdsIIV := roleIdsIIR // string as string
-		roleIdsIC = append(roleIdsIC, roleIdsIIV)
+		roleIDsIIV := roleIDsIIR // string as string
+		roleIDsIC = append(roleIDsIC, roleIDsIIV)
 	}
 
 	// items.CollectionFormat: "csv"
-	roleIdsIS := stringutils.JoinByFormat(roleIdsIC, "csv")
+	roleIDsIS := stringutils.JoinByFormat(roleIDsIC, "csv")
 
-	return roleIdsIS
+	return roleIDsIS
 }

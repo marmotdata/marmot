@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -163,7 +164,7 @@ func (o *PutTeamsIDMembersUserIDRoleParams) WithUserID(userID string) *PutTeamsI
 	return o
 }
 
-// SetUserID adds the userId to the put teams ID members user ID role params.
+// SetUserID adds the userID to the put teams ID members user ID role params.
 func (o *PutTeamsIDMembersUserIDRoleParams) SetUserID(userID string) {
 	o.UserID = userID
 }

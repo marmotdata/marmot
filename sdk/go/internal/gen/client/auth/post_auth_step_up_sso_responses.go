@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -68,32 +69,32 @@ type PostAuthStepUpSsoOK struct {
 	Payload *models.StepUpSSOResponse
 }
 
-// IsSuccess returns true when this post auth step up sso o k response has a 2xx status code
+// IsSuccess returns true when this post auth step up sso OK response has a 2xx status code
 func (o *PostAuthStepUpSsoOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post auth step up sso o k response has a 3xx status code
+// IsRedirect returns true when this post auth step up sso OK response has a 3xx status code
 func (o *PostAuthStepUpSsoOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post auth step up sso o k response has a 4xx status code
+// IsClientError returns true when this post auth step up sso OK response has a 4xx status code
 func (o *PostAuthStepUpSsoOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post auth step up sso o k response has a 5xx status code
+// IsServerError returns true when this post auth step up sso OK response has a 5xx status code
 func (o *PostAuthStepUpSsoOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post auth step up sso o k response a status code equal to that given
+// IsCode returns true when this post auth step up sso OK response a status code equal to that given
 func (o *PostAuthStepUpSsoOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post auth step up sso o k response
+// Code gets the status code for the post auth step up sso OK response
 func (o *PostAuthStepUpSsoOK) Code() int {
 	return 200
 }

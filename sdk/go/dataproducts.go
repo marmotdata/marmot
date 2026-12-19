@@ -238,7 +238,7 @@ func (s *DataProductsService) Assets(ctx context.Context, id string, opts DataPr
 
 // AddAssets manually adds assets to a data product.
 func (s *DataProductsService) AddAssets(ctx context.Context, id string, assetIDs []string) error {
-	body := &models.AddDataProductAssetsRequest{AssetIds: assetIDs}
+	body := &models.AddDataProductAssetsRequest{AssetIDs: assetIDs}
 	p := products.NewPostProductsAssetsIDParams().WithContext(ctx).WithID(id).WithAssets(body)
 	_, err := s.gen.Products.PostProductsAssetsID(p, nil)
 	return mapErr(err)

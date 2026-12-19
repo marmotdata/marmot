@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // KnowledgeKindsResponse knowledge kinds response
@@ -49,8 +50,8 @@ func (m *KnowledgeKindsResponse) validateKinds(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Kinds); i++ {
-		if typeutils.IsZero(m.Kinds[i]) { // not required
-			continue
+		if m.Kinds[i] == nil {
+			return validate.Required("kinds"+"."+strconv.Itoa(i), "body", m.Kinds[i])
 		}
 
 		if m.Kinds[i] != nil {
@@ -79,8 +80,8 @@ func (m *KnowledgeKindsResponse) validateRelations(formats strfmt.Registry) erro
 	}
 
 	for i := 0; i < len(m.Relations); i++ {
-		if typeutils.IsZero(m.Relations[i]) { // not required
-			continue
+		if m.Relations[i] == nil {
+			return validate.Required("relations"+"."+strconv.Itoa(i), "body", m.Relations[i])
 		}
 
 		if m.Relations[i] != nil {
@@ -128,7 +129,7 @@ func (m *KnowledgeKindsResponse) contextValidateKinds(ctx context.Context, forma
 		if m.Kinds[i] != nil {
 
 			if typeutils.IsZero(m.Kinds[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Kinds[i].ContextValidate(ctx, formats); err != nil {
@@ -157,7 +158,7 @@ func (m *KnowledgeKindsResponse) contextValidateRelations(ctx context.Context, f
 		if m.Relations[i] != nil {
 
 			if typeutils.IsZero(m.Relations[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Relations[i].ContextValidate(ctx, formats); err != nil {

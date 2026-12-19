@@ -146,7 +146,7 @@ func (o *GetCommunityPluginAllowancesParams) WithPluginID(pluginID string) *GetC
 	return o
 }
 
-// SetPluginID adds the pluginId to the get community plugin allowances params.
+// SetPluginID adds the pluginID to the get community plugin allowances params.
 func (o *GetCommunityPluginAllowancesParams) SetPluginID(pluginID string) {
 	o.PluginID = pluginID
 }

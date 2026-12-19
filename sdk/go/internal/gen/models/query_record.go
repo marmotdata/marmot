@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // QueryRecord query record
@@ -45,7 +46,7 @@ type QueryRecord struct {
 	// error
 	Error string `json:"error,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// Origin names what caused the query, such as task_run:<id>, when something other than a person's request did.
@@ -54,7 +55,7 @@ type QueryRecord struct {
 	// OutcomeReason refines the decision and status, such as role, permission, policy, source_error, timeout, unreachable or cancelled.
 	OutcomeReason string `json:"outcome_reason,omitempty"`
 
-	// principal id
+	// principal ID
 	PrincipalID string `json:"principal_id,omitempty"`
 
 	// principal type
@@ -74,7 +75,7 @@ type QueryRecord struct {
 	// ServiceAccount names the service account a machine caller ran as, Agent the client that identified itself on its behalf (an MCP client's name) and Credential how the request authenticated.
 	ServiceAccount string `json:"service_account,omitempty"`
 
-	// source id
+	// source ID
 	SourceID string `json:"source_id,omitempty"`
 
 	// source name
@@ -120,8 +121,8 @@ func (m *QueryRecord) validateContext(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Context); i++ {
-		if typeutils.IsZero(m.Context[i]) { // not required
-			continue
+		if m.Context[i] == nil {
+			return validate.Required("context"+"."+strconv.Itoa(i), "body", m.Context[i])
 		}
 
 		if m.Context[i] != nil {
@@ -177,7 +178,7 @@ func (m *QueryRecord) contextValidateContext(ctx context.Context, formats strfmt
 		if m.Context[i] != nil {
 
 			if typeutils.IsZero(m.Context[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Context[i].ContextValidate(ctx, formats); err != nil {

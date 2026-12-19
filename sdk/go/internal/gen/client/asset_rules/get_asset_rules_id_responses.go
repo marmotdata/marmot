@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type GetAssetRulesIDOK struct {
 	Payload *models.AssetRule
 }
 
-// IsSuccess returns true when this get asset rules Id o k response has a 2xx status code
+// IsSuccess returns true when this get asset rules ID OK response has a 2xx status code
 func (o *GetAssetRulesIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get asset rules Id o k response has a 3xx status code
+// IsRedirect returns true when this get asset rules ID OK response has a 3xx status code
 func (o *GetAssetRulesIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get asset rules Id o k response has a 4xx status code
+// IsClientError returns true when this get asset rules ID OK response has a 4xx status code
 func (o *GetAssetRulesIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get asset rules Id o k response has a 5xx status code
+// IsServerError returns true when this get asset rules ID OK response has a 5xx status code
 func (o *GetAssetRulesIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get asset rules Id o k response a status code equal to that given
+// IsCode returns true when this get asset rules ID OK response a status code equal to that given
 func (o *GetAssetRulesIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get asset rules Id o k response
+// Code gets the status code for the get asset rules ID OK response
 func (o *GetAssetRulesIDOK) Code() int {
 	return 200
 }
 
 func (o *GetAssetRulesIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIDOK %s", 200, payload)
 }
 
 func (o *GetAssetRulesIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIDOK %s", 200, payload)
 }
 
 func (o *GetAssetRulesIDOK) GetPayload() *models.AssetRule {
@@ -124,44 +125,44 @@ type GetAssetRulesIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get asset rules Id not found response has a 2xx status code
+// IsSuccess returns true when this get asset rules ID not found response has a 2xx status code
 func (o *GetAssetRulesIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get asset rules Id not found response has a 3xx status code
+// IsRedirect returns true when this get asset rules ID not found response has a 3xx status code
 func (o *GetAssetRulesIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get asset rules Id not found response has a 4xx status code
+// IsClientError returns true when this get asset rules ID not found response has a 4xx status code
 func (o *GetAssetRulesIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get asset rules Id not found response has a 5xx status code
+// IsServerError returns true when this get asset rules ID not found response has a 5xx status code
 func (o *GetAssetRulesIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get asset rules Id not found response a status code equal to that given
+// IsCode returns true when this get asset rules ID not found response a status code equal to that given
 func (o *GetAssetRulesIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get asset rules Id not found response
+// Code gets the status code for the get asset rules ID not found response
 func (o *GetAssetRulesIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetAssetRulesIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIDNotFound %s", 404, payload)
 }
 
 func (o *GetAssetRulesIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIDNotFound %s", 404, payload)
 }
 
 func (o *GetAssetRulesIDNotFound) GetPayload() *models.ErrorResponse {
@@ -192,44 +193,44 @@ type GetAssetRulesIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get asset rules Id internal server error response has a 2xx status code
+// IsSuccess returns true when this get asset rules ID internal server error response has a 2xx status code
 func (o *GetAssetRulesIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get asset rules Id internal server error response has a 3xx status code
+// IsRedirect returns true when this get asset rules ID internal server error response has a 3xx status code
 func (o *GetAssetRulesIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get asset rules Id internal server error response has a 4xx status code
+// IsClientError returns true when this get asset rules ID internal server error response has a 4xx status code
 func (o *GetAssetRulesIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get asset rules Id internal server error response has a 5xx status code
+// IsServerError returns true when this get asset rules ID internal server error response has a 5xx status code
 func (o *GetAssetRulesIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this get asset rules Id internal server error response a status code equal to that given
+// IsCode returns true when this get asset rules ID internal server error response a status code equal to that given
 func (o *GetAssetRulesIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the get asset rules Id internal server error response
+// Code gets the status code for the get asset rules ID internal server error response
 func (o *GetAssetRulesIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *GetAssetRulesIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetAssetRulesIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[GET /api/v1/asset-rules/{id}][%d] getAssetRulesIDInternalServerError %s", 500, payload)
 }
 
 func (o *GetAssetRulesIDInternalServerError) GetPayload() *models.ErrorResponse {

@@ -23,7 +23,7 @@ type QueryAgentSummary struct {
 	// name
 	Name string `json:"name,omitempty"`
 
-	// principal id
+	// principal ID
 	PrincipalID string `json:"principal_id,omitempty"`
 
 	// principal type

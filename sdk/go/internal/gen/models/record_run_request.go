@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // RecordRunRequest record run request
@@ -36,7 +37,7 @@ type RecordRunRequest struct {
 	// prompt
 	Prompt string `json:"prompt,omitempty"`
 
-	// run id
+	// run ID
 	RunID string `json:"run_id,omitempty"`
 
 	// started at
@@ -75,8 +76,8 @@ func (m *RecordRunRequest) validateToolCalls(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.ToolCalls); i++ {
-		if typeutils.IsZero(m.ToolCalls[i]) { // not required
-			continue
+		if m.ToolCalls[i] == nil {
+			return validate.Required("tool_calls"+"."+strconv.Itoa(i), "body", m.ToolCalls[i])
 		}
 
 		if m.ToolCalls[i] != nil {
@@ -120,7 +121,7 @@ func (m *RecordRunRequest) contextValidateToolCalls(ctx context.Context, formats
 		if m.ToolCalls[i] != nil {
 
 			if typeutils.IsZero(m.ToolCalls[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ToolCalls[i].ContextValidate(ctx, formats); err != nil {

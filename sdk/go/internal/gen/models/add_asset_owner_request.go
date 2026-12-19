@@ -18,7 +18,7 @@ import (
 // swagger:model AddAssetOwnerRequest
 type AddAssetOwnerRequest struct {
 
-	// owner id
+	// owner ID
 	OwnerID string `json:"owner_id,omitempty"`
 
 	// owner type

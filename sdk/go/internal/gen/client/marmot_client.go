@@ -8,6 +8,7 @@ import (
 	"github.com/go-openapi/runtime"
 	httptransport "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/admin"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/agents"
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/client/asset_rules"

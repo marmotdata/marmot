@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -55,42 +56,42 @@ func NewDeleteLineageDirectIDOK() *DeleteLineageDirectIDOK {
 type DeleteLineageDirectIDOK struct {
 }
 
-// IsSuccess returns true when this delete lineage direct Id o k response has a 2xx status code
+// IsSuccess returns true when this delete lineage direct ID OK response has a 2xx status code
 func (o *DeleteLineageDirectIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete lineage direct Id o k response has a 3xx status code
+// IsRedirect returns true when this delete lineage direct ID OK response has a 3xx status code
 func (o *DeleteLineageDirectIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete lineage direct Id o k response has a 4xx status code
+// IsClientError returns true when this delete lineage direct ID OK response has a 4xx status code
 func (o *DeleteLineageDirectIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete lineage direct Id o k response has a 5xx status code
+// IsServerError returns true when this delete lineage direct ID OK response has a 5xx status code
 func (o *DeleteLineageDirectIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete lineage direct Id o k response a status code equal to that given
+// IsCode returns true when this delete lineage direct ID OK response a status code equal to that given
 func (o *DeleteLineageDirectIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the delete lineage direct Id o k response
+// Code gets the status code for the delete lineage direct ID OK response
 func (o *DeleteLineageDirectIDOK) Code() int {
 	return 200
 }
 
 func (o *DeleteLineageDirectIDOK) Error() string {
-	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIdOK", 200)
+	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIDOK", 200)
 }
 
 func (o *DeleteLineageDirectIDOK) String() string {
-	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIdOK", 200)
+	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIDOK", 200)
 }
 
 func (o *DeleteLineageDirectIDOK) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -110,44 +111,44 @@ type DeleteLineageDirectIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete lineage direct Id bad request response has a 2xx status code
+// IsSuccess returns true when this delete lineage direct ID bad request response has a 2xx status code
 func (o *DeleteLineageDirectIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete lineage direct Id bad request response has a 3xx status code
+// IsRedirect returns true when this delete lineage direct ID bad request response has a 3xx status code
 func (o *DeleteLineageDirectIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete lineage direct Id bad request response has a 4xx status code
+// IsClientError returns true when this delete lineage direct ID bad request response has a 4xx status code
 func (o *DeleteLineageDirectIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete lineage direct Id bad request response has a 5xx status code
+// IsServerError returns true when this delete lineage direct ID bad request response has a 5xx status code
 func (o *DeleteLineageDirectIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete lineage direct Id bad request response a status code equal to that given
+// IsCode returns true when this delete lineage direct ID bad request response a status code equal to that given
 func (o *DeleteLineageDirectIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the delete lineage direct Id bad request response
+// Code gets the status code for the delete lineage direct ID bad request response
 func (o *DeleteLineageDirectIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *DeleteLineageDirectIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteLineageDirectIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteLineageDirectIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -178,44 +179,44 @@ type DeleteLineageDirectIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete lineage direct Id internal server error response has a 2xx status code
+// IsSuccess returns true when this delete lineage direct ID internal server error response has a 2xx status code
 func (o *DeleteLineageDirectIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete lineage direct Id internal server error response has a 3xx status code
+// IsRedirect returns true when this delete lineage direct ID internal server error response has a 3xx status code
 func (o *DeleteLineageDirectIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete lineage direct Id internal server error response has a 4xx status code
+// IsClientError returns true when this delete lineage direct ID internal server error response has a 4xx status code
 func (o *DeleteLineageDirectIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete lineage direct Id internal server error response has a 5xx status code
+// IsServerError returns true when this delete lineage direct ID internal server error response has a 5xx status code
 func (o *DeleteLineageDirectIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this delete lineage direct Id internal server error response a status code equal to that given
+// IsCode returns true when this delete lineage direct ID internal server error response a status code equal to that given
 func (o *DeleteLineageDirectIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the delete lineage direct Id internal server error response
+// Code gets the status code for the delete lineage direct ID internal server error response
 func (o *DeleteLineageDirectIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *DeleteLineageDirectIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteLineageDirectIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/lineage/direct/{id}][%d] deleteLineageDirectIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteLineageDirectIDInternalServerError) GetPayload() *models.ErrorResponse {

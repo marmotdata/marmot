@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -49,42 +50,42 @@ func NewPostUsersIDSignOutAllNoContent() *PostUsersIDSignOutAllNoContent {
 type PostUsersIDSignOutAllNoContent struct {
 }
 
-// IsSuccess returns true when this post users Id sign out all no content response has a 2xx status code
+// IsSuccess returns true when this post users ID sign out all no content response has a 2xx status code
 func (o *PostUsersIDSignOutAllNoContent) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post users Id sign out all no content response has a 3xx status code
+// IsRedirect returns true when this post users ID sign out all no content response has a 3xx status code
 func (o *PostUsersIDSignOutAllNoContent) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post users Id sign out all no content response has a 4xx status code
+// IsClientError returns true when this post users ID sign out all no content response has a 4xx status code
 func (o *PostUsersIDSignOutAllNoContent) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post users Id sign out all no content response has a 5xx status code
+// IsServerError returns true when this post users ID sign out all no content response has a 5xx status code
 func (o *PostUsersIDSignOutAllNoContent) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post users Id sign out all no content response a status code equal to that given
+// IsCode returns true when this post users ID sign out all no content response a status code equal to that given
 func (o *PostUsersIDSignOutAllNoContent) IsCode(code int) bool {
 	return code == 204
 }
 
-// Code gets the status code for the post users Id sign out all no content response
+// Code gets the status code for the post users ID sign out all no content response
 func (o *PostUsersIDSignOutAllNoContent) Code() int {
 	return 204
 }
 
 func (o *PostUsersIDSignOutAllNoContent) Error() string {
-	return fmt.Sprintf("[POST /api/v1/users/sign-out-all/{id}][%d] postUsersIdSignOutAllNoContent", 204)
+	return fmt.Sprintf("[POST /api/v1/users/sign-out-all/{id}][%d] postUsersIDSignOutAllNoContent", 204)
 }
 
 func (o *PostUsersIDSignOutAllNoContent) String() string {
-	return fmt.Sprintf("[POST /api/v1/users/sign-out-all/{id}][%d] postUsersIdSignOutAllNoContent", 204)
+	return fmt.Sprintf("[POST /api/v1/users/sign-out-all/{id}][%d] postUsersIDSignOutAllNoContent", 204)
 }
 
 func (o *PostUsersIDSignOutAllNoContent) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -104,44 +105,44 @@ type PostUsersIDSignOutAllNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post users Id sign out all not found response has a 2xx status code
+// IsSuccess returns true when this post users ID sign out all not found response has a 2xx status code
 func (o *PostUsersIDSignOutAllNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post users Id sign out all not found response has a 3xx status code
+// IsRedirect returns true when this post users ID sign out all not found response has a 3xx status code
 func (o *PostUsersIDSignOutAllNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post users Id sign out all not found response has a 4xx status code
+// IsClientError returns true when this post users ID sign out all not found response has a 4xx status code
 func (o *PostUsersIDSignOutAllNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post users Id sign out all not found response has a 5xx status code
+// IsServerError returns true when this post users ID sign out all not found response has a 5xx status code
 func (o *PostUsersIDSignOutAllNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post users Id sign out all not found response a status code equal to that given
+// IsCode returns true when this post users ID sign out all not found response a status code equal to that given
 func (o *PostUsersIDSignOutAllNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post users Id sign out all not found response
+// Code gets the status code for the post users ID sign out all not found response
 func (o *PostUsersIDSignOutAllNotFound) Code() int {
 	return 404
 }
 
 func (o *PostUsersIDSignOutAllNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/sign-out-all/{id}][%d] postUsersIdSignOutAllNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/users/sign-out-all/{id}][%d] postUsersIDSignOutAllNotFound %s", 404, payload)
 }
 
 func (o *PostUsersIDSignOutAllNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/users/sign-out-all/{id}][%d] postUsersIdSignOutAllNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/users/sign-out-all/{id}][%d] postUsersIDSignOutAllNotFound %s", 404, payload)
 }
 
 func (o *PostUsersIDSignOutAllNotFound) GetPayload() *models.ErrorResponse {

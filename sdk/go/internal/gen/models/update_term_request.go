@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // UpdateTermRequest update term request
@@ -33,11 +34,11 @@ type UpdateTermRequest struct {
 	// owners
 	Owners []*OwnerRequest `json:"owners"`
 
-	// parent term id
+	// parent term ID
 	ParentTermID string `json:"parent_term_id,omitempty"`
 
 	// RelatedTermIDs replaces the term's related terms when present; an empty list clears them.
-	RelatedTermIds []string `json:"related_term_ids"`
+	RelatedTermIDs []string `json:"related_term_ids"`
 
 	// tags
 	Tags []string `json:"tags"`
@@ -63,8 +64,8 @@ func (m *UpdateTermRequest) validateOwners(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Owners); i++ {
-		if typeutils.IsZero(m.Owners[i]) { // not required
-			continue
+		if m.Owners[i] == nil {
+			return validate.Required("owners"+"."+strconv.Itoa(i), "body", m.Owners[i])
 		}
 
 		if m.Owners[i] != nil {
@@ -108,7 +109,7 @@ func (m *UpdateTermRequest) contextValidateOwners(ctx context.Context, formats s
 		if m.Owners[i] != nil {
 
 			if typeutils.IsZero(m.Owners[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Owners[i].ContextValidate(ctx, formats); err != nil {

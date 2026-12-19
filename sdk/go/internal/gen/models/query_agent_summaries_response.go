@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // QueryAgentSummariesResponse query agent summaries response
@@ -42,8 +43,8 @@ func (m *QueryAgentSummariesResponse) validateAgents(formats strfmt.Registry) er
 	}
 
 	for i := 0; i < len(m.Agents); i++ {
-		if typeutils.IsZero(m.Agents[i]) { // not required
-			continue
+		if m.Agents[i] == nil {
+			return validate.Required("agents"+"."+strconv.Itoa(i), "body", m.Agents[i])
 		}
 
 		if m.Agents[i] != nil {
@@ -87,7 +88,7 @@ func (m *QueryAgentSummariesResponse) contextValidateAgents(ctx context.Context,
 		if m.Agents[i] != nil {
 
 			if typeutils.IsZero(m.Agents[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Agents[i].ContextValidate(ctx, formats); err != nil {

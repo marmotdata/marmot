@@ -20,11 +20,11 @@ type OAuthLinkRequest struct {
 	// Required: true
 	Provider *string `json:"provider"`
 
-	// provider user id
+	// provider user ID
 	// Required: true
 	ProviderUserID *string `json:"provider_user_id"`
 
-	// user id
+	// user ID
 	// Required: true
 	UserID *string `json:"user_id"`
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -44,44 +45,44 @@ type GetServiceAccountsIDAPIKeysOK struct {
 	Payload []*models.ServiceAccountAPIKey
 }
 
-// IsSuccess returns true when this get service accounts Id Api keys o k response has a 2xx status code
+// IsSuccess returns true when this get service accounts ID API keys OK response has a 2xx status code
 func (o *GetServiceAccountsIDAPIKeysOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get service accounts Id Api keys o k response has a 3xx status code
+// IsRedirect returns true when this get service accounts ID API keys OK response has a 3xx status code
 func (o *GetServiceAccountsIDAPIKeysOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get service accounts Id Api keys o k response has a 4xx status code
+// IsClientError returns true when this get service accounts ID API keys OK response has a 4xx status code
 func (o *GetServiceAccountsIDAPIKeysOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get service accounts Id Api keys o k response has a 5xx status code
+// IsServerError returns true when this get service accounts ID API keys OK response has a 5xx status code
 func (o *GetServiceAccountsIDAPIKeysOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get service accounts Id Api keys o k response a status code equal to that given
+// IsCode returns true when this get service accounts ID API keys OK response a status code equal to that given
 func (o *GetServiceAccountsIDAPIKeysOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get service accounts Id Api keys o k response
+// Code gets the status code for the get service accounts ID API keys OK response
 func (o *GetServiceAccountsIDAPIKeysOK) Code() int {
 	return 200
 }
 
 func (o *GetServiceAccountsIDAPIKeysOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}/api-keys][%d] getServiceAccountsIdApiKeysOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}/api-keys][%d] getServiceAccountsIDAPIKeysOK %s", 200, payload)
 }
 
 func (o *GetServiceAccountsIDAPIKeysOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}/api-keys][%d] getServiceAccountsIdApiKeysOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}/api-keys][%d] getServiceAccountsIDAPIKeysOK %s", 200, payload)
 }
 
 func (o *GetServiceAccountsIDAPIKeysOK) GetPayload() []*models.ServiceAccountAPIKey {

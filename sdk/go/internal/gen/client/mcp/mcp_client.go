@@ -56,16 +56,16 @@ type ClientOption func(*runtime.ClientOperation)
 // ClientService is the interface for Client methods.
 type ClientService interface {
 
-	// PostMcp m c p endpoint.
+	// PostMcp mcp endpoint.
 	PostMcp(params *PostMcpParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostMcpOK, error)
 
-	// PostMcpContext m c p endpoint.
+	// PostMcpContext mcp endpoint.
 	PostMcpContext(ctx context.Context, params *PostMcpParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostMcpOK, error)
 
 	SetTransport(transport runtime.ContextualTransport)
 }
 
-// PostMcp ms c p endpoint.
+// PostMcp mcps endpoint.
 //
 // JSON-RPC 2.0 over the MCP Streamable HTTP transport. Requires assets:view, glossary:view and teams:view..
 //
@@ -84,7 +84,7 @@ func (a *Client) PostMcp(params *PostMcpParams, authInfo runtime.ClientAuthInfoW
 	return a.PostMcpContext(ctx, params, authInfo, opts...)
 }
 
-// PostMcpContext ms c p endpoint.
+// PostMcpContext mcps endpoint.
 //
 // JSON-RPC 2.0 over the MCP Streamable HTTP transport. Requires assets:view, glossary:view and teams:view..
 //

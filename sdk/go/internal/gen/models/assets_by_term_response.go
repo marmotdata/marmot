@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // AssetsByTermResponse assets by term response
@@ -59,8 +60,8 @@ func (m *AssetsByTermResponse) validateAssets(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Assets); i++ {
-		if typeutils.IsZero(m.Assets[i]) { // not required
-			continue
+		if m.Assets[i] == nil {
+			return validate.Required("assets"+"."+strconv.Itoa(i), "body", m.Assets[i])
 		}
 
 		if m.Assets[i] != nil {
@@ -89,8 +90,8 @@ func (m *AssetsByTermResponse) validateGroups(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Groups); i++ {
-		if typeutils.IsZero(m.Groups[i]) { // not required
-			continue
+		if m.Groups[i] == nil {
+			return validate.Required("groups"+"."+strconv.Itoa(i), "body", m.Groups[i])
 		}
 
 		if m.Groups[i] != nil {
@@ -119,8 +120,8 @@ func (m *AssetsByTermResponse) validateLinks(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Links); i++ {
-		if typeutils.IsZero(m.Links[i]) { // not required
-			continue
+		if m.Links[i] == nil {
+			return validate.Required("links"+"."+strconv.Itoa(i), "body", m.Links[i])
 		}
 
 		if m.Links[i] != nil {
@@ -172,7 +173,7 @@ func (m *AssetsByTermResponse) contextValidateAssets(ctx context.Context, format
 		if m.Assets[i] != nil {
 
 			if typeutils.IsZero(m.Assets[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Assets[i].ContextValidate(ctx, formats); err != nil {
@@ -201,7 +202,7 @@ func (m *AssetsByTermResponse) contextValidateGroups(ctx context.Context, format
 		if m.Groups[i] != nil {
 
 			if typeutils.IsZero(m.Groups[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Groups[i].ContextValidate(ctx, formats); err != nil {
@@ -230,7 +231,7 @@ func (m *AssetsByTermResponse) contextValidateLinks(ctx context.Context, formats
 		if m.Links[i] != nil {
 
 			if typeutils.IsZero(m.Links[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Links[i].ContextValidate(ctx, formats); err != nil {

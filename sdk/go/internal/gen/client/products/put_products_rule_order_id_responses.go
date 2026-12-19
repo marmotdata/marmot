@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PutProductsRuleOrderIDOK struct {
 	Payload *models.DataProductRulesResponse
 }
 
-// IsSuccess returns true when this put products rule order Id o k response has a 2xx status code
+// IsSuccess returns true when this put products rule order ID OK response has a 2xx status code
 func (o *PutProductsRuleOrderIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this put products rule order Id o k response has a 3xx status code
+// IsRedirect returns true when this put products rule order ID OK response has a 3xx status code
 func (o *PutProductsRuleOrderIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put products rule order Id o k response has a 4xx status code
+// IsClientError returns true when this put products rule order ID OK response has a 4xx status code
 func (o *PutProductsRuleOrderIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put products rule order Id o k response has a 5xx status code
+// IsServerError returns true when this put products rule order ID OK response has a 5xx status code
 func (o *PutProductsRuleOrderIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put products rule order Id o k response a status code equal to that given
+// IsCode returns true when this put products rule order ID OK response a status code equal to that given
 func (o *PutProductsRuleOrderIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the put products rule order Id o k response
+// Code gets the status code for the put products rule order ID OK response
 func (o *PutProductsRuleOrderIDOK) Code() int {
 	return 200
 }
 
 func (o *PutProductsRuleOrderIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIDOK %s", 200, payload)
 }
 
 func (o *PutProductsRuleOrderIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIDOK %s", 200, payload)
 }
 
 func (o *PutProductsRuleOrderIDOK) GetPayload() *models.DataProductRulesResponse {
@@ -130,44 +131,44 @@ type PutProductsRuleOrderIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put products rule order Id bad request response has a 2xx status code
+// IsSuccess returns true when this put products rule order ID bad request response has a 2xx status code
 func (o *PutProductsRuleOrderIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put products rule order Id bad request response has a 3xx status code
+// IsRedirect returns true when this put products rule order ID bad request response has a 3xx status code
 func (o *PutProductsRuleOrderIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put products rule order Id bad request response has a 4xx status code
+// IsClientError returns true when this put products rule order ID bad request response has a 4xx status code
 func (o *PutProductsRuleOrderIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put products rule order Id bad request response has a 5xx status code
+// IsServerError returns true when this put products rule order ID bad request response has a 5xx status code
 func (o *PutProductsRuleOrderIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put products rule order Id bad request response a status code equal to that given
+// IsCode returns true when this put products rule order ID bad request response a status code equal to that given
 func (o *PutProductsRuleOrderIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the put products rule order Id bad request response
+// Code gets the status code for the put products rule order ID bad request response
 func (o *PutProductsRuleOrderIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *PutProductsRuleOrderIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIDBadRequest %s", 400, payload)
 }
 
 func (o *PutProductsRuleOrderIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIDBadRequest %s", 400, payload)
 }
 
 func (o *PutProductsRuleOrderIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type PutProductsRuleOrderIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put products rule order Id not found response has a 2xx status code
+// IsSuccess returns true when this put products rule order ID not found response has a 2xx status code
 func (o *PutProductsRuleOrderIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put products rule order Id not found response has a 3xx status code
+// IsRedirect returns true when this put products rule order ID not found response has a 3xx status code
 func (o *PutProductsRuleOrderIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put products rule order Id not found response has a 4xx status code
+// IsClientError returns true when this put products rule order ID not found response has a 4xx status code
 func (o *PutProductsRuleOrderIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put products rule order Id not found response has a 5xx status code
+// IsServerError returns true when this put products rule order ID not found response has a 5xx status code
 func (o *PutProductsRuleOrderIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put products rule order Id not found response a status code equal to that given
+// IsCode returns true when this put products rule order ID not found response a status code equal to that given
 func (o *PutProductsRuleOrderIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the put products rule order Id not found response
+// Code gets the status code for the put products rule order ID not found response
 func (o *PutProductsRuleOrderIDNotFound) Code() int {
 	return 404
 }
 
 func (o *PutProductsRuleOrderIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIDNotFound %s", 404, payload)
 }
 
 func (o *PutProductsRuleOrderIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIDNotFound %s", 404, payload)
 }
 
 func (o *PutProductsRuleOrderIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PutProductsRuleOrderIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put products rule order Id internal server error response has a 2xx status code
+// IsSuccess returns true when this put products rule order ID internal server error response has a 2xx status code
 func (o *PutProductsRuleOrderIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put products rule order Id internal server error response has a 3xx status code
+// IsRedirect returns true when this put products rule order ID internal server error response has a 3xx status code
 func (o *PutProductsRuleOrderIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put products rule order Id internal server error response has a 4xx status code
+// IsClientError returns true when this put products rule order ID internal server error response has a 4xx status code
 func (o *PutProductsRuleOrderIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put products rule order Id internal server error response has a 5xx status code
+// IsServerError returns true when this put products rule order ID internal server error response has a 5xx status code
 func (o *PutProductsRuleOrderIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this put products rule order Id internal server error response a status code equal to that given
+// IsCode returns true when this put products rule order ID internal server error response a status code equal to that given
 func (o *PutProductsRuleOrderIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the put products rule order Id internal server error response
+// Code gets the status code for the put products rule order ID internal server error response
 func (o *PutProductsRuleOrderIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PutProductsRuleOrderIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutProductsRuleOrderIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/products/rule-order/{id}][%d] putProductsRuleOrderIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutProductsRuleOrderIDInternalServerError) GetPayload() *models.ErrorResponse {

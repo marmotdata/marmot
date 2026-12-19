@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // DocsSearchPagesResponse docs search pages response
@@ -45,8 +46,8 @@ func (m *DocsSearchPagesResponse) validatePages(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Pages); i++ {
-		if typeutils.IsZero(m.Pages[i]) { // not required
-			continue
+		if m.Pages[i] == nil {
+			return validate.Required("pages"+"."+strconv.Itoa(i), "body", m.Pages[i])
 		}
 
 		if m.Pages[i] != nil {
@@ -90,7 +91,7 @@ func (m *DocsSearchPagesResponse) contextValidatePages(ctx context.Context, form
 		if m.Pages[i] != nil {
 
 			if typeutils.IsZero(m.Pages[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Pages[i].ContextValidate(ctx, formats); err != nil {

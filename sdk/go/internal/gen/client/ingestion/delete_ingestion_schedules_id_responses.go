@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -67,42 +68,42 @@ func NewDeleteIngestionSchedulesIDNoContent() *DeleteIngestionSchedulesIDNoConte
 type DeleteIngestionSchedulesIDNoContent struct {
 }
 
-// IsSuccess returns true when this delete ingestion schedules Id no content response has a 2xx status code
+// IsSuccess returns true when this delete ingestion schedules ID no content response has a 2xx status code
 func (o *DeleteIngestionSchedulesIDNoContent) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete ingestion schedules Id no content response has a 3xx status code
+// IsRedirect returns true when this delete ingestion schedules ID no content response has a 3xx status code
 func (o *DeleteIngestionSchedulesIDNoContent) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete ingestion schedules Id no content response has a 4xx status code
+// IsClientError returns true when this delete ingestion schedules ID no content response has a 4xx status code
 func (o *DeleteIngestionSchedulesIDNoContent) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete ingestion schedules Id no content response has a 5xx status code
+// IsServerError returns true when this delete ingestion schedules ID no content response has a 5xx status code
 func (o *DeleteIngestionSchedulesIDNoContent) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete ingestion schedules Id no content response a status code equal to that given
+// IsCode returns true when this delete ingestion schedules ID no content response a status code equal to that given
 func (o *DeleteIngestionSchedulesIDNoContent) IsCode(code int) bool {
 	return code == 204
 }
 
-// Code gets the status code for the delete ingestion schedules Id no content response
+// Code gets the status code for the delete ingestion schedules ID no content response
 func (o *DeleteIngestionSchedulesIDNoContent) Code() int {
 	return 204
 }
 
 func (o *DeleteIngestionSchedulesIDNoContent) Error() string {
-	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIDNoContent", 204)
 }
 
 func (o *DeleteIngestionSchedulesIDNoContent) String() string {
-	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIDNoContent", 204)
 }
 
 func (o *DeleteIngestionSchedulesIDNoContent) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -122,44 +123,44 @@ type DeleteIngestionSchedulesIDUnauthorized struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete ingestion schedules Id unauthorized response has a 2xx status code
+// IsSuccess returns true when this delete ingestion schedules ID unauthorized response has a 2xx status code
 func (o *DeleteIngestionSchedulesIDUnauthorized) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete ingestion schedules Id unauthorized response has a 3xx status code
+// IsRedirect returns true when this delete ingestion schedules ID unauthorized response has a 3xx status code
 func (o *DeleteIngestionSchedulesIDUnauthorized) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete ingestion schedules Id unauthorized response has a 4xx status code
+// IsClientError returns true when this delete ingestion schedules ID unauthorized response has a 4xx status code
 func (o *DeleteIngestionSchedulesIDUnauthorized) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete ingestion schedules Id unauthorized response has a 5xx status code
+// IsServerError returns true when this delete ingestion schedules ID unauthorized response has a 5xx status code
 func (o *DeleteIngestionSchedulesIDUnauthorized) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete ingestion schedules Id unauthorized response a status code equal to that given
+// IsCode returns true when this delete ingestion schedules ID unauthorized response a status code equal to that given
 func (o *DeleteIngestionSchedulesIDUnauthorized) IsCode(code int) bool {
 	return code == 401
 }
 
-// Code gets the status code for the delete ingestion schedules Id unauthorized response
+// Code gets the status code for the delete ingestion schedules ID unauthorized response
 func (o *DeleteIngestionSchedulesIDUnauthorized) Code() int {
 	return 401
 }
 
 func (o *DeleteIngestionSchedulesIDUnauthorized) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIdUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIDUnauthorized %s", 401, payload)
 }
 
 func (o *DeleteIngestionSchedulesIDUnauthorized) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIdUnauthorized %s", 401, payload)
+	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIDUnauthorized %s", 401, payload)
 }
 
 func (o *DeleteIngestionSchedulesIDUnauthorized) GetPayload() *models.ErrorResponse {
@@ -190,44 +191,44 @@ type DeleteIngestionSchedulesIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete ingestion schedules Id not found response has a 2xx status code
+// IsSuccess returns true when this delete ingestion schedules ID not found response has a 2xx status code
 func (o *DeleteIngestionSchedulesIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete ingestion schedules Id not found response has a 3xx status code
+// IsRedirect returns true when this delete ingestion schedules ID not found response has a 3xx status code
 func (o *DeleteIngestionSchedulesIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete ingestion schedules Id not found response has a 4xx status code
+// IsClientError returns true when this delete ingestion schedules ID not found response has a 4xx status code
 func (o *DeleteIngestionSchedulesIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete ingestion schedules Id not found response has a 5xx status code
+// IsServerError returns true when this delete ingestion schedules ID not found response has a 5xx status code
 func (o *DeleteIngestionSchedulesIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete ingestion schedules Id not found response a status code equal to that given
+// IsCode returns true when this delete ingestion schedules ID not found response a status code equal to that given
 func (o *DeleteIngestionSchedulesIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete ingestion schedules Id not found response
+// Code gets the status code for the delete ingestion schedules ID not found response
 func (o *DeleteIngestionSchedulesIDNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteIngestionSchedulesIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteIngestionSchedulesIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteIngestionSchedulesIDNotFound) GetPayload() *models.ErrorResponse {
@@ -258,44 +259,44 @@ type DeleteIngestionSchedulesIDConflict struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete ingestion schedules Id conflict response has a 2xx status code
+// IsSuccess returns true when this delete ingestion schedules ID conflict response has a 2xx status code
 func (o *DeleteIngestionSchedulesIDConflict) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete ingestion schedules Id conflict response has a 3xx status code
+// IsRedirect returns true when this delete ingestion schedules ID conflict response has a 3xx status code
 func (o *DeleteIngestionSchedulesIDConflict) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete ingestion schedules Id conflict response has a 4xx status code
+// IsClientError returns true when this delete ingestion schedules ID conflict response has a 4xx status code
 func (o *DeleteIngestionSchedulesIDConflict) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete ingestion schedules Id conflict response has a 5xx status code
+// IsServerError returns true when this delete ingestion schedules ID conflict response has a 5xx status code
 func (o *DeleteIngestionSchedulesIDConflict) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete ingestion schedules Id conflict response a status code equal to that given
+// IsCode returns true when this delete ingestion schedules ID conflict response a status code equal to that given
 func (o *DeleteIngestionSchedulesIDConflict) IsCode(code int) bool {
 	return code == 409
 }
 
-// Code gets the status code for the delete ingestion schedules Id conflict response
+// Code gets the status code for the delete ingestion schedules ID conflict response
 func (o *DeleteIngestionSchedulesIDConflict) Code() int {
 	return 409
 }
 
 func (o *DeleteIngestionSchedulesIDConflict) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIdConflict %s", 409, payload)
+	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIDConflict %s", 409, payload)
 }
 
 func (o *DeleteIngestionSchedulesIDConflict) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIdConflict %s", 409, payload)
+	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIDConflict %s", 409, payload)
 }
 
 func (o *DeleteIngestionSchedulesIDConflict) GetPayload() *models.ErrorResponse {
@@ -326,44 +327,44 @@ type DeleteIngestionSchedulesIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete ingestion schedules Id internal server error response has a 2xx status code
+// IsSuccess returns true when this delete ingestion schedules ID internal server error response has a 2xx status code
 func (o *DeleteIngestionSchedulesIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete ingestion schedules Id internal server error response has a 3xx status code
+// IsRedirect returns true when this delete ingestion schedules ID internal server error response has a 3xx status code
 func (o *DeleteIngestionSchedulesIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete ingestion schedules Id internal server error response has a 4xx status code
+// IsClientError returns true when this delete ingestion schedules ID internal server error response has a 4xx status code
 func (o *DeleteIngestionSchedulesIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete ingestion schedules Id internal server error response has a 5xx status code
+// IsServerError returns true when this delete ingestion schedules ID internal server error response has a 5xx status code
 func (o *DeleteIngestionSchedulesIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this delete ingestion schedules Id internal server error response a status code equal to that given
+// IsCode returns true when this delete ingestion schedules ID internal server error response a status code equal to that given
 func (o *DeleteIngestionSchedulesIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the delete ingestion schedules Id internal server error response
+// Code gets the status code for the delete ingestion schedules ID internal server error response
 func (o *DeleteIngestionSchedulesIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *DeleteIngestionSchedulesIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteIngestionSchedulesIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/ingestion/schedules/{id}][%d] deleteIngestionSchedulesIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteIngestionSchedulesIDInternalServerError) GetPayload() *models.ErrorResponse {

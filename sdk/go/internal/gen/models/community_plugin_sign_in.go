@@ -14,10 +14,10 @@ import (
 // swagger:model CommunityPluginSignIn
 type CommunityPluginSignIn struct {
 
-	// authorize url
+	// authorize URL
 	AuthorizeURL string `json:"authorize_url,omitempty"`
 
-	// client id
+	// client ID
 	ClientID string `json:"client_id,omitempty"`
 
 	// Configured is set once an administrator registered an OAuth app; ClientID is that app's public ID.
@@ -32,7 +32,7 @@ type CommunityPluginSignIn struct {
 	// token field
 	TokenField string `json:"token_field,omitempty"`
 
-	// token url
+	// token URL
 	TokenURL string `json:"token_url,omitempty"`
 }
 

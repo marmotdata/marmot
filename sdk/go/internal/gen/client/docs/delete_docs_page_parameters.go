@@ -130,7 +130,7 @@ func (o *DeleteDocsPageParams) WithPageID(pageID string) *DeleteDocsPageParams {
 	return o
 }
 
-// SetPageID adds the pageId to the delete docs page params.
+// SetPageID adds the pageID to the delete docs page params.
 func (o *DeleteDocsPageParams) SetPageID(pageID string) {
 	o.PageID = pageID
 }

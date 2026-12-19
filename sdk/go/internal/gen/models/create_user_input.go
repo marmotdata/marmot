@@ -27,7 +27,7 @@ type CreateUserInput struct {
 	// oauth provider data
 	OauthProviderData any `json:"oauth_provider_data,omitempty"`
 
-	// oauth provider id
+	// oauth provider ID
 	OauthProviderID string `json:"oauth_provider_id,omitempty"`
 
 	// password

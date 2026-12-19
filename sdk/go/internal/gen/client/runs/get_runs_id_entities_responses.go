@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -44,44 +45,44 @@ type GetRunsIDEntitiesOK struct {
 	Payload *models.RunEntitiesResponse
 }
 
-// IsSuccess returns true when this get runs Id entities o k response has a 2xx status code
+// IsSuccess returns true when this get runs ID entities OK response has a 2xx status code
 func (o *GetRunsIDEntitiesOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get runs Id entities o k response has a 3xx status code
+// IsRedirect returns true when this get runs ID entities OK response has a 3xx status code
 func (o *GetRunsIDEntitiesOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get runs Id entities o k response has a 4xx status code
+// IsClientError returns true when this get runs ID entities OK response has a 4xx status code
 func (o *GetRunsIDEntitiesOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get runs Id entities o k response has a 5xx status code
+// IsServerError returns true when this get runs ID entities OK response has a 5xx status code
 func (o *GetRunsIDEntitiesOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get runs Id entities o k response a status code equal to that given
+// IsCode returns true when this get runs ID entities OK response a status code equal to that given
 func (o *GetRunsIDEntitiesOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get runs Id entities o k response
+// Code gets the status code for the get runs ID entities OK response
 func (o *GetRunsIDEntitiesOK) Code() int {
 	return 200
 }
 
 func (o *GetRunsIDEntitiesOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/runs/{id}/entities][%d] getRunsIdEntitiesOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/runs/{id}/entities][%d] getRunsIDEntitiesOK %s", 200, payload)
 }
 
 func (o *GetRunsIDEntitiesOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/runs/{id}/entities][%d] getRunsIdEntitiesOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/runs/{id}/entities][%d] getRunsIDEntitiesOK %s", 200, payload)
 }
 
 func (o *GetRunsIDEntitiesOK) GetPayload() *models.RunEntitiesResponse {

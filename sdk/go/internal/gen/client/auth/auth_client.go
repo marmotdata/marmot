@@ -72,8 +72,8 @@ func WithContentTypeApplicationJSON(r *runtime.ClientOperation) {
 	r.ConsumesMediaTypes = []string{"application/json"}
 }
 
-// WithContentTypeApplicationxWwwFormUrlencoded sets the Content-Type header to "application/x-www-form-urlencoded".
-func WithContentTypeApplicationxWwwFormUrlencoded(r *runtime.ClientOperation) {
+// WithContentTypeApplicationXWwwFormUrlencoded sets the Content-Type header to "application/x-www-form-urlencoded".
+func WithContentTypeApplicationXWwwFormUrlencoded(r *runtime.ClientOperation) {
 	r.ConsumesMediaTypes = []string{"application/x-www-form-urlencoded"}
 }
 
@@ -98,34 +98,34 @@ type ClientService interface {
 	// GetAuthProvidersContext get auth configuration.
 	GetAuthProvidersContext(ctx context.Context, params *GetAuthProvidersParams, opts ...ClientOption) (*GetAuthProvidersOK, error)
 
-	// GetAuthStepUpMethods list ways to confirm it s you.
+	// GetAuthStepUpMethods list ways to confirm its you.
 	GetAuthStepUpMethods(params *GetAuthStepUpMethodsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAuthStepUpMethodsOK, error)
 
-	// GetAuthStepUpMethodsContext list ways to confirm it s you.
+	// GetAuthStepUpMethodsContext list ways to confirm its you.
 	GetAuthStepUpMethodsContext(ctx context.Context, params *GetAuthStepUpMethodsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAuthStepUpMethodsOK, error)
 
-	// GetSsoProviders list configured s s o providers admin.
+	// GetSsoProviders list configured sso providers admin.
 	GetSsoProviders(params *GetSsoProvidersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoProvidersOK, error)
 
-	// GetSsoProvidersContext list configured s s o providers admin.
+	// GetSsoProvidersContext list configured sso providers admin.
 	GetSsoProvidersContext(ctx context.Context, params *GetSsoProvidersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoProvidersOK, error)
 
-	// PostAuthStepUpPassword confirm it s you with your password.
+	// PostAuthStepUpPassword confirm its you with your password.
 	PostAuthStepUpPassword(params *PostAuthStepUpPasswordParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpPasswordOK, *PostAuthStepUpPasswordNoContent, error)
 
-	// PostAuthStepUpPasswordContext confirm it s you with your password.
+	// PostAuthStepUpPasswordContext confirm its you with your password.
 	PostAuthStepUpPasswordContext(ctx context.Context, params *PostAuthStepUpPasswordParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpPasswordOK, *PostAuthStepUpPasswordNoContent, error)
 
-	// PostAuthStepUpSso start confirming it s you at a single sign on provider.
+	// PostAuthStepUpSso start confirming its you at a single sign on provider.
 	PostAuthStepUpSso(params *PostAuthStepUpSsoParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpSsoOK, error)
 
-	// PostAuthStepUpSsoContext start confirming it s you at a single sign on provider.
+	// PostAuthStepUpSsoContext start confirming its you at a single sign on provider.
 	PostAuthStepUpSsoContext(ctx context.Context, params *PostAuthStepUpSsoParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpSsoOK, error)
 
-	// PostAuthStepUpTotp finish confirming it s you with a second factor.
+	// PostAuthStepUpTotp finish confirming its you with a second factor.
 	PostAuthStepUpTotp(params *PostAuthStepUpTotpParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpTotpOK, *PostAuthStepUpTotpNoContent, error)
 
-	// PostAuthStepUpTotpContext finish confirming it s you with a second factor.
+	// PostAuthStepUpTotpContext finish confirming its you with a second factor.
 	PostAuthStepUpTotpContext(ctx context.Context, params *PostAuthStepUpTotpParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAuthStepUpTotpOK, *PostAuthStepUpTotpNoContent, error)
 
 	// PostOauthToken o auth token endpoint.
@@ -313,7 +313,7 @@ func (a *Client) GetAuthProvidersContext(ctx context.Context, params *GetAuthPro
 	panic(msg)
 }
 
-// GetAuthStepUpMethods lists ways to confirm it s you.
+// GetAuthStepUpMethods lists ways to confirm its you.
 //
 // Lists the ways the signed-in person can confirm it's them before an action that needs a recent sign-in: the single sign-on providers they have an identity at, then their password when they can sign in with one. Marmot does not record which way they last signed in, so the order is fixed: the operator's own identity provider first, then the others, then a password. Needs a web session..
 //
@@ -332,7 +332,7 @@ func (a *Client) GetAuthStepUpMethods(params *GetAuthStepUpMethodsParams, authIn
 	return a.GetAuthStepUpMethodsContext(ctx, params, authInfo, opts...)
 }
 
-// GetAuthStepUpMethodsContext lists ways to confirm it s you.
+// GetAuthStepUpMethodsContext lists ways to confirm its you.
 //
 // Lists the ways the signed-in person can confirm it's them before an action that needs a recent sign-in: the single sign-on providers they have an identity at, then their password when they can sign in with one. Marmot does not record which way they last signed in, so the order is fixed: the operator's own identity provider first, then the others, then a password. Needs a web session..
 //
@@ -380,7 +380,7 @@ func (a *Client) GetAuthStepUpMethodsContext(ctx context.Context, params *GetAut
 	panic(msg)
 }
 
-// GetSsoProviders lists configured s s o providers admin.
+// GetSsoProviders lists configured sso providers admin.
 //
 // Read-only view of SSO providers wired via server config. Editing is done in config.yaml..
 //
@@ -399,7 +399,7 @@ func (a *Client) GetSsoProviders(params *GetSsoProvidersParams, authInfo runtime
 	return a.GetSsoProvidersContext(ctx, params, authInfo, opts...)
 }
 
-// GetSsoProvidersContext lists configured s s o providers admin.
+// GetSsoProvidersContext lists configured sso providers admin.
 //
 // Read-only view of SSO providers wired via server config. Editing is done in config.yaml..
 //
@@ -447,7 +447,7 @@ func (a *Client) GetSsoProvidersContext(ctx context.Context, params *GetSsoProvi
 	panic(msg)
 }
 
-// PostAuthStepUpPassword confirms it s you with your password.
+// PostAuthStepUpPassword confirms its you with your password.
 //
 // Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. When signing in would ask this person for a second factor, it answers 200 with requires_totp and an mfa_token instead, and nothing is issued until /api/v1/auth/step-up/totp accepts a code. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in..
 //
@@ -466,7 +466,7 @@ func (a *Client) PostAuthStepUpPassword(params *PostAuthStepUpPasswordParams, au
 	return a.PostAuthStepUpPasswordContext(ctx, params, authInfo, opts...)
 }
 
-// PostAuthStepUpPasswordContext confirms it s you with your password.
+// PostAuthStepUpPasswordContext confirms its you with your password.
 //
 // Checks the signed-in person's password under the same rules and rate limit as signing in, and answers with a new session token issued exactly as a sign-in issues one. With handoff set it answers 204 and leaves the session as a login handoff to redeem at /auth/exchange instead. When signing in would ask this person for a second factor, it answers 200 with requires_totp and an mfa_token instead, and nothing is issued until /api/v1/auth/step-up/totp accepts a code. A wrong password is a 403 with code wrong_password, so the session that asked stays signed in..
 //
@@ -514,7 +514,7 @@ func (a *Client) PostAuthStepUpPasswordContext(ctx context.Context, params *Post
 	panic(msg)
 }
 
-// PostAuthStepUpSso starts confirming it s you at a single sign on provider.
+// PostAuthStepUpSso starts confirming its you at a single sign on provider.
 //
 // Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in comes back to return_to with step_up=done, or with the reason it failed, or without return_to ends on /auth/step-up/done, which tells the opening window and closes; the new session is then redeemed at /auth/exchange. return_to must be a relative path on this origin. Signing in as anyone else is refused..
 //
@@ -533,7 +533,7 @@ func (a *Client) PostAuthStepUpSso(params *PostAuthStepUpSsoParams, authInfo run
 	return a.PostAuthStepUpSsoContext(ctx, params, authInfo, opts...)
 }
 
-// PostAuthStepUpSsoContext starts confirming it s you at a single sign on provider.
+// PostAuthStepUpSsoContext starts confirming its you at a single sign on provider.
 //
 // Returns a path that sends the browser to the provider to sign in again, asking it for a fresh sign-in (prompt=login, max_age=0) where it supports that. The provider must be one the person has an identity at. The sign-in comes back to return_to with step_up=done, or with the reason it failed, or without return_to ends on /auth/step-up/done, which tells the opening window and closes; the new session is then redeemed at /auth/exchange. return_to must be a relative path on this origin. Signing in as anyone else is refused..
 //
@@ -581,7 +581,7 @@ func (a *Client) PostAuthStepUpSsoContext(ctx context.Context, params *PostAuthS
 	panic(msg)
 }
 
-// PostAuthStepUpTotp finishes confirming it s you with a second factor.
+// PostAuthStepUpTotp finishes confirming its you with a second factor.
 //
 // Takes the mfa_token a password confirmation answered with and an authenticator or recovery code, checked and rate limited exactly as at sign-in, and then issues what the password confirmation would have: a session token, or with handoff a login handoff and 204. A wrong code is a 403 with code wrong_totp; an expired, used or someone else's mfa_token is a 403 with code totp_expired, so confirm with the password again. The session that asked stays signed in..
 //
@@ -600,7 +600,7 @@ func (a *Client) PostAuthStepUpTotp(params *PostAuthStepUpTotpParams, authInfo r
 	return a.PostAuthStepUpTotpContext(ctx, params, authInfo, opts...)
 }
 
-// PostAuthStepUpTotpContext finishes confirming it s you with a second factor.
+// PostAuthStepUpTotpContext finishes confirming its you with a second factor.
 //
 // Takes the mfa_token a password confirmation answered with and an authenticator or recovery code, checked and rate limited exactly as at sign-in, and then issues what the password confirmation would have: a session token, or with handoff a login handoff and 204. A wrong code is a 403 with code wrong_totp; an expired, used or someone else's mfa_token is a 403 with code totp_expired, so confirm with the password again. The session that asked stays signed in..
 //

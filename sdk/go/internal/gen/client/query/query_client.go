@@ -146,10 +146,10 @@ type ClientService interface {
 	// GetAPIV1QuerySourcesNameStatsContext query stats for one source.
 	GetAPIV1QuerySourcesNameStatsContext(ctx context.Context, params *GetAPIV1QuerySourcesNameStatsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAPIV1QuerySourcesNameStatsOK, error)
 
-	// GetAPIV1QuerySourcesNameTables list a source s tables.
+	// GetAPIV1QuerySourcesNameTables list a sources tables.
 	GetAPIV1QuerySourcesNameTables(params *GetAPIV1QuerySourcesNameTablesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAPIV1QuerySourcesNameTablesOK, error)
 
-	// GetAPIV1QuerySourcesNameTablesContext list a source s tables.
+	// GetAPIV1QuerySourcesNameTablesContext list a sources tables.
 	GetAPIV1QuerySourcesNameTablesContext(ctx context.Context, params *GetAPIV1QuerySourcesNameTablesParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAPIV1QuerySourcesNameTablesOK, error)
 
 	// GetAPIV1QueryStats query statistics.
@@ -958,7 +958,7 @@ func (a *Client) GetAPIV1QuerySourcesNameStatsContext(ctx context.Context, param
 	panic(msg)
 }
 
-// GetAPIV1QuerySourcesNameTables lists a source s tables.
+// GetAPIV1QuerySourcesNameTables lists a sources tables.
 //
 // Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect..
 //
@@ -977,7 +977,7 @@ func (a *Client) GetAPIV1QuerySourcesNameTables(params *GetAPIV1QuerySourcesName
 	return a.GetAPIV1QuerySourcesNameTablesContext(ctx, params, authInfo, opts...)
 }
 
-// GetAPIV1QuerySourcesNameTablesContext lists a source s tables.
+// GetAPIV1QuerySourcesNameTablesContext lists a sources tables.
 //
 // Lists the catalogued tables a queryable source can reach, busiest first, each with a statement that previews it in the source's own dialect..
 //

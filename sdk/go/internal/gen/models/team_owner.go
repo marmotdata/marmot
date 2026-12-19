@@ -17,7 +17,7 @@ type TeamOwner struct {
 	// email
 	Email string `json:"email,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// name

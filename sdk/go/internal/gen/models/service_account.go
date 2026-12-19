@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // ServiceAccount service account
@@ -21,7 +22,7 @@ type ServiceAccount struct {
 	// active
 	Active bool `json:"active,omitempty"`
 
-	// api key count
+	// API key count
 	APIKeyCount int64 `json:"api_key_count,omitempty"`
 
 	// CallsLast7Days counts authenticated requests made with the account's keys over the last seven days, including today.
@@ -39,7 +40,7 @@ type ServiceAccount struct {
 	// description
 	Description string `json:"description,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// LastUsedAt is the latest use of any of the account's keys.
@@ -82,8 +83,8 @@ func (m *ServiceAccount) validateRoles(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Roles); i++ {
-		if typeutils.IsZero(m.Roles[i]) { // not required
-			continue
+		if m.Roles[i] == nil {
+			return validate.Required("roles"+"."+strconv.Itoa(i), "body", m.Roles[i])
 		}
 
 		if m.Roles[i] != nil {
@@ -112,8 +113,8 @@ func (m *ServiceAccount) validateUsedBy(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.UsedBy); i++ {
-		if typeutils.IsZero(m.UsedBy[i]) { // not required
-			continue
+		if m.UsedBy[i] == nil {
+			return validate.Required("used_by"+"."+strconv.Itoa(i), "body", m.UsedBy[i])
 		}
 
 		if m.UsedBy[i] != nil {
@@ -161,7 +162,7 @@ func (m *ServiceAccount) contextValidateRoles(ctx context.Context, formats strfm
 		if m.Roles[i] != nil {
 
 			if typeutils.IsZero(m.Roles[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Roles[i].ContextValidate(ctx, formats); err != nil {
@@ -190,7 +191,7 @@ func (m *ServiceAccount) contextValidateUsedBy(ctx context.Context, formats strf
 		if m.UsedBy[i] != nil {
 
 			if typeutils.IsZero(m.UsedBy[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.UsedBy[i].ContextValidate(ctx, formats); err != nil {

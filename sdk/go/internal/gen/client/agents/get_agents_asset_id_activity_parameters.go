@@ -135,7 +135,7 @@ func (o *GetAgentsAssetIDActivityParams) WithAssetID(assetID string) *GetAgentsA
 	return o
 }
 
-// SetAssetID adds the assetId to the get agents asset ID activity params.
+// SetAssetID adds the assetID to the get agents asset ID activity params.
 func (o *GetAgentsAssetIDActivityParams) SetAssetID(assetID string) {
 	o.AssetID = assetID
 }

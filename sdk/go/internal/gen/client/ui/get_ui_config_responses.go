@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -44,44 +45,44 @@ type GetUIConfigOK struct {
 	Payload *models.UIConfigResponse
 }
 
-// IsSuccess returns true when this get Ui config o k response has a 2xx status code
+// IsSuccess returns true when this get UI config OK response has a 2xx status code
 func (o *GetUIConfigOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get Ui config o k response has a 3xx status code
+// IsRedirect returns true when this get UI config OK response has a 3xx status code
 func (o *GetUIConfigOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get Ui config o k response has a 4xx status code
+// IsClientError returns true when this get UI config OK response has a 4xx status code
 func (o *GetUIConfigOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get Ui config o k response has a 5xx status code
+// IsServerError returns true when this get UI config OK response has a 5xx status code
 func (o *GetUIConfigOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get Ui config o k response a status code equal to that given
+// IsCode returns true when this get UI config OK response a status code equal to that given
 func (o *GetUIConfigOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get Ui config o k response
+// Code gets the status code for the get UI config OK response
 func (o *GetUIConfigOK) Code() int {
 	return 200
 }
 
 func (o *GetUIConfigOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ui/config][%d] getUiConfigOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/ui/config][%d] getUIConfigOK %s", 200, payload)
 }
 
 func (o *GetUIConfigOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/ui/config][%d] getUiConfigOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/ui/config][%d] getUIConfigOK %s", 200, payload)
 }
 
 func (o *GetUIConfigOK) GetPayload() *models.UIConfigResponse {

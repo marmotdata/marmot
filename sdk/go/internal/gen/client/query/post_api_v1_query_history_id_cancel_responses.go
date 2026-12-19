@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -55,42 +56,42 @@ func NewPostAPIV1QueryHistoryIDCancelNoContent() *PostAPIV1QueryHistoryIDCancelN
 type PostAPIV1QueryHistoryIDCancelNoContent struct {
 }
 
-// IsSuccess returns true when this post Api v1 query history Id cancel no content response has a 2xx status code
+// IsSuccess returns true when this post API v1 query history ID cancel no content response has a 2xx status code
 func (o *PostAPIV1QueryHistoryIDCancelNoContent) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post Api v1 query history Id cancel no content response has a 3xx status code
+// IsRedirect returns true when this post API v1 query history ID cancel no content response has a 3xx status code
 func (o *PostAPIV1QueryHistoryIDCancelNoContent) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query history Id cancel no content response has a 4xx status code
+// IsClientError returns true when this post API v1 query history ID cancel no content response has a 4xx status code
 func (o *PostAPIV1QueryHistoryIDCancelNoContent) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post Api v1 query history Id cancel no content response has a 5xx status code
+// IsServerError returns true when this post API v1 query history ID cancel no content response has a 5xx status code
 func (o *PostAPIV1QueryHistoryIDCancelNoContent) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query history Id cancel no content response a status code equal to that given
+// IsCode returns true when this post API v1 query history ID cancel no content response a status code equal to that given
 func (o *PostAPIV1QueryHistoryIDCancelNoContent) IsCode(code int) bool {
 	return code == 204
 }
 
-// Code gets the status code for the post Api v1 query history Id cancel no content response
+// Code gets the status code for the post API v1 query history ID cancel no content response
 func (o *PostAPIV1QueryHistoryIDCancelNoContent) Code() int {
 	return 204
 }
 
 func (o *PostAPIV1QueryHistoryIDCancelNoContent) Error() string {
-	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postApiV1QueryHistoryIdCancelNoContent", 204)
+	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postAPIV1QueryHistoryIDCancelNoContent", 204)
 }
 
 func (o *PostAPIV1QueryHistoryIDCancelNoContent) String() string {
-	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postApiV1QueryHistoryIdCancelNoContent", 204)
+	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postAPIV1QueryHistoryIDCancelNoContent", 204)
 }
 
 func (o *PostAPIV1QueryHistoryIDCancelNoContent) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -110,44 +111,44 @@ type PostAPIV1QueryHistoryIDCancelNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post Api v1 query history Id cancel not found response has a 2xx status code
+// IsSuccess returns true when this post API v1 query history ID cancel not found response has a 2xx status code
 func (o *PostAPIV1QueryHistoryIDCancelNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post Api v1 query history Id cancel not found response has a 3xx status code
+// IsRedirect returns true when this post API v1 query history ID cancel not found response has a 3xx status code
 func (o *PostAPIV1QueryHistoryIDCancelNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query history Id cancel not found response has a 4xx status code
+// IsClientError returns true when this post API v1 query history ID cancel not found response has a 4xx status code
 func (o *PostAPIV1QueryHistoryIDCancelNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post Api v1 query history Id cancel not found response has a 5xx status code
+// IsServerError returns true when this post API v1 query history ID cancel not found response has a 5xx status code
 func (o *PostAPIV1QueryHistoryIDCancelNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query history Id cancel not found response a status code equal to that given
+// IsCode returns true when this post API v1 query history ID cancel not found response a status code equal to that given
 func (o *PostAPIV1QueryHistoryIDCancelNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post Api v1 query history Id cancel not found response
+// Code gets the status code for the post API v1 query history ID cancel not found response
 func (o *PostAPIV1QueryHistoryIDCancelNotFound) Code() int {
 	return 404
 }
 
 func (o *PostAPIV1QueryHistoryIDCancelNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postApiV1QueryHistoryIdCancelNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postAPIV1QueryHistoryIDCancelNotFound %s", 404, payload)
 }
 
 func (o *PostAPIV1QueryHistoryIDCancelNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postApiV1QueryHistoryIdCancelNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postAPIV1QueryHistoryIDCancelNotFound %s", 404, payload)
 }
 
 func (o *PostAPIV1QueryHistoryIDCancelNotFound) GetPayload() *models.ErrorResponse {
@@ -178,44 +179,44 @@ type PostAPIV1QueryHistoryIDCancelConflict struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post Api v1 query history Id cancel conflict response has a 2xx status code
+// IsSuccess returns true when this post API v1 query history ID cancel conflict response has a 2xx status code
 func (o *PostAPIV1QueryHistoryIDCancelConflict) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post Api v1 query history Id cancel conflict response has a 3xx status code
+// IsRedirect returns true when this post API v1 query history ID cancel conflict response has a 3xx status code
 func (o *PostAPIV1QueryHistoryIDCancelConflict) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post Api v1 query history Id cancel conflict response has a 4xx status code
+// IsClientError returns true when this post API v1 query history ID cancel conflict response has a 4xx status code
 func (o *PostAPIV1QueryHistoryIDCancelConflict) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post Api v1 query history Id cancel conflict response has a 5xx status code
+// IsServerError returns true when this post API v1 query history ID cancel conflict response has a 5xx status code
 func (o *PostAPIV1QueryHistoryIDCancelConflict) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post Api v1 query history Id cancel conflict response a status code equal to that given
+// IsCode returns true when this post API v1 query history ID cancel conflict response a status code equal to that given
 func (o *PostAPIV1QueryHistoryIDCancelConflict) IsCode(code int) bool {
 	return code == 409
 }
 
-// Code gets the status code for the post Api v1 query history Id cancel conflict response
+// Code gets the status code for the post API v1 query history ID cancel conflict response
 func (o *PostAPIV1QueryHistoryIDCancelConflict) Code() int {
 	return 409
 }
 
 func (o *PostAPIV1QueryHistoryIDCancelConflict) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postApiV1QueryHistoryIdCancelConflict %s", 409, payload)
+	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postAPIV1QueryHistoryIDCancelConflict %s", 409, payload)
 }
 
 func (o *PostAPIV1QueryHistoryIDCancelConflict) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postApiV1QueryHistoryIdCancelConflict %s", 409, payload)
+	return fmt.Sprintf("[POST /api/v1/query/history/{id}/cancel][%d] postAPIV1QueryHistoryIDCancelConflict %s", 409, payload)
 }
 
 func (o *PostAPIV1QueryHistoryIDCancelConflict) GetPayload() *models.ErrorResponse {

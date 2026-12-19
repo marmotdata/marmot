@@ -14,7 +14,7 @@ import (
 // swagger:model ServiceAccountAgentRef
 type ServiceAccountAgentRef struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// mrn

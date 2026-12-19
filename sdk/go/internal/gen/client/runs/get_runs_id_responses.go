@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -44,44 +45,44 @@ type GetRunsIDOK struct {
 	Payload *models.PluginRun
 }
 
-// IsSuccess returns true when this get runs Id o k response has a 2xx status code
+// IsSuccess returns true when this get runs ID OK response has a 2xx status code
 func (o *GetRunsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get runs Id o k response has a 3xx status code
+// IsRedirect returns true when this get runs ID OK response has a 3xx status code
 func (o *GetRunsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get runs Id o k response has a 4xx status code
+// IsClientError returns true when this get runs ID OK response has a 4xx status code
 func (o *GetRunsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get runs Id o k response has a 5xx status code
+// IsServerError returns true when this get runs ID OK response has a 5xx status code
 func (o *GetRunsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get runs Id o k response a status code equal to that given
+// IsCode returns true when this get runs ID OK response a status code equal to that given
 func (o *GetRunsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get runs Id o k response
+// Code gets the status code for the get runs ID OK response
 func (o *GetRunsIDOK) Code() int {
 	return 200
 }
 
 func (o *GetRunsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/runs/{id}][%d] getRunsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/runs/{id}][%d] getRunsIDOK %s", 200, payload)
 }
 
 func (o *GetRunsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/runs/{id}][%d] getRunsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/runs/{id}][%d] getRunsIDOK %s", 200, payload)
 }
 
 func (o *GetRunsIDOK) GetPayload() *models.PluginRun {

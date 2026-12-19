@@ -16,17 +16,17 @@ import (
 // swagger:model AddDataProductAssetsRequest
 type AddDataProductAssetsRequest struct {
 
-	// asset ids
+	// asset IDs
 	// Required: true
 	// Min Items: 1
-	AssetIds []string `json:"asset_ids"`
+	AssetIDs []string `json:"asset_ids"`
 }
 
 // Validate validates this add data product assets request
 func (m *AddDataProductAssetsRequest) Validate(formats strfmt.Registry) error {
 	var res []error
 
-	if err := m.validateAssetIds(formats); err != nil {
+	if err := m.validateAssetIDs(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -36,15 +36,15 @@ func (m *AddDataProductAssetsRequest) Validate(formats strfmt.Registry) error {
 	return nil
 }
 
-func (m *AddDataProductAssetsRequest) validateAssetIds(formats strfmt.Registry) error {
+func (m *AddDataProductAssetsRequest) validateAssetIDs(formats strfmt.Registry) error {
 
-	if err := validate.Required("asset_ids", "body", m.AssetIds); err != nil {
+	if err := validate.Required("asset_ids", "body", m.AssetIDs); err != nil {
 		return err
 	}
 
-	iAssetIdsSize := int64(len(m.AssetIds))
+	iAssetIDsSize := int64(len(m.AssetIDs))
 
-	if err := validate.MinItems("asset_ids", "body", iAssetIdsSize, 1); err != nil {
+	if err := validate.MinItems("asset_ids", "body", iAssetIDsSize, 1); err != nil {
 		return err
 	}
 

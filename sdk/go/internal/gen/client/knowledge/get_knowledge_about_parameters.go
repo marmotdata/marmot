@@ -174,7 +174,7 @@ func (o *GetKnowledgeAboutParams) WithAssetID(assetID string) *GetKnowledgeAbout
 	return o
 }
 
-// SetAssetID adds the assetId to the get knowledge about params.
+// SetAssetID adds the assetID to the get knowledge about params.
 func (o *GetKnowledgeAboutParams) SetAssetID(assetID string) {
 	o.AssetID = assetID
 }

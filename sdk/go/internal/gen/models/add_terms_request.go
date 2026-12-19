@@ -16,17 +16,17 @@ import (
 // swagger:model AddTermsRequest
 type AddTermsRequest struct {
 
-	// term ids
+	// term IDs
 	// Required: true
 	// Min Items: 1
-	TermIds []string `json:"term_ids"`
+	TermIDs []string `json:"term_ids"`
 }
 
 // Validate validates this add terms request
 func (m *AddTermsRequest) Validate(formats strfmt.Registry) error {
 	var res []error
 
-	if err := m.validateTermIds(formats); err != nil {
+	if err := m.validateTermIDs(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -36,15 +36,15 @@ func (m *AddTermsRequest) Validate(formats strfmt.Registry) error {
 	return nil
 }
 
-func (m *AddTermsRequest) validateTermIds(formats strfmt.Registry) error {
+func (m *AddTermsRequest) validateTermIDs(formats strfmt.Registry) error {
 
-	if err := validate.Required("term_ids", "body", m.TermIds); err != nil {
+	if err := validate.Required("term_ids", "body", m.TermIDs); err != nil {
 		return err
 	}
 
-	iTermIdsSize := int64(len(m.TermIds))
+	iTermIDsSize := int64(len(m.TermIDs))
 
-	if err := validate.MinItems("term_ids", "body", iTermIdsSize, 1); err != nil {
+	if err := validate.MinItems("term_ids", "body", iTermIDsSize, 1); err != nil {
 		return err
 	}
 

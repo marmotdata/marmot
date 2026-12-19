@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -66,32 +67,32 @@ type GetDocsImageOK struct {
 	Payload io.Writer
 }
 
-// IsSuccess returns true when this get docs image o k response has a 2xx status code
+// IsSuccess returns true when this get docs image OK response has a 2xx status code
 func (o *GetDocsImageOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get docs image o k response has a 3xx status code
+// IsRedirect returns true when this get docs image OK response has a 3xx status code
 func (o *GetDocsImageOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get docs image o k response has a 4xx status code
+// IsClientError returns true when this get docs image OK response has a 4xx status code
 func (o *GetDocsImageOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get docs image o k response has a 5xx status code
+// IsServerError returns true when this get docs image OK response has a 5xx status code
 func (o *GetDocsImageOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get docs image o k response a status code equal to that given
+// IsCode returns true when this get docs image OK response a status code equal to that given
 func (o *GetDocsImageOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get docs image o k response
+// Code gets the status code for the get docs image OK response
 func (o *GetDocsImageOK) Code() int {
 	return 200
 }

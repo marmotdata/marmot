@@ -26,7 +26,7 @@ type RunHistory struct {
 	// event time
 	EventTime string `json:"event_time,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// job name
@@ -35,7 +35,7 @@ type RunHistory struct {
 	// job namespace
 	JobNamespace string `json:"job_namespace,omitempty"`
 
-	// run id
+	// run ID
 	RunID string `json:"run_id,omitempty"`
 
 	// start time

@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // ListRecentResponse list recent response
@@ -42,8 +43,8 @@ func (m *ListRecentResponse) validateItems(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Items); i++ {
-		if typeutils.IsZero(m.Items[i]) { // not required
-			continue
+		if m.Items[i] == nil {
+			return validate.Required("items"+"."+strconv.Itoa(i), "body", m.Items[i])
 		}
 
 		if m.Items[i] != nil {
@@ -87,7 +88,7 @@ func (m *ListRecentResponse) contextValidateItems(ctx context.Context, formats s
 		if m.Items[i] != nil {
 
 			if typeutils.IsZero(m.Items[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Items[i].ContextValidate(ctx, formats); err != nil {

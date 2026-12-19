@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type DeleteProductsImagesIDPurposeOK struct {
 	Payload map[string]string
 }
 
-// IsSuccess returns true when this delete products images Id purpose o k response has a 2xx status code
+// IsSuccess returns true when this delete products images ID purpose OK response has a 2xx status code
 func (o *DeleteProductsImagesIDPurposeOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete products images Id purpose o k response has a 3xx status code
+// IsRedirect returns true when this delete products images ID purpose OK response has a 3xx status code
 func (o *DeleteProductsImagesIDPurposeOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete products images Id purpose o k response has a 4xx status code
+// IsClientError returns true when this delete products images ID purpose OK response has a 4xx status code
 func (o *DeleteProductsImagesIDPurposeOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete products images Id purpose o k response has a 5xx status code
+// IsServerError returns true when this delete products images ID purpose OK response has a 5xx status code
 func (o *DeleteProductsImagesIDPurposeOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete products images Id purpose o k response a status code equal to that given
+// IsCode returns true when this delete products images ID purpose OK response a status code equal to that given
 func (o *DeleteProductsImagesIDPurposeOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the delete products images Id purpose o k response
+// Code gets the status code for the delete products images ID purpose OK response
 func (o *DeleteProductsImagesIDPurposeOK) Code() int {
 	return 200
 }
 
 func (o *DeleteProductsImagesIDPurposeOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIdPurposeOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIDPurposeOK %s", 200, payload)
 }
 
 func (o *DeleteProductsImagesIDPurposeOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIdPurposeOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIDPurposeOK %s", 200, payload)
 }
 
 func (o *DeleteProductsImagesIDPurposeOK) GetPayload() map[string]string {
@@ -122,44 +123,44 @@ type DeleteProductsImagesIDPurposeNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete products images Id purpose not found response has a 2xx status code
+// IsSuccess returns true when this delete products images ID purpose not found response has a 2xx status code
 func (o *DeleteProductsImagesIDPurposeNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete products images Id purpose not found response has a 3xx status code
+// IsRedirect returns true when this delete products images ID purpose not found response has a 3xx status code
 func (o *DeleteProductsImagesIDPurposeNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete products images Id purpose not found response has a 4xx status code
+// IsClientError returns true when this delete products images ID purpose not found response has a 4xx status code
 func (o *DeleteProductsImagesIDPurposeNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete products images Id purpose not found response has a 5xx status code
+// IsServerError returns true when this delete products images ID purpose not found response has a 5xx status code
 func (o *DeleteProductsImagesIDPurposeNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete products images Id purpose not found response a status code equal to that given
+// IsCode returns true when this delete products images ID purpose not found response a status code equal to that given
 func (o *DeleteProductsImagesIDPurposeNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete products images Id purpose not found response
+// Code gets the status code for the delete products images ID purpose not found response
 func (o *DeleteProductsImagesIDPurposeNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteProductsImagesIDPurposeNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIdPurposeNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIDPurposeNotFound %s", 404, payload)
 }
 
 func (o *DeleteProductsImagesIDPurposeNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIdPurposeNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIDPurposeNotFound %s", 404, payload)
 }
 
 func (o *DeleteProductsImagesIDPurposeNotFound) GetPayload() *models.ErrorResponse {
@@ -190,44 +191,44 @@ type DeleteProductsImagesIDPurposeInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete products images Id purpose internal server error response has a 2xx status code
+// IsSuccess returns true when this delete products images ID purpose internal server error response has a 2xx status code
 func (o *DeleteProductsImagesIDPurposeInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete products images Id purpose internal server error response has a 3xx status code
+// IsRedirect returns true when this delete products images ID purpose internal server error response has a 3xx status code
 func (o *DeleteProductsImagesIDPurposeInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete products images Id purpose internal server error response has a 4xx status code
+// IsClientError returns true when this delete products images ID purpose internal server error response has a 4xx status code
 func (o *DeleteProductsImagesIDPurposeInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete products images Id purpose internal server error response has a 5xx status code
+// IsServerError returns true when this delete products images ID purpose internal server error response has a 5xx status code
 func (o *DeleteProductsImagesIDPurposeInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this delete products images Id purpose internal server error response a status code equal to that given
+// IsCode returns true when this delete products images ID purpose internal server error response a status code equal to that given
 func (o *DeleteProductsImagesIDPurposeInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the delete products images Id purpose internal server error response
+// Code gets the status code for the delete products images ID purpose internal server error response
 func (o *DeleteProductsImagesIDPurposeInternalServerError) Code() int {
 	return 500
 }
 
 func (o *DeleteProductsImagesIDPurposeInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIdPurposeInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIDPurposeInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteProductsImagesIDPurposeInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIdPurposeInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/images/{id}/{purpose}][%d] deleteProductsImagesIDPurposeInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteProductsImagesIDPurposeInternalServerError) GetPayload() *models.ErrorResponse {

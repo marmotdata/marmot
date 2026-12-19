@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // Role role
@@ -27,7 +28,7 @@ type Role struct {
 	// description
 	Description string `json:"description,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// is system
@@ -69,8 +70,8 @@ func (m *Role) validatePermissions(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Permissions); i++ {
-		if typeutils.IsZero(m.Permissions[i]) { // not required
-			continue
+		if m.Permissions[i] == nil {
+			return validate.Required("permissions"+"."+strconv.Itoa(i), "body", m.Permissions[i])
 		}
 
 		if m.Permissions[i] != nil {
@@ -114,7 +115,7 @@ func (m *Role) contextValidatePermissions(ctx context.Context, formats strfmt.Re
 		if m.Permissions[i] != nil {
 
 			if typeutils.IsZero(m.Permissions[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Permissions[i].ContextValidate(ctx, formats); err != nil {

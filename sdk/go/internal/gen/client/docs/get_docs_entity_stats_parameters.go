@@ -135,7 +135,7 @@ func (o *GetDocsEntityStatsParams) WithEntityID(entityID string) *GetDocsEntityS
 	return o
 }
 
-// SetEntityID adds the entityId to the get docs entity stats params.
+// SetEntityID adds the entityID to the get docs entity stats params.
 func (o *GetDocsEntityStatsParams) SetEntityID(entityID string) {
 	o.EntityID = entityID
 }

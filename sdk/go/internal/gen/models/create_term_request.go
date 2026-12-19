@@ -36,11 +36,11 @@ type CreateTermRequest struct {
 	// owners
 	Owners []*OwnerRequest `json:"owners"`
 
-	// parent term id
+	// parent term ID
 	ParentTermID string `json:"parent_term_id,omitempty"`
 
 	// RelatedTermIDs links the new term to existing terms, in both directions.
-	RelatedTermIds []string `json:"related_term_ids"`
+	RelatedTermIDs []string `json:"related_term_ids"`
 
 	// tags
 	Tags []string `json:"tags"`
@@ -92,8 +92,8 @@ func (m *CreateTermRequest) validateOwners(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Owners); i++ {
-		if typeutils.IsZero(m.Owners[i]) { // not required
-			continue
+		if m.Owners[i] == nil {
+			return validate.Required("owners"+"."+strconv.Itoa(i), "body", m.Owners[i])
 		}
 
 		if m.Owners[i] != nil {
@@ -137,7 +137,7 @@ func (m *CreateTermRequest) contextValidateOwners(ctx context.Context, formats s
 		if m.Owners[i] != nil {
 
 			if typeutils.IsZero(m.Owners[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Owners[i].ContextValidate(ctx, formats); err != nil {

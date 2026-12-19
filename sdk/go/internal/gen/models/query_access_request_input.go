@@ -21,7 +21,7 @@ type QueryAccessRequestInput struct {
 	// Max Length: 2000
 	Message string `json:"message,omitempty"`
 
-	// query id
+	// query ID
 	QueryID string `json:"query_id,omitempty"`
 
 	// source

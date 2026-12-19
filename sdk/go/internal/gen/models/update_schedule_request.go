@@ -33,13 +33,13 @@ type UpdateScheduleRequest struct {
 	// name
 	Name string `json:"name,omitempty"`
 
-	// owner id
+	// owner ID
 	OwnerID string `json:"owner_id,omitempty"`
 
 	// OwnerType is "user" or "team" and, with OwnerID, names who is told when a run fails. Omit both to leave the owner unchanged; send both empty to clear it.
 	OwnerType string `json:"owner_type,omitempty"`
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
 	// Queryable lets agents and users query this source through Marmot; the

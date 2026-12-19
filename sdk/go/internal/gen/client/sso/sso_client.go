@@ -56,10 +56,10 @@ type ClientOption func(*runtime.ClientOperation)
 // ClientService is the interface for Client methods.
 type ClientService interface {
 
-	// DeleteSsoTeamMappingsID delete an s s o team mapping.
+	// DeleteSsoTeamMappingsID delete an sso team mapping.
 	DeleteSsoTeamMappingsID(params *DeleteSsoTeamMappingsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteSsoTeamMappingsIDOK, error)
 
-	// DeleteSsoTeamMappingsIDContext delete an s s o team mapping.
+	// DeleteSsoTeamMappingsIDContext delete an sso team mapping.
 	DeleteSsoTeamMappingsIDContext(ctx context.Context, params *DeleteSsoTeamMappingsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteSsoTeamMappingsIDOK, error)
 
 	// GetSsoSeenGroups list groups seen at sign in.
@@ -68,34 +68,34 @@ type ClientService interface {
 	// GetSsoSeenGroupsContext list groups seen at sign in.
 	GetSsoSeenGroupsContext(ctx context.Context, params *GetSsoSeenGroupsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoSeenGroupsOK, error)
 
-	// GetSsoTeamMappings list s s o team mappings.
+	// GetSsoTeamMappings list sso team mappings.
 	GetSsoTeamMappings(params *GetSsoTeamMappingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoTeamMappingsOK, error)
 
-	// GetSsoTeamMappingsContext list s s o team mappings.
+	// GetSsoTeamMappingsContext list sso team mappings.
 	GetSsoTeamMappingsContext(ctx context.Context, params *GetSsoTeamMappingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoTeamMappingsOK, error)
 
-	// GetSsoTeamMappingsID get an s s o team mapping.
+	// GetSsoTeamMappingsID get an sso team mapping.
 	GetSsoTeamMappingsID(params *GetSsoTeamMappingsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoTeamMappingsIDOK, error)
 
-	// GetSsoTeamMappingsIDContext get an s s o team mapping.
+	// GetSsoTeamMappingsIDContext get an sso team mapping.
 	GetSsoTeamMappingsIDContext(ctx context.Context, params *GetSsoTeamMappingsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetSsoTeamMappingsIDOK, error)
 
-	// PostSsoTeamMappings create an s s o team mapping.
+	// PostSsoTeamMappings create an sso team mapping.
 	PostSsoTeamMappings(params *PostSsoTeamMappingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostSsoTeamMappingsCreated, error)
 
-	// PostSsoTeamMappingsContext create an s s o team mapping.
+	// PostSsoTeamMappingsContext create an sso team mapping.
 	PostSsoTeamMappingsContext(ctx context.Context, params *PostSsoTeamMappingsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostSsoTeamMappingsCreated, error)
 
-	// PutSsoTeamMappingsID update an s s o team mapping.
+	// PutSsoTeamMappingsID update an sso team mapping.
 	PutSsoTeamMappingsID(params *PutSsoTeamMappingsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutSsoTeamMappingsIDOK, error)
 
-	// PutSsoTeamMappingsIDContext update an s s o team mapping.
+	// PutSsoTeamMappingsIDContext update an sso team mapping.
 	PutSsoTeamMappingsIDContext(ctx context.Context, params *PutSsoTeamMappingsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutSsoTeamMappingsIDOK, error)
 
 	SetTransport(transport runtime.ContextualTransport)
 }
 
-// DeleteSsoTeamMappingsID deletes an s s o team mapping.
+// DeleteSsoTeamMappingsID deletes an sso team mapping.
 //
 // Delete an SSO team mapping by its ID.
 //
@@ -114,7 +114,7 @@ func (a *Client) DeleteSsoTeamMappingsID(params *DeleteSsoTeamMappingsIDParams, 
 	return a.DeleteSsoTeamMappingsIDContext(ctx, params, authInfo, opts...)
 }
 
-// DeleteSsoTeamMappingsIDContext deletes an s s o team mapping.
+// DeleteSsoTeamMappingsIDContext deletes an sso team mapping.
 //
 // Delete an SSO team mapping by its ID.
 //
@@ -229,7 +229,7 @@ func (a *Client) GetSsoSeenGroupsContext(ctx context.Context, params *GetSsoSeen
 	panic(msg)
 }
 
-// GetSsoTeamMappings lists s s o team mappings.
+// GetSsoTeamMappings lists sso team mappings.
 //
 // Get a list of SSO group to team mappings.
 //
@@ -248,7 +248,7 @@ func (a *Client) GetSsoTeamMappings(params *GetSsoTeamMappingsParams, authInfo r
 	return a.GetSsoTeamMappingsContext(ctx, params, authInfo, opts...)
 }
 
-// GetSsoTeamMappingsContext lists s s o team mappings.
+// GetSsoTeamMappingsContext lists sso team mappings.
 //
 // Get a list of SSO group to team mappings.
 //
@@ -296,7 +296,7 @@ func (a *Client) GetSsoTeamMappingsContext(ctx context.Context, params *GetSsoTe
 	panic(msg)
 }
 
-// GetSsoTeamMappingsID gets an s s o team mapping.
+// GetSsoTeamMappingsID gets an sso team mapping.
 //
 // Get an SSO team mapping by its ID.
 //
@@ -315,7 +315,7 @@ func (a *Client) GetSsoTeamMappingsID(params *GetSsoTeamMappingsIDParams, authIn
 	return a.GetSsoTeamMappingsIDContext(ctx, params, authInfo, opts...)
 }
 
-// GetSsoTeamMappingsIDContext gets an s s o team mapping.
+// GetSsoTeamMappingsIDContext gets an sso team mapping.
 //
 // Get an SSO team mapping by its ID.
 //
@@ -363,7 +363,7 @@ func (a *Client) GetSsoTeamMappingsIDContext(ctx context.Context, params *GetSso
 	panic(msg)
 }
 
-// PostSsoTeamMappings creates an s s o team mapping.
+// PostSsoTeamMappings creates an sso team mapping.
 //
 // Create a new SSO group to team mapping.
 //
@@ -382,7 +382,7 @@ func (a *Client) PostSsoTeamMappings(params *PostSsoTeamMappingsParams, authInfo
 	return a.PostSsoTeamMappingsContext(ctx, params, authInfo, opts...)
 }
 
-// PostSsoTeamMappingsContext creates an s s o team mapping.
+// PostSsoTeamMappingsContext creates an sso team mapping.
 //
 // Create a new SSO group to team mapping.
 //
@@ -430,7 +430,7 @@ func (a *Client) PostSsoTeamMappingsContext(ctx context.Context, params *PostSso
 	panic(msg)
 }
 
-// PutSsoTeamMappingsID updates an s s o team mapping.
+// PutSsoTeamMappingsID updates an sso team mapping.
 //
 // Update an SSO team mapping by its ID.
 //
@@ -449,7 +449,7 @@ func (a *Client) PutSsoTeamMappingsID(params *PutSsoTeamMappingsIDParams, authIn
 	return a.PutSsoTeamMappingsIDContext(ctx, params, authInfo, opts...)
 }
 
-// PutSsoTeamMappingsIDContext updates an s s o team mapping.
+// PutSsoTeamMappingsIDContext updates an sso team mapping.
 //
 // Update an SSO team mapping by its ID.
 //

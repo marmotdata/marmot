@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // DataProduct data product
@@ -33,10 +34,10 @@ type DataProduct struct {
 	// description
 	Description string `json:"description,omitempty"`
 
-	// icon url
+	// icon URL
 	IconURL string `json:"icon_url,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// manual asset count
@@ -98,8 +99,8 @@ func (m *DataProduct) validateAssetTypes(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.AssetTypes); i++ {
-		if typeutils.IsZero(m.AssetTypes[i]) { // not required
-			continue
+		if m.AssetTypes[i] == nil {
+			return validate.Required("asset_types"+"."+strconv.Itoa(i), "body", m.AssetTypes[i])
 		}
 
 		if m.AssetTypes[i] != nil {
@@ -128,8 +129,8 @@ func (m *DataProduct) validateOwners(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Owners); i++ {
-		if typeutils.IsZero(m.Owners[i]) { // not required
-			continue
+		if m.Owners[i] == nil {
+			return validate.Required("owners"+"."+strconv.Itoa(i), "body", m.Owners[i])
 		}
 
 		if m.Owners[i] != nil {
@@ -158,8 +159,8 @@ func (m *DataProduct) validateRules(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Rules); i++ {
-		if typeutils.IsZero(m.Rules[i]) { // not required
-			continue
+		if m.Rules[i] == nil {
+			return validate.Required("rules"+"."+strconv.Itoa(i), "body", m.Rules[i])
 		}
 
 		if m.Rules[i] != nil {
@@ -211,7 +212,7 @@ func (m *DataProduct) contextValidateAssetTypes(ctx context.Context, formats str
 		if m.AssetTypes[i] != nil {
 
 			if typeutils.IsZero(m.AssetTypes[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.AssetTypes[i].ContextValidate(ctx, formats); err != nil {
@@ -240,7 +241,7 @@ func (m *DataProduct) contextValidateOwners(ctx context.Context, formats strfmt.
 		if m.Owners[i] != nil {
 
 			if typeutils.IsZero(m.Owners[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Owners[i].ContextValidate(ctx, formats); err != nil {
@@ -269,7 +270,7 @@ func (m *DataProduct) contextValidateRules(ctx context.Context, formats strfmt.R
 		if m.Rules[i] != nil {
 
 			if typeutils.IsZero(m.Rules[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Rules[i].ContextValidate(ctx, formats); err != nil {

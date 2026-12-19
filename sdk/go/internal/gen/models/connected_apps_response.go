@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // ConnectedAppsResponse connected apps response
@@ -42,8 +43,8 @@ func (m *ConnectedAppsResponse) validateApps(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Apps); i++ {
-		if typeutils.IsZero(m.Apps[i]) { // not required
-			continue
+		if m.Apps[i] == nil {
+			return validate.Required("apps"+"."+strconv.Itoa(i), "body", m.Apps[i])
 		}
 
 		if m.Apps[i] != nil {
@@ -87,7 +88,7 @@ func (m *ConnectedAppsResponse) contextValidateApps(ctx context.Context, formats
 		if m.Apps[i] != nil {
 
 			if typeutils.IsZero(m.Apps[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Apps[i].ContextValidate(ctx, formats); err != nil {

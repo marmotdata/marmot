@@ -14,7 +14,7 @@ import (
 // swagger:model KnowledgeRule
 type KnowledgeRule struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// matches

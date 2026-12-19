@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type DeleteProductsAssetsIDAssetIDOK struct {
 	Payload map[string]string
 }
 
-// IsSuccess returns true when this delete products assets Id asset Id o k response has a 2xx status code
+// IsSuccess returns true when this delete products assets ID asset ID OK response has a 2xx status code
 func (o *DeleteProductsAssetsIDAssetIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete products assets Id asset Id o k response has a 3xx status code
+// IsRedirect returns true when this delete products assets ID asset ID OK response has a 3xx status code
 func (o *DeleteProductsAssetsIDAssetIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete products assets Id asset Id o k response has a 4xx status code
+// IsClientError returns true when this delete products assets ID asset ID OK response has a 4xx status code
 func (o *DeleteProductsAssetsIDAssetIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete products assets Id asset Id o k response has a 5xx status code
+// IsServerError returns true when this delete products assets ID asset ID OK response has a 5xx status code
 func (o *DeleteProductsAssetsIDAssetIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete products assets Id asset Id o k response a status code equal to that given
+// IsCode returns true when this delete products assets ID asset ID OK response a status code equal to that given
 func (o *DeleteProductsAssetsIDAssetIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the delete products assets Id asset Id o k response
+// Code gets the status code for the delete products assets ID asset ID OK response
 func (o *DeleteProductsAssetsIDAssetIDOK) Code() int {
 	return 200
 }
 
 func (o *DeleteProductsAssetsIDAssetIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIdAssetIdOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIDAssetIDOK %s", 200, payload)
 }
 
 func (o *DeleteProductsAssetsIDAssetIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIdAssetIdOK %s", 200, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIDAssetIDOK %s", 200, payload)
 }
 
 func (o *DeleteProductsAssetsIDAssetIDOK) GetPayload() map[string]string {
@@ -128,44 +129,44 @@ type DeleteProductsAssetsIDAssetIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete products assets Id asset Id bad request response has a 2xx status code
+// IsSuccess returns true when this delete products assets ID asset ID bad request response has a 2xx status code
 func (o *DeleteProductsAssetsIDAssetIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete products assets Id asset Id bad request response has a 3xx status code
+// IsRedirect returns true when this delete products assets ID asset ID bad request response has a 3xx status code
 func (o *DeleteProductsAssetsIDAssetIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete products assets Id asset Id bad request response has a 4xx status code
+// IsClientError returns true when this delete products assets ID asset ID bad request response has a 4xx status code
 func (o *DeleteProductsAssetsIDAssetIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete products assets Id asset Id bad request response has a 5xx status code
+// IsServerError returns true when this delete products assets ID asset ID bad request response has a 5xx status code
 func (o *DeleteProductsAssetsIDAssetIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete products assets Id asset Id bad request response a status code equal to that given
+// IsCode returns true when this delete products assets ID asset ID bad request response a status code equal to that given
 func (o *DeleteProductsAssetsIDAssetIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the delete products assets Id asset Id bad request response
+// Code gets the status code for the delete products assets ID asset ID bad request response
 func (o *DeleteProductsAssetsIDAssetIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *DeleteProductsAssetsIDAssetIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIdAssetIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIDAssetIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteProductsAssetsIDAssetIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIdAssetIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIDAssetIDBadRequest %s", 400, payload)
 }
 
 func (o *DeleteProductsAssetsIDAssetIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -196,44 +197,44 @@ type DeleteProductsAssetsIDAssetIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete products assets Id asset Id not found response has a 2xx status code
+// IsSuccess returns true when this delete products assets ID asset ID not found response has a 2xx status code
 func (o *DeleteProductsAssetsIDAssetIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete products assets Id asset Id not found response has a 3xx status code
+// IsRedirect returns true when this delete products assets ID asset ID not found response has a 3xx status code
 func (o *DeleteProductsAssetsIDAssetIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete products assets Id asset Id not found response has a 4xx status code
+// IsClientError returns true when this delete products assets ID asset ID not found response has a 4xx status code
 func (o *DeleteProductsAssetsIDAssetIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete products assets Id asset Id not found response has a 5xx status code
+// IsServerError returns true when this delete products assets ID asset ID not found response has a 5xx status code
 func (o *DeleteProductsAssetsIDAssetIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete products assets Id asset Id not found response a status code equal to that given
+// IsCode returns true when this delete products assets ID asset ID not found response a status code equal to that given
 func (o *DeleteProductsAssetsIDAssetIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete products assets Id asset Id not found response
+// Code gets the status code for the delete products assets ID asset ID not found response
 func (o *DeleteProductsAssetsIDAssetIDNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteProductsAssetsIDAssetIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIdAssetIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIDAssetIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteProductsAssetsIDAssetIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIdAssetIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIDAssetIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteProductsAssetsIDAssetIDNotFound) GetPayload() *models.ErrorResponse {
@@ -264,44 +265,44 @@ type DeleteProductsAssetsIDAssetIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete products assets Id asset Id internal server error response has a 2xx status code
+// IsSuccess returns true when this delete products assets ID asset ID internal server error response has a 2xx status code
 func (o *DeleteProductsAssetsIDAssetIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete products assets Id asset Id internal server error response has a 3xx status code
+// IsRedirect returns true when this delete products assets ID asset ID internal server error response has a 3xx status code
 func (o *DeleteProductsAssetsIDAssetIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete products assets Id asset Id internal server error response has a 4xx status code
+// IsClientError returns true when this delete products assets ID asset ID internal server error response has a 4xx status code
 func (o *DeleteProductsAssetsIDAssetIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete products assets Id asset Id internal server error response has a 5xx status code
+// IsServerError returns true when this delete products assets ID asset ID internal server error response has a 5xx status code
 func (o *DeleteProductsAssetsIDAssetIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this delete products assets Id asset Id internal server error response a status code equal to that given
+// IsCode returns true when this delete products assets ID asset ID internal server error response a status code equal to that given
 func (o *DeleteProductsAssetsIDAssetIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the delete products assets Id asset Id internal server error response
+// Code gets the status code for the delete products assets ID asset ID internal server error response
 func (o *DeleteProductsAssetsIDAssetIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *DeleteProductsAssetsIDAssetIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIdAssetIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIDAssetIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteProductsAssetsIDAssetIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIdAssetIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[DELETE /api/v1/products/assets/{id}/{assetId}][%d] deleteProductsAssetsIDAssetIDInternalServerError %s", 500, payload)
 }
 
 func (o *DeleteProductsAssetsIDAssetIDInternalServerError) GetPayload() *models.ErrorResponse {

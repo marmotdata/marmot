@@ -17,7 +17,7 @@ type SavedQuery struct {
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// last run at
@@ -29,7 +29,7 @@ type SavedQuery struct {
 	// source
 	Source string `json:"source,omitempty"`
 
-	// sql
+	// SQL
 	SQL string `json:"sql,omitempty"`
 
 	// updated at

@@ -130,7 +130,7 @@ func (o *GetAssetsOwnersParams) WithAssetID(assetID string) *GetAssetsOwnersPara
 	return o
 }
 
-// SetAssetID adds the assetId to the get assets owners params.
+// SetAssetID adds the assetID to the get assets owners params.
 func (o *GetAssetsOwnersParams) SetAssetID(assetID string) {
 	o.AssetID = assetID
 }

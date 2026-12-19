@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // CommunityRegistryResponse community registry response
@@ -45,8 +46,8 @@ func (m *CommunityRegistryResponse) validatePlugins(formats strfmt.Registry) err
 	}
 
 	for i := 0; i < len(m.Plugins); i++ {
-		if typeutils.IsZero(m.Plugins[i]) { // not required
-			continue
+		if m.Plugins[i] == nil {
+			return validate.Required("plugins"+"."+strconv.Itoa(i), "body", m.Plugins[i])
 		}
 
 		if m.Plugins[i] != nil {
@@ -90,7 +91,7 @@ func (m *CommunityRegistryResponse) contextValidatePlugins(ctx context.Context, 
 		if m.Plugins[i] != nil {
 
 			if typeutils.IsZero(m.Plugins[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Plugins[i].ContextValidate(ctx, formats); err != nil {

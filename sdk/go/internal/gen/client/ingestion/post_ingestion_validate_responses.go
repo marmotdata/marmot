@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,32 +57,32 @@ type PostIngestionValidateOK struct {
 	Payload *models.ValidateConfigResponse
 }
 
-// IsSuccess returns true when this post ingestion validate o k response has a 2xx status code
+// IsSuccess returns true when this post ingestion validate OK response has a 2xx status code
 func (o *PostIngestionValidateOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post ingestion validate o k response has a 3xx status code
+// IsRedirect returns true when this post ingestion validate OK response has a 3xx status code
 func (o *PostIngestionValidateOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post ingestion validate o k response has a 4xx status code
+// IsClientError returns true when this post ingestion validate OK response has a 4xx status code
 func (o *PostIngestionValidateOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post ingestion validate o k response has a 5xx status code
+// IsServerError returns true when this post ingestion validate OK response has a 5xx status code
 func (o *PostIngestionValidateOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post ingestion validate o k response a status code equal to that given
+// IsCode returns true when this post ingestion validate OK response a status code equal to that given
 func (o *PostIngestionValidateOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post ingestion validate o k response
+// Code gets the status code for the post ingestion validate OK response
 func (o *PostIngestionValidateOK) Code() int {
 	return 200
 }

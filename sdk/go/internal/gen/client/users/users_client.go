@@ -62,16 +62,16 @@ type ClientService interface {
 	// ChangeLoginPasswordContext change a mandatory password before the second factor.
 	ChangeLoginPasswordContext(ctx context.Context, params *ChangeLoginPasswordParams, opts ...ClientOption) (*ChangeLoginPasswordOK, error)
 
-	// ConfirmRequiredTOTP confirm required t o t p enrollment and return recovery codes once.
+	// ConfirmRequiredTOTP confirm required totp enrollment and return recovery codes once.
 	ConfirmRequiredTOTP(params *ConfirmRequiredTOTPParams, opts ...ClientOption) (*ConfirmRequiredTOTPOK, error)
 
-	// ConfirmRequiredTOTPContext confirm required t o t p enrollment and return recovery codes once.
+	// ConfirmRequiredTOTPContext confirm required totp enrollment and return recovery codes once.
 	ConfirmRequiredTOTPContext(ctx context.Context, params *ConfirmRequiredTOTPParams, opts ...ClientOption) (*ConfirmRequiredTOTPOK, error)
 
-	// ConfirmTOTP confirm t o t p and return recovery codes once.
+	// ConfirmTOTP confirm totp and return recovery codes once.
 	ConfirmTOTP(params *ConfirmTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ConfirmTOTPOK, error)
 
-	// ConfirmTOTPContext confirm t o t p and return recovery codes once.
+	// ConfirmTOTPContext confirm totp and return recovery codes once.
 	ConfirmTOTPContext(ctx context.Context, params *ConfirmTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ConfirmTOTPOK, error)
 
 	// DeleteUsersApikeysID delete API key.
@@ -104,10 +104,10 @@ type ClientService interface {
 	// DeleteUsersOauthUnlinkIDProviderContext unlink o auth account.
 	DeleteUsersOauthUnlinkIDProviderContext(ctx context.Context, params *DeleteUsersOauthUnlinkIDProviderParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DeleteUsersOauthUnlinkIDProviderNoContent, error)
 
-	// DisableTOTP disable t o t p with password and second factor.
+	// DisableTOTP disable totp with password and second factor.
 	DisableTOTP(params *DisableTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DisableTOTPOK, error)
 
-	// DisableTOTPContext disable t o t p with password and second factor.
+	// DisableTOTPContext disable totp with password and second factor.
 	DisableTOTPContext(ctx context.Context, params *DisableTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DisableTOTPOK, error)
 
 	// GetInvitesToken look up an invitation.
@@ -266,16 +266,16 @@ type ClientService interface {
 	// ResetTOTPContext administratively reset a local second factor.
 	ResetTOTPContext(ctx context.Context, params *ResetTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ResetTOTPNoContent, error)
 
-	// SetupRequiredTOTP prepare required t o t p enrollment after password login.
+	// SetupRequiredTOTP prepare required totp enrollment after password login.
 	SetupRequiredTOTP(params *SetupRequiredTOTPParams, opts ...ClientOption) (*SetupRequiredTOTPOK, error)
 
-	// SetupRequiredTOTPContext prepare required t o t p enrollment after password login.
+	// SetupRequiredTOTPContext prepare required totp enrollment after password login.
 	SetupRequiredTOTPContext(ctx context.Context, params *SetupRequiredTOTPParams, opts ...ClientOption) (*SetupRequiredTOTPOK, error)
 
-	// SetupTOTP prepare an encrypted t o t p enrollment.
+	// SetupTOTP prepare an encrypted totp enrollment.
 	SetupTOTP(params *SetupTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetupTOTPOK, error)
 
-	// SetupTOTPContext prepare an encrypted t o t p enrollment.
+	// SetupTOTPContext prepare an encrypted totp enrollment.
 	SetupTOTPContext(ctx context.Context, params *SetupTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetupTOTPOK, error)
 
 	// TotpStatus get local two factor status.
@@ -355,7 +355,7 @@ func (a *Client) ChangeLoginPasswordContext(ctx context.Context, params *ChangeL
 	panic(msg)
 }
 
-// ConfirmRequiredTOTP confirms required t o t p enrollment and return recovery codes once.
+// ConfirmRequiredTOTP confirms required totp enrollment and return recovery codes once.
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -372,7 +372,7 @@ func (a *Client) ConfirmRequiredTOTP(params *ConfirmRequiredTOTPParams, opts ...
 	return a.ConfirmRequiredTOTPContext(ctx, params, opts...)
 }
 
-// ConfirmRequiredTOTPContext confirms required t o t p enrollment and return recovery codes once.
+// ConfirmRequiredTOTPContext confirms required totp enrollment and return recovery codes once.
 //
 // Do not use the deprecated [ConfirmRequiredTOTPParams.Context] with this method: it would be ignored.
 func (a *Client) ConfirmRequiredTOTPContext(ctx context.Context, params *ConfirmRequiredTOTPParams, opts ...ClientOption) (*ConfirmRequiredTOTPOK, error) {
@@ -417,7 +417,7 @@ func (a *Client) ConfirmRequiredTOTPContext(ctx context.Context, params *Confirm
 	panic(msg)
 }
 
-// ConfirmTOTP confirms t o t p and return recovery codes once.
+// ConfirmTOTP confirms totp and return recovery codes once.
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -434,7 +434,7 @@ func (a *Client) ConfirmTOTP(params *ConfirmTOTPParams, authInfo runtime.ClientA
 	return a.ConfirmTOTPContext(ctx, params, authInfo, opts...)
 }
 
-// ConfirmTOTPContext confirms t o t p and return recovery codes once.
+// ConfirmTOTPContext confirms totp and return recovery codes once.
 //
 // Do not use the deprecated [ConfirmTOTPParams.Context] with this method: it would be ignored.
 func (a *Client) ConfirmTOTPContext(ctx context.Context, params *ConfirmTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ConfirmTOTPOK, error) {
@@ -815,7 +815,7 @@ func (a *Client) DeleteUsersOauthUnlinkIDProviderContext(ctx context.Context, pa
 	panic(msg)
 }
 
-// DisableTOTP disables t o t p with password and second factor.
+// DisableTOTP disables totp with password and second factor.
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -832,7 +832,7 @@ func (a *Client) DisableTOTP(params *DisableTOTPParams, authInfo runtime.ClientA
 	return a.DisableTOTPContext(ctx, params, authInfo, opts...)
 }
 
-// DisableTOTPContext disables t o t p with password and second factor.
+// DisableTOTPContext disables totp with password and second factor.
 //
 // Do not use the deprecated [DisableTOTPParams.Context] with this method: it would be ignored.
 func (a *Client) DisableTOTPContext(ctx context.Context, params *DisableTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*DisableTOTPOK, error) {
@@ -2601,7 +2601,7 @@ func (a *Client) ResetTOTPContext(ctx context.Context, params *ResetTOTPParams, 
 	panic(msg)
 }
 
-// SetupRequiredTOTP prepares required t o t p enrollment after password login.
+// SetupRequiredTOTP prepares required totp enrollment after password login.
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -2618,7 +2618,7 @@ func (a *Client) SetupRequiredTOTP(params *SetupRequiredTOTPParams, opts ...Clie
 	return a.SetupRequiredTOTPContext(ctx, params, opts...)
 }
 
-// SetupRequiredTOTPContext prepares required t o t p enrollment after password login.
+// SetupRequiredTOTPContext prepares required totp enrollment after password login.
 //
 // Do not use the deprecated [SetupRequiredTOTPParams.Context] with this method: it would be ignored.
 func (a *Client) SetupRequiredTOTPContext(ctx context.Context, params *SetupRequiredTOTPParams, opts ...ClientOption) (*SetupRequiredTOTPOK, error) {
@@ -2663,7 +2663,7 @@ func (a *Client) SetupRequiredTOTPContext(ctx context.Context, params *SetupRequ
 	panic(msg)
 }
 
-// SetupTOTP prepares an encrypted t o t p enrollment.
+// SetupTOTP prepares an encrypted totp enrollment.
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -2680,7 +2680,7 @@ func (a *Client) SetupTOTP(params *SetupTOTPParams, authInfo runtime.ClientAuthI
 	return a.SetupTOTPContext(ctx, params, authInfo, opts...)
 }
 
-// SetupTOTPContext prepares an encrypted t o t p enrollment.
+// SetupTOTPContext prepares an encrypted totp enrollment.
 //
 // Do not use the deprecated [SetupTOTPParams.Context] with this method: it would be ignored.
 func (a *Client) SetupTOTPContext(ctx context.Context, params *SetupTOTPParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*SetupTOTPOK, error) {

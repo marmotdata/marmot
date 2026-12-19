@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -80,32 +81,32 @@ type PostIngestionTestConnectionOK struct {
 	Payload *models.TestConnectionResponse
 }
 
-// IsSuccess returns true when this post ingestion test connection o k response has a 2xx status code
+// IsSuccess returns true when this post ingestion test connection OK response has a 2xx status code
 func (o *PostIngestionTestConnectionOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post ingestion test connection o k response has a 3xx status code
+// IsRedirect returns true when this post ingestion test connection OK response has a 3xx status code
 func (o *PostIngestionTestConnectionOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post ingestion test connection o k response has a 4xx status code
+// IsClientError returns true when this post ingestion test connection OK response has a 4xx status code
 func (o *PostIngestionTestConnectionOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post ingestion test connection o k response has a 5xx status code
+// IsServerError returns true when this post ingestion test connection OK response has a 5xx status code
 func (o *PostIngestionTestConnectionOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post ingestion test connection o k response a status code equal to that given
+// IsCode returns true when this post ingestion test connection OK response a status code equal to that given
 func (o *PostIngestionTestConnectionOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post ingestion test connection o k response
+// Code gets the status code for the post ingestion test connection OK response
 func (o *PostIngestionTestConnectionOK) Code() int {
 	return 200
 }

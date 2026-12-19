@@ -353,7 +353,7 @@ func (o *GetAPIV1QueryHistoryParams) WithPrincipalID(principalID *string) *GetAP
 	return o
 }
 
-// SetPrincipalID adds the principalId to the get API v1 query history params.
+// SetPrincipalID adds the principalID to the get API v1 query history params.
 func (o *GetAPIV1QueryHistoryParams) SetPrincipalID(principalID *string) {
 	o.PrincipalID = principalID
 }

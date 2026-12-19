@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // AssetRuleAssetsResponse asset rule assets response
@@ -18,8 +19,8 @@ import (
 // swagger:model AssetRuleAssetsResponse
 type AssetRuleAssetsResponse struct {
 
-	// asset ids
-	AssetIds []string `json:"asset_ids"`
+	// asset IDs
+	AssetIDs []string `json:"asset_ids"`
 
 	// assets
 	Assets []*AssetRuleAsset `json:"assets"`
@@ -48,8 +49,8 @@ func (m *AssetRuleAssetsResponse) validateAssets(formats strfmt.Registry) error 
 	}
 
 	for i := 0; i < len(m.Assets); i++ {
-		if typeutils.IsZero(m.Assets[i]) { // not required
-			continue
+		if m.Assets[i] == nil {
+			return validate.Required("assets"+"."+strconv.Itoa(i), "body", m.Assets[i])
 		}
 
 		if m.Assets[i] != nil {
@@ -93,7 +94,7 @@ func (m *AssetRuleAssetsResponse) contextValidateAssets(ctx context.Context, for
 		if m.Assets[i] != nil {
 
 			if typeutils.IsZero(m.Assets[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Assets[i].ContextValidate(ctx, formats); err != nil {

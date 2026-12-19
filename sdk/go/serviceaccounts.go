@@ -65,7 +65,7 @@ func (s *ServiceAccountsService) Create(ctx context.Context, in CreateServiceAcc
 	body := &models.CreateServiceAccountRequest{
 		Name:        in.Name,
 		Description: in.Description,
-		RoleIds:     in.RoleIDs,
+		RoleIDs:     in.RoleIDs,
 	}
 	p := service_accounts.NewPostServiceAccountsParams().WithContext(ctx).WithAccount(body)
 	resp, err := s.gen.ServiceAccounts.PostServiceAccountsContext(ctx, p, nil)
@@ -81,7 +81,7 @@ func (s *ServiceAccountsService) Update(ctx context.Context, id string, in Updat
 		Name:        in.Name,
 		Description: in.Description,
 		Active:      in.Active,
-		RoleIds:     in.RoleIDs,
+		RoleIDs:     in.RoleIDs,
 	}
 	p := service_accounts.NewPatchServiceAccountsIDParams().WithContext(ctx).WithID(id).WithAccount(body)
 	resp, err := s.gen.ServiceAccounts.PatchServiceAccountsIDContext(ctx, p, nil)

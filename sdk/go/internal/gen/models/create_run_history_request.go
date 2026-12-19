@@ -35,7 +35,7 @@ type CreateRunHistoryRequest struct {
 	// run facets
 	RunFacets any `json:"run_facets,omitempty"`
 
-	// run id
+	// run ID
 	RunID string `json:"run_id,omitempty"`
 }
 

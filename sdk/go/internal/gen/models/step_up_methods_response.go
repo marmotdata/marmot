@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // StepUpMethodsResponse step up methods response
@@ -45,8 +46,8 @@ func (m *StepUpMethodsResponse) validateMethods(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Methods); i++ {
-		if typeutils.IsZero(m.Methods[i]) { // not required
-			continue
+		if m.Methods[i] == nil {
+			return validate.Required("methods"+"."+strconv.Itoa(i), "body", m.Methods[i])
 		}
 
 		if m.Methods[i] != nil {
@@ -90,7 +91,7 @@ func (m *StepUpMethodsResponse) contextValidateMethods(ctx context.Context, form
 		if m.Methods[i] != nil {
 
 			if typeutils.IsZero(m.Methods[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Methods[i].ContextValidate(ctx, formats); err != nil {

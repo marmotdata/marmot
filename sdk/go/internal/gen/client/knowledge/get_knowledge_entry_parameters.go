@@ -130,7 +130,7 @@ func (o *GetKnowledgeEntryParams) WithAssetID(assetID string) *GetKnowledgeEntry
 	return o
 }
 
-// SetAssetID adds the assetId to the get knowledge entry params.
+// SetAssetID adds the assetID to the get knowledge entry params.
 func (o *GetKnowledgeEntryParams) SetAssetID(assetID string) {
 	o.AssetID = assetID
 }

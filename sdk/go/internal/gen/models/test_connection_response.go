@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // TestConnectionResponse test connection response
@@ -52,8 +53,8 @@ func (m *TestConnectionResponse) validateErrors(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Errors); i++ {
-		if typeutils.IsZero(m.Errors[i]) { // not required
-			continue
+		if m.Errors[i] == nil {
+			return validate.Required("errors"+"."+strconv.Itoa(i), "body", m.Errors[i])
 		}
 
 		if m.Errors[i] != nil {
@@ -124,7 +125,7 @@ func (m *TestConnectionResponse) contextValidateErrors(ctx context.Context, form
 		if m.Errors[i] != nil {
 
 			if typeutils.IsZero(m.Errors[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Errors[i].ContextValidate(ctx, formats); err != nil {

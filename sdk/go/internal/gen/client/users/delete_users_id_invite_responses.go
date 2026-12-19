@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -49,42 +50,42 @@ func NewDeleteUsersIDInviteNoContent() *DeleteUsersIDInviteNoContent {
 type DeleteUsersIDInviteNoContent struct {
 }
 
-// IsSuccess returns true when this delete users Id invite no content response has a 2xx status code
+// IsSuccess returns true when this delete users ID invite no content response has a 2xx status code
 func (o *DeleteUsersIDInviteNoContent) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete users Id invite no content response has a 3xx status code
+// IsRedirect returns true when this delete users ID invite no content response has a 3xx status code
 func (o *DeleteUsersIDInviteNoContent) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete users Id invite no content response has a 4xx status code
+// IsClientError returns true when this delete users ID invite no content response has a 4xx status code
 func (o *DeleteUsersIDInviteNoContent) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete users Id invite no content response has a 5xx status code
+// IsServerError returns true when this delete users ID invite no content response has a 5xx status code
 func (o *DeleteUsersIDInviteNoContent) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete users Id invite no content response a status code equal to that given
+// IsCode returns true when this delete users ID invite no content response a status code equal to that given
 func (o *DeleteUsersIDInviteNoContent) IsCode(code int) bool {
 	return code == 204
 }
 
-// Code gets the status code for the delete users Id invite no content response
+// Code gets the status code for the delete users ID invite no content response
 func (o *DeleteUsersIDInviteNoContent) Code() int {
 	return 204
 }
 
 func (o *DeleteUsersIDInviteNoContent) Error() string {
-	return fmt.Sprintf("[DELETE /api/v1/users/invites/{id}][%d] deleteUsersIdInviteNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/users/invites/{id}][%d] deleteUsersIDInviteNoContent", 204)
 }
 
 func (o *DeleteUsersIDInviteNoContent) String() string {
-	return fmt.Sprintf("[DELETE /api/v1/users/invites/{id}][%d] deleteUsersIdInviteNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/users/invites/{id}][%d] deleteUsersIDInviteNoContent", 204)
 }
 
 func (o *DeleteUsersIDInviteNoContent) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -104,44 +105,44 @@ type DeleteUsersIDInviteConflict struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete users Id invite conflict response has a 2xx status code
+// IsSuccess returns true when this delete users ID invite conflict response has a 2xx status code
 func (o *DeleteUsersIDInviteConflict) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete users Id invite conflict response has a 3xx status code
+// IsRedirect returns true when this delete users ID invite conflict response has a 3xx status code
 func (o *DeleteUsersIDInviteConflict) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete users Id invite conflict response has a 4xx status code
+// IsClientError returns true when this delete users ID invite conflict response has a 4xx status code
 func (o *DeleteUsersIDInviteConflict) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete users Id invite conflict response has a 5xx status code
+// IsServerError returns true when this delete users ID invite conflict response has a 5xx status code
 func (o *DeleteUsersIDInviteConflict) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete users Id invite conflict response a status code equal to that given
+// IsCode returns true when this delete users ID invite conflict response a status code equal to that given
 func (o *DeleteUsersIDInviteConflict) IsCode(code int) bool {
 	return code == 409
 }
 
-// Code gets the status code for the delete users Id invite conflict response
+// Code gets the status code for the delete users ID invite conflict response
 func (o *DeleteUsersIDInviteConflict) Code() int {
 	return 409
 }
 
 func (o *DeleteUsersIDInviteConflict) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/users/invites/{id}][%d] deleteUsersIdInviteConflict %s", 409, payload)
+	return fmt.Sprintf("[DELETE /api/v1/users/invites/{id}][%d] deleteUsersIDInviteConflict %s", 409, payload)
 }
 
 func (o *DeleteUsersIDInviteConflict) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/users/invites/{id}][%d] deleteUsersIdInviteConflict %s", 409, payload)
+	return fmt.Sprintf("[DELETE /api/v1/users/invites/{id}][%d] deleteUsersIDInviteConflict %s", 409, payload)
 }
 
 func (o *DeleteUsersIDInviteConflict) GetPayload() *models.ErrorResponse {

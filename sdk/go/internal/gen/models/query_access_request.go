@@ -20,7 +20,7 @@ type QueryAccessRequest struct {
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// message
@@ -35,13 +35,13 @@ type QueryAccessRequest struct {
 	// permission
 	Permission string `json:"permission,omitempty"`
 
-	// principal id
+	// principal ID
 	PrincipalID string `json:"principal_id,omitempty"`
 
 	// principal type
 	PrincipalType string `json:"principal_type,omitempty"`
 
-	// query id
+	// query ID
 	QueryID string `json:"query_id,omitempty"`
 
 	// repeat

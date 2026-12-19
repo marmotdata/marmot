@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // GlossaryListResult glossary list result
@@ -45,8 +46,8 @@ func (m *GlossaryListResult) validateTerms(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Terms); i++ {
-		if typeutils.IsZero(m.Terms[i]) { // not required
-			continue
+		if m.Terms[i] == nil {
+			return validate.Required("terms"+"."+strconv.Itoa(i), "body", m.Terms[i])
 		}
 
 		if m.Terms[i] != nil {
@@ -90,7 +91,7 @@ func (m *GlossaryListResult) contextValidateTerms(ctx context.Context, formats s
 		if m.Terms[i] != nil {
 
 			if typeutils.IsZero(m.Terms[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Terms[i].ContextValidate(ctx, formats); err != nil {

@@ -23,13 +23,13 @@ type ProductImageMeta struct {
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 
-	// data product id
+	// data product ID
 	DataProductID string `json:"data_product_id,omitempty"`
 
 	// filename
 	Filename string `json:"filename,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// purpose
@@ -38,7 +38,7 @@ type ProductImageMeta struct {
 	// size bytes
 	SizeBytes int64 `json:"size_bytes,omitempty"`
 
-	// url
+	// URL
 	URL string `json:"url,omitempty"`
 }
 

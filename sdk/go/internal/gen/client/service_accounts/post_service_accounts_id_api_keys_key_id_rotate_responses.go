@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,44 +51,44 @@ type PostServiceAccountsIDAPIKeysKeyIDRotateOK struct {
 	Payload *models.ServiceAccountAPIKey
 }
 
-// IsSuccess returns true when this post service accounts Id Api keys key Id rotate o k response has a 2xx status code
+// IsSuccess returns true when this post service accounts ID API keys key ID rotate OK response has a 2xx status code
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post service accounts Id Api keys key Id rotate o k response has a 3xx status code
+// IsRedirect returns true when this post service accounts ID API keys key ID rotate OK response has a 3xx status code
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post service accounts Id Api keys key Id rotate o k response has a 4xx status code
+// IsClientError returns true when this post service accounts ID API keys key ID rotate OK response has a 4xx status code
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post service accounts Id Api keys key Id rotate o k response has a 5xx status code
+// IsServerError returns true when this post service accounts ID API keys key ID rotate OK response has a 5xx status code
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post service accounts Id Api keys key Id rotate o k response a status code equal to that given
+// IsCode returns true when this post service accounts ID API keys key ID rotate OK response a status code equal to that given
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post service accounts Id Api keys key Id rotate o k response
+// Code gets the status code for the post service accounts ID API keys key ID rotate OK response
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateOK) Code() int {
 	return 200
 }
 
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys/{keyId}/rotate][%d] postServiceAccountsIdApiKeysKeyIdRotateOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys/{keyId}/rotate][%d] postServiceAccountsIDAPIKeysKeyIDRotateOK %s", 200, payload)
 }
 
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys/{keyId}/rotate][%d] postServiceAccountsIdApiKeysKeyIdRotateOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys/{keyId}/rotate][%d] postServiceAccountsIDAPIKeysKeyIDRotateOK %s", 200, payload)
 }
 
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateOK) GetPayload() *models.ServiceAccountAPIKey {
@@ -118,44 +119,44 @@ type PostServiceAccountsIDAPIKeysKeyIDRotateNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post service accounts Id Api keys key Id rotate not found response has a 2xx status code
+// IsSuccess returns true when this post service accounts ID API keys key ID rotate not found response has a 2xx status code
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post service accounts Id Api keys key Id rotate not found response has a 3xx status code
+// IsRedirect returns true when this post service accounts ID API keys key ID rotate not found response has a 3xx status code
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post service accounts Id Api keys key Id rotate not found response has a 4xx status code
+// IsClientError returns true when this post service accounts ID API keys key ID rotate not found response has a 4xx status code
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post service accounts Id Api keys key Id rotate not found response has a 5xx status code
+// IsServerError returns true when this post service accounts ID API keys key ID rotate not found response has a 5xx status code
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post service accounts Id Api keys key Id rotate not found response a status code equal to that given
+// IsCode returns true when this post service accounts ID API keys key ID rotate not found response a status code equal to that given
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post service accounts Id Api keys key Id rotate not found response
+// Code gets the status code for the post service accounts ID API keys key ID rotate not found response
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateNotFound) Code() int {
 	return 404
 }
 
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys/{keyId}/rotate][%d] postServiceAccountsIdApiKeysKeyIdRotateNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys/{keyId}/rotate][%d] postServiceAccountsIDAPIKeysKeyIDRotateNotFound %s", 404, payload)
 }
 
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys/{keyId}/rotate][%d] postServiceAccountsIdApiKeysKeyIdRotateNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/service-accounts/{id}/api-keys/{keyId}/rotate][%d] postServiceAccountsIDAPIKeysKeyIDRotateNotFound %s", 404, payload)
 }
 
 func (o *PostServiceAccountsIDAPIKeysKeyIDRotateNotFound) GetPayload() *models.ErrorResponse {

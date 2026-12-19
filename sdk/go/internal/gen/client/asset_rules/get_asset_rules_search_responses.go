@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,32 +51,32 @@ type GetAssetRulesSearchOK struct {
 	Payload *models.AssetRuleListResult
 }
 
-// IsSuccess returns true when this get asset rules search o k response has a 2xx status code
+// IsSuccess returns true when this get asset rules search OK response has a 2xx status code
 func (o *GetAssetRulesSearchOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get asset rules search o k response has a 3xx status code
+// IsRedirect returns true when this get asset rules search OK response has a 3xx status code
 func (o *GetAssetRulesSearchOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get asset rules search o k response has a 4xx status code
+// IsClientError returns true when this get asset rules search OK response has a 4xx status code
 func (o *GetAssetRulesSearchOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get asset rules search o k response has a 5xx status code
+// IsServerError returns true when this get asset rules search OK response has a 5xx status code
 func (o *GetAssetRulesSearchOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get asset rules search o k response a status code equal to that given
+// IsCode returns true when this get asset rules search OK response a status code equal to that given
 func (o *GetAssetRulesSearchOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get asset rules search o k response
+// Code gets the status code for the get asset rules search OK response
 func (o *GetAssetRulesSearchOK) Code() int {
 	return 200
 }

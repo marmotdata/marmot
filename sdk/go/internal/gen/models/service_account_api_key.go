@@ -20,7 +20,7 @@ type ServiceAccountAPIKey struct {
 	// expires at
 	ExpiresAt string `json:"expires_at,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// key
@@ -35,7 +35,7 @@ type ServiceAccountAPIKey struct {
 	// Prefix is the start of the key kept in clear so it can be recognised later; empty for keys issued before it was stored.
 	Prefix string `json:"prefix,omitempty"`
 
-	// service account id
+	// service account ID
 	ServiceAccountID string `json:"service_account_id,omitempty"`
 }
 

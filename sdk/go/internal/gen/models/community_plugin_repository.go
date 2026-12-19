@@ -14,16 +14,16 @@ import (
 // swagger:model CommunityPluginRepository
 type CommunityPluginRepository struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// Name is "<owner>/<repo>".
 	Name string `json:"name,omitempty"`
 
-	// owner id
+	// owner ID
 	OwnerID string `json:"owner_id,omitempty"`
 
-	// url
+	// URL
 	URL string `json:"url,omitempty"`
 }
 

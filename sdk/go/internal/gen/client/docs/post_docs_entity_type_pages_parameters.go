@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -152,7 +153,7 @@ func (o *PostDocsEntityTypePagesParams) WithEntityID(entityID string) *PostDocsE
 	return o
 }
 
-// SetEntityID adds the entityId to the post docs entity type pages params.
+// SetEntityID adds the entityID to the post docs entity type pages params.
 func (o *PostDocsEntityTypePagesParams) SetEntityID(entityID string) {
 	o.EntityID = entityID
 }

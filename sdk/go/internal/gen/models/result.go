@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // Result result
@@ -27,7 +28,7 @@ type Result struct {
 	// description
 	Description string `json:"description,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// LinkedAssetCount is how many assets a glossary term is linked to.
@@ -63,7 +64,7 @@ type Result struct {
 	// updated at
 	UpdatedAt string `json:"updated_at,omitempty"`
 
-	// url
+	// URL
 	URL string `json:"url,omitempty"`
 }
 
@@ -91,8 +92,8 @@ func (m *Result) validateOwners(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Owners); i++ {
-		if typeutils.IsZero(m.Owners[i]) { // not required
-			continue
+		if m.Owners[i] == nil {
+			return validate.Required("owners"+"."+strconv.Itoa(i), "body", m.Owners[i])
 		}
 
 		if m.Owners[i] != nil {
@@ -161,7 +162,7 @@ func (m *Result) contextValidateOwners(ctx context.Context, formats strfmt.Regis
 		if m.Owners[i] != nil {
 
 			if typeutils.IsZero(m.Owners[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Owners[i].ContextValidate(ctx, formats); err != nil {

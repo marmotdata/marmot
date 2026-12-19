@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // DataProductMembersResult data product members result
@@ -45,8 +46,8 @@ func (m *DataProductMembersResult) validateMembers(formats strfmt.Registry) erro
 	}
 
 	for i := 0; i < len(m.Members); i++ {
-		if typeutils.IsZero(m.Members[i]) { // not required
-			continue
+		if m.Members[i] == nil {
+			return validate.Required("members"+"."+strconv.Itoa(i), "body", m.Members[i])
 		}
 
 		if m.Members[i] != nil {
@@ -90,7 +91,7 @@ func (m *DataProductMembersResult) contextValidateMembers(ctx context.Context, f
 		if m.Members[i] != nil {
 
 			if typeutils.IsZero(m.Members[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Members[i].ContextValidate(ctx, formats); err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,44 +51,44 @@ type GetAPIV1QueryHistoryExportOK struct {
 	Payload string
 }
 
-// IsSuccess returns true when this get Api v1 query history export o k response has a 2xx status code
+// IsSuccess returns true when this get API v1 query history export OK response has a 2xx status code
 func (o *GetAPIV1QueryHistoryExportOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get Api v1 query history export o k response has a 3xx status code
+// IsRedirect returns true when this get API v1 query history export OK response has a 3xx status code
 func (o *GetAPIV1QueryHistoryExportOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get Api v1 query history export o k response has a 4xx status code
+// IsClientError returns true when this get API v1 query history export OK response has a 4xx status code
 func (o *GetAPIV1QueryHistoryExportOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get Api v1 query history export o k response has a 5xx status code
+// IsServerError returns true when this get API v1 query history export OK response has a 5xx status code
 func (o *GetAPIV1QueryHistoryExportOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get Api v1 query history export o k response a status code equal to that given
+// IsCode returns true when this get API v1 query history export OK response a status code equal to that given
 func (o *GetAPIV1QueryHistoryExportOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get Api v1 query history export o k response
+// Code gets the status code for the get API v1 query history export OK response
 func (o *GetAPIV1QueryHistoryExportOK) Code() int {
 	return 200
 }
 
 func (o *GetAPIV1QueryHistoryExportOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/history/export][%d] getApiV1QueryHistoryExportOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/query/history/export][%d] getAPIV1QueryHistoryExportOK %s", 200, payload)
 }
 
 func (o *GetAPIV1QueryHistoryExportOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/history/export][%d] getApiV1QueryHistoryExportOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/query/history/export][%d] getAPIV1QueryHistoryExportOK %s", 200, payload)
 }
 
 func (o *GetAPIV1QueryHistoryExportOK) GetPayload() string {
@@ -116,44 +117,44 @@ type GetAPIV1QueryHistoryExportBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get Api v1 query history export bad request response has a 2xx status code
+// IsSuccess returns true when this get API v1 query history export bad request response has a 2xx status code
 func (o *GetAPIV1QueryHistoryExportBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get Api v1 query history export bad request response has a 3xx status code
+// IsRedirect returns true when this get API v1 query history export bad request response has a 3xx status code
 func (o *GetAPIV1QueryHistoryExportBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get Api v1 query history export bad request response has a 4xx status code
+// IsClientError returns true when this get API v1 query history export bad request response has a 4xx status code
 func (o *GetAPIV1QueryHistoryExportBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get Api v1 query history export bad request response has a 5xx status code
+// IsServerError returns true when this get API v1 query history export bad request response has a 5xx status code
 func (o *GetAPIV1QueryHistoryExportBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get Api v1 query history export bad request response a status code equal to that given
+// IsCode returns true when this get API v1 query history export bad request response a status code equal to that given
 func (o *GetAPIV1QueryHistoryExportBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the get Api v1 query history export bad request response
+// Code gets the status code for the get API v1 query history export bad request response
 func (o *GetAPIV1QueryHistoryExportBadRequest) Code() int {
 	return 400
 }
 
 func (o *GetAPIV1QueryHistoryExportBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/history/export][%d] getApiV1QueryHistoryExportBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/query/history/export][%d] getAPIV1QueryHistoryExportBadRequest %s", 400, payload)
 }
 
 func (o *GetAPIV1QueryHistoryExportBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/history/export][%d] getApiV1QueryHistoryExportBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/query/history/export][%d] getAPIV1QueryHistoryExportBadRequest %s", 400, payload)
 }
 
 func (o *GetAPIV1QueryHistoryExportBadRequest) GetPayload() *models.ErrorResponse {

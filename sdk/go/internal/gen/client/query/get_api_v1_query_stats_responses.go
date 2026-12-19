@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,44 +51,44 @@ type GetAPIV1QueryStatsOK struct {
 	Payload *models.QueryStats
 }
 
-// IsSuccess returns true when this get Api v1 query stats o k response has a 2xx status code
+// IsSuccess returns true when this get API v1 query stats OK response has a 2xx status code
 func (o *GetAPIV1QueryStatsOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get Api v1 query stats o k response has a 3xx status code
+// IsRedirect returns true when this get API v1 query stats OK response has a 3xx status code
 func (o *GetAPIV1QueryStatsOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get Api v1 query stats o k response has a 4xx status code
+// IsClientError returns true when this get API v1 query stats OK response has a 4xx status code
 func (o *GetAPIV1QueryStatsOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get Api v1 query stats o k response has a 5xx status code
+// IsServerError returns true when this get API v1 query stats OK response has a 5xx status code
 func (o *GetAPIV1QueryStatsOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get Api v1 query stats o k response a status code equal to that given
+// IsCode returns true when this get API v1 query stats OK response a status code equal to that given
 func (o *GetAPIV1QueryStatsOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get Api v1 query stats o k response
+// Code gets the status code for the get API v1 query stats OK response
 func (o *GetAPIV1QueryStatsOK) Code() int {
 	return 200
 }
 
 func (o *GetAPIV1QueryStatsOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/stats][%d] getApiV1QueryStatsOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/query/stats][%d] getAPIV1QueryStatsOK %s", 200, payload)
 }
 
 func (o *GetAPIV1QueryStatsOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/stats][%d] getApiV1QueryStatsOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/query/stats][%d] getAPIV1QueryStatsOK %s", 200, payload)
 }
 
 func (o *GetAPIV1QueryStatsOK) GetPayload() *models.QueryStats {
@@ -118,44 +119,44 @@ type GetAPIV1QueryStatsBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get Api v1 query stats bad request response has a 2xx status code
+// IsSuccess returns true when this get API v1 query stats bad request response has a 2xx status code
 func (o *GetAPIV1QueryStatsBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get Api v1 query stats bad request response has a 3xx status code
+// IsRedirect returns true when this get API v1 query stats bad request response has a 3xx status code
 func (o *GetAPIV1QueryStatsBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get Api v1 query stats bad request response has a 4xx status code
+// IsClientError returns true when this get API v1 query stats bad request response has a 4xx status code
 func (o *GetAPIV1QueryStatsBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get Api v1 query stats bad request response has a 5xx status code
+// IsServerError returns true when this get API v1 query stats bad request response has a 5xx status code
 func (o *GetAPIV1QueryStatsBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get Api v1 query stats bad request response a status code equal to that given
+// IsCode returns true when this get API v1 query stats bad request response a status code equal to that given
 func (o *GetAPIV1QueryStatsBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the get Api v1 query stats bad request response
+// Code gets the status code for the get API v1 query stats bad request response
 func (o *GetAPIV1QueryStatsBadRequest) Code() int {
 	return 400
 }
 
 func (o *GetAPIV1QueryStatsBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/stats][%d] getApiV1QueryStatsBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/query/stats][%d] getAPIV1QueryStatsBadRequest %s", 400, payload)
 }
 
 func (o *GetAPIV1QueryStatsBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/stats][%d] getApiV1QueryStatsBadRequest %s", 400, payload)
+	return fmt.Sprintf("[GET /api/v1/query/stats][%d] getAPIV1QueryStatsBadRequest %s", 400, payload)
 }
 
 func (o *GetAPIV1QueryStatsBadRequest) GetPayload() *models.ErrorResponse {

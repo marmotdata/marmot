@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // KnowledgeField knowledge field
@@ -80,8 +81,8 @@ func (m *KnowledgeField) validateColumns(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Columns); i++ {
-		if typeutils.IsZero(m.Columns[i]) { // not required
-			continue
+		if m.Columns[i] == nil {
+			return validate.Required("columns"+"."+strconv.Itoa(i), "body", m.Columns[i])
 		}
 
 		if m.Columns[i] != nil {
@@ -110,8 +111,8 @@ func (m *KnowledgeField) validateOptions(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Options); i++ {
-		if typeutils.IsZero(m.Options[i]) { // not required
-			continue
+		if m.Options[i] == nil {
+			return validate.Required("options"+"."+strconv.Itoa(i), "body", m.Options[i])
 		}
 
 		if m.Options[i] != nil {
@@ -184,7 +185,7 @@ func (m *KnowledgeField) contextValidateColumns(ctx context.Context, formats str
 		if m.Columns[i] != nil {
 
 			if typeutils.IsZero(m.Columns[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Columns[i].ContextValidate(ctx, formats); err != nil {
@@ -213,7 +214,7 @@ func (m *KnowledgeField) contextValidateOptions(ctx context.Context, formats str
 		if m.Options[i] != nil {
 
 			if typeutils.IsZero(m.Options[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Options[i].ContextValidate(ctx, formats); err != nil {

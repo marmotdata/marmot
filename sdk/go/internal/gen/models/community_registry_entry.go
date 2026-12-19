@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // CommunityRegistryEntry community registry entry
@@ -153,8 +154,8 @@ func (m *CommunityRegistryEntry) validateVersions(formats strfmt.Registry) error
 	}
 
 	for i := 0; i < len(m.Versions); i++ {
-		if typeutils.IsZero(m.Versions[i]) { // not required
-			continue
+		if m.Versions[i] == nil {
+			return validate.Required("versions"+"."+strconv.Itoa(i), "body", m.Versions[i])
 		}
 
 		if m.Versions[i] != nil {
@@ -285,7 +286,7 @@ func (m *CommunityRegistryEntry) contextValidateVersions(ctx context.Context, fo
 		if m.Versions[i] != nil {
 
 			if typeutils.IsZero(m.Versions[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Versions[i].ContextValidate(ctx, formats); err != nil {
@@ -373,13 +374,13 @@ func (m *CommunityRegistryEntryIdentity) UnmarshalBinary(b []byte) error {
 // swagger:model CommunityRegistryEntryRepository
 type CommunityRegistryEntryRepository struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
-	// owner id
+	// owner ID
 	OwnerID string `json:"owner_id,omitempty"`
 
-	// url
+	// URL
 	URL string `json:"url,omitempty"`
 }
 

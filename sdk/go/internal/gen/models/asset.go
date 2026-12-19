@@ -37,7 +37,7 @@ type Asset struct {
 	// has run history
 	HasRunHistory bool `json:"has_run_history,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// is stub
@@ -161,8 +161,8 @@ func (m *Asset) validateExternalLinks(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.ExternalLinks); i++ {
-		if typeutils.IsZero(m.ExternalLinks[i]) { // not required
-			continue
+		if m.ExternalLinks[i] == nil {
+			return validate.Required("external_links"+"."+strconv.Itoa(i), "body", m.ExternalLinks[i])
 		}
 
 		if m.ExternalLinks[i] != nil {
@@ -199,8 +199,8 @@ func (m *Asset) validateSources(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Sources); i++ {
-		if typeutils.IsZero(m.Sources[i]) { // not required
-			continue
+		if m.Sources[i] == nil {
+			return validate.Required("sources"+"."+strconv.Itoa(i), "body", m.Sources[i])
 		}
 
 		if m.Sources[i] != nil {
@@ -271,7 +271,7 @@ func (m *Asset) contextValidateExternalLinks(ctx context.Context, formats strfmt
 		if m.ExternalLinks[i] != nil {
 
 			if typeutils.IsZero(m.ExternalLinks[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ExternalLinks[i].ContextValidate(ctx, formats); err != nil {
@@ -305,7 +305,7 @@ func (m *Asset) contextValidateSources(ctx context.Context, formats strfmt.Regis
 		if m.Sources[i] != nil {
 
 			if typeutils.IsZero(m.Sources[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Sources[i].ContextValidate(ctx, formats); err != nil {

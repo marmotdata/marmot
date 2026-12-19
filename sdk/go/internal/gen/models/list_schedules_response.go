@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // ListSchedulesResponse list schedules response
@@ -54,8 +55,8 @@ func (m *ListSchedulesResponse) validateSchedules(formats strfmt.Registry) error
 	}
 
 	for i := 0; i < len(m.Schedules); i++ {
-		if typeutils.IsZero(m.Schedules[i]) { // not required
-			continue
+		if m.Schedules[i] == nil {
+			return validate.Required("schedules"+"."+strconv.Itoa(i), "body", m.Schedules[i])
 		}
 
 		if m.Schedules[i] != nil {
@@ -99,7 +100,7 @@ func (m *ListSchedulesResponse) contextValidateSchedules(ctx context.Context, fo
 		if m.Schedules[i] != nil {
 
 			if typeutils.IsZero(m.Schedules[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Schedules[i].ContextValidate(ctx, formats); err != nil {

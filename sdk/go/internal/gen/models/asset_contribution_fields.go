@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // AssetContributionFields asset contribution fields
@@ -69,8 +70,8 @@ func (m *AssetContributionFields) validateExternalLinks(formats strfmt.Registry)
 	}
 
 	for i := 0; i < len(m.ExternalLinks); i++ {
-		if typeutils.IsZero(m.ExternalLinks[i]) { // not required
-			continue
+		if m.ExternalLinks[i] == nil {
+			return validate.Required("external_links"+"."+strconv.Itoa(i), "body", m.ExternalLinks[i])
 		}
 
 		if m.ExternalLinks[i] != nil {
@@ -114,7 +115,7 @@ func (m *AssetContributionFields) contextValidateExternalLinks(ctx context.Conte
 		if m.ExternalLinks[i] != nil {
 
 			if typeutils.IsZero(m.ExternalLinks[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ExternalLinks[i].ContextValidate(ctx, formats); err != nil {

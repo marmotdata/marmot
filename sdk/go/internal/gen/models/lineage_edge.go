@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // LineageEdge lineage edge
@@ -24,7 +25,7 @@ type LineageEdge struct {
 	// DeclaredBy names who declared the edge: the pipeline whose run wrote it, or the person or service account that added it.
 	DeclaredBy string `json:"declared_by,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// job mrn
@@ -69,8 +70,8 @@ func (m *LineageEdge) validateColumnLineage(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.ColumnLineage); i++ {
-		if typeutils.IsZero(m.ColumnLineage[i]) { // not required
-			continue
+		if m.ColumnLineage[i] == nil {
+			return validate.Required("column_lineage"+"."+strconv.Itoa(i), "body", m.ColumnLineage[i])
 		}
 
 		if m.ColumnLineage[i] != nil {
@@ -114,7 +115,7 @@ func (m *LineageEdge) contextValidateColumnLineage(ctx context.Context, formats 
 		if m.ColumnLineage[i] != nil {
 
 			if typeutils.IsZero(m.ColumnLineage[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.ColumnLineage[i].ContextValidate(ctx, formats); err != nil {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,44 +63,44 @@ type PutAssetsIDOK struct {
 	Payload *models.Asset
 }
 
-// IsSuccess returns true when this put assets Id o k response has a 2xx status code
+// IsSuccess returns true when this put assets ID OK response has a 2xx status code
 func (o *PutAssetsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this put assets Id o k response has a 3xx status code
+// IsRedirect returns true when this put assets ID OK response has a 3xx status code
 func (o *PutAssetsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put assets Id o k response has a 4xx status code
+// IsClientError returns true when this put assets ID OK response has a 4xx status code
 func (o *PutAssetsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put assets Id o k response has a 5xx status code
+// IsServerError returns true when this put assets ID OK response has a 5xx status code
 func (o *PutAssetsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put assets Id o k response a status code equal to that given
+// IsCode returns true when this put assets ID OK response a status code equal to that given
 func (o *PutAssetsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the put assets Id o k response
+// Code gets the status code for the put assets ID OK response
 func (o *PutAssetsIDOK) Code() int {
 	return 200
 }
 
 func (o *PutAssetsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIDOK %s", 200, payload)
 }
 
 func (o *PutAssetsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIdOK %s", 200, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIDOK %s", 200, payload)
 }
 
 func (o *PutAssetsIDOK) GetPayload() *models.Asset {
@@ -130,44 +131,44 @@ type PutAssetsIDBadRequest struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put assets Id bad request response has a 2xx status code
+// IsSuccess returns true when this put assets ID bad request response has a 2xx status code
 func (o *PutAssetsIDBadRequest) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put assets Id bad request response has a 3xx status code
+// IsRedirect returns true when this put assets ID bad request response has a 3xx status code
 func (o *PutAssetsIDBadRequest) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put assets Id bad request response has a 4xx status code
+// IsClientError returns true when this put assets ID bad request response has a 4xx status code
 func (o *PutAssetsIDBadRequest) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put assets Id bad request response has a 5xx status code
+// IsServerError returns true when this put assets ID bad request response has a 5xx status code
 func (o *PutAssetsIDBadRequest) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put assets Id bad request response a status code equal to that given
+// IsCode returns true when this put assets ID bad request response a status code equal to that given
 func (o *PutAssetsIDBadRequest) IsCode(code int) bool {
 	return code == 400
 }
 
-// Code gets the status code for the put assets Id bad request response
+// Code gets the status code for the put assets ID bad request response
 func (o *PutAssetsIDBadRequest) Code() int {
 	return 400
 }
 
 func (o *PutAssetsIDBadRequest) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIDBadRequest %s", 400, payload)
 }
 
 func (o *PutAssetsIDBadRequest) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIdBadRequest %s", 400, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIDBadRequest %s", 400, payload)
 }
 
 func (o *PutAssetsIDBadRequest) GetPayload() *models.ErrorResponse {
@@ -198,44 +199,44 @@ type PutAssetsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put assets Id not found response has a 2xx status code
+// IsSuccess returns true when this put assets ID not found response has a 2xx status code
 func (o *PutAssetsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put assets Id not found response has a 3xx status code
+// IsRedirect returns true when this put assets ID not found response has a 3xx status code
 func (o *PutAssetsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put assets Id not found response has a 4xx status code
+// IsClientError returns true when this put assets ID not found response has a 4xx status code
 func (o *PutAssetsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this put assets Id not found response has a 5xx status code
+// IsServerError returns true when this put assets ID not found response has a 5xx status code
 func (o *PutAssetsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this put assets Id not found response a status code equal to that given
+// IsCode returns true when this put assets ID not found response a status code equal to that given
 func (o *PutAssetsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the put assets Id not found response
+// Code gets the status code for the put assets ID not found response
 func (o *PutAssetsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *PutAssetsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIDNotFound %s", 404, payload)
 }
 
 func (o *PutAssetsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIDNotFound %s", 404, payload)
 }
 
 func (o *PutAssetsIDNotFound) GetPayload() *models.ErrorResponse {
@@ -266,44 +267,44 @@ type PutAssetsIDInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this put assets Id internal server error response has a 2xx status code
+// IsSuccess returns true when this put assets ID internal server error response has a 2xx status code
 func (o *PutAssetsIDInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this put assets Id internal server error response has a 3xx status code
+// IsRedirect returns true when this put assets ID internal server error response has a 3xx status code
 func (o *PutAssetsIDInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this put assets Id internal server error response has a 4xx status code
+// IsClientError returns true when this put assets ID internal server error response has a 4xx status code
 func (o *PutAssetsIDInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this put assets Id internal server error response has a 5xx status code
+// IsServerError returns true when this put assets ID internal server error response has a 5xx status code
 func (o *PutAssetsIDInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this put assets Id internal server error response a status code equal to that given
+// IsCode returns true when this put assets ID internal server error response a status code equal to that given
 func (o *PutAssetsIDInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the put assets Id internal server error response
+// Code gets the status code for the put assets ID internal server error response
 func (o *PutAssetsIDInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PutAssetsIDInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutAssetsIDInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIdInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[PUT /api/v1/assets/{id}][%d] putAssetsIDInternalServerError %s", 500, payload)
 }
 
 func (o *PutAssetsIDInternalServerError) GetPayload() *models.ErrorResponse {

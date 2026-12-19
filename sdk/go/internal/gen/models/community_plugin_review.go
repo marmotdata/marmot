@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // CommunityPluginReview community plugin review
@@ -32,7 +33,7 @@ type CommunityPluginReview struct {
 		PluginsdkPermissionGrowth
 	} `json:"growth,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// Installed is the approved version this would replace, for an update.
@@ -132,8 +133,8 @@ func (m *CommunityPluginReview) validateNotices(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Notices); i++ {
-		if typeutils.IsZero(m.Notices[i]) { // not required
-			continue
+		if m.Notices[i] == nil {
+			return validate.Required("notices"+"."+strconv.Itoa(i), "body", m.Notices[i])
 		}
 
 		if m.Notices[i] != nil {
@@ -249,7 +250,7 @@ func (m *CommunityPluginReview) contextValidateNotices(ctx context.Context, form
 		if m.Notices[i] != nil {
 
 			if typeutils.IsZero(m.Notices[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Notices[i].ContextValidate(ctx, formats); err != nil {

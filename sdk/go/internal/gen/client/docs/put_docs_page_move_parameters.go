@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -136,7 +137,7 @@ func (o *PutDocsPageMoveParams) WithPageID(pageID string) *PutDocsPageMoveParams
 	return o
 }
 
-// SetPageID adds the pageId to the put docs page move params.
+// SetPageID adds the pageID to the put docs page move params.
 func (o *PutDocsPageMoveParams) SetPageID(pageID string) {
 	o.PageID = pageID
 }

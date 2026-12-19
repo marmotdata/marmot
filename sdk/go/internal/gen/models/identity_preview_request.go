@@ -20,10 +20,10 @@ type IdentityPreviewRequest struct {
 	// name
 	Name string `json:"name,omitempty"`
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
-	// schedule id
+	// schedule ID
 	ScheduleID string `json:"schedule_id,omitempty"`
 }
 

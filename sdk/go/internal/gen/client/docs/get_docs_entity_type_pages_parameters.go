@@ -146,7 +146,7 @@ func (o *GetDocsEntityTypePagesParams) WithEntityID(entityID string) *GetDocsEnt
 	return o
 }
 
-// SetEntityID adds the entityId to the get docs entity type pages params.
+// SetEntityID adds the entityID to the get docs entity type pages params.
 func (o *GetDocsEntityTypePagesParams) SetEntityID(entityID string) {
 	o.EntityID = entityID
 }

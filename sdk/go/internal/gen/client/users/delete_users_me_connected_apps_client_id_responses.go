@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -49,42 +50,42 @@ func NewDeleteUsersMeConnectedAppsClientIDNoContent() *DeleteUsersMeConnectedApp
 type DeleteUsersMeConnectedAppsClientIDNoContent struct {
 }
 
-// IsSuccess returns true when this delete users me connected apps client Id no content response has a 2xx status code
+// IsSuccess returns true when this delete users me connected apps client ID no content response has a 2xx status code
 func (o *DeleteUsersMeConnectedAppsClientIDNoContent) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this delete users me connected apps client Id no content response has a 3xx status code
+// IsRedirect returns true when this delete users me connected apps client ID no content response has a 3xx status code
 func (o *DeleteUsersMeConnectedAppsClientIDNoContent) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete users me connected apps client Id no content response has a 4xx status code
+// IsClientError returns true when this delete users me connected apps client ID no content response has a 4xx status code
 func (o *DeleteUsersMeConnectedAppsClientIDNoContent) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this delete users me connected apps client Id no content response has a 5xx status code
+// IsServerError returns true when this delete users me connected apps client ID no content response has a 5xx status code
 func (o *DeleteUsersMeConnectedAppsClientIDNoContent) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete users me connected apps client Id no content response a status code equal to that given
+// IsCode returns true when this delete users me connected apps client ID no content response a status code equal to that given
 func (o *DeleteUsersMeConnectedAppsClientIDNoContent) IsCode(code int) bool {
 	return code == 204
 }
 
-// Code gets the status code for the delete users me connected apps client Id no content response
+// Code gets the status code for the delete users me connected apps client ID no content response
 func (o *DeleteUsersMeConnectedAppsClientIDNoContent) Code() int {
 	return 204
 }
 
 func (o *DeleteUsersMeConnectedAppsClientIDNoContent) Error() string {
-	return fmt.Sprintf("[DELETE /api/v1/users/me/connected-apps/{client_id}][%d] deleteUsersMeConnectedAppsClientIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/users/me/connected-apps/{client_id}][%d] deleteUsersMeConnectedAppsClientIDNoContent", 204)
 }
 
 func (o *DeleteUsersMeConnectedAppsClientIDNoContent) String() string {
-	return fmt.Sprintf("[DELETE /api/v1/users/me/connected-apps/{client_id}][%d] deleteUsersMeConnectedAppsClientIdNoContent", 204)
+	return fmt.Sprintf("[DELETE /api/v1/users/me/connected-apps/{client_id}][%d] deleteUsersMeConnectedAppsClientIDNoContent", 204)
 }
 
 func (o *DeleteUsersMeConnectedAppsClientIDNoContent) readResponse(response runtime.ClientResponse, consumer runtime.Consumer, formats strfmt.Registry) error {
@@ -104,44 +105,44 @@ type DeleteUsersMeConnectedAppsClientIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this delete users me connected apps client Id not found response has a 2xx status code
+// IsSuccess returns true when this delete users me connected apps client ID not found response has a 2xx status code
 func (o *DeleteUsersMeConnectedAppsClientIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this delete users me connected apps client Id not found response has a 3xx status code
+// IsRedirect returns true when this delete users me connected apps client ID not found response has a 3xx status code
 func (o *DeleteUsersMeConnectedAppsClientIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this delete users me connected apps client Id not found response has a 4xx status code
+// IsClientError returns true when this delete users me connected apps client ID not found response has a 4xx status code
 func (o *DeleteUsersMeConnectedAppsClientIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this delete users me connected apps client Id not found response has a 5xx status code
+// IsServerError returns true when this delete users me connected apps client ID not found response has a 5xx status code
 func (o *DeleteUsersMeConnectedAppsClientIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this delete users me connected apps client Id not found response a status code equal to that given
+// IsCode returns true when this delete users me connected apps client ID not found response a status code equal to that given
 func (o *DeleteUsersMeConnectedAppsClientIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the delete users me connected apps client Id not found response
+// Code gets the status code for the delete users me connected apps client ID not found response
 func (o *DeleteUsersMeConnectedAppsClientIDNotFound) Code() int {
 	return 404
 }
 
 func (o *DeleteUsersMeConnectedAppsClientIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/users/me/connected-apps/{client_id}][%d] deleteUsersMeConnectedAppsClientIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/users/me/connected-apps/{client_id}][%d] deleteUsersMeConnectedAppsClientIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteUsersMeConnectedAppsClientIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[DELETE /api/v1/users/me/connected-apps/{client_id}][%d] deleteUsersMeConnectedAppsClientIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[DELETE /api/v1/users/me/connected-apps/{client_id}][%d] deleteUsersMeConnectedAppsClientIDNotFound %s", 404, payload)
 }
 
 func (o *DeleteUsersMeConnectedAppsClientIDNotFound) GetPayload() *models.ErrorResponse {

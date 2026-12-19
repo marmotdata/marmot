@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // FieldAnnotationsResponse field annotations response
@@ -42,8 +43,8 @@ func (m *FieldAnnotationsResponse) validateAnnotations(formats strfmt.Registry) 
 	}
 
 	for i := 0; i < len(m.Annotations); i++ {
-		if typeutils.IsZero(m.Annotations[i]) { // not required
-			continue
+		if m.Annotations[i] == nil {
+			return validate.Required("annotations"+"."+strconv.Itoa(i), "body", m.Annotations[i])
 		}
 
 		if m.Annotations[i] != nil {
@@ -87,7 +88,7 @@ func (m *FieldAnnotationsResponse) contextValidateAnnotations(ctx context.Contex
 		if m.Annotations[i] != nil {
 
 			if typeutils.IsZero(m.Annotations[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Annotations[i].ContextValidate(ctx, formats); err != nil {

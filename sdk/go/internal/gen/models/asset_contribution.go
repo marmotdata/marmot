@@ -17,7 +17,7 @@ import (
 // swagger:model AssetContribution
 type AssetContribution struct {
 
-	// asset id
+	// asset ID
 	AssetID string `json:"asset_id,omitempty"`
 
 	// fields

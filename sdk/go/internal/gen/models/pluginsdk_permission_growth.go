@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // PluginsdkPermissionGrowth pluginsdk permission growth
@@ -103,8 +104,8 @@ func (m *PluginsdkPermissionGrowth) validateFiles(formats strfmt.Registry) error
 	}
 
 	for i := 0; i < len(m.Files); i++ {
-		if typeutils.IsZero(m.Files[i]) { // not required
-			continue
+		if m.Files[i] == nil {
+			return validate.Required("files"+"."+strconv.Itoa(i), "body", m.Files[i])
 		}
 
 		if m.Files[i] != nil {
@@ -133,8 +134,8 @@ func (m *PluginsdkPermissionGrowth) validateNetwork(formats strfmt.Registry) err
 	}
 
 	for i := 0; i < len(m.Network); i++ {
-		if typeutils.IsZero(m.Network[i]) { // not required
-			continue
+		if m.Network[i] == nil {
+			return validate.Required("network"+"."+strconv.Itoa(i), "body", m.Network[i])
 		}
 
 		if m.Network[i] != nil {
@@ -171,8 +172,8 @@ func (m *PluginsdkPermissionGrowth) validateSignIn(formats strfmt.Registry) erro
 	}
 
 	for i := 0; i < len(m.SignIn); i++ {
-		if typeutils.IsZero(m.SignIn[i]) { // not required
-			continue
+		if m.SignIn[i] == nil {
+			return validate.Required("sign_in"+"."+strconv.Itoa(i), "body", m.SignIn[i])
 		}
 
 		if m.SignIn[i] != nil {
@@ -230,7 +231,7 @@ func (m *PluginsdkPermissionGrowth) contextValidateCapabilities(ctx context.Cont
 	for i := 0; i < len(m.Capabilities); i++ {
 
 		if typeutils.IsZero(m.Capabilities[i]) { // not required
-			return nil
+			continue
 		}
 
 		if err := m.Capabilities[i].ContextValidate(ctx, formats); err != nil {
@@ -258,7 +259,7 @@ func (m *PluginsdkPermissionGrowth) contextValidateFiles(ctx context.Context, fo
 		if m.Files[i] != nil {
 
 			if typeutils.IsZero(m.Files[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Files[i].ContextValidate(ctx, formats); err != nil {
@@ -287,7 +288,7 @@ func (m *PluginsdkPermissionGrowth) contextValidateNetwork(ctx context.Context, 
 		if m.Network[i] != nil {
 
 			if typeutils.IsZero(m.Network[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Network[i].ContextValidate(ctx, formats); err != nil {
@@ -321,7 +322,7 @@ func (m *PluginsdkPermissionGrowth) contextValidateSignIn(ctx context.Context, f
 		if m.SignIn[i] != nil {
 
 			if typeutils.IsZero(m.SignIn[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.SignIn[i].ContextValidate(ctx, formats); err != nil {

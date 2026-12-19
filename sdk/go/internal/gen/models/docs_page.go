@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // DocsPage docs page
@@ -33,19 +34,19 @@ type DocsPage struct {
 	// emoji
 	Emoji string `json:"emoji,omitempty"`
 
-	// entity id
+	// entity ID
 	EntityID string `json:"entity_id,omitempty"`
 
 	// entity type
 	EntityType DocsEntityType `json:"entity_type,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// image count
 	ImageCount int64 `json:"image_count,omitempty"`
 
-	// parent id
+	// parent ID
 	ParentID string `json:"parent_id,omitempty"`
 
 	// position
@@ -82,8 +83,8 @@ func (m *DocsPage) validateChildren(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Children); i++ {
-		if typeutils.IsZero(m.Children[i]) { // not required
-			continue
+		if m.Children[i] == nil {
+			return validate.Required("children"+"."+strconv.Itoa(i), "body", m.Children[i])
 		}
 
 		if m.Children[i] != nil {
@@ -152,7 +153,7 @@ func (m *DocsPage) contextValidateChildren(ctx context.Context, formats strfmt.R
 		if m.Children[i] != nil {
 
 			if typeutils.IsZero(m.Children[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Children[i].ContextValidate(ctx, formats); err != nil {

@@ -14,7 +14,7 @@ import (
 // swagger:model RecordRecentViewRequest
 type RecordRecentViewRequest struct {
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// kind

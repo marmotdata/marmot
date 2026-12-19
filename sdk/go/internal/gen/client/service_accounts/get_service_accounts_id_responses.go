@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,44 +51,44 @@ type GetServiceAccountsIDOK struct {
 	Payload *models.ServiceAccount
 }
 
-// IsSuccess returns true when this get service accounts Id o k response has a 2xx status code
+// IsSuccess returns true when this get service accounts ID OK response has a 2xx status code
 func (o *GetServiceAccountsIDOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get service accounts Id o k response has a 3xx status code
+// IsRedirect returns true when this get service accounts ID OK response has a 3xx status code
 func (o *GetServiceAccountsIDOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get service accounts Id o k response has a 4xx status code
+// IsClientError returns true when this get service accounts ID OK response has a 4xx status code
 func (o *GetServiceAccountsIDOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get service accounts Id o k response has a 5xx status code
+// IsServerError returns true when this get service accounts ID OK response has a 5xx status code
 func (o *GetServiceAccountsIDOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get service accounts Id o k response a status code equal to that given
+// IsCode returns true when this get service accounts ID OK response a status code equal to that given
 func (o *GetServiceAccountsIDOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get service accounts Id o k response
+// Code gets the status code for the get service accounts ID OK response
 func (o *GetServiceAccountsIDOK) Code() int {
 	return 200
 }
 
 func (o *GetServiceAccountsIDOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}][%d] getServiceAccountsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}][%d] getServiceAccountsIDOK %s", 200, payload)
 }
 
 func (o *GetServiceAccountsIDOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}][%d] getServiceAccountsIdOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}][%d] getServiceAccountsIDOK %s", 200, payload)
 }
 
 func (o *GetServiceAccountsIDOK) GetPayload() *models.ServiceAccount {
@@ -118,44 +119,44 @@ type GetServiceAccountsIDNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get service accounts Id not found response has a 2xx status code
+// IsSuccess returns true when this get service accounts ID not found response has a 2xx status code
 func (o *GetServiceAccountsIDNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get service accounts Id not found response has a 3xx status code
+// IsRedirect returns true when this get service accounts ID not found response has a 3xx status code
 func (o *GetServiceAccountsIDNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get service accounts Id not found response has a 4xx status code
+// IsClientError returns true when this get service accounts ID not found response has a 4xx status code
 func (o *GetServiceAccountsIDNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get service accounts Id not found response has a 5xx status code
+// IsServerError returns true when this get service accounts ID not found response has a 5xx status code
 func (o *GetServiceAccountsIDNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get service accounts Id not found response a status code equal to that given
+// IsCode returns true when this get service accounts ID not found response a status code equal to that given
 func (o *GetServiceAccountsIDNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the get service accounts Id not found response
+// Code gets the status code for the get service accounts ID not found response
 func (o *GetServiceAccountsIDNotFound) Code() int {
 	return 404
 }
 
 func (o *GetServiceAccountsIDNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}][%d] getServiceAccountsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}][%d] getServiceAccountsIDNotFound %s", 404, payload)
 }
 
 func (o *GetServiceAccountsIDNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}][%d] getServiceAccountsIdNotFound %s", 404, payload)
+	return fmt.Sprintf("[GET /api/v1/service-accounts/{id}][%d] getServiceAccountsIDNotFound %s", 404, payload)
 }
 
 func (o *GetServiceAccountsIDNotFound) GetPayload() *models.ErrorResponse {

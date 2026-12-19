@@ -20,7 +20,7 @@ type AssetExternalLink struct {
 	// name
 	Name string `json:"name,omitempty"`
 
-	// url
+	// URL
 	URL string `json:"url,omitempty"`
 }
 

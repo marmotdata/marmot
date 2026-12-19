@@ -26,7 +26,7 @@ type CommunityAllowancesRequest struct {
 	// pipeline
 	Pipeline string `json:"pipeline,omitempty"`
 
-	// plugin id
+	// plugin ID
 	PluginID string `json:"plugin_id,omitempty"`
 
 	// processes

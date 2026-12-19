@@ -140,10 +140,10 @@ type ClientService interface {
 	// GetAssetsIDRunHistoryHistogramContext get asset run history histogram.
 	GetAssetsIDRunHistoryHistogramContext(ctx context.Context, params *GetAssetsIDRunHistoryHistogramParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsIDRunHistoryHistogramOK, error)
 
-	// GetAssetsIdentityID get an asset s identity.
+	// GetAssetsIdentityID get an assets identity.
 	GetAssetsIdentityID(params *GetAssetsIdentityIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsIdentityIDOK, error)
 
-	// GetAssetsIdentityIDContext get an asset s identity.
+	// GetAssetsIdentityIDContext get an assets identity.
 	GetAssetsIdentityIDContext(ctx context.Context, params *GetAssetsIdentityIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsIdentityIDOK, error)
 
 	// GetAssetsLookup lookup asset by type service and name query.
@@ -164,16 +164,16 @@ type ClientService interface {
 	// GetAssetsMatchPatternContext match asset pattern.
 	GetAssetsMatchPatternContext(ctx context.Context, params *GetAssetsMatchPatternParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsMatchPatternOK, error)
 
-	// GetAssetsMyAssets get user s assets.
+	// GetAssetsMyAssets get users assets.
 	GetAssetsMyAssets(params *GetAssetsMyAssetsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsMyAssetsOK, error)
 
-	// GetAssetsMyAssetsContext get user s assets.
+	// GetAssetsMyAssetsContext get users assets.
 	GetAssetsMyAssetsContext(ctx context.Context, params *GetAssetsMyAssetsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsMyAssetsOK, error)
 
-	// GetAssetsOwners list an asset s owners.
+	// GetAssetsOwners list an assets owners.
 	GetAssetsOwners(params *GetAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsOwnersOK, error)
 
-	// GetAssetsOwnersContext list an asset s owners.
+	// GetAssetsOwnersContext list an assets owners.
 	GetAssetsOwnersContext(ctx context.Context, params *GetAssetsOwnersParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsOwnersOK, error)
 
 	// GetAssetsQualifiedName get an asset by qualified name query.
@@ -224,16 +224,16 @@ type ClientService interface {
 	// GetAssetsSummaryContext get asset summary.
 	GetAssetsSummaryContext(ctx context.Context, params *GetAssetsSummaryParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsSummaryOK, error)
 
-	// GetAssetsTermsID get asset s glossary terms.
+	// GetAssetsTermsID get assets glossary terms.
 	GetAssetsTermsID(params *GetAssetsTermsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsTermsIDOK, error)
 
-	// GetAssetsTermsIDContext get asset s glossary terms.
+	// GetAssetsTermsIDContext get assets glossary terms.
 	GetAssetsTermsIDContext(ctx context.Context, params *GetAssetsTermsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetAssetsTermsIDOK, error)
 
-	// GetMRNResolve resolve an m r n.
+	// GetMRNResolve resolve an mrn.
 	GetMRNResolve(params *GetMRNResolveParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetMRNResolveOK, error)
 
-	// GetMRNResolveContext resolve an m r n.
+	// GetMRNResolveContext resolve an mrn.
 	GetMRNResolveContext(ctx context.Context, params *GetMRNResolveParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetMRNResolveOK, error)
 
 	// GetZoneBindings list zone bindings.
@@ -290,10 +290,10 @@ type ClientService interface {
 	// PostAssetsTermsIDContext add glossary terms to asset.
 	PostAssetsTermsIDContext(ctx context.Context, params *PostAssetsTermsIDParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PostAssetsTermsIDOK, error)
 
-	// PutAssetsByMRN create or update an asset by m r n.
+	// PutAssetsByMRN create or update an asset by mrn.
 	PutAssetsByMRN(params *PutAssetsByMRNParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsByMRNOK, *PutAssetsByMRNCreated, error)
 
-	// PutAssetsByMRNContext create or update an asset by m r n.
+	// PutAssetsByMRNContext create or update an asset by mrn.
 	PutAssetsByMRNContext(ctx context.Context, params *PutAssetsByMRNParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*PutAssetsByMRNOK, *PutAssetsByMRNCreated, error)
 
 	// PutAssetsFieldAnnotationsID set a field annotation.
@@ -1251,7 +1251,7 @@ func (a *Client) GetAssetsIDRunHistoryHistogramContext(ctx context.Context, para
 	panic(msg)
 }
 
-// GetAssetsIdentityID gets an asset s identity.
+// GetAssetsIdentityID gets an assets identity.
 //
 // The asset's MRN in parts, the MRNs it used to have, and what each pipeline, import, person or Terraform resource says about it..
 //
@@ -1270,7 +1270,7 @@ func (a *Client) GetAssetsIdentityID(params *GetAssetsIdentityIDParams, authInfo
 	return a.GetAssetsIdentityIDContext(ctx, params, authInfo, opts...)
 }
 
-// GetAssetsIdentityIDContext gets an asset s identity.
+// GetAssetsIdentityIDContext gets an assets identity.
 //
 // The asset's MRN in parts, the MRNs it used to have, and what each pipeline, import, person or Terraform resource says about it..
 //
@@ -1519,7 +1519,7 @@ func (a *Client) GetAssetsMatchPatternContext(ctx context.Context, params *GetAs
 	panic(msg)
 }
 
-// GetAssetsMyAssets gets user s assets.
+// GetAssetsMyAssets gets users assets.
 //
 // Get assets owned by the current user or their teams.
 //
@@ -1538,7 +1538,7 @@ func (a *Client) GetAssetsMyAssets(params *GetAssetsMyAssetsParams, authInfo run
 	return a.GetAssetsMyAssetsContext(ctx, params, authInfo, opts...)
 }
 
-// GetAssetsMyAssetsContext gets user s assets.
+// GetAssetsMyAssetsContext gets users assets.
 //
 // Get assets owned by the current user or their teams.
 //
@@ -1586,7 +1586,7 @@ func (a *Client) GetAssetsMyAssetsContext(ctx context.Context, params *GetAssets
 	panic(msg)
 }
 
-// GetAssetsOwners lists an asset s owners.
+// GetAssetsOwners lists an assets owners.
 //
 // The users and teams that own the asset..
 //
@@ -1605,7 +1605,7 @@ func (a *Client) GetAssetsOwners(params *GetAssetsOwnersParams, authInfo runtime
 	return a.GetAssetsOwnersContext(ctx, params, authInfo, opts...)
 }
 
-// GetAssetsOwnersContext lists an asset s owners.
+// GetAssetsOwnersContext lists an assets owners.
 //
 // The users and teams that own the asset..
 //
@@ -2189,7 +2189,7 @@ func (a *Client) GetAssetsSummaryContext(ctx context.Context, params *GetAssetsS
 	panic(msg)
 }
 
-// GetAssetsTermsID gets asset s glossary terms.
+// GetAssetsTermsID gets assets glossary terms.
 //
 // Retrieve all glossary terms associated with an asset.
 //
@@ -2208,7 +2208,7 @@ func (a *Client) GetAssetsTermsID(params *GetAssetsTermsIDParams, authInfo runti
 	return a.GetAssetsTermsIDContext(ctx, params, authInfo, opts...)
 }
 
-// GetAssetsTermsIDContext gets asset s glossary terms.
+// GetAssetsTermsIDContext gets assets glossary terms.
 //
 // Retrieve all glossary terms associated with an asset.
 //
@@ -2256,7 +2256,7 @@ func (a *Client) GetAssetsTermsIDContext(ctx context.Context, params *GetAssetsT
 	panic(msg)
 }
 
-// GetMRNResolve resolves an m r n.
+// GetMRNResolve resolves an mrn.
 //
 // Says what an MRN of any kind names: an asset, glossary term, data product, team, user, pipeline or source. Legacy asset MRNs and MRNs a thing used to have resolve too..
 //
@@ -2275,7 +2275,7 @@ func (a *Client) GetMRNResolve(params *GetMRNResolveParams, authInfo runtime.Cli
 	return a.GetMRNResolveContext(ctx, params, authInfo, opts...)
 }
 
-// GetMRNResolveContext resolves an m r n.
+// GetMRNResolveContext resolves an mrn.
 //
 // Says what an MRN of any kind names: an asset, glossary term, data product, team, user, pipeline or source. Legacy asset MRNs and MRNs a thing used to have resolve too..
 //
@@ -2926,7 +2926,7 @@ func (a *Client) PostAssetsTermsIDContext(ctx context.Context, params *PostAsset
 	panic(msg)
 }
 
-// PutAssetsByMRN creates or update an asset by m r n.
+// PutAssetsByMRN creates or update an asset by mrn.
 //
 // Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one..
 //
@@ -2945,7 +2945,7 @@ func (a *Client) PutAssetsByMRN(params *PutAssetsByMRNParams, authInfo runtime.C
 	return a.PutAssetsByMRNContext(ctx, params, authInfo, opts...)
 }
 
-// PutAssetsByMRNContext creates or update an asset by m r n.
+// PutAssetsByMRNContext creates or update an asset by mrn.
 //
 // Idempotent write for automation: creates the asset the MRN names, or records the caller's fields on it when it already exists. Unlike POST /assets/ this never fails because the asset exists, so only use it when the caller means the same asset. On an existing asset, owners are added to the ones it already has and none are removed; use the asset owner endpoints to remove one..
 //

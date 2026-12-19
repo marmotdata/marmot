@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // PluginsdkFederatedSignIn pluginsdk federated sign in
@@ -55,8 +56,8 @@ func (m *PluginsdkFederatedSignIn) validateTrust(formats strfmt.Registry) error 
 	}
 
 	for i := 0; i < len(m.Trust); i++ {
-		if typeutils.IsZero(m.Trust[i]) { // not required
-			continue
+		if m.Trust[i] == nil {
+			return validate.Required("trust"+"."+strconv.Itoa(i), "body", m.Trust[i])
 		}
 
 		if m.Trust[i] != nil {
@@ -100,7 +101,7 @@ func (m *PluginsdkFederatedSignIn) contextValidateTrust(ctx context.Context, for
 		if m.Trust[i] != nil {
 
 			if typeutils.IsZero(m.Trust[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Trust[i].ContextValidate(ctx, formats); err != nil {

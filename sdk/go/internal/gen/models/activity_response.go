@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // ActivityResponse activity response
@@ -42,8 +43,8 @@ func (m *ActivityResponse) validateBuckets(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Buckets); i++ {
-		if typeutils.IsZero(m.Buckets[i]) { // not required
-			continue
+		if m.Buckets[i] == nil {
+			return validate.Required("buckets"+"."+strconv.Itoa(i), "body", m.Buckets[i])
 		}
 
 		if m.Buckets[i] != nil {
@@ -87,7 +88,7 @@ func (m *ActivityResponse) contextValidateBuckets(ctx context.Context, formats s
 		if m.Buckets[i] != nil {
 
 			if typeutils.IsZero(m.Buckets[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Buckets[i].ContextValidate(ctx, formats); err != nil {

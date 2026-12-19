@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/runtime"
 	cr "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -163,7 +164,7 @@ func (o *PutProductsRulesIDRuleIDParams) WithRuleID(ruleID string) *PutProductsR
 	return o
 }
 
-// SetRuleID adds the ruleId to the put products rules ID rule ID params.
+// SetRuleID adds the ruleID to the put products rules ID rule ID params.
 func (o *PutProductsRulesIDRuleIDParams) SetRuleID(ruleID string) {
 	o.RuleID = ruleID
 }

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -62,32 +63,32 @@ type PostOauthTokenOK struct {
 	Payload *models.TokenExchangeResponse
 }
 
-// IsSuccess returns true when this post oauth token o k response has a 2xx status code
+// IsSuccess returns true when this post oauth token OK response has a 2xx status code
 func (o *PostOauthTokenOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post oauth token o k response has a 3xx status code
+// IsRedirect returns true when this post oauth token OK response has a 3xx status code
 func (o *PostOauthTokenOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post oauth token o k response has a 4xx status code
+// IsClientError returns true when this post oauth token OK response has a 4xx status code
 func (o *PostOauthTokenOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post oauth token o k response has a 5xx status code
+// IsServerError returns true when this post oauth token OK response has a 5xx status code
 func (o *PostOauthTokenOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post oauth token o k response a status code equal to that given
+// IsCode returns true when this post oauth token OK response a status code equal to that given
 func (o *PostOauthTokenOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post oauth token o k response
+// Code gets the status code for the post oauth token OK response
 func (o *PostOauthTokenOK) Code() int {
 	return 200
 }

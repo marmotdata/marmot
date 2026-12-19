@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,44 +57,44 @@ type PostTeamsIDMembersUserIDConvertToManualOK struct {
 	Payload *models.MessageResponse
 }
 
-// IsSuccess returns true when this post teams Id members user Id convert to manual o k response has a 2xx status code
+// IsSuccess returns true when this post teams ID members user ID convert to manual OK response has a 2xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this post teams Id members user Id convert to manual o k response has a 3xx status code
+// IsRedirect returns true when this post teams ID members user ID convert to manual OK response has a 3xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post teams Id members user Id convert to manual o k response has a 4xx status code
+// IsClientError returns true when this post teams ID members user ID convert to manual OK response has a 4xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post teams Id members user Id convert to manual o k response has a 5xx status code
+// IsServerError returns true when this post teams ID members user ID convert to manual OK response has a 5xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post teams Id members user Id convert to manual o k response a status code equal to that given
+// IsCode returns true when this post teams ID members user ID convert to manual OK response a status code equal to that given
 func (o *PostTeamsIDMembersUserIDConvertToManualOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the post teams Id members user Id convert to manual o k response
+// Code gets the status code for the post teams ID members user ID convert to manual OK response
 func (o *PostTeamsIDMembersUserIDConvertToManualOK) Code() int {
 	return 200
 }
 
 func (o *PostTeamsIDMembersUserIDConvertToManualOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIdMembersUserIdConvertToManualOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIDMembersUserIDConvertToManualOK %s", 200, payload)
 }
 
 func (o *PostTeamsIDMembersUserIDConvertToManualOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIdMembersUserIdConvertToManualOK %s", 200, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIDMembersUserIDConvertToManualOK %s", 200, payload)
 }
 
 func (o *PostTeamsIDMembersUserIDConvertToManualOK) GetPayload() *models.MessageResponse {
@@ -124,44 +125,44 @@ type PostTeamsIDMembersUserIDConvertToManualNotFound struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post teams Id members user Id convert to manual not found response has a 2xx status code
+// IsSuccess returns true when this post teams ID members user ID convert to manual not found response has a 2xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualNotFound) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post teams Id members user Id convert to manual not found response has a 3xx status code
+// IsRedirect returns true when this post teams ID members user ID convert to manual not found response has a 3xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualNotFound) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post teams Id members user Id convert to manual not found response has a 4xx status code
+// IsClientError returns true when this post teams ID members user ID convert to manual not found response has a 4xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualNotFound) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this post teams Id members user Id convert to manual not found response has a 5xx status code
+// IsServerError returns true when this post teams ID members user ID convert to manual not found response has a 5xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualNotFound) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this post teams Id members user Id convert to manual not found response a status code equal to that given
+// IsCode returns true when this post teams ID members user ID convert to manual not found response a status code equal to that given
 func (o *PostTeamsIDMembersUserIDConvertToManualNotFound) IsCode(code int) bool {
 	return code == 404
 }
 
-// Code gets the status code for the post teams Id members user Id convert to manual not found response
+// Code gets the status code for the post teams ID members user ID convert to manual not found response
 func (o *PostTeamsIDMembersUserIDConvertToManualNotFound) Code() int {
 	return 404
 }
 
 func (o *PostTeamsIDMembersUserIDConvertToManualNotFound) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIdMembersUserIdConvertToManualNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIDMembersUserIDConvertToManualNotFound %s", 404, payload)
 }
 
 func (o *PostTeamsIDMembersUserIDConvertToManualNotFound) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIdMembersUserIdConvertToManualNotFound %s", 404, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIDMembersUserIDConvertToManualNotFound %s", 404, payload)
 }
 
 func (o *PostTeamsIDMembersUserIDConvertToManualNotFound) GetPayload() *models.ErrorResponse {
@@ -192,44 +193,44 @@ type PostTeamsIDMembersUserIDConvertToManualInternalServerError struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this post teams Id members user Id convert to manual internal server error response has a 2xx status code
+// IsSuccess returns true when this post teams ID members user ID convert to manual internal server error response has a 2xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualInternalServerError) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this post teams Id members user Id convert to manual internal server error response has a 3xx status code
+// IsRedirect returns true when this post teams ID members user ID convert to manual internal server error response has a 3xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualInternalServerError) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this post teams Id members user Id convert to manual internal server error response has a 4xx status code
+// IsClientError returns true when this post teams ID members user ID convert to manual internal server error response has a 4xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualInternalServerError) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this post teams Id members user Id convert to manual internal server error response has a 5xx status code
+// IsServerError returns true when this post teams ID members user ID convert to manual internal server error response has a 5xx status code
 func (o *PostTeamsIDMembersUserIDConvertToManualInternalServerError) IsServerError() bool {
 	return true
 }
 
-// IsCode returns true when this post teams Id members user Id convert to manual internal server error response a status code equal to that given
+// IsCode returns true when this post teams ID members user ID convert to manual internal server error response a status code equal to that given
 func (o *PostTeamsIDMembersUserIDConvertToManualInternalServerError) IsCode(code int) bool {
 	return code == 500
 }
 
-// Code gets the status code for the post teams Id members user Id convert to manual internal server error response
+// Code gets the status code for the post teams ID members user ID convert to manual internal server error response
 func (o *PostTeamsIDMembersUserIDConvertToManualInternalServerError) Code() int {
 	return 500
 }
 
 func (o *PostTeamsIDMembersUserIDConvertToManualInternalServerError) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIdMembersUserIdConvertToManualInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIDMembersUserIDConvertToManualInternalServerError %s", 500, payload)
 }
 
 func (o *PostTeamsIDMembersUserIDConvertToManualInternalServerError) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIdMembersUserIdConvertToManualInternalServerError %s", 500, payload)
+	return fmt.Sprintf("[POST /api/v1/teams/{id}/members/{userId}/convert-to-manual][%d] postTeamsIDMembersUserIDConvertToManualInternalServerError %s", 500, payload)
 }
 
 func (o *PostTeamsIDMembersUserIDConvertToManualInternalServerError) GetPayload() *models.ErrorResponse {

@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // AssetRule asset rule
@@ -30,7 +31,7 @@ type AssetRule struct {
 	// description
 	Description string `json:"description,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// is enabled
@@ -69,8 +70,8 @@ type AssetRule struct {
 	// rule type
 	RuleType RuleType `json:"rule_type,omitempty"`
 
-	// term ids
-	TermIds []string `json:"term_ids"`
+	// term IDs
+	TermIDs []string `json:"term_ids"`
 
 	// updated at
 	UpdatedAt string `json:"updated_at,omitempty"`
@@ -106,8 +107,8 @@ func (m *AssetRule) validateLinks(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Links); i++ {
-		if typeutils.IsZero(m.Links[i]) { // not required
-			continue
+		if m.Links[i] == nil {
+			return validate.Required("links"+"."+strconv.Itoa(i), "body", m.Links[i])
 		}
 
 		if m.Links[i] != nil {
@@ -176,7 +177,7 @@ func (m *AssetRule) contextValidateLinks(ctx context.Context, formats strfmt.Reg
 		if m.Links[i] != nil {
 
 			if typeutils.IsZero(m.Links[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Links[i].ContextValidate(ctx, formats); err != nil {

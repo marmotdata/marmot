@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -56,32 +57,32 @@ type GetIngestionSchedulesOK struct {
 	Payload *models.ListSchedulesResponse
 }
 
-// IsSuccess returns true when this get ingestion schedules o k response has a 2xx status code
+// IsSuccess returns true when this get ingestion schedules OK response has a 2xx status code
 func (o *GetIngestionSchedulesOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get ingestion schedules o k response has a 3xx status code
+// IsRedirect returns true when this get ingestion schedules OK response has a 3xx status code
 func (o *GetIngestionSchedulesOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get ingestion schedules o k response has a 4xx status code
+// IsClientError returns true when this get ingestion schedules OK response has a 4xx status code
 func (o *GetIngestionSchedulesOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get ingestion schedules o k response has a 5xx status code
+// IsServerError returns true when this get ingestion schedules OK response has a 5xx status code
 func (o *GetIngestionSchedulesOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get ingestion schedules o k response a status code equal to that given
+// IsCode returns true when this get ingestion schedules OK response a status code equal to that given
 func (o *GetIngestionSchedulesOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get ingestion schedules o k response
+// Code gets the status code for the get ingestion schedules OK response
 func (o *GetIngestionSchedulesOK) Code() int {
 	return 200
 }

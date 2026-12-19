@@ -11,6 +11,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/go-openapi/swag/typeutils"
+	"github.com/go-openapi/validate"
 )
 
 // KnowledgeKind knowledge kind
@@ -30,7 +31,7 @@ type KnowledgeKind struct {
 	// icon
 	Icon string `json:"icon,omitempty"`
 
-	// id
+	// ID
 	ID string `json:"id,omitempty"`
 
 	// label
@@ -70,8 +71,8 @@ func (m *KnowledgeKind) validateFields(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Fields); i++ {
-		if typeutils.IsZero(m.Fields[i]) { // not required
-			continue
+		if m.Fields[i] == nil {
+			return validate.Required("fields"+"."+strconv.Itoa(i), "body", m.Fields[i])
 		}
 
 		if m.Fields[i] != nil {
@@ -100,8 +101,8 @@ func (m *KnowledgeKind) validateStatuses(formats strfmt.Registry) error {
 	}
 
 	for i := 0; i < len(m.Statuses); i++ {
-		if typeutils.IsZero(m.Statuses[i]) { // not required
-			continue
+		if m.Statuses[i] == nil {
+			return validate.Required("statuses"+"."+strconv.Itoa(i), "body", m.Statuses[i])
 		}
 
 		if m.Statuses[i] != nil {
@@ -149,7 +150,7 @@ func (m *KnowledgeKind) contextValidateFields(ctx context.Context, formats strfm
 		if m.Fields[i] != nil {
 
 			if typeutils.IsZero(m.Fields[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Fields[i].ContextValidate(ctx, formats); err != nil {
@@ -178,7 +179,7 @@ func (m *KnowledgeKind) contextValidateStatuses(ctx context.Context, formats str
 		if m.Statuses[i] != nil {
 
 			if typeutils.IsZero(m.Statuses[i]) { // not required
-				return nil
+				continue
 			}
 
 			if err := m.Statuses[i].ContextValidate(ctx, formats); err != nil {

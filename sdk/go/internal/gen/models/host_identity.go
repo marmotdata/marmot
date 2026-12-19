@@ -18,7 +18,7 @@ type HostIdentity struct {
 	// system trusts and where it publishes the keys its tokens verify with.
 	Issuer string `json:"issuer,omitempty"`
 
-	// jwks url
+	// jwks URL
 	JwksURL string `json:"jwks_url,omitempty"`
 
 	// Name is the identity a plugin's sign-in method asks for.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/strfmt"
+
 	"github.com/marmotdata/marmot/sdk/go/internal/gen/models"
 )
 
@@ -50,44 +51,44 @@ type GetAPIV1QuerySavedOK struct {
 	Payload *models.ListSavedQueriesResponse
 }
 
-// IsSuccess returns true when this get Api v1 query saved o k response has a 2xx status code
+// IsSuccess returns true when this get API v1 query saved OK response has a 2xx status code
 func (o *GetAPIV1QuerySavedOK) IsSuccess() bool {
 	return true
 }
 
-// IsRedirect returns true when this get Api v1 query saved o k response has a 3xx status code
+// IsRedirect returns true when this get API v1 query saved OK response has a 3xx status code
 func (o *GetAPIV1QuerySavedOK) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get Api v1 query saved o k response has a 4xx status code
+// IsClientError returns true when this get API v1 query saved OK response has a 4xx status code
 func (o *GetAPIV1QuerySavedOK) IsClientError() bool {
 	return false
 }
 
-// IsServerError returns true when this get Api v1 query saved o k response has a 5xx status code
+// IsServerError returns true when this get API v1 query saved OK response has a 5xx status code
 func (o *GetAPIV1QuerySavedOK) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get Api v1 query saved o k response a status code equal to that given
+// IsCode returns true when this get API v1 query saved OK response a status code equal to that given
 func (o *GetAPIV1QuerySavedOK) IsCode(code int) bool {
 	return code == 200
 }
 
-// Code gets the status code for the get Api v1 query saved o k response
+// Code gets the status code for the get API v1 query saved OK response
 func (o *GetAPIV1QuerySavedOK) Code() int {
 	return 200
 }
 
 func (o *GetAPIV1QuerySavedOK) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/saved][%d] getApiV1QuerySavedOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/query/saved][%d] getAPIV1QuerySavedOK %s", 200, payload)
 }
 
 func (o *GetAPIV1QuerySavedOK) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/saved][%d] getApiV1QuerySavedOK %s", 200, payload)
+	return fmt.Sprintf("[GET /api/v1/query/saved][%d] getAPIV1QuerySavedOK %s", 200, payload)
 }
 
 func (o *GetAPIV1QuerySavedOK) GetPayload() *models.ListSavedQueriesResponse {
@@ -118,44 +119,44 @@ type GetAPIV1QuerySavedForbidden struct {
 	Payload *models.ErrorResponse
 }
 
-// IsSuccess returns true when this get Api v1 query saved forbidden response has a 2xx status code
+// IsSuccess returns true when this get API v1 query saved forbidden response has a 2xx status code
 func (o *GetAPIV1QuerySavedForbidden) IsSuccess() bool {
 	return false
 }
 
-// IsRedirect returns true when this get Api v1 query saved forbidden response has a 3xx status code
+// IsRedirect returns true when this get API v1 query saved forbidden response has a 3xx status code
 func (o *GetAPIV1QuerySavedForbidden) IsRedirect() bool {
 	return false
 }
 
-// IsClientError returns true when this get Api v1 query saved forbidden response has a 4xx status code
+// IsClientError returns true when this get API v1 query saved forbidden response has a 4xx status code
 func (o *GetAPIV1QuerySavedForbidden) IsClientError() bool {
 	return true
 }
 
-// IsServerError returns true when this get Api v1 query saved forbidden response has a 5xx status code
+// IsServerError returns true when this get API v1 query saved forbidden response has a 5xx status code
 func (o *GetAPIV1QuerySavedForbidden) IsServerError() bool {
 	return false
 }
 
-// IsCode returns true when this get Api v1 query saved forbidden response a status code equal to that given
+// IsCode returns true when this get API v1 query saved forbidden response a status code equal to that given
 func (o *GetAPIV1QuerySavedForbidden) IsCode(code int) bool {
 	return code == 403
 }
 
-// Code gets the status code for the get Api v1 query saved forbidden response
+// Code gets the status code for the get API v1 query saved forbidden response
 func (o *GetAPIV1QuerySavedForbidden) Code() int {
 	return 403
 }
 
 func (o *GetAPIV1QuerySavedForbidden) Error() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/saved][%d] getApiV1QuerySavedForbidden %s", 403, payload)
+	return fmt.Sprintf("[GET /api/v1/query/saved][%d] getAPIV1QuerySavedForbidden %s", 403, payload)
 }
 
 func (o *GetAPIV1QuerySavedForbidden) String() string {
 	payload, _ := json.Marshal(o.Payload)
-	return fmt.Sprintf("[GET /api/v1/query/saved][%d] getApiV1QuerySavedForbidden %s", 403, payload)
+	return fmt.Sprintf("[GET /api/v1/query/saved][%d] getAPIV1QuerySavedForbidden %s", 403, payload)
 }
 
 func (o *GetAPIV1QuerySavedForbidden) GetPayload() *models.ErrorResponse {
