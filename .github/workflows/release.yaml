@@ -100,39 +100,6 @@ jobs:
           # SSH key for the AUR package; the AUR push is skipped when it is unset.
           AUR_KEY: ${{ secrets.AUR_KEY }}
 
-      # The deb, rpm and apk packages also go to the Cloudsmith apt, dnf and apk repository marmotdata/marmot. Skipped for previews and when the CLOUDSMITH_API_KEY secret is unset.
-      - name: Check for a Cloudsmith key
-        id: cloudsmith-key
-        if: ${{ !contains(github.ref_name, 'preview') }}
-        env:
-          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
-        run: |
-          if [ -n "$CLOUDSMITH_API_KEY" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "CLOUDSMITH_API_KEY is unset, so the packages are not uploaded to Cloudsmith"
-          fi
-
-      - name: Install the Cloudsmith CLI
-        id: cloudsmith
-        if: steps.cloudsmith-key.outputs.enabled == 'true'
-        uses: cloudsmith-io/cloudsmith-cli-action@588ab68e633b5d891e63f9135ec265c053f2fedf # v3.5.1
-        with:
-          api-key: ${{ secrets.CLOUDSMITH_API_KEY }}
-          # Keeps the key out of the environment of later steps.
-          configure-environment: "false"
-
-      - name: Upload packages to Cloudsmith
-        if: steps.cloudsmith-key.outputs.enabled == 'true'
-        env:
-          CLOUDSMITH: ${{ steps.cloudsmith.outputs.cli-path }}
-          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
-        run: |
-          set -euo pipefail
-          "$CLOUDSMITH" push deb marmotdata/marmot/any-distro/any-version dist/*.deb --republish
-          "$CLOUDSMITH" push rpm marmotdata/marmot/any-distro/any-version dist/*.rpm --republish
-          "$CLOUDSMITH" push alpine marmotdata/marmot/alpine/any-version dist/*.apk --republish
-
       - name: Update server.json version
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
@@ -158,6 +125,88 @@ jobs:
         run: |
           mcp-publisher login github-oidc
           mcp-publisher publish
+
+  # The deb and rpm packages also go to the signed apt and dnf repositories at packages.marmotdata.io, an R2 bucket that scripts/packages-repo.sh rebuilds from the release's files. Skipped for prereleases and when the PACKAGES_* secrets are unset. One run at a time, since each rewrites the whole index.
+  packages:
+    needs: release
+    if: ${{ !contains(github.ref_name, '-') }}
+    # Pinned rather than latest, so the apt-ftparchive, createrepo_c and rpmsign versions change only when this does.
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: packages-repo
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    steps:
+      - name: Check for the repository secrets
+        id: secrets
+        env:
+          PACKAGES_GPG_KEY: ${{ secrets.PACKAGES_GPG_KEY }}
+          PACKAGES_R2_ACCESS_KEY_ID: ${{ secrets.PACKAGES_R2_ACCESS_KEY_ID }}
+          PACKAGES_R2_SECRET_ACCESS_KEY: ${{ secrets.PACKAGES_R2_SECRET_ACCESS_KEY }}
+          PACKAGES_R2_ENDPOINT: ${{ secrets.PACKAGES_R2_ENDPOINT }}
+        run: |
+          if [ -n "$PACKAGES_GPG_KEY" ] && [ -n "$PACKAGES_R2_ACCESS_KEY_ID" ] && [ -n "$PACKAGES_R2_SECRET_ACCESS_KEY" ] && [ -n "$PACKAGES_R2_ENDPOINT" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "A PACKAGES_* secret is unset, so the apt and dnf repositories are not updated"
+          fi
+
+      - name: Checkout
+        if: steps.secrets.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the repository tools
+        if: steps.secrets.outputs.enabled == 'true'
+        # Pinned release and the checksum from its SHA256SUMS, which downloads.rclone.org and the GitHub release publish alike.
+        env:
+          RCLONE_VERSION: v1.76.1
+          RCLONE_SHA256: 76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends apt-utils createrepo-c rpm gnupg
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o rclone.zip "https://downloads.rclone.org/${RCLONE_VERSION}/rclone-${RCLONE_VERSION}-linux-amd64.zip"
+          echo "${RCLONE_SHA256}  rclone.zip" | sha256sum -c -
+          unzip -q -j rclone.zip "rclone-${RCLONE_VERSION}-linux-amd64/rclone"
+          sudo install -m 0755 rclone /usr/local/bin/rclone
+
+      - name: Download the packages
+        if: steps.secrets.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.deb' --pattern '*.rpm' --dir "$RUNNER_TEMP/packages"
+
+      - name: Publish to the apt and dnf repositories
+        if: steps.secrets.outputs.enabled == 'true'
+        env:
+          PACKAGES_GPG_KEY: ${{ secrets.PACKAGES_GPG_KEY }}
+          # Optional; leave the secret unset for a key without one.
+          PACKAGES_GPG_PASSPHRASE: ${{ secrets.PACKAGES_GPG_PASSPHRASE }}
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.PACKAGES_R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.PACKAGES_R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.PACKAGES_R2_ENDPOINT }}
+          # The token can write objects in this one bucket and cannot create buckets.
+          RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
+        run: |
+          set -euo pipefail
+          umask 077
+          secrets_dir=$(mktemp -d)
+          trap 'rm -rf "$secrets_dir"' EXIT
+          printf '%s\n' "$PACKAGES_GPG_KEY" > "$secrets_dir/key.asc"
+          export PACKAGES_GPG_KEY_FILE="$secrets_dir/key.asc"
+          if [ -n "$PACKAGES_GPG_PASSPHRASE" ]; then
+            printf '%s' "$PACKAGES_GPG_PASSPHRASE" > "$secrets_dir/passphrase"
+            export PACKAGES_GPG_PASSPHRASE_FILE="$secrets_dir/passphrase"
+          fi
+          unset PACKAGES_GPG_KEY PACKAGES_GPG_PASSPHRASE
+          scripts/packages-repo.sh r2:marmot-packages "$RUNNER_TEMP/packages"
 
   version-docs:
     runs-on: ubuntu-latest

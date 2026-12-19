@@ -3,28 +3,24 @@ import CodeBlock from "@theme/CodeBlock";
 import { Steps, Step, Tabs, TabPanel, TipBox } from "./Steps";
 
 const RELEASES_URL = "https://github.com/marmotdata/marmot/releases";
-const REPO_URL = "https://dl.cloudsmith.io/public/marmotdata/marmot";
+const REPO_URL = "https://packages.marmotdata.io";
 
-const DEB_REPO = `curl -1sLf '${REPO_URL}/gpg.key' \\
-  | sudo gpg --dearmor -o /usr/share/keyrings/marmotdata-marmot-archive-keyring.gpg
-curl -1sLf '${REPO_URL}/config.deb.txt?distro=any-distro&codename=any-version' \\
-  | sudo tee /etc/apt/sources.list.d/marmotdata-marmot.list
+const DEB_REPO = `sudo curl -fsSL -o /usr/share/keyrings/marmot.gpg ${REPO_URL}/marmot.gpg
+echo "deb [signed-by=/usr/share/keyrings/marmot.gpg] ${REPO_URL}/deb stable main" \\
+  | sudo tee /etc/apt/sources.list.d/marmot.list
 sudo apt-get update`;
 
 const DEB_FILE = `curl -LO ${RELEASES_URL}/download/v<version>/marmot_<version>_linux_amd64.deb
 sudo apt install ./marmot_<version>_linux_amd64.deb`;
 
-const RPM_REPO = `sudo curl -1sLf -o /etc/yum.repos.d/marmotdata-marmot.repo \\
-  '${REPO_URL}/config.rpm.txt?distro=any-distro&codename=any-version'`;
+const RPM_REPO = `sudo curl -fsSL -o /etc/yum.repos.d/marmot.repo ${REPO_URL}/rpm/marmot.repo`;
 
 const RPM_FILE = `curl -LO ${RELEASES_URL}/download/v<version>/marmot_<version>_linux_amd64.rpm
 sudo dnf install ./marmot_<version>_linux_amd64.rpm`;
 
-const APK_REPO = `apk add --no-cache bash curl
-curl -1sLf '${REPO_URL}/cfg/setup/bash.alpine.sh' \\
-  | distro=alpine codename=any-version bash`;
-
 const APK_FILE = `wget ${RELEASES_URL}/download/v<version>/marmot_<version>_linux_amd64.apk
+wget ${RELEASES_URL}/download/v<version>/marmot_<version>_checksums.txt
+grep linux_amd64.apk marmot_<version>_checksums.txt | sha256sum -c -
 apk add --allow-untrusted ./marmot_<version>_linux_amd64.apk`;
 
 function PackageFile({ ext, code }: { ext: string; code: string }): JSX.Element {
@@ -86,7 +82,8 @@ export function CliInstall(): JSX.Element {
         <TabPanel>
           <Steps>
             <Step title="Add the repository">
-              Add the signing key and the apt repository once:
+              Add the signing key and the apt repository once. The one
+              repository serves every Debian and Ubuntu release:
               <CodeBlock language="bash">{DEB_REPO}</CodeBlock>
             </Step>
             <Step title="Install marmot">
@@ -99,7 +96,8 @@ export function CliInstall(): JSX.Element {
         <TabPanel>
           <Steps>
             <Step title="Add the repository">
-              Add the dnf repository once:
+              Add the dnf repository once. It checks the signatures of both
+              the repository and each package:
               <CodeBlock language="bash">{RPM_REPO}</CodeBlock>
             </Step>
             <Step title="Install marmot">
@@ -112,17 +110,18 @@ export function CliInstall(): JSX.Element {
         </TabPanel>
 
         <TabPanel>
-          <Steps>
-            <Step title="Add the repository">
-              As root, run the repository&apos;s setup script once. It adds the
-              signing key and the apk repository:
-              <CodeBlock language="bash">{APK_REPO}</CodeBlock>
-            </Step>
-            <Step title="Install marmot">
-              <CodeBlock language="bash">apk add marmot</CodeBlock>
-            </Step>
-          </Steps>
-          <PackageFile ext="apk" code={APK_FILE} />
+          <p>
+            There is no apk repository yet. As root, download the{" "}
+            <code>.apk</code> file from{" "}
+            <a href={RELEASES_URL} target="_blank" rel="noopener noreferrer">
+              GitHub Releases
+            </a>{" "}
+            and install it. Replace <code>&lt;version&gt;</code> with the
+            release number, such as <code>0.16.1</code>, and <code>amd64</code>{" "}
+            with <code>arm64</code> on ARM machines. The package is unsigned, so
+            check it against the release&apos;s checksum file first:
+          </p>
+          <CodeBlock language="bash">{APK_FILE}</CodeBlock>
         </TabPanel>
 
         <TabPanel>
@@ -145,12 +144,7 @@ export function CliInstall(): JSX.Element {
       </Tabs>
       <p>
         The packages install the binary as <code>/usr/bin/marmot</code> and link{" "}
-        <code>docker-credential-marmot</code> to it. The apt, dnf and apk
-        repositories are hosted for free by{" "}
-        <a href="https://cloudsmith.com" target="_blank" rel="noopener noreferrer">
-          Cloudsmith
-        </a>
-        .
+        <code>docker-credential-marmot</code> to it.
       </p>
     </>
   );
