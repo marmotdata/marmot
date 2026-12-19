@@ -1,7 +1,7 @@
 # A single-node KRaft Kafka the kafka plugin test seeds and discovers. Pinned by digest; the tag is a note. Kafka hands clients the advertised address, so the EXTERNAL listener advertises the host port it is published on, which the test picks free and passes as E2E_KAFKA_PORT (P2-19); the INTERNAL listener on 9092 is for the seed scripts inside the container.
 services:
   kafka:
-    image: apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40 # apache/kafka:4.1.1
+    image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
     environment:
       # Setting any KAFKA_* variable replaces the image's default server.properties, so no log.* broker setting leaks into topic configs as a static broker config.
       KAFKA_NODE_ID: "1"

@@ -1,7 +1,7 @@
 # A single-node KRaft Kafka and one Kafka Connect worker from the same image, which the kafkaconnect plugin test seeds with connectors and discovers over the Connect REST API. Pinned by digest; the tag is a note.
 services:
   kafka:
-    image: apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40 # apache/kafka:4.1.1
+    image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
     environment:
       # A fixed cluster id, so the worker's kafka_cluster_id is known before the run.
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
@@ -24,7 +24,7 @@ services:
       timeout: 15s
       retries: 60
   connect:
-    image: apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40 # apache/kafka:4.1.1
+    image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
     command: ["/opt/kafka/bin/connect-distributed.sh", "/fixture/connect-distributed.properties"]
     environment:
       KAFKA_HEAP_OPTS: -Xmx384m -Xms384m

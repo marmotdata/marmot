@@ -1,6 +1,6 @@
 # kafkaconnect
 
-- **Service**: a single-node KRaft Kafka 4.1.1 with a fixed cluster id and one Kafka Connect worker started from the same image with `connect-distributed.sh` (`compose.yml`, `fixture/connect-distributed.properties`). Only the worker's REST port is published.
+- **Service**: a single-node KRaft Kafka 4.4.0 with a fixed cluster id and one Kafka Connect worker started from the same image with `connect-distributed.sh` (`compose.yml`, `fixture/connect-distributed.properties`). Only the worker's REST port is published.
 - **Fixture**: three FileStream connectors from `fixture/connectors/`, the connectors that ship with Kafka: `file-source-orders` (with a description and a credential-looking key that must be masked), `file-source-events` (a RegexRouter turning `raw-events` into `clean-events`) and `file-sink-orders`. The test waits until every connector and task is RUNNING.
 - **Zones**: the connectors know their broker only as `kafka:9092`, so the test pins `kafka`/`kafka:9092` to a zone through `PUT /api/v1/zone-bindings` (web/docs/docs/MRNs/zones.md, "Pin a binding") and expects the topics in that zone.
 - **Expected**: a Pipeline and a Task per connector, a Topic per topic with its producers and consumers, CONTAINS, PRODUCES and FEEDS edges. FileStream classes have no dataset resolver, so there are no table edges.

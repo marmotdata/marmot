@@ -1,7 +1,7 @@
 {
   "plugin": "kafkaconnect",
   "trace": [
-    "plugins/kafkaconnect/kafkaconnect/client.go connectors: GET /connectors?expand=status&expand=info, so each connector's config (with the name Connect adds) and status come in one call; GET / gives version 4.1.1 and the fixed CLUSTER_ID from compose.yml; GET /connector-plugins gives plugin_version 4.1.1 for the FileStream classes",
+    "plugins/kafkaconnect/kafkaconnect/client.go connectors: GET /connectors?expand=status&expand=info, so each connector's config (with the name Connect adds) and status come in one call; GET / gives version 4.4.0 and the fixed CLUSTER_ID from compose.yml; GET /connector-plugins gives plugin_version 4.1.1 for the FileStream classes",
     "source.go pipelineAsset: one Pipeline per connector, provider Kafka Connect, description from the connector's description key, metadata connector_class, connector_type, state, worker_id (rest.advertised host:port connect:8083), task_count, url (<host>/connectors/<name>), connect_version, kafka_cluster_id, plugin_version, description, task_states keyed by task id, topics, config (include_config defaults true via pluginsdk.ApplyDefaults)",
     "config.go sanitiseConfig: keys containing password, secret, token, credential, sasl.jaas, key.id, access.key or private are masked as ****, so e2e.api.password is masked",
     "source.go taskAsset: one Task per task, name task-<id>, MRN path (connector, task-<id>), metadata task_id, state, worker_id, connector; a CONTAINS edge from the pipeline",
@@ -29,9 +29,9 @@
         "state": "RUNNING",
         "worker_id": "connect:8083",
         "task_count": 1,
-        "connect_version": "4.1.1",
+        "connect_version": "4.4.0",
         "kafka_cluster_id": "MkU3OEVBNTcwNTJENDM2Qk",
-        "plugin_version": "4.1.1",
+        "plugin_version": "4.4.0",
         "task_states": {
           "0": "RUNNING"
         },
@@ -66,9 +66,9 @@
         "state": "RUNNING",
         "worker_id": "connect:8083",
         "task_count": 1,
-        "connect_version": "4.1.1",
+        "connect_version": "4.4.0",
         "kafka_cluster_id": "MkU3OEVBNTcwNTJENDM2Qk",
-        "plugin_version": "4.1.1",
+        "plugin_version": "4.4.0",
         "task_states": {
           "0": "RUNNING"
         },
@@ -104,9 +104,9 @@
         "state": "RUNNING",
         "worker_id": "connect:8083",
         "task_count": 1,
-        "connect_version": "4.1.1",
+        "connect_version": "4.4.0",
         "kafka_cluster_id": "MkU3OEVBNTcwNTJENDM2Qk",
-        "plugin_version": "4.1.1",
+        "plugin_version": "4.4.0",
         "task_states": {
           "0": "RUNNING"
         },
