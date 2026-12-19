@@ -11,20 +11,23 @@ import (
 const (
 	// ingestUID is the numeric ID of the marmot user the Marmot image runs as. The Dockerfile names the user rather than giving a number, so the pod states the number for the kubelet to check it is not root.
 	ingestUID int64 = 10001
-	// ingestGID is the primary group of the marmot user in the Marmot image, and the pod's fsGroup when Secrets are mounted.
+	// ingestGID is the primary group of the marmot user in the Marmot image, and the pod's fsGroup when volumes are mounted.
 	ingestGID int64 = 10001
 )
 
-// defaultPodSecurityContext meets the restricted Pod Security Standard with no configuration; the fsGroup is only needed so the non-root user can read mounted Secrets.
-func defaultPodSecurityContext(mountsSecrets bool) *corev1.PodSecurityContext {
+// defaultPodSecurityContext meets the restricted Pod Security Standard with no configuration; the fsGroup is only needed so the non-root user can read mounted volumes, and a claim's ownership is changed only when its root does not match already, so a large claim is not walked at every start.
+func defaultPodSecurityContext(mountsVolumes, mountsClaim bool) *corev1.PodSecurityContext {
 	sc := &corev1.PodSecurityContext{
 		RunAsNonRoot:   ptr(true),
 		RunAsUser:      ptr(ingestUID),
 		RunAsGroup:     ptr(ingestGID),
 		SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 	}
-	if mountsSecrets {
+	if mountsVolumes {
 		sc.FSGroup = ptr(ingestGID)
+	}
+	if mountsClaim {
+		sc.FSGroupChangePolicy = ptr(corev1.FSGroupChangeOnRootMismatch)
 	}
 	return sc
 }
@@ -38,8 +41,8 @@ func defaultContainerSecurityContext() *corev1.SecurityContext {
 }
 
 // podSecurityContext returns the defaults with the Run's podSecurityContext merged over them.
-func podSecurityContext(run *runsv1alpha1.Run, mountsSecrets bool) *corev1.PodSecurityContext {
-	return mergeOver(defaultPodSecurityContext(mountsSecrets), run.Spec.PodSecurityContext)
+func podSecurityContext(run *runsv1alpha1.Run, mountsVolumes, mountsClaim bool) *corev1.PodSecurityContext {
+	return mergeOver(defaultPodSecurityContext(mountsVolumes, mountsClaim), run.Spec.PodSecurityContext)
 }
 
 // applyContainerSecurity gives every container and init container in spec the defaults with the Run's securityContext merged over them.

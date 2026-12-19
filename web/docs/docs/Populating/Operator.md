@@ -117,13 +117,14 @@ spec:
         key_file: /var/run/secrets/clickhouse/client.key
 ```
 
-Leave out `items` to mount every key of the Secret as a file named after it. Only Secret volumes are accepted, up to 16 per Run.
+Leave out `items` to mount every key of the Secret as a file named after it. A Run takes up to 16 volumes, Secrets and [PersistentVolumeClaims](#files-from-persistentvolumeclaims) together. No other volume type is accepted, `hostPath` included.
 
-The files are owned by root with group 10001 and mode `0440`, and the pod runs with `fsGroup: 10001` whenever it mounts a Secret. The kubelet adds the `fsGroup` to every container's groups, so the files are readable whatever user the container runs as, and by nobody else.
+The files are owned by root with group 10001 and mode `0440`, and the pod runs with `fsGroup: 10001` whenever it mounts a volume. The kubelet adds the `fsGroup` to every container's groups, so the files are readable whatever user the container runs as, and by nobody else.
 
 The Run is rejected when any of these is true:
 
 - a `name` isn't a lowercase DNS label, or two volumes share one
+- a volume names both `secretName` and `persistentVolumeClaim`, or neither, as a volume of any other type does
 - a `mountPath` isn't absolute, is `/`, contains `.` or `..`, or two volumes share one
 - a `mountPath` is, contains or sits inside `/config`, `/var/run/secrets/marmot` or `/var/run/secrets/kubernetes.io`
 - an item's `path` is absolute or contains `.` or `..`
@@ -131,6 +132,30 @@ The Run is rejected when any of these is true:
 If a Run gets past that validation, for example with an older CRD installed, the operator builds no pod for it. It sets the Run's `Ready` condition to `False` with reason `InvalidVolumes` and a message naming the problem.
 
 The operator still needs no access to Secrets, because the kubelet mounts them into the pod. A pod can only mount Secrets from its own namespace, so a Run can use any Secret in the namespace it is created in. Whoever can create Runs in a namespace can therefore read that namespace's Secrets through a pipeline, so grant that permission accordingly.
+
+## Files from PersistentVolumeClaims
+
+A file too large for a Secret, such as a database file a plugin reads, can come from a PersistentVolumeClaim in the Run's namespace. List it under `volumes` with `persistentVolumeClaim`:
+
+```yaml
+spec:
+  volumes:
+    - name: lakehouse
+      persistentVolumeClaim:
+        claimName: kelp-lakehouse
+      mountPath: /data
+```
+
+| Field | Default | Description |
+| --- | --- | --- |
+| `persistentVolumeClaim.claimName` | required | The claim to mount, in the Run's namespace |
+| `persistentVolumeClaim.readOnly` | `true` | Mount the claim read-only. Set `false` only for a plugin that changes files there |
+
+The claim is mounted into the Job, CronJob and serving Deployment pods. The pod runs with `fsGroup: 10001` and `fsGroupChangePolicy: OnRootMismatch`, so the kubelet changes the claim's ownership only when its root directory doesn't already match. A claim that is `ReadWriteOnce` can be mounted by one node at a time, so a scheduled Run whose Jobs overlap needs `concurrencyPolicy: Forbid`, the default.
+
+A claim's `mountPath` follows the rules in [Files from Secrets](#files-from-secrets). It also can't be, contain or sit inside `/var/run/secrets`, `/run/secrets`, `/proc`, `/sys` or `/dev`, which the plugin sandbox never opens. As with Secrets, the operator needs no access to claims, and whoever can create Runs in a namespace can read that namespace's claims through a pipeline.
+
+A community plugin reaches a file on a claim only when the pipeline allows its path; see [Community plugins](#community-plugins). Mounting the claim allows nothing by itself.
 
 ## Community plugins
 
@@ -151,9 +176,11 @@ spec:
 
 Hosts are `host:port`, and sockets and paths are absolute. The Run is rejected when a socket or path contains `.` or `..` or overlaps `/config`, `/var/run/secrets` or `/run/secrets`; a Secret a plugin reads is mounted from [`volumes`](#files-from-secrets) somewhere else. If such a Run gets past validation, the operator builds no pod and sets `Ready` to `False` with reason `InvalidAllow`.
 
+A path on a mounted [Secret](#files-from-secrets) or [claim](#files-from-persistentvolumeclaims) is reachable only when `allow` or the pipeline's saved allowances name it. The plugin reads it, or also changes it, as its permissions declare. A plugin that changes a path on a read-only mount is refused before it starts with `the path setting names /data/kelp.duckdb, which the plugin's permissions let it change, but it is on a read-only filesystem`. Set `readOnly: false` on the claim, or point the setting at a path the plugin can write to. Secrets are always read-only.
+
 When the sandbox fails its self-test on the node, `marmot ingest` exits with code 12 and the Job fails at once instead of retrying. The Run's `SandboxReady` condition is then `False` with reason `SandboxSelfTestFailed`, and the pod's log says what the node is missing. A Run that serves queries runs as a Deployment, whose pod restarts instead of failing; the operator reads the pod's exit code, so `SandboxReady` is `False` there too while the pod keeps exiting with code 12, and `True` once a pod is running and ready.
 
-The operator creates no NetworkPolicy for Run pods. A NetworkPolicy of your own can limit where they connect, but whether the cluster enforces it depends on its network plugin. The sandbox and Marmot's check of each connection inside the pod apply either way. [Run community plugins in Kubernetes](../Configure/install-community-plugins.md#run-community-plugins-in-kubernetes) walks through a local kind cluster, including reaching a service on your own machine and mounting a small DuckDB file.
+The operator creates no NetworkPolicy for Run pods. A NetworkPolicy of your own can limit where they connect, but whether the cluster enforces it depends on its network plugin. The sandbox and Marmot's check of each connection inside the pod apply either way. [Run community plugins in Kubernetes](../Configure/install-community-plugins.md#run-community-plugins-in-kubernetes) walks through a local kind cluster, including reaching a service on your own machine and reading a DuckDB file from a claim.
 
 ## Scheduling
 
@@ -183,7 +210,7 @@ spec:
 
 Ingestion pods meet the `restricted` Pod Security Standard with no configuration, so they run in namespaces that enforce it. The operator sets these defaults on every pod:
 
-- **Pod:** `runAsNonRoot: true`, `runAsUser: 10001`, `runAsGroup: 10001` and a `RuntimeDefault` seccomp profile, plus `fsGroup: 10001` when the pod mounts a Secret.
+- **Pod:** `runAsNonRoot: true`, `runAsUser: 10001`, `runAsGroup: 10001` and a `RuntimeDefault` seccomp profile, plus `fsGroup: 10001` when the pod mounts a volume and `fsGroupChangePolicy: OnRootMismatch` when it mounts a claim.
 - **Every container:** `allowPrivilegeEscalation: false` and `capabilities.drop: [ALL]`.
 
 10001 is the `marmot` user of the Marmot image. The image names its user rather than giving a number, so the pod states the number for the kubelet to check it isn't root.
@@ -252,7 +279,7 @@ By default, deleting a Run resource runs `marmot ingest --destroy` to remove all
 | `failedJobsHistoryLimit`     | int                                                                                                                       | `1`      | Failed CronJob runs to retain                                   |
 | `resources`                  | [ResourceRequirements](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#resourcerequirements-v1-core) |          | CPU/memory requests and limits for the ingestion container      |
 | `env`                        | [EnvVar](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#envvar-v1-core) array                       |          | Environment variables for the ingestion container, referenced in `runs` as `${NAME}`. `MARMOT_` names are reserved |
-| `volumes`                    | array                                                                                                                     |          | Secrets mounted read-only into the ingestion container: `name`, `secretName`, `mountPath` and optional `items` (`key`, `path`). See [Files from Secrets](#files-from-secrets) |
+| `volumes`                    | array                                                                                                                     |          | Volumes mounted into the ingestion container: `name`, `mountPath` and either `secretName` with optional `items` (`key`, `path`), always read-only, or `persistentVolumeClaim` (`claimName`, `readOnly`, default `true`). See [Files from Secrets](#files-from-secrets) and [Files from PersistentVolumeClaims](#files-from-persistentvolumeclaims) |
 | `nodeSelector`               | map                                                                                                                       |          | Node labels the ingestion pod must match                        |
 | `tolerations`                | [Toleration](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#toleration-v1-core) array               |          | Taints the ingestion pod tolerates                              |
 | `affinity`                   | [Affinity](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.28/#affinity-v1-core)                         |          | Node affinity, pod affinity and pod anti-affinity for the ingestion pod |

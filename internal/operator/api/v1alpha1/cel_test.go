@@ -132,3 +132,45 @@ func TestRunAllow(t *testing.T) {
 		assert.NotEmpty(t, validateSpec(t, map[string]any{"runs": runs(), "allow": allow}), name)
 	}
 }
+
+func claim(name, path string) map[string]any {
+	return map[string]any{"name": name, "persistentVolumeClaim": map[string]any{"claimName": "kelp-lakehouse"}, "mountPath": path}
+}
+
+func TestRunClaimVolumes(t *testing.T) {
+	ok := []any{
+		claim("lakehouse", "/data"),
+		map[string]any{"name": "scratch", "persistentVolumeClaim": map[string]any{"claimName": "scratch", "readOnly": false}, "mountPath": "/scratch"},
+		volume("ch", "/etc/clickhouse"),
+		// A Secret may still sit under /var/run/secrets beside the operator's own mounts, as before claims existed.
+		volume("tls", "/var/run/secrets/tls"),
+	}
+	assert.Empty(t, validateSpec(t, map[string]any{"runs": runs(), "volumes": ok}))
+
+	bad := map[string][]any{
+		"hostPath":             {map[string]any{"name": "a", "hostPath": map[string]any{"path": "/"}, "mountPath": "/data"}},
+		"emptyDir":             {map[string]any{"name": "a", "emptyDir": map[string]any{}, "mountPath": "/data"}},
+		"no source":            {map[string]any{"name": "a", "mountPath": "/data"}},
+		"secret and claim":     {map[string]any{"name": "a", "secretName": "s", "persistentVolumeClaim": map[string]any{"claimName": "c"}, "mountPath": "/data"}},
+		"claim without name":   {map[string]any{"name": "a", "persistentVolumeClaim": map[string]any{}, "mountPath": "/data"}},
+		"claim with items":     {map[string]any{"name": "a", "persistentVolumeClaim": map[string]any{"claimName": "c"}, "mountPath": "/data", "items": []any{map[string]any{"key": "k", "path": "f"}}}},
+		"config":               {claim("a", "/config")},
+		"under config":         {claim("a", "/config/x")},
+		"token":                {claim("a", "/var/run/secrets/marmot")},
+		"var run secrets":      {claim("a", "/var/run/secrets")},
+		"under var run secret": {claim("a", "/var/run/secrets/tls")},
+		"run secrets":          {claim("a", "/run/secrets")},
+		"under run secrets":    {claim("a", "/run/secrets/db")},
+		"parent of secrets":    {claim("a", "/run")},
+		"proc":                 {claim("a", "/proc")},
+		"under sys":            {claim("a", "/sys/fs")},
+		"dev":                  {claim("a", "/dev")},
+		"root":                 {claim("a", "/")},
+		"relative":             {claim("a", "data")},
+		"dotdot":               {claim("a", "/data/../config")},
+		"duplicate path":       {claim("a", "/data"), volume("b", "/data")},
+	}
+	for name, vols := range bad {
+		assert.NotEmpty(t, validateSpec(t, map[string]any{"runs": runs(), "volumes": vols}), name)
+	}
+}

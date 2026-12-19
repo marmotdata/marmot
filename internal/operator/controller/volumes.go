@@ -17,8 +17,9 @@ const (
 	configMountPath = "/config"
 	// serviceAccountMountRoot is the kubelet's own location for ServiceAccount credentials, which a Run's files must never shadow.
 	serviceAccountMountRoot = "/var/run/secrets/kubernetes.io"
-	// secretVolumePrefix keeps a Run's volume names clear of the operator's own volumes.
+	// secretVolumePrefix and claimVolumePrefix keep a Run's volume names clear of the operator's own volumes and of each other.
 	secretVolumePrefix = "secret-"
+	claimVolumePrefix  = "pvc-"
 	// secretVolumeMode is group-readable only; the pod's fsGroup lets the non-root ingestion user read it.
 	secretVolumeMode int32 = 0o440
 	// maxVolumes and maxVolumeItems match the CRD's MaxItems.
@@ -26,6 +27,8 @@ const (
 	maxVolumeItems = 32
 	// maxVolumeNameLength leaves room for secretVolumePrefix within a 63 character volume name.
 	maxVolumeNameLength = 56
+	// maxObjectNameLength is the longest Secret or PersistentVolumeClaim name, as the CRD allows.
+	maxObjectNameLength = 253
 )
 
 // volumeNamePattern is a lowercase DNS label, as the CRD requires.
@@ -34,8 +37,11 @@ var volumeNamePattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 // reservedMountPaths are the paths a Run's volumes may not equal, sit under or contain.
 var reservedMountPaths = []string{configMountPath, marmotTokenDir, serviceAccountMountRoot}
 
+// reservedClaimPaths are the further paths a claim may not equal, sit under or contain: the directories the plugin sandbox never opens, which a writable claim must not stand in for.
+var reservedClaimPaths = []string{"/var/run/secrets", "/run/secrets", "/proc", "/sys", "/dev"}
+
 // validateVolumes repeats the CRD's CEL rules so a Run created with admission validation bypassed or an older CRD still cannot mount over the operator's paths.
-func validateVolumes(vols []runsv1alpha1.SecretVolume) error {
+func validateVolumes(vols []runsv1alpha1.RunVolume) error {
 	names := make(map[string]struct{}, len(vols))
 	paths := make(map[string]struct{}, len(vols))
 	var errs []error
@@ -43,8 +49,19 @@ func validateVolumes(vols []runsv1alpha1.SecretVolume) error {
 		errs = append(errs, fmt.Errorf("at most %d volumes are allowed, got %d", maxVolumes, len(vols)))
 	}
 	for _, v := range vols {
-		if v.SecretName == "" {
-			errs = append(errs, fmt.Errorf("volume %q needs a secretName", v.Name))
+		claim := v.PersistentVolumeClaim
+		switch {
+		case v.SecretName == "" && claim == nil:
+			errs = append(errs, fmt.Errorf("volume %q names neither a secretName nor a persistentVolumeClaim; no other volume type, hostPath included, can be mounted", v.Name))
+		case v.SecretName != "" && claim != nil:
+			errs = append(errs, fmt.Errorf("volume %q names both a secretName and a persistentVolumeClaim; name exactly one", v.Name))
+		case claim != nil && (claim.ClaimName == "" || len(claim.ClaimName) > maxObjectNameLength):
+			errs = append(errs, fmt.Errorf("volume %q needs a persistentVolumeClaim claimName of at most %d characters", v.Name, maxObjectNameLength))
+		case len(v.SecretName) > maxObjectNameLength:
+			errs = append(errs, fmt.Errorf("volume %q: secretName is longer than %d characters", v.Name, maxObjectNameLength))
+		}
+		if claim != nil && len(v.Items) > 0 {
+			errs = append(errs, fmt.Errorf("volume %q: items apply only to a Secret volume", v.Name))
 		}
 		if len(v.Name) > maxVolumeNameLength || !volumeNamePattern.MatchString(v.Name) {
 			errs = append(errs, fmt.Errorf("volume name %q must be a lowercase DNS label of at most %d characters", v.Name, maxVolumeNameLength))
@@ -59,6 +76,10 @@ func validateVolumes(vols []runsv1alpha1.SecretVolume) error {
 
 		if err := validateMountPath(v.MountPath); err != nil {
 			errs = append(errs, fmt.Errorf("volume %q: %w", v.Name, err))
+		} else if claim != nil {
+			if r := overlapping(v.MountPath, reservedClaimPaths); r != "" {
+				errs = append(errs, fmt.Errorf("volume %q: a persistentVolumeClaim mountPath %q overlaps %s, which the plugin sandbox never opens", v.Name, v.MountPath, r))
+			}
 		}
 		if _, dup := paths[v.MountPath]; dup {
 			errs = append(errs, fmt.Errorf("duplicate mountPath %q", v.MountPath))
@@ -78,12 +99,20 @@ func validateMountPath(p string) error {
 	if !strings.HasPrefix(p, "/") || p == "/" || strings.HasSuffix(p, "/") || strings.Contains(p, "//") || hasDotSegment(p) || path.Clean(p) != p {
 		return fmt.Errorf("mountPath %q must be an absolute, clean path below /", p)
 	}
-	for _, r := range reservedMountPaths {
-		if p == r || strings.HasPrefix(p, r+"/") || strings.HasPrefix(r, p+"/") {
-			return fmt.Errorf("mountPath %q overlaps %s, which the operator uses", p, r)
-		}
+	if r := overlapping(p, reservedMountPaths); r != "" {
+		return fmt.Errorf("mountPath %q overlaps %s, which the operator uses", p, r)
 	}
 	return nil
+}
+
+// overlapping returns the first of reserved that p equals, sits under or contains, or "".
+func overlapping(p string, reserved []string) string {
+	for _, r := range reserved {
+		if p == r || strings.HasPrefix(p, r+"/") || strings.HasPrefix(r, p+"/") {
+			return r
+		}
+	}
+	return ""
 }
 
 func hasDotSegment(p string) bool {
@@ -95,8 +124,8 @@ func hasDotSegment(p string) bool {
 	return false
 }
 
-// secretVolumes returns the pod volumes and read-only mounts for the Run's Secrets, or nothing when they do not validate; the reconciler reports that case and builds no workload.
-func secretVolumes(run *runsv1alpha1.Run) ([]corev1.Volume, []corev1.VolumeMount) {
+// runVolumes returns the pod volumes and mounts for the Run's Secrets and claims, or nothing when they do not validate; the reconciler reports that case and builds no workload. Secrets are always mounted read-only and claims read-only unless the Run sets readOnly to false.
+func runVolumes(run *runsv1alpha1.Run) ([]corev1.Volume, []corev1.VolumeMount) {
 	if len(run.Spec.Volumes) == 0 || validateVolumes(run.Spec.Volumes) != nil {
 		return nil, nil
 	}
@@ -104,6 +133,18 @@ func secretVolumes(run *runsv1alpha1.Run) ([]corev1.Volume, []corev1.VolumeMount
 	vols := make([]corev1.Volume, 0, len(run.Spec.Volumes))
 	mounts := make([]corev1.VolumeMount, 0, len(run.Spec.Volumes))
 	for _, v := range run.Spec.Volumes {
+		if claim := v.PersistentVolumeClaim; claim != nil {
+			readOnly := claim.ReadOnly == nil || *claim.ReadOnly
+			name := claimVolumePrefix + v.Name
+			vols = append(vols, corev1.Volume{
+				Name: name,
+				VolumeSource: corev1.VolumeSource{
+					PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: claim.ClaimName, ReadOnly: readOnly},
+				},
+			})
+			mounts = append(mounts, corev1.VolumeMount{Name: name, MountPath: v.MountPath, ReadOnly: readOnly})
+			continue
+		}
 		var items []corev1.KeyToPath
 		for _, it := range v.Items {
 			items = append(items, corev1.KeyToPath{Key: it.Key, Path: it.Path})
@@ -118,4 +159,14 @@ func secretVolumes(run *runsv1alpha1.Run) ([]corev1.Volume, []corev1.VolumeMount
 		mounts = append(mounts, corev1.VolumeMount{Name: name, MountPath: v.MountPath, ReadOnly: true})
 	}
 	return vols, mounts
+}
+
+// mountsClaim reports whether the Run mounts a PersistentVolumeClaim.
+func mountsClaim(run *runsv1alpha1.Run) bool {
+	for _, v := range run.Spec.Volumes {
+		if v.PersistentVolumeClaim != nil {
+			return true
+		}
+	}
+	return false
 }

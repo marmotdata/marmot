@@ -212,7 +212,7 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 		podLabels[k] = v
 	}
 
-	secretVols, secretMounts := secretVolumes(run)
+	runVols, runMounts := runVolumes(run)
 
 	automount := false
 	tokenLifetime := int64(marmotTokenLifetime.Seconds())
@@ -224,7 +224,7 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 		Spec: corev1.PodSpec{
 			ServiceAccountName:           cfg.IngestServiceAccount,
 			AutomountServiceAccountToken: &automount,
-			SecurityContext:              podSecurityContext(run, len(secretVols) > 0),
+			SecurityContext:              podSecurityContext(run, len(runVols) > 0, len(runVols) > 0 && mountsClaim(run)),
 			NodeSelector:                 run.Spec.NodeSelector,
 			Tolerations:                  run.Spec.Tolerations,
 			Affinity:                     run.Spec.Affinity,
@@ -239,7 +239,7 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 					VolumeMounts: append([]corev1.VolumeMount{
 						{Name: "config", MountPath: configMountPath, ReadOnly: true},
 						{Name: "marmot-token", MountPath: marmotTokenDir, ReadOnly: true},
-					}, secretMounts...),
+					}, runMounts...),
 				},
 			},
 			Volumes: append([]corev1.Volume{
@@ -265,7 +265,7 @@ func buildPodTemplate(run *runsv1alpha1.Run, cfg OperatorConfig, command []strin
 						},
 					},
 				},
-			}, secretVols...),
+			}, runVols...),
 		},
 	}
 	applyContainerSecurity(&tmpl.Spec, run)

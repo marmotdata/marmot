@@ -454,7 +454,7 @@ func TestReconcile_ServingRunReplacesItsJob(t *testing.T) {
 
 func volumeRun() *runsv1alpha1.Run {
 	run := newTestRun("certs", "test-ns", "")
-	run.Spec.Volumes = []runsv1alpha1.SecretVolume{{
+	run.Spec.Volumes = []runsv1alpha1.RunVolume{{
 		Name: "clickhouse", SecretName: "ch-tls", MountPath: "/etc/clickhouse",
 		Items: []runsv1alpha1.SecretKeyPath{{Key: "tls.crt", Path: "client.crt"}},
 	}}
@@ -500,19 +500,19 @@ func TestInvalidVolumesMountNothing(t *testing.T) {
 	for _, p := range []string{"/var/run/secrets/kubernetes.io/x", "/var/run", "/config/a", "/a/../config", "rel", "/a/"} {
 		assert.Error(t, validateMountPath(p), p)
 	}
-	dup := []runsv1alpha1.SecretVolume{{Name: "a", SecretName: "s", MountPath: "/a"}, {Name: "b", SecretName: "s", MountPath: "/a"}}
+	dup := []runsv1alpha1.RunVolume{{Name: "a", SecretName: "s", MountPath: "/a"}, {Name: "b", SecretName: "s", MountPath: "/a"}}
 	assert.Error(t, validateVolumes(dup))
 }
 
 // The controller repeats the CRD's rules, so a Run that reached the API without them still gets no pod.
 func TestValidateVolumesMatchesCRD(t *testing.T) {
-	vol := func(name, mountPath string) runsv1alpha1.SecretVolume {
-		return runsv1alpha1.SecretVolume{Name: name, SecretName: "s", MountPath: mountPath}
+	vol := func(name, mountPath string) runsv1alpha1.RunVolume {
+		return runsv1alpha1.RunVolume{Name: name, SecretName: "s", MountPath: mountPath}
 	}
 	require.NoError(t, validateVolumes(volumeRun().Spec.Volumes))
 	require.NoError(t, validateVolumes(nil))
 
-	many := make([]runsv1alpha1.SecretVolume, 17)
+	many := make([]runsv1alpha1.RunVolume, 17)
 	for i := range many {
 		many[i] = vol(fmt.Sprintf("v%d", i), fmt.Sprintf("/certs/v%d", i))
 	}
@@ -522,13 +522,13 @@ func TestValidateVolumesMatchesCRD(t *testing.T) {
 	for i := range items {
 		items[i] = runsv1alpha1.SecretKeyPath{Key: "k", Path: fmt.Sprintf("f%d", i)}
 	}
-	withItems := func(it ...runsv1alpha1.SecretKeyPath) []runsv1alpha1.SecretVolume {
+	withItems := func(it ...runsv1alpha1.SecretKeyPath) []runsv1alpha1.RunVolume {
 		v := vol("a", "/certs")
 		v.Items = it
-		return []runsv1alpha1.SecretVolume{v}
+		return []runsv1alpha1.RunVolume{v}
 	}
 
-	for name, vols := range map[string][]runsv1alpha1.SecretVolume{
+	for name, vols := range map[string][]runsv1alpha1.RunVolume{
 		"too many":         many,
 		"duplicate name":   {vol("a", "/x"), vol("a", "/y")},
 		"duplicate path":   {vol("a", "/x"), vol("b", "/x")},

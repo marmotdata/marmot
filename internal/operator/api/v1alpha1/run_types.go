@@ -60,21 +60,22 @@ type RunSpec struct {
 	// +optional
 	Env []corev1.EnvVar `json:"env,omitempty"`
 
-	// Volumes mounts files from Secrets into the ingestion container, for example a client certificate, key and CA. Only Secrets in the Run's own namespace can be mounted, always read-only. The kubelet mounts them, so the operator needs no access to Secrets.
+	// Volumes mounts Secrets and PersistentVolumeClaims from the Run's namespace into the ingestion container. A Secret is always read-only, for example a client certificate, key and CA; a claim is read-only unless its readOnly is false, for example a database file a plugin reads. No other volume type can be mounted. The kubelet mounts them, so the operator needs no access to Secrets or claims. A community plugin reaches a mounted path only when spec.allow or the pipeline's saved allowances name it.
 	// +kubebuilder:validation:MaxItems=16
 	// +kubebuilder:validation:XValidation:rule="self.all(a, self.exists_one(b, b.name == a.name))",message="volume names must be unique"
 	// +kubebuilder:validation:XValidation:rule="self.all(a, self.exists_one(b, b.mountPath == a.mountPath))",message="volume mountPaths must be unique"
 	// +kubebuilder:validation:XValidation:rule="self.all(v, ['/config', '/var/run/secrets/marmot', '/var/run/secrets/kubernetes.io'].all(r, !(v.mountPath == r || v.mountPath.startsWith(r + '/') || r.startsWith(v.mountPath + '/'))))",message="volume mountPath must not overlap /config, /var/run/secrets/marmot or /var/run/secrets/kubernetes.io"
+	// +kubebuilder:validation:XValidation:rule="self.all(v, !has(v.persistentVolumeClaim) || ['/config', '/var/run/secrets', '/run/secrets', '/proc', '/sys', '/dev'].all(r, !(v.mountPath == r || v.mountPath.startsWith(r + '/') || r.startsWith(v.mountPath + '/'))))",message="a persistentVolumeClaim mountPath must not overlap /config, /var/run/secrets, /run/secrets, /proc, /sys or /dev"
 	// +listType=map
 	// +listMapKey=name
 	// +optional
-	Volumes []SecretVolume `json:"volumes,omitempty"`
+	Volumes []RunVolume `json:"volumes,omitempty"`
 
 	// Resources overrides the container resource requirements for the ingestion Job pod.
 	// +optional
 	Resources *corev1.ResourceRequirements `json:"resources,omitempty"`
 
-	// PodSecurityContext is merged over the operator's pod security defaults (runAsNonRoot, runAsUser and runAsGroup 10001, a RuntimeDefault seccomp profile and, when Secrets are mounted, fsGroup 10001). Each field set here replaces that field's default and unset fields keep theirs.
+	// PodSecurityContext is merged over the operator's pod security defaults (runAsNonRoot, runAsUser and runAsGroup 10001, a RuntimeDefault seccomp profile and, when volumes are mounted, fsGroup 10001). Each field set here replaces that field's default and unset fields keep theirs.
 	// +optional
 	PodSecurityContext *corev1.PodSecurityContext `json:"podSecurityContext,omitempty"`
 
@@ -130,7 +131,7 @@ type RunAllow struct {
 	// +optional
 	UnixSockets []string `json:"unixSockets,omitempty"`
 
-	// Paths are absolute local files or directories a plugin may read, such as a file mounted from volumes.
+	// Paths are absolute local files or directories a plugin may open, such as a file mounted from volumes. The plugin reads or changes them as its permissions declare; changing one needs a volume mounted with readOnly false.
 	// +kubebuilder:validation:MaxItems=32
 	// +kubebuilder:validation:items:MaxLength=255
 	// +kubebuilder:validation:items:Pattern=`^(/[A-Za-z0-9._-]+)+$`
@@ -139,34 +140,54 @@ type RunAllow struct {
 	Paths []string `json:"paths,omitempty"`
 }
 
-// SecretVolume mounts a Secret from the Run's namespace into the ingestion container, read-only.
+// RunVolume mounts a Secret, read-only, or a PersistentVolumeClaim from the Run's namespace into the ingestion container. It names exactly one of the two.
 // +kubebuilder:validation:XValidation:rule="self.mountPath.matches('^(/[A-Za-z0-9._-]+)+$')",message="mountPath must be an absolute path below /"
 // +kubebuilder:validation:XValidation:rule="self.name.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?$')",message="name must be a lowercase DNS label"
 // +kubebuilder:validation:XValidation:rule="!self.mountPath.split('/').exists(s, s == '.' || s == '..')",message="mountPath must not contain . or .. segments"
-type SecretVolume struct {
-	// Name identifies the volume within the Run. It is prefixed with secret- on the pod, so it cannot collide with the operator's own volumes.
+// +kubebuilder:validation:XValidation:rule="has(self.secretName) != has(self.persistentVolumeClaim)",message="a volume names exactly one of secretName or persistentVolumeClaim; no other volume type, hostPath included, can be mounted"
+// +kubebuilder:validation:XValidation:rule="!has(self.items) || has(self.secretName)",message="items apply only to a Secret volume"
+type RunVolume struct {
+	// Name identifies the volume within the Run. It is prefixed with secret- or pvc- on the pod, so it cannot collide with the operator's own volumes.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=56
 	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
 	Name string `json:"name"`
 
-	// SecretName is the Secret to mount, in the Run's namespace.
-	// +kubebuilder:validation:Required
+	// SecretName is the Secret to mount, in the Run's namespace. Its files are always read-only.
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=253
-	SecretName string `json:"secretName"`
+	// +optional
+	SecretName string `json:"secretName,omitempty"`
+
+	// PersistentVolumeClaim is the claim to mount, in the Run's namespace.
+	// +optional
+	PersistentVolumeClaim *ClaimVolume `json:"persistentVolumeClaim,omitempty"`
 
 	// Items selects keys of the Secret and the file each one is written to. When empty, every key becomes a file named after it.
 	// +kubebuilder:validation:MaxItems=32
 	// +optional
 	Items []SecretKeyPath `json:"items,omitempty"`
 
-	// MountPath is the absolute directory the files appear in. It must not overlap the operator's own mounts (/config, /var/run/secrets/marmot) or /var/run/secrets/kubernetes.io.
+	// MountPath is the absolute directory the files appear in. It must not overlap the operator's own mounts (/config, /var/run/secrets/marmot) or /var/run/secrets/kubernetes.io, and a claim's must not overlap /var/run/secrets, /run/secrets, /proc, /sys or /dev either, which the plugin sandbox never opens.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MaxLength=255
 	// +kubebuilder:validation:Pattern=`^(/[A-Za-z0-9._-]+)+$`
 	MountPath string `json:"mountPath"`
+}
+
+// ClaimVolume names a PersistentVolumeClaim to mount.
+type ClaimVolume struct {
+	// ClaimName is the PersistentVolumeClaim to mount, in the Run's namespace.
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=253
+	ClaimName string `json:"claimName"`
+
+	// ReadOnly mounts the claim read-only. Defaults to true; set it to false only for a plugin whose permissions ask to change files there, and allow the path for that pipeline too.
+	// +kubebuilder:default=true
+	// +optional
+	ReadOnly *bool `json:"readOnly,omitempty"`
 }
 
 // SecretKeyPath maps one key of a Secret to a file path inside the mount.

@@ -251,22 +251,57 @@ spec:
 ```
 
   </Step>
-  <Step title="Mount a DuckDB file">
+  <Step title="Mount a DuckDB file from a claim">
 
-The operator mounts files from Secrets, so put a DuckDB file in one:
+kind's `standard` storage class keeps a PersistentVolumeClaim's files on the node. Create a claim and a short-lived pod that mounts it, saved as `lakehouse.yaml`:
 
-```bash
-kubectl create secret generic kelp-lakehouse \
-  --from-file=kelp.duckdb
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kelp-lakehouse
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: standard
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kelp-lakehouse-copy
+spec:
+  containers:
+    - name: copy
+      image: busybox:1.37
+      command: ["sleep", "3600"]
+      volumeMounts:
+        - name: lakehouse
+          mountPath: /data
+  volumes:
+    - name: lakehouse
+      persistentVolumeClaim:
+        claimName: kelp-lakehouse
 ```
 
-Mount it and allow the path:
+Apply it, copy the DuckDB file onto the claim through the pod, then delete the pod:
+
+```bash
+kubectl apply -f lakehouse.yaml
+kubectl wait --for=condition=Ready pod/kelp-lakehouse-copy
+kubectl cp kelp.duckdb kelp-lakehouse-copy:/data/kelp.duckdb
+kubectl delete pod kelp-lakehouse-copy
+```
+
+Mount the claim on the Run and allow the path:
 
 ```yaml
 spec:
   volumes:
     - name: lakehouse
-      secretName: kelp-lakehouse
+      persistentVolumeClaim:
+        claimName: kelp-lakehouse
       mountPath: /data
   allow:
     paths: ["/data/kelp.duckdb"]
@@ -275,7 +310,7 @@ spec:
         path: /data/kelp.duckdb
 ```
 
-A Secret holds at most 1 MiB, and its files are read-only, so this suits a small file the plugin only reads. A larger database is better read from object storage or a server the plugin connects to.
+The claim is mounted read-only, which suits a plugin that only reads the file. A plugin whose permissions let it change the file needs `readOnly: false` under `persistentVolumeClaim`; on a read-only mount it is refused before it starts. Mounting the claim allows nothing by itself: the plugin opens only the paths `allow` or the pipeline's saved allowances name.
 
   </Step>
   <Step title="Check the sandbox on the node">
@@ -376,6 +411,7 @@ The plugin shows under **Installed** on the **Community** tab with its version, 
 | `refused to connect to <host:port>: it resolves to 169.254.169.254, a link-local, metadata or otherwise unroutable address that no plugin may reach. A plugin gets credentials from its own settings, never from the machine's metadata service` | Give the pipeline credentials in its settings, or a [sign-in](../Develop/add-sign-in.md) |
 | `refused to connect to <host:port>: it is one of Marmot's own endpoints (its API, database or search backend), which no plugin may reach` | Point the pipeline at another host |
 | `the path setting names /home/kelp/.marmot/config.yaml, which is, holds or is inside /home/kelp/.marmot. That directory belongs to Marmot or to this machine and is never open to a plugin; point the setting at the data itself` | Point the setting at the data file |
+| `the path setting names /data/kelp.duckdb, which the plugin's permissions let it change, but it is on a read-only filesystem. Mount it read-write, such as with readOnly: false on the persistentVolumeClaim of a Kubernetes Run, or point the setting at a path the plugin can write to` | Set `readOnly: false` on the Run's claim, or mount the file read-write where Marmot runs |
 | `the path setting holds the relative path "kelp.duckdb"; a plugin that runs sandboxed needs the full path, such as /data/kelp.duckdb` | Use the absolute path |
 | `the plugin cannot open /data/kelp.duckdb (permission denied). Marmot runs as root, so the plugin runs as the user nobody (65534): make the path reachable by that user, or run Marmot as an unprivileged user` | Run Marmot as an unprivileged user, or let `nobody` read the path |
 | `plugin kelp-data/warehouse was built with a plugin SDK that cannot run sandboxed; its author needs to rebuild it with a current github.com/marmotdata/plugin-sdk` | Ask the author for a release built with a current SDK |
