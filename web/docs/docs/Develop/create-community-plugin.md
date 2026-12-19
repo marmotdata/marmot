@@ -41,13 +41,11 @@ gh repo create <owner>/marmot-plugin-<name> --public \
   --template marmotdata/marmot-plugin-template --clone
 ```
 
-On the first push, the template's **Set up the plugin** workflow names the plugin `<name>` after the repository, rewrites the module path and the manifest, and turns itself off. Wait for it on the repository's **Actions** tab, then pull its commit and delete the workflow:
+On the first push, the template's **Set up the plugin** workflow names the plugin `<name>` after the repository, rewrites the module path and the manifest, and turns itself off. Wait for it on the repository's **Actions** tab, then pull its commit:
 
 ```bash
 cd marmot-plugin-<name>
 git pull
-git rm .github/workflows/init.yml
-git commit -m "Remove the set-up workflow"
 ```
 
   </Step>
