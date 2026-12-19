@@ -175,6 +175,13 @@ func (v *Verifier) VerifyBundle(data []byte, digest, version string, identity Id
 	if !numericPattern.MatchString(cert.SourceRepositoryOwnerIdentifier) || !numericPattern.MatchString(cert.SourceRepositoryIdentifier) {
 		return nil, fmt.Errorf("%w: the signing certificate does not name the repository's numeric IDs", ErrInvalid)
 	}
+	// The workflow in the certificate's name may be a reusable one another repository called, so the run that asked for the signature must also be the repository's own, at the tag.
+	if !strings.EqualFold(cert.SourceRepositoryURI, "https://github.com/"+identity.Repository) {
+		return nil, fmt.Errorf("%w: the signature was made for the repository %q, not %s", ErrInvalid, cert.SourceRepositoryURI, identity.Repository)
+	}
+	if cert.SourceRepositoryRef != "refs/tags/v"+version {
+		return nil, fmt.Errorf("%w: the signature was made for %q, not the tag v%s", ErrInvalid, cert.SourceRepositoryRef, version)
+	}
 	prefix := len("https://github.com/" + identity.Repository + "/")
 	signedWorkflow, _, _ := strings.Cut(cert.SubjectAlternativeName[min(prefix, len(cert.SubjectAlternativeName)):], "@")
 	return &Verified{

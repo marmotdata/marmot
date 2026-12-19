@@ -62,6 +62,13 @@ func TestVerifyBundle(t *testing.T) {
 		require.NoError(t, err)
 	})
 
+	t.Run("the source repository is compared without regard to case", func(t *testing.T) {
+		s := signer()
+		s.SourceRepository = "Kelp-Data/Marmot-Plugin-Snowflake"
+		_, err := verifier.VerifyBundle(authority.Bundle(t, digest, version, s), digest, version, pinned())
+		require.NoError(t, err)
+	})
+
 	refused := map[string]struct {
 		signer   func() sigstoretest.Signer
 		digest   string
@@ -95,6 +102,12 @@ func TestVerifyBundle(t *testing.T) {
 		"no numeric IDs in the certificate": {
 			signer:   func() sigstoretest.Signer { s := signer(); s.OwnerID, s.RepositoryID = "", ""; return s },
 			identity: sigstore.Identity{Repository: repository},
+		},
+		"a reusable workflow of the repository called from another repository's run": {
+			signer: func() sigstoretest.Signer { s := signer(); s.SourceRepository = "mallory/marmot-plugin-snowflake"; return s },
+		},
+		"a reusable workflow at the tag called from another ref's run": {
+			signer: func() sigstoretest.Signer { s := signer(); s.SourceRef = "refs/heads/main"; return s },
 		},
 		"another issuer": {
 			signer: func() sigstoretest.Signer { s := signer(); s.Issuer = "https://accounts.google.com"; return s },

@@ -102,11 +102,14 @@ func (a *Authority) TrustedRootJSON(t testing.TB) []byte {
 // Signer is who a signature claims to come from.
 type Signer struct {
 	// Repository is "<owner>/<repo>"; Workflow defaults to .github/workflows/release.yml and Ref to refs/tags/v<version>.
-	Repository   string
-	Workflow     string
-	Ref          string
-	OwnerID      string
-	RepositoryID string
+	Repository string
+	Workflow   string
+	Ref        string
+	// SourceRepository and SourceRef are the repository and ref whose run asked for the signature, which differ from Repository and Ref when a reusable workflow signs; they default to Repository and Ref.
+	SourceRepository string
+	SourceRef        string
+	OwnerID          string
+	RepositoryID     string
 	// Issuer defaults to GitHub Actions'.
 	Issuer string
 	// PredicateType defaults to cosign's sign predicate.
@@ -119,10 +122,12 @@ type Signer struct {
 }
 
 var (
-	oidIssuerV2           = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 8}
-	oidRepositoryID       = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 15}
-	oidOwnerID            = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 17}
-	serial          int64 = 100
+	oidIssuerV2            = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 8}
+	oidSourceRepoURI       = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 12}
+	oidSourceRepoRef       = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 14}
+	oidRepositoryID        = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 15}
+	oidOwnerID             = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 17}
+	serial           int64 = 100
 )
 
 func derString(t testing.TB, value string) []byte {
@@ -144,6 +149,12 @@ func (a *Authority) Bundle(t testing.TB, digest, version string, signer Signer) 
 	if signer.Issuer == "" {
 		signer.Issuer = sigstore.GitHubIssuer
 	}
+	if signer.SourceRepository == "" {
+		signer.SourceRepository = signer.Repository
+	}
+	if signer.SourceRef == "" {
+		signer.SourceRef = signer.Ref
+	}
 	if signer.PredicateType == "" {
 		signer.PredicateType = sigstore.CosignSignPredicate
 	}
@@ -162,6 +173,8 @@ func (a *Authority) Bundle(t testing.TB, digest, version string, signer Signer) 
 		URIs:         []*url.URL{san},
 	}
 	template.ExtraExtensions = append(template.ExtraExtensions, ext(oidIssuerV2, derString(t, signer.Issuer)))
+	template.ExtraExtensions = append(template.ExtraExtensions, ext(oidSourceRepoURI, derString(t, "https://github.com/"+signer.SourceRepository)))
+	template.ExtraExtensions = append(template.ExtraExtensions, ext(oidSourceRepoRef, derString(t, signer.SourceRef)))
 	if signer.OwnerID != "" {
 		template.ExtraExtensions = append(template.ExtraExtensions, ext(oidOwnerID, derString(t, signer.OwnerID)))
 	}
