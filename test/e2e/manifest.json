@@ -825,7 +825,7 @@
       "gate": false,
       "mem_mb": 4096,
       "images": [
-        "starrocks/allin1-ubuntu@sha256:2c7afcae44e549b9e79655984f39fef23107645dc18ed2b81636eeb0a5027984 # starrocks/allin1-ubuntu:latest"
+        "starrocks/allin1-ubuntu@sha256:70cebd049fbdc9b557b233841f51131b24f30ede0c3682122ee7a1dc69a2506d # starrocks/allin1-ubuntu:4.2.1"
       ],
       "notes": "heavy (4.1 GB all-in-one image)"
     },
