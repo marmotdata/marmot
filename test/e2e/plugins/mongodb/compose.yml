@@ -1,7 +1,7 @@
 # A standalone MongoDB the mongodb plugin test seeds and discovers. Pinned by digest; the tag is a note.
 services:
   mongo:
-    image: mongo@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa # mongo:8
+    image: mongo@sha256:798193aa1672bb8afd04afd2d1cca5db88e9f2f4a269215e984fbb9ecebcdee5 # mongo:9.0.9
     command: ["--wiredTigerCacheSizeGB", "0.25"]
     ports:
       - "127.0.0.1::27017"

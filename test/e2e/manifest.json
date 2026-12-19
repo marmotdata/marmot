@@ -523,7 +523,7 @@
       "gate": true,
       "mem_mb": 768,
       "images": [
-        "mongo@sha256:a387ca714af4a646dc05ae2006998315875726f93be45fe83be5f7076b636afa # mongo:8"
+        "mongo@sha256:798193aa1672bb8afd04afd2d1cca5db88e9f2f4a269215e984fbb9ecebcdee5 # mongo:9.0.9"
       ],
       "notes": "SSPL, free to run"
     },
@@ -545,7 +545,7 @@
       "gate": true,
       "mem_mb": 768,
       "images": [
-        "mysql@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378 # mysql:8.4"
+        "mysql@sha256:b2d806b60b499a55279a781a292f057263190c4a769e81cd18af013b31ebee92 # mysql:26.10.0.1"
       ]
     },
     "nats": {
