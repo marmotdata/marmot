@@ -2,7 +2,15 @@
   // This file is not used in compilation. It is here just for a nice editor experience.
   "extends": "@docusaurus/tsconfig",
   "compilerOptions": {
-    "baseUrl": "."
+    // TypeScript 7 removed baseUrl, which the shared Docusaurus config still sets, so it is cleared here and the paths are declared relative to this file
+    "baseUrl": null,
+    // TypeScript 6 made strict the default and stopped loading every @types package, so the earlier defaults are kept
+    "strict": false,
+    "types": ["*"],
+    "paths": {
+      "@site/*": ["./*"],
+      "*": ["./*"]
+    }
   },
 
   "exclude": [".docusaurus", "build"]

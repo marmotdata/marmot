@@ -3,7 +3,7 @@
  * deep-links; the blade folds to a rail. Links are `#…` so they never leave the landing page.
  */
 import { html, nothing, type TemplateResult } from 'lit';
-import type { SchemaColumn } from '@marmotdata/elements/classes/schema-table.js';
+import type { SchemaColumn, SchemaTerm } from '@marmotdata/elements/classes/schema-table.js';
 import { shell } from './shell';
 import { ordersDailySchema } from './data/asset';
 
@@ -300,7 +300,9 @@ const outline = (certified: boolean): SchemaColumn[] =>
 		c.name === 'net_revenue_gbp' ? { ...c, certified } : c
 	);
 
-const termHref = (term: string) => `#glossary/${term.toLowerCase().replace(/\s+/g, '-')}`;
+// A field's glossary terms may be plain names or term objects, and both link within the page
+const termName = (term: string | SchemaTerm) => (typeof term === 'string' ? term : term.name);
+const termHref = (term: string | SchemaTerm) => `#glossary/${termName(term).toLowerCase().replace(/\s+/g, '-')}`;
 
 // One schema, so there is no schema picker: the row keeps its left slot empty and puts the schema actions on the right, as the app does.
 const schema = (field: string, certified: boolean) => {
@@ -349,7 +351,7 @@ const schema = (field: string, certified: boolean) => {
 		${open?.glossaryTerms?.length
 			? html`<div class="mm-cluster" style="--mm-gap:var(--space-2)" data-demo="field-terms">
 					<mm-text variant="caption" tone="secondary">Glossary terms for ${open.name}</mm-text>
-					${open.glossaryTerms.map((t) => html`<mm-tag href=${termHref(t)} removable>${t}</mm-tag>`)}
+					${open.glossaryTerms.map((t) => html`<mm-tag href=${termHref(t)} removable>${termName(t)}</mm-tag>`)}
 				</div>`
 			: nothing}
 		<mm-schema-table
