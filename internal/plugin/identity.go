@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+
+	"github.com/marmotdata/marmot/internal/plugin/community"
 )
 
 // Marmot identity tokens for plugin calls.
@@ -41,12 +43,19 @@ var ErrAudienceNotBound = errors.New("the plugin asked for a Marmot identity tok
 // BindIdentityAudience derives the audience a federated config is minted
 // for from its plugin's sign-in methods (pluginsdk.DeriveAudience), writes
 // it into config over whatever the config said, and returns it. It returns
-// "" for a config that does not federate. Call it on the very config the
-// plugin is called with, before minting.
+// "" for a config that does not federate. A config that holds the settings
+// of a cloud sign-in with Marmot's identity federates without saying so in
+// "audience" (community.FederatedAudience), as a community plugin's stored
+// config does. Call it on the very config the plugin is called with, before
+// minting.
 func BindIdentityAudience(pluginID string, config RawPluginConfig) (string, error) {
 	var methods []pluginsdk.SignInMethod
 	if entry, err := GetRegistry().Get(pluginID); err == nil {
 		methods = entry.Meta.SignIn
+	}
+	if audience, ok := community.FederatedAudience(config, methods); ok {
+		pluginsdk.SetAudience(pluginsdk.RawConfig(config), audience)
+		return audience, nil
 	}
 	audience, federated, err := pluginsdk.DeriveAudience(methods, pluginsdk.RawConfig(config))
 	if err != nil || !federated {

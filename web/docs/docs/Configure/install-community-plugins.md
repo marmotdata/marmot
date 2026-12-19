@@ -199,7 +199,7 @@ A plugin can declare an OAuth sign-in that Marmot runs for it. Register an OAuth
 
 The pipeline form then shows **Sign in with** the provider for that setting. Marmot keeps the client secret and the refresh token encrypted and gives the plugin only a fresh access token before each run. Sign-in needs `server.encryption_key`. A connection belongs to the first pipeline that runs with it, so a copied pipeline signs in again. The token URL must be on a public address. Replacing or removing the app, or removing the plugin, ends its connections. A plugin that declares the GitHub sign-in uses [GitHub connect](github-app.md), limited to the repositories chosen for the pipeline.
 
-A plugin that signs in with [Marmot's identity](../workload-identity.md) does so only when the pipeline's own settings hold `audience`. Marmot never takes `audience` from the plugin's check of the settings. A pipeline that relied on the plugin to fill it in no longer signs in. Add `audience` to its settings, with the value the pipeline form shows when you choose **Marmot's identity**.
+Marmot decides from the pipeline's own settings whether a plugin signs in with [Marmot's identity](../workload-identity.md), never from the plugin's check of them. A pipeline signs in to AWS, Google Cloud or Azure with it when its settings fill in that cloud's method, such as a role ARN and region, and Marmot sets the audience. For any other system, choose **Marmot's identity** on the pipeline form, which stores `audience` in the settings.
 
 ## Run community plugins in Kubernetes
 
