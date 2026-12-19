@@ -1,7 +1,7 @@
 # The Pub/Sub emulator the pubsub plugin test seeds and discovers, from the gcloud CLI emulators image. Pinned by digest; the tag is a note.
 services:
   pubsub:
-    image: gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:22167431fb4f50344a77bc0cf3b43355ff2d6d9410b127b9f39c2e1e9b53170a # gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:ddf9865dc8322104d50cf7b59988ca53c08c0953cee082d0536f35df51a90d38 # gcr.io/google.com/cloudsdktool/google-cloud-cli:596.0.1-emulators
     command: ["gcloud", "beta", "emulators", "pubsub", "start", "--host-port=0.0.0.0:8085", "--project=e2e-project"]
     ports:
       - "127.0.0.1::8085"

@@ -3,7 +3,7 @@
 Some plugins (slack, discord, notion, linear, googledrive, gke and others) have no base-URL setting, so they always
 call the vendor's real host. Plugins inherit Marmot's environment minus `MARMOT_*` (plugin-sdk `host.go`). Starting
 Marmot with `HTTPS_PROXY` and an `SSL_CERT_FILE` that trusts a test CA therefore sends those calls to a local
-WireMock (`wiremock/wiremock:3.13.2`, pinned by digest in `proxy.sh`) running in browser-proxying mode. WireMock
+WireMock (`wiremock/wiremock:3.13.3`, pinned by digest in `proxy.sh`) running in browser-proxying mode. WireMock
 decrypts each CONNECT with a certificate it signs for that host and answers only from mappings the tests load.
 
 It fails closed in three ways:

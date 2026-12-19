@@ -1,6 +1,6 @@
 # vertexai fake
 
-The vertexai plugin talks to the Vertex AI API v1 through `google.golang.org/api/aiplatform/v1` with `endpoint` set, so the test points it at WireMock (`wiremock/wiremock:3.13.2`, Apache-2.0) serving declarative mappings. There is no Vertex AI emulator.
+The vertexai plugin talks to the Vertex AI API v1 through `google.golang.org/api/aiplatform/v1` with `endpoint` set, so the test points it at WireMock (`wiremock/wiremock:3.13.3`, Apache-2.0) serving declarative mappings. There is no Vertex AI emulator.
 
 Source of truth: the Vertex AI API v1 discovery document, `https://aiplatform.googleapis.com/$discovery/rest?version=v1`, revision `20261114` (https://github.com/googleapis/google-api-go-client/blob/main/aiplatform/v1/aiplatform-api.json, read 2026-12-08). Response bodies use only fields that document defines for `GoogleCloudAiplatformV1Model`, `Endpoint`, `Dataset`, `FeatureGroup`, `Feature` and `PipelineJob`. `Dataset.metadata` is untyped in the discovery document; the tabular dataset uses the shape Google's own SDK writes, `inputConfig.bigquerySource.uri` (https://github.com/googleapis/python-aiplatform/blob/main/google/cloud/aiplatform/datasets/_datasources.py, main, lines 88-91), never keys taken from the plugin. Feature-group features carry no `valueType` ("Only applicable for Vertex AI Feature Store (Legacy)") but do carry `versionColumnName`.
 

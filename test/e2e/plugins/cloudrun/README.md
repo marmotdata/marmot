@@ -1,6 +1,6 @@
 # cloudrun fake
 
-The cloudrun plugin talks to the Cloud Run Admin API v2 through `google.golang.org/api/run/v2` with `endpoint` set, so the test points it at WireMock (`wiremock/wiremock:3.13.2`, Apache-2.0) serving declarative mappings. There is no Cloud Run emulator.
+The cloudrun plugin talks to the Cloud Run Admin API v2 through `google.golang.org/api/run/v2` with `endpoint` set, so the test points it at WireMock (`wiremock/wiremock:3.13.3`, Apache-2.0) serving declarative mappings. There is no Cloud Run emulator.
 
 Source of truth: the Cloud Run Admin API v2 discovery document, `https://run.googleapis.com/$discovery/rest?version=v2`, revision `20261113` (https://github.com/googleapis/google-api-go-client/blob/main/run/v2/run-api.json, read 2026-12-08), and https://docs.cloud.google.com/run/docs/reference/rest/v2/projects.locations.services/list. Response bodies use only fields that document defines for `GoogleCloudRunV2Service`, `GoogleCloudRunV2Job` and `GoogleCloudRunV2Execution`. The region list for `TestCloudRunAllLocations` is `run.projects.locations.list` from the Cloud Run Admin API v1 discovery document (v2 has no such method).
 

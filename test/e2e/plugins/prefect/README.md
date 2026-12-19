@@ -1,6 +1,6 @@
 # prefect
 
-A self-hosted Prefect 3.9.6 server (`prefect server start`, SQLite) from the pinned `prefecthq/prefect` image.
+A self-hosted Prefect 3.9.8 server (`prefect server start`, SQLite) from the pinned `prefecthq/prefect` image.
 
 `fixture/seed.py` seeds it through the Prefect client inside the container: it runs the two flows in `fixture/flows.py` once (orders-etl: extract → transform → load, with `io` tags on two tasks; cleanup: purge), creates a `process` work pool and gives orders-etl a deployment `nightly` with a description, an `etl` tag, an entrypoint and an active cron schedule. `seed.py break` changes the deployment description; `seed.py remove` deletes the cleanup flow.
 

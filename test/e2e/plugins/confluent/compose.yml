@@ -1,7 +1,7 @@
 # A Redpanda broker standing in for a Confluent Cloud cluster: its client listener (container port 18224, published on the free host port the test passes as E2E_CONFLUENT_PORT and advertised as that port, P2-19) takes TLS with SASL/PLAIN only, as Confluent Cloud does, and a plaintext listener inside the container is for seeding. Pinned by digest; the tag is a note. The test writes the TLS files to /tmp/marmot-e2e-confluent-tls before starting it.
 services:
   redpanda:
-    image: redpandadata/redpanda@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5 # redpandadata/redpanda:latest (v26.3.1)
+    image: redpandadata/redpanda@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd # redpandadata/redpanda:v26.3.2
     entrypoint: ["sh", "-c", "sed s/__EXTERNAL_PORT__/$${E2E_CONFLUENT_PORT}/ /fixture/redpanda.yaml > /etc/redpanda/redpanda.yaml && cp /fixture/bootstrap.yaml /etc/redpanda/.bootstrap.yaml && exec /entrypoint.sh redpanda start --smp=1 --memory=512M --reserve-memory=0M --overprovisioned --check=false"]
     environment:
       E2E_CONFLUENT_PORT: "${E2E_CONFLUENT_PORT:-18224}"

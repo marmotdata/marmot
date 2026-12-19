@@ -1,7 +1,7 @@
 # The Trino coordinator the trino plugin test seeds and discovers, with two Hive catalogs (lake and calc) kept on file metastores inside the container. Pinned by digest; the tag is a note.
 services:
   trino:
-    image: trinodb/trino@sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1 # trinodb/trino:latest (2026-11-28)
+    image: trinodb/trino@sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1 # trinodb/trino:484
     volumes:
       - ./fixture/catalog/lake.properties:/etc/trino/catalog/lake.properties:ro
       - ./fixture/catalog/calc.properties:/etc/trino/catalog/calc.properties:ro

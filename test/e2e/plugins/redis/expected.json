@@ -3,7 +3,7 @@
   "trace": [
     "2026-12-08: uptime_seconds, connected_clients, used_memory_human and avg_ttl_ms dropped: live server figures that changed on every run without any change to the data (avg_ttl_ms counts down), so the plugin no longer writes them; it emits no statistics to move them to",
     "plugins/redis/redis/source.go Discover: INFO; with discover_all_databases true one Database per Keyspace entry (databases holding keys): db0 and db3 from fixture/seed.redis; provider Redis, no description",
-    "source.go createDatabaseAsset: metadata host, port, database, redis_version (8.12.1, redis-server --version of the pinned image), role master, maxmemory_policy noeviction (Redis default), key_count and expires_count from the Keyspace line",
+    "source.go createDatabaseAsset: metadata host, port, database, redis_version (8.12.2, redis-server --version of the pinned image), role master, maxmemory_policy noeviction (Redis default), key_count and expires_count from the Keyspace line",
     "sdk mrn: mrn://asset/database/redis@<zone>/db<n>",
     "No lineage",
     "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; the plugin README says only databases holding keys are catalogued, so FLUSHDB on db3 removes it"
@@ -26,7 +26,7 @@
         "host": "127.0.0.1",
         "port": ${PORT},
         "database": "db0",
-        "redis_version": "8.12.1",
+        "redis_version": "8.12.2",
         "role": "master",
         "maxmemory_policy": "noeviction",
         "key_count": 3,
@@ -46,7 +46,7 @@
         "host": "127.0.0.1",
         "port": ${PORT},
         "database": "db3",
-        "redis_version": "8.12.1",
+        "redis_version": "8.12.2",
         "role": "master",
         "maxmemory_policy": "noeviction",
         "key_count": 2,

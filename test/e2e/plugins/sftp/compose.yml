@@ -1,7 +1,7 @@
 # The SFTP server the sftp plugin test seeds and walks. Pinned by digest; the tag is a note. The user e2e (uid 1001, gid 100) is chrooted to /home/e2e and owns /home/e2e/data, which the plugin sees as /data.
 services:
   sftp:
-    image: atmoz/sftp@sha256:c5fb9e4beb8b7054a4c0b65c5e11df47cc20da95ad6002e88aecff62bab06372 # atmoz/sftp:alpine
+    image: atmoz/sftp@sha256:ae60bfbc20f971533cc91149c6fb25edc0eb1410d00d6280a315871dbbcc8b8e # atmoz/sftp:alpine
     command: ["e2e:e2e:1001:100:data"]
     ports:
       - "127.0.0.1::22"

@@ -1,7 +1,7 @@
 # A single Redpanda broker with its built-in Schema Registry, which the redpanda plugin test seeds and discovers. Pinned by digest; the tag is a note. Kafka clients get the advertised address, so the external Kafka listener advertises the host port it is published on, which the test picks free and passes as E2E_REDPANDA_PORT (P2-19); the internal listener on 9092 is for the seed scripts inside the container.
 services:
   redpanda:
-    image: redpandadata/redpanda@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5 # redpandadata/redpanda:latest (v26.3.1)
+    image: redpandadata/redpanda@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd # redpandadata/redpanda:v26.3.2
     command:
       - redpanda
       - start

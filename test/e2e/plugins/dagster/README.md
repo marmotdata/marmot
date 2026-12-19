@@ -1,6 +1,6 @@
 # dagster
 
-A Dagster 1.13.32 webserver, built from `python:3.12-slim` (pinned by digest) with Dagster from PyPI, serving the code location in `fixture/defs.py` through `fixture/workspace.yaml` (location `shop`).
+A Dagster 1.13.35 webserver, built from `python:3.14.11-slim` (pinned by digest) with Dagster from PyPI, serving the code location in `fixture/defs.py` through `fixture/workspace.yaml` (location `shop`).
 
 The fixture covers:
 

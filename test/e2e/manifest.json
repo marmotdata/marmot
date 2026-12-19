@@ -55,7 +55,7 @@
       "gate": true,
       "mem_mb": 64,
       "images": [
-        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Jira/Confluence Cloud REST fake; site_url setting, https with test CA",
       "proxy": true
@@ -89,7 +89,7 @@
       "gate": true,
       "mem_mb": 1024,
       "images": [
-        "gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:22167431fb4f50344a77bc0cf3b43355ff2d6d9410b127b9f39c2e1e9b53170a # gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators"
+        "gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:ddf9865dc8322104d50cf7b59988ca53c08c0953cee082d0536f35df51a90d38 # gcr.io/google.com/cloudsdktool/google-cloud-cli:596.0.1-emulators"
       ],
       "notes": "Bigtable emulator; plugin has emulator_host; emulator has no instance admin API"
     },
@@ -100,7 +100,7 @@
       "gate": true,
       "mem_mb": 2048,
       "images": [
-        "cassandra@sha256:2f273c245a9252da83fae68a926036c4ed7988c69a847c7b6e73e8f802eada31 # cassandra:5"
+        "cassandra@sha256:f65a731d1f9cb554205ef5af05ee62b7607076b4b63e4606f52319e84b53db6f # cassandra:5.0.9"
       ],
       "notes": "slow start (~60 s)"
     },
@@ -121,7 +121,7 @@
       "gate": true,
       "mem_mb": 64,
       "images": [
-        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Cloud Run Admin API v2 fake from the published discovery doc; plugin has endpoint"
     },
@@ -143,7 +143,7 @@
       "gate": false,
       "mem_mb": 768,
       "images": [
-        "redpandadata/redpanda@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5 # redpandadata/redpanda:latest"
+        "redpandadata/redpanda@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd # redpandadata/redpanda:v26.3.2"
       ],
       "notes": "Confluent Cloud plugin hides TLS/SASL settings; emulate with Redpanda SASL+TLS; periodic"
     },
@@ -154,7 +154,7 @@
       "gate": false,
       "mem_mb": 2048,
       "images": [
-        "couchbase/server@sha256:0c8b652028a3b5d1809fc2c620042f4c0db953774c258718106c62765c8a291e # couchbase/server:community"
+        "couchbase/server@sha256:fc2d0142d7428f5ca2d4ff8efec0b87d2059194072321905de7b77dbe301271f # couchbase/server:community-8.0.2"
       ],
       "notes": "community edition; needs cluster init via REST; periodic"
     },
@@ -165,9 +165,9 @@
       "gate": true,
       "mem_mb": 1024,
       "images": [
-        "python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 # python:3.12-slim"
+        "python@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 # python:3.14.11-slim"
       ],
-      "notes": "python:3.12-slim + pip dagster-webserver (packages from PyPI)"
+      "notes": "python:3.14.11-slim + pip dagster-webserver (packages from PyPI)"
     },
     "dbt": {
       "group": "analytics",
@@ -194,7 +194,7 @@
       "gate": true,
       "mem_mb": 64,
       "images": [
-        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Discord REST fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
       "proxy": true
@@ -258,7 +258,7 @@
       "gate": true,
       "mem_mb": 1024,
       "images": [
-        "gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:22167431fb4f50344a77bc0cf3b43355ff2d6d9410b127b9f39c2e1e9b53170a # gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators"
+        "gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:ddf9865dc8322104d50cf7b59988ca53c08c0953cee082d0536f35df51a90d38 # gcr.io/google.com/cloudsdktool/google-cloud-cli:596.0.1-emulators"
       ],
       "notes": "Firestore emulator; plugin has endpoint / FIRESTORE_EMULATOR_HOST"
     },
@@ -307,7 +307,7 @@
       "gate": true,
       "mem_mb": 64,
       "images": [
-        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "REST fake from GitHub's OpenAPI description; base_url must be https, so the fake serves TLS with a test CA",
       "proxy": true
@@ -319,7 +319,7 @@
       "gate": true,
       "mem_mb": 64,
       "images": [
-        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "REST fake from GitLab's OpenAPI; instance_url setting. Real gitlab-ce is a periodic option (heavy)",
       "proxy": true
@@ -332,7 +332,7 @@
       "mem_mb": 1024,
       "images": [
         "rancher/k3s@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c # rancher/k3s:v1.34.1-k3s1",
-        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "GKE API fake via the HTTPS proxy (no endpoint setting) returning a k3s cluster endpoint",
       "proxy": true
@@ -370,7 +370,7 @@
       "gate": true,
       "mem_mb": 64,
       "images": [
-        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Drive/Sheets API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
       "proxy": true
@@ -469,7 +469,7 @@
       "gate": true,
       "mem_mb": 64,
       "images": [
-        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Linear GraphQL fake from its published schema; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
       "proxy": true
@@ -512,7 +512,7 @@
       "gate": true,
       "mem_mb": 768,
       "images": [
-        "ghcr.io/mlflow/mlflow@sha256:257204c77980b0f3450a26eb6089e487603fcdd4509529eadaf88f90669f5c13 # ghcr.io/mlflow/mlflow:latest"
+        "ghcr.io/mlflow/mlflow@sha256:fd627a926b12cc242fa12617b5709dfe3b272a842b85ede1d7117a3edd4ee5e7 # ghcr.io/mlflow/mlflow:v3.18.2"
       ],
       "notes": "tracking server with sqlite backend"
     },
@@ -555,7 +555,7 @@
       "gate": true,
       "mem_mb": 128,
       "images": [
-        "nats@sha256:afae2fdbe2e326c65e1246cb83b9d05d319188734f3bd577ac8072daae78a10f # nats:2.15.2-alpine"
+        "nats@sha256:fa092d225d8f01cf6a2e8dd0cb51f2dc9457a4cabc47996c18eb1c0bd79aa523 # nats:2.15.4-alpine"
       ],
       "notes": "JetStream on"
     },
@@ -566,7 +566,7 @@
       "gate": false,
       "mem_mb": 2048,
       "images": [
-        "apache/nifi@sha256:bc4f695c6ae29c51b68062a16463fb4f6c93ccac8609e774d5097af0be034672 # apache/nifi:latest"
+        "apache/nifi@sha256:bc4f695c6ae29c51b68062a16463fb4f6c93ccac8609e774d5097af0be034672 # apache/nifi:2.13.0"
       ],
       "notes": "heavy JVM, HTTPS single-user auth; fixed port 18239; periodic"
     },
@@ -577,7 +577,7 @@
       "gate": true,
       "mem_mb": 64,
       "images": [
-        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Notion API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
       "proxy": true
@@ -600,7 +600,7 @@
       "images": [
         "docker.getcollate.io/openmetadata/server@sha256:2a2451100156e76c1da4c7fb875cb7cb5f8f65ced8482ad146dcd516f72f573b # docker.getcollate.io/openmetadata/server:latest",
         "mysql@sha256:32e5836cf9530d670b55a27114f647c7d6bca27efacb87b47f83b41e7362c378 # mysql:8.4",
-        "opensearchproject/opensearch@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464 # opensearchproject/opensearch:3"
+        "opensearchproject/opensearch@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108 # opensearchproject/opensearch:3.10.1"
       ],
       "notes": "heavy: server + MySQL + OpenSearch; periodic"
     },
@@ -611,7 +611,7 @@
       "gate": false,
       "mem_mb": 1536,
       "images": [
-        "opensearchproject/opensearch@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464 # opensearchproject/opensearch:3"
+        "opensearchproject/opensearch@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108 # opensearchproject/opensearch:3.10.1"
       ],
       "notes": "elastic family; periodic"
     },
@@ -622,7 +622,7 @@
       "gate": false,
       "mem_mb": 2560,
       "images": [
-        "gvenzl/oracle-free@sha256:cebd977833411a42170777d8e9ccf616a028a2bb137ae96498354ab6c7510268 # gvenzl/oracle-free:23-slim-faststart"
+        "gvenzl/oracle-free@sha256:cebd977833411a42170777d8e9ccf616a028a2bb137ae96498354ab6c7510268 # gvenzl/oracle-free:23.26.4-slim-faststart"
       ],
       "notes": "heavy (5.1 GB image); gvenzl/oracle-free, Oracle Free licence, no account"
     },
@@ -656,7 +656,7 @@
       "gate": true,
       "mem_mb": 768,
       "images": [
-        "prefecthq/prefect@sha256:816066a3b3820b208daf9709b7084b0164128b1231c0942ebd1ee5369fb05468 # prefecthq/prefect:3-latest"
+        "prefecthq/prefect@sha256:9400ea765433581a85e84dae11e2e7f8272cfbcacacfe84ce3482f0f4fcc03e6 # prefecthq/prefect:3.9.8-python3.12"
       ],
       "notes": "prefect server start"
     },
@@ -667,7 +667,7 @@
       "gate": false,
       "mem_mb": 2048,
       "images": [
-        "prestodb/presto@sha256:b2a7baab815d4616d4fa34942c8d107b09a2e44960a9e6990e3c1c439c384d06 # prestodb/presto:latest"
+        "prestodb/presto@sha256:b2a7baab815d4616d4fa34942c8d107b09a2e44960a9e6990e3c1c439c384d06 # prestodb/presto:0.300"
       ],
       "notes": "trino family; periodic"
     },
@@ -678,7 +678,7 @@
       "gate": true,
       "mem_mb": 1024,
       "images": [
-        "gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:22167431fb4f50344a77bc0cf3b43355ff2d6d9410b127b9f39c2e1e9b53170a # gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators"
+        "gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:ddf9865dc8322104d50cf7b59988ca53c08c0953cee082d0536f35df51a90d38 # gcr.io/google.com/cloudsdktool/google-cloud-cli:596.0.1-emulators"
       ],
       "notes": "Pub/Sub emulator; plugin has emulator_host"
     },
@@ -702,7 +702,7 @@
       "images": [
         "redash/redash@sha256:55cedc91a09107e894a0ce872d138ec8c708ec537f6df282207bdf14eec72491 # redash/redash:latest",
         "postgres@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a # postgres:17",
-        "redis@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96 # redis:8"
+        "redis@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a # redis:8.12.2"
       ],
       "notes": "server + Postgres + Redis"
     },
@@ -713,7 +713,7 @@
       "gate": true,
       "mem_mb": 256,
       "images": [
-        "redis@sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96 # redis:8"
+        "redis@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a # redis:8.12.2"
       ]
     },
     "redpanda": {
@@ -723,7 +723,7 @@
       "gate": false,
       "mem_mb": 768,
       "images": [
-        "redpandadata/redpanda@sha256:260532f70fd840bf2159106bd4ef900f199c1f5ca2a23cb362642320513b90f5 # redpandadata/redpanda:latest"
+        "redpandadata/redpanda@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd # redpandadata/redpanda:v26.3.2"
       ],
       "notes": "kafka family; periodic"
     },
@@ -759,7 +759,7 @@
       "gate": true,
       "mem_mb": 128,
       "images": [
-        "atmoz/sftp@sha256:c5fb9e4beb8b7054a4c0b65c5e11df47cc20da95ad6002e88aecff62bab06372 # atmoz/sftp:alpine"
+        "atmoz/sftp@sha256:ae60bfbc20f971533cc91149c6fb25edc0eb1410d00d6280a315871dbbcc8b8e # atmoz/sftp:alpine"
       ]
     },
     "slack": {
@@ -769,7 +769,7 @@
       "gate": true,
       "mem_mb": 64,
       "images": [
-        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Slack Web API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
       "proxy": true
@@ -836,7 +836,7 @@
       "gate": true,
       "mem_mb": 2048,
       "images": [
-        "apache/superset@sha256:16b50bbef6648912a79e3293d418fefa743ce555d36c5af6b85d859119ed7f88 # apache/superset:latest"
+        "apache/superset@sha256:16b50bbef6648912a79e3293d418fefa743ce555d36c5af6b85d859119ed7f88 # apache/superset:6.1.0"
       ],
       "notes": "needs init (db upgrade, admin, init)"
     },
@@ -858,7 +858,7 @@
       "gate": true,
       "mem_mb": 2048,
       "images": [
-        "trinodb/trino@sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1 # trinodb/trino:latest"
+        "trinodb/trino@sha256:0d22d9d4333a49dbb3194118d9a14e6726ed90f7eb76afdfe883df90a8b6ece1 # trinodb/trino:484"
       ],
       "notes": "memory catalog is enough for metadata"
     },
@@ -880,7 +880,7 @@
       "gate": true,
       "mem_mb": 64,
       "images": [
-        "wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3 # wiremock/wiremock:3.13.2"
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Vertex AI REST fake from the discovery doc; plugin has endpoint"
     }

@@ -19,7 +19,7 @@ dir="$stack/proxy"
 envfile="$stack/proxy.env"
 container="marmot-e2e-proxy${name:+-$name}"
 port="${E2E_PROXY_PORT:-$(( ${E2E_PORT:-18080} + 5 ))}"
-image="wiremock/wiremock@sha256:0d4ecb3e4dc8213fd7a4d37d6a78f6e6b553a6d2e15bd51b0999781282ac61b3" # wiremock/wiremock:3.13.2
+image="wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3" # wiremock/wiremock:3.13.3
 system_cas="${E2E_SYSTEM_CAS:-/etc/ssl/certs/ca-certificates.crt}"
 
 log() { printf '[proxy] %s\n' "$*" >&2; }
