@@ -170,6 +170,8 @@ runs:
   </TabItem>
 </Tabs>
 
+Allowances are kept under the pipeline's name. Renaming a pipeline doesn't carry them over, so the renamed pipeline asks again; allow its endpoints and paths again when you save it.
+
 Hosts are `host:port`, sockets `unix:` and an absolute path, and paths absolute. Marmot never allows a link-local or cloud metadata address, Marmot's own API, database, search backend, metrics port or egress proxy, or Marmot's own directories, whatever is confirmed. The sockets of Docker, containerd, Podman, CRI-O, systemd and the system bus can't be allowed, and nor can `/run` or `/var/run` as a whole; allow the data source's own socket instead. An operator who sets `plugins.community.allow_private_hosts: false` allows no private endpoint at all.
 
 ## Update a plugin
@@ -196,6 +198,8 @@ A plugin can declare an OAuth sign-in that Marmot runs for it. Register an OAuth
 3. Enter the app's **Client ID** and **Client secret** and select **Save sign-in app**.
 
 The pipeline form then shows **Sign in with** the provider for that setting. Marmot keeps the client secret and the refresh token encrypted and gives the plugin only a fresh access token before each run. Sign-in needs `server.encryption_key`. A connection belongs to the first pipeline that runs with it, so a copied pipeline signs in again. The token URL must be on a public address. Replacing or removing the app, or removing the plugin, ends its connections. A plugin that declares the GitHub sign-in uses [GitHub connect](github-app.md), limited to the repositories chosen for the pipeline.
+
+A plugin that signs in with [Marmot's identity](../workload-identity.md) does so only when the pipeline's own settings hold `audience`. Marmot never takes `audience` from the plugin's check of the settings. A pipeline that relied on the plugin to fill it in no longer signs in. Add `audience` to its settings, with the value the pipeline form shows when you choose **Marmot's identity**.
 
 ## Run community plugins in Kubernetes
 
@@ -398,6 +402,7 @@ The plugin shows under **Installed** on the **Community** tab with its version, 
 | `plugin kelp-data/warehouse was stopped: it was blocked, disabled or removed on this Marmot` | The plugin was withdrawn while running. Check its history on the **Community** tab |
 | `community plugin version not on the allowlist: the operator of this Marmot allows only the plugin versions listed in plugins.community.allowlist, and kelp-data/warehouse@sha256:<digest> is not one of them. Ask them to add that line` | Add `kelp-data/warehouse@sha256:<digest>` to the allowlist |
 | `community plugin changed since it was reviewed: you reviewed <digest>, but kelp-data/warehouse is now <digest>. Review it again before approving` | Review the plugin again |
+| `invalid request: kelp-data/warehouse 0.1.0 is not newer than the approved 0.2.0; approve it with allow_downgrade (--allow-downgrade) to go back to it` | Check that you mean to go back, then run `marmot plugins update kelp-data/warehouse --allow-downgrade`, or approve it from its review on the **Community** tab |
 | `community plugin already approved: kelp-data/warehouse is already approved at version 0.1.0; update it instead` | Run `marmot plugins update kelp-data/warehouse` |
 | `an image is approved together with the GitHub repository that signs it: add --identity github.com/<owner>/<repo>` | Add `--identity` with the repository that releases the plugin |
 | `the signature of <image>@<digest> does not verify: <reason>` | The image wasn't signed by that repository's release workflow from its tag. Don't approve it, and tell the publisher |

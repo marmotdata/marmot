@@ -37,7 +37,7 @@ permissions:
 | `display_name` | No | The name shown in the registry and in Marmot |
 | `description` | No | One line on what the plugin catalogs |
 | `category` | No | The registry's category, such as `warehouse`, `database` or `other` |
-| `icon` | No | An icon name for the registry and the pipeline form |
+| `icon` | No | An icon name for the pipeline form. The registry shows every community plugin with the same neutral icon |
 | `marmot_version` | No | The Marmot releases the plugin works with, as a semver constraint such as `">=0.16.0"` |
 | `permissions` | Yes | What the plugin may do, in the sections that follow. A plugin that only returns assets and lineage from public hosts declares only `network` |
 
@@ -152,7 +152,7 @@ The release action, `marmot plugins check-release` and the plugin registry check
 
 | Code | Means | Fix |
 | --- | --- | --- |
-| `image-unavailable` | The image or its signatures can't be read, or after 5 checks the registry still couldn't pull the release | Push the release with the plugin release action and make the package public. The registry checks again when you tag a new version |
+| `image-unavailable` | The image or its signatures can't be read, or after 5 hourly checks the registry still couldn't pull the release | Push the release with the plugin release action and make the package public. The registry checks again when you tag a new version |
 | `image-invalid` | The reference isn't an OCI image index, or the index is far larger or not valid JSON | Release with the plugin release action |
 | `version-missing` | The image index has no version annotation | Release with the plugin release action, which sets it from the tag |
 | `version-invalid` | The version isn't of the form `1.2.0` | Tag releases `v<major>.<minor>.<patch>`, such as `v0.1.0` |
