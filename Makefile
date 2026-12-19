@@ -283,7 +283,7 @@ sdk-ts-deps:
 	@command -v pnpm >/dev/null 2>&1 || (echo "pnpm not installed; install via 'npm i -g pnpm' or corepack" && exit 1)
 
 sdk-ts-install: sdk-ts-deps
-	cd $(SDK_TS_DIR) && pnpm install --frozen-lockfile=false
+	cd $(SDK_TS_DIR) && pnpm install --no-frozen-lockfile
 
 sdk-ts-generate: swagger sdk-ts-install $(SDK_OPENAPI3)
 	cd $(SDK_TS_DIR) && rm -rf src/_gen && mkdir -p src/_gen && \

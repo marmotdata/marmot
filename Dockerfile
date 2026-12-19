@@ -1,7 +1,7 @@
 FROM node:26-alpine AS frontend
 
-# Node 25 and later no longer ship corepack, so pnpm comes from npm and then runs the version packageManager names
-RUN npm install -g pnpm@11
+# Node 25 and later no longer ship corepack, so pnpm comes from npm at the version packageManager names in web/marmot/package.json
+RUN npm install -g pnpm@12.30.1
 
 WORKDIR /app/web/marmot
 COPY web/marmot/package.json web/marmot/pnpm-lock.yaml web/marmot/pnpm-workspace.yaml ./

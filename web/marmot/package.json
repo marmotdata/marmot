@@ -100,5 +100,6 @@
 		"process": "^0.11.10",
 		"protobufjs": "^8.8.1",
 		"turndown": "^7.2.5"
-	}
+	},
+	"packageManager": "pnpm@12.30.1"
 }
