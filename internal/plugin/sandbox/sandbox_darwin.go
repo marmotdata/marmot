@@ -184,7 +184,10 @@ func privateCopy(source, target string, want []byte) error {
 }
 
 // systemReadPaths are what a program needs to start on macOS: the dynamic loader, the shared cache of system libraries and the system's frameworks. They hold no secrets.
-var systemReadPaths = []string{"/usr/lib", "/System/Library", "/System/Cryptexes", "/System/Volumes/Preboot/Cryptexes", "/private/var/db/dyld", "/Library/Apple/System/Library", "/private/var/db/timezone", "/usr/share/zoneinfo", "/usr/share/icu"}
+var systemReadPaths = []string{"/usr/lib", "/System/Library", "/System/Cryptexes", "/System/Volumes/Preboot/Cryptexes", "/private/preboot/Cryptexes", "/private/var/db/dyld", "/Library/Apple/System/Library", "/Library/Apple/usr/lib", "/private/var/db/timezone", "/usr/share/zoneinfo", "/usr/share/icu"}
+
+// systemCodePaths are where the dynamic loader maps the system's code from: the shared cache, in its cryptex since macOS 13 and in /System/Library before, and the system's libraries and frameworks. All of it is Apple's signed code and readable through systemReadPaths already.
+var systemCodePaths = []string{"/usr/lib", "/System/Library", "/System/Cryptexes", "/System/Volumes/Preboot/Cryptexes", "/private/preboot/Cryptexes", "/private/var/db/dyld", "/Library/Apple/System/Library", "/Library/Apple/usr/lib"}
 
 // sysctlReadable are the system values a plugin may read: the hardware, the processor's features and the system's version and name, which the Go runtime, the C library and the dynamic loader read as a program starts. Values about other processes, such as their arguments and environment, are left out.
 var sysctlReadable = []string{
@@ -209,6 +212,16 @@ var sysctlReadable = []string{
 	`(sysctl-name "kern.usrstack64")`,
 	`(sysctl-name "kern.boottime")`,
 	`(sysctl-name "vm.pagesize")`,
+	// Read by the C library, the memory allocator and the dynamic loader as a program starts on recent macOS: the release's type and compatibility version, whether pointer authentication is on, the size of addresses, whether the machine is a virtual one, whether the processor's context switch mitigation is on and whether the allocator's footprint accounting is paused. None of them says anything about another process or the user.
+	`(sysctl-name "kern.osreleasetype")`,
+	`(sysctl-name "kern.osproductversioncompat")`,
+	`(sysctl-name "kern.iossupportversion")`,
+	`(sysctl-name "kern.hv_vmm_present")`,
+	`(sysctl-name "kern.tcsm_available")`,
+	`(sysctl-name "kern.tcsm_enable")`,
+	`(sysctl-name "machdep.ptrauth_enabled")`,
+	`(sysctl-name "machdep.virtual_address_size")`,
+	`(sysctl-name "vm.footprint_suspend")`,
 }
 
 // sbplString quotes a path for a profile.
@@ -226,6 +239,9 @@ func seatbeltProfile(binary, scratch string, files []FileGrant) string {
 	line("(allow process-exec (literal %s))", sbplString(binary))
 	line("(allow process-fork)")
 	line("(allow signal (target same-sandbox))")
+	// The Go runtime signals its own process to preempt goroutines and the C library asks the system about its own process as it starts; same-sandbox should already cover the process itself, but self says so outright.
+	line("(allow signal (target self))")
+	line("(allow process-info* (target self))")
 	line("(allow process-info* (target same-sandbox))")
 	// The system's names a program reads to learn the machine it runs on, and nothing about other processes.
 	line("(allow sysctl-read %s)", strings.Join(sysctlReadable, " "))
@@ -235,6 +251,13 @@ func seatbeltProfile(binary, scratch string, files []FileGrant) string {
 	for _, path := range systemReadPaths {
 		line("(allow file-read* (subpath %s))", sbplString(path))
 	}
+	// Mapping code as executable is checked apart from reading it, so the dynamic loader needs it for the system's code and the plugin's own binary; it grants no read of anything new and no write.
+	line("(allow file-map-executable (literal %s))", sbplString(binary))
+	for _, path := range systemCodePaths {
+		line("(allow file-map-executable (subpath %s))", sbplString(path))
+	}
+	// The notification library reads the system's shared table of notification states as the C library starts; reading it changes nothing and it holds no user data.
+	line(`(allow ipc-posix-shm-read-data (ipc-posix-name "apple.shm.notification_center"))`)
 	line(`(allow file-read* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom"))`)
 	line(`(allow file-write-data (literal "/dev/null"))`)
 	line("(allow file-read* file-write* (subpath %s))", sbplString(scratch))
