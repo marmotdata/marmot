@@ -20,6 +20,7 @@ import (
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/community/approvals"
 	"github.com/marmotdata/marmot/internal/plugin/sandbox"
+	"github.com/marmotdata/marmot/internal/plugin/sigstore/sigstoretest"
 )
 
 const identity = "github.com/" + sourceRepo
@@ -244,6 +245,39 @@ func TestApproveRunUpdateAndRemove(t *testing.T) {
 		other := e.push("0.4.0", manifestYAML(t), s)
 		_, err := m.ResolveUpdate(ctx, pluginID, other.ref)
 		require.Error(t, err)
+	})
+
+	// GitHub frees an account's name when it is renamed, so someone else can register the old name, recreate the repository under it and sign releases from the same owner/name; the update is held to the owner and repository IDs pinned at approval.
+	t.Run("an update from a renamed and re-registered account is refused and the pinned IDs stay", func(t *testing.T) {
+		before, err := m.Get(ctx, pluginID)
+		require.NoError(t, err)
+		require.Equal(t, ownerID, before.OwnerID)
+		require.Equal(t, repositoryID, before.RepositoryID)
+
+		// The signature is checked against the pinned IDs, so the pinned ID the new signer lacks is the one named.
+		for name, c := range map[string]struct {
+			signer *sigstoretest.Signer
+			pinned string
+		}{
+			"new owner and repository": {&sigstoretest.Signer{Repository: sourceRepo, OwnerID: "990001", RepositoryID: "990002"}, repositoryID},
+			"new owner only":           {&sigstoretest.Signer{Repository: sourceRepo, OwnerID: "990001", RepositoryID: repositoryID}, ownerID},
+		} {
+			t.Run(name, func(t *testing.T) {
+				taken := e.push("0.5.0", manifestYAML(t), c.signer)
+				_, err := m.ResolveUpdate(ctx, pluginID, taken.ref)
+				require.ErrorContains(t, err, "does not verify")
+				assert.Contains(t, err.Error(), `"`+c.pinned+`"`)
+
+				_, err = m.ApproveUpdate(ctx, pluginID, approvals.UpdateRequest{Ref: taken.ref, Digest: taken.digest, Permissions: fixturePermissions(t)}, "admin")
+				require.Error(t, err, "approving without a review is refused too")
+
+				after, err := m.Get(ctx, pluginID)
+				require.NoError(t, err)
+				assert.Equal(t, before.Digest, after.Digest)
+				assert.Equal(t, ownerID, after.OwnerID)
+				assert.Equal(t, repositoryID, after.RepositoryID)
+			})
+		}
 	})
 
 	t.Run("remove takes it out of the registry and refuses its runs", func(t *testing.T) {
