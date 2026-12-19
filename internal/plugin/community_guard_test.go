@@ -146,6 +146,9 @@ func TestCommunityToolsArePinnedToTheApprovedManifest(t *testing.T) {
 	require.ErrorIs(t, err, ErrCapabilityNotApproved)
 	assert.Contains(t, err.Error(), "not the ones an administrator approved")
 
+	_, err = register("").ToolManifest(context.Background(), meta.ID)
+	require.ErrorIs(t, err, ErrCapabilityNotApproved, "no approved manifest means no tools")
+
 	// The digest the plugin's manifest really has, read once without a pin, is accepted.
 	var digest string
 	{

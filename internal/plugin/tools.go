@@ -100,16 +100,16 @@ func (a *ToolHost) acquire(pluginID string, config map[string]any, use pluginsdk
 	return process, key, source, err
 }
 
-// checkPins refuses a community plugin's process whose tool or trigger manifest is not the one an administrator approved: the binary is pinned, but the manifest is what the process says, so it is checked against the approved digest on every read.
+// checkPins refuses a community plugin's process whose tool or trigger manifest is not the one an administrator approved: the binary is pinned, but the manifest is what the process says, so it is checked against the approved digest on every read, an empty one meaning none were approved.
 func (a *ToolHost) checkPins(process *pluginsdk.PluginProcess, tools []pluginsdk.ToolSpec, triggers []pluginsdk.TriggerSpec) error {
 	pins := a.m.pinsOf(process)
 	if pins == nil {
 		return nil
 	}
-	if tools != nil && pluginsdk.ManifestDigest(tools) != pins.tools {
+	if len(tools) > 0 && pluginsdk.ManifestDigest(tools) != pins.tools {
 		return fmt.Errorf("%w: the tools community plugin %s offers are not the ones an administrator approved, so none of them can be used until the new version is approved", ErrCapabilityNotApproved, pins.pluginID)
 	}
-	if triggers != nil && pluginsdk.TriggersDigest(triggers) != pins.triggers {
+	if len(triggers) > 0 && pluginsdk.TriggersDigest(triggers) != pins.triggers {
 		return fmt.Errorf("%w: the triggers community plugin %s offers are not the ones an administrator approved, so none of them can start runs until the new version is approved", ErrCapabilityNotApproved, pins.pluginID)
 	}
 	return nil

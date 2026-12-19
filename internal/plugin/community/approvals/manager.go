@@ -412,7 +412,7 @@ func (m *Manager) approve(ctx context.Context, review *Review, rec Record, diges
 	if err := m.checkAllowlist(ctx, rec.ID, rec.Digest, true); err != nil {
 		return refuse(err)
 	}
-	source, digests, err := m.Materialise(ctx, rec)
+	source, digests, err := m.materialise(ctx, rec, true)
 	if err != nil {
 		return refuse(err)
 	}
@@ -693,11 +693,16 @@ type Digests struct {
 
 // Materialise installs the approved version of a plugin and returns its source, ready to register. It reads the image by its approved digest, checks its signature against the recorded repository and account IDs and its manifest against the approved permissions, pulls the binary for this platform, and asks the binary in the sandbox, with no network, for its metadata: a binary whose ID or permissions differ from the approval, or whose tools or triggers changed since, is refused.
 func (m *Manager) Materialise(ctx context.Context, rec Record) (*plugin.CommunitySource, Digests, error) {
+	return m.materialise(ctx, rec, false)
+}
+
+// materialise is Materialise, learning the tool and trigger digests from the binary when learn is set, which only an approval does.
+func (m *Manager) materialise(ctx context.Context, rec Record, learn bool) (*plugin.CommunitySource, Digests, error) {
 	verifier, err := m.verifier()
 	if err != nil {
 		return nil, Digests{}, err
 	}
-	return Materialise(ctx, MaterialiseEnv{Verifier: verifier, Options: m.opts, CacheDir: m.cfg.CacheDir, PlainHTTP: m.cfg.PlainHTTP, MaxBinaryBytes: m.maxBinary}, rec)
+	return materialise(ctx, MaterialiseEnv{Verifier: verifier, Options: m.opts, CacheDir: m.cfg.CacheDir, PlainHTTP: m.cfg.PlainHTTP, MaxBinaryBytes: m.maxBinary}, rec, learn)
 }
 
 // MaterialiseEnv is where and how a runner installs approved plugins.
@@ -710,8 +715,12 @@ type MaterialiseEnv struct {
 	MaxBinaryBytes int64
 }
 
-// Materialise is Manager.Materialise for a runner with no database, such as marmot ingest, which reads the approvals from the server.
+// Materialise is Manager.Materialise for a runner with no database, such as marmot ingest, which reads the approvals from the server. The binary's tools and triggers are always held to the approved digests, an empty one meaning none were approved.
 func Materialise(ctx context.Context, env MaterialiseEnv, rec Record) (*plugin.CommunitySource, Digests, error) {
+	return materialise(ctx, env, rec, false)
+}
+
+func materialise(ctx context.Context, env MaterialiseEnv, rec Record, learn bool) (*plugin.CommunitySource, Digests, error) {
 	if err := plugin.ValidateID(rec.ID); err != nil || !plugin.IsCommunityID(rec.ID) {
 		return nil, Digests{}, fmt.Errorf("%q is not a community plugin ID", rec.ID)
 	}
@@ -768,13 +777,23 @@ func Materialise(ctx context.Context, env MaterialiseEnv, rec Record) (*plugin.C
 	if len(meta.Triggers) > 0 {
 		digests.Triggers = pluginsdk.TriggersDigest(meta.Triggers)
 	}
-	if (rec.ToolsDigest != "" || rec.TriggersDigest != "") && (digests.Tools != rec.ToolsDigest || digests.Triggers != rec.TriggersDigest) {
-		return nil, Digests{}, fmt.Errorf("%w: the binary of %s@%s offers other tools or triggers than were approved", ErrChanged, rec.ID, rec.Version)
+	if !learn {
+		if err := heldToApproval(rec, digests); err != nil {
+			return nil, Digests{}, err
+		}
 	}
 	meta.ID = rec.ID
 	markSignInsSensitive(&meta, rec.Permissions)
 	opts.ToolsDigest, opts.TriggersDigest = digests.Tools, digests.Triggers
 	return plugin.NewCommunitySource(binary, meta, opts), digests, nil
+}
+
+// heldToApproval refuses a binary whose tool or trigger manifest is not the one approved, an empty approved digest meaning none were approved.
+func heldToApproval(rec Record, got Digests) error {
+	if got.Tools != rec.ToolsDigest || got.Triggers != rec.TriggersDigest {
+		return fmt.Errorf("%w: the binary of %s@%s offers other tools or triggers than were approved", ErrChanged, rec.ID, rec.Version)
+	}
+	return nil
 }
 
 // markSignInsSensitive marks the settings Marmot's sign-ins write into as sensitive whatever the plugin's own spec says, so the grant a connect leaves there is stored encrypted and shown masked: an oauth2 sign-in's token field, and the connection and token settings of the github sign-in. A setting the spec leaves out is added to it, hidden and sensitive, ahead of the plugin's own so no cap on the spec drops it.
