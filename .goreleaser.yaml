@@ -44,7 +44,7 @@ nfpms:
     bindir: /usr/bin
     vendor: Marmot
     homepage: https://marmotdata.io
-    maintainer: Marmot <noreply@marmotdata.io>
+    maintainer: Marmot <support@marmotdata.io>
     description: Open-source data catalog with a CLI and server in one binary.
     license: MIT
     section: utils
@@ -83,7 +83,7 @@ aurs:
     homepage: https://marmotdata.io
     description: Open-source data catalog with a CLI and server in one binary
     maintainers:
-      - "Marmot <noreply@marmotdata.io>"
+      - "Marmot <support@marmotdata.io>"
     license: MIT
     provides: [marmotdata]
     # maxpert/marmot is a different project that also installs /usr/bin/marmot.
@@ -93,7 +93,7 @@ aurs:
     skip_upload: '{{ if or (not (index .Env "AUR_KEY")) .Prerelease }}true{{ end }}'
     commit_author:
       name: Marmot
-      email: noreply@marmotdata.io
+      email: support@marmotdata.io
     commit_msg_template: "Update to {{ .Tag }}"
     package: |-
       install -Dm755 "./marmot" "${pkgdir}/usr/bin/marmot"
