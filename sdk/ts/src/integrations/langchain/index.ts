@@ -12,10 +12,10 @@
  * Requires `@langchain/core` as a peer dependency.
  */
 
-export { catalogTools } from "./tools.js";
 export {
   MarmotCallbackHandler,
   type MarmotCallbackHandlerOptions,
   marmotTool,
   TOOL_METADATA_KEY,
 } from "./callback.js";
+export { catalogTools } from "./tools.js";

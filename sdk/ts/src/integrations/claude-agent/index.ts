@@ -21,7 +21,7 @@
  */
 
 export {
+  type MarmotAgentHooks,
   MarmotAgentTracker,
   type MarmotAgentTrackerOptions,
-  type MarmotAgentHooks,
 } from "./tracker.js";

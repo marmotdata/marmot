@@ -31,7 +31,7 @@ function walkForMrns(value: unknown, out: Set<string>, depth: number): void {
 
 // Match any URI-shaped substring. Used to pick MRNs out of free text — for
 // example the markdown bodies returned by the Marmot MCP server.
-const URI_RE = /\b([a-z][a-z0-9+.-]*):\/\/[^\s'"`)\]\}>,]+/gi;
+const URI_RE = /\b([a-z][a-z0-9+.-]*):\/\/[^\s'"`)\]}>,]+/gi;
 const NON_MRN_SCHEMES = new Set(["http", "https", "ws", "wss", "ftp", "ftps", "file"]);
 
 function scanStringForMrns(text: string, out: Set<string>): void {

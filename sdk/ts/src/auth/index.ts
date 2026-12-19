@@ -12,7 +12,7 @@
 import { loadCachedToken, loadContexts, resolveContext } from "../_config.js";
 import { AuthError } from "../errors.js";
 import { exchange } from "./exchange.js";
-import { type WorkloadIdentitySource, defaultSources } from "./workload/index.js";
+import { defaultSources, type WorkloadIdentitySource } from "./workload/index.js";
 
 export type AuthScheme = "Bearer" | "X-API-Key";
 

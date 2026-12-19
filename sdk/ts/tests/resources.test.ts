@@ -3,12 +3,12 @@ import type { Credential } from "../src/auth/index.js";
 import { Client } from "../src/client.js";
 import {
   AuthError,
+  isNotFound,
+  isRateLimit,
   NotFoundError,
   RateLimitError,
   ServerError,
   ValidationError,
-  isNotFound,
-  isRateLimit,
 } from "../src/errors.js";
 import type { Asset, GlossaryTerm, User } from "../src/index.js";
 
@@ -151,7 +151,7 @@ describe("resource modules", () => {
     let calls = 0;
     const fetchImpl = vi.fn(async (_url: URL | string, init?: RequestInit) => {
       calls++;
-      const auth = (init?.headers as Record<string, string>).Authorization;
+      const auth = (init?.headers as Record<string, string> | undefined)?.Authorization;
       if (calls === 1) {
         expect(auth).toBe("Bearer old-jwt");
         return new Response("", { status: 401 });

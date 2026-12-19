@@ -1,6 +1,6 @@
 import type { Client } from "../../client.js";
 import { extractMrns, sha256Hex } from "../_shared.js";
-import { type TranscriptSummary, summarizeTranscript } from "./transcript.js";
+import { summarizeTranscript, type TranscriptSummary } from "./transcript.js";
 
 const DEFAULT_SERVICE = "ClaudeAgent";
 const AGENT_ASSET_TYPE = "Agent";

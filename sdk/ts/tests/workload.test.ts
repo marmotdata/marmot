@@ -64,7 +64,7 @@ describe("gcp source", () => {
     const tok = await src.fetch();
     expect(tok?.token).toBe("gcp-id-token");
     expect(fetchImpl).toHaveBeenCalledOnce();
-    const calledUrl = (fetchImpl.mock.calls[0]?.[0] as URL).toString();
+    const calledUrl = (fetchImpl.mock.calls[0]?.[0] as URL | undefined)?.toString();
     expect(calledUrl).toContain("audience=http%3A%2F%2Fm");
   });
 
@@ -106,7 +106,7 @@ describe("github actions source", () => {
   test("fetches OIDC token", async () => {
     process.env.ACTIONS_ID_TOKEN_REQUEST_URL = "http://gh/token";
     process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN = "request-bearer";
-    const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
+    const fetchImpl = vi.fn(async (_url: URL | string, init?: RequestInit) => {
       const auth = (init?.headers as Record<string, string> | undefined)?.Authorization;
       expect(auth).toBe("Bearer request-bearer");
       return new Response(JSON.stringify({ value: "github-oidc-jwt" }), { status: 200 });

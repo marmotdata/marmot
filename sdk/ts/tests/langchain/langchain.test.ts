@@ -2,8 +2,8 @@ import { describe, expect, test, vi } from "vitest";
 import type { Credential } from "../../src/auth/index.js";
 import { Client } from "../../src/client.js";
 import {
-  MarmotCallbackHandler,
   catalogTools,
+  MarmotCallbackHandler,
   marmotTool,
 } from "../../src/integrations/langchain/index.js";
 
