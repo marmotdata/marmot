@@ -1,6 +1,6 @@
 ---
 title: Create a community plugin
-description: Build a Marmot plugin from the template, test it in the sandbox with marmot plugins dev, release it by tag and see it listed in the plugin registry.
+description: Create a Marmot plugin from the template with marmot plugins new, test it in the sandbox with marmot plugins dev, release it by tag and see it listed in the plugin registry.
 ---
 
 import { Steps, Step } from '@site/src/components/Steps';
@@ -32,22 +32,25 @@ If you're unsure, start with a community plugin. If installs show demand and you
 - You work on Linux or macOS, or on Windows with Docker.
 
 <Steps>
-  <Step title="Create your repository from the template">
+  <Step title="Create the plugin from the template">
 
-The [plugin template](https://github.com/marmotdata/marmot-plugin-template) holds a working plugin, its tests and its release workflow. Name the repository `marmot-plugin-<name>` in lower case, and make it public. The registry lists repositories with the `marmot-plugin` topic, so add it now. In the commands on this page, replace `<owner>` with your GitHub account or organization and `<name>` with your plugin's name:
+`marmot plugins new` copies the latest release of the [plugin template](https://github.com/marmotdata/marmot-plugin-template), which holds a working plugin, its tests and its release workflow. It names the plugin, sets the Go module path, the manifest and the licence, and makes the first commit. In the commands on this page, replace `<owner>` with your GitHub account or organization and `<name>` with your plugin's name, in lower case:
 
 ```bash
-gh repo create <owner>/marmot-plugin-<name> --public \
-  --template marmotdata/marmot-plugin-template --clone
+marmot plugins new <owner>/<name>
+cd marmot-plugin-<name>
+```
+
+Publish it as a public GitHub repository named `marmot-plugin-<name>`. The registry lists repositories with the `marmot-plugin` topic, so add it now:
+
+```bash
+gh repo create <owner>/marmot-plugin-<name> --public --source . --push
 gh repo edit <owner>/marmot-plugin-<name> --add-topic marmot-plugin
 ```
 
-On the first push, the template's **Set up the plugin** workflow names the plugin `<name>` after the repository, rewrites the module path and the manifest, and turns itself off. Wait for it on the repository's **Actions** tab, then pull its commit:
+On another git host, such as GitLab or Gitea, pass the module path with `--module`, such as `marmot plugins new <name> --module gitlab.com/<owner>/marmot-plugin-<name>`, and push the folder as usual. `marmot plugins dev` runs the plugin from any host. The registry lists GitHub repositories only, and `marmot plugins install` takes images signed by a GitHub release workflow, so elsewhere run your build as a [local plugin](plugin-sdk-reference.md#run-a-local-build).
 
-```bash
-cd marmot-plugin-<name>
-git pull
-```
+You can also select **Use this template** on the template's GitHub page; its **Set up the plugin** workflow then renames the plugin on the first push.
 
   </Step>
   <Step title="Write Discover">

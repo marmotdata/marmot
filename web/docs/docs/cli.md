@@ -428,6 +428,7 @@ For plugin authors:
 
 | Command | What it does |
 | --- | --- |
+| `marmot plugins new <owner/name>` | Create a plugin in `marmot-plugin-<name>` from the plugin template, with a first commit. `--module` sets the Go module path for a host other than GitHub, such as `gitlab.com/<owner>/marmot-plugin-<name>`, and `--dir` the folder. Needs `git` |
 | `marmot plugins dev` | Build the plugin in the current directory and run it in the sandbox, again on every change. See [Create a community plugin](Develop/create-community-plugin.md) |
 | `marmot plugins status <owner/name>` | Print the registry's result for a plugin's releases, with every problem and its fix. Also takes `<owner>/<repo>` or a GitHub URL |
 | `marmot plugins check-release <image> --repo <owner>/<repo>` | Run the registry's checks on a released image. See [check codes](Develop/plugin-manifest-reference.md#check-codes) |
