@@ -34,11 +34,12 @@ If you're unsure, start with a community plugin. If installs show demand and you
 <Steps>
   <Step title="Create your repository from the template">
 
-The [plugin template](https://github.com/marmotdata/marmot-plugin-template) holds a working plugin, its tests and its release workflow. Name the repository `marmot-plugin-<name>` in lower case, and make it public. In the commands on this page, replace `<owner>` with your GitHub account or organization and `<name>` with your plugin's name:
+The [plugin template](https://github.com/marmotdata/marmot-plugin-template) holds a working plugin, its tests and its release workflow. Name the repository `marmot-plugin-<name>` in lower case, and make it public. The registry lists repositories with the `marmot-plugin` topic, so add it now. In the commands on this page, replace `<owner>` with your GitHub account or organization and `<name>` with your plugin's name:
 
 ```bash
 gh repo create <owner>/marmot-plugin-<name> --public \
   --template marmotdata/marmot-plugin-template --clone
+gh repo edit <owner>/marmot-plugin-<name> --add-topic marmot-plugin
 ```
 
 On the first push, the template's **Set up the plugin** workflow names the plugin `<name>` after the repository, rewrites the module path and the manifest, and turns itself off. Wait for it on the repository's **Actions** tab, then pull its commit:
@@ -83,14 +84,7 @@ func (s *Source) Discover(ctx context.Context, _ pluginsdk.RawConfig) (*pluginsd
 }
 ```
 
-`marmot-plugin.yaml` declares every host the plugin connects to. The template's rule already lets it reach the host in its `url` setting:
-
-```yaml
-permissions:
-  network:
-    - from_config: url
-      default_port: 443
-```
+`marmot-plugin.yaml` declares every host the plugin connects to. The template already lets it reach the host in its `url` setting, so leave the manifest alone unless the next step reports a blocked connection.
 
 The [plugin SDK reference](plugin-sdk-reference.md) covers settings, MRNs and schemas, and the [plugin manifest reference](plugin-manifest-reference.md) every permission.
 
@@ -122,7 +116,7 @@ Blocked: connection to auth.kelp-data.com:443
     - {host: auth.kelp-data.com, port: 443}
 ```
 
-A file the plugin isn't allowed to open is reported the same way, with the line to add under `permissions.files`. Without `--dry-run`, the plugin's assets go to the Marmot the CLI is signed in to, as pipeline `warehouse-dev`; your account needs `ingestion:manage`. The plugin needn't be installed there.
+A file the plugin isn't allowed to open is reported the same way, with the line to add under `permissions.files`. Without `--dry-run`, the plugin's assets go to the Marmot the CLI is signed in to, as pipeline `<name>-dev`; your account needs `ingestion:manage`. The plugin needn't be installed there.
 
 On Windows, `marmot plugins dev` builds the plugin for Linux and runs it in Marmot's Docker image, as `--docker` does on any system. In the container, `localhost` is the container: reach your own machine as `host.docker.internal`.
 
@@ -139,15 +133,6 @@ git push origin main v0.1.0
 The release workflow builds the plugin for Linux and macOS, pushes it to GitHub Container Registry, signs it and checks it the way the registry does. A failed check names a code and the fix; see [check codes](plugin-manifest-reference.md#check-codes).
 
 The first time, make the package public: open it from the repository's **Packages** list, select **Package settings**, then **Change visibility**. Marmot downloads it without signing in.
-
-  </Step>
-  <Step title="Add the topic">
-
-The registry lists repositories with the `marmot-plugin` topic:
-
-```bash
-gh repo edit --add-topic marmot-plugin
-```
 
   </Step>
   <Step title="See it listed">
