@@ -1,10 +1,12 @@
 # HiveServer2 with an embedded Derby metastore, which the hive plugin test seeds with beeline and discovers over binary Thrift without SASL. Pinned by digest; the tag is a note.
 services:
   hive:
-    image: apache/hive@sha256:5194161ef50b80875f937dff04936df047cbe894e9727ab8f0606349345b1bd3 # apache/hive:4.0.1
+    image: apache/hive@sha256:b19bb5bd01f233a3f99d941ebf08acaff68c55911dd5fa42ea03928e51860b91 # apache/hive:4.2.1
     environment:
       SERVICE_NAME: hiveserver2
       SERVICE_OPTS: "-Xmx1g"
+      # Hive 4.2 ships a JLine whose default terminal provider needs Java preview features, so beeline without a TTY (the health check and the seeding exec) cannot create a terminal; the dumb provider needs none.
+      HADOOP_CLIENT_OPTS: "-Dorg.jline.terminal.provider=dumb"
     ports:
       - "127.0.0.1::10000"
     mem_limit: 2g

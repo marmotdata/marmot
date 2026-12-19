@@ -392,7 +392,7 @@
       "gate": true,
       "mem_mb": 2048,
       "images": [
-        "apache/hive@sha256:5194161ef50b80875f937dff04936df047cbe894e9727ab8f0606349345b1bd3 # apache/hive:4.0.1"
+        "apache/hive@sha256:b19bb5bd01f233a3f99d941ebf08acaff68c55911dd5fa42ea03928e51860b91 # apache/hive:4.2.1"
       ],
       "notes": "HiveServer2 with embedded metastore"
     },

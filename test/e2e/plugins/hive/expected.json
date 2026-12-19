@@ -29,7 +29,7 @@
         "location": "file:/opt/hive/data/warehouse",
         "owner": "public",
         "owner_type": "ROLE",
-        "hive_version": "4.0.1",
+        "hive_version": "4.2.1",
         "table_count": 0,
         "view_count": 0
       }
@@ -51,7 +51,7 @@
         "location": "file:/opt/hive/data/warehouse/shop.db",
         "owner": "hive",
         "owner_type": "USER",
-        "hive_version": "4.0.1",
+        "hive_version": "4.2.1",
         "parameters": {
           "owner_team": "data"
         },
