@@ -429,7 +429,8 @@ cnpg:
   enabled: false
   # PostgreSQL instances (1 primary + N-1 replicas)
   instances: 3
-  image: "ghcr.io/cloudnative-pg/postgresql:16"
+  # The default moved from the bullseye postgresql:16 tag, which no longer gets patches, to bookworm. A cluster whose databases use a collation other than C needs REINDEX DATABASE and ALTER DATABASE ... REFRESH COLLATION VERSION after the change; the chart README explains how to check.
+  image: "ghcr.io/cloudnative-pg/postgresql:16.16-standard-bookworm@sha256:96915735400fcb8927a44ec34db7b56c7300549da3da9ebceba39d7642cd20b8"
   username: "marmot"
   password: ""
   database: "marmot"

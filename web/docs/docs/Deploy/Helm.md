@@ -145,6 +145,22 @@ Every pod shows `Running`, and the primary's name ends in `-1`.
   </Step>
 </Steps>
 
+The chart's default PostgreSQL image is `ghcr.io/cloudnative-pg/postgresql:16.16-standard-bookworm`, pinned by digest. Earlier chart versions used `postgresql:16`, a tag on Debian bullseye that no longer gets patch releases. If you did not set `cnpg.image`, upgrading the chart rolls the cluster onto the new image: the same PostgreSQL major version on Debian bookworm, which ships a newer C library. Indexes that sort text with a C library collation can then be in the wrong order. The chart creates the cluster with the `C` collation, which the change does not affect, so check first:
+
+```bash
+kubectl exec marmot-cnpg-1 -- psql -d marmot -c \
+  "SELECT datname, datcollate, datcollversion FROM pg_database"
+```
+
+If a database uses a collation other than `C` or `POSIX`, rebuild its indexes and record the new collation version, once per database:
+
+```sql
+REINDEX DATABASE marmot;
+ALTER DATABASE marmot REFRESH COLLATION VERSION;
+```
+
+To move to another PostgreSQL major version, set `cnpg.image` to an image of that major on an operator version that supports in-place major upgrades; see [PostgreSQL upgrades](https://cloudnative-pg.io/documentation/current/postgres_upgrades/) in the CloudNativePG documentation.
+
   </TabPanel>
 </Tabs>
 

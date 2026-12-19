@@ -1,0 +1,27 @@
+suite: test CloudNativePG cluster
+templates:
+  - cnpg-cluster.yaml
+tests:
+  - it: should not render the cluster when disabled
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: should default to the pinned bookworm image
+    set:
+      cnpg.enabled: true
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.imageName
+          value: ghcr.io/cloudnative-pg/postgresql:16.16-standard-bookworm@sha256:96915735400fcb8927a44ec34db7b56c7300549da3da9ebceba39d7642cd20b8
+
+  - it: should use cnpg.image when set
+    set:
+      cnpg.enabled: true
+      cnpg.image: ghcr.io/cloudnative-pg/postgresql:17.12-standard-bookworm
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.imageName
+          value: ghcr.io/cloudnative-pg/postgresql:17.12-standard-bookworm

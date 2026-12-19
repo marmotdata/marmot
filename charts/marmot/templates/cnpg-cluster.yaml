@@ -8,7 +8,7 @@ metadata:
 spec:
   instances: {{ .Values.cnpg.instances | default 3 }}
 
-  imageName: {{ .Values.cnpg.image | default "ghcr.io/cloudnative-pg/postgresql:16" }}
+  imageName: {{ .Values.cnpg.image | default "ghcr.io/cloudnative-pg/postgresql:16.16-standard-bookworm@sha256:96915735400fcb8927a44ec34db7b56c7300549da3da9ebceba39d7642cd20b8" }}
 
   postgresql:
     parameters:
