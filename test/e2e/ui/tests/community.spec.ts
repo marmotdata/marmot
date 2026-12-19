@@ -1,7 +1,7 @@
 import { test, expect, type APIRequestContext, type Page, type Route } from '@playwright/test';
 import { api, call, createViewer, pageText, permissionPattern, signIn, type Viewer } from './fixtures';
 
-// Community plugins in the console: the third-party notice; browse, review and approve; an update that asks for more; the pipeline form asking once to allow a local host and connecting a plugin with the github sign-in to GitHub; a refused run explained once on the pipeline page; the turned-off state; a viewer who can't approve. The registry, the signature check and the sandbox need a published plugin and a sandboxed runtime, so the community API is answered here with a fixture plugin, kelp-data/warehouse, while the console under test is the real one.
+// Community plugins in the console: the third-party notice; browse, review and approve; an update that asks for more, one with a warning and one that goes back a version; the pipeline form asking once to allow a local host and connecting a plugin with the github sign-in to GitHub; a refused run explained once on the pipeline page; the turned-off state; a viewer who can't approve. The registry, the signature check and the sandbox need a published plugin and a sandboxed runtime, so the community API is answered here with a fixture plugin, kelp-data/warehouse, while the console under test is the real one.
 
 const ID = 'kelp-data/warehouse';
 const DIGEST_1 = `sha256:${'1'.repeat(64)}`;
@@ -92,6 +92,8 @@ interface Fake {
 	versions: string[];
 	status: typeof status | (Omit<typeof status, 'enabled'> & { enabled: boolean });
 	posts: { path: string; body: Record<string, unknown> }[];
+	// update replaces the review of the update, for the journeys about what an update says.
+	update?: ReturnType<typeof review>;
 }
 
 // fakeCommunity answers every community plugin request the console makes from the state in fake, recording what it posts.
@@ -110,6 +112,7 @@ async function fakeCommunity(page: Page, fake: Fake): Promise<void> {
 			return json(fake.records[0]);
 		}
 		if (path === '/kelp-data/warehouse/update/resolve') {
+			if (fake.update) return json({ ...fake.update, installed: fake.records[0] });
 			return json(review('1.3.0', DIGEST_2, grownPermissions, { installed: fake.records[0], growth: { network: [{ host: 'files.kelp.example', port: 443 }] } }));
 		}
 		if (path === '/kelp-data/warehouse/update') {
@@ -179,7 +182,47 @@ test('an update that asks for more shows only what it adds and needs approving a
 
 	await expect(row.getByText('Update available')).toHaveCount(0);
 	const update = fake.posts.find((p) => p.path.endsWith('/update'));
-	expect(update?.body).toMatchObject({ digest: DIGEST_2, permissions: grownPermissions });
+	expect(update?.body).toMatchObject({ digest: DIGEST_2, permissions: grownPermissions, allow_downgrade: false });
+});
+
+test('an update that asks for nothing more but carries a warning opens the review', async ({ page }) => {
+	const fake = newFake({
+		records: [record('1.2.0', DIGEST_1)],
+		versions: ['1.2.0', '1.3.0'],
+		update: review('1.3.0', DIGEST_2, basePermissions, { notices: [{ kind: 'new_publisher' }] })
+	});
+	await fakeCommunity(page, fake);
+	await page.goto('/settings/plugins?tab=community');
+
+	const row = page.getByTestId('community-row').filter({ hasText: ID });
+	await row.getByRole('button', { name: 'Update to 1.3.0' }).click();
+
+	const blade = page.getByTestId('community-review');
+	await expect(blade.getByText('The publisher is new to the plugin registry.')).toBeVisible();
+	expect(fake.posts.some((p) => p.path.endsWith('/update'))).toBe(false);
+	await blade.getByRole('button', { name: 'Approve update' }).click();
+	await expect(row.getByText('Update available')).toHaveCount(0);
+});
+
+test('going back to an older version says so and is asked for when approved', async ({ page }) => {
+	const fake = newFake({
+		records: [record('1.2.0', DIGEST_1)],
+		versions: ['1.2.0', '1.3.0'],
+		update: review('1.1.0', DIGEST_2, basePermissions, { notices: [{ kind: 'downgrade', value: '1.2.0' }] })
+	});
+	await fakeCommunity(page, fake);
+	await page.goto('/settings/plugins?tab=community');
+
+	const row = page.getByTestId('community-row').filter({ hasText: ID });
+	await row.getByRole('button', { name: 'Update to 1.3.0' }).click();
+
+	const blade = page.getByTestId('community-review');
+	await expect(blade.getByText("Version 1.1.0 isn't newer than the approved 1.2.0.", { exact: false })).toBeVisible();
+	expect(fake.posts.some((p) => p.path.endsWith('/update'))).toBe(false);
+	await blade.getByRole('button', { name: 'Approve update' }).click();
+	await expect(row.getByText('Update available')).toHaveCount(0);
+	const update = fake.posts.find((p) => p.path.endsWith('/update'));
+	expect(update?.body).toMatchObject({ digest: DIGEST_2, allow_downgrade: true });
 });
 
 test('the pipeline form asks once, at save time, to allow a local host', async ({ page }) => {

@@ -24450,6 +24450,10 @@ const docTemplate = `{
         "UpdateCommunityPluginRequest": {
             "type": "object",
             "properties": {
+                "allow_downgrade": {
+                    "description": "AllowDowngrade approves a version that is not newer than the approved one, which is refused otherwise.",
+                    "type": "boolean"
+                },
                 "digest": {
                     "type": "string"
                 },

@@ -17,6 +17,9 @@ import (
 // swagger:model UpdateCommunityPluginRequest
 type UpdateCommunityPluginRequest struct {
 
+	// AllowDowngrade approves a version that is not newer than the approved one, which is refused otherwise.
+	AllowDowngrade bool `json:"allow_downgrade,omitempty"`
+
 	// digest
 	Digest string `json:"digest,omitempty"`
 

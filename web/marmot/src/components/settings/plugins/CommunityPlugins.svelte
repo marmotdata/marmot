@@ -128,12 +128,12 @@
 		});
 	}
 
-	// An update that asks for nothing new is one click; one whose permissions grew opens the review with only what it adds
+	// An update that asks for nothing new and carries no notice is one click; anything else opens the review
 	async function startUpdate(record: CommunityRecord) {
 		busyId = record.id;
 		try {
 			const next = await resolveCommunityUpdate(record.id);
-			if (!needsReapproval(next.growth) && !next.notices.some((n) => n.kind === 'blocked')) {
+			if (!needsReapproval(next.growth) && next.notices.length === 0) {
 				await updateCommunity(record.id, next);
 				toasts.success(m.community_update_success({ name: record.id, version: next.version }));
 				await load();

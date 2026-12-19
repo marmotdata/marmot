@@ -421,7 +421,7 @@ The same command approves [community plugins](Plugins/community-plugins.md), nam
 | `marmot plugins info <owner/name>` | Show a plugin's review without approving it |
 | `marmot plugins verify <owner/name or image>` | Check a plugin's signature and manifest without approving it |
 | `marmot plugins install <owner/name or image>` | Review and approve a plugin. An image needs `--identity github.com/<owner>/<repo>`. `--yes` approves without asking |
-| `marmot plugins update <owner/name>` | Approve a newer version, showing only what it adds. `--image` names an exact image |
+| `marmot plugins update <owner/name>` | Approve a newer version, showing only what it adds. `--image` names an exact image, and `--allow-downgrade` approves one that isn't newer |
 | `marmot plugins remove <owner/name>` | Remove a plugin and every pipeline's allowances for it |
 
 For plugin authors:

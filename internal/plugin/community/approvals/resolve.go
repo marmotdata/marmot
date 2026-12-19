@@ -146,6 +146,7 @@ const (
 	NoticeAdvisory         = "advisory"
 	NoticeGrown            = "grown"
 	NoticeNotAllowed       = "not_allowed"
+	NoticeDowngrade        = "downgrade"
 )
 
 // Notice is one reason to look twice at a plugin before approving it: Value is what it names (a repository, a state, a built-in plugin or a domain) and Detail is text from the registry or the plugin index, shown as it is.

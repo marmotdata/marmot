@@ -174,7 +174,7 @@ Hosts are `host:port`, sockets `unix:` and an absolute path, and paths absolute.
 
 ## Update a plugin
 
-Marmot never updates a community plugin on its own. The **Community** tab shows **Update available** on a plugin with a newer version. A version that asks for nothing more updates with **Update to** the version. One that asks for more opens a review of only what it adds, and needs **Approve update**.
+Marmot never updates a community plugin on its own. The **Community** tab shows **Update available** on a plugin with a newer version. A version that asks for nothing more and has no warnings updates with **Update to** the version. Any other version opens a review, of only what it adds when it asks for more, and needs **Approve update**. A version that isn't newer than the approved one is refused unless you approve it from its review.
 
 The review of an update that adds a host:
 
@@ -185,7 +185,7 @@ The review of an update that adds a host:
   size="panel"
 />
 
-From the CLI, `marmot plugins update kelp-data/warehouse` shows the same and approves exactly that version. `marmot plugins remove kelp-data/warehouse` removes a plugin and every pipeline's allowances for it.
+From the CLI, `marmot plugins update kelp-data/warehouse` shows the same and approves exactly that version. Add `--allow-downgrade` to go back to an older version. `marmot plugins remove kelp-data/warehouse` removes a plugin and every pipeline's allowances for it.
 
 ## Set up a plugin's sign-in
 

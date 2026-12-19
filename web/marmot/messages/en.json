@@ -773,6 +773,7 @@
 	"community_notice_advisory": "Advisory for this version: {detail}",
 	"community_notice_blocked": "The plugin index blocks this version, so it can't be approved: {detail}",
 	"community_notice_broad_wildcard": "It can connect to any host under {domain}, so data it reads could be sent to any of them.",
+	"community_notice_downgrade": "Version {version} isn't newer than the approved {installed}. Approving it goes back to an older or the same version.",
 	"community_notice_lookalike": "Its name is one letter away from the built-in plugin {name}. Check that this is the plugin you meant.",
 	"community_notice_new_publisher": "The publisher is new to the plugin registry.",
 	"community_notice_registry_problem": "The plugin registry reports a problem: {detail}",

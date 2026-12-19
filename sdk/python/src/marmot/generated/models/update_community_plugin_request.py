@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,13 +28,17 @@ class UpdateCommunityPluginRequest(BaseModel):
     UpdateCommunityPluginRequest
     """
 
+    allow_downgrade: StrictBool | None = Field(
+        default=None,
+        description="AllowDowngrade approves a version that is not newer than the approved one, which is refused otherwise.",
+    )
     digest: StrictStr | None = None
     permissions: PluginsdkPermissions | None = None
     ref: StrictStr | None = Field(
         default=None,
         description="Ref is the new image, for a plugin not in the registry; empty takes the registry's latest version.",
     )
-    __properties: ClassVar[list[str]] = ["digest", "permissions", "ref"]
+    __properties: ClassVar[list[str]] = ["allow_downgrade", "digest", "permissions", "ref"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -89,6 +93,7 @@ class UpdateCommunityPluginRequest(BaseModel):
 
         return cls.model_validate(
             {
+                "allow_downgrade": obj.get("allow_downgrade"),
                 "digest": obj.get("digest"),
                 "permissions": PluginsdkPermissions.from_dict(obj["permissions"])
                 if obj.get("permissions") is not None

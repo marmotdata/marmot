@@ -33,6 +33,7 @@ class TestUpdateCommunityPluginRequest(unittest.TestCase):
         model = UpdateCommunityPluginRequest()
         if include_optional:
             return UpdateCommunityPluginRequest(
+                allow_downgrade = True,
                 digest = '',
                 permissions = marmot.generated.models.pluginsdk/permissions.pluginsdk.Permissions(
                     capabilities = [

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Masterminds/semver/v3"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -276,6 +277,8 @@ type UpdateRequest struct {
 	Ref         string                `json:"ref,omitempty"`
 	Digest      string                `json:"digest"`
 	Permissions pluginsdk.Permissions `json:"permissions"`
+	// AllowDowngrade approves a version that is not newer than the approved one, which is refused otherwise.
+	AllowDowngrade bool `json:"allow_downgrade,omitempty"`
 } // @name UpdateCommunityPluginRequest
 
 // matchesReview refuses an approval of anything other than what was reviewed.
@@ -318,6 +321,9 @@ func (m *Manager) ApproveUpdate(ctx context.Context, id string, req UpdateReques
 	if installed.Digest == review.Digest && installed.Enabled {
 		return nil, fmt.Errorf("%w: %s is already approved at %s", ErrExists, id, review.Digest)
 	}
+	if installed.Digest != review.Digest && !newerVersion(review.Version, installed.Version) && !req.AllowDowngrade {
+		return nil, fmt.Errorf("%w: %s %s is not newer than the approved %s; approve it with allow_downgrade (--allow-downgrade) to go back to it", ErrInvalid, id, review.Version, installed.Version)
+	}
 	rec := recordFrom(review, actor)
 	return m.approve(ctx, review, rec, req.Digest, req.Permissions, installed.Digest, ActionUpdated)
 }
@@ -353,7 +359,23 @@ func (m *Manager) ResolveUpdate(ctx context.Context, id, ref string) (*Review, e
 	if review.ID != id {
 		return nil, fmt.Errorf("%w: %s is the plugin %s, not %s", ErrInvalid, ref, review.ID, id)
 	}
+	if review.Digest != installed.Digest && !newerVersion(review.Version, installed.Version) {
+		review.warn(fmt.Sprintf("This version, %s, is not newer than the approved %s. Going back to it needs to be asked for.", review.Version, installed.Version), Notice{Kind: NoticeDowngrade, Value: installed.Version})
+	}
 	return review, nil
+}
+
+// newerVersion reports whether version is a later semantic version than installed; a version that does not parse is never newer.
+func newerVersion(version, installed string) bool {
+	next, err := semver.NewVersion(version)
+	if err != nil {
+		return false
+	}
+	current, err := semver.NewVersion(installed)
+	if err != nil {
+		return false
+	}
+	return next.GreaterThan(current)
 }
 
 func recordFrom(review *Review, actor string) Record {

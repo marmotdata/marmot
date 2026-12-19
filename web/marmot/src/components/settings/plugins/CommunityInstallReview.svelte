@@ -62,6 +62,11 @@
 				return m.community_notice_broad_wildcard({ domain: n.value ?? '' });
 			case 'blocked':
 				return m.community_notice_blocked({ detail: n.detail ?? '' });
+			case 'downgrade':
+				return m.community_notice_downgrade({
+					version: review?.version ?? '',
+					installed: n.value ?? ''
+				});
 			case 'advisory':
 				return m.community_notice_advisory({ detail: n.detail ?? '' });
 			default:

@@ -193,11 +193,18 @@ export async function resolveCommunityUpdate(id: string, ref = ''): Promise<Comm
 	return json(await fetchApi(`${pluginPath(id)}/update/resolve`, post({ ref })));
 }
 
+/** Approves an update exactly as reviewed; a version that is not newer goes through only when the review said so and the administrator approved it from there. */
 export async function updateCommunity(id: string, review: CommunityReview, ref = '') {
+	const downgrade = review.notices.some((n) => n.kind === 'downgrade');
 	return json<CommunityRecord>(
 		await fetchApi(
 			`${pluginPath(id)}/update`,
-			post({ ref, digest: review.digest, permissions: review.permissions })
+			post({
+				ref,
+				digest: review.digest,
+				permissions: review.permissions,
+				allow_downgrade: downgrade
+			})
 		)
 	);
 }

@@ -168,12 +168,21 @@ func updateCommunityPlugin(cmd *cobra.Command, c *marmot.Client, id string) erro
 		fmt.Printf("%s is already at %s.\n", id, review.Version)
 		return nil
 	}
+	allowDowngrade, _ := cmd.Flags().GetBool("allow-downgrade")
+	downgrade := false
+	for _, n := range review.Notices {
+		downgrade = downgrade || (n != nil && n.Kind == "downgrade")
+	}
+	if downgrade && !allowDowngrade {
+		printCommunityReview(os.Stdout, review, shortNotice)
+		return withExitCode(ExitInvalid, fmt.Errorf("%s %s is not newer than the approved %s; run again with --allow-downgrade to go back to it", id, safetext.Line(review.Version), safetext.Line(review.Installed.Version)))
+	}
 	printCommunityReview(os.Stdout, review, fullNotice)
-	if err := confirm(cmd, fmt.Sprintf("Update %s to %s?", id, review.Version)); err != nil {
+	if err := confirm(cmd, fmt.Sprintf("Update %s to %s?", id, safetext.Line(review.Version))); err != nil {
 		return err
 	}
 	rec, err := c.Plugins.UpdateCommunity(cmd.Context(), namespace, name, &marmot.UpdateCommunityPluginRequest{
-		Ref: image, Digest: review.Digest, Permissions: review.Permissions,
+		Ref: image, Digest: review.Digest, Permissions: review.Permissions, AllowDowngrade: allowDowngrade,
 	})
 	if err != nil {
 		return err
@@ -305,6 +314,7 @@ func init() {
 	pluginsRemoveCmd.Flags().BoolP("yes", "y", false, "Remove without being asked")
 	pluginsUpdateCmd.Flags().BoolP("yes", "y", false, "Approve a community plugin's update without being asked")
 	pluginsUpdateCmd.Flags().String("image", "", "For a community plugin approved from its image, the image of the new version")
+	pluginsUpdateCmd.Flags().Bool("allow-downgrade", false, "Approve a community plugin version that is not newer than the approved one")
 
 	pluginsCmd.AddCommand(pluginsSearchCmd)
 	pluginsCmd.AddCommand(pluginsInfoCmd)
