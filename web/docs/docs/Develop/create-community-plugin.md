@@ -27,7 +27,7 @@ If you're unsure, start with a community plugin. If installs show demand and you
 
 ## Before you start
 
-- You have Go 1.26 or later and the `marmot` CLI, 0.16.0 or later.
+- You have Go 1.26 or later and the `marmot` CLI, 0.16.3 or later.
 - You have a GitHub account and the [`gh` CLI](https://cli.github.com), signed in.
 - You work on Linux or macOS, or on Windows with Docker.
 
