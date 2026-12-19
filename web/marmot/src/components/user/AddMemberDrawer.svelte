@@ -206,8 +206,9 @@
 			<mm-callout
 				tone="danger"
 				heading={how === 'invite' ? m.members_invite_failed() : m.members_create_failed()}
-				>{error}</mm-callout
 			>
+				{error}
+			</mm-callout>
 		{/if}
 		<mm-segmented-control
 			label={m.members_how_to_add()}

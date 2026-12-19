@@ -121,9 +121,9 @@
 							onmm-activate={() => pick(asset)}
 						>
 							{#if providerOf(asset)}
-								<span slot="start" style="display: contents"
-									><AssetMark asset={{ type: asset.type, provider: providerOf(asset) }} /></span
-								>
+								<span slot="start" style="display: contents">
+									<AssetMark asset={{ type: asset.type, provider: providerOf(asset) }} />
+								</span>
 							{/if}
 							{asset.name}
 						</mm-list-item>
@@ -136,9 +136,9 @@
 			{/if}
 		</div>
 	</div>
-	<mm-button slot="footer" variant="secondary" data-close="cancel" disabled={adding}
-		>{m.common_cancel()}</mm-button
-	>
+	<mm-button slot="footer" variant="secondary" data-close="cancel" disabled={adding}>
+		{m.common_cancel()}
+	</mm-button>
 </mm-dialog>
 
 <style>

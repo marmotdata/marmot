@@ -155,9 +155,9 @@
 
 <mm-section heading={m.products_tab_rules()} description={m.products_rules_hint()}>
 	{#if canManage && editing === null}
-		<mm-button slot="actions" icon="add" onclick={() => (editing = 'new')}
-			>{m.products_add_rule()}</mm-button
-		>
+		<mm-button slot="actions" icon="add" onclick={() => (editing = 'new')}>
+			{m.products_add_rule()}
+		</mm-button>
 	{/if}
 
 	<div class="mm-stack" style="--mm-gap: var(--space-4)">
@@ -172,9 +172,9 @@
 				description={m.products_no_rules_hint()}
 			>
 				{#if canManage}
-					<mm-button slot="action" icon="add" onclick={() => (editing = 'new')}
-						>{m.products_add_rule()}</mm-button
-					>
+					<mm-button slot="action" icon="add" onclick={() => (editing = 'new')}>
+						{m.products_add_rule()}
+					</mm-button>
 				{/if}
 			</mm-empty-state>
 		{:else if product.rules.length > 0}
@@ -229,19 +229,20 @@
 												onmm-select={(e: CustomEvent<{ value: string }>) =>
 													onRuleMenu(rule, e.detail.value)}
 											>
-												<mm-menu-item value="up" icon="arrow-upward" disabled={i === 0}
-													>{m.products_rule_move_up()}</mm-menu-item
-												>
+												<mm-menu-item value="up" icon="arrow-upward" disabled={i === 0}>
+													{m.products_rule_move_up()}
+												</mm-menu-item>
 												<mm-menu-item
 													value="down"
 													icon="arrow-downward"
 													disabled={i === product.rules.length - 1}
-													>{m.products_rule_move_down()}</mm-menu-item
 												>
+													{m.products_rule_move_down()}
+												</mm-menu-item>
 												<mm-menu-separator></mm-menu-separator>
-												<mm-menu-item value="delete" icon="delete" danger
-													>{m.products_delete_rule()}</mm-menu-item
-												>
+												<mm-menu-item value="delete" icon="delete" danger>
+													{m.products_delete_rule()}
+												</mm-menu-item>
 											</mm-menu>
 										</mm-menu-button>
 									{/if}

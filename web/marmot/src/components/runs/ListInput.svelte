@@ -65,8 +65,10 @@
 				<mm-tag
 					removable
 					onmm-remove={() => onchange?.(values.filter((v) => v !== value))}
-					class={mono ? 'mm-mono' : undefined}>{value}</mm-tag
+					class={mono ? 'mm-mono' : undefined}
 				>
+					{value}
+				</mm-tag>
 			{/each}
 		</div>
 	{/if}

@@ -262,9 +262,9 @@
 <AuthSheet>
 	{#if pendingConsent && denied}
 		<mm-heading level={1} variant="display-title">{m.login_denied_heading()}</mm-heading>
-		<mm-text variant="body" tone="secondary" block
-			>{m.login_denied_body({ client: consentClient })}</mm-text
-		>
+		<mm-text variant="body" tone="secondary" block>
+			{m.login_denied_body({ client: consentClient })}
+		</mm-text>
 		<mm-button href={resolve('/')} icon="home">{m.login_go_home()}</mm-button>
 	{:else if pendingConsent}
 		<mm-heading level={1} variant="display-title">{m.login_authorize_heading()}</mm-heading>
@@ -284,32 +284,33 @@
 				<mm-text variant="label" block>{m.login_consent_can({ client: consentClient })}</mm-text>
 				<mm-list dense style="--mm-list-inset: 0">
 					{#each pendingConsent.scope_descriptions as d (d.scope)}
-						<mm-list-item
-							><mm-icon slot="start" name="account-circle"></mm-icon>{scopeCopy[d.scope]?.() ??
-								d.summary}</mm-list-item
-						>
+						<mm-list-item>
+							<mm-icon slot="start" name="account-circle"></mm-icon>{scopeCopy[d.scope]?.() ??
+								d.summary}
+						</mm-list-item>
 					{/each}
 				</mm-list>
 			</div>
 		{/if}
 		<mm-description-list layout="stacked">
-			<mm-description term={m.login_consent_client()} mono
-				>{pendingConsent.client_id}</mm-description
-			>
-			<mm-description term={m.login_consent_returns_to()} mono
-				>{pendingConsent.redirect_uri}</mm-description
-			>
+			<mm-description term={m.login_consent_client()} mono>
+				{pendingConsent.client_id}
+			</mm-description>
+			<mm-description term={m.login_consent_returns_to()} mono>
+				{pendingConsent.redirect_uri}
+			</mm-description>
 		</mm-description-list>
 		<!-- design-check-allow button-caption: the person needs this to decide whether to allow access -->
-		<mm-text variant="caption" tone="secondary" block
-			>{m.login_consent_warning({ command: 'marmot login' })}</mm-text
-		>
+		<mm-text variant="caption" tone="secondary" block>
+			{m.login_consent_warning({ command: 'marmot login' })}
+		</mm-text>
 		<div class="mm-cluster" style="--mm-gap: var(--space-3)">
-			<mm-button disabled={loading} onclick={handleConsentCancel}>{m.login_deny_button()}</mm-button
-			>
-			<mm-button variant="primary" disabled={loading} onclick={handleConsentAllow}
-				>{m.login_authorize_button()}</mm-button
-			>
+			<mm-button disabled={loading} onclick={handleConsentCancel}>
+				{m.login_deny_button()}
+			</mm-button>
+			<mm-button variant="primary" disabled={loading} onclick={handleConsentAllow}>
+				{m.login_authorize_button()}
+			</mm-button>
 		</div>
 		<!-- design-check-allow button-caption: says how to undo the choice above -->
 		<mm-text variant="caption" tone="secondary" block>{m.login_consent_revoke_hint()}</mm-text>
@@ -320,9 +321,9 @@
 			<mm-callout tone="danger" compact urgent>{error}</mm-callout>
 		{/if}
 		<TOTPChallenge verify={verifyTOTP} {loading} />
-		<mm-button variant="ghost" icon="arrow-back" onclick={goBackToLogin}
-			>{m.login_back_to_login_button()}</mm-button
-		>
+		<mm-button variant="ghost" icon="arrow-back" onclick={goBackToLogin}>
+			{m.login_back_to_login_button()}
+		</mm-button>
 	{:else if loginData?.requires_totp_enrollment}
 		<mm-heading level={1} variant="display-title">{m.totp_enrollment_title()}</mm-heading>
 		<mm-text variant="body" tone="secondary" block>{m.totp_enrollment_help()}</mm-text>
@@ -330,9 +331,9 @@
 			enrollmentToken={loginData.mfa_token}
 			onEnrolled={() => void completeSignIn(auth.getToken() || '')}
 		/>
-		<mm-button variant="ghost" icon="arrow-back" onclick={goBackToLogin}
-			>{m.login_back_to_login_button()}</mm-button
-		>
+		<mm-button variant="ghost" icon="arrow-back" onclick={goBackToLogin}>
+			{m.login_back_to_login_button()}
+		</mm-button>
 	{:else if showPasswordChangeForm}
 		<mm-heading level={1} variant="display-title">{m.login_change_password_heading()}</mm-heading>
 		<mm-text variant="body" tone="secondary" block>{m.login_change_password_hint()}</mm-text>
@@ -360,19 +361,19 @@
 				required
 				oninput={(e: Event) => (confirmPassword = valueOf(e))}
 			></mm-text-field>
-			<mm-button class="block" variant="primary" type="submit" disabled={loading}
-				>{m.login_change_password_button()}</mm-button
-			>
+			<mm-button class="block" variant="primary" type="submit" disabled={loading}>
+				{m.login_change_password_button()}
+			</mm-button>
 		</form>
-		<mm-button variant="ghost" icon="arrow-back" onclick={goBackToLogin}
-			>{m.login_back_to_login_button()}</mm-button
-		>
+		<mm-button variant="ghost" icon="arrow-back" onclick={goBackToLogin}>
+			{m.login_back_to_login_button()}
+		</mm-button>
 	{:else}
 		<mm-heading level={1} variant="display-title">{m.login_signin_heading()}</mm-heading>
 		{#if ssoFailed}
-			<mm-callout tone="danger" heading={m.login_sso_failed_heading()}
-				>{m.login_sso_failed_body()}</mm-callout
-			>
+			<mm-callout tone="danger" heading={m.login_sso_failed_heading()}>
+				{m.login_sso_failed_body()}
+			</mm-callout>
 		{/if}
 		<OAuthButtons />
 		<form class="mm-stack fields" onsubmit={handleSubmit}>
@@ -397,9 +398,9 @@
 				required
 				oninput={(e: Event) => (password = valueOf(e))}
 			></mm-text-field>
-			<mm-button class="block" variant="primary" type="submit" disabled={loading}
-				>{m.login_signin_button()}</mm-button
-			>
+			<mm-button class="block" variant="primary" type="submit" disabled={loading}>
+				{m.login_signin_button()}
+			</mm-button>
 		</form>
 		<mm-text variant="caption" tone="secondary" block>{m.login_forgotten_password()}</mm-text>
 	{/if}

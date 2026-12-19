@@ -478,9 +478,9 @@
 	<div class="mm-stack" style="--mm-gap: var(--space-5)">
 		<mm-page-header heading={m.knowledge_heading()}></mm-page-header>
 		<mm-callout tone="danger" heading={failed || m.knowledge_entry_load_error()}>
-			<mm-button slot="actions" size="sm" href={resolve('/knowledge')}
-				>{m.knowledge_entry_back()}</mm-button
-			>
+			<mm-button slot="actions" size="sm" href={resolve('/knowledge')}>
+				{m.knowledge_entry_back()}
+			</mm-button>
 		</mm-callout>
 	</div>
 {:else}
@@ -515,15 +515,15 @@
 				></mm-owner-chip>
 			{/each}
 			{#if canManage}
-				<span slot="owners" style="display: contents"
-					><AssetOwnerPicker {owners} onadd={addOwner} /></span
-				>
+				<span slot="owners" style="display: contents">
+					<AssetOwnerPicker {owners} onadd={addOwner} />
+				</span>
 			{/if}
 			<div slot="actions" class="mm-cluster" style="--mm-gap: var(--space-2)">
 				{#if canManage && !editing}
-					<mm-button variant="secondary" icon="edit" onclick={startEditing}
-						>{m.knowledge_entry_edit()}</mm-button
-					>
+					<mm-button variant="secondary" icon="edit" onclick={startEditing}>
+						{m.knowledge_entry_edit()}
+					</mm-button>
 				{/if}
 				<mm-menu-button
 					variant="secondary"
@@ -534,28 +534,28 @@
 					<mm-menu label={m.knowledge_entry_more()} onmm-select={onAction}>
 						{#if canManage && entry.status && !(entry.review_due && entry.state === 'current')}
 							<mm-menu-group label={m.knowledge_entry_mark_reviewed()}>
-								<mm-menu-item value="review-3" icon="task-alt"
-									>{m.knowledge_review_again_3_months()}</mm-menu-item
-								>
-								<mm-menu-item value="review-6" icon="task-alt"
-									>{m.knowledge_review_again_6_months()}</mm-menu-item
-								>
-								<mm-menu-item value="review-12" icon="task-alt"
-									>{m.knowledge_review_again_a_year()}</mm-menu-item
-								>
+								<mm-menu-item value="review-3" icon="task-alt">
+									{m.knowledge_review_again_3_months()}
+								</mm-menu-item>
+								<mm-menu-item value="review-6" icon="task-alt">
+									{m.knowledge_review_again_6_months()}
+								</mm-menu-item>
+								<mm-menu-item value="review-12" icon="task-alt">
+									{m.knowledge_review_again_a_year()}
+								</mm-menu-item>
 							</mm-menu-group>
 							<mm-menu-separator></mm-menu-separator>
 						{/if}
 						{#if catalogHref}
-							<mm-menu-item value="catalog" icon="travel-explore"
-								>{m.knowledge_entry_open_catalog()}</mm-menu-item
-							>
+							<mm-menu-item value="catalog" icon="travel-explore">
+								{m.knowledge_entry_open_catalog()}
+							</mm-menu-item>
 						{/if}
 						{#if canManage}
 							<mm-menu-separator></mm-menu-separator>
-							<mm-menu-item value="delete" icon="delete" danger
-								>{m.knowledge_entry_delete()}</mm-menu-item
-							>
+							<mm-menu-item value="delete" icon="delete" danger>
+								{m.knowledge_entry_delete()}
+							</mm-menu-item>
 						{/if}
 					</mm-menu>
 				</mm-menu-button>
@@ -566,16 +566,17 @@
 			<div class="mm-stack" style="--mm-gap: var(--space-6); max-width: 46rem">
 				<EntryDetailsForm {kind} bind:draft errors={fieldErrors} assetId={asset.id} />
 				{#if saveError}
-					<mm-callout tone="danger" heading={m.knowledge_entry_save_error()}>{saveError}</mm-callout
-					>
+					<mm-callout tone="danger" heading={m.knowledge_entry_save_error()}>
+						{saveError}
+					</mm-callout>
 				{/if}
 				<div class="mm-cluster footer">
-					<mm-button disabled={saving} onclick={() => (editing = false)}
-						>{m.common_cancel()}</mm-button
-					>
-					<mm-button variant="primary" loading={saving} onclick={save}
-						>{m.knowledge_entry_save()}</mm-button
-					>
+					<mm-button disabled={saving} onclick={() => (editing = false)}>
+						{m.common_cancel()}
+					</mm-button>
+					<mm-button variant="primary" loading={saving} onclick={save}>
+						{m.knowledge_entry_save()}
+					</mm-button>
 				</div>
 			</div>
 		{:else}
@@ -599,20 +600,20 @@
 				>
 					{m.knowledge_callout_historical_body()}
 					{#if statusNote}
-						<mm-text block variant="dense" class="note"
-							><strong>{m.knowledge_status_note_from({ who: statusNote.by })}</strong>
-							{statusNote.note}</mm-text
-						>
+						<mm-text block variant="dense" class="note">
+							<strong>{m.knowledge_status_note_from({ who: statusNote.by })}</strong>
+							{statusNote.note}
+						</mm-text>
 					{/if}
 				</mm-callout>
 			{:else if lifecycle}
 				<mm-callout tone={lifecycle.tone} icon={lifecycle.icon} heading={lifecycle.heading}>
 					{canManage ? lifecycle.body : m.knowledge_callout_pending_body()}
 					{#if statusNote}
-						<mm-text block variant="dense" class="note"
-							><strong>{m.knowledge_status_note_from({ who: statusNote.by })}</strong>
-							{statusNote.note}</mm-text
-						>
+						<mm-text block variant="dense" class="note">
+							<strong>{m.knowledge_status_note_from({ who: statusNote.by })}</strong>
+							{statusNote.note}
+						</mm-text>
 					{/if}
 					{#if canManage && lifecycle.primary}
 						<mm-button
@@ -622,8 +623,9 @@
 							loading={moving === lifecycle.primary.to}
 							disabled={!!moving}
 							onclick={() => lifecycle?.primary && takeStep(lifecycle.primary)}
-							>{lifecycle.primary.label}</mm-button
 						>
+							{lifecycle.primary.label}
+						</mm-button>
 					{/if}
 					{#if canManage && lifecycle.secondary}
 						<mm-button
@@ -633,8 +635,9 @@
 							loading={moving === lifecycle.secondary.to}
 							disabled={!!moving}
 							onclick={() => lifecycle?.secondary && takeStep(lifecycle.secondary)}
-							>{lifecycle.secondary.label}</mm-button
 						>
+							{lifecycle.secondary.label}
+						</mm-button>
 					{/if}
 				</mm-callout>
 			{:else if entry.state === 'pending'}
@@ -654,9 +657,9 @@
 				<mm-callout tone="info" heading={m.knowledge_callout_unset()}>
 					{m.knowledge_callout_unset_body()}
 					{#if canManage}
-						<mm-button slot="actions" size="sm" onclick={startEditing}
-							>{m.knowledge_entry_edit()}</mm-button
-						>
+						<mm-button slot="actions" size="sm" onclick={startEditing}>
+							{m.knowledge_entry_edit()}
+						</mm-button>
 					{/if}
 				</mm-callout>
 			{:else if entry.review_due && entry.state === 'current'}
@@ -672,11 +675,13 @@
 							size="sm"
 							variant="primary"
 							loading={reviewing}
-							onclick={() => review(6)}>{m.knowledge_lifecycle_mark_reviewed()}</mm-button
+							onclick={() => review(6)}
 						>
-						<mm-button slot="actions" size="sm" variant="secondary" onclick={startEditing}
-							>{m.knowledge_lifecycle_update()}</mm-button
-						>
+							{m.knowledge_lifecycle_mark_reviewed()}
+						</mm-button>
+						<mm-button slot="actions" size="sm" variant="secondary" onclick={startEditing}>
+							{m.knowledge_lifecycle_update()}
+						</mm-button>
 					{/if}
 				</mm-callout>
 			{/if}
@@ -724,8 +729,10 @@
 								variant="ghost"
 								icon="edit"
 								loading={openingLinks}
-								onclick={openLinks}>{m.knowledge_links_manage()}</mm-button
+								onclick={openLinks}
 							>
+								{m.knowledge_links_manage()}
+							</mm-button>
 						{/if}
 					</div>
 
@@ -740,11 +747,13 @@
 											<a
 												class="mm-link link-name"
 												href={resolve(refPath(l.target) as '/')}
-												title={l.target.name}>{l.target.name}</a
+												title={l.target.name}
 											>
-											{#if l.target.type}<mm-text variant="caption" tone="secondary" block
-													>{typeLabel(l.target.type)}</mm-text
-												>{/if}
+												{l.target.name}
+											</a>
+											{#if l.target.type}<mm-text variant="caption" tone="secondary" block>
+													{typeLabel(l.target.type)}
+												</mm-text>{/if}
 										</span>
 									</li>
 								{/each}
@@ -752,9 +761,9 @@
 						</div>
 					{/each}
 					{#if moreLinks}
-						<mm-link href={resolve('/knowledge/[id]/links', { id: asset.id })}
-							>{m.knowledge_links_see_all({ count: entry.link_count })}</mm-link
-						>
+						<mm-link href={resolve('/knowledge/[id]/links', { id: asset.id })}>
+							{m.knowledge_links_see_all({ count: entry.link_count })}
+						</mm-link>
 					{/if}
 					{#if entry.rules.length}
 						<div class="mm-stack" style="--mm-gap: var(--space-2)">
@@ -764,8 +773,9 @@
 									<li>
 										<span>{ruleLabel(r)}</span>
 										<mm-text variant="caption" tone="secondary">
-											<mm-link href={resolve(ruleDiscoverHref(r) as '/')}>{ruleCoverage(r)}</mm-link
-											>
+											<mm-link href={resolve(ruleDiscoverHref(r) as '/')}>
+												{ruleCoverage(r)}
+											</mm-link>
 										</mm-text>
 									</li>
 								{/each}
@@ -778,19 +788,19 @@
 
 					{#if entry.supersedes}
 						<div class="mm-stack" style="--mm-gap: var(--space-2)">
-							<mm-text variant="label" tone="secondary" block
-								>{m.knowledge_group_replaces()}</mm-text
-							>
-							<mm-link href={resolve('/knowledge/[id]', { id: entry.supersedes.id })}
-								>{entry.supersedes.name}</mm-link
-							>
+							<mm-text variant="label" tone="secondary" block>
+								{m.knowledge_group_replaces()}
+							</mm-text>
+							<mm-link href={resolve('/knowledge/[id]', { id: entry.supersedes.id })}>
+								{entry.supersedes.name}
+							</mm-link>
 						</div>
 					{/if}
 					{#if entry.superseded_by.length}
 						<div class="mm-stack" style="--mm-gap: var(--space-2)">
-							<mm-text variant="label" tone="secondary" block
-								>{m.knowledge_replaced_by_label()}</mm-text
-							>
+							<mm-text variant="label" tone="secondary" block>
+								{m.knowledge_replaced_by_label()}
+							</mm-text>
 							<ul class="refs">
 								{#each entry.superseded_by as r (r.id)}
 									<li>
@@ -803,20 +813,20 @@
 
 					<div class="meta">
 						{#if entry.last_reviewed_at}
-							<mm-text variant="caption" tone="secondary" block
-								>{m.knowledge_meta_reviewed({
+							<mm-text variant="caption" tone="secondary" block>
+								{m.knowledge_meta_reviewed({
 									when: formatRelativeTime(entry.last_reviewed_at),
 									who: entry.last_reviewed_by || m.common_unknown()
-								})}</mm-text
-							>
+								})}
+							</mm-text>
 						{/if}
 						{#if entry.updated_at}
-							<mm-text variant="caption" tone="secondary" block
-								>{m.knowledge_meta_changed({
+							<mm-text variant="caption" tone="secondary" block>
+								{m.knowledge_meta_changed({
 									when: formatRelativeTime(entry.updated_at),
 									who: entry.updated_by || m.common_unknown()
-								})}</mm-text
-							>
+								})}
+							</mm-text>
 						{/if}
 					</div>
 				</aside>
@@ -840,18 +850,18 @@
 						onchange={(v) => linkDraft && (linkDraft = { ...linkDraft, links: v })}
 					/>
 				{:else}
-					<mm-callout tone="info" heading={m.knowledge_links_too_many()}
-						>{m.knowledge_links_too_many_body()}</mm-callout
-					>
+					<mm-callout tone="info" heading={m.knowledge_links_too_many()}>
+						{m.knowledge_links_too_many_body()}
+					</mm-callout>
 				{/if}
 				<RulesEditor
 					value={linkDraft.rules}
 					onchange={(v) => linkDraft && (linkDraft = { ...linkDraft, rules: v })}
 				/>
 				{#if linksError}
-					<mm-callout tone="danger" heading={m.knowledge_entry_save_error()}
-						>{linksError}</mm-callout
-					>
+					<mm-callout tone="danger" heading={m.knowledge_entry_save_error()}>
+						{linksError}
+					</mm-callout>
 				{/if}
 			</div>
 		{/if}
@@ -860,12 +870,12 @@
 			class="mm-cluster"
 			style="--mm-gap: var(--space-2); justify-content: flex-end"
 		>
-			<mm-button disabled={savingLinks} onclick={() => (linksOpen = false)}
-				>{m.common_cancel()}</mm-button
-			>
-			<mm-button variant="primary" loading={savingLinks} onclick={saveLinks}
-				>{m.knowledge_entry_save()}</mm-button
-			>
+			<mm-button disabled={savingLinks} onclick={() => (linksOpen = false)}>
+				{m.common_cancel()}
+			</mm-button>
+			<mm-button variant="primary" loading={savingLinks} onclick={saveLinks}>
+				{m.knowledge_entry_save()}
+			</mm-button>
 		</div>
 	</mm-dialog>
 
@@ -910,8 +920,9 @@
 					></mm-textarea>
 				{/if}
 				{#if stepError}
-					<mm-callout tone="danger" heading={m.knowledge_entry_save_error()}>{stepError}</mm-callout
-					>
+					<mm-callout tone="danger" heading={m.knowledge_entry_save_error()}>
+						{stepError}
+					</mm-callout>
 				{/if}
 			</div>
 		{/if}
@@ -920,12 +931,12 @@
 			class="mm-cluster"
 			style="--mm-gap: var(--space-2); justify-content: flex-end"
 		>
-			<mm-button disabled={!!moving} onclick={() => (stepDialog = null)}
-				>{m.common_cancel()}</mm-button
-			>
-			<mm-button variant="primary" loading={!!moving} onclick={confirmStep}
-				>{stepDialog?.label}</mm-button
-			>
+			<mm-button disabled={!!moving} onclick={() => (stepDialog = null)}>
+				{m.common_cancel()}
+			</mm-button>
+			<mm-button variant="primary" loading={!!moving} onclick={confirmStep}>
+				{stepDialog?.label}
+			</mm-button>
 		</div>
 	</mm-dialog>
 

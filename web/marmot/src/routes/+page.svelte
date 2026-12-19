@@ -660,9 +660,9 @@
 				heading={m.home_agents_empty_heading()}
 				description={m.home_agents_empty()}
 			>
-				<mm-button slot="action" icon="smart-toy" onclick={() => (connect = 'agent')}
-					>{m.home_step_agent_action()}</mm-button
-				>
+				<mm-button slot="action" icon="smart-toy" onclick={() => (connect = 'agent')}>
+					{m.home_step_agent_action()}
+				</mm-button>
 			</mm-empty-state>
 		</mm-panel>
 	{:else}
@@ -759,8 +759,9 @@
 		<mm-page-header heading={greeting}></mm-page-header>
 		<mm-callout tone="danger" heading={m.home_unreachable_heading()}>
 			{m.home_unreachable_body()}
-			<mm-button slot="actions" size="sm" icon="refresh" onclick={retry}>{m.home_retry()}</mm-button
-			>
+			<mm-button slot="actions" size="sm" icon="refresh" onclick={retry}>
+				{m.home_retry()}
+			</mm-button>
 		</mm-callout>
 	</div>
 {:else if onboarding}
@@ -771,9 +772,9 @@
 					heading={firstName ? m.home_welcome({ name: firstName }) : m.home_welcome_anonymous()}
 					description={blank ? m.home_welcome_empty() : m.home_welcome_first_run()}
 				>
-					<mm-button slot="actions" icon="link" onclick={() => (connect = 'agent')}
-						>{m.home_connect_button()}</mm-button
-					>
+					<mm-button slot="actions" icon="link" onclick={() => (connect = 'agent')}>
+						{m.home_connect_button()}
+					</mm-button>
 				</mm-page-header>
 				<div class="max-w-[44rem]">
 					<SetupChecklist
@@ -807,9 +808,9 @@
 					</mm-menu>
 				</mm-menu-button>
 			{/if}
-			<mm-button slot="actions" icon="link" onclick={() => (connect = 'agent')}
-				>{m.home_connect_button()}</mm-button
-			>
+			<mm-button slot="actions" icon="link" onclick={() => (connect = 'agent')}>
+				{m.home_connect_button()}
+			</mm-button>
 		</mm-page-header>
 		{@render kpis()}
 		<div class="mm-split">

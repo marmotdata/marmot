@@ -63,9 +63,9 @@
 	onmm-toggle={(e: CustomEvent<{ open: boolean }>) => (open = e.detail.open)}
 	style="--mm-popover-max-width: 26rem"
 >
-	<mm-button slot="trigger" variant="ghost" size="sm" icon="add"
-		>{m.asset_page_add_link()}</mm-button
-	>
+	<mm-button slot="trigger" variant="ghost" size="sm" icon="add">
+		{m.asset_page_add_link()}
+	</mm-button>
 	<div class="mm-stack" style="--mm-gap: var(--space-4); min-inline-size: 22rem">
 		{#if links && links.length > 0}
 			<mm-list dense aria-label={m.asset_page_links_heading()}>
@@ -106,9 +106,9 @@
 				<mm-text variant="dense" tone="danger" block role="alert">{saveError}</mm-text>
 			{/if}
 			<div class="mm-cluster">
-				<mm-button type="submit" variant="primary" size="sm" icon="add" loading={saving}
-					>{m.asset_page_add_link()}</mm-button
-				>
+				<mm-button type="submit" variant="primary" size="sm" icon="add" loading={saving}>
+					{m.asset_page_add_link()}
+				</mm-button>
 			</div>
 		</form>
 	</div>

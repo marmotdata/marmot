@@ -344,9 +344,9 @@
 		{#if pluginHint}
 			<mm-text variant="caption" tone="secondary" block class="pull-up">
 				{m.assetnew_plugin_hint({ name: pluginHint.name })}
-				<mm-link href={`${resolve('/pipelines/new')}?plugin=${encodeURIComponent(pluginHint.id)}`}
-					>{m.assetnew_plugin_connect({ name: pluginHint.name })}</mm-link
-				>
+				<mm-link href={`${resolve('/pipelines/new')}?plugin=${encodeURIComponent(pluginHint.id)}`}>
+					{m.assetnew_plugin_connect({ name: pluginHint.name })}
+				</mm-link>
 			</mm-text>
 		{/if}
 
@@ -439,24 +439,24 @@
 		{#if !open.tags || !open.terms || !open.links || !open.metadata}
 			<div class="mm-cluster more" role="group" aria-label={m.assetnew_add_more_label()}>
 				{#if !open.tags}
-					<mm-button variant="ghost" size="sm" icon="add" onclick={() => reveal('tags')}
-						>{m.common_tags()}</mm-button
-					>
+					<mm-button variant="ghost" size="sm" icon="add" onclick={() => reveal('tags')}>
+						{m.common_tags()}
+					</mm-button>
 				{/if}
 				{#if !open.terms}
-					<mm-button variant="ghost" size="sm" icon="add" onclick={() => reveal('terms')}
-						>{m.assetnew_terms_heading()}</mm-button
-					>
+					<mm-button variant="ghost" size="sm" icon="add" onclick={() => reveal('terms')}>
+						{m.assetnew_terms_heading()}
+					</mm-button>
 				{/if}
 				{#if !open.links}
-					<mm-button variant="ghost" size="sm" icon="add" onclick={() => reveal('links')}
-						>{m.assetnew_links_heading()}</mm-button
-					>
+					<mm-button variant="ghost" size="sm" icon="add" onclick={() => reveal('links')}>
+						{m.assetnew_links_heading()}
+					</mm-button>
 				{/if}
 				{#if !open.metadata}
-					<mm-button variant="ghost" size="sm" icon="add" onclick={() => reveal('metadata')}
-						>{m.assetnew_metadata_heading()}</mm-button
-					>
+					<mm-button variant="ghost" size="sm" icon="add" onclick={() => reveal('metadata')}>
+						{m.assetnew_metadata_heading()}
+					</mm-button>
 				{/if}
 			</div>
 		{/if}
@@ -473,9 +473,9 @@
 			></mm-checkbox>
 			<div class="mm-cluster" style="--mm-gap: var(--space-2)">
 				<mm-button href={resolve('/discover')}>{m.common_cancel()}</mm-button>
-				<mm-button variant="primary" type="submit" loading={saving}
-					>{m.assetnew_create_asset_button()}</mm-button
-				>
+				<mm-button variant="primary" type="submit" loading={saving}>
+					{m.assetnew_create_asset_button()}
+				</mm-button>
 			</div>
 		</div>
 	</form>

@@ -136,39 +136,43 @@
 					onclick={() => {
 						useToken = false;
 						onchange(undefined);
-					}}>{m.community_sign_in_use_provider({ provider })}</mm-button
+					}}
 				>
+					{m.community_sign_in_use_provider({ provider })}
+				</mm-button>
 			</div>
 		{:else}
 			<p class="mm-caption m-0">
 				{m.community_sign_in_not_registered({ provider })}
-				<a class="mm-link" href={resolve('/settings/integrations')}
-					>{m.community_sign_in_integrations_link()}</a
-				>
+				<a class="mm-link" href={resolve('/settings/integrations')}>
+					{m.community_sign_in_integrations_link()}
+				</a>
 			</p>
 		{/if}
 	{:else if connected}
 		<div class="mm-cluster" style="--mm-gap: var(--space-3)">
-			<mm-status-pill status="success" icon="check"
-				>{m.community_sign_in_connected({ provider })}</mm-status-pill
-			>
-			<mm-button size="sm" variant="ghost" onclick={() => onchange(undefined)}
-				>{m.community_sign_in_disconnect()}</mm-button
-			>
+			<mm-status-pill status="success" icon="check">
+				{m.community_sign_in_connected({ provider })}
+			</mm-status-pill>
+			<mm-button size="sm" variant="ghost" onclick={() => onchange(undefined)}>
+				{m.community_sign_in_disconnect()}
+			</mm-button>
 		</div>
 	{:else}
 		<div class="mm-cluster" style="--mm-gap: var(--space-3)">
-			<mm-button variant="secondary" icon="login" loading={pending} onclick={connect}
-				>{m.community_sign_in_button({ provider })}</mm-button
-			>
+			<mm-button variant="secondary" icon="login" loading={pending} onclick={connect}>
+				{m.community_sign_in_button({ provider })}
+			</mm-button>
 			<mm-button
 				size="sm"
 				variant="ghost"
 				onclick={() => {
 					useToken = true;
 					onchange(undefined);
-				}}>{m.community_sign_in_use_token()}</mm-button
+				}}
 			>
+				{m.community_sign_in_use_token()}
+			</mm-button>
 		</div>
 	{/if}
 	{#if error}

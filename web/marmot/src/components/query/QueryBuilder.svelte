@@ -60,8 +60,10 @@
 				size="sm"
 				icon={icon || undefined}
 				loading={busy}
-				onclick={() => onRunClick?.(value)}>{runButtonText}</mm-button
+				onclick={() => onRunClick?.(value)}
 			>
+				{runButtonText}
+			</mm-button>
 		</div>
 	{/if}
 </div>

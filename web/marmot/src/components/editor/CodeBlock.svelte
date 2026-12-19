@@ -52,8 +52,10 @@
 			variant="ghost"
 			size="sm"
 			icon={copySuccess ? 'check' : 'content-copy'}
-			onclick={copyToClipboard}>{copySuccess ? m.common_copied() : m.common_copy()}</mm-button
+			onclick={copyToClipboard}
 		>
+			{copySuccess ? m.common_copied() : m.common_copy()}
+		</mm-button>
 	</div>
 	<pre class="overflow-x-auto"><code bind:this={element} class="language-{language}"
 			>{formatted}</code

@@ -398,8 +398,10 @@
 					slot="actions"
 					variant="secondary"
 					icon="arrow-back"
-					onclick={() => setFull(false)}>{m.lineage_back_to({ name: currentAsset.name })}</mm-button
+					onclick={() => setFull(false)}
 				>
+					{m.lineage_back_to({ name: currentAsset.name })}
+				</mm-button>
 				<mm-menu-button
 					slot="actions"
 					variant="ghost"
@@ -448,8 +450,10 @@
 					variant="ghost"
 					size="sm"
 					icon="expand-less"
-					onclick={() => expandedGroups.clear()}>{m.lineage_collapse_groups()}</mm-button
+					onclick={() => expandedGroups.clear()}
 				>
+					{m.lineage_collapse_groups()}
+				</mm-button>
 			{/if}
 		</mm-lineage-canvas>
 		{#if full && selectedNode}

@@ -35,8 +35,9 @@
 	{#if client === 'claude-code'}
 		<mm-code-sample language="shell" wrap label={m.home_connect_terminal()} code={claudeCode}
 		></mm-code-sample>
-		<mm-text variant="caption" tone="secondary" block>{m.home_connect_claude_code_signin()}</mm-text
-		>
+		<mm-text variant="caption" tone="secondary" block>
+			{m.home_connect_claude_code_signin()}
+		</mm-text>
 	{:else if client === 'cursor'}
 		<mm-code-sample language="json" filename=".cursor/mcp.json" code={cursor}></mm-code-sample>
 		<mm-text variant="caption" tone="secondary" block>{m.home_connect_cursor_signin()}</mm-text>

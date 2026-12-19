@@ -113,9 +113,9 @@
 					{/each}
 				</mm-list>
 				<div slot="footer">
-					<mm-link href={`${resolve('/discover')}?q=${encodeURIComponent(trimmed)}`}
-						>{m.assetrules_open_in_discover()}</mm-link
-					>
+					<mm-link href={`${resolve('/discover')}?q=${encodeURIComponent(trimmed)}`}>
+						{m.assetrules_open_in_discover()}
+					</mm-link>
 				</div>
 			{/if}
 		</mm-panel>

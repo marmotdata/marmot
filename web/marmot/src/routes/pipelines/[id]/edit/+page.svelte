@@ -306,9 +306,9 @@
 
 {#if loadError}
 	<mm-callout tone="danger" heading={loadError}>
-		<mm-button slot="actions" size="sm" variant="secondary" href={resolve('/runs')}
-			>{m.plugins_back_to_plugins()}</mm-button
-		>
+		<mm-button slot="actions" size="sm" variant="secondary" href={resolve('/runs')}>
+			{m.plugins_back_to_plugins()}
+		</mm-button>
 	</mm-callout>
 {:else}
 	<div class="mm-stack" style="max-inline-size: 72rem">
@@ -396,13 +396,13 @@
 
 					<hr class="mm-rule" />
 					<div class="mm-cluster">
-						<mm-button variant="ghost" href={resolve('/runs/[id]', { id: pipelineId })}
-							>{m.common_cancel()}</mm-button
-						>
+						<mm-button variant="ghost" href={resolve('/runs/[id]', { id: pipelineId })}>
+							{m.common_cancel()}
+						</mm-button>
 						<span class="mm-push"></span>
-						<mm-button variant="primary" type="submit" loading={saving} disabled={saving}
-							>{gate.needs ? m.community_allow_and_save() : m.pipelines_save_changes()}</mm-button
-						>
+						<mm-button variant="primary" type="submit" loading={saving} disabled={saving}>
+							{gate.needs ? m.community_allow_and_save() : m.pipelines_save_changes()}
+						</mm-button>
 					</div>
 				</div>
 
@@ -414,17 +414,19 @@
 					{#if plugin}
 						<PluginSummary {plugin} />
 						<!-- design-check-allow button-caption: says why the plugin cannot be changed -->
-						<mm-text block variant="caption" tone="secondary"
-							>{m.pipelines_plugin_locked_hint()}</mm-text
-						>
+						<mm-text block variant="caption" tone="secondary">
+							{m.pipelines_plugin_locked_hint()}
+						</mm-text>
 						<div>
 							<mm-button
 								variant="secondary"
 								icon="cable"
 								loading={testing}
 								disabled={testing || saving}
-								onclick={runConnectionTest}>{m.pipelines_test_connection()}</mm-button
+								onclick={runConnectionTest}
 							>
+								{m.pipelines_test_connection()}
+							</mm-button>
 						</div>
 					{/if}
 				</aside>

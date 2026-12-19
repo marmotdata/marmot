@@ -37,11 +37,11 @@
 
 <mm-list-item data-testid="community-row" data-plugin={record.id}>
 	<span slot="secondary" class="mm-stack" style="--mm-gap: 0">
-		<span
-			>{blocked
+		<span>
+			{blocked
 				? (record.disabled_reason ?? m.community_row_disabled())
-				: m.community_row_version({ version: record.version })}</span
-		>
+				: m.community_row_version({ version: record.version })}
+		</span>
 		<span>{m.community_third_party_published_by({ owner: communityOwner(record.id) })}</span>
 	</span>
 	<mm-icon slot="start" name="extension" aria-hidden="true"></mm-icon>
@@ -51,8 +51,9 @@
 		{#if blocked}
 			<mm-status-pill status="danger" icon="block">{m.community_row_blocked()}</mm-status-pill>
 		{:else if update}
-			<mm-status-pill status="info" icon="sync">{m.community_row_update_available()}</mm-status-pill
-			>
+			<mm-status-pill status="info" icon="sync">
+				{m.community_row_update_available()}
+			</mm-status-pill>
 		{/if}
 	</span>
 	<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-2)">
@@ -61,8 +62,10 @@
 				class="mm-link mm-caption"
 				href={changelogUrl(record.source_repository, update)}
 				target="_blank"
-				rel="external noopener noreferrer">{m.community_row_changelog()}</a
+				rel="external noopener noreferrer"
 			>
+				{m.community_row_changelog()}
+			</a>
 			{#if canManage}
 				<mm-button
 					size="sm"
@@ -70,14 +73,16 @@
 					icon="sync"
 					loading={busy}
 					disabled={busy}
-					onclick={() => onUpdate(update)}>{m.community_row_update({ version: update })}</mm-button
+					onclick={() => onUpdate(update)}
 				>
+					{m.community_row_update({ version: update })}
+				</mm-button>
 			{/if}
 		{/if}
 		{#if canManage}
-			<mm-button size="sm" variant="ghost" icon="delete" disabled={busy} onclick={onRemove}
-				>{m.community_row_remove()}</mm-button
-			>
+			<mm-button size="sm" variant="ghost" icon="delete" disabled={busy} onclick={onRemove}>
+				{m.community_row_remove()}
+			</mm-button>
 		{/if}
 	</span>
 </mm-list-item>

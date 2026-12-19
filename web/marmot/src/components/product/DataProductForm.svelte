@@ -266,8 +266,10 @@
 									size="sm"
 									variant="ghost"
 									label={m.products_unpick_named({ name: asset.name })}
-									onclick={() => removeAsset(asset)}>{m.common_remove()}</mm-button
+									onclick={() => removeAsset(asset)}
 								>
+									{m.common_remove()}
+								</mm-button>
 							</mm-list-item>
 						{/each}
 					</mm-list>
@@ -283,13 +285,13 @@
 
 				<div class="mm-cluster" style="--mm-gap: var(--space-2)">
 					{#if !picking}
-						<mm-button size="sm" icon="add" onclick={() => (picking = true)}
-							>{m.products_pick_assets()}</mm-button
-						>
+						<mm-button size="sm" icon="add" onclick={() => (picking = true)}>
+							{m.products_pick_assets()}
+						</mm-button>
 					{/if}
-					<mm-button size="sm" icon="add" onclick={addRule}
-						>{rules.length > 0 ? m.products_add_another_rule() : m.products_add_rule()}</mm-button
-					>
+					<mm-button size="sm" icon="add" onclick={addRule}>
+						{rules.length > 0 ? m.products_add_another_rule() : m.products_add_rule()}
+					</mm-button>
 				</div>
 			</div>
 		</mm-section>
@@ -309,14 +311,14 @@
 		{#if !showTags || !showMetadata}
 			<div class="mm-cluster more" role="group" aria-label={m.products_more_details()}>
 				{#if !showTags}
-					<mm-button variant="ghost" size="sm" icon="add" onclick={() => (showTags = true)}
-						>{m.common_tags()}</mm-button
-					>
+					<mm-button variant="ghost" size="sm" icon="add" onclick={() => (showTags = true)}>
+						{m.common_tags()}
+					</mm-button>
 				{/if}
 				{#if !showMetadata}
-					<mm-button variant="ghost" size="sm" icon="add" onclick={() => (showMetadata = true)}
-						>{m.products_tab_metadata()}</mm-button
-					>
+					<mm-button variant="ghost" size="sm" icon="add" onclick={() => (showMetadata = true)}>
+						{m.products_tab_metadata()}
+					</mm-button>
 				{/if}
 			</div>
 		{/if}
@@ -333,8 +335,9 @@
 			></mm-checkbox>
 			<div class="mm-cluster" style="--mm-gap: var(--space-2)">
 				<mm-button href={resolve('/products')}>{m.common_cancel()}</mm-button>
-				<mm-button variant="primary" type="submit" loading={saving}>{m.products_create()}</mm-button
-				>
+				<mm-button variant="primary" type="submit" loading={saving}>
+					{m.products_create()}
+				</mm-button>
 			</div>
 		</div>
 	</form>

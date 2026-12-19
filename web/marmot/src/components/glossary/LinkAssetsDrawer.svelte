@@ -180,8 +180,10 @@
 								pressed="true"
 								label={m.glossary_unlink_label({ name: a.name })}
 								loading={busy === a.id}
-								onclick={() => unlink(a, i)}>{m.glossary_linked_button()}</mm-button
+								onclick={() => unlink(a, i)}
 							>
+								{m.glossary_linked_button()}
+							</mm-button>
 						</mm-list-item>
 					{/each}
 				</mm-list>
@@ -230,8 +232,10 @@
 									icon="add"
 									label={m.glossary_link_button_label({ name: a.name })}
 									loading={busy === a.id}
-									onclick={() => link(a, i)}>{m.glossary_link_button()}</mm-button
+									onclick={() => link(a, i)}
 								>
+									{m.glossary_link_button()}
+								</mm-button>
 							</mm-list-item>
 						{/each}
 					</mm-list>

@@ -145,16 +145,18 @@
 								<mm-list-item secondary={t.definition}>
 									{t.name}
 									{#if added}
-										<mm-text slot="end" variant="caption" tone="secondary"
-											>{m.asset_page_term_linked()}</mm-text
-										>
+										<mm-text slot="end" variant="caption" tone="secondary">
+											{m.asset_page_term_linked()}
+										</mm-text>
 									{:else}
 										<mm-button
 											slot="end"
 											size="sm"
 											disabled={savingTerm}
-											onclick={() => addTerm(t.id)}>{m.asset_page_link_button()}</mm-button
+											onclick={() => addTerm(t.id)}
 										>
+											{m.asset_page_link_button()}
+										</mm-button>
 									{/if}
 								</mm-list-item>
 							{/each}
@@ -175,8 +177,10 @@
 						<mm-tag
 							href={resolve('/glossary/[[id]]', { id: t.term_id })}
 							removable={canManageAssets}
-							onmm-remove={() => removeTerm(t.term_id)}>{t.term_name}</mm-tag
+							onmm-remove={() => removeTerm(t.term_id)}
 						>
+							{t.term_name}
+						</mm-tag>
 					{/each}
 				</div>
 			{/if}

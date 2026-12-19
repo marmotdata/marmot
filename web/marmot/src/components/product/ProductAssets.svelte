@@ -162,14 +162,14 @@
 		href={params ? resolve('/discover/[type]/[service]/[name]', params) : undefined}
 		secondary={caption(member)}
 	>
-		<span slot="start" style="display: contents"
-			><AssetMark
+		<span slot="start" style="display: contents">
+			<AssetMark
 				asset={{
 					type: member.type,
 					provider: member.providers.length === 1 ? member.providers[0] : member.type
 				}}
-			/></span
-		>
+			/>
+		</span>
 		{member.name}
 		{#if level || removable}
 			<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-4)">
@@ -180,8 +180,10 @@
 						variant="ghost"
 						loading={removing === member.asset_id}
 						label={m.products_remove_named({ name: member.name, product: product.name })}
-						onclick={() => remove(member)}>{m.common_remove()}</mm-button
+						onclick={() => remove(member)}
 					>
+						{m.common_remove()}
+					</mm-button>
 				{/if}
 			</span>
 		{/if}
@@ -210,9 +212,9 @@
 		seed={4}
 	>
 		{#if canManage}
-			<mm-button slot="action" icon="add" onclick={() => (picking = true)}
-				>{m.products_add_asset()}</mm-button
-			>
+			<mm-button slot="action" icon="add" onclick={() => (picking = true)}>
+				{m.products_add_asset()}
+			</mm-button>
 		{/if}
 	</mm-empty-state>
 {:else}
@@ -228,9 +230,9 @@
 
 		<mm-section heading={m.products_added_manually()}>
 			{#if canManage && !picking}
-				<mm-button slot="actions" size="sm" icon="add" onclick={() => (picking = true)}
-					>{m.products_add_asset()}</mm-button
-				>
+				<mm-button slot="actions" size="sm" icon="add" onclick={() => (picking = true)}>
+					{m.products_add_asset()}
+				</mm-button>
 			{/if}
 			<div class="mm-stack" style="--mm-gap: var(--space-4)">
 				{#if picking}
@@ -245,9 +247,9 @@
 				{:else if manual.failed}
 					<mm-callout tone="danger" compact heading={m.products_assets_load_failed()}></mm-callout>
 				{:else if manual.total === 0}
-					<mm-text variant="dense" tone="secondary"
-						>{query ? m.products_no_matching_assets() : m.products_no_manual_assets()}</mm-text
-					>
+					<mm-text variant="dense" tone="secondary">
+						{query ? m.products_no_matching_assets() : m.products_no_manual_assets()}
+					</mm-text>
 				{:else}
 					<mm-list aria-label={m.products_added_manually()} style="--mm-list-inset: 0">
 						{#each manual.members as member (member.asset_id)}
@@ -269,9 +271,9 @@
 							<div class="mm-cluster mm-cluster--between">
 								<mm-text variant="label" tone="secondary">{rule.name}</mm-text>
 								{#if canManage && onEditRule}
-									<mm-button size="sm" variant="ghost" onclick={() => onEditRule(rule)}
-										>{m.products_edit_rule()}</mm-button
-									>
+									<mm-button size="sm" variant="ghost" onclick={() => onEditRule(rule)}>
+										{m.products_edit_rule()}
+									</mm-button>
 								{/if}
 							</div>
 							{#if group.loading && group.members.length === 0}
@@ -280,9 +282,9 @@
 								<mm-callout tone="warning" compact heading={m.products_assets_load_failed()}
 								></mm-callout>
 							{:else if group.total === 0}
-								<mm-text variant="dense" tone="secondary"
-									>{rule.is_enabled ? m.products_rule_no_matches() : m.products_rule_off()}</mm-text
-								>
+								<mm-text variant="dense" tone="secondary">
+									{rule.is_enabled ? m.products_rule_no_matches() : m.products_rule_off()}
+								</mm-text>
 							{:else}
 								<mm-list
 									aria-label={m.products_from_rule_named({ name: rule.name })}

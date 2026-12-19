@@ -12,12 +12,12 @@
 {:else if result?.succeeded}
 	<mm-callout tone="success" heading={m.pipelines_test_ok()}>
 		<mm-description-list layout="inline-grid" columns={2}>
-			<mm-description term={m.pipelines_tables_visible()}
-				>{formatNumber(result.tables)}</mm-description
-			>
-			<mm-description term={m.pipelines_assets_visible()}
-				>{formatNumber(result.assets)}</mm-description
-			>
+			<mm-description term={m.pipelines_tables_visible()}>
+				{formatNumber(result.tables)}
+			</mm-description>
+			<mm-description term={m.pipelines_assets_visible()}>
+				{formatNumber(result.assets)}
+			</mm-description>
 		</mm-description-list>
 	</mm-callout>
 {:else if result?.timed_out}

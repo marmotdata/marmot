@@ -268,9 +268,9 @@
 	<div class="mm-page mm-stack glossary-empty">
 		<mm-page-header heading={m.glossary_heading()} compact count={0}>
 			{#if canManage}
-				<mm-button slot="actions" variant="primary" icon="add" href={newTermHref()}
-					>{m.glossary_create_term_button()}</mm-button
-				>
+				<mm-button slot="actions" variant="primary" icon="add" href={newTermHref()}>
+					{m.glossary_create_term_button()}
+				</mm-button>
 			{/if}
 		</mm-page-header>
 		<mm-empty-state
@@ -290,8 +290,10 @@
 								variant="ghost"
 								icon="add"
 								label={m.glossary_starter_add_label({ name: s.name() })}
-								href={newTermHref(s.name())}>{m.glossary_starter_add()}</mm-button
+								href={newTermHref(s.name())}
 							>
+								{m.glossary_starter_add()}
+							</mm-button>
 						</mm-list-item>
 					{/each}
 				</mm-list>
@@ -314,9 +316,9 @@
 					{#if !error && loaded}<span class="mm-count">{total}</span>{/if}
 				</h2>
 				{#if canManage}
-					<mm-button variant="primary" size="sm" icon="add" href={newTermHref()}
-						>{m.glossary_create_term_button()}</mm-button
-					>
+					<mm-button variant="primary" size="sm" icon="add" href={newTermHref()}>
+						{m.glossary_create_term_button()}
+					</mm-button>
 				{/if}
 			</div>
 			<mm-search-field

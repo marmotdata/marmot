@@ -110,8 +110,10 @@
 				onmm-remove={(e: Event) => {
 					e.preventDefault();
 					removeTag(tag);
-				}}>{tag}</mm-tag
+				}}
 			>
+				{tag}
+			</mm-tag>
 		{/each}
 
 		{#if showTagInput}
@@ -153,8 +155,10 @@
 				variant="ghost"
 				icon="add"
 				disabled={saving}
-				onclick={() => (showTagInput = true)}>{m.tags_add_tag()}</mm-button
+				onclick={() => (showTagInput = true)}
 			>
+				{m.tags_add_tag()}
+			</mm-button>
 		{/if}
 	</div>
 

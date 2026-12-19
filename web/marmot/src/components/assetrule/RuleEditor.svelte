@@ -317,8 +317,9 @@
 				<mm-callout
 					tone="danger"
 					heading={rule ? m.assetrules_update_error() : m.assetrules_create_error()}
-					>{error}</mm-callout
 				>
+					{error}
+				</mm-callout>
 			{/if}
 			<div class="mm-cluster">
 				<mm-button variant="primary" type="submit" loading={saving} disabled={saving}>

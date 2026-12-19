@@ -109,16 +109,16 @@
 		<mm-blade-section heading={m.asset_page_at_a_glance()}>
 			<mm-description-list>
 				{#if latestRun}
-					<mm-description term={m.asset_page_last_run()}
-						>{runWord(latestRun.status)} · {formatRelativeTime(
+					<mm-description term={m.asset_page_last_run()}>
+						{runWord(latestRun.status)} · {formatRelativeTime(
 							latestRun.start_time || latestRun.event_time
-						)}</mm-description
-					>
+						)}
+					</mm-description>
 				{/if}
 				{#if asset.last_sync_at}
-					<mm-description term={m.asset_page_last_synced()}
-						>{formatRelativeTime(asset.last_sync_at)}</mm-description
-					>
+					<mm-description term={m.asset_page_last_synced()}>
+						{formatRelativeTime(asset.last_sync_at)}
+					</mm-description>
 				{/if}
 			</mm-description-list>
 		</mm-blade-section>
@@ -141,9 +141,9 @@
 				<mm-list dense aria-label={m.asset_page_nearest_lineage()}>
 					{#each nearest as { n, dir } (n.id)}
 						<mm-list-item href={href(n)} secondary={nodeSecondary(n, dir)}>
-							<span slot="start" style="display: contents"
-								><AssetMark asset={{ type: n.asset?.type, provider: providerKey(n.asset) }} /></span
-							>
+							<span slot="start" style="display: contents">
+								<AssetMark asset={{ type: n.asset?.type, provider: providerKey(n.asset) }} />
+							</span>
 							{n.asset?.name ?? n.id}
 						</mm-list-item>
 					{/each}
@@ -161,26 +161,26 @@
 	{#if contained.length > 0}
 		<mm-blade-section heading={m.asset_page_contains()}>
 			<!-- Search has no filter for an asset's children, so the counts lead to the lineage canvas with structure drawn. -->
-			<mm-link slot="actions" href="?tab=lineage&structure=on"
-				>{m.asset_page_contains_show()}</mm-link
-			>
-			<mm-text variant="dense" block
-				>{contained.map((c) => containedName(c.count, c.type)).join(' · ')}</mm-text
-			>
+			<mm-link slot="actions" href="?tab=lineage&structure=on">
+				{m.asset_page_contains_show()}
+			</mm-link>
+			<mm-text variant="dense" block>
+				{contained.map((c) => containedName(c.count, c.type)).join(' · ')}
+			</mm-text>
 		</mm-blade-section>
 	{/if}
 
 	<mm-blade-section heading={m.asset_page_more_details()} collapsible>
 		<mm-description-list>
-			<mm-description term={m.asset_page_created_by()}
-				>{asset.created_by || m.common_unknown()}</mm-description
-			>
-			<mm-description term={m.asset_page_created()}
-				>{asset.created_at ? formatDateTime(asset.created_at) : m.common_unknown()}</mm-description
-			>
-			<mm-description term={m.asset_page_updated()}
-				>{asset.updated_at ? formatDateTime(asset.updated_at) : m.common_unknown()}</mm-description
-			>
+			<mm-description term={m.asset_page_created_by()}>
+				{asset.created_by || m.common_unknown()}
+			</mm-description>
+			<mm-description term={m.asset_page_created()}>
+				{asset.created_at ? formatDateTime(asset.created_at) : m.common_unknown()}
+			</mm-description>
+			<mm-description term={m.asset_page_updated()}>
+				{asset.updated_at ? formatDateTime(asset.updated_at) : m.common_unknown()}
+			</mm-description>
 			{#if asset.parent_mrn}
 				<mm-description term={m.asset_page_parent()} mono>{asset.parent_mrn}</mm-description>
 			{/if}

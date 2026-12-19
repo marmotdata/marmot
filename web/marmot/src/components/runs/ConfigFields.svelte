@@ -174,8 +174,10 @@
 										field.name,
 										items.filter((_, i) => i !== index),
 										path
-									)}>{m.pipelines_remove_item({ label: field.label })}</mm-button
+									)}
 							>
+								{m.pipelines_remove_item({ label: field.label })}
+							</mm-button>
 						</div>
 					</div>
 				{/each}
@@ -188,8 +190,10 @@
 							const next: ConfigObject = {};
 							for (const f of field.fields ?? []) next[f.name] = (f.default as ConfigValue) ?? '';
 							set(obj, field.name, [...items, next], path);
-						}}>{m.pipelines_add_field_item({ label: field.label })}</mm-button
+						}}
 					>
+						{m.pipelines_add_field_item({ label: field.label })}
+					</mm-button>
 				</div>
 			</div>
 		</mm-fieldset>
@@ -291,9 +295,9 @@
 
 	{#if layout.essentials.length > 0}
 		<mm-fieldset>
-			<mm-heading slot="label" level={3} variant="heading-sm"
-				>{m.pipelines_group_connection()}</mm-heading
-			>
+			<mm-heading slot="label" level={3} variant="heading-sm">
+				{m.pipelines_group_connection()}
+			</mm-heading>
 			{@render fieldGrid(layout.essentials, config, '')}
 		</mm-fieldset>
 	{/if}

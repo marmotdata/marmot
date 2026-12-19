@@ -197,9 +197,9 @@
 </script>
 
 <div class="mm-stack" style="--mm-gap: var(--space-8)">
-	<mm-callout tone="warning" data-testid="community-notice"
-		>{m.community_third_party_notice()}</mm-callout
-	>
+	<mm-callout tone="warning" data-testid="community-notice">
+		{m.community_third_party_notice()}
+	</mm-callout>
 	{#if unavailable}
 		<mm-empty-state
 			heading={m.community_unavailable_heading()}
@@ -212,9 +212,9 @@
 	{:else if loadError}
 		<mm-callout tone="danger" heading={m.community_load_error()}>
 			{loadError}
-			<mm-button slot="actions" size="sm" icon="refresh" onclick={load}
-				>{m.common_retry()}</mm-button
-			>
+			<mm-button slot="actions" size="sm" icon="refresh" onclick={load}>
+				{m.common_retry()}
+			</mm-button>
 		</mm-callout>
 	{:else if status}
 		<SandboxStatus {status} />
@@ -247,9 +247,9 @@
 				{#if registryError}
 					<mm-callout tone="warning" compact heading={m.community_registry_error()}>
 						{m.community_registry_error_body()}
-						<mm-button slot="actions" size="sm" icon="refresh" onclick={loadRegistry}
-							>{m.common_retry()}</mm-button
-						>
+						<mm-button slot="actions" size="sm" icon="refresh" onclick={loadRegistry}>
+							{m.common_retry()}
+						</mm-button>
 					</mm-callout>
 				{:else}
 					<CommunityBrowse
@@ -294,9 +294,9 @@
 						onmm-input={(e: CustomEvent<{ value: string }>) => (identity = e.detail.value)}
 					></mm-text-field>
 					<div>
-						<mm-button type="submit" variant="secondary" disabled={!canManage || !ref.trim()}
-							>{m.community_reference_review()}</mm-button
-						>
+						<mm-button type="submit" variant="secondary" disabled={!canManage || !ref.trim()}>
+							{m.community_reference_review()}
+						</mm-button>
 					</div>
 					{#if !canManage}
 						<mm-text block variant="caption" tone="secondary">{m.community_ask_admin()}</mm-text>

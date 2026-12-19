@@ -68,9 +68,9 @@
 {:else if error}
 	<mm-callout tone="danger" heading={m.asset_page_queries_error_heading()}>
 		{error}
-		<mm-button slot="actions" size="sm" variant="secondary" icon="refresh" onclick={load}
-			>{m.common_retry()}</mm-button
-		>
+		<mm-button slot="actions" size="sm" variant="secondary" icon="refresh" onclick={load}>
+			{m.common_retry()}
+		</mm-button>
 	</mm-callout>
 {:else if total === 0}
 	<mm-empty-state
@@ -95,26 +95,26 @@
 							{/if}
 						</span>
 					</mm-description>
-					<mm-description term={m.asset_page_queries_people_agents()}
-						><mm-text numeric>{formatNumber(stats.people + stats.agents)}</mm-text></mm-description
-					>
-					<mm-description term={m.asset_page_queries_median()}
-						><mm-text numeric
-							>{stats.median_duration_ms != null ? formatMs(stats.median_duration_ms) : ''}</mm-text
-						></mm-description
-					>
-					<mm-description term={m.asset_page_queries_denied()}
-						><mm-text numeric>{formatNumber(stats.denied)}</mm-text></mm-description
-					>
+					<mm-description term={m.asset_page_queries_people_agents()}>
+						<mm-text numeric>{formatNumber(stats.people + stats.agents)}</mm-text>
+					</mm-description>
+					<mm-description term={m.asset_page_queries_median()}>
+						<mm-text numeric>
+							{stats.median_duration_ms != null ? formatMs(stats.median_duration_ms) : ''}
+						</mm-text>
+					</mm-description>
+					<mm-description term={m.asset_page_queries_denied()}>
+						<mm-text numeric>{formatNumber(stats.denied)}</mm-text>
+					</mm-description>
 				</mm-description-list>
 			{:else}
 				<mm-description-list layout="inline-grid" columns={2}>
-					<mm-description term={m.asset_page_queries_total()}
-						><mm-text numeric>{formatNumber(total)}</mm-text></mm-description
-					>
-					<mm-description term={m.asset_page_queries_last()}
-						>{formatRelativeTime(queries[0].started_at)}</mm-description
-					>
+					<mm-description term={m.asset_page_queries_total()}>
+						<mm-text numeric>{formatNumber(total)}</mm-text>
+					</mm-description>
+					<mm-description term={m.asset_page_queries_last()}>
+						{formatRelativeTime(queries[0].started_at)}
+					</mm-description>
 				</mm-description-list>
 			{/if}
 		</mm-section>

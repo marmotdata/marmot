@@ -359,9 +359,9 @@
 		<mm-page-header heading={m.teams_detail_crumb()}></mm-page-header>
 		<mm-callout tone="danger" heading={m.teams_error_load_team()}>
 			{error}
-			<mm-button slot="actions" size="sm" icon="refresh" onclick={loadTeam}
-				>{m.common_retry()}</mm-button
-			>
+			<mm-button slot="actions" size="sm" icon="refresh" onclick={loadTeam}>
+				{m.common_retry()}
+			</mm-button>
 		</mm-callout>
 	</div>
 {:else}
@@ -392,9 +392,9 @@
 					label={m.teams_more_actions({ name: team.name })}
 				>
 					<mm-menu onmm-select={deleteTeam}>
-						<mm-menu-item icon="delete" danger
-							>{m.teams_delete_team_named({ name: team.name })}</mm-menu-item
-						>
+						<mm-menu-item icon="delete" danger>
+							{m.teams_delete_team_named({ name: team.name })}
+						</mm-menu-item>
 					</mm-menu>
 				</mm-menu-button>
 			{/if}
@@ -472,9 +472,9 @@
 																onMemberAction(member, e.detail.value)}
 														>
 															{#each actions.filter((a) => !a.danger) as action (action.value)}
-																<mm-menu-item value={action.value} icon={action.icon}
-																	>{action.label}</mm-menu-item
-																>
+																<mm-menu-item value={action.value} icon={action.icon}>
+																	{action.label}
+																</mm-menu-item>
 															{/each}
 															{#if actions.some((a) => a.danger)}
 																{#if actions.some((a) => !a.danger)}<mm-menu-separator
@@ -517,9 +517,9 @@
 								<mm-list aria-label={m.teams_owned_assets()} aria-busy={loadingAssets}>
 									{#each assets as asset (asset.id)}
 										<mm-list-item href={assetHref(asset)} secondary={assetCaption(asset)}>
-											<span slot="start" style="display: contents"
-												><AssetMark {asset} size={16} /></span
-											>
+											<span slot="start" style="display: contents">
+												<AssetMark {asset} size={16} />
+											</span>
 											{asset.name}
 										</mm-list-item>
 									{/each}
@@ -562,15 +562,15 @@
 												})}
 									</mm-description>
 								{/each}
-								<mm-description term={m.teams_created()}
-									>{formatDate(team.created_at)}</mm-description
-								>
-								<mm-description term={m.teams_updated()}
-									>{formatDate(team.updated_at)}</mm-description
-								>
-								<mm-description term={m.mrn_label()} mono
-									><MrnValue value={team.mrn} /></mm-description
-								>
+								<mm-description term={m.teams_created()}>
+									{formatDate(team.created_at)}
+								</mm-description>
+								<mm-description term={m.teams_updated()}>
+									{formatDate(team.updated_at)}
+								</mm-description>
+								<mm-description term={m.mrn_label()} mono>
+									<MrnValue value={team.mrn} />
+								</mm-description>
 							</mm-description-list>
 						</mm-section>
 						<mm-section heading={m.teams_metadata_heading()}>
@@ -635,9 +635,9 @@
 											{webhook.name}
 											<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-1)">
 												{#if webhook.last_error}
-													<mm-status-pill status="danger" icon="error"
-														>{m.teams_webhook_failing()}</mm-status-pill
-													>
+													<mm-status-pill status="danger" icon="error">
+														{m.teams_webhook_failing()}
+													</mm-status-pill>
 												{:else if !webhook.enabled}
 													<span class="mm-muted">{m.teams_webhook_off()}</span>
 												{/if}
@@ -664,17 +664,17 @@
 														onmm-select={(e: CustomEvent<MenuSelectDetail>) =>
 															onWebhookAction(webhook, e.detail.value)}
 													>
-														<mm-menu-item value="edit" icon="edit"
-															>{m.teams_webhook_edit_title()}</mm-menu-item
-														>
+														<mm-menu-item value="edit" icon="edit">
+															{m.teams_webhook_edit_title()}
+														</mm-menu-item>
 														{#if webhook.enabled}
 															<mm-menu-item value="off" icon="notifications-off">
 																{m.teams_webhook_turn_off()}
 															</mm-menu-item>
 														{:else}
-															<mm-menu-item value="on" icon="notifications"
-																>{m.teams_webhook_turn_on()}</mm-menu-item
-															>
+															<mm-menu-item value="on" icon="notifications">
+																{m.teams_webhook_turn_on()}
+															</mm-menu-item>
 														{/if}
 														<mm-menu-separator></mm-menu-separator>
 														<mm-menu-item value="delete" icon="delete" danger>

@@ -239,8 +239,10 @@
 			<mm-link-list-item
 				href={`${resolve('/knowledge/new')}?kind=${k.id}`}
 				icon={k.icon}
-				description={k.description}>{k.label}</mm-link-list-item
+				description={k.description}
 			>
+				{k.label}
+			</mm-link-list-item>
 		{/each}
 	</mm-link-list>
 {/snippet}
@@ -333,9 +335,9 @@
 
 				{#if failed}
 					<mm-callout tone="danger" heading={m.knowledge_load_failed()}>
-						<mm-button slot="actions" size="sm" icon="refresh" onclick={() => load(filters)}
-							>{m.knowledge_try_again()}</mm-button
-						>
+						<mm-button slot="actions" size="sm" icon="refresh" onclick={() => load(filters)}>
+							{m.knowledge_try_again()}
+						</mm-button>
 					</mm-callout>
 				{:else if loading && rows.length === 0}
 					<mm-skeleton loading count={6}></mm-skeleton>
@@ -349,15 +351,16 @@
 							<mm-button
 								slot="action"
 								onclick={() => apply({ q: '', kinds: [], states: [], teams: [], attention: [] })}
-								>{m.knowledge_clear_filters()}</mm-button
 							>
+								{m.knowledge_clear_filters()}
+							</mm-button>
 						{/if}
 					</mm-empty-state>
 				{:else}
 					<div class="mm-cluster mm-cluster--between">
-						<mm-text variant="dense" tone="secondary" role="status"
-							>{m.knowledge_results({ count: total })}</mm-text
-						>
+						<mm-text variant="dense" tone="secondary" role="status">
+							{m.knowledge_results({ count: total })}
+						</mm-text>
 						<mm-select
 							style="inline-size: 12rem"
 							label={m.knowledge_sort_label()}
@@ -387,14 +390,9 @@
 									aria-hidden="true"
 								></mm-icon>
 								{e.name}
-								<span slot="badges" class="pills"
-									><StatusPill
-										{kind}
-										status={e.status}
-										state={e.state}
-										reviewDue={e.review_due}
-									/></span
-								>
+								<span slot="badges" class="pills">
+									<StatusPill {kind} status={e.status} state={e.state} reviewDue={e.review_due} />
+								</span>
 							</mm-list-item>
 						{/each}
 					</mm-list>

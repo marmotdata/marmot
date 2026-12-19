@@ -74,16 +74,16 @@
 				<mm-text variant="dense" tone="secondary" block>
 					{m.home_connect_agent_headless()}
 					{#if isAdmin}
-						<mm-link href={resolve('/settings/service-accounts')}
-							>{m.home_connect_agent_service_account()}</mm-link
-						>
+						<mm-link href={resolve('/settings/service-accounts')}>
+							{m.home_connect_agent_service_account()}
+						</mm-link>
 					{/if}
 				</mm-text>
 				<mm-description-list>
 					<mm-description term={m.home_connect_mcp_endpoint()} mono>{mcpUrl}</mm-description>
-					<mm-description term={m.home_connect_transport()}
-						>{m.home_connect_transport_http()}</mm-description
-					>
+					<mm-description term={m.home_connect_transport()}>
+						{m.home_connect_transport_http()}
+					</mm-description>
 				</mm-description-list>
 			</div>
 		</mm-tab-panel>
@@ -140,7 +140,7 @@
 			</div>
 		</mm-tab-panel>
 	</mm-tabs>
-	<mm-button slot="footer" href="{DOCS}/MCP" external icon="menu-book"
-		>{m.home_connect_mcp_guide()}</mm-button
-	>
+	<mm-button slot="footer" href="{DOCS}/MCP" external icon="menu-book">
+		{m.home_connect_mcp_guide()}
+	</mm-button>
 </mm-drawer>

@@ -52,9 +52,9 @@
 				{/if}
 				{item.label}
 				{#if item.value !== undefined}
-					<mm-text slot="end" variant="caption" numeric tone="secondary"
-						>{formatNumber(item.value)}</mm-text
-					>
+					<mm-text slot="end" variant="caption" numeric tone="secondary">
+						{formatNumber(item.value)}
+					</mm-text>
 				{/if}
 			</mm-list-item>
 		{/each}

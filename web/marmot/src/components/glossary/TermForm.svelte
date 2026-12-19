@@ -145,12 +145,12 @@
 
 <div class="mm-page mm-stack">
 	<mm-page-header heading={editing ? (term?.name ?? '') : m.glossary_new_term_heading()}>
-		<mm-button slot="actions" href={cancelHref} onclick={onCancel} disabled={saving}
-			>{m.common_cancel()}</mm-button
-		>
-		<mm-button slot="actions" variant="primary" loading={saving} onclick={() => submit()}
-			>{editing ? m.glossary_save_button() : m.glossary_create_term_button()}</mm-button
-		>
+		<mm-button slot="actions" href={cancelHref} onclick={onCancel} disabled={saving}>
+			{m.common_cancel()}
+		</mm-button>
+		<mm-button slot="actions" variant="primary" loading={saving} onclick={() => submit()}>
+			{editing ? m.glossary_save_button() : m.glossary_create_term_button()}
+		</mm-button>
 	</mm-page-header>
 
 	{#if formError}
@@ -200,9 +200,9 @@
 				></mm-textarea>
 			{:else}
 				<div>
-					<mm-button size="sm" variant="ghost" icon="add" onclick={addDescription}
-						>{m.glossary_add_description()}</mm-button
-					>
+					<mm-button size="sm" variant="ghost" icon="add" onclick={addDescription}>
+						{m.glossary_add_description()}
+					</mm-button>
 				</div>
 			{/if}
 		</div>

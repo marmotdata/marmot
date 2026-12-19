@@ -195,9 +195,9 @@
 {:else if error}
 	<mm-callout tone="danger" heading={m.asset_agent_runs_load_error()}>
 		{error}
-		<mm-button slot="actions" size="sm" variant="secondary" icon="refresh" onclick={load}
-			>{m.common_retry()}</mm-button
-		>
+		<mm-button slot="actions" size="sm" variant="secondary" icon="refresh" onclick={load}>
+			{m.common_retry()}
+		</mm-button>
 	</mm-callout>
 {:else if runs.length === 0}
 	<mm-empty-state
@@ -209,23 +209,22 @@
 	<div class="mm-stack" style="--mm-gap: var(--space-5)">
 		{#if stats}
 			<mm-description-list layout="inline-grid" columns={4}>
-				<mm-description term={m.asset_agent_runs_stat_runs_24h()}
-					><mm-text numeric>{stats.run_count}</mm-text></mm-description
-				>
-				<mm-description term={m.asset_agent_runs_stat_success_rate()}
-					><mm-text numeric
-						>{stats.run_count > 0 ? `${Math.round(stats.success_rate * 100)}%` : ''}</mm-text
-					></mm-description
-				>
-				<mm-description term={m.asset_agent_runs_stat_median_latency()}
-					><mm-text numeric>{stats.run_count > 0 ? formatMs(stats.median_latency_ms) : ''}</mm-text
-					></mm-description
-				>
-				<mm-description term={m.asset_agent_runs_stat_tokens_24h()}
-					><mm-text numeric
-						>{(stats.tokens_in + stats.tokens_out).toLocaleString(getLocale())}</mm-text
-					></mm-description
-				>
+				<mm-description term={m.asset_agent_runs_stat_runs_24h()}>
+					<mm-text numeric>{stats.run_count}</mm-text>
+				</mm-description>
+				<mm-description term={m.asset_agent_runs_stat_success_rate()}>
+					<mm-text numeric>
+						{stats.run_count > 0 ? `${Math.round(stats.success_rate * 100)}%` : ''}
+					</mm-text>
+				</mm-description>
+				<mm-description term={m.asset_agent_runs_stat_median_latency()}>
+					<mm-text numeric>{stats.run_count > 0 ? formatMs(stats.median_latency_ms) : ''}</mm-text>
+				</mm-description>
+				<mm-description term={m.asset_agent_runs_stat_tokens_24h()}>
+					<mm-text numeric>
+						{(stats.tokens_in + stats.tokens_out).toLocaleString(getLocale())}
+					</mm-text>
+				</mm-description>
 			</mm-description-list>
 		{/if}
 
@@ -290,9 +289,9 @@
 					aria-label={m.asset_page_run_aria({ id: selected.run_id })}
 				>
 					<div class="mm-stack" style="--mm-gap: var(--space-1)">
-						<mm-heading level={2} variant="heading"
-							>{selected.prompt || when(selected.started_at)}</mm-heading
-						>
+						<mm-heading level={2} variant="heading">
+							{selected.prompt || when(selected.started_at)}
+						</mm-heading>
 						<mm-text variant="caption" tone="secondary" block>{caption(selected)}</mm-text>
 						{#if failed(selected) || refusedSteps}
 							<span class="mm-cluster" style="--mm-gap: var(--space-2)">
@@ -300,12 +299,12 @@
 									<mm-status-pill state="failed"></mm-status-pill>
 								{/if}
 								{#if refusedSteps}
-									<mm-status-pill state="denied"
-										>{m.asset_page_run_refused_steps({
+									<mm-status-pill state="denied">
+										{m.asset_page_run_refused_steps({
 											count: refusedSteps,
 											formatted: refusedSteps.toLocaleString(getLocale())
-										})}</mm-status-pill
-									>
+										})}
+									</mm-status-pill>
 								{/if}
 							</span>
 						{/if}
@@ -326,22 +325,22 @@
 										style="color: {bad ? 'var(--mm-danger)' : 'var(--mm-text-2)'}"
 									></mm-icon>
 									<div class="mm-stack" style="--mm-gap: var(--space-2); min-width: 0">
-										<mm-text variant="dense" block
-											>{stepLabel(c)}{#if c.result}
+										<mm-text variant="dense" block>
+											{stepLabel(c)}{#if c.result}
 												<mm-text variant="dense" tone="secondary"> → {c.result}</mm-text>
-											{/if}</mm-text
-										>
+											{/if}
+										</mm-text>
 										{#if c.target_mrn}
-											<mm-text variant="mono-dense" tone="secondary" block class="wrap"
-												>{c.target_mrn}</mm-text
-											>
+											<mm-text variant="mono-dense" tone="secondary" block class="wrap">
+												{c.target_mrn}
+											</mm-text>
 										{/if}
 										{#if c.reason || c.rule}
-											<mm-text variant="dense" tone="secondary" block
-												>{[c.reason, c.rule ? m.asset_page_step_rule({ rule: c.rule }) : '']
+											<mm-text variant="dense" tone="secondary" block>
+												{[c.reason, c.rule ? m.asset_page_step_rule({ rule: c.rule }) : '']
 													.filter(Boolean)
-													.join(' ')}</mm-text
-											>
+													.join(' ')}
+											</mm-text>
 										{/if}
 										<div class="bar" aria-hidden="true">
 											<div
@@ -360,9 +359,9 @@
 												></mm-code-sample>
 											</mm-disclosure>
 										{:else if c.detail}
-											<mm-text variant="mono-dense" tone="secondary" block class="wrap"
-												>{c.detail}</mm-text
-											>
+											<mm-text variant="mono-dense" tone="secondary" block class="wrap">
+												{c.detail}
+											</mm-text>
 										{/if}
 									</div>
 									{#if refused(c)}
@@ -370,9 +369,9 @@
 									{:else if bad}
 										<mm-status-pill state="failed"></mm-status-pill>
 									{:else}
-										<mm-text variant="caption" tone="secondary" numeric
-											>{formatMs(c.duration_ms)}</mm-text
-										>
+										<mm-text variant="caption" tone="secondary" numeric>
+											{formatMs(c.duration_ms)}
+										</mm-text>
 									{/if}
 								</li>
 							{/each}
@@ -382,16 +381,16 @@
 					{/if}
 					<mm-blade-section heading={m.asset_page_more_details()} collapsible style="padding: 0">
 						<mm-description-list>
-							<mm-description term={m.asset_page_tokens_in()}
-								>{selected.tokens_in.toLocaleString(getLocale())}</mm-description
-							>
-							<mm-description term={m.asset_page_tokens_out()}
-								>{selected.tokens_out.toLocaleString(getLocale())}</mm-description
-							>
+							<mm-description term={m.asset_page_tokens_in()}>
+								{selected.tokens_in.toLocaleString(getLocale())}
+							</mm-description>
+							<mm-description term={m.asset_page_tokens_out()}>
+								{selected.tokens_out.toLocaleString(getLocale())}
+							</mm-description>
 							{#if selected.model}
-								<mm-description term={m.asset_agent_spec_model()} mono
-									>{selected.model}</mm-description
-								>
+								<mm-description term={m.asset_agent_spec_model()} mono>
+									{selected.model}
+								</mm-description>
 							{/if}
 							<mm-description term={m.asset_page_run_id()} mono>{selected.run_id}</mm-description>
 						</mm-description-list>

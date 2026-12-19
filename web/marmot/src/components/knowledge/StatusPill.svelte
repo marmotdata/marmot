@@ -23,11 +23,9 @@
 {:else if state === 'historical'}
 	<mm-status-pill state="historical">{label}</mm-status-pill>
 {:else if state === 'pending'}
-	<mm-status-pill state="pending"
-		>{statusOf(kind, status)?.state === 'current'
-			? m.knowledge_status_upcoming()
-			: label}</mm-status-pill
-	>
+	<mm-status-pill state="pending">
+		{statusOf(kind, status)?.state === 'current' ? m.knowledge_status_upcoming() : label}
+	</mm-status-pill>
 {/if}
 {#if reviewDue && state !== 'historical'}
 	<mm-status-pill state="review-due">{m.knowledge_status_review_due()}</mm-status-pill>

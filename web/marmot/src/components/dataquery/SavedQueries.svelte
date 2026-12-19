@@ -95,12 +95,12 @@
 
 <section class="mm-stack saved" aria-labelledby="saved-queries-heading">
 	<div class="mm-cluster head">
-		<mm-heading id="saved-queries-heading" level={2} variant="panel-title"
-			>{m.savedqueries_heading()}</mm-heading
-		>
-		<mm-button size="sm" variant="secondary" icon="bookmark" disabled={!canSave} onclick={openSave}
-			>{m.savedqueries_save()}</mm-button
-		>
+		<mm-heading id="saved-queries-heading" level={2} variant="panel-title">
+			{m.savedqueries_heading()}
+		</mm-heading>
+		<mm-button size="sm" variant="secondary" icon="bookmark" disabled={!canSave} onclick={openSave}>
+			{m.savedqueries_save()}
+		</mm-button>
 	</div>
 	{#if error}
 		<mm-callout tone="danger" compact>{error}</mm-callout>
@@ -154,9 +154,9 @@
 		></mm-text-field>
 	</form>
 	<mm-button slot="footer" data-close="cancel" disabled={saving}>{m.common_cancel()}</mm-button>
-	<mm-button slot="footer" variant="primary" loading={saving} onclick={() => save()}
-		>{m.savedqueries_save()}</mm-button
-	>
+	<mm-button slot="footer" variant="primary" loading={saving} onclick={() => save()}>
+		{m.savedqueries_save()}
+	</mm-button>
 </mm-dialog>
 
 <style>

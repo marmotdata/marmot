@@ -53,21 +53,21 @@
 								<mm-status-pill status="danger">{m.plugin_versions_picker_yanked()}</mm-status-pill>
 							{/if}
 							{#if v.advisories.length > 0}
-								<mm-status-pill status="danger"
-									>{m.plugin_versions_picker_advisory({
+								<mm-status-pill status="danger">
+									{m.plugin_versions_picker_advisory({
 										ids: v.advisories.join(', ')
-									})}</mm-status-pill
-								>
+									})}
+								</mm-status-pill>
 							{/if}
 						</span>
 						{#if hasSecondary(v)}
 							<span slot="secondary" class="mm-cluster" style="--mm-gap: var(--space-2)">
 								{#if !v.compatible}
-									<span
-										>{m.plugin_versions_picker_needs_marmot({
+									<span>
+										{m.plugin_versions_picker_needs_marmot({
 											version: v.marmot_version ?? ''
-										})}</span
-									>
+										})}
+									</span>
 								{/if}
 								{#if v.yanked && v.yanked_reason}
 									<span>{m.plugin_versions_picker_yanked_reason({ reason: v.yanked_reason })}</span>
@@ -77,8 +77,10 @@
 										class="mm-link"
 										href={v.changelog_url}
 										target="_blank"
-										rel="external noopener noreferrer">{m.plugin_versions_picker_changelog()}</a
+										rel="external noopener noreferrer"
 									>
+										{m.plugin_versions_picker_changelog()}
+									</a>
 								{/if}
 							</span>
 						{/if}

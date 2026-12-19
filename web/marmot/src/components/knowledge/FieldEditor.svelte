@@ -147,9 +147,9 @@
 				</div>
 			{/each}
 			<div>
-				<mm-button size="sm" variant="ghost" icon="add" onclick={() => onchange([...items, ''])}
-					>{m.knowledge_field_add_item()}</mm-button
-				>
+				<mm-button size="sm" variant="ghost" icon="add" onclick={() => onchange([...items, ''])}>
+					{m.knowledge_field_add_item()}
+				</mm-button>
 			</div>
 		</div>
 	</mm-fieldset>
@@ -181,9 +181,9 @@
 			{/each}
 			{#if canAddRow}
 				<div>
-					<mm-button size="sm" variant="ghost" icon="add" onclick={() => onchange([...rows, {}])}
-						>{m.knowledge_field_add_row()}</mm-button
-					>
+					<mm-button size="sm" variant="ghost" icon="add" onclick={() => onchange([...rows, {}])}>
+						{m.knowledge_field_add_row()}
+					</mm-button>
 				</div>
 			{/if}
 		</div>

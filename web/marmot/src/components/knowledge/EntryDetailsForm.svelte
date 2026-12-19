@@ -138,8 +138,9 @@
 									pressed={draft.review_by === monthsFromToday(Number(p.value))}
 									onmm-change={() =>
 										(draft = { ...draft, review_by: monthsFromToday(Number(p.value)) })}
-									>{p.label()}</mm-filter-pill
 								>
+									{p.label()}
+								</mm-filter-pill>
 							{/each}
 						</div>
 					</div>
@@ -188,14 +189,14 @@
 	{#if compact && (hiddenFields.length || hiddenGroups.length)}
 		<div class="mm-cluster more" role="group" aria-label={m.knowledge_add_more_label()}>
 			{#each hiddenFields as f (f.key)}
-				<mm-button size="sm" variant="ghost" icon="add" onclick={() => opened.add(f.key)}
-					>{f.label}</mm-button
-				>
+				<mm-button size="sm" variant="ghost" icon="add" onclick={() => opened.add(f.key)}>
+					{f.label}
+				</mm-button>
 			{/each}
 			{#each hiddenGroups as g (g)}
-				<mm-button size="sm" variant="ghost" icon="add" onclick={() => opened.add(g)}
-					>{groupLabel[g]()}</mm-button
-				>
+				<mm-button size="sm" variant="ghost" icon="add" onclick={() => opened.add(g)}>
+					{groupLabel[g]()}
+				</mm-button>
 			{/each}
 		</div>
 	{/if}

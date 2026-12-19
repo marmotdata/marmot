@@ -58,16 +58,18 @@
 				slot="action"
 				variant={candidates.length > 0 ? 'secondary' : 'primary'}
 				icon="add"
-				href={resolve('/pipelines/new?query=1')}>{m.dataquery_empty_create()}</mm-button
+				href={resolve('/pipelines/new?query=1')}
 			>
+				{m.dataquery_empty_create()}
+			</mm-button>
 		{/if}
 	</mm-empty-state>
 
 	{#if candidates.length > 0}
 		<section class="mm-stack candidates" aria-labelledby="query-candidates">
-			<mm-heading id="query-candidates" level={2} variant="panel-title"
-				>{m.dataquery_empty_candidates_heading()}</mm-heading
-			>
+			<mm-heading id="query-candidates" level={2} variant="panel-title">
+				{m.dataquery_empty_candidates_heading()}
+			</mm-heading>
 			<mm-list dense aria-labelledby="query-candidates">
 				{#each candidates as pipeline (pipeline.id)}
 					<mm-list-item>
@@ -84,8 +86,9 @@
 							variant="secondary"
 							icon="toggle-on"
 							href={resolve('/pipelines/[id]/edit?query=1', { id: pipeline.id })}
-							>{m.dataquery_empty_turn_on()}</mm-button
 						>
+							{m.dataquery_empty_turn_on()}
+						</mm-button>
 					</mm-list-item>
 				{/each}
 			</mm-list>

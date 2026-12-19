@@ -34,15 +34,15 @@
 		<mm-section heading={m.asset_page_agent_spec_heading()}>
 			<div class="mm-stack" style="--mm-gap: var(--space-4)">
 				<mm-description-list layout="inline-grid" columns={3}>
-					<mm-description term={m.asset_agent_spec_framework()}
-						>{framework || m.asset_page_not_set()}</mm-description
-					>
-					<mm-description term={m.asset_agent_spec_model()} mono={!!model}
-						>{model || m.asset_page_not_set()}</mm-description
-					>
-					<mm-description term={m.asset_page_agent_tools()}
-						>{toolNames.length > 0 ? toolNames.join(', ') : m.asset_page_not_set()}</mm-description
-					>
+					<mm-description term={m.asset_agent_spec_framework()}>
+						{framework || m.asset_page_not_set()}
+					</mm-description>
+					<mm-description term={m.asset_agent_spec_model()} mono={!!model}>
+						{model || m.asset_page_not_set()}
+					</mm-description>
+					<mm-description term={m.asset_page_agent_tools()}>
+						{toolNames.length > 0 ? toolNames.join(', ') : m.asset_page_not_set()}
+					</mm-description>
 				</mm-description-list>
 				{#if prompt}
 					<mm-disclosure summary={m.asset_page_show_system_prompt()}>
@@ -80,11 +80,11 @@
 							<div class="mm-stack" style="--mm-gap: 0; min-width: 0">
 								<mm-text variant="dense">{source.name}</mm-text>
 								{#if source.last_sync_at}
-									<mm-text variant="caption" tone="secondary"
-										>{m.asset_page_source_synced({
+									<mm-text variant="caption" tone="secondary">
+										{m.asset_page_source_synced({
 											when: formatRelativeTime(source.last_sync_at)
-										})}</mm-text
-									>
+										})}
+									</mm-text>
 								{/if}
 							</div>
 							<mm-tag variant="plugin"></mm-tag>
@@ -95,10 +95,11 @@
 									size="sm"
 									expanded={expanded.has(source.name)}
 									onclick={() => toggle(source.name)}
-									>{expanded.has(source.name)
-										? m.asset_page_hide_properties()
-										: m.asset_page_show_properties()}</mm-button
 								>
+									{expanded.has(source.name)
+										? m.asset_page_hide_properties()
+										: m.asset_page_show_properties()}
+								</mm-button>
 							{/if}
 						</div>
 						{#if hasProps && expanded.has(source.name)}

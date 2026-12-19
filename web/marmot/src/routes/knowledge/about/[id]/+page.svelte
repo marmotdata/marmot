@@ -168,9 +168,9 @@
 		description={m.knowledge_about_description()}
 	>
 		{#if assetHref}
-			<mm-button slot="actions" variant="secondary" href={assetHref}
-				>{m.knowledge_about_open_asset()}</mm-button
-			>
+			<mm-button slot="actions" variant="secondary" href={assetHref}>
+				{m.knowledge_about_open_asset()}
+			</mm-button>
 		{/if}
 	</mm-page-header>
 
@@ -220,8 +220,9 @@
 							size="sm"
 							icon="refresh"
 							onclick={() => load({ id, kinds, states, sources }, '')}
-							>{m.knowledge_try_again()}</mm-button
 						>
+							{m.knowledge_try_again()}
+						</mm-button>
 					</mm-callout>
 				{:else if loading && items.length === 0}
 					<mm-skeleton loading count={6}></mm-skeleton>
@@ -232,9 +233,9 @@
 						seed={3}
 					></mm-empty-state>
 				{:else}
-					<mm-text variant="dense" tone="secondary" role="status"
-						>{m.knowledge_results({ count: total })}</mm-text
-					>
+					<mm-text variant="dense" tone="secondary" role="status">
+						{m.knowledge_results({ count: total })}
+					</mm-text>
 					<mm-list class="results" aria-label={m.knowledge_entries_label()} aria-busy={loading}>
 						{#each items as e (e.asset_id)}
 							{@const kind = kindById(e.kind, $knowledgeKinds)}
@@ -251,14 +252,9 @@
 									aria-hidden="true"
 								></mm-icon>
 								{e.name}
-								<span slot="badges" class="pills"
-									><StatusPill
-										{kind}
-										status={e.status}
-										state={e.state}
-										reviewDue={e.review_due}
-									/></span
-								>
+								<span slot="badges" class="pills">
+									<StatusPill {kind} status={e.status} state={e.state} reviewDue={e.review_due} />
+								</span>
 							</mm-list-item>
 						{/each}
 					</mm-list>
@@ -267,8 +263,9 @@
 							<mm-button
 								loading={loadingMore}
 								onclick={() => load({ id, kinds, states, sources }, next)}
-								>{m.knowledge_about_load_more({ shown: items.length, total })}</mm-button
 							>
+								{m.knowledge_about_load_more({ shown: items.length, total })}
+							</mm-button>
 						</div>
 					{/if}
 				{/if}

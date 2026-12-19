@@ -96,9 +96,9 @@
 		<mm-callout tone="warning" {heading} data-testid="community-run-needs">
 			{canEdit ? m.community_run_needs_body() : m.community_run_needs_ask()}
 			{#if canEdit}
-				<mm-button slot="actions" size="sm" variant="secondary" onclick={() => dialog?.show()}
-					>{m.community_run_review_allow()}</mm-button
-				>
+				<mm-button slot="actions" size="sm" variant="secondary" onclick={() => dialog?.show()}>
+					{m.community_run_review_allow()}
+				</mm-button>
 			{/if}
 		</mm-callout>
 		<mm-dialog bind:this={dialog} heading={m.community_run_dialog_heading()} size="md">
@@ -109,8 +109,10 @@
 				variant="primary"
 				loading={saving}
 				disabled={saving || allowable(needs).length === 0}
-				onclick={allow}>{m.community_run_allow()}</mm-button
+				onclick={allow}
 			>
+				{m.community_run_allow()}
+			</mm-button>
 		</mm-dialog>
 	{/if}
 {/if}

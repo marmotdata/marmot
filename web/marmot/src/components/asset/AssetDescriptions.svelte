@@ -88,25 +88,29 @@
 							variant="primary"
 							size="sm"
 							loading={savingUserDesc}
-							onclick={() => saveUserDescription()}>{m.asset_page_save_notes()}</mm-button
+							onclick={() => saveUserDescription()}
 						>
-						<mm-button variant="ghost" size="sm" disabled={savingUserDesc} onclick={cancelEdit}
-							>{m.common_cancel()}</mm-button
-						>
+							{m.asset_page_save_notes()}
+						</mm-button>
+						<mm-button variant="ghost" size="sm" disabled={savingUserDesc} onclick={cancelEdit}>
+							{m.common_cancel()}
+						</mm-button>
 						{#if asset.user_description}
 							<mm-button
 								class="mm-push"
 								variant="ghost"
 								size="sm"
 								disabled={savingUserDesc}
-								onclick={() => saveUserDescription('')}>{m.asset_page_remove_notes()}</mm-button
+								onclick={() => saveUserDescription('')}
 							>
+								{m.asset_page_remove_notes()}
+							</mm-button>
 						{/if}
 					</div>
 				{:else if asset.user_description}
-					<mm-text variant="dense" block style="white-space: pre-wrap"
-						>{asset.user_description}</mm-text
-					>
+					<mm-text variant="dense" block style="white-space: pre-wrap">
+						{asset.user_description}
+					</mm-text>
 				{:else if canManageAssets}
 					<mm-text variant="dense" tone="secondary" block>{m.asset_page_no_notes()}</mm-text>
 				{/if}
@@ -114,17 +118,19 @@
 			{#if asset.description}
 				<div class="mm-stack" style="--mm-gap: var(--space-1); align-items: flex-start">
 					<!-- Says where the description came from, as a quiet caption, so it does not read as a tag about the asset. -->
-					<mm-text variant="caption" tone="secondary"
-						>{source
+					<mm-text variant="caption" tone="secondary">
+						{source
 							? m.asset_page_description_from({ source })
-							: m.asset_page_description_from_plugin()}</mm-text
-					>
+							: m.asset_page_description_from_plugin()}
+					</mm-text>
 					<mm-text
 						variant="dense"
 						tone={showNotes && asset.user_description ? 'secondary' : 'default'}
 						block
-						style="white-space: pre-wrap">{asset.description}</mm-text
+						style="white-space: pre-wrap"
 					>
+						{asset.description}
+					</mm-text>
 				</div>
 			{/if}
 		</div>

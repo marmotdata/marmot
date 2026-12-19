@@ -241,9 +241,9 @@
 			<mm-callout tone="danger" compact urgent>{codeError}</mm-callout>
 		{/if}
 		<TOTPChallenge verify={submitCode} loading={busy === 'done'} />
-		<mm-button variant="ghost" disabled={busy !== ''} onclick={cancel}
-			>{m.common_cancel()}</mm-button
-		>
+		<mm-button variant="ghost" disabled={busy !== ''} onclick={cancel}>
+			{m.common_cancel()}
+		</mm-button>
 	{:else}
 		{#if error}
 			<mm-callout tone="danger" compact urgent>{error}</mm-callout>
@@ -296,13 +296,15 @@
 					variant="primary"
 					type="submit"
 					loading={busy === 'password'}
-					disabled={busy !== '' && busy !== 'password'}>{m.step_up_confirm()}</mm-button
+					disabled={busy !== '' && busy !== 'password'}
 				>
+					{m.step_up_confirm()}
+				</mm-button>
 			</form>
 		{/if}
-		<mm-button variant="ghost" disabled={busy === 'done'} onclick={cancel}
-			>{m.common_cancel()}</mm-button
-		>
+		<mm-button variant="ghost" disabled={busy === 'done'} onclick={cancel}>
+			{m.common_cancel()}
+		</mm-button>
 	{/if}
 </AuthSheet>
 

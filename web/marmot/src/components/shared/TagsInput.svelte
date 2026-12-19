@@ -44,8 +44,10 @@
 					onmm-remove={(e: Event) => {
 						e.preventDefault();
 						removeTag(tag);
-					}}>{tag}</mm-tag
+					}}
 				>
+					{tag}
+				</mm-tag>
 			{/each}
 		</div>
 	{/if}

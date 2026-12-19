@@ -411,12 +411,17 @@
 				onmm-input={(e: CustomEvent<{ value: string }>) => (nameDraft = e.detail.value)}
 				onkeydown={(e: KeyboardEvent) => e.key === 'Escape' && (naming = null)}
 			></mm-text-field>
-			<mm-button disabled={namingBusy} onclick={() => (naming = null)}
-				>{m.common_cancel()}</mm-button
+			<mm-button disabled={namingBusy} onclick={() => (naming = null)}>
+				{m.common_cancel()}
+			</mm-button>
+			<mm-button
+				variant="secondary"
+				type="submit"
+				loading={namingBusy}
+				disabled={!nameDraft.trim()}
 			>
-			<mm-button variant="secondary" type="submit" loading={namingBusy} disabled={!nameDraft.trim()}
-				>{naming.mode === 'add' ? m.docs_add_page() : m.docs_rename_page()}</mm-button
-			>
+				{naming.mode === 'add' ? m.docs_add_page() : m.docs_rename_page()}
+			</mm-button>
 		</form>
 	{/if}
 {/snippet}
@@ -425,9 +430,9 @@
 	<mm-skeleton count={6}></mm-skeleton>
 {:else if loadError}
 	<mm-callout tone="danger" heading={loadError}>
-		<mm-button slot="actions" size="sm" variant="secondary" icon="refresh" onclick={loadPageTree}
-			>{m.common_retry()}</mm-button
-		>
+		<mm-button slot="actions" size="sm" variant="secondary" icon="refresh" onclick={loadPageTree}>
+			{m.common_retry()}
+		</mm-button>
 	</mm-callout>
 {:else if pageTree && pageTree.pages.length === 0 && naming}
 	{@render nameForm()}
@@ -442,8 +447,10 @@
 				slot="action"
 				variant="secondary"
 				icon="note-add"
-				onclick={() => startNaming('add')}>{m.asset_page_docs_write_first()}</mm-button
+				onclick={() => startNaming('add')}
 			>
+				{m.asset_page_docs_write_first()}
+			</mm-button>
 		{/if}
 	</mm-empty-state>
 {:else}
@@ -465,9 +472,9 @@
 						: expandedIds.filter((id) => id !== e.detail.node.id))}
 			></mm-tree>
 			{#if canEdit}
-				<mm-button variant="ghost" size="sm" icon="note-add" onclick={() => startNaming('add')}
-					>{m.docs_add_page()}</mm-button
-				>
+				<mm-button variant="ghost" size="sm" icon="note-add" onclick={() => startNaming('add')}>
+					{m.docs_add_page()}
+				</mm-button>
 			{/if}
 		</div>
 
@@ -497,8 +504,9 @@
 							label={editedEmoji ? m.docs_change_emoji_title() : undefined}
 							expanded={showEmojiPicker}
 							onclick={() => (showEmojiPicker = !showEmojiPicker)}
-							>{editedEmoji || m.asset_page_docs_add_emoji()}</mm-button
 						>
+							{editedEmoji || m.asset_page_docs_add_emoji()}
+						</mm-button>
 						{#if showEmojiPicker}
 							<div class="emoji-panel">
 								<emoji-picker bind:this={emojiPickerElement} data-source={emojiDataUrl}
@@ -510,11 +518,13 @@
 										onclick={() => {
 											editedEmoji = null;
 											showEmojiPicker = false;
-										}}>{m.docs_remove_emoji()}</mm-button
+										}}
 									>
-									<mm-button variant="ghost" size="sm" onclick={() => (showEmojiPicker = false)}
-										>{m.common_close()}</mm-button
-									>
+										{m.docs_remove_emoji()}
+									</mm-button>
+									<mm-button variant="ghost" size="sm" onclick={() => (showEmojiPicker = false)}>
+										{m.common_close()}
+									</mm-button>
 								</div>
 							</div>
 						{/if}
@@ -527,12 +537,12 @@
 						style="flex: 1; min-inline-size: 12rem"
 						onmm-input={(e: CustomEvent<{ value: string }>) => (editedTitle = e.detail.value)}
 					></mm-text-field>
-					<mm-button variant="ghost" disabled={isSaving} onclick={cancelEditing}
-						>{m.common_cancel()}</mm-button
-					>
-					<mm-button variant="primary" loading={isSaving} onclick={saveContent}
-						>{m.asset_page_docs_save_page()}</mm-button
-					>
+					<mm-button variant="ghost" disabled={isSaving} onclick={cancelEditing}>
+						{m.common_cancel()}
+					</mm-button>
+					<mm-button variant="primary" loading={isSaving} onclick={saveContent}>
+						{m.asset_page_docs_save_page()}
+					</mm-button>
 				</div>
 				<DocEditor
 					bind:value={editedContent}
@@ -542,9 +552,9 @@
 				/>
 			{:else}
 				<div class="mm-cluster mm-cluster--between">
-					<mm-text variant="caption" tone="secondary"
-						>{m.docs_updated_at({ date: formatDate(selectedPage.updated_at) })}</mm-text
-					>
+					<mm-text variant="caption" tone="secondary">
+						{m.docs_updated_at({ date: formatDate(selectedPage.updated_at) })}
+					</mm-text>
 					{#if canEdit}
 						<div class="mm-cluster" style="--mm-gap: var(--space-2)">
 							{#if single}
@@ -552,13 +562,15 @@
 									variant="ghost"
 									size="sm"
 									icon="note-add"
-									onclick={() => startNaming('add')}>{m.docs_add_page()}</mm-button
+									onclick={() => startNaming('add')}
 								>
+									{m.docs_add_page()}
+								</mm-button>
 							{/if}
 							{#if selectedPage.content}
-								<mm-button variant="secondary" size="sm" icon="edit" onclick={startEditing}
-									>{m.asset_page_docs_edit_page()}</mm-button
-								>
+								<mm-button variant="secondary" size="sm" icon="edit" onclick={startEditing}>
+									{m.asset_page_docs_edit_page()}
+								</mm-button>
 							{/if}
 							<mm-menu-button
 								size="sm"
@@ -573,20 +585,20 @@
 								>
 									<mm-menu-item value="rename" icon="edit">{m.docs_rename_page()}</mm-menu-item>
 									{#if moveTargets.before}
-										<mm-menu-item value="move-before" icon="arrow-back"
-											>{single ? m.docs_move_page_left() : m.docs_move_page_up()}</mm-menu-item
-										>
+										<mm-menu-item value="move-before" icon="arrow-back">
+											{single ? m.docs_move_page_left() : m.docs_move_page_up()}
+										</mm-menu-item>
 									{/if}
 									{#if moveTargets.after}
-										<mm-menu-item value="move-after" icon="arrow-forward"
-											>{single ? m.docs_move_page_right() : m.docs_move_page_down()}</mm-menu-item
-										>
+										<mm-menu-item value="move-after" icon="arrow-forward">
+											{single ? m.docs_move_page_right() : m.docs_move_page_down()}
+										</mm-menu-item>
 									{/if}
 									{#if !isOverview(selectedPage)}
 										<mm-menu-separator></mm-menu-separator>
-										<mm-menu-item value="delete" icon="delete" danger
-											>{m.asset_page_docs_delete_page()}</mm-menu-item
-										>
+										<mm-menu-item value="delete" icon="delete" danger>
+											{m.asset_page_docs_delete_page()}
+										</mm-menu-item>
 									{/if}
 								</mm-menu>
 							</mm-menu-button>
@@ -606,9 +618,9 @@
 						{@html renderMarkdown(selectedPage.content)}
 					{:else if canEdit}
 						<div class="write">
-							<mm-button variant="secondary" icon="edit" onclick={startEditing}
-								>{m.docs_write_page()}</mm-button
-							>
+							<mm-button variant="secondary" icon="edit" onclick={startEditing}>
+								{m.docs_write_page()}
+							</mm-button>
 						</div>
 					{:else}
 						<p class="empty">{m.docs_page_empty()}</p>

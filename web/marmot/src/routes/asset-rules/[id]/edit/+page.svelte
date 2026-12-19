@@ -45,9 +45,9 @@
 	{#if loadError}
 		<mm-callout tone="danger" heading={m.assetrules_load_one_error()}>
 			{loadError}
-			<mm-button slot="actions" size="sm" href={resolve('/asset-rules')}
-				>{m.assetrules_back_to_rules()}</mm-button
-			>
+			<mm-button slot="actions" size="sm" href={resolve('/asset-rules')}>
+				{m.assetrules_back_to_rules()}
+			</mm-button>
 		</mm-callout>
 	{:else if !rule}
 		<mm-skeleton loading count={6}></mm-skeleton>

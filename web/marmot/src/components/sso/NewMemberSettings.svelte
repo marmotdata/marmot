@@ -53,9 +53,9 @@
 	{#if loadError}
 		<mm-callout tone="danger" heading={m.sso_settings_load_error()}>
 			{loadError}
-			<mm-button slot="actions" size="sm" icon="refresh" onclick={load}
-				>{m.common_retry()}</mm-button
-			>
+			<mm-button slot="actions" size="sm" icon="refresh" onclick={load}>
+				{m.common_retry()}
+			</mm-button>
 		</mm-callout>
 	{:else if !form}
 		<mm-skeleton count={4}></mm-skeleton>

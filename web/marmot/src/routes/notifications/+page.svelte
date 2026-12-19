@@ -74,9 +74,9 @@
 
 <div class="mm-stack page">
 	<mm-page-header heading={m.notif_heading()} description={retention}>
-		<mm-button slot="actions" icon="tune" href={resolve('/account/subscriptions')}
-			>{m.notif_manage_subscriptions()}</mm-button
-		>
+		<mm-button slot="actions" icon="tune" href={resolve('/account/subscriptions')}>
+			{m.notif_manage_subscriptions()}
+		</mm-button>
 	</mm-page-header>
 
 	{#if empty}
@@ -88,9 +88,9 @@
 				heading={m.notif_empty_heading()}
 				description={m.notif_empty_all()}
 			>
-				<mm-button slot="action" href={resolve('/discover')} icon="travel-explore"
-					>{m.notif_find_assets()}</mm-button
-				>
+				<mm-button slot="action" href={resolve('/discover')} icon="travel-explore">
+					{m.notif_find_assets()}
+				</mm-button>
 			</mm-empty-state>
 		</mm-panel>
 	{:else}
@@ -105,8 +105,10 @@
 					size="sm"
 					variant="danger"
 					icon="delete"
-					onclick={() => notifications.clearRead()}>{m.notif_clear_read()}</mm-button
+					onclick={() => notifications.clearRead()}
 				>
+					{m.notif_clear_read()}
+				</mm-button>
 			{/if}
 			<mm-notification-list
 				label={m.notif_heading()}
@@ -137,8 +139,10 @@
 						size="sm"
 						icon="expand-more"
 						disabled={inbox.loading}
-						onclick={() => notifications.loadMore()}>{m.notif_load_more()}</mm-button
+						onclick={() => notifications.loadMore()}
 					>
+						{m.notif_load_more()}
+					</mm-button>
 				</div>
 			{/if}
 		</mm-panel>

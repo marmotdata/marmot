@@ -229,9 +229,9 @@
 {:else if loadError || !rule}
 	<mm-callout tone="danger" heading={m.assetrules_load_one_error()}>
 		{loadError}
-		<mm-button slot="actions" size="sm" href={resolve('/asset-rules')}
-			>{m.assetrules_back_to_rules()}</mm-button
-		>
+		<mm-button slot="actions" size="sm" href={resolve('/asset-rules')}>
+			{m.assetrules_back_to_rules()}
+		</mm-button>
 	</mm-callout>
 {:else}
 	<div class="mm-stack" style="--mm-gap: var(--space-6)">
@@ -253,21 +253,22 @@
 					label={m.assetrules_more_actions({ name: rule.name })}
 				>
 					<mm-menu onmm-select={onMenu}>
-						<mm-menu-item value="duplicate" icon="content-copy"
-							>{m.assetrules_duplicate_rule()}</mm-menu-item
-						>
+						<mm-menu-item value="duplicate" icon="content-copy">
+							{m.assetrules_duplicate_rule()}
+						</mm-menu-item>
 						<mm-menu-separator></mm-menu-separator>
-						<mm-menu-item value="delete" icon="delete" danger
-							>{m.assetrules_delete_rule()}</mm-menu-item
-						>
+						<mm-menu-item value="delete" icon="delete" danger>
+							{m.assetrules_delete_rule()}
+						</mm-menu-item>
 					</mm-menu>
 				</mm-menu-button>
 				<mm-button
 					slot="actions"
 					icon="edit"
 					href={resolve('/asset-rules/[id]/edit', { id: rule.id })}
-					>{m.assetrules_edit_rule_button()}</mm-button
 				>
+					{m.assetrules_edit_rule_button()}
+				</mm-button>
 			{/if}
 		</mm-page-header>
 
@@ -334,27 +335,25 @@
 
 		<mm-section heading={m.assetrules_more_details_heading()}>
 			<mm-description-list>
-				<mm-description term={m.assetrules_created_label()}
-					>{formatDateTime(rule.created_at)}</mm-description
-				>
+				<mm-description term={m.assetrules_created_label()}>
+					{formatDateTime(rule.created_at)}
+				</mm-description>
 				{#if rule.created_by_name}
-					<mm-description term={m.assetrules_created_by_label()}
-						>{rule.created_by_name}</mm-description
-					>
+					<mm-description term={m.assetrules_created_by_label()}>
+						{rule.created_by_name}
+					</mm-description>
 				{/if}
-				<mm-description term={m.assetrules_last_changed_label()}
-					>{formatDateTime(rule.updated_at)}</mm-description
-				>
+				<mm-description term={m.assetrules_last_changed_label()}>
+					{formatDateTime(rule.updated_at)}
+				</mm-description>
 				{#if rule.updated_by_name}
-					<mm-description term={m.assetrules_last_changed_by_label()}
-						>{rule.updated_by_name}</mm-description
-					>
+					<mm-description term={m.assetrules_last_changed_by_label()}>
+						{rule.updated_by_name}
+					</mm-description>
 				{/if}
-				<mm-description term={m.assetrules_last_checked_label()}
-					>{rule.last_reconciled_at
-						? formatDateTime(rule.last_reconciled_at)
-						: m.common_never()}</mm-description
-				>
+				<mm-description term={m.assetrules_last_checked_label()}>
+					{rule.last_reconciled_at ? formatDateTime(rule.last_reconciled_at) : m.common_never()}
+				</mm-description>
 			</mm-description-list>
 		</mm-section>
 	</div>

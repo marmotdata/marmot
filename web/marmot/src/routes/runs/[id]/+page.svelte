@@ -367,9 +367,9 @@
 
 {#if loadError}
 	<mm-callout tone="danger" heading={loadError}>
-		<mm-button slot="actions" size="sm" variant="secondary" href={resolve('/runs')}
-			>{m.plugins_back_to_plugins()}</mm-button
-		>
+		<mm-button slot="actions" size="sm" variant="secondary" href={resolve('/runs')}>
+			{m.plugins_back_to_plugins()}
+		</mm-button>
 	</mm-callout>
 {:else if !pipeline}
 	<div class="mm-stack">
@@ -398,9 +398,9 @@
 					>
 						<mm-menu-item icon="content-copy" value="copy-id">{m.plugins_copy_id()}</mm-menu-item>
 						<mm-menu-separator></mm-menu-separator>
-						<mm-menu-item icon="delete" value="delete" danger
-							>{m.runs_delete_pipeline_title()}</mm-menu-item
-						>
+						<mm-menu-item icon="delete" value="delete" danger>
+							{m.runs_delete_pipeline_title()}
+						</mm-menu-item>
 					</mm-menu>
 				</mm-menu-button>
 				<mm-button
@@ -408,16 +408,20 @@
 					variant="secondary"
 					icon="edit"
 					href={resolve('/pipelines/[id]/edit', { id })}
-					disabled={!$encryptionConfigured}>{m.pipelines_edit_pipeline()}</mm-button
+					disabled={!$encryptionConfigured}
 				>
+					{m.pipelines_edit_pipeline()}
+				</mm-button>
 				<mm-button
 					slot="actions"
 					variant="primary"
 					icon="play-arrow"
 					loading={running}
 					disabled={running || !$encryptionConfigured}
-					onclick={runNow}>{running ? m.plugins_running() : m.plugins_run_now()}</mm-button
+					onclick={runNow}
 				>
+					{running ? m.plugins_running() : m.plugins_run_now()}
+				</mm-button>
 			{/if}
 		</mm-page-header>
 
@@ -430,8 +434,10 @@
 					size="sm"
 					variant="secondary"
 					icon="article"
-					onclick={() => openRun(latest.id)}>{m.plugins_view_run()}</mm-button
+					onclick={() => openRun(latest.id)}
 				>
+					{m.plugins_view_run()}
+				</mm-button>
 			</mm-callout>
 		{/if}
 		<CommunityRunNotice
@@ -548,52 +554,53 @@
 				<mm-description-list>
 					<mm-description term={m.plugins_plugin_label()}>{pluginName}</mm-description>
 					{#each settings as row (row.label)}
-						<mm-description term={row.label} mono={row.mono && !row.secret}
-							>{row.secret ? '••••••••' : row.value}</mm-description
-						>
+						<mm-description term={row.label} mono={row.mono && !row.secret}>
+							{row.secret ? '••••••••' : row.value}
+						</mm-description>
 					{/each}
-					<mm-description term={m.plugins_col_schedule()}
-						>{schedule}
+					<mm-description term={m.plugins_col_schedule()}>
+						{schedule}
 						{#if pipeline.cron_expression}
 							<mm-text variant="mono-dense" tone="secondary">{pipeline.cron_expression}</mm-text>
-						{/if}</mm-description
-					>
+						{/if}
+					</mm-description>
 					{#if include.length > 0}
-						<mm-description term={m.pipelines_filter_include_label()} mono
-							>{include.join(', ')}</mm-description
-						>
+						<mm-description term={m.pipelines_filter_include_label()} mono>
+							{include.join(', ')}
+						</mm-description>
 					{/if}
 					{#if exclude.length > 0}
-						<mm-description term={m.pipelines_filter_exclude_label()} mono
-							>{exclude.join(', ')}</mm-description
-						>
+						<mm-description term={m.pipelines_filter_exclude_label()} mono>
+							{exclude.join(', ')}
+						</mm-description>
 					{/if}
 					{#if tags.length > 0}
 						<mm-description term={m.common_tags()}>{tags.join(' · ')}</mm-description>
 					{/if}
 					{#if managed}
-						<mm-description term={m.plugins_runs_on()}
-							>{m.plugins_runs_on_kubernetes()}</mm-description
-						>
+						<mm-description term={m.plugins_runs_on()}>
+							{m.plugins_runs_on_kubernetes()}
+						</mm-description>
 					{/if}
 					{#if pipeline.owner_name}
-						<mm-description term={m.pipelines_owner_label()}
-							><mm-owner-chip
+						<mm-description term={m.pipelines_owner_label()}>
+							<mm-owner-chip
 								name={pipeline.owner_name}
 								kind={pipeline.owner_type === 'team' ? 'team' : 'person'}
-							></mm-owner-chip></mm-description
-						>
+							></mm-owner-chip>
+						</mm-description>
 					{/if}
 					{#if pipeline.created_by_name}
-						<mm-description term={m.plugins_created_by()}>{pipeline.created_by_name}</mm-description
-						>
+						<mm-description term={m.plugins_created_by()}>
+							{pipeline.created_by_name}
+						</mm-description>
 					{/if}
-					<mm-description term={m.plugins_created_label()}
-						>{formatDateTime(pipeline.created_at)}</mm-description
-					>
-					<mm-description term={m.mrn_label()} mono
-						><MrnValue value={pipeline.mrn} /></mm-description
-					>
+					<mm-description term={m.plugins_created_label()}>
+						{formatDateTime(pipeline.created_at)}
+					</mm-description>
+					<mm-description term={m.mrn_label()} mono>
+						<MrnValue value={pipeline.mrn} />
+					</mm-description>
 				</mm-description-list>
 			</mm-section>
 
@@ -605,16 +612,16 @@
 					<div class="mm-stack" style="--mm-gap: var(--space-4)">
 						<mm-description-list>
 							{#if queryStats}
-								<mm-description term={m.plugins_queries_7d()}
-									>{formatNumber(queryStats.queries)}</mm-description
-								>
-								<mm-description term={m.plugins_refused_7d()}
-									>{formatNumber(queryStats.refused)}</mm-description
-								>
+								<mm-description term={m.plugins_queries_7d()}>
+									{formatNumber(queryStats.queries)}
+								</mm-description>
+								<mm-description term={m.plugins_refused_7d()}>
+									{formatNumber(queryStats.refused)}
+								</mm-description>
 							{/if}
-							<mm-description term={m.pipelines_ingest_on_query_label()}
-								>{pipeline.ingest_on_query ? m.common_yes() : m.common_no()}</mm-description
-							>
+							<mm-description term={m.pipelines_ingest_on_query_label()}>
+								{pipeline.ingest_on_query ? m.common_yes() : m.common_no()}
+							</mm-description>
 						</mm-description-list>
 						<div class="mm-cluster">
 							<mm-button
@@ -623,11 +630,13 @@
 								icon="terminal"
 								href={resolve(
 									`/query?source=${encodeURIComponent(pipeline.name)}` as `/query?${string}`
-								)}>{m.plugins_open_in_query()}</mm-button
+								)}
 							>
-							<mm-button size="sm" variant="ghost" icon="policy" href={resolve('/query-audit')}
-								>{m.plugins_view_query_audit()}</mm-button
-							>
+								{m.plugins_open_in_query()}
+							</mm-button>
+							<mm-button size="sm" variant="ghost" icon="policy" href={resolve('/query-audit')}>
+								{m.plugins_view_query_audit()}
+							</mm-button>
 						</div>
 					</div>
 				</mm-section>
@@ -639,8 +648,9 @@
 							variant="secondary"
 							icon="terminal"
 							href={resolve('/pipelines/[id]/edit?query=1', { id })}
-							>{m.plugins_turn_on_querying()}</mm-button
 						>
+							{m.plugins_turn_on_querying()}
+						</mm-button>
 					</div>
 				</mm-section>
 			{/if}

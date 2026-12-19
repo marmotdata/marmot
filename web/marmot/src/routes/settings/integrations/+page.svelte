@@ -117,9 +117,9 @@
 	{:else if loadError}
 		<mm-callout tone="danger" heading={m.github_app_load_error()}>
 			{loadError}
-			<mm-button slot="actions" size="sm" icon="refresh" onclick={load}
-				>{m.common_retry()}</mm-button
-			>
+			<mm-button slot="actions" size="sm" icon="refresh" onclick={load}>
+				{m.common_retry()}
+			</mm-button>
 		</mm-callout>
 	{:else if status}
 		<mm-section heading={m.github_app_heading()} description={m.github_app_intro()}>
@@ -135,8 +135,10 @@
 								class="mm-link"
 								href={app.html_url}
 								target="_blank"
-								rel="external noopener noreferrer">{app.name || app.slug}</a
+								rel="external noopener noreferrer"
 							>
+								{app.name || app.slug}
+							</a>
 						</mm-description>
 						{#if app.owner}
 							<mm-description term={m.github_app_term_owner()}>{app.owner}</mm-description>
@@ -145,12 +147,12 @@
 					</mm-description-list>
 					{#if canManage}
 						<div class="mm-cluster" style="--mm-gap: var(--space-3)">
-							<mm-button variant="secondary" href={app.install_url} external
-								>{m.github_app_install()}</mm-button
-							>
-							<mm-button variant="ghost" icon="delete" loading={removing} onclick={remove}
-								>{m.github_app_remove()}</mm-button
-							>
+							<mm-button variant="secondary" href={app.install_url} external>
+								{m.github_app_install()}
+							</mm-button>
+							<mm-button variant="ghost" icon="delete" loading={removing} onclick={remove}>
+								{m.github_app_remove()}
+							</mm-button>
 						</div>
 						<p class="mm-caption m-0">{m.github_app_install_hint()}</p>
 						<p class="mm-caption m-0">
@@ -160,8 +162,10 @@
 									class="mm-link"
 									href={app.settings_url}
 									target="_blank"
-									rel="external noopener noreferrer">{m.github_app_permissions_link()}</a
+									rel="external noopener noreferrer"
 								>
+									{m.github_app_permissions_link()}
+								</a>
 							{/if}
 						</p>
 					{/if}
@@ -245,9 +249,9 @@
 									<mm-callout tone="danger" compact>{saveError}</mm-callout>
 								{/if}
 								<div>
-									<mm-button type="submit" variant="secondary" loading={saving}
-										>{m.github_app_existing_save()}</mm-button
-									>
+									<mm-button type="submit" variant="secondary" loading={saving}>
+										{m.github_app_existing_save()}
+									</mm-button>
 								</div>
 							</form>
 						</mm-disclosure>

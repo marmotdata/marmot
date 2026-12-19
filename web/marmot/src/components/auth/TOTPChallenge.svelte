@@ -96,9 +96,9 @@
 				required
 				oninput={(event: Event) => (recoveryCode = (event.target as HTMLInputElement).value)}
 			></mm-text-field>
-			<mm-button class="block" variant="primary" type="submit" {loading}
-				>{m.totp_verify()}</mm-button
-			>
+			<mm-button class="block" variant="primary" type="submit" {loading}>
+				{m.totp_verify()}
+			</mm-button>
 		</form>
 	{:else}
 		<div role="group" aria-label={m.totp_code()} class="digits">
@@ -121,9 +121,9 @@
 			{/each}
 		</div>
 	{/if}
-	{#if loading || submitting}<mm-text variant="caption" tone="secondary" block role="status"
-			>{m.totp_verifying()}</mm-text
-		>{/if}
+	{#if loading || submitting}<mm-text variant="caption" tone="secondary" block role="status">
+			{m.totp_verifying()}
+		</mm-text>{/if}
 	<mm-button variant="ghost" onclick={toggleMode}>
 		{recoveryMode ? m.totp_use_authenticator() : m.totp_use_recovery()}
 	</mm-button>

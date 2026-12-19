@@ -71,30 +71,36 @@
 	</mm-page-header>
 
 	<mm-tabs label={m.account_nav_aria()} value={tab}>
-		<mm-tab value="profile" icon="account-circle" href={resolve('/account')}
-			>{m.account_profile()}</mm-tab
-		>
-		<mm-tab value="notifications" icon="notifications" href={resolve('/account/notifications')}
-			>{m.account_notifications()}</mm-tab
-		>
+		<mm-tab value="profile" icon="account-circle" href={resolve('/account')}>
+			{m.account_profile()}
+		</mm-tab>
+		<mm-tab value="notifications" icon="notifications" href={resolve('/account/notifications')}>
+			{m.account_notifications()}
+		</mm-tab>
 		<mm-tab
 			value="subscriptions"
 			icon="bookmark"
 			href={resolve('/account/subscriptions')}
-			count={$subscriptions.items?.length}>{m.account_subscriptions()}</mm-tab
+			count={$subscriptions.items?.length}
 		>
+			{m.account_subscriptions()}
+		</mm-tab>
 		<mm-tab
 			value="keys"
 			icon="key"
 			href={resolve('/account/api-keys')}
-			count={$apiKeys.items?.length}>{m.account_api_keys()}</mm-tab
+			count={$apiKeys.items?.length}
 		>
+			{m.account_api_keys()}
+		</mm-tab>
 		<mm-tab
 			value="apps"
 			icon="link"
 			href={resolve('/account/connected-apps')}
-			count={$connectedApps.items?.length}>{m.account_connected_apps()}</mm-tab
+			count={$connectedApps.items?.length}
 		>
+			{m.account_connected_apps()}
+		</mm-tab>
 	</mm-tabs>
 
 	{@render children()}

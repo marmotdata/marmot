@@ -462,8 +462,10 @@
 				variant="primary"
 				icon="add"
 				disabled={!$encryptionConfigured}
-				onclick={showGallery}>{m.plugins_add()}</mm-button
+				onclick={showGallery}
 			>
+				{m.plugins_add()}
+			</mm-button>
 		{/if}
 	</mm-page-header>
 
@@ -475,8 +477,10 @@
 				size="sm"
 				variant="secondary"
 				href="https://marmotdata.io/docs/Configure#server"
-				external>{m.plugins_encryption_guide()}</mm-button
+				external
 			>
+				{m.plugins_encryption_guide()}
+			</mm-button>
 		</mm-callout>
 	{:else if $allowUnencrypted && total > 0}
 		<mm-callout tone="warning" heading={m.runs_unencrypted_mode_heading()}>

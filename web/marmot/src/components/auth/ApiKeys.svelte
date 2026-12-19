@@ -281,9 +281,9 @@
 </script>
 
 <mm-section heading={m.apikeys_heading()} description={m.account_api_keys_description()}>
-	<mm-button slot="actions" variant="primary" icon="key" onclick={openCreate}
-		>{m.apikeys_new_key_button()}</mm-button
-	>
+	<mm-button slot="actions" variant="primary" icon="key" onclick={openCreate}>
+		{m.apikeys_new_key_button()}
+	</mm-button>
 	<div class="mm-stack" style="--mm-gap: var(--space-4)">
 		{#if $apiKeys.items && $apiKeys.items.length === 0}
 			<mm-empty-state
@@ -305,9 +305,9 @@
 		{#if serviceAccountsItem && canSee($myAccess, serviceAccountsItem)}
 			<mm-text variant="caption" tone="secondary" block>
 				{m.apikeys_service_account_hint()}
-				<mm-link href={resolve(serviceAccountsItem.href)}
-					>{m.apikeys_service_account_link()}</mm-link
-				>
+				<mm-link href={resolve(serviceAccountsItem.href)}>
+					{m.apikeys_service_account_link()}
+				</mm-link>
 			</mm-text>
 		{/if}
 	</div>
@@ -350,8 +350,10 @@
 		slot="footer"
 		variant="primary"
 		disabled={creating || (expiration === 'custom' && !customDate)}
-		onclick={createApiKey}>{m.apikeys_new_key_button()}</mm-button
+		onclick={createApiKey}
 	>
+		{m.apikeys_new_key_button()}
+	</mm-button>
 </mm-dialog>
 
 {#if created}
@@ -364,9 +366,9 @@
 		onmm-close={() => (created = null)}
 	>
 		<div class="mm-stack" style="--mm-gap: var(--space-5)">
-			<mm-callout tone="warning" heading={m.apikeys_copy_warning()}
-				>{m.apikeys_copy_warning_hint()}</mm-callout
-			>
+			<mm-callout tone="warning" heading={m.apikeys_copy_warning()}>
+				{m.apikeys_copy_warning_hint()}
+			</mm-callout>
 			<mm-code-sample language="shell" label={m.apikeys_new_key_label()} code={created.key ?? ''}
 			></mm-code-sample>
 			<mm-section heading={m.apikeys_connect_agent()}>
@@ -374,9 +376,9 @@
 				></mm-code-sample>
 			</mm-section>
 		</div>
-		<mm-button slot="footer" variant="primary" data-close="done"
-			>{m.apikeys_copied_button()}</mm-button
-		>
+		<mm-button slot="footer" variant="primary" data-close="done">
+			{m.apikeys_copied_button()}
+		</mm-button>
 	</mm-drawer>
 {/if}
 

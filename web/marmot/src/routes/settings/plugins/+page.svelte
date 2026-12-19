@@ -182,9 +182,9 @@
 		onmm-tab-change={(e: CustomEvent<{ value: string }>) => (tab = e.detail.value as Tab)}
 	>
 		<mm-tab value="core" icon="extension">{m.plugins_tab_core()}</mm-tab>
-		<mm-tab value="community" icon="public" count={communityUpdates || undefined}
-			>{m.plugins_tab_community()}</mm-tab
-		>
+		<mm-tab value="community" icon="public" count={communityUpdates || undefined}>
+			{m.plugins_tab_community()}
+		</mm-tab>
 		<mm-tab-panel value="core">
 			{#if tab === 'core'}
 				<div class="mm-stack" style="--mm-gap: var(--space-8)">
@@ -198,9 +198,9 @@
 					{:else if loadError}
 						<mm-callout tone="danger" heading={m.plugin_versions_load_error_heading()}>
 							{loadError}
-							<mm-button slot="actions" size="sm" icon="refresh" onclick={load}
-								>{m.common_retry()}</mm-button
-							>
+							<mm-button slot="actions" size="sm" icon="refresh" onclick={load}>
+								{m.common_retry()}
+							</mm-button>
 						</mm-callout>
 					{:else if status}
 						<PluginUpdatesHeader {status} {canManage} {checking} onCheck={handleCheck} />

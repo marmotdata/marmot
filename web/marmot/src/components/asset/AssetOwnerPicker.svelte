@@ -53,9 +53,9 @@
 </script>
 
 <mm-popover label={m.asset_page_add_owner()} {open} onmm-toggle={onToggle}>
-	<mm-button slot="trigger" variant="ghost" size="sm" icon="person-add"
-		>{m.asset_page_add_owner()}</mm-button
-	>
+	<mm-button slot="trigger" variant="ghost" size="sm" icon="person-add">
+		{m.asset_page_add_owner()}
+	</mm-button>
 	<div class="mm-stack" style="--mm-gap: var(--space-2); min-inline-size: 18rem">
 		<mm-search-field
 			label={m.asset_page_find_owner()}
@@ -83,13 +83,13 @@
 						></mm-avatar>
 						{o.name}
 						{#if added}
-							<mm-text slot="end" variant="caption" tone="secondary"
-								>{m.asset_page_owner_added()}</mm-text
-							>
+							<mm-text slot="end" variant="caption" tone="secondary">
+								{m.asset_page_owner_added()}
+							</mm-text>
 						{:else}
-							<mm-button slot="end" size="sm" onclick={() => onadd(o)}
-								>{m.asset_page_add_button()}</mm-button
-							>
+							<mm-button slot="end" size="sm" onclick={() => onadd(o)}>
+								{m.asset_page_add_button()}
+							</mm-button>
 						{/if}
 					</mm-list-item>
 				{/each}

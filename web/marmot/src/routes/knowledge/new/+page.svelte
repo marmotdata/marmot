@@ -194,8 +194,10 @@
 					<mm-link-list-item
 						href={`${resolve('/knowledge/new')}?kind=${k.id}`}
 						icon={k.icon}
-						description={k.description}>{k.label}</mm-link-list-item
+						description={k.description}
 					>
+						{k.label}
+					</mm-link-list-item>
 				{/each}
 			</mm-link-list>
 		{/if}
@@ -207,9 +209,9 @@
 			icon={kind.icon}
 			description={kind.description}
 		>
-			<mm-button slot="actions" variant="ghost" size="sm" href={resolve('/knowledge/new')}
-				>{m.knowledge_new_change_kind()}</mm-button
-			>
+			<mm-button slot="actions" variant="ghost" size="sm" href={resolve('/knowledge/new')}>
+				{m.knowledge_new_change_kind()}
+			</mm-button>
 		</mm-page-header>
 
 		<form
@@ -285,9 +287,9 @@
 
 			<div class="mm-cluster footer">
 				<mm-button href={resolve('/knowledge')}>{m.common_cancel()}</mm-button>
-				<mm-button variant="primary" type="submit" loading={saving}
-					>{m.knowledge_new_create_kind({ kind: kind.label.toLowerCase() })}</mm-button
-				>
+				<mm-button variant="primary" type="submit" loading={saving}>
+					{m.knowledge_new_create_kind({ kind: kind.label.toLowerCase() })}
+				</mm-button>
 			</div>
 		</form>
 	</div>

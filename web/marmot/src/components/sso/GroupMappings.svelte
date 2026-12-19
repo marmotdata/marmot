@@ -247,7 +247,7 @@
 		</mm-select>
 	</form>
 	<mm-button slot="footer" data-close="cancel" disabled={saving}>{m.common_cancel()}</mm-button>
-	<mm-button slot="footer" variant="primary" icon="add" loading={saving} onclick={save}
-		>{m.sso_mapping_add()}</mm-button
-	>
+	<mm-button slot="footer" variant="primary" icon="add" loading={saving} onclick={save}>
+		{m.sso_mapping_add()}
+	</mm-button>
 </mm-dialog>

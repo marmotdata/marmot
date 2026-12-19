@@ -80,9 +80,9 @@
 		<mm-list aria-label={m.products_picker_results()} style="--mm-list-inset: 0">
 			{#each shown as asset (asset.id)}
 				<mm-list-item secondary={assetCaption(asset)}>
-					<span slot="start" style="display: contents"
-						><AssetMark asset={{ type: asset.type, provider: assetProvider(asset) }} /></span
-					>
+					<span slot="start" style="display: contents">
+						<AssetMark asset={{ type: asset.type, provider: assetProvider(asset) }} />
+					</span>
 					{asset.name}
 					<mm-button
 						slot="end"
@@ -90,8 +90,10 @@
 						icon="add"
 						loading={adding === asset.id}
 						label={m.products_picker_add_named({ name: asset.name })}
-						onclick={() => add(asset)}>{m.common_add()}</mm-button
+						onclick={() => add(asset)}
 					>
+						{m.common_add()}
+					</mm-button>
 				</mm-list-item>
 			{/each}
 		</mm-list>

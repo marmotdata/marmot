@@ -167,9 +167,9 @@
 	<mm-callout tone="danger" compact>
 		{statsError}
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (mm-button is a real button inside) -->
-		<mm-button slot="actions" size="sm" icon="refresh" onclick={() => loadStats(rangeStart(range))}
-			>{m.insights_try_again()}</mm-button
-		>
+		<mm-button slot="actions" size="sm" icon="refresh" onclick={() => loadStats(rangeStart(range))}>
+			{m.insights_try_again()}
+		</mm-button>
 	</mm-callout>
 {/if}
 
@@ -242,8 +242,10 @@
 				size="sm"
 				variant="ghost"
 				icon="refresh"
-				onclick={() => loadRecent(rangeStart(range))}>{m.insights_try_again()}</mm-button
+				onclick={() => loadRecent(rangeStart(range))}
 			>
+				{m.insights_try_again()}
+			</mm-button>
 		{/if}
 	</mm-panel>
 	<RankedPanel

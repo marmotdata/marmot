@@ -64,8 +64,10 @@
 		variant="ghost"
 		icon="refresh"
 		disabled={loading}
-		onclick={load}>{m.system_processes_refresh()}</mm-button
+		onclick={load}
 	>
+		{m.system_processes_refresh()}
+	</mm-button>
 	<mm-data-table
 		label={m.system_processes_heading()}
 		row-key="plugin_id"

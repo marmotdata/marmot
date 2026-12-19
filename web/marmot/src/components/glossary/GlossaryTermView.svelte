@@ -260,8 +260,9 @@
 				<mm-tag
 					slot="tags"
 					variant={tag === 'pii' ? 'pii' : tag === 'certified' ? 'certified' : 'plain'}
-					>{tag === 'pii' ? '' : tag}</mm-tag
 				>
+					{tag === 'pii' ? '' : tag}
+				</mm-tag>
 			{/each}
 			{#if term.owners?.length}
 				<span slot="owners" class="mm-cluster">
@@ -288,16 +289,16 @@
 					{#if canManage}
 						<mm-menu-item icon="account-tree" value="move">{m.glossary_move_term()}</mm-menu-item>
 						<mm-menu-separator></mm-menu-separator>
-						<mm-menu-item icon="delete" value="delete" danger
-							>{m.glossary_delete_term()}</mm-menu-item
-						>
+						<mm-menu-item icon="delete" value="delete" danger>
+							{m.glossary_delete_term()}
+						</mm-menu-item>
 					{/if}
 				</mm-menu>
 			</mm-menu-button>
 			{#if canManage}
-				<mm-button slot="actions" icon="edit" onclick={() => (editing = true)}
-					>{m.glossary_edit_term()}</mm-button
-				>
+				<mm-button slot="actions" icon="edit" onclick={() => (editing = true)}>
+					{m.glossary_edit_term()}
+				</mm-button>
 			{/if}
 		</mm-page-header>
 
@@ -313,14 +314,14 @@
 				</mm-section>
 
 				<mm-section>
-					<span slot="heading"
-						>{m.glossary_linked_heading()}
-						{#if linkedTotal > 0}<mm-count value={linkedTotal}></mm-count>{/if}</span
-					>
+					<span slot="heading">
+						{m.glossary_linked_heading()}
+						{#if linkedTotal > 0}<mm-count value={linkedTotal}></mm-count>{/if}
+					</span>
 					{#if canLink}
-						<mm-button slot="actions" size="sm" icon="link" onclick={() => (linking = true)}
-							>{m.glossary_link_title()}</mm-button
-						>
+						<mm-button slot="actions" size="sm" icon="link" onclick={() => (linking = true)}>
+							{m.glossary_link_title()}
+						</mm-button>
 					{/if}
 					{#if linkedLoading}
 						<mm-skeleton loading shape="text" count={3}></mm-skeleton>
@@ -347,9 +348,9 @@
 									<div class="mm-cluster mm-cluster--between">
 										<mm-text variant="label" tone="secondary">{label}</mm-text>
 										{#if sec.group.source === 'rule' && sec.group.rule_id && sec.group.rule_name}
-											<mm-link href={resolve('/asset-rules/[id]', { id: sec.group.rule_id })}
-												>{m.glossary_linked_edit_rule()}</mm-link
-											>
+											<mm-link href={resolve('/asset-rules/[id]', { id: sec.group.rule_id })}>
+												{m.glossary_linked_edit_rule()}
+											</mm-link>
 										{/if}
 									</div>
 									<mm-list aria-label={label}>
@@ -360,35 +361,33 @@
 												assetRouteParams(a)
 											)}
 											<mm-list-item href={paths ? `${href}?tab=schema` : href}>
-												<span slot="start" style="display: contents"
-													><AssetMark asset={a} size={16} /></span
-												>
+												<span slot="start" style="display: contents">
+													<AssetMark asset={a} size={16} />
+												</span>
 												{a.name}
-												<span slot="secondary"
-													>{paths
+												<span slot="secondary">
+													{paths
 														? m.glossary_linked_fields({ fields: paths.join(', ') })
-														: [a.type, a.providers?.[0]].filter(Boolean).join(' · ')}</span
-												>
+														: [a.type, a.providers?.[0]].filter(Boolean).join(' · ')}
+												</span>
 											</mm-list-item>
 										{/each}
 									</mm-list>
 								</div>
 							{/each}
 							<div>
-								<mm-link href={discoverHref}
-									>{truncated
-										? m.glossary_linked_view_all()
-										: m.glossary_linked_view_discover()}</mm-link
-								>
+								<mm-link href={discoverHref}>
+									{truncated ? m.glossary_linked_view_all() : m.glossary_linked_view_discover()}
+								</mm-link>
 							</div>
 						</div>
 					{/if}
 					{#if canLink && !linkedLoading}
 						<p class="mm-muted glossary-rule-hint">
 							{m.glossary_linked_rule_hint()}
-							<a class="mm-link" href={resolve('/asset-rules/new')}
-								>{m.glossary_linked_rule_link()}</a
-							>
+							<a class="mm-link" href={resolve('/asset-rules/new')}>
+								{m.glossary_linked_rule_link()}
+							</a>
 						</p>
 					{/if}
 				</mm-section>
@@ -401,16 +400,20 @@
 							{#if parent}
 								<a
 									class="mm-link mm-link--quiet"
-									href={resolve('/glossary/[[id]]', { id: parent.id })}>{parent.name}</a
+									href={resolve('/glossary/[[id]]', { id: parent.id })}
 								>
+									{parent.name}
+								</a>
 							{/if}
 						</mm-description>
 						<mm-description term={m.glossary_child_terms()}>
 							{#if children.length}
 								{#each children as c, i (c.id)}{i ? ', ' : ''}<a
 										class="mm-link mm-link--quiet"
-										href={resolve('/glossary/[[id]]', { id: c.id })}>{c.name}</a
-									>{/each}
+										href={resolve('/glossary/[[id]]', { id: c.id })}
+									>
+										{c.name}
+									</a>{/each}
 							{:else}
 								{m.glossary_none()}
 							{/if}
@@ -419,8 +422,10 @@
 							{#if term.related_terms?.length}
 								{#each term.related_terms as r, i (r.id)}{i ? ', ' : ''}<a
 										class="mm-link mm-link--quiet"
-										href={resolve('/glossary/[[id]]', { id: r.id })}>{r.name}</a
-									>{/each}
+										href={resolve('/glossary/[[id]]', { id: r.id })}
+									>
+										{r.name}
+									</a>{/each}
 							{:else}
 								{m.glossary_none()}
 							{/if}
@@ -436,8 +441,10 @@
 							variant="ghost"
 							icon="edit"
 							label={m.glossary_edit_metadata()}
-							onclick={startMetadataEdit}>{m.common_edit()}</mm-button
+							onclick={startMetadataEdit}
 						>
+							{m.common_edit()}
+						</mm-button>
 					{/if}
 					{#if editingMetadata}
 						<div class="mm-stack" style="--mm-gap: var(--space-3)">
@@ -452,14 +459,18 @@
 								<mm-button
 									size="sm"
 									disabled={savingMetadata}
-									onclick={() => (editingMetadata = false)}>{m.common_cancel()}</mm-button
+									onclick={() => (editingMetadata = false)}
 								>
+									{m.common_cancel()}
+								</mm-button>
 								<mm-button
 									size="sm"
 									variant="primary"
 									loading={savingMetadata}
-									onclick={saveMetadata}>{m.common_save()}</mm-button
+									onclick={saveMetadata}
 								>
+									{m.common_save()}
+								</mm-button>
 							</div>
 						</div>
 					{:else}
@@ -467,20 +478,20 @@
 							{#each metadataEntries as [key, value] (key)}
 								<mm-description term={key}>{formatValue(value)}</mm-description>
 							{/each}
-							<mm-description term={m.glossary_created_label()}
-								>{term.created_by_name
+							<mm-description term={m.glossary_created_label()}>
+								{term.created_by_name
 									? m.glossary_created_by({
 											date: formatDate(term.created_at),
 											name: term.created_by_name
 										})
-									: formatDate(term.created_at)}</mm-description
-							>
-							<mm-description term={m.glossary_last_updated_label()}
-								>{formatDate(term.updated_at)}</mm-description
-							>
-							<mm-description term={m.mrn_label()} mono
-								><MrnValue value={term.mrn} /></mm-description
-							>
+									: formatDate(term.created_at)}
+							</mm-description>
+							<mm-description term={m.glossary_last_updated_label()}>
+								{formatDate(term.updated_at)}
+							</mm-description>
+							<mm-description term={m.mrn_label()} mono>
+								<MrnValue value={term.mrn} />
+							</mm-description>
 						</mm-description-list>
 					{/if}
 				</mm-section>
@@ -515,9 +526,9 @@
 		{/each}
 	</mm-combobox>
 	<mm-button slot="footer" data-close="cancel" disabled={moving}>{m.common_cancel()}</mm-button>
-	<mm-button slot="footer" variant="primary" loading={moving} onclick={move}
-		>{m.glossary_move_button()}</mm-button
-	>
+	<mm-button slot="footer" variant="primary" loading={moving} onclick={move}>
+		{m.glossary_move_button()}
+	</mm-button>
 </mm-dialog>
 
 <mm-confirm-dialog

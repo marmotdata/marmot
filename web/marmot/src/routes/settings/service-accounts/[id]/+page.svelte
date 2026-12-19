@@ -282,8 +282,8 @@
 			description={sa.description ?? ''}
 		>
 			{#if sa.used_by?.length}
-				<span slot="owners" class="mm-cluster"
-					><span class="mm-caption">{m.serviceaccounts_col_used_by()}</span>
+				<span slot="owners" class="mm-cluster">
+					<span class="mm-caption">{m.serviceaccounts_col_used_by()}</span>
 					{#each sa.used_by as agent (agent.id)}
 						<mm-owner-chip
 							name={agent.name}
@@ -323,15 +323,15 @@
 					{m.serviceaccounts_status_inactive()}
 				</mm-description>
 			{/if}
-			<mm-description term={m.serviceaccounts_col_created()}
-				>{formatDate(sa.created_at)}</mm-description
-			>
+			<mm-description term={m.serviceaccounts_col_created()}>
+				{formatDate(sa.created_at)}
+			</mm-description>
 			{#if sa.created_by_name}
 				<mm-description term={m.serviceaccounts_created_by()}>{sa.created_by_name}</mm-description>
 			{/if}
-			<mm-description term={m.serviceaccounts_calls_7_days()}
-				>{callsFormat.format(sa.calls_last_7_days ?? 0)}</mm-description
-			>
+			<mm-description term={m.serviceaccounts_calls_7_days()}>
+				{callsFormat.format(sa.calls_last_7_days ?? 0)}
+			</mm-description>
 		</mm-description-list>
 
 		<mm-section

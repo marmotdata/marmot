@@ -56,9 +56,9 @@
 		<div class="mm-stack" style="--mm-gap: var(--space-3)">
 			<mm-description-list layout="inline-grid" columns={4}>
 				<mm-description term={m.plugin_versions_policy_label()}>{policyLabel}</mm-description>
-				<mm-description term={m.plugin_versions_marmot_version()}
-					>{status.marmot_version}</mm-description
-				>
+				<mm-description term={m.plugin_versions_marmot_version()}>
+					{status.marmot_version}
+				</mm-description>
 				<mm-description term={m.plugin_versions_index_checked_label()}>
 					{status.index.checked_at
 						? formatRelativeTime(status.index.checked_at)

@@ -248,12 +248,12 @@
 			onmm-input={(e: CustomEvent<{ value: string }>) => (draftContent = e.detail.value)}
 		></mm-textarea>
 		<div class="mm-cluster">
-			<mm-button type="submit" variant="primary" loading={saving}
-				>{mode === 'add' ? m.asset_page_add_schema() : m.asset_page_save_schema()}</mm-button
-			>
-			<mm-button variant="ghost" disabled={saving} onclick={() => (mode = 'view')}
-				>{m.common_cancel()}</mm-button
-			>
+			<mm-button type="submit" variant="primary" loading={saving}>
+				{mode === 'add' ? m.asset_page_add_schema() : m.asset_page_save_schema()}
+			</mm-button>
+			<mm-button variant="ghost" disabled={saving} onclick={() => (mode = 'view')}>
+				{m.common_cancel()}
+			</mm-button>
 		</div>
 	</form>
 {:else if keys.length === 0}
@@ -265,9 +265,9 @@
 		seed={7}
 	>
 		{#if canManageAssets}
-			<mm-button slot="action" variant="secondary" icon="add" onclick={startAdd}
-				>{m.asset_page_add_schema()}</mm-button
-			>
+			<mm-button slot="action" variant="secondary" icon="add" onclick={startAdd}>
+				{m.asset_page_add_schema()}
+			</mm-button>
 		{/if}
 	</mm-empty-state>
 {:else}
@@ -290,9 +290,9 @@
 				{/if}
 				{#if canManageAssets}
 					<div class="mm-cluster" style="--mm-gap: var(--space-2)">
-						<mm-button variant="ghost" size="sm" icon="add" onclick={startAdd}
-							>{m.asset_page_add_schema()}</mm-button
-						>
+						<mm-button variant="ghost" size="sm" icon="add" onclick={startAdd}>
+							{m.asset_page_add_schema()}
+						</mm-button>
 						<mm-menu-button
 							variant="ghost"
 							size="sm"
@@ -303,9 +303,9 @@
 							<mm-menu onmm-select={onMore}>
 								<mm-menu-item value="edit" icon="edit">{m.asset_page_edit_schema()}</mm-menu-item>
 								<mm-menu-separator></mm-menu-separator>
-								<mm-menu-item value="delete" icon="delete" danger
-									>{m.asset_page_delete_schema()}</mm-menu-item
-								>
+								<mm-menu-item value="delete" icon="delete" danger>
+									{m.asset_page_delete_schema()}
+								</mm-menu-item>
 							</mm-menu>
 						</mm-menu-button>
 					</div>

@@ -143,14 +143,14 @@
 					<li class="row">
 						<div class="mm-stack" style="--mm-gap: 0; min-width: 0">
 							<mm-text variant="dense" title={c.writer}>{writerLabel(c)}</mm-text>
-							<mm-text variant="caption" tone="secondary"
-								>{[
+							<mm-text variant="caption" tone="secondary">
+								{[
 									fieldNames(c),
 									m.asset_identity_last_seen({ when: formatRelativeTime(c.last_seen_at) })
 								]
 									.filter(Boolean)
-									.join(' · ')}</mm-text
-							>
+									.join(' · ')}
+							</mm-text>
 						</div>
 						<mm-tag class="mm-push">{roleLabels[c.role]?.() ?? c.role}</mm-tag>
 					</li>

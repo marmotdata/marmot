@@ -126,8 +126,9 @@
 			loading={running}
 			disabled={running}
 			onclick={startReindex}
-			>{running ? m.admin_reindexing_label() : m.admin_start_reindex()}</mm-button
 		>
+			{running ? m.admin_reindexing_label() : m.admin_start_reindex()}
+		</mm-button>
 	{/if}
 
 	{#if index}

@@ -83,8 +83,10 @@
 					onchange([
 						...value,
 						{ relation: 'applies_to', selector_type: 'tag', selector_value: '' }
-					])}>{m.knowledge_rule_add()}</mm-button
+					])}
 			>
+				{m.knowledge_rule_add()}
+			</mm-button>
 		</div>
 	</div>
 </mm-fieldset>

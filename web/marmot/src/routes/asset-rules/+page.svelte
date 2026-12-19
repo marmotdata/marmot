@@ -80,9 +80,9 @@
 		description={m.assetrules_subheading()}
 	>
 		{#if canManage}
-			<mm-button slot="actions" variant="primary" icon="add" href={resolve('/asset-rules/new')}
-				>{m.assetrules_create_rule_button()}</mm-button
-			>
+			<mm-button slot="actions" variant="primary" icon="add" href={resolve('/asset-rules/new')}>
+				{m.assetrules_create_rule_button()}
+			</mm-button>
 		{/if}
 	</mm-page-header>
 
@@ -93,9 +93,9 @@
 			seed={13}
 		>
 			{#if canManage}
-				<mm-button slot="action" variant="primary" icon="add" href={resolve('/asset-rules/new')}
-					>{m.assetrules_create_rule_button()}</mm-button
-				>
+				<mm-button slot="action" variant="primary" icon="add" href={resolve('/asset-rules/new')}>
+					{m.assetrules_create_rule_button()}
+				</mm-button>
 			{/if}
 		</mm-empty-state>
 	{:else}
@@ -113,9 +113,9 @@
 		{#if error}
 			<mm-callout tone="danger" heading={m.assetrules_load_error_heading()}>
 				{error}
-				<mm-button slot="actions" size="sm" icon="refresh" onclick={loadRules}
-					>{m.common_retry()}</mm-button
-				>
+				<mm-button slot="actions" size="sm" icon="refresh" onclick={loadRules}>
+					{m.common_retry()}
+				</mm-button>
 			</mm-callout>
 		{:else if isLoading && rules.length === 0}
 			<mm-skeleton loading count={5}></mm-skeleton>
@@ -134,8 +134,10 @@
 						<div class="mm-stack body" style="--mm-gap: var(--space-2)">
 							<a
 								class="mm-link mm-link--quiet name"
-								href={resolve('/asset-rules/[id]', { id: rule.id })}>{rule.name}</a
+								href={resolve('/asset-rules/[id]', { id: rule.id })}
 							>
+								{rule.name}
+							</a>
 							<div class="facts">
 								<mm-text variant="caption" tone="secondary">{m.assetrules_matches_label()}</mm-text>
 								{#if plain}

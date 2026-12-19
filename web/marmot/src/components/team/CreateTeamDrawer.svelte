@@ -198,9 +198,9 @@
 					</mm-button>
 				{/if}
 				{#if !showTags}
-					<mm-button size="sm" icon="add" onclick={() => (showTags = true)}
-						>{m.teams_add_tags()}</mm-button
-					>
+					<mm-button size="sm" icon="add" onclick={() => (showTags = true)}>
+						{m.teams_add_tags()}
+					</mm-button>
 				{/if}
 				{#if !showMetadata}
 					<mm-button size="sm" icon="add" onclick={() => (showMetadata = true)}>

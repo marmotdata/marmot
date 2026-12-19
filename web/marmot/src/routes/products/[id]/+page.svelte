@@ -207,12 +207,12 @@
 {:else if loadError || !product}
 	<mm-callout tone="danger" heading={m.products_load_failed_title()}>
 		{loadError}
-		<mm-button slot="actions" size="sm" icon="refresh" onclick={() => load(productId)}
-			>{m.products_try_again()}</mm-button
-		>
-		<mm-button slot="actions" size="sm" variant="ghost" href={resolve('/products')}
-			>{m.products_back_to_products()}</mm-button
-		>
+		<mm-button slot="actions" size="sm" icon="refresh" onclick={() => load(productId)}>
+			{m.products_try_again()}
+		</mm-button>
+		<mm-button slot="actions" size="sm" variant="ghost" href={resolve('/products')}>
+			{m.products_back_to_products()}
+		</mm-button>
 	</mm-callout>
 {:else}
 	{@const p = product}
@@ -246,12 +246,12 @@
 					<mm-callout tone="danger" compact heading={saveError}></mm-callout>
 				{/if}
 				<div class="mm-cluster" style="--mm-gap: var(--space-2); justify-content: flex-end">
-					<mm-button onclick={() => (editing = false)} disabled={saving}
-						>{m.common_cancel()}</mm-button
-					>
-					<mm-button variant="primary" type="submit" loading={saving}
-						>{m.products_save_changes()}</mm-button
-					>
+					<mm-button onclick={() => (editing = false)} disabled={saving}>
+						{m.common_cancel()}
+					</mm-button>
+					<mm-button variant="primary" type="submit" loading={saving}>
+						{m.products_save_changes()}
+					</mm-button>
 				</div>
 			</form>
 		{:else}
@@ -292,16 +292,16 @@
 						<mm-menu-item value="copy" icon="link">{m.products_copy_link()}</mm-menu-item>
 						{#if canManage}
 							<mm-menu-separator></mm-menu-separator>
-							<mm-menu-item value="delete" icon="delete" danger
-								>{m.products_delete_product()}</mm-menu-item
-							>
+							<mm-menu-item value="delete" icon="delete" danger>
+								{m.products_delete_product()}
+							</mm-menu-item>
 						{/if}
 					</mm-menu>
 				</mm-menu-button>
 				{#if canManage}
-					<mm-button slot="actions" icon="edit" onclick={startEditing}
-						>{m.products_edit_product()}</mm-button
-					>
+					<mm-button slot="actions" icon="edit" onclick={startEditing}>
+						{m.products_edit_product()}
+					</mm-button>
 				{/if}
 			</mm-page-header>
 		{/if}
@@ -312,8 +312,9 @@
 			onmm-tab-change={(e: CustomEvent<{ value: string }>) => selectTab(e.detail.value)}
 		>
 			<mm-tab value="overview" icon="space-dashboard">{m.common_overview()}</mm-tab>
-			<mm-tab value="assets" icon="dataset" count={p.asset_count ?? 0}>{m.products_assets()}</mm-tab
-			>
+			<mm-tab value="assets" icon="dataset" count={p.asset_count ?? 0}>
+				{m.products_assets()}
+			</mm-tab>
 			<mm-tab value="rules" icon="rule" count={p.rules.length}>{m.products_tab_rules()}</mm-tab>
 			<mm-tab value="documentation" icon="description">{m.common_documentation()}</mm-tab>
 			<mm-tab value="metadata" icon="data-object">{m.products_tab_metadata()}</mm-tab>
@@ -344,8 +345,10 @@
 										slot="actions"
 										size="sm"
 										variant="ghost"
-										onclick={() => selectTab('assets')}>{m.products_all_assets()}</mm-button
+										onclick={() => selectTab('assets')}
 									>
+										{m.products_all_assets()}
+									</mm-button>
 									<mm-list
 										aria-label={m.products_most_used_label({ name: p.name })}
 										style="--mm-list-inset: 0"
@@ -359,15 +362,15 @@
 													: undefined}
 												secondary={memberCaption(member)}
 											>
-												<span slot="start" style="display: contents"
-													><AssetMark
+												<span slot="start" style="display: contents">
+													<AssetMark
 														asset={{
 															type: member.type,
 															provider:
 																member.providers.length === 1 ? member.providers[0] : member.type
 														}}
-													/></span
-												>
+													/>
+												</span>
 												{member.name}
 												{#if level}<mm-popularity slot="end" {level}></mm-popularity>{/if}
 											</mm-list-item>
@@ -381,8 +384,10 @@
 										slot="actions"
 										size="sm"
 										variant="ghost"
-										onclick={() => selectTab('documentation')}>{m.products_read_docs()}</mm-button
+										onclick={() => selectTab('documentation')}
 									>
+										{m.products_read_docs()}
+									</mm-button>
 									<p class="mm-dense mm-measure about">{p.description}</p>
 								</mm-section>
 							{/if}
@@ -404,9 +409,9 @@
 							{/if}
 							<mm-section heading={m.common_details()}>
 								<mm-description-list layout="stacked">
-									<mm-description term={m.mrn_label()} mono
-										><MrnValue value={p.mrn} /></mm-description
-									>
+									<mm-description term={m.mrn_label()} mono>
+										<MrnValue value={p.mrn} />
+									</mm-description>
 								</mm-description-list>
 							</mm-section>
 							<mm-section heading={m.products_tab_rules()}>
@@ -415,8 +420,10 @@
 										slot="actions"
 										size="sm"
 										variant="ghost"
-										onclick={() => selectTab('rules')}>{m.products_edit_rules()}</mm-button
+										onclick={() => selectTab('rules')}
 									>
+										{m.products_edit_rules()}
+									</mm-button>
 								{/if}
 								{#if p.rules.length > 0}
 									<mm-list dense aria-label={m.products_tab_rules()} style="--mm-list-inset: 0">

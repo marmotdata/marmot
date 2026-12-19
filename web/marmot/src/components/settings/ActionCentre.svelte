@@ -54,8 +54,9 @@
 						slot="start"
 						status={row.tone}
 						icon={row.tone === 'danger' ? 'error' : row.tone === 'warning' ? 'schedule' : 'info'}
-						>{row.pill}</mm-status-pill
 					>
+						{row.pill}
+					</mm-status-pill>
 					{row.title}
 					<mm-button slot="end" size="sm" href={resolve(row.href as '/')}>{row.action}</mm-button>
 				</mm-list-item>

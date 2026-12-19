@@ -11,9 +11,9 @@
 </script>
 
 <span class="mrn">
-	<span class="mrn-text"
-		>{#each chunks(value) as part, i (i)}{part}<wbr />{/each}</span
-	>
+	<span class="mrn-text">
+		{#each chunks(value) as part, i (i)}{part}<wbr />{/each}
+	</span>
 	<mm-copy-button {value} label={m.asset_identity_copy_mrn()} size="sm"></mm-copy-button>
 </span>
 

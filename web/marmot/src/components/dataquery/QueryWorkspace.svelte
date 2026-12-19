@@ -534,8 +534,10 @@
 					size="sm"
 					variant="secondary"
 					icon="refresh"
-					onclick={() => run(lastRun)}>{m.dataquery_workspace_run_again()}</mm-button
+					onclick={() => run(lastRun)}
 				>
+					{m.dataquery_workspace_run_again()}
+				</mm-button>
 			{/if}
 			{#if recordId}
 				<mm-button
@@ -543,8 +545,10 @@
 					size="sm"
 					variant="ghost"
 					icon="receipt-long"
-					onclick={() => (detailId = recordId)}>{m.dataquery_workspace_open_details()}</mm-button
+					onclick={() => (detailId = recordId)}
 				>
+					{m.dataquery_workspace_open_details()}
+				</mm-button>
 			{/if}
 		</mm-callout>
 	</div>
@@ -587,10 +591,11 @@
 					loading={requestingAccess}
 					disabled={accessRequested}
 					onclick={requestAccess}
-					>{accessRequested
-						? m.dataquery_workspace_access_requested()
-						: m.dataquery_workspace_request_access()}</mm-button
 				>
+					{accessRequested
+						? m.dataquery_workspace_access_requested()
+						: m.dataquery_workspace_request_access()}
+				</mm-button>
 				{#if refusal.query_id && canViewAudit}
 					<mm-button
 						slot="actions"
@@ -598,16 +603,19 @@
 						variant="ghost"
 						icon="policy"
 						href={`${resolve('/query-audit')}?id=${encodeURIComponent(refusal.query_id)}`}
-						>{m.dataquery_workspace_view_in_audit()}</mm-button
 					>
+						{m.dataquery_workspace_view_in_audit()}
+					</mm-button>
 				{:else if recordId}
 					<mm-button
 						slot="actions"
 						size="sm"
 						variant="ghost"
 						icon="receipt-long"
-						onclick={() => (detailId = recordId)}>{m.dataquery_workspace_open_details()}</mm-button
+						onclick={() => (detailId = recordId)}
 					>
+						{m.dataquery_workspace_open_details()}
+					</mm-button>
 				{/if}
 			</mm-callout>
 			<!-- The callout already says why; the details add only what it does not -->
@@ -615,19 +623,17 @@
 				{#if refusal.policy}
 					<mm-description term={m.dataquery_refusal_policy()}>{refusal.policy}</mm-description>
 				{/if}
-				<mm-description term={m.dataquery_refusal_roles()}
-					>{refusal.roles.length > 0
-						? refusal.roles.join(', ')
-						: m.dataquery_refusal_no_roles()}</mm-description
-				>
+				<mm-description term={m.dataquery_refusal_roles()}>
+					{refusal.roles.length > 0 ? refusal.roles.join(', ') : m.dataquery_refusal_no_roles()}
+				</mm-description>
 				{#if refusal.query_id}
-					<mm-description term={m.dataquery_detail_query_id()} mono
-						>{refusal.query_id}</mm-description
-					>
+					<mm-description term={m.dataquery_detail_query_id()} mono>
+						{refusal.query_id}
+					</mm-description>
 				{/if}
-				<mm-description term={m.dataquery_refusal_decided()}
-					>{formatDateTime(refusal.decided_at)}</mm-description
-				>
+				<mm-description term={m.dataquery_refusal_decided()}>
+					{formatDateTime(refusal.decided_at)}
+				</mm-description>
 			</mm-description-list>
 		</div>
 	{:else if cancelled}
@@ -639,8 +645,10 @@
 					size="sm"
 					variant="secondary"
 					icon="refresh"
-					onclick={() => run(lastRun)}>{m.dataquery_workspace_run_again()}</mm-button
+					onclick={() => run(lastRun)}
 				>
+					{m.dataquery_workspace_run_again()}
+				</mm-button>
 			</mm-callout>
 		</div>
 	{:else if denied}
@@ -695,8 +703,9 @@
 				variant="ghost"
 				icon="receipt-long"
 				onclick={() => (detailId = result?.query_id ?? null)}
-				>{m.dataquery_workspace_open_details()}</mm-button
 			>
+				{m.dataquery_workspace_open_details()}
+			</mm-button>
 		</mm-results-grid>
 	{:else}
 		<div class="pad mm-stack">
@@ -707,9 +716,9 @@
 			></mm-empty-state>
 			{#if starters.length > 0}
 				<section class="mm-stack starters">
-					<mm-heading level={2} variant="panel-title"
-						>{m.dataquery_workspace_starters({ source })}</mm-heading
-					>
+					<mm-heading level={2} variant="panel-title">
+						{m.dataquery_workspace_starters({ source })}
+					</mm-heading>
 					<mm-list dense aria-label={m.dataquery_workspace_starters({ source })}>
 						{#each starters as table (table.mrn)}
 							<mm-list-item
@@ -761,9 +770,9 @@
 					<mm-option value={s.name} provider={providers.get(s.name) ?? ''}>{s.name}</mm-option>
 				{/each}
 			</mm-select>
-			<mm-status-pill status="neutral" icon="lock" title={m.dataquery_workspace_read_only_hint()}
-				>{m.dataquery_console_read_only()}</mm-status-pill
-			>
+			<mm-status-pill status="neutral" icon="lock" title={m.dataquery_workspace_read_only_hint()}>
+				{m.dataquery_console_read_only()}
+			</mm-status-pill>
 			<!-- The row limit and run controls share the end slot, so they move to the next line as one group and stay right-aligned there -->
 			<span slot="end" class="run-group">
 				<mm-select
@@ -774,16 +783,16 @@
 					class="limit-select"
 				>
 					{#each ROW_LIMITS as limit (limit)}
-						<mm-option value={String(limit)}
-							>{m.dataquery_console_rows({ count: formatNumber(limit) })}</mm-option
-						>
+						<mm-option value={String(limit)}>
+							{m.dataquery_console_rows({ count: formatNumber(limit) })}
+						</mm-option>
 					{/each}
 				</mm-select>
 				<span class="run-actions">
 					{#if running}
-						<mm-button variant="secondary" icon="stop" onclick={cancel}
-							>{m.dataquery_workspace_cancel()}</mm-button
-						>
+						<mm-button variant="secondary" icon="stop" onclick={cancel}>
+							{m.dataquery_workspace_cancel()}
+						</mm-button>
 						<mm-button variant="primary" loading>{m.dataquery_workspace_running()}</mm-button>
 					{:else}
 						{#if toolbarCompact}
@@ -794,9 +803,9 @@
 								onclick={() => editor?.format()}
 							></mm-button>
 						{:else}
-							<mm-button variant="ghost" icon="data-object" onclick={() => editor?.format()}
-								>{m.dataquery_workspace_format()}</mm-button
-							>
+							<mm-button variant="ghost" icon="data-object" onclick={() => editor?.format()}>
+								{m.dataquery_workspace_format()}
+							</mm-button>
 							<mm-kbd keys="mod+enter" label={m.dataquery_workspace_run_shortcut()}></mm-kbd>
 						{/if}
 						{#if toolbarTight}
@@ -812,8 +821,10 @@
 								variant="primary"
 								icon="play-arrow"
 								disabled={!canRun}
-								onclick={() => editor?.run()}>{m.dataquery_workspace_run()}</mm-button
+								onclick={() => editor?.run()}
 							>
+								{m.dataquery_workspace_run()}
+							</mm-button>
 						{/if}
 					{/if}
 				</span>
@@ -843,12 +854,12 @@
 				onmm-tab-change={(e: CustomEvent<{ value: string }>) => (tab = e.detail.value as Tab)}
 			>
 				<mm-tab value="results" icon="table-rows">{m.dataquery_workspace_tab_results()}</mm-tab>
-				<mm-tab value="tables" icon="table" count={result ? context.length : undefined}
-					>{m.dataquery_workspace_tab_context()}</mm-tab
-				>
-				<mm-tab value="history" icon="history" count={recentTotal || undefined}
-					>{m.dataquery_workspace_tab_history()}</mm-tab
-				>
+				<mm-tab value="tables" icon="table" count={result ? context.length : undefined}>
+					{m.dataquery_workspace_tab_context()}
+				</mm-tab>
+				<mm-tab value="history" icon="history" count={recentTotal || undefined}>
+					{m.dataquery_workspace_tab_history()}
+				</mm-tab>
 				<mm-tab-panel value="results">{@render resultsPanel()}</mm-tab-panel>
 				<mm-tab-panel value="tables">
 					<div class="pad">
@@ -885,8 +896,9 @@
 									size="sm"
 									variant="secondary"
 									onclick={() => loadRecent(recent.length + HISTORY_PAGE)}
-									>{m.dataquery_workspace_history_more()}</mm-button
 								>
+									{m.dataquery_workspace_history_more()}
+								</mm-button>
 							</div>
 						{/if}
 					</div>

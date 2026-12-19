@@ -136,9 +136,9 @@
 					pressed={queryOnly}
 					count={queryCount}
 					onmm-change={(e: CustomEvent<{ pressed: boolean }>) => (queryOnly = e.detail.pressed)}
-					><mm-icon slot="start" name="terminal"
-					></mm-icon>{m.plugins_filter_queryable()}</mm-filter-pill
 				>
+					<mm-icon slot="start" name="terminal"></mm-icon>{m.plugins_filter_queryable()}
+				</mm-filter-pill>
 			{/if}
 		</mm-toolbar>
 
@@ -158,9 +158,9 @@
 			<div class="mm-columns" style="columns: 3 20rem">
 				{#each categories as c (c.key)}
 					<section aria-labelledby="plugin-cat-{c.key}">
-						<mm-heading level={3} variant="panel-title" id="plugin-cat-{c.key}"
-							>{c.label}</mm-heading
-						>
+						<mm-heading level={3} variant="panel-title" id="plugin-cat-{c.key}">
+							{c.label}
+						</mm-heading>
 						<mm-list aria-label={c.label}>
 							{#each c.list as p (p.id)}
 								<mm-list-item
@@ -185,9 +185,9 @@
 										{/if}
 									</span>
 									{#if connected[p.id]}
-										<mm-text slot="end" variant="caption" tone="secondary" numeric
-											>{m.plugins_connected_uses({ count: connected[p.id] })}</mm-text
-										>
+										<mm-text slot="end" variant="caption" tone="secondary" numeric>
+											{m.plugins_connected_uses({ count: connected[p.id] })}
+										</mm-text>
 									{/if}
 								</mm-list-item>
 							{/each}
@@ -198,16 +198,16 @@
 		{/if}
 
 		<div class="mm-cluster mm-cluster--between">
-			<mm-text variant="dense" tone="secondary"
-				>{m.plugins_missing_source()}
-				<mm-link href="https://marmotdata.io/docs/Develop/create-community-plugin" external
-					>{m.plugins_write_plugin()}</mm-link
-				></mm-text
-			>
+			<mm-text variant="dense" tone="secondary">
+				{m.plugins_missing_source()}
+				<mm-link href="https://marmotdata.io/docs/Develop/create-community-plugin" external>
+					{m.plugins_write_plugin()}
+				</mm-link>
+			</mm-text>
 			{#if hidden}
-				<mm-button variant="secondary" icon="expand-more" onclick={() => (expanded = true)}
-					>{m.plugins_show_all()}</mm-button
-				>
+				<mm-button variant="secondary" icon="expand-more" onclick={() => (expanded = true)}>
+					{m.plugins_show_all()}
+				</mm-button>
 			{/if}
 		</div>
 	</div>

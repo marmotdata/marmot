@@ -72,17 +72,17 @@
 
 		<mm-blade-section heading={m.products_blade_glance()}>
 			<mm-description-list>
-				<mm-description term={m.products_assets()}
-					><span class="mm-num">{p.asset_count ?? 0}</span></mm-description
-				>
+				<mm-description term={m.products_assets()}>
+					<span class="mm-num">{p.asset_count ?? 0}</span>
+				</mm-description>
 				{#if popularityLevel(p.popularity)}
-					<mm-description term={m.products_popularity()}
-						><mm-popularity level={popularityLevel(p.popularity)}></mm-popularity></mm-description
-					>
+					<mm-description term={m.products_popularity()}>
+						<mm-popularity level={popularityLevel(p.popularity)}></mm-popularity>
+					</mm-description>
 				{/if}
-				<mm-description term={m.products_updated()}
-					>{formatRelativeTime(p.updated_at)}</mm-description
-				>
+				<mm-description term={m.products_updated()}>
+					{formatRelativeTime(p.updated_at)}
+				</mm-description>
 				{#if (p.tags ?? []).length > 0}
 					<mm-description term={m.common_tags()}>
 						<span class="mm-cluster" style="--mm-gap: var(--space-1)">
@@ -124,15 +124,15 @@
 							<mm-list-item
 								href={params ? resolve('/discover/[type]/[service]/[name]', params) : undefined}
 							>
-								<span slot="start" style="display: contents"
-									><AssetMark
+								<span slot="start" style="display: contents">
+									<AssetMark
 										size={16}
 										asset={{
 											type: member.type,
 											provider: member.providers.length === 1 ? member.providers[0] : member.type
 										}}
-									/></span
-								>
+									/>
+								</span>
 								{member.name}
 								<span slot="end" class="mm-muted">{member.type}</span>
 							</mm-list-item>
@@ -144,25 +144,25 @@
 
 		<mm-blade-section heading={m.products_blade_more_details()} collapsible>
 			<mm-description-list>
-				<mm-description term={m.products_added_manually()}
-					><span class="mm-num">{p.manual_asset_count ?? 0}</span></mm-description
-				>
-				<mm-description term={m.products_from_rules()}
-					><span class="mm-num">{p.rule_asset_count ?? 0}</span></mm-description
-				>
-				<mm-description term={m.products_tab_rules()}
-					><span class="mm-num">{(p.rules ?? []).length}</span></mm-description
-				>
+				<mm-description term={m.products_added_manually()}>
+					<span class="mm-num">{p.manual_asset_count ?? 0}</span>
+				</mm-description>
+				<mm-description term={m.products_from_rules()}>
+					<span class="mm-num">{p.rule_asset_count ?? 0}</span>
+				</mm-description>
+				<mm-description term={m.products_tab_rules()}>
+					<span class="mm-num">{(p.rules ?? []).length}</span>
+				</mm-description>
 				{#if p.created_by}
 					<mm-description term={m.products_created_by()}>{p.created_by}</mm-description>
 				{/if}
 				<mm-description term={m.mrn_label()} mono><MrnValue value={p.mrn} /></mm-description>
-				<mm-description term={m.products_created_at()}
-					>{formatDateTime(p.created_at)}</mm-description
-				>
-				<mm-description term={m.products_last_updated()}
-					>{formatDateTime(p.updated_at)}</mm-description
-				>
+				<mm-description term={m.products_created_at()}>
+					{formatDateTime(p.created_at)}
+				</mm-description>
+				<mm-description term={m.products_last_updated()}>
+					{formatDateTime(p.updated_at)}
+				</mm-description>
 			</mm-description-list>
 		</mm-blade-section>
 
@@ -171,8 +171,10 @@
 				<mm-button
 					variant="primary"
 					icon="open-in-full"
-					href={resolve('/products/[id]', { id: p.id })}>{m.products_open_product()}</mm-button
+					href={resolve('/products/[id]', { id: p.id })}
 				>
+					{m.products_open_product()}
+				</mm-button>
 			</div>
 		{/if}
 	</mm-details-blade>

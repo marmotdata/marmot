@@ -474,48 +474,60 @@
 					<mm-logo size={24}></mm-logo>
 				</a>
 				<mm-nav-group label={m.nav_group_catalog()}>
-					<mm-nav-item href={resolve('/')} icon="home" current={current === 'home'}
-						>{m.nav_home()}</mm-nav-item
-					>
+					<mm-nav-item href={resolve('/')} icon="home" current={current === 'home'}>
+						{m.nav_home()}
+					</mm-nav-item>
 					<mm-nav-item
 						href={resolve('/discover')}
 						icon="travel-explore"
-						current={current === 'discover'}>{m.nav_discover()}</mm-nav-item
+						current={current === 'discover'}
 					>
+						{m.nav_discover()}
+					</mm-nav-item>
 					<mm-nav-item
 						href={resolve('/glossary/[[id]]', {})}
 						icon="menu-book"
-						current={current === 'glossary'}>{m.nav_glossary()}</mm-nav-item
+						current={current === 'glossary'}
 					>
-					<mm-nav-item href={resolve('/knowledge')} icon="article" current={current === 'knowledge'}
-						>{m.nav_knowledge()}</mm-nav-item
+						{m.nav_glossary()}
+					</mm-nav-item>
+					<mm-nav-item
+						href={resolve('/knowledge')}
+						icon="article"
+						current={current === 'knowledge'}
 					>
-					<mm-nav-item href={resolve('/products')} icon="package-2" current={current === 'products'}
-						>{m.nav_data_products()}</mm-nav-item
+						{m.nav_knowledge()}
+					</mm-nav-item>
+					<mm-nav-item
+						href={resolve('/products')}
+						icon="package-2"
+						current={current === 'products'}
 					>
+						{m.nav_data_products()}
+					</mm-nav-item>
 				</mm-nav-group>
 				<mm-nav-group label={m.nav_group_work()}>
 					{#if showQuery}
-						<mm-nav-item href={resolve('/query')} icon="terminal" current={current === 'query'}
-							>{m.nav_query()}</mm-nav-item
-						>
+						<mm-nav-item href={resolve('/query')} icon="terminal" current={current === 'query'}>
+							{m.nav_query()}
+						</mm-nav-item>
 					{/if}
-					<mm-nav-item href={resolve('/insights')} icon="insights" current={current === 'insights'}
-						>{m.nav_insights()}</mm-nav-item
-					>
+					<mm-nav-item href={resolve('/insights')} icon="insights" current={current === 'insights'}>
+						{m.nav_insights()}
+					</mm-nav-item>
 				</mm-nav-group>
 				<mm-nav-group label={m.nav_group_operate()}>
-					<mm-nav-item href={resolve('/runs')} icon="extension" current={current === 'plugins'}
-						>{m.nav_runs()}</mm-nav-item
-					>
+					<mm-nav-item href={resolve('/runs')} icon="extension" current={current === 'plugins'}>
+						{m.nav_runs()}
+					</mm-nav-item>
 					{#if showQueryLog}
-						<mm-nav-item href={resolve('/query-audit')} icon="policy" current={current === 'audit'}
-							>{m.nav_query_audit()}</mm-nav-item
-						>
+						<mm-nav-item href={resolve('/query-audit')} icon="policy" current={current === 'audit'}>
+							{m.nav_query_audit()}
+						</mm-nav-item>
 					{/if}
-					<mm-nav-item href={resolve('/asset-rules')} icon="rule" current={current === 'rules'}
-						>{m.nav_asset_rules()}</mm-nav-item
-					>
+					<mm-nav-item href={resolve('/asset-rules')} icon="rule" current={current === 'rules'}>
+						{m.nav_asset_rules()}
+					</mm-nav-item>
 				</mm-nav-group>
 				{#if showSettings}
 					<div slot="footer">
@@ -524,8 +536,10 @@
 							icon="settings"
 							current={current === 'settings'}
 							attention={$settingsAttention > 0 ? $settingsAttention : undefined}
-							attention-label={settingsLabel}>{m.nav_settings()}</mm-nav-item
+							attention-label={settingsLabel}
 						>
+							{m.nav_settings()}
+						</mm-nav-item>
 					</div>
 				{/if}
 			</mm-sidebar-nav>
@@ -543,9 +557,9 @@
 					<mm-breadcrumbs slot="start">
 						<!-- Keyed by label so a crumb whose name arrives later is a new child, which makes mm-breadcrumbs re-fit instead of keeping the "…" it collapsed to for the placeholder -->
 						{#each crumbs as crumb, i (`${i}:${crumb.label}`)}
-							<mm-breadcrumb href={i < crumbs.length - 1 ? (crumb.href ?? '') : ''}
-								>{crumb.label}</mm-breadcrumb
-							>
+							<mm-breadcrumb href={i < crumbs.length - 1 ? (crumb.href ?? '') : ''}>
+								{crumb.label}
+							</mm-breadcrumb>
 						{/each}
 					</mm-breadcrumbs>
 				{/if}
@@ -559,9 +573,9 @@
 						onmm-theme-change={onThemeChange}
 					></mm-avatar-menu>
 				{:else}
-					<mm-button slot="end" variant="secondary" size="sm" icon="login" href={resolve('/login')}
-						>{m.nav_login()}</mm-button
-					>
+					<mm-button slot="end" variant="secondary" size="sm" icon="login" href={resolve('/login')}>
+						{m.nav_login()}
+					</mm-button>
 				{/if}
 			</mm-top-bar>
 			<mm-command-palette

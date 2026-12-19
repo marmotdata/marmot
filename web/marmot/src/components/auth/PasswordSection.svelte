@@ -86,9 +86,9 @@
 
 <mm-section heading={m.account_password()} description={m.account_password_intro()}>
 	{#if !editing}
-		<mm-button slot="actions" variant="secondary" loading={starting} onclick={start}
-			>{m.login_change_password_button()}</mm-button
-		>
+		<mm-button slot="actions" variant="secondary" loading={starting} onclick={start}>
+			{m.login_change_password_button()}
+		</mm-button>
 	{:else}
 		<form class="mm-stack fields" onsubmit={submit}>
 			<mm-text-field
@@ -106,9 +106,9 @@
 				}}
 			></mm-text-field>
 			<div class="actions">
-				<mm-button type="submit" variant="secondary" loading={saving} disabled={!long || saving}
-					>{m.common_save()}</mm-button
-				>
+				<mm-button type="submit" variant="secondary" loading={saving} disabled={!long || saving}>
+					{m.common_save()}
+				</mm-button>
 				<mm-button type="button" variant="ghost" onclick={cancel}>{m.common_cancel()}</mm-button>
 			</div>
 		</form>

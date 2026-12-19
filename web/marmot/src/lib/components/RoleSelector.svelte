@@ -71,9 +71,9 @@
 {:else}
 	<div class="mm-cluster" style="--mm-gap: var(--space-2)">
 		{#each selected as role (role.id)}
-			<mm-tag removable title={role.description} onmm-remove={() => remove(role.id)}
-				>{role.name}</mm-tag
-			>
+			<mm-tag removable title={role.description} onmm-remove={() => remove(role.id)}>
+				{role.name}
+			</mm-tag>
 		{:else}
 			<span class="mm-caption">{m.ui_roleselector_none_selected()}</span>
 		{/each}
@@ -95,9 +95,13 @@
 				{#if choices.length > 0}
 					<mm-list dense class="max-h-72 overflow-y-auto" tabindex="-1">
 						{#each choices as role (role.id)}
-							<mm-list-item interactive secondary={role.description} onmm-activate={() => add(role)}
-								>{role.name}</mm-list-item
+							<mm-list-item
+								interactive
+								secondary={role.description}
+								onmm-activate={() => add(role)}
 							>
+								{role.name}
+							</mm-list-item>
 						{/each}
 					</mm-list>
 				{:else}

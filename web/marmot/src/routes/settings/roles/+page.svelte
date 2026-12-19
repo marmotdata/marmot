@@ -79,9 +79,9 @@
 	description={m.roles_page_description()}
 >
 	{#if canManage}
-		<mm-button slot="actions" variant="primary" icon="add" href={resolve('/settings/roles/new')}
-			>{m.roles_create_title()}</mm-button
-		>
+		<mm-button slot="actions" variant="primary" icon="add" href={resolve('/settings/roles/new')}>
+			{m.roles_create_title()}
+		</mm-button>
 	{/if}
 </mm-page-header>
 

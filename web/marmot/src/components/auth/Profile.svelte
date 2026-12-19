@@ -187,9 +187,9 @@
 {#if error}
 	<mm-callout tone="danger">
 		{error}
-		<mm-button slot="actions" size="sm" icon="refresh" onclick={load}
-			>{m.account_try_again()}</mm-button
-		>
+		<mm-button slot="actions" size="sm" icon="refresh" onclick={load}>
+			{m.account_try_again()}
+		</mm-button>
 	</mm-callout>
 {:else if !user}
 	<mm-skeleton loading shape="text" count={6}></mm-skeleton>
@@ -248,9 +248,9 @@
 					</div>
 				</mm-section>
 				<div class="save">
-					<mm-button variant="primary" type="submit" disabled={!profileChanged || savingProfile}
-						>{m.account_save_profile()}</mm-button
-					>
+					<mm-button variant="primary" type="submit" disabled={!profileChanged || savingProfile}>
+						{m.account_save_profile()}
+					</mm-button>
 				</div>
 			</form>
 			{#if hasPassword}
@@ -262,9 +262,9 @@
 		<mm-section heading={m.account_roles_heading()}>
 			<div class="mm-stack">
 				<mm-description-list layout="stacked">
-					<mm-description term={m.account_role()}
-						>{roleNames || m.account_role_none()}</mm-description
-					>
+					<mm-description term={m.account_role()}>
+						{roleNames || m.account_role_none()}
+					</mm-description>
 					{#if roleFrom}
 						<mm-description term={m.account_role_from()}>{roleFrom}</mm-description>
 					{/if}

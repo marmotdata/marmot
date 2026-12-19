@@ -307,9 +307,9 @@
 							<th scope="col" class="{TH} w-1/3">{m.shared_metadata_key_header()}</th>
 							<th scope="col" class={TH}>{m.shared_metadata_value_header()}</th>
 							{#if canEdit()}
-								<th scope="col" class="{TH} w-10"
-									><span class="mm-visually-hidden">{m.common_edit()}</span></th
-								>
+								<th scope="col" class="{TH} w-10">
+									<span class="mm-visually-hidden">{m.common_edit()}</span>
+								</th>
 							{/if}
 						</tr>
 					</thead>
@@ -335,11 +335,18 @@
 												size="sm"
 												variant="primary"
 												disabled={saving}
-												onclick={() => updateMetadata(key)}>{m.common_save()}</mm-button
+												onclick={() => updateMetadata(key)}
 											>
-											<mm-button size="sm" variant="ghost" disabled={saving} onclick={cancelEditing}
-												>{m.common_cancel()}</mm-button
+												{m.common_save()}
+											</mm-button>
+											<mm-button
+												size="sm"
+												variant="ghost"
+												disabled={saving}
+												onclick={cancelEditing}
 											>
+												{m.common_cancel()}
+											</mm-button>
 											<mm-button
 												size="sm"
 												variant="ghost"
@@ -364,9 +371,9 @@
 											formatJson(value)
 										)}
 									{:else if isArray(value)}
-										<span class="break-words text-mm-text"
-											>{value.map((item) => formatDisplayValue(item)).join(', ')}</span
-										>
+										<span class="break-words text-mm-text">
+											{value.map((item) => formatDisplayValue(item)).join(', ')}
+										</span>
 									{:else if isExpandableString(value)}
 										{@render metadataDisclosure(
 											key,
@@ -423,11 +430,13 @@
 											size="sm"
 											variant="primary"
 											disabled={saving || !newKey.trim()}
-											onclick={addMetadata}>{m.shared_metadata_add_field()}</mm-button
+											onclick={addMetadata}
 										>
-										<mm-button size="sm" variant="ghost" disabled={saving} onclick={cancelAdding}
-											>{m.common_cancel()}</mm-button
-										>
+											{m.shared_metadata_add_field()}
+										</mm-button>
+										<mm-button size="sm" variant="ghost" disabled={saving} onclick={cancelAdding}>
+											{m.common_cancel()}
+										</mm-button>
 									</div>
 								</td>
 							</tr>
@@ -439,9 +448,9 @@
 
 		{#if canEdit() && !showAddRow}
 			<div class="border-t border-mm-rule p-space-2">
-				<mm-button size="sm" variant="ghost" icon="add" onclick={() => (showAddRow = true)}
-					>{m.shared_metadata_add_field()}</mm-button
-				>
+				<mm-button size="sm" variant="ghost" icon="add" onclick={() => (showAddRow = true)}>
+					{m.shared_metadata_add_field()}
+				</mm-button>
 			</div>
 		{/if}
 	</div>

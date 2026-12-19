@@ -116,9 +116,9 @@
 
 	{#if failed}
 		<mm-callout tone="danger" heading={m.knowledge_load_failed()}>
-			<mm-button slot="actions" size="sm" icon="refresh" onclick={() => load(id, relation, '')}
-				>{m.knowledge_try_again()}</mm-button
-			>
+			<mm-button slot="actions" size="sm" icon="refresh" onclick={() => load(id, relation, '')}>
+				{m.knowledge_try_again()}
+			</mm-button>
 		</mm-callout>
 	{:else if loading && links.length === 0}
 		<mm-skeleton loading count={8}></mm-skeleton>
@@ -133,23 +133,23 @@
 			{#each links as l (l.relation + l.target.id)}
 				<li>
 					<AssetMark asset={l.target} size={20} />
-					<a class="mm-link mm-link--quiet name" href={resolve(pathOf(l.target) as '/')}
-						>{l.target.name}</a
-					>
+					<a class="mm-link mm-link--quiet name" href={resolve(pathOf(l.target) as '/')}>
+						{l.target.name}
+					</a>
 					<mm-text variant="caption" tone="secondary">{typeLabel(l.target.type)}</mm-text>
 					<span class="relation-label">
-						<mm-text variant="caption" tone="secondary"
-							>{relationOf(l.relation, $knowledgeRelations)?.label ?? l.relation}</mm-text
-						>
+						<mm-text variant="caption" tone="secondary">
+							{relationOf(l.relation, $knowledgeRelations)?.label ?? l.relation}
+						</mm-text>
 					</span>
 				</li>
 			{/each}
 		</ul>
 		{#if next}
 			<div>
-				<mm-button loading={loadingMore} onclick={() => load(id, relation, next)}
-					>{m.knowledge_about_load_more({ shown: links.length, total })}</mm-button
-				>
+				<mm-button loading={loadingMore} onclick={() => load(id, relation, next)}>
+					{m.knowledge_about_load_more({ shown: links.length, total })}
+				</mm-button>
 			</div>
 		{/if}
 	{/if}

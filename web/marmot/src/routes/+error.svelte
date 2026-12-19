@@ -69,9 +69,9 @@
 	{:else if kind === 'not-found'}
 		<mm-empty-state heading={m.errors_not_found_heading()} level={1} seed={2}>
 			<span><code>{page.url.pathname}</code><br />{m.errors_not_found_body()}</span>
-			<mm-button slot="action" variant="primary" icon="search" href={searchHref}
-				>{m.errors_search_catalog()}</mm-button
-			>
+			<mm-button slot="action" variant="primary" icon="search" href={searchHref}>
+				{m.errors_search_catalog()}
+			</mm-button>
 		</mm-empty-state>
 	{:else if kind === 'denied'}
 		<mm-empty-state
@@ -80,9 +80,9 @@
 			level={1}
 			seed={10}
 		>
-			<mm-button slot="action" icon="arrow-back" onclick={() => history.back()}
-				>{m.errors_go_back()}</mm-button
-			>
+			<mm-button slot="action" icon="arrow-back" onclick={() => history.back()}>
+				{m.errors_go_back()}
+			</mm-button>
 		</mm-empty-state>
 	{:else if kind === 'unreachable'}
 		<mm-empty-state
@@ -91,8 +91,9 @@
 			level={1}
 			seed={12}
 		>
-			<mm-button slot="action" icon="refresh" onclick={reload}>{m.errors_try_again_now()}</mm-button
-			>
+			<mm-button slot="action" icon="refresh" onclick={reload}>
+				{m.errors_try_again_now()}
+			</mm-button>
 		</mm-empty-state>
 	{:else}
 		<mm-empty-state
@@ -104,9 +105,9 @@
 			{#if reference}
 				<span>{m.errors_server_body_reference()} <code>{reference}</code>.</span>
 			{/if}
-			<mm-button slot="action" variant="primary" icon="refresh" onclick={reload}
-				>{m.errors_reload_page()}</mm-button
-			>
+			<mm-button slot="action" variant="primary" icon="refresh" onclick={reload}>
+				{m.errors_reload_page()}
+			</mm-button>
 		</mm-empty-state>
 	{/if}
 </div>

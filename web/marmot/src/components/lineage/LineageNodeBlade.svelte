@@ -157,9 +157,9 @@
 		<mm-description-list>
 			<mm-description term={m.common_type()}>{typeLabel}</mm-description>
 			{#if asset.providers?.length}
-				<mm-description term={m.lineage_blade_provider()}
-					>{asset.providers.join(', ')}</mm-description
-				>
+				<mm-description term={m.lineage_blade_provider()}>
+					{asset.providers.join(', ')}
+				</mm-description>
 			{/if}
 			{#if pii}
 				<mm-description term={m.lineage_blade_personal_data()}>
@@ -179,9 +179,9 @@
 				</mm-description>
 			{/if}
 			{#if asset.updated_at}
-				<mm-description term={m.lineage_blade_updated()}
-					>{formatRelativeTime(asset.updated_at)}</mm-description
-				>
+				<mm-description term={m.lineage_blade_updated()}>
+					{formatRelativeTime(asset.updated_at)}
+				</mm-description>
 			{/if}
 		</mm-description-list>
 	</mm-blade-section>
@@ -228,12 +228,12 @@
 				<mm-description term={m.lineage_blade_declared_by()}>{declaredBy}</mm-description>
 			{/if}
 			{#if observations}
-				<mm-description term={m.lineage_blade_observed_in()}
-					>{m.lineage_runs_count({
+				<mm-description term={m.lineage_blade_observed_in()}>
+					{m.lineage_runs_count({
 						count: observations,
 						formatted: formatNumber(observations)
-					})}</mm-description
-				>
+					})}
+				</mm-description>
 			{/if}
 		</mm-description-list>
 	</mm-blade-section>
@@ -246,11 +246,11 @@
 						<mm-text variant="caption" tone="secondary">{group.heading}</mm-text>
 						<mm-description-list>
 							{#each group.rows as row (row.to)}
-								<mm-description term={row.to} mono
-									>{row.from}{#if row.how}<mm-text variant="caption" tone="secondary">
-											· {row.how.toLowerCase()}</mm-text
-										>{/if}</mm-description
-								>
+								<mm-description term={row.to} mono>
+									{row.from}{#if row.how}<mm-text variant="caption" tone="secondary">
+											· {row.how.toLowerCase()}
+										</mm-text>{/if}
+								</mm-description>
 							{/each}
 						</mm-description-list>
 					</div>
@@ -272,18 +272,18 @@
 				<mm-description term={m.lineage_blade_job()} mono>{job}</mm-description>
 			{/if}
 			{#if lastSeen}
-				<mm-description term={m.lineage_blade_edge_last_seen()}
-					>{formatDateTime(lastSeen)}</mm-description
-				>
+				<mm-description term={m.lineage_blade_edge_last_seen()}>
+					{formatDateTime(lastSeen)}
+				</mm-description>
 			{/if}
 		</mm-description-list>
 	</mm-blade-section>
 
 	{#if href}
 		<div slot="footer" class="mm-cluster" style="--mm-gap: var(--space-2)">
-			<mm-button variant="primary" icon="open-in-full" {href}
-				>{m.lineage_blade_open_asset()}</mm-button
-			>
+			<mm-button variant="primary" icon="open-in-full" {href}>
+				{m.lineage_blade_open_asset()}
+			</mm-button>
 		</div>
 	{/if}
 </mm-details-blade>

@@ -562,16 +562,16 @@
 <div class="mm-stack" style="--mm-gap: var(--space-5)">
 	<mm-page-header compact heading={m.discover_heading()}>
 		{#if canManageAssets}
-			<mm-button slot="actions" variant="secondary" icon="add" href={resolve('/assets/new')}
-				>{m.discover_new_asset_button()}</mm-button
-			>
+			<mm-button slot="actions" variant="secondary" icon="add" href={resolve('/assets/new')}>
+				{m.discover_new_asset_button()}
+			</mm-button>
 		{:else}
 			<!-- Shown disabled rather than hidden, so people without access can see the action exists (R-UI-3) -->
 			<span slot="actions">
 				<span id="discover-new-asset">
-					<mm-button variant="secondary" icon="add" disabled
-						>{m.discover_new_asset_button()}</mm-button
-					>
+					<mm-button variant="secondary" icon="add" disabled>
+						{m.discover_new_asset_button()}
+					</mm-button>
 				</span>
 				<mm-tooltip for="discover-new-asset">{m.common_no_access_tooltip()}</mm-tooltip>
 			</span>
@@ -585,9 +585,14 @@
 			seed={2}
 		>
 			{#if canAddPlugins}
-				<mm-button slot="action" variant="primary" icon="extension" href={resolve('/pipelines/new')}
-					>{m.discover_firstrun_add_plugin()}</mm-button
+				<mm-button
+					slot="action"
+					variant="primary"
+					icon="extension"
+					href={resolve('/pipelines/new')}
 				>
+					{m.discover_firstrun_add_plugin()}
+				</mm-button>
 			{/if}
 		</mm-empty-state>
 		<section
@@ -595,29 +600,31 @@
 			style="--mm-gap: var(--space-2); margin-inline: auto; width: 100%"
 			aria-labelledby="other-ways"
 		>
-			<mm-heading id="other-ways" level={2} variant="panel-title"
-				>{m.discover_firstrun_other_ways()}</mm-heading
-			>
+			<mm-heading id="other-ways" level={2} variant="panel-title">
+				{m.discover_firstrun_other_ways()}
+			</mm-heading>
 			<mm-list aria-label={m.discover_firstrun_other_ways()}>
 				<mm-list-item
 					href="https://marmotdata.io/docs/open-lineage"
 					target="_blank"
 					secondary={m.discover_firstrun_openlineage_hint()}
-					><mm-icon slot="start" name="conversion-path" aria-hidden="true"
-					></mm-icon>{m.discover_firstrun_openlineage()}</mm-list-item
 				>
+					<mm-icon slot="start" name="conversion-path" aria-hidden="true"
+					></mm-icon>{m.discover_firstrun_openlineage()}
+				</mm-list-item>
 				<mm-list-item
 					href="https://marmotdata.io/docs/Populating/CLI"
 					target="_blank"
 					secondary={m.discover_firstrun_cli_hint()}
-					><mm-icon slot="start" name="terminal" aria-hidden="true"
-					></mm-icon>{m.discover_firstrun_cli()}</mm-list-item
 				>
+					<mm-icon slot="start" name="terminal" aria-hidden="true"
+					></mm-icon>{m.discover_firstrun_cli()}
+				</mm-list-item>
 				{#if canManageAssets}
-					<mm-list-item href={resolve('/assets/new')} secondary={m.discover_firstrun_manual_hint()}
-						><mm-icon slot="start" name="edit-note" aria-hidden="true"
-						></mm-icon>{m.discover_firstrun_manual()}</mm-list-item
-					>
+					<mm-list-item href={resolve('/assets/new')} secondary={m.discover_firstrun_manual_hint()}>
+						<mm-icon slot="start" name="edit-note" aria-hidden="true"
+						></mm-icon>{m.discover_firstrun_manual()}
+					</mm-list-item>
 				{/if}
 			</mm-list>
 		</section>
@@ -687,8 +694,10 @@
 								size="sm"
 								variant="secondary"
 								icon="refresh"
-								onclick={fetchResults}>{m.discover_try_again()}</mm-button
+								onclick={fetchResults}
 							>
+								{m.discover_try_again()}
+							</mm-button>
 						</mm-callout>
 					{/if}
 				{:else if loaded && !loading && results.length === 0}
@@ -698,16 +707,21 @@
 						seed={5}
 					>
 						{#if hasFilters}
-							<mm-button slot="action" variant="secondary" icon="filter-list" onclick={clearFilters}
-								>{m.discover_clear_filters()}</mm-button
+							<mm-button
+								slot="action"
+								variant="secondary"
+								icon="filter-list"
+								onclick={clearFilters}
 							>
+								{m.discover_clear_filters()}
+							</mm-button>
 						{/if}
 					</mm-empty-state>
 				{:else}
 					<div class="mm-cluster mm-cluster--between">
-						<mm-text variant="dense" tone="secondary" role="status"
-							>{loaded ? m.discover_results_count({ count: total }) : ''}</mm-text
-						>
+						<mm-text variant="dense" tone="secondary" role="status">
+							{loaded ? m.discover_results_count({ count: total }) : ''}
+						</mm-text>
 						<mm-select
 							label={m.discover_sort_label()}
 							hide-label

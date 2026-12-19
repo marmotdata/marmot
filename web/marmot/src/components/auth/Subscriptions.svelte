@@ -94,9 +94,9 @@
 		description={m.subscriptions_empty()}
 		seed={6}
 	>
-		<mm-button slot="action" icon="travel-explore" href={resolve('/discover')}
-			>{m.subscriptions_discover_assets()}</mm-button
-		>
+		<mm-button slot="action" icon="travel-explore" href={resolve('/discover')}>
+			{m.subscriptions_discover_assets()}
+		</mm-button>
 	</mm-empty-state>
 {:else}
 	<mm-data-table

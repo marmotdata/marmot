@@ -263,9 +263,9 @@
 		>
 			<mm-menu-item value="upload" icon="upload">{m.products_icon_upload_new()}</mm-menu-item>
 			<mm-menu-separator></mm-menu-separator>
-			<mm-menu-item value="remove" icon="delete" danger
-				>{m.products_icon_remove_title()}</mm-menu-item
-			>
+			<mm-menu-item value="remove" icon="delete" danger>
+				{m.products_icon_remove_title()}
+			</mm-menu-item>
 		</mm-menu>
 	{/if}
 {/if}
@@ -317,8 +317,9 @@
 			<mm-callout tone="danger" compact heading={error}></mm-callout>
 		{/if}
 	{/if}
-	<mm-button slot="footer" onclick={closeDialog} disabled={uploading}>{m.common_cancel()}</mm-button
-	>
+	<mm-button slot="footer" onclick={closeDialog} disabled={uploading}>
+		{m.common_cancel()}
+	</mm-button>
 	<mm-button slot="footer" variant="primary" icon="check" loading={uploading} onclick={upload}>
 		{m.products_icon_save()}
 	</mm-button>

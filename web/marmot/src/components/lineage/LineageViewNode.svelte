@@ -67,9 +67,9 @@
 				<mm-icon name={expanded ? 'expand-less' : 'expand-more'} aria-hidden="true"></mm-icon>
 			</button>
 			{#if href}
-				<mm-button variant="ghost" size="sm" icon="open-in-full" {href}
-					>{m.lineage_view_full()}</mm-button
-				>
+				<mm-button variant="ghost" size="sm" icon="open-in-full" {href}>
+					{m.lineage_view_full()}
+				</mm-button>
 			{/if}
 		</div>
 		{#if expanded}

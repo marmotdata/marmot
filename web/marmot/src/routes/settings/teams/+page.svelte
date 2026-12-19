@@ -192,8 +192,9 @@
 	{#if teamless > 0}
 		<mm-callout tone="info" heading={m.teams_teamless_heading()}>
 			{m.teams_teamless_body()}
-			<mm-link href={`${resolve('/settings/members')}?team=none`}>{m.teams_teamless_link()}</mm-link
-			>
+			<mm-link href={`${resolve('/settings/members')}?team=none`}>
+				{m.teams_teamless_link()}
+			</mm-link>
 		</mm-callout>
 	{/if}
 

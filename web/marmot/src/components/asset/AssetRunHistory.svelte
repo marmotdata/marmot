@@ -253,28 +253,28 @@
 			<span slot="heading">{m.asset_page_run_heading({ id: openRun.run_id.slice(0, 12) })}</span>
 			<mm-blade-section heading={m.lineage_blade_at_a_glance()}>
 				<mm-description-list>
-					<mm-description term={m.asset_page_runs_col_status()}
-						><mm-status-pill state={status(openRun.status)}></mm-status-pill></mm-description
-					>
-					<mm-description term={m.asset_page_runs_col_job()}
-						>{openRun.job_namespace
+					<mm-description term={m.asset_page_runs_col_status()}>
+						<mm-status-pill state={status(openRun.status)}></mm-status-pill>
+					</mm-description>
+					<mm-description term={m.asset_page_runs_col_job()}>
+						{openRun.job_namespace
 							? `${openRun.job_namespace} / ${openRun.job_name}`
-							: openRun.job_name}</mm-description
-					>
+							: openRun.job_name}
+					</mm-description>
 					{#if openRun.start_time}
-						<mm-description term={m.asset_page_runs_col_started()}
-							>{dateTime(openRun.start_time)}</mm-description
-						>
+						<mm-description term={m.asset_page_runs_col_started()}>
+							{dateTime(openRun.start_time)}
+						</mm-description>
 					{/if}
 					{#if openRun.end_time}
-						<mm-description term={m.asset_page_run_ended()}
-							>{dateTime(openRun.end_time)}</mm-description
-						>
+						<mm-description term={m.asset_page_run_ended()}>
+							{dateTime(openRun.end_time)}
+						</mm-description>
 					{/if}
 					{#if openRun.duration_ms}
-						<mm-description term={m.asset_page_runs_col_duration()}
-							>{formatMs(openRun.duration_ms)}</mm-description
-						>
+						<mm-description term={m.asset_page_runs_col_duration()}>
+							{formatMs(openRun.duration_ms)}
+						</mm-description>
 					{/if}
 					<mm-description term={m.asset_page_run_id()} mono>{openRun.run_id}</mm-description>
 				</mm-description-list>

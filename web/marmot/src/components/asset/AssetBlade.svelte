@@ -211,15 +211,15 @@
 			{#if a.parent_mrn}
 				<mm-description term={m.discover_blade_parent()} mono>{a.parent_mrn}</mm-description>
 			{/if}
-			<mm-description term={m.discover_blade_created_by()}
-				>{a.created_by || m.common_unknown()}</mm-description
-			>
-			<mm-description term={m.discover_blade_created()}
-				>{a.created_at ? formatDateTime(a.created_at) : m.common_unknown()}</mm-description
-			>
-			<mm-description term={m.discover_blade_updated()}
-				>{a.updated_at ? formatDateTime(a.updated_at) : m.common_unknown()}</mm-description
-			>
+			<mm-description term={m.discover_blade_created_by()}>
+				{a.created_by || m.common_unknown()}
+			</mm-description>
+			<mm-description term={m.discover_blade_created()}>
+				{a.created_at ? formatDateTime(a.created_at) : m.common_unknown()}
+			</mm-description>
+			<mm-description term={m.discover_blade_updated()}>
+				{a.updated_at ? formatDateTime(a.updated_at) : m.common_unknown()}
+			</mm-description>
 		</mm-description-list>
 	</mm-blade-section>
 {/snippet}
@@ -231,8 +231,9 @@
 				<mm-link
 					slot="actions"
 					href={`${resolve(discoverPathname(fullViewUrl as DiscoverAssetRoute))}?tab=lineage`}
-					>{m.discover_blade_open_lineage()}</mm-link
 				>
+					{m.discover_blade_open_lineage()}
+				</mm-link>
 			{/if}
 			<mm-list dense aria-label={m.discover_blade_nearest_lineage()}>
 				{#each [...upstream, ...downstream].slice(0, 8) as n (n.id)}
@@ -271,9 +272,9 @@
 				label={m.discover_blade_more({ name: asset?.name ?? '' })}
 			>
 				<mm-menu onmm-select={onMenu}>
-					<mm-menu-item icon="delete" danger value="delete"
-						>{m.discover_blade_delete()}</mm-menu-item
-					>
+					<mm-menu-item icon="delete" danger value="delete">
+						{m.discover_blade_delete()}
+					</mm-menu-item>
 				</mm-menu>
 			</mm-menu-button>
 		{/if}
@@ -318,20 +319,18 @@
 					label={m.discover_blade_more({ name: asset?.name ?? '' })}
 				>
 					<mm-menu onmm-select={onMenu}>
-						<mm-menu-item icon="delete" danger value="delete"
-							>{m.discover_blade_delete()}</mm-menu-item
-						>
+						<mm-menu-item icon="delete" danger value="delete">
+							{m.discover_blade_delete()}
+						</mm-menu-item>
 					</mm-menu>
 				</mm-menu-button>
 			{/if}
 
 			<mm-blade-section heading={m.discover_blade_at_a_glance()}>
 				<mm-description-list>
-					<mm-description term={m.common_type()}
-						>{[typeLabel(asset.type), ...(asset.providers ?? []).map(providerLabel)].join(
-							' · '
-						)}</mm-description
-					>
+					<mm-description term={m.common_type()}>
+						{[typeLabel(asset.type), ...(asset.providers ?? []).map(providerLabel)].join(' · ')}
+					</mm-description>
 					<mm-description term={m.discover_blade_freshness()}>
 						{#if asset.stale}
 							<mm-status-pill state="stale"></mm-status-pill>
@@ -408,8 +407,9 @@
 						variant="primary"
 						icon="open-in-full"
 						href={resolve(discoverPathname(fullViewUrl as DiscoverAssetRoute))}
-						>{m.discover_blade_open_asset()}</mm-button
 					>
+						{m.discover_blade_open_asset()}
+					</mm-button>
 				{/if}
 				{#if queryable}
 					<mm-button icon="terminal" href={queryHref}>{m.discover_blade_query()}</mm-button>

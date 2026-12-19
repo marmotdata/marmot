@@ -88,9 +88,9 @@
 		{:else if failed || !query}
 			<mm-blade-section heading={m.home_query_glance()}>
 				<mm-callout tone="danger" heading={m.home_query_error()}>
-					<mm-button slot="actions" size="sm" icon="refresh" onclick={() => load(queryId)}
-						>{m.common_retry()}</mm-button
-					>
+					<mm-button slot="actions" size="sm" icon="refresh" onclick={() => load(queryId)}>
+						{m.common_retry()}
+					</mm-button>
 				</mm-callout>
 			</mm-blade-section>
 		{:else}
@@ -160,9 +160,9 @@
 				<mm-description-list>
 					<mm-description term={m.home_query_client()}>{clientLabel(query.client)}</mm-description>
 					<mm-description term={m.home_query_source()}>{query.source_name}</mm-description>
-					<mm-description term={m.home_query_started()}
-						>{formatDateTime(query.started_at)}</mm-description
-					>
+					<mm-description term={m.home_query_started()}>
+						{formatDateTime(query.started_at)}
+					</mm-description>
 					{#if durationMs !== null}
 						<mm-description term={m.home_query_duration()}>{duration(durationMs)}</mm-description>
 					{/if}
@@ -173,14 +173,14 @@
 			{#if canQuery || canViewAccess}
 				<div slot="footer" class="mm-cluster" style="--mm-gap: var(--space-2)">
 					{#if canViewAccess}
-						<mm-button href={resolve('/query-audit')} icon="policy"
-							>{m.home_query_open_audit()}</mm-button
-						>
+						<mm-button href={resolve('/query-audit')} icon="policy">
+							{m.home_query_open_audit()}
+						</mm-button>
 					{/if}
 					{#if canQuery}
-						<mm-button variant="primary" icon="terminal" onclick={openInQuery}
-							>{m.home_query_open_editor()}</mm-button
-						>
+						<mm-button variant="primary" icon="terminal" onclick={openInQuery}>
+							{m.home_query_open_editor()}
+						</mm-button>
 					{/if}
 				</div>
 			{/if}

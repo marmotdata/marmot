@@ -254,15 +254,15 @@
 
 			{#if run.status === 'succeeded' || run.status === 'failed'}
 				<mm-description-list layout="inline-grid" columns={3}>
-					<mm-description term={m.plugins_col_assets_added()}
-						>{formatNumber(run.assets_created)}</mm-description
-					>
-					<mm-description term={m.plugins_col_assets_changed()}
-						>{formatNumber(run.assets_updated)}</mm-description
-					>
-					<mm-description term={m.plugins_col_assets_removed()}
-						>{formatNumber(run.assets_deleted)}</mm-description
-					>
+					<mm-description term={m.plugins_col_assets_added()}>
+						{formatNumber(run.assets_created)}
+					</mm-description>
+					<mm-description term={m.plugins_col_assets_changed()}>
+						{formatNumber(run.assets_updated)}
+					</mm-description>
+					<mm-description term={m.plugins_col_assets_removed()}>
+						{formatNumber(run.assets_deleted)}
+					</mm-description>
 				</mm-description-list>
 			{/if}
 
@@ -296,8 +296,9 @@
 										slot="end"
 										variant="caption"
 										tone={entity.status === 'failed' ? 'danger' : 'secondary'}
-										>{ENTITY_STATUS[entity.status]?.() ?? entity.status}</mm-text
 									>
+										{ENTITY_STATUS[entity.status]?.() ?? entity.status}
+									</mm-text>
 								</mm-list-item>
 							{/each}
 						</mm-list>
@@ -323,9 +324,9 @@
 			<mm-blade-section heading={m.plugins_more_details()} collapsible style="padding: 0">
 				<div class="mm-stack" style="--mm-gap: var(--space-4)">
 					<mm-description-list>
-						<mm-description term={m.plugins_started_by()}
-							>{startedBy(run.created_by)}</mm-description
-						>
+						<mm-description term={m.plugins_started_by()}>
+							{startedBy(run.created_by)}
+						</mm-description>
 						{#if run.claimed_by}
 							<mm-description term={m.plugins_worker()}>{run.claimed_by}</mm-description>
 						{/if}
@@ -333,9 +334,9 @@
 							<mm-description term={m.plugins_plugin_label()}>{pluginName}</mm-description>
 						{/if}
 						{#if run.plugin_run_id}
-							<mm-description term={m.plugins_plugin_run_id()} mono
-								>{run.plugin_run_id}</mm-description
-							>
+							<mm-description term={m.plugins_plugin_run_id()} mono>
+								{run.plugin_run_id}
+							</mm-description>
 						{/if}
 						<mm-description term={m.plugins_run_id()} mono>{run.id}</mm-description>
 					</mm-description-list>
@@ -353,8 +354,8 @@
 		</div>
 	{/if}
 	{#if run?.log}
-		<mm-button slot="footer" variant="secondary" icon="download" onclick={downloadLog}
-			>{m.plugins_download_log()}</mm-button
-		>
+		<mm-button slot="footer" variant="secondary" icon="download" onclick={downloadLog}>
+			{m.plugins_download_log()}
+		</mm-button>
 	{/if}
 </mm-drawer>

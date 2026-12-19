@@ -108,8 +108,10 @@
 								label={m.glossary_unlink_label({ name: t.name })}
 								loading={busy === t.id}
 								disabled={busy !== null && busy !== t.id}
-								onclick={() => unlink(t, i)}>{m.glossary_linked_button()}</mm-button
+								onclick={() => unlink(t, i)}
 							>
+								{m.glossary_linked_button()}
+							</mm-button>
 						</mm-list-item>
 					{/each}
 				</mm-list>
@@ -161,8 +163,10 @@
 									label={m.glossary_link_button_label({ name: t.name })}
 									loading={busy === t.id}
 									disabled={busy !== null && busy !== t.id}
-									onclick={() => link(t, i)}>{m.glossary_link_button()}</mm-button
+									onclick={() => link(t, i)}
 								>
+									{m.glossary_link_button()}
+								</mm-button>
 							</mm-list-item>
 						{/each}
 					</mm-list>

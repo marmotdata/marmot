@@ -143,14 +143,16 @@
 					<mm-menu-item
 						type="checkbox"
 						value={type}
-						checked={subscription.notification_types.includes(type)}>{label}</mm-menu-item
+						checked={subscription.notification_types.includes(type)}
 					>
+						{label}
+					</mm-menu-item>
 				{/each}
 			</mm-menu-group>
 			<mm-menu-separator></mm-menu-separator>
-			<mm-menu-item value="unsubscribe" icon="notifications-off"
-				>{m.asset_unsubscribe_button()}</mm-menu-item
-			>
+			<mm-menu-item value="unsubscribe" icon="notifications-off">
+				{m.asset_unsubscribe_button()}
+			</mm-menu-item>
 		</mm-menu>
 	</mm-menu-button>
 {:else}

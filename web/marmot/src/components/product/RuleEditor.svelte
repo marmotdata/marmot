@@ -165,9 +165,9 @@
 					<mm-callout tone="warning" compact heading={m.products_rule_preview_failed()}
 					></mm-callout>
 				{:else if matchCount !== null}
-					<mm-text variant="dense" tone="secondary" numeric
-						>{m.products_rule_match_count({ count: matchCount })}</mm-text
-					>
+					<mm-text variant="dense" tone="secondary" numeric>
+						{m.products_rule_match_count({ count: matchCount })}
+					</mm-text>
 					{#if sampleIds.length > 0}
 						<mm-list dense aria-label={m.products_rule_sample()} style="--mm-list-inset: 0">
 							{#each sampleIds as id (id)}

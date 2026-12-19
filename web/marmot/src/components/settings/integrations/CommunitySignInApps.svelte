@@ -97,12 +97,12 @@
 			{#each items as i (key(i))}
 				{@const f = forms[key(i)]}
 				<div class="mm-stack app" style="--mm-gap: var(--space-3)" data-testid="community-app">
-					<mm-heading level={3} variant="heading-sm"
-						>{m.community_apps_item_heading({
+					<mm-heading level={3} variant="heading-sm">
+						{m.community_apps_item_heading({
 							name: i.pluginId,
 							provider: provider(i.signIn)
-						})}</mm-heading
-					>
+						})}
+					</mm-heading>
 					<mm-copy-value label={m.community_apps_redirect_uri()} value={i.redirectUri}
 					></mm-copy-value>
 					{#if i.signIn.problem}
@@ -110,12 +110,12 @@
 					{/if}
 					{#if i.signIn.configured}
 						<mm-description-list>
-							<mm-description term={m.community_apps_client_id()} mono
-								>{i.signIn.client_id}</mm-description
-							>
-							<mm-description term={m.community_apps_client_secret()}
-								>{m.community_apps_secret_stored()}</mm-description
-							>
+							<mm-description term={m.community_apps_client_id()} mono>
+								{i.signIn.client_id}
+							</mm-description>
+							<mm-description term={m.community_apps_client_secret()}>
+								{m.community_apps_secret_stored()}
+							</mm-description>
 						</mm-description-list>
 					{/if}
 					{#if !canManage}
@@ -151,22 +151,25 @@
 									variant="secondary"
 									loading={busy === key(i)}
 									disabled={busy !== null || !f.clientId.trim() || !f.secret}
-									>{m.community_apps_save()}</mm-button
 								>
+									{m.community_apps_save()}
+								</mm-button>
 							</div>
 						</form>
 					{:else}
 						<div class="mm-cluster" style="--mm-gap: var(--space-3)">
-							<mm-button size="sm" variant="secondary" onclick={() => (f.open = true)}
-								>{m.community_apps_replace()}</mm-button
-							>
+							<mm-button size="sm" variant="secondary" onclick={() => (f.open = true)}>
+								{m.community_apps_replace()}
+							</mm-button>
 							<mm-button
 								size="sm"
 								variant="ghost"
 								icon="delete"
 								disabled={busy !== null}
-								onclick={() => remove(i)}>{m.community_apps_remove()}</mm-button
+								onclick={() => remove(i)}
 							>
+								{m.community_apps_remove()}
+							</mm-button>
 						</div>
 					{/if}
 				</div>

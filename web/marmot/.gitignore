@@ -24,3 +24,6 @@ vite.config.ts.timestamp-*
 /src/lib/paraglide
 
 messages/.lock
+
+# Inlang plugin cache written by Paraglide
+/project.inlang/cache

@@ -140,9 +140,9 @@
 						{#if query.rows_returned != null}
 							<span class="mm-num">{formatNumber(query.rows_returned)}</span>
 							{#if query.truncated}
-								<mm-status-pill status="warning" icon="warning"
-									>{m.dataquery_query_truncated()}</mm-status-pill
-								>
+								<mm-status-pill status="warning" icon="warning">
+									{m.dataquery_query_truncated()}
+								</mm-status-pill>
 							{/if}
 						{:else}
 							{m.dataquery_detail_rows_none()}
@@ -172,9 +172,9 @@
 
 			<mm-blade-section heading={m.dataquery_detail_what_it_read()}>
 				{#if tables.length === 0}
-					<mm-text block variant="dense" tone="secondary"
-						>{m.dataquery_query_none_recorded()}</mm-text
-					>
+					<mm-text block variant="dense" tone="secondary">
+						{m.dataquery_query_none_recorded()}
+					</mm-text>
 				{:else}
 					<mm-list dense aria-label={m.dataquery_detail_what_it_read()}>
 						{#each tables as table (table.mrn)}
@@ -190,44 +190,45 @@
 
 			<mm-blade-section heading={m.dataquery_detail_more()} collapsible>
 				<mm-description-list>
-					<mm-description term={m.dataquery_detail_decision()}
-						>{query.outcome_reason
+					<mm-description term={m.dataquery_detail_decision()}>
+						{query.outcome_reason
 							? outcomeReasonLabel(query.outcome_reason)
-							: decisionLabel(query.decision)}</mm-description
-					>
+							: decisionLabel(query.decision)}
+					</mm-description>
 					{#if query.decision === 'denied' && query.decision_detail?.needed}
-						<mm-description term={m.dataquery_refusal_needed()}
-							>{query.decision_detail.needed}</mm-description
-						>
+						<mm-description term={m.dataquery_refusal_needed()}>
+							{query.decision_detail.needed}
+						</mm-description>
 					{/if}
 					{#if query.decision === 'denied' && query.decision_detail?.roles}
-						<mm-description term={m.dataquery_refusal_their_roles()}
-							>{query.decision_detail.roles.length > 0
+						<mm-description term={m.dataquery_refusal_their_roles()}>
+							{query.decision_detail.roles.length > 0
 								? query.decision_detail.roles.join(', ')
-								: m.dataquery_refusal_no_roles()}</mm-description
-						>
+								: m.dataquery_refusal_no_roles()}
+						</mm-description>
 					{/if}
-					<mm-description term={m.dataquery_query_col_client()}
-						>{clientLabel(query.client)}</mm-description
-					>
+					<mm-description term={m.dataquery_query_col_client()}>
+						{clientLabel(query.client)}
+					</mm-description>
 					<mm-description term={m.dataquery_query_col_source()}>{query.source_name}</mm-description>
-					<mm-description term={m.dataquery_detail_started()}
-						>{formatDateTime(query.started_at)}</mm-description
-					>
-					<mm-description term={m.dataquery_detail_duration()}
-						>{duration !== undefined ? formatQueryDuration(duration) : ''}</mm-description
-					>
+					<mm-description term={m.dataquery_detail_started()}>
+						{formatDateTime(query.started_at)}
+					</mm-description>
+					<mm-description term={m.dataquery_detail_duration()}>
+						{duration !== undefined ? formatQueryDuration(duration) : ''}
+					</mm-description>
 					<mm-description term={m.dataquery_detail_query_id()} mono>{query.id}</mm-description>
 				</mm-description-list>
 			</mm-blade-section>
 
 			{#if canQuery}
 				<div slot="footer" class="mm-cluster">
-					<mm-button variant="primary" icon="terminal" onclick={() => open(false)}
-						>{m.dataquery_detail_open_editor()}</mm-button
-					>
-					<mm-button icon="refresh" onclick={() => open(true)}>{m.dataquery_detail_run()}</mm-button
-					>
+					<mm-button variant="primary" icon="terminal" onclick={() => open(false)}>
+						{m.dataquery_detail_open_editor()}
+					</mm-button>
+					<mm-button icon="refresh" onclick={() => open(true)}>
+						{m.dataquery_detail_run()}
+					</mm-button>
 				</div>
 			{/if}
 		{/if}

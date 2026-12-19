@@ -100,21 +100,23 @@
 								class="mm-link"
 								href={review.repository.url}
 								target="_blank"
-								rel="external noopener noreferrer">{review.repository.name}</a
+								rel="external noopener noreferrer"
 							>
+								{review.repository.name}
+							</a>
 						</mm-description>
-						<mm-description term={m.community_review_tier()}
-							><TierBadge tier={review.tier} /></mm-description
-						>
+						<mm-description term={m.community_review_tier()}>
+							<TierBadge tier={review.tier} />
+						</mm-description>
 						<mm-description term={m.community_review_version()}>{review.version}</mm-description>
 						{#if update && review.installed}
-							<mm-description term={m.community_review_replaces()}
-								>{review.installed.version}</mm-description
-							>
+							<mm-description term={m.community_review_replaces()}>
+								{review.installed.version}
+							</mm-description>
 						{/if}
-						<mm-description term={m.community_review_workflow()} mono
-							>{review.workflow}</mm-description
-						>
+						<mm-description term={m.community_review_workflow()} mono>
+							{review.workflow}
+						</mm-description>
 						<mm-description term={m.community_review_signature()}>
 							<span class="mm-cluster" style="--mm-gap: var(--space-1)">
 								<mm-icon name="verified" aria-hidden="true"></mm-icon>
@@ -175,9 +177,9 @@
 				{:else if !canApprove}
 					<mm-text block variant="caption" tone="secondary">{m.community_ask_admin()}</mm-text>
 				{/if}
-				<mm-callout tone="warning" compact data-testid="community-notice"
-					>{m.community_third_party_notice()}</mm-callout
-				>
+				<mm-callout tone="warning" compact data-testid="community-notice">
+					{m.community_third_party_notice()}
+				</mm-callout>
 				<div class="mm-cluster" style="--mm-gap: var(--space-2)">
 					<mm-button
 						variant="primary"
@@ -185,8 +187,9 @@
 						loading={busy}
 						disabled={busy || blocked || notAllowed || !canApprove}
 						onclick={onApprove}
-						>{update ? m.community_approve_update() : m.community_approve_install()}</mm-button
 					>
+						{update ? m.community_approve_update() : m.community_approve_install()}
+					</mm-button>
 				</div>
 			</div>
 		{/if}

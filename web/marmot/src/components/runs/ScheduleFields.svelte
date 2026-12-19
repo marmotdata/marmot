@@ -50,9 +50,9 @@
 
 <div class="mm-stack" style="--mm-gap: var(--space-6)">
 	<mm-fieldset>
-		<mm-heading slot="label" level={3} variant="heading-sm"
-			>{m.pipelines_schedule_label()}</mm-heading
-		>
+		<mm-heading slot="label" level={3} variant="heading-sm">
+			{m.pipelines_schedule_label()}
+		</mm-heading>
 		<div class="mm-stack" style="--mm-gap: var(--space-4)">
 			<mm-switch
 				label={m.pipelines_schedule_switch_label()}
@@ -86,9 +86,9 @@
 	</mm-fieldset>
 
 	<mm-fieldset>
-		<mm-heading slot="label" level={3} variant="heading-sm"
-			>{m.pipelines_filters_label()}</mm-heading
-		>
+		<mm-heading slot="label" level={3} variant="heading-sm">
+			{m.pipelines_filters_label()}
+		</mm-heading>
 		<div class="mm-stack" style="--mm-gap: var(--space-4)">
 			<ListInput
 				label={m.pipelines_filter_include_label()}

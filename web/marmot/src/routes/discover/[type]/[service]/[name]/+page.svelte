@@ -492,9 +492,9 @@
 		<mm-page-header heading={assetName}></mm-page-header>
 		<mm-callout tone="danger" heading={m.asset_page_load_error_heading()}>
 			{error ?? m.discover_asset_load_error()}
-			<mm-button slot="actions" size="sm" variant="secondary" icon="refresh" onclick={fetchAsset}
-				>{m.common_retry()}</mm-button
-			>
+			<mm-button slot="actions" size="sm" variant="secondary" icon="refresh" onclick={fetchAsset}>
+				{m.common_retry()}
+			</mm-button>
 		</mm-callout>
 	</div>
 {:else}
@@ -523,21 +523,27 @@
 							variant="primary"
 							size="sm"
 							loading={savingNotes}
-							onclick={() => saveNotes(notesDraft)}>{m.asset_page_save_notes()}</mm-button
+							onclick={() => saveNotes(notesDraft)}
 						>
+							{m.asset_page_save_notes()}
+						</mm-button>
 						<mm-button
 							variant="ghost"
 							size="sm"
 							disabled={savingNotes}
-							onclick={() => (editingNotes = false)}>{m.common_cancel()}</mm-button
+							onclick={() => (editingNotes = false)}
 						>
+							{m.common_cancel()}
+						</mm-button>
 						{#if asset.user_description}
 							<mm-button
 								variant="ghost"
 								size="sm"
 								disabled={savingNotes}
-								onclick={() => saveNotes('')}>{m.asset_page_remove_notes()}</mm-button
+								onclick={() => saveNotes('')}
 							>
+								{m.asset_page_remove_notes()}
+							</mm-button>
 						{/if}
 					</div>
 				</div>
@@ -548,8 +554,10 @@
 					slot="tags"
 					href={`${resolve('/discover')}?tags=${encodeURIComponent(tag)}`}
 					removable={canManageAssets}
-					onmm-remove={() => saveTags((asset?.tags ?? []).filter((t) => t !== tag))}>{tag}</mm-tag
+					onmm-remove={() => saveTags((asset?.tags ?? []).filter((t) => t !== tag))}
 				>
+					{tag}
+				</mm-tag>
 			{/each}
 			{#if canManageAssets}
 				<mm-popover
@@ -558,9 +566,9 @@
 					open={tagPopoverOpen}
 					onmm-toggle={(e: CustomEvent<{ open: boolean }>) => (tagPopoverOpen = e.detail.open)}
 				>
-					<mm-button slot="trigger" variant="ghost" size="sm" icon="add"
-						>{m.asset_page_add_tag()}</mm-button
-					>
+					<mm-button slot="trigger" variant="ghost" size="sm" icon="add">
+						{m.asset_page_add_tag()}
+					</mm-button>
 					<form class="mm-stack" style="--mm-gap: var(--space-3)" onsubmit={addTag}>
 						<mm-text-field
 							label={m.asset_page_tag_label()}
@@ -569,9 +577,9 @@
 							onmm-input={(e: CustomEvent<{ value: string }>) => (tagDraft = e.detail.value)}
 						></mm-text-field>
 						<div class="mm-cluster">
-							<mm-button type="submit" variant="primary" size="sm" icon="add"
-								>{m.asset_page_add_tag()}</mm-button
-							>
+							<mm-button type="submit" variant="primary" size="sm" icon="add">
+								{m.asset_page_add_tag()}
+							</mm-button>
 						</div>
 					</form>
 				</mm-popover>
@@ -627,20 +635,20 @@
 					label={m.asset_page_more_actions({ name: asset.name })}
 				>
 					<mm-menu onmm-select={onMoreSelect}>
-						<mm-menu-item value="edit-notes" icon="edit-note"
-							>{m.asset_page_edit_notes()}</mm-menu-item
-						>
+						<mm-menu-item value="edit-notes" icon="edit-note">
+							{m.asset_page_edit_notes()}
+						</mm-menu-item>
 						<mm-menu-separator></mm-menu-separator>
-						<mm-menu-item value="delete" icon="delete" danger
-							>{m.asset_page_delete_asset()}</mm-menu-item
-						>
+						<mm-menu-item value="delete" icon="delete" danger>
+							{m.asset_page_delete_asset()}
+						</mm-menu-item>
 					</mm-menu>
 				</mm-menu-button>
 			{/if}
 			{#if queryPreview}
-				<mm-button slot="actions" variant="primary" icon="terminal" href={queryHref}
-					>{m.asset_page_query_table()}</mm-button
-				>
+				<mm-button slot="actions" variant="primary" icon="terminal" href={queryHref}>
+					{m.asset_page_query_table()}
+				</mm-button>
 			{/if}
 		</mm-page-header>
 

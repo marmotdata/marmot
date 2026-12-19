@@ -162,9 +162,9 @@
 							<mm-status-pill {state} live={state === 'running'}></mm-status-pill>
 						{/if}
 						{#if run.duration_ms}
-							<mm-text variant="caption" tone="secondary" numeric
-								>{formatRunDuration(run.duration_ms)}</mm-text
-							>
+							<mm-text variant="caption" tone="secondary" numeric>
+								{formatRunDuration(run.duration_ms)}
+							</mm-text>
 						{/if}
 					</span>
 				</mm-list-item>

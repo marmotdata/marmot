@@ -123,9 +123,9 @@
 			onsubmit={handleSubmit}
 		>
 			{#if error}
-				<mm-callout tone="danger" heading={m.serviceaccounts_key_create_failed()}
-					>{error}</mm-callout
-				>
+				<mm-callout tone="danger" heading={m.serviceaccounts_key_create_failed()}>
+					{error}
+				</mm-callout>
 			{/if}
 			<mm-text-field
 				label={m.common_name()}

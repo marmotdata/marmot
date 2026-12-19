@@ -209,9 +209,9 @@
 	<mm-page-header heading={m.knowledge_heading()} compact>
 		<div slot="actions" class="mm-cluster" style="--mm-gap: var(--space-2)">
 			{#if counts?.total}
-				<mm-button variant="secondary" icon="filter-list" href={resolve('/knowledge/browse')}
-					>{m.knowledge_browse_all()}</mm-button
-				>
+				<mm-button variant="secondary" icon="filter-list" href={resolve('/knowledge/browse')}>
+					{m.knowledge_browse_all()}
+				</mm-button>
 			{/if}
 			{#if canManage}
 				<mm-menu-button variant="primary" icon="add" label={m.knowledge_new()}>
@@ -221,9 +221,9 @@
 							goto(resolve(`/knowledge/new?kind=${e.detail.value}` as '/knowledge/new'))}
 					>
 						{#each $knowledgeKinds as k (k.id)}
-							<mm-menu-item value={k.id} icon={k.icon} description={k.description}
-								>{k.label}</mm-menu-item
-							>
+							<mm-menu-item value={k.id} icon={k.icon} description={k.description}>
+								{k.label}
+							</mm-menu-item>
 						{/each}
 					</mm-menu>
 				</mm-menu-button>
@@ -246,8 +246,10 @@
 						<mm-link-list-item
 							href={`${resolve('/knowledge/new')}?kind=${k.id}`}
 							icon={k.icon}
-							description={k.description}>{k.label}</mm-link-list-item
+							description={k.description}
 						>
+							{k.label}
+						</mm-link-list-item>
 					{/each}
 				</mm-link-list>
 			</mm-section>
@@ -277,9 +279,9 @@
 							<mm-icon name={k.icon} size={16} aria-hidden="true"></mm-icon>
 							<span>{k.label}</span>
 							{#if inUse(k.id) > 0}
-								<span class="kind-count" aria-label={m.knowledge_shelf_count({ kind: k.label })}
-									>{inUse(k.id)}</span
-								>
+								<span class="kind-count" aria-label={m.knowledge_shelf_count({ kind: k.label })}>
+									{inUse(k.id)}
+								</span>
 							{/if}
 						</a>
 					{/each}
@@ -303,9 +305,9 @@
 						seed={3}
 					>
 						{#if canManage}
-							<mm-button slot="action" href={resolve('/knowledge/new')}
-								>{m.knowledge_ask_write_it()}</mm-button
-							>
+							<mm-button slot="action" href={resolve('/knowledge/new')}>
+								{m.knowledge_ask_write_it()}
+							</mm-button>
 						{/if}
 					</mm-empty-state>
 				{:else}
@@ -316,8 +318,10 @@
 							<mm-icon name={kind?.icon ?? 'description'} size={20} aria-hidden="true"></mm-icon>
 							<a
 								class="mm-link mm-link--quiet best-name"
-								href={resolve('/knowledge/[id]', { id: best.asset_id })}>{best.name}</a
+								href={resolve('/knowledge/[id]', { id: best.asset_id })}
 							>
+								{best.name}
+							</a>
 							<StatusPill
 								{kind}
 								status={best.status}
@@ -349,23 +353,23 @@
 									<mm-icon slot="start" name={k?.icon ?? 'description'} aria-hidden="true"
 									></mm-icon>
 									{e.name}
-									<span slot="end"
-										><StatusPill
+									<span slot="end">
+										<StatusPill
 											kind={k}
 											status={e.status}
 											state={e.state}
 											reviewDue={e.review_due}
-										/></span
-									>
+										/>
+									</span>
 								</mm-list-item>
 							{/each}
 						</mm-list>
 					{/if}
 					{#if resultTotal > results.length}
 						<div>
-							<mm-link href={resolve(browsePath({ q: query.trim() }) as '/knowledge/browse')}
-								>{m.knowledge_see_all_results({ count: resultTotal })}</mm-link
-							>
+							<mm-link href={resolve(browsePath({ q: query.trim() }) as '/knowledge/browse')}>
+								{m.knowledge_see_all_results({ count: resultTotal })}
+							</mm-link>
 						</div>
 					{/if}
 				{/if}
@@ -411,23 +415,25 @@
 										<mm-icon slot="start" name={k?.icon ?? 'description'} aria-hidden="true"
 										></mm-icon>
 										{e.name}
-										<mm-text slot="secondary" variant="caption" tone={late ? 'danger' : 'secondary'}
-											>{e.review_due
+										<mm-text
+											slot="secondary"
+											variant="caption"
+											tone={late ? 'danger' : 'secondary'}
+										>
+											{e.review_due
 												? m.knowledge_attention_review({ ago: overdueFor(e.review_by) })
 												: m.knowledge_attention_waiting({
 														duration: formatWaitedFor(e.updated_at)
-													})}</mm-text
-										>
+													})}
+										</mm-text>
 										{#if e.review_due}
-											<mm-status-pill slot="end" state={late ? 'overdue' : 'review-due'}
-												>{late
-													? m.knowledge_attention_overdue()
-													: m.knowledge_status_review_due()}</mm-status-pill
-											>
+											<mm-status-pill slot="end" state={late ? 'overdue' : 'review-due'}>
+												{late ? m.knowledge_attention_overdue() : m.knowledge_status_review_due()}
+											</mm-status-pill>
 										{:else}
-											<mm-status-pill slot="end" state={isDraft(e) ? 'draft' : 'proposed'}
-												>{statusWord(e)}</mm-status-pill
-											>
+											<mm-status-pill slot="end" state={isDraft(e) ? 'draft' : 'proposed'}>
+												{statusWord(e)}
+											</mm-status-pill>
 										{/if}
 									</mm-list-item>
 								{/each}
@@ -449,9 +455,9 @@
 						</mm-panel>
 					{:else if counts}
 						<mm-panel heading={m.knowledge_attention_all()} icon="flag" padding="default">
-							<mm-text variant="dense" tone="secondary" block
-								>{m.knowledge_attention_clear()}</mm-text
-							>
+							<mm-text variant="dense" tone="secondary" block>
+								{m.knowledge_attention_clear()}
+							</mm-text>
 						</mm-panel>
 					{/if}
 

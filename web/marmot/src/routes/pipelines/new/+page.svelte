@@ -521,9 +521,9 @@
 									count={queryCount}
 									onmm-change={(e: CustomEvent<{ pressed: boolean }>) =>
 										(queryOnly = e.detail.pressed)}
-									><mm-icon slot="start" name="terminal"
-									></mm-icon>{m.plugins_filter_queryable()}</mm-filter-pill
 								>
+									<mm-icon slot="start" name="terminal"></mm-icon>{m.plugins_filter_queryable()}
+								</mm-filter-pill>
 							{/if}
 						</div>
 						{#if loadingPlugins && plugins.length === 0}
@@ -546,11 +546,11 @@
 										{#if isCommunityId(p.id)}
 											<span slot="secondary" class="mm-stack" style="--mm-gap: 0">
 												<span>{p.description}</span>
-												<span
-													>{m.community_third_party_published_by({
+												<span>
+													{m.community_third_party_published_by({
 														owner: communityOwner(p.id)
-													})}</span
-												>
+													})}
+												</span>
 											</span>
 										{/if}
 										<mm-provider-logo
@@ -631,23 +631,24 @@
 				<mm-button variant="ghost" href={resolve('/runs')}>{m.common_cancel()}</mm-button>
 				<span class="mm-push"></span>
 				{#if index > 0}
-					<mm-button variant="secondary" icon="arrow-back" onclick={back}
-						>{m.common_back()}</mm-button
-					>
+					<mm-button variant="secondary" icon="arrow-back" onclick={back}>
+						{m.common_back()}
+					</mm-button>
 				{/if}
 				<mm-button
 					variant="primary"
 					type="submit"
 					loading={validating || saving}
 					disabled={validating || saving || (step === 'plugin' && !selectedPluginId)}
-					>{step === 'schedule'
+				>
+					{step === 'schedule'
 						? gate.needs
 							? m.community_allow_and_create()
 							: m.pipelines_create_pipeline()
 						: step === 'configure'
 							? m.pipelines_check_and_continue()
-							: m.pipelines_continue()}</mm-button
-				>
+							: m.pipelines_continue()}
+				</mm-button>
 			</div>
 		</div>
 
@@ -657,14 +658,14 @@
 				<mm-description-list layout="stacked">
 					<mm-description term={m.pipelines_first_run()}>{firstRun}</mm-description>
 					{#if connectionTest?.succeeded}
-						<mm-description term={m.pipelines_tables_visible()}
-							>{formatNumber(connectionTest.tables)}</mm-description
-						>
+						<mm-description term={m.pipelines_tables_visible()}>
+							{formatNumber(connectionTest.tables)}
+						</mm-description>
 					{/if}
 					{#if queryCapable}
-						<mm-description term={m.plugins_query_card_title()}
-							>{queryEnabled ? m.pipelines_answers_queries_yes() : m.common_no()}</mm-description
-						>
+						<mm-description term={m.plugins_query_card_title()}>
+							{queryEnabled ? m.pipelines_answers_queries_yes() : m.common_no()}
+						</mm-description>
 					{/if}
 				</mm-description-list>
 			{:else if selectedPlugin}
@@ -672,19 +673,19 @@
 				{#if step === 'plugin'}
 					<mm-description-list layout="stacked">
 						{#if selectedPlugin.catalogs?.length}
-							<mm-description term={m.pipelines_catalogs_label()}
-								>{formatList(selectedPlugin.catalogs)}</mm-description
-							>
+							<mm-description term={m.pipelines_catalogs_label()}>
+								{formatList(selectedPlugin.catalogs)}
+							</mm-description>
 						{/if}
-						<mm-description term={m.pipelines_lineage_label()}
-							>{selectedPlugin.produces_lineage
+						<mm-description term={m.pipelines_lineage_label()}>
+							{selectedPlugin.produces_lineage
 								? m.pipelines_lineage_yes()
-								: m.pipelines_lineage_no()}</mm-description
-						>
+								: m.pipelines_lineage_no()}
+						</mm-description>
 						{#if connectedHere.length > 0}
-							<mm-description term={m.pipelines_already_connected()}
-								>{connectedHere.join(', ')}</mm-description
-							>
+							<mm-description term={m.pipelines_already_connected()}>
+								{connectedHere.join(', ')}
+							</mm-description>
 						{/if}
 					</mm-description-list>
 				{:else if step === 'configure'}
@@ -694,8 +695,10 @@
 							icon="cable"
 							loading={testing}
 							disabled={testing || validating}
-							onclick={runConnectionTest}>{m.pipelines_test_connection()}</mm-button
+							onclick={runConnectionTest}
 						>
+							{m.pipelines_test_connection()}
+						</mm-button>
 					</div>
 				{/if}
 			{/if}

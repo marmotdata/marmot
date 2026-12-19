@@ -194,26 +194,28 @@
 			<a
 				class="mm-link mm-link--quiet name"
 				href={resolve('/products/[id]', { id: p.id })}
-				onclick={(e) => preview(e, p)}>{p.name}</a
+				onclick={(e) => preview(e, p)}
 			>
+				{p.name}
+			</a>
 			{#if p.description}
-				<mm-text variant="dense" tone="secondary" block class="truncate"
-					>{plain(p.description)}</mm-text
-				>
+				<mm-text variant="dense" tone="secondary" block class="truncate">
+					{plain(p.description)}
+				</mm-text>
 			{/if}
 			{#if p.owners.length > 0 || p.tags.length > 0}
-				<mm-text variant="caption" tone="secondary" block class="truncate"
-					>{[...ownerNames(p), ...p.tags].join(' · ')}</mm-text
-				>
+				<mm-text variant="caption" tone="secondary" block class="truncate">
+					{[...ownerNames(p), ...p.tags].join(' · ')}
+				</mm-text>
 			{/if}
 		</div>
 		<div class="mm-stack side">
 			{#if popularityLevel(p.popularity)}
 				<mm-popularity level={popularityLevel(p.popularity)}></mm-popularity>
 			{/if}
-			<mm-text variant="caption" tone="secondary" numeric
-				>{m.products_assets_count({ count: p.asset_count ?? 0 })}</mm-text
-			>
+			<mm-text variant="caption" tone="secondary" numeric>
+				{m.products_assets_count({ count: p.asset_count ?? 0 })}
+			</mm-text>
 		</div>
 	</li>
 {/snippet}
@@ -252,9 +254,9 @@
 		count={failed || catalogTotal === null ? undefined : catalogTotal}
 	>
 		{#if canManage && catalogTotal !== 0}
-			<mm-button slot="actions" variant="primary" icon="add" href={resolve('/products/new')}
-				>{m.products_create()}</mm-button
-			>
+			<mm-button slot="actions" variant="primary" icon="add" href={resolve('/products/new')}>
+				{m.products_create()}
+			</mm-button>
 		{/if}
 	</mm-page-header>
 
@@ -265,9 +267,9 @@
 			seed={5}
 		>
 			{#if canManage}
-				<mm-button slot="action" variant="primary" icon="add" href={resolve('/products/new')}
-					>{m.products_create()}</mm-button
-				>
+				<mm-button slot="action" variant="primary" icon="add" href={resolve('/products/new')}>
+					{m.products_create()}
+				</mm-button>
 			{/if}
 		</mm-empty-state>
 	{:else}
@@ -340,9 +342,9 @@
 			{#if failed}
 				<mm-callout tone="danger" heading={m.products_load_failed()}>
 					{failed}
-					<mm-button slot="actions" size="sm" icon="refresh" onclick={retry}
-						>{m.products_try_again()}</mm-button
-					>
+					<mm-button slot="actions" size="sm" icon="refresh" onclick={retry}>
+						{m.products_try_again()}
+					</mm-button>
 				</mm-callout>
 			{:else if loading && rows.length === 0 && yours.length === 0}
 				<mm-skeleton loading count={6}></mm-skeleton>
@@ -358,15 +360,15 @@
 				<!-- Searching or filtering shows one ranked list, so results are not split across sections. -->
 				<div class="mm-stack" style="--mm-gap: var(--space-3)">
 					<div class="mm-cluster mm-cluster--between">
-						<mm-text variant="dense" tone="secondary" role="status"
-							>{mineOnly
+						<mm-text variant="dense" tone="secondary" role="status">
+							{mineOnly
 								? m.products_results_yours({ count: rowsTotal })
-								: m.products_results({ count: rowsTotal })}</mm-text
-						>
+								: m.products_results({ count: rowsTotal })}
+						</mm-text>
 						{#if mineOnly}
-							<mm-button size="sm" variant="ghost" onclick={clearFilters}
-								>{m.products_show_every_product()}</mm-button
-							>
+							<mm-button size="sm" variant="ghost" onclick={clearFilters}>
+								{m.products_show_every_product()}
+							</mm-button>
 						{/if}
 					</div>
 					{@render list(m.products_search_results(), rows)}
@@ -376,9 +378,9 @@
 				{#if yours.length > 0}
 					<mm-section heading={m.products_yours()}>
 						{#if yoursTotal > YOURS_MAX}
-							<mm-button slot="actions" variant="ghost" size="sm" onclick={showAllYours}
-								>{m.products_show_all_count({ count: yoursTotal })}</mm-button
-							>
+							<mm-button slot="actions" variant="ghost" size="sm" onclick={showAllYours}>
+								{m.products_show_all_count({ count: yoursTotal })}
+							</mm-button>
 						{/if}
 						{@render list(m.products_yours(), yours)}
 					</mm-section>

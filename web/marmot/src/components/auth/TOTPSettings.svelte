@@ -133,9 +133,9 @@
 				<mm-copy-button value={recovery.join('\n')} label={m.common_copy()}></mm-copy-button>
 			</div>
 			<div>
-				<mm-button variant={enrollmentToken ? 'primary' : 'secondary'} onclick={savedCodes}
-					>{m.totp_saved_codes()}</mm-button
-				>
+				<mm-button variant={enrollmentToken ? 'primary' : 'secondary'} onclick={savedCodes}>
+					{m.totp_saved_codes()}
+				</mm-button>
 			</div>
 		</div>
 	{:else if action}
@@ -175,37 +175,39 @@
 					icon={action === 'disable' && !setup ? 'lock-open' : ''}
 					type="submit"
 					loading={busy}
-					>{setup
+				>
+					{setup
 						? m.totp_verify()
 						: action === 'disable'
 							? m.totp_disable()
 							: action === 'recovery'
 								? m.totp_regenerate()
-								: m.totp_setup()}</mm-button
-				>
+								: m.totp_setup()}
+				</mm-button>
 				{#if !enrollmentToken}
-					<mm-button variant="ghost" disabled={busy} onclick={cancel}>{m.common_cancel()}</mm-button
-					>
+					<mm-button variant="ghost" disabled={busy} onclick={cancel}>
+						{m.common_cancel()}
+					</mm-button>
 				{/if}
 			</div>
 		</form>
 	{:else if status?.enabled}
-		<mm-text variant="body" block
-			>{m.totp_enabled({ count: String(status.recovery_remaining) })}</mm-text
-		>
+		<mm-text variant="body" block>
+			{m.totp_enabled({ count: String(status.recovery_remaining) })}
+		</mm-text>
 		<div class="mm-cluster" style="--mm-gap: var(--space-3)">
 			<mm-button onclick={() => (action = 'recovery')}>{m.totp_regenerate()}</mm-button>
 			{#if !required}
-				<mm-button variant="ghost" onclick={() => (action = 'disable')}
-					>{m.totp_disable()}</mm-button
-				>
+				<mm-button variant="ghost" onclick={() => (action = 'disable')}>
+					{m.totp_disable()}
+				</mm-button>
 			{/if}
 		</div>
 	{:else if status}
 		<div>
-			<mm-button variant="secondary" icon="shield" onclick={() => (action = 'setup')}
-				>{m.totp_setup()}</mm-button
-			>
+			<mm-button variant="secondary" icon="shield" onclick={() => (action = 'setup')}>
+				{m.totp_setup()}
+			</mm-button>
 		</div>
 	{/if}
 {/snippet}

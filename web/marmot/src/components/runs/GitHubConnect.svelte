@@ -170,34 +170,35 @@
 		{@render token()}
 		{#if status.available}
 			<div>
-				<mm-button size="sm" variant="ghost" onclick={() => switchTo(false)}
-					>{m.pipelines_github_use_app()}</mm-button
-				>
+				<mm-button size="sm" variant="ghost" onclick={() => switchTo(false)}>
+					{m.pipelines_github_use_app()}
+				</mm-button>
 			</div>
 		{:else if status.can_set_up}
 			<p class="mm-caption m-0">
 				{m.pipelines_github_set_up_hint()}
-				<a class="mm-link" href={resolve('/settings/integrations')}
-					>{m.pipelines_github_set_up_link()}</a
-				>
+				<a class="mm-link" href={resolve('/settings/integrations')}>
+					{m.pipelines_github_set_up_link()}
+				</a>
 			</p>
 		{/if}
 	{:else if connection}
 		<div class="mm-cluster" style="--mm-gap: var(--space-3)">
-			<mm-status-pill status="success" icon="check">{m.pipelines_github_connected()}</mm-status-pill
-			>
+			<mm-status-pill status="success" icon="check">
+				{m.pipelines_github_connected()}
+			</mm-status-pill>
 			{#if connected && connection !== MASK}
-				<span class="mm-muted"
-					>{m.pipelines_github_connected_detail({
+				<span class="mm-muted">
+					{m.pipelines_github_connected_detail({
 						account: connected.account,
 						count: connected.repositories,
 						formatted: connected.repositories.toLocaleString()
-					})}</span
-				>
+					})}
+				</span>
 			{/if}
-			<mm-button size="sm" variant="ghost" onclick={disconnect}
-				>{m.pipelines_github_disconnect()}</mm-button
-			>
+			<mm-button size="sm" variant="ghost" onclick={disconnect}>
+				{m.pipelines_github_disconnect()}
+			</mm-button>
 		</div>
 	{:else}
 		<div class="mm-cluster" style="--mm-gap: var(--space-3)">
@@ -205,9 +206,9 @@
 				<mm-provider-logo slot="icon" provider="github" size={16} decorative></mm-provider-logo>
 				{m.pipelines_github_connect()}
 			</mm-button>
-			<mm-button size="sm" variant="ghost" onclick={() => switchTo(true)}
-				>{m.pipelines_github_use_token()}</mm-button
-			>
+			<mm-button size="sm" variant="ghost" onclick={() => switchTo(true)}>
+				{m.pipelines_github_use_token()}
+			</mm-button>
 		</div>
 		<p class="mm-caption m-0">{m.pipelines_github_connect_hint()}</p>
 	{/if}

@@ -96,9 +96,9 @@
 </script>
 
 <mm-panel heading={m.home_setup_heading()} icon="checklist">
-	<mm-button slot="actions" variant="ghost" size="sm" onclick={onHide}
-		>{m.home_setup_hide()}</mm-button
-	>
+	<mm-button slot="actions" variant="ghost" size="sm" onclick={onHide}>
+		{m.home_setup_hide()}
+	</mm-button>
 	<mm-menu-button
 		slot="actions"
 		variant="ghost"
@@ -145,15 +145,21 @@
 					<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-1); flex-wrap: nowrap">
 						{#if s.allowed && !isSkipped}
 							{#if s.href}
-								<mm-button size="sm" variant={s.id === next ? 'primary' : 'secondary'} href={s.href}
-									>{s.action}</mm-button
+								<mm-button
+									size="sm"
+									variant={s.id === next ? 'primary' : 'secondary'}
+									href={s.href}
 								>
+									{s.action}
+								</mm-button>
 							{:else}
 								<mm-button
 									size="sm"
 									variant={s.id === next ? 'primary' : 'secondary'}
-									onclick={onConnectAgent}>{s.action}</mm-button
+									onclick={onConnectAgent}
 								>
+									{s.action}
+								</mm-button>
 							{/if}
 						{:else if !isSkipped}
 							<!-- A step the viewer may not do keeps its button, disabled, so they can see what an admin would do -->
@@ -170,9 +176,9 @@
 							label={m.home_setup_step_more({ step: s.title })}
 						>
 							<mm-menu onmm-select={() => skippedSteps.toggle(s.id)}>
-								<mm-menu-item value="skip"
-									>{isSkipped ? m.home_setup_unskip() : m.home_setup_skip()}</mm-menu-item
-								>
+								<mm-menu-item value="skip">
+									{isSkipped ? m.home_setup_unskip() : m.home_setup_skip()}
+								</mm-menu-item>
 							</mm-menu>
 						</mm-menu-button>
 					</span>

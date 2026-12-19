@@ -238,23 +238,23 @@
 				<mm-menu-item value="duplicate" icon="content-copy">{m.roles_duplicate()}</mm-menu-item>
 				{#if !role.is_system}
 					<mm-menu-separator></mm-menu-separator>
-					<mm-menu-item value="delete" icon="delete" danger
-						>{m.roles_delete_named({ name: role.name })}</mm-menu-item
-					>
+					<mm-menu-item value="delete" icon="delete" danger>
+						{m.roles_delete_named({ name: role.name })}
+					</mm-menu-item>
 				{/if}
 			</mm-menu>
 		</mm-menu-button>
 	{/if}
 	{#if creating}
 		<mm-button slot="actions" href={resolve('/settings/roles')}>{m.common_cancel()}</mm-button>
-		<mm-button slot="actions" variant="primary" loading={saving} onclick={save}
-			>{m.roles_create_title()}</mm-button
-		>
+		<mm-button slot="actions" variant="primary" loading={saving} onclick={save}>
+			{m.roles_create_title()}
+		</mm-button>
 	{:else if editable}
 		<mm-button slot="actions" onclick={discard} disabled={saving}>{m.roles_discard()}</mm-button>
-		<mm-button slot="actions" variant="primary" loading={saving} onclick={save}
-			>{m.roles_save()}</mm-button
-		>
+		<mm-button slot="actions" variant="primary" loading={saving} onclick={save}>
+			{m.roles_save()}
+		</mm-button>
 	{/if}
 </mm-page-header>
 
@@ -308,9 +308,9 @@
 				{:else}
 					<div class="mm-table-wrap">
 						<table class="mm-table">
-							<caption class="mm-visually-hidden"
-								>{m.roles_matrix_caption({ name: role?.name ?? name })}</caption
-							>
+							<caption class="mm-visually-hidden">
+								{m.roles_matrix_caption({ name: role?.name ?? name })}
+							</caption>
 							<thead>
 								<tr>
 									<th scope="col">{m.roles_matrix_area()}</th>
@@ -339,8 +339,10 @@
 													></mm-checkbox>
 												{:else}
 													<span class="mm-faint" aria-hidden="true">–</span><span
-														class="mm-visually-hidden">{m.roles_matrix_not_offered()}</span
+														class="mm-visually-hidden"
 													>
+														{m.roles_matrix_not_offered()}
+													</span>
 												{/if}
 											</td>
 										{/each}

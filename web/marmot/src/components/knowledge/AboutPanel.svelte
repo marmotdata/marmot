@@ -80,9 +80,9 @@
 					<ul class="items">
 						{#each g.items as item (item.asset_id)}
 							<li class:historical={item.state === 'historical'}>
-								<mm-link href={resolve('/knowledge/[id]', { id: item.asset_id })}
-									>{item.name}</mm-link
-								>
+								<mm-link href={resolve('/knowledge/[id]', { id: item.asset_id })}>
+									{item.name}
+								</mm-link>
 								{#if note(item)}
 									<mm-text variant="caption" tone="secondary" block>{note(item)}</mm-text>
 								{/if}
@@ -92,9 +92,9 @@
 				</div>
 			{/each}
 			{#if page.total > page.entries.length}
-				<mm-link href={resolve('/knowledge/about/[id]', { id: assetId })}
-					>{m.knowledge_about_see_all({ count: page.total })}</mm-link
-				>
+				<mm-link href={resolve('/knowledge/about/[id]', { id: assetId })}>
+					{m.knowledge_about_see_all({ count: page.total })}
+				</mm-link>
 			{/if}
 		</div>
 	</mm-blade-section>
