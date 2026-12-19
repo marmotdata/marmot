@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/spf13/viper"
 	"golang.org/x/term"
 
 	"github.com/marmotdata/marmot/internal/plugin"
@@ -134,9 +135,18 @@ func (a communityAllow) covers(n sandbox.Need) bool {
 	return false
 }
 
-// communityEnv is how this machine installs and checks community plugins: the embedded Sigstore trusted root, or the file MARMOT_PLUGINS_COMMUNITY_SIGSTORE_TRUSTED_ROOT names, and the built-in limits.
+// communitySettings are the plugins.community settings this machine runs community plugins with; tests replace it.
+var communitySettings = func() (config.CommunityPluginsConfig, error) {
+	return config.LoadCommunity(viper.ConfigFileUsed())
+}
+
+// communityEnv is how this machine installs, checks and confines community plugins: the plugins.community settings from the command line's config file and MARMOT_PLUGINS_COMMUNITY_* environment variables, named as the server reads them, each unset one taking the same default as on the server.
 func communityEnv() (approvals.MaterialiseEnv, error) {
-	trusted, err := sigstore.TrustedRoot(os.Getenv("MARMOT_PLUGINS_COMMUNITY_SIGSTORE_TRUSTED_ROOT"))
+	settings, err := communitySettings()
+	if err != nil {
+		return approvals.MaterialiseEnv{}, err
+	}
+	trusted, err := sigstore.TrustedRoot(settings.Sigstore.TrustedRoot)
 	if err != nil {
 		return approvals.MaterialiseEnv{}, err
 	}
@@ -144,15 +154,20 @@ func communityEnv() (approvals.MaterialiseEnv, error) {
 	if err != nil {
 		return approvals.MaterialiseEnv{}, err
 	}
-	options, err := approvals.CommunityOptions(config.CommunityPluginsConfig{AllowPrivateHosts: true})
+	options, err := approvals.CommunityOptions(settings)
+	if err != nil {
+		return approvals.MaterialiseEnv{}, err
+	}
+	maxBinary, err := approvals.MaxBinaryBytes(settings)
 	if err != nil {
 		return approvals.MaterialiseEnv{}, err
 	}
 	return approvals.MaterialiseEnv{
-		Verifier:  verifier,
-		Options:   options,
-		CacheDir:  plugin.CacheDir(),
-		PlainHTTP: os.Getenv("MARMOT_PLUGINS_COMMUNITY_PLAIN_HTTP") == "true",
+		Verifier:       verifier,
+		Options:        options,
+		CacheDir:       plugin.CacheDir(),
+		PlainHTTP:      os.Getenv("MARMOT_PLUGINS_COMMUNITY_PLAIN_HTTP") == "true",
+		MaxBinaryBytes: maxBinary,
 	}, nil
 }
 
@@ -161,7 +176,11 @@ var sandboxStatus = plugin.SandboxStatus
 
 // prepareCommunityRun installs exactly the version of community plugin id the server approved, checks it the way the server does and returns a context carrying what the pipeline's owner allowed it. A private endpoint or local path that nobody allowed is asked about once on a terminal and saved; without a terminal it fails, before the plugin starts, saying which flag or pipeline file line allows it.
 func prepareCommunityRun(ctx context.Context, server communityServer, registry *plugin.Registry, env func() (approvals.MaterialiseEnv, error), pipeline, id string, rawConfig plugin.RawPluginConfig, allow communityAllow) (context.Context, error) {
-	if err := approvals.SandboxReady(sandboxStatus(), sandbox.LevelRestricted); err != nil {
+	e, err := env()
+	if err != nil {
+		return ctx, err
+	}
+	if err := approvals.SandboxReady(sandboxStatus(), e.Options.MinimumLevel); err != nil {
 		if strings.Contains(err.Error(), "docker run") {
 			return ctx, withExitCode(ExitSandboxUnavailable, err)
 		}
@@ -182,10 +201,6 @@ func prepareCommunityRun(ctx context.Context, server communityServer, registry *
 	}
 
 	if entry, err := registry.Get(id); err != nil || !communityAt(entry, rec.Digest) {
-		e, err := env()
-		if err != nil {
-			return ctx, err
-		}
 		printStep(fmt.Sprintf("Installing %s %s and checking its signature...", id, rec.Version))
 		source, _, err := approvals.Materialise(ctx, e, *rec)
 		if err != nil {
@@ -202,7 +217,15 @@ func prepareCommunityRun(ctx context.Context, server communityServer, registry *
 	}
 	allowed = allowed.Within(sandbox.Named(rec.Permissions, config))
 	run := allowed.Run()
-	unconfirmed := sandbox.Unconfirmed(sandbox.Needs(ctx, rec.Permissions, config, nil), run)
+	needs := sandbox.Needs(ctx, rec.Permissions, config, nil)
+	if e.Options.DenyPrivateHosts {
+		for _, n := range needs {
+			if n.Kind == sandbox.NeedHost {
+				return ctx, fmt.Errorf("pipeline %s points community plugin %s at %s, a private, local or loopback endpoint, and plugins.community.allow_private_hosts is false on this machine, so no community plugin may reach one whatever --allow-host, --yes or allow: in the pipeline file say", pipeline, id, n.Value)
+			}
+		}
+	}
+	unconfirmed := sandbox.Unconfirmed(needs, run)
 	if len(unconfirmed) == 0 {
 		return sandbox.WithRun(ctx, run), nil
 	}

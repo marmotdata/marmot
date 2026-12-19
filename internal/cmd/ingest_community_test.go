@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,6 +13,7 @@ import (
 	"github.com/marmotdata/marmot/internal/plugin"
 	"github.com/marmotdata/marmot/internal/plugin/community/approvals"
 	"github.com/marmotdata/marmot/internal/plugin/sandbox"
+	"github.com/marmotdata/marmot/pkg/config"
 )
 
 const communityTestManifest = `schema_version: 1
@@ -68,10 +68,15 @@ func communityTest(t *testing.T) (*fakeCommunityServer, *plugin.Registry, func()
 	registry.Replace(pluginsdk.Meta{ID: id}, plugin.NewCommunitySource(plugin.Binary{}, pluginsdk.Meta{ID: id}, plugin.CommunityOptions{}))
 	installedDigests[id] = digest
 	t.Cleanup(func() { delete(installedDigests, id) })
-	noInstall := func() (approvals.MaterialiseEnv, error) {
-		return approvals.MaterialiseEnv{}, errors.New("the approved version is installed already, so nothing is installed")
-	}
-	return server, registry, noInstall
+	return server, registry, builtInEnv(t)
+}
+
+// builtInEnv is this machine's settings with every plugins.community setting unset, and no verifier, since the approved version is installed already and nothing is installed.
+func builtInEnv(t *testing.T) func() (approvals.MaterialiseEnv, error) {
+	t.Helper()
+	options, err := approvals.CommunityOptions(config.CommunityPluginsConfig{AllowPrivateHosts: true})
+	require.NoError(t, err)
+	return func() (approvals.MaterialiseEnv, error) { return approvals.MaterialiseEnv{Options: options}, nil }
 }
 
 func noTerminal(t *testing.T) {
@@ -187,7 +192,7 @@ func TestIngestCommunityRunWithoutASandbox(t *testing.T) {
 	}
 	t.Cleanup(func() { sandboxStatus = saved })
 	server := &fakeCommunityServer{}
-	_, err := prepareCommunityRun(context.Background(), server, plugin.NewRegistry(), nil, "warehouse", "kelp-data/warehouse", plugin.RawPluginConfig{}, communityAllow{})
+	_, err := prepareCommunityRun(context.Background(), server, plugin.NewRegistry(), builtInEnv(t), "warehouse", "kelp-data/warehouse", plugin.RawPluginConfig{}, communityAllow{})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "self-test")
 	assert.Equal(t, ExitSandboxUnavailable, ExitCode(err))

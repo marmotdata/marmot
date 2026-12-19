@@ -485,6 +485,8 @@ Run plugins on this machine and push what they find to Marmot, rather than havin
 | `--audit-log` | With `--serve`, append a hash-chained JSON line per query served or refused. See [audit and receipts](Configure/serving-plugins.md#audit-and-receipts). |
 | `--allow-tools` | With `--serve`, also serve the plugin tools and run the triggers the policy names. Needs `--audit-log`. See [Let tasks act on a Kubernetes cluster](Populating/kubernetes-tools.md). |
 
+A community plugin run by `marmot ingest` is held to the `plugins.community` settings in the CLI's config file or environment, such as `MARMOT_PLUGINS_COMMUNITY_ALLOW_PRIVATE_HOSTS`, with the server's defaults when unset. See [the settings](Configure/install-community-plugins.md#settings).
+
 `marmot ingest verify-audit-log <path>` checks an audit log written with `--audit-log` and names the first line that does not follow from the one before it.
 
 ### marmot generate-encryption-key

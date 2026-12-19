@@ -203,7 +203,7 @@ Marmot decides from the pipeline's own settings whether a plugin signs in with [
 
 ## Run community plugins in Kubernetes
 
-A [Run](../Populating/Operator.md#community-plugins) can name a community plugin once the Marmot server has approved it. `marmot ingest` in the pod installs exactly the approved version and runs it in the sandbox, so the node must pass the sandbox self-test. A Run is non-interactive: allowances come from the pipeline's record on the server, and `spec.allow` adds to them.
+A [Run](../Populating/Operator.md#community-plugins) can name a community plugin once the Marmot server has approved it. `marmot ingest` in the pod installs exactly the approved version and runs it in the sandbox, so the node must pass the sandbox self-test. A Run is non-interactive: allowances come from the pipeline's record on the server, and `spec.allow` adds to them. The pod applies the `plugins.community` settings it is given as environment variables, not the server's; see [Settings](#settings).
 
 Inside a pod, `localhost` is the pod itself. The machine the cluster runs on is a private address like any other, and a local file is a file mounted into the pod. This walkthrough uses a local [kind](https://kind.sigs.k8s.io) cluster.
 
@@ -368,6 +368,8 @@ docker run --rm -v "$PWD:/work" -w /work \
 
 Every setting is optional apart from `plugins.community.enabled`. Each can also be set as an environment variable, such as `MARMOT_PLUGINS_COMMUNITY_ALLOW_PRIVATE_HOSTS` for `plugins.community.allow_private_hosts`. A limit left at `0` or empty keeps its default.
 
+`marmot ingest` reads the same settings when it runs a community plugin on its own machine, from the `plugins.community` section of the CLI's config file (`~/.config/marmot/config.yaml` on Linux) or from the same environment variables. It applies `sandbox.minimum`, `sigstore.trusted_root`, `allow_private_hosts`, `allowed_ports`, `egress_proxy` and `limits.*`; the rest apply only on the server. Unset, each takes the default in the table, so a laptop needs none of them. With `allow_private_hosts` set to `false`, `marmot ingest` refuses a private or loopback endpoint before the plugin starts, whatever `--allow-host`, `--yes` or `allow:` in the pipeline file say. To hold a Run's pod to the server's settings, set the same variables on the pod.
+
 | Key | Description | Default |
 | --- | --- | --- |
 | `plugins.community.enabled` | Let administrators approve community plugins and pipelines run them | `false` |
@@ -433,6 +435,7 @@ The plugin shows under **Installed** on the **Community** tab with its version, 
 | `invalid request: the operator of this Marmot lets no community plugin reach private, local or loopback endpoints (plugins.community.allow_private_hosts), so there is nothing to allow` | Point the pipeline at a public endpoint, or ask the operator to set `plugins.community.allow_private_hosts: true` |
 | `refused to connect to db.internal:5432: it resolves to 192.0.2.10, on a private or local network, and the operator of this Marmot lets no plugin reach those (plugins.community.allow_private_hosts)` | The same |
 | `this plugin is not allowed to connect to api.kelp-data.com:443. Its author allows it by adding "- {host: api.kelp-data.com, port: 443}" under permissions.network in marmot-plugin.yaml; if the address comes from the pipeline's settings, check the setting the plugin's from_config rule reads` | Check the pipeline's settings. If they're right, the plugin needs a new version from its author |
+| `pipeline kelp-warehouse points community plugin kelp-data/warehouse at localhost:5432, a private, local or loopback endpoint, and plugins.community.allow_private_hosts is false on this machine, so no community plugin may reach one whatever --allow-host, --yes or allow: in the pipeline file say` | `marmot ingest` runs with `allow_private_hosts` off. Point the pipeline at a public endpoint, or ask whoever runs it to allow private hosts |
 | `refused to connect to api.kelp-data.com:8443: the operator of this Marmot lets plugins connect only to ports 443 (plugins.community.allowed_ports)` | Use an allowed port, or ask the operator to add it |
 | `refused to connect to <host:port>: it resolves to 169.254.169.254, a link-local, metadata or otherwise unroutable address that no plugin may reach. A plugin gets credentials from its own settings, never from the machine's metadata service` | Give the pipeline credentials in its settings, or a [sign-in](../Develop/add-sign-in.md) |
 | `refused to connect to <host:port>: it is one of Marmot's own endpoints (its API, database or search backend), which no plugin may reach` | Point the pipeline at another host |

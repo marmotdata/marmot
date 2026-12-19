@@ -598,6 +598,31 @@ type CommunityLimitsConfig struct {
 	MaxBinaryBytes string `mapstructure:"max_binary_bytes"`
 }
 
+// LoadCommunity reads only the plugins.community settings, for a command that runs community plugins away from the server such as marmot ingest: the built-in defaults, then configFile when not empty, then MARMOT_PLUGINS_COMMUNITY_* environment variables, named as the server reads them. Nothing else in the file or the environment is read or checked.
+func LoadCommunity(configFile string) (CommunityPluginsConfig, error) {
+	v := viper.New()
+	if configFile != "" {
+		v.SetConfigFile(configFile)
+		if err := v.ReadInConfig(); err != nil {
+			return CommunityPluginsConfig{}, fmt.Errorf("failed to read config file: %w", err)
+		}
+	}
+	v.SetEnvPrefix("MARMOT")
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
+	v.AutomaticEnv()
+	setDefaults(v)
+
+	var settings struct {
+		Plugins struct {
+			Community CommunityPluginsConfig `mapstructure:"community"`
+		} `mapstructure:"plugins"`
+	}
+	if err := v.Unmarshal(&settings); err != nil {
+		return CommunityPluginsConfig{}, fmt.Errorf("failed to read plugins.community: %w", err)
+	}
+	return settings.Plugins.Community, nil
+}
+
 // DefaultCommunityRegistryURL is where the listing of community plugins is read from by default.
 const DefaultCommunityRegistryURL = "https://plugins.marmotdata.io"
 
@@ -680,6 +705,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("plugins.community.limits.max_columns", 0)
 	v.SetDefault("plugins.community.limits.max_query_rows", 0)
 	v.SetDefault("plugins.community.limits.max_query_bytes", 0)
+	v.SetDefault("plugins.community.limits.max_binary_bytes", "")
 
 	// Auth defaults
 	v.SetDefault("auth.okta.type", "okta")

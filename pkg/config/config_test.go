@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -293,5 +294,75 @@ func TestLoadConfig_OwnerMetadataFieldsIsDeprecated(t *testing.T) {
 	}
 	if err := loadConfig(set); err != nil {
 		t.Fatalf("a config that still sets owner_metadata_fields must load: %v", err)
+	}
+}
+
+func TestLoadCommunity(t *testing.T) {
+	clearCommunityEnv(t)
+
+	t.Run("unset takes the server's defaults", func(t *testing.T) {
+		got, err := LoadCommunity("")
+		if err != nil {
+			t.Fatalf("load: %v", err)
+		}
+		if !got.AllowPrivateHosts || len(got.AllowedPorts) != 0 || got.EgressProxy != "" || got.Sandbox.Minimum != "restricted" || got.Limits != (CommunityLimitsConfig{}) {
+			t.Fatalf("unexpected defaults: %+v", got)
+		}
+	})
+
+	t.Run("the file is read and the environment overrides it", func(t *testing.T) {
+		path := t.TempDir() + "/config.yaml"
+		file := "host: http://marmot.example.com\nplugins:\n  community:\n    allow_private_hosts: false\n    egress_proxy: http://file-proxy:3128\n    limits:\n      max_assets: 50\n"
+		if err := os.WriteFile(path, []byte(file), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("MARMOT_PLUGINS_COMMUNITY_EGRESS_PROXY", "http://proxy.example.com:3128")
+		t.Setenv("MARMOT_PLUGINS_COMMUNITY_ALLOWED_PORTS", "443,8443")
+		t.Setenv("MARMOT_PLUGINS_COMMUNITY_SANDBOX_MINIMUM", "namespaces")
+		t.Setenv("MARMOT_PLUGINS_COMMUNITY_LIMITS_MEMORY", "256MiB")
+		t.Setenv("MARMOT_PLUGINS_COMMUNITY_LIMITS_MAX_BINARY_BYTES", "64MiB")
+
+		got, err := LoadCommunity(path)
+		if err != nil {
+			t.Fatalf("load: %v", err)
+		}
+		if got.AllowPrivateHosts {
+			t.Error("allow_private_hosts from the file was not read")
+		}
+		if got.EgressProxy != "http://proxy.example.com:3128" {
+			t.Errorf("egress_proxy = %q, want the environment's", got.EgressProxy)
+		}
+		if len(got.AllowedPorts) != 2 || got.AllowedPorts[0] != 443 || got.AllowedPorts[1] != 8443 {
+			t.Errorf("allowed_ports = %v", got.AllowedPorts)
+		}
+		if got.Sandbox.Minimum != "namespaces" {
+			t.Errorf("sandbox.minimum = %q", got.Sandbox.Minimum)
+		}
+		if got.Limits.MaxAssets != 50 || got.Limits.Memory != "256MiB" || got.Limits.MaxBinaryBytes != "64MiB" {
+			t.Errorf("limits = %+v", got.Limits)
+		}
+	})
+
+	t.Run("a boolean from the environment", func(t *testing.T) {
+		t.Setenv("MARMOT_PLUGINS_COMMUNITY_ALLOW_PRIVATE_HOSTS", "false")
+		got, err := LoadCommunity("")
+		if err != nil {
+			t.Fatalf("load: %v", err)
+		}
+		if got.AllowPrivateHosts {
+			t.Error("MARMOT_PLUGINS_COMMUNITY_ALLOW_PRIVATE_HOSTS=false was not read")
+		}
+	})
+}
+
+// clearCommunityEnv unsets every MARMOT_PLUGINS_COMMUNITY_ variable for the test, restoring them afterwards.
+func clearCommunityEnv(t *testing.T) {
+	t.Helper()
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(name, "MARMOT_PLUGINS_COMMUNITY_") {
+			t.Setenv(name, value)
+			_ = os.Unsetenv(name)
+		}
 	}
 }
