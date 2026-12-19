@@ -186,7 +186,7 @@ func privateCopy(source, target string, want []byte) error {
 // systemReadPaths are system files a plugin may read beyond what system.sb grants: the time zone database, the ICU data and the rest of /System/Library. They are Apple's files and hold no secrets.
 var systemReadPaths = []string{"/System/Library", "/private/var/db/timezone", "/usr/share/zoneinfo", "/usr/share/icu"}
 
-// privateReadPaths hold other users' and this user's files, mounted volumes, the per-user temporary directories and the system's configuration. Nothing under them may be read but the plugin's own binary, its scratch directory and the paths granted for the run, whatever system.sb allows.
+// privateReadPaths hold other users' and this user's files, mounted volumes, the per-user temporary directories and the system's configuration. Nothing under them may be read but the plugin's own binary, the listing of the two directories that lead to it, its scratch directory and the paths granted for the run, whatever system.sb allows.
 var privateReadPaths = []string{"/Users", "/Volumes", "/private/var/folders", "/private/etc"}
 
 // deniedServices are the system's directory services, which list the machine's users and groups much as /etc/passwd does; system.sb lets a process reach them.
@@ -222,10 +222,29 @@ func sbplString(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
-// seatbeltProfile writes the profile of one run. It starts from Apple's system.sb, which Apple keeps in step with what the dynamic loader and the C library need to start a program on each release, then takes back what system.sb allows that a plugin must not have and last grants the plugin its own files. A later rule wins over an earlier one, so the order matters.
+// seatbeltProfile writes the profile of one run. It starts from Apple's system.sb, which Apple keeps in step with what the dynamic loader and the C library need to start a program on each release, then takes back what system.sb allows that a plugin must not have and last grants the plugin its own files. A later rule wins over an earlier one for the same operation, so the order matters; a later file-read* allow does not win over an earlier file-read-data deny, so the denies of private files leave out the plugin's own paths themselves.
 func seatbeltProfile(binary, scratch string, files []FileGrant) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
+	// The plugin's own paths, left out of the denies of private files below: its binary, its scratch directory, the paths granted for the run and the two directories that lead to the binary, which it may list and no more, since launch.json sits beside them.
+	listable := []string{filepath.Dir(scratch), filepath.Dir(binary)}
+	own := []string{fmt.Sprintf("(literal %s)", sbplString(binary)), fmt.Sprintf("(subpath %s)", sbplString(scratch))}
+	for _, dir := range listable {
+		own = append(own, fmt.Sprintf("(literal %s)", sbplString(dir)))
+	}
+	grants := make([]string, len(files))
+	for i, grant := range files {
+		filter := "literal"
+		if grant.Dir {
+			filter = "subpath"
+		}
+		grants[i] = fmt.Sprintf("(%s %s)", filter, sbplString(grant.Path))
+	}
+	own = append(own, grants...)
+	exceptOwn := make([]string, len(own))
+	for i, filter := range own {
+		exceptOwn[i] = "(require-not " + filter + ")"
+	}
 	line("(version 1)")
 	line("(deny default)")
 	line(`(import "system.sb")`)
@@ -247,7 +266,7 @@ func seatbeltProfile(binary, scratch string, files []FileGrant) string {
 	// Looking at a path's attributes is needed to walk to the paths below; reading contents is not allowed by it.
 	line("(allow file-read-metadata)")
 	for _, path := range privateReadPaths {
-		line("(deny file-read-data file-read-xattr (subpath %s))", sbplString(path))
+		line("(deny file-read-data file-read-xattr (require-all (subpath %s) %s))", sbplString(path), strings.Join(exceptOwn, " "))
 	}
 
 	// Its own binary only; child processes inherit this profile.
@@ -264,6 +283,10 @@ func seatbeltProfile(binary, scratch string, files []FileGrant) string {
 	}
 	// The dynamic loader maps the plugin's own binary as executable, which is checked apart from reading it.
 	line("(allow file-read* file-map-executable (literal %s))", sbplString(binary))
+	// Listing the directories that lead to the binary and the scratch directory lets the C library and the Go runtime work out the binary's path and the working directory as they start.
+	for _, dir := range listable {
+		line("(allow file-read-data (literal %s))", sbplString(dir))
+	}
 	line(`(allow file-read* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom"))`)
 	line(`(allow file-write-data (literal "/dev/null"))`)
 	line("(allow file-read* file-write* (subpath %s))", sbplString(scratch))
@@ -271,14 +294,10 @@ func seatbeltProfile(binary, scratch string, files []FileGrant) string {
 	line("(allow system-socket (require-all (socket-domain AF_UNIX) (socket-type SOCK_STREAM)))")
 	line("(allow network-bind (subpath %s))", sbplString(scratch))
 	line("(allow network-inbound (subpath %s))", sbplString(scratch))
-	for _, grant := range files {
-		filter := "literal"
-		if grant.Dir {
-			filter = "subpath"
-		}
-		line("(allow file-read* (%s %s))", filter, sbplString(grant.Path))
+	for i, grant := range files {
+		line("(allow file-read* %s)", grants[i])
 		if grant.Write {
-			line("(allow file-write* (%s %s))", filter, sbplString(grant.Path))
+			line("(allow file-write* %s)", grants[i])
 		}
 	}
 	return b.String()
