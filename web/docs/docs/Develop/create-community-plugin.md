@@ -34,17 +34,17 @@ If you're unsure, start with a community plugin. If installs show demand and you
 <Steps>
   <Step title="Create your repository from the template">
 
-The [plugin template](https://github.com/marmotdata/marmot-plugin-template) holds a working plugin, its tests and its release workflow. Name the repository `marmot-plugin-<name>` in lower case, and make it public:
+The [plugin template](https://github.com/marmotdata/marmot-plugin-template) holds a working plugin, its tests and its release workflow. Name the repository `marmot-plugin-<name>` in lower case, and make it public. In the commands on this page, replace `<owner>` with your GitHub account or organization and `<name>` with your plugin's name:
 
 ```bash
-gh repo create kelp-data/marmot-plugin-warehouse --public \
+gh repo create <owner>/marmot-plugin-<name> --public \
   --template marmotdata/marmot-plugin-template --clone
 ```
 
-On the first push, the template's **Set up the plugin** workflow names the plugin `warehouse` after the repository, rewrites the module path and the manifest, and turns itself off. Wait for it on the repository's **Actions** tab, then pull its commit and delete the workflow:
+On the first push, the template's **Set up the plugin** workflow names the plugin `<name>` after the repository, rewrites the module path and the manifest, and turns itself off. Wait for it on the repository's **Actions** tab, then pull its commit and delete the workflow:
 
 ```bash
-cd marmot-plugin-warehouse
+cd marmot-plugin-<name>
 git pull
 git rm .github/workflows/init.yml
 git commit -m "Remove the set-up workflow"
@@ -102,9 +102,9 @@ The [plugin SDK reference](plugin-sdk-reference.md) covers settings, MRNs and sc
 `marmot plugins dev` builds the plugin and runs it in the same sandbox Marmot runs community plugins in, with exactly the permissions in `marmot-plugin.yaml`. Give it a pipeline file, in the format `marmot ingest` takes:
 
 ```yaml
-name: warehouse-dev
+name: <name>-dev
 runs:
-  - warehouse:
+  - <name>:
       url: https://api.kelp-data.com
 ```
 
@@ -157,7 +157,7 @@ gh repo edit --add-topic marmot-plugin
 The registry looks for new releases every hour, checks each one and lists it. A release whose image it can't pull yet stays pending for 5 checks before it fails. The registry waits longer between those checks each time, starting at an hour. Read its result for your plugin:
 
 ```bash
-marmot plugins status kelp-data/warehouse
+marmot plugins status <owner>/<name>
 ```
 
 It shows each release with its state and every problem with its fix. Once listed, the plugin has a page in the registry with its permissions and the command to install it:
@@ -175,10 +175,10 @@ It shows each release with its state and every problem with its fix. Once listed
 On a Marmot with community plugins turned on, an administrator reviews and approves it:
 
 ```bash
-marmot plugins install kelp-data/warehouse
+marmot plugins install <owner>/<name>
 ```
 
-Pipelines then use it as source `kelp-data/warehouse`. See [Install community plugins](../Configure/install-community-plugins.md).
+Pipelines then use it as source `<owner>/<name>`. See [Install community plugins](../Configure/install-community-plugins.md).
 
   </Step>
 </Steps>
