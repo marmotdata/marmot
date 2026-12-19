@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -199,6 +200,12 @@ func prepare(spec Spec, level Level, args []string) (launch *Launch, err error) 
 		return nil, err
 	}
 	launch.files = append(launch.files, configFile)
+	for _, f := range launch.files {
+		var stat unix.Stat_t
+		if err := unix.Fstat(int(f.Fd()), &stat); err == nil { //nolint:gosec // G115: a file descriptor
+			launch.own = append(launch.own, fileKey{stat.Dev, stat.Ino})
+		}
+	}
 
 	cmd := exec.Command("/proc/self/exe", LauncherArg) //nolint:gosec // G204: this very binary, with a fixed argument
 	cmd.Env = pluginEnv(launch.Scratch, limits)
@@ -347,29 +354,34 @@ func kilobytes(data []byte, name string) (uint64, bool) {
 	return 0, false
 }
 
-// groupHeldFiles finds what the plugin's processes hold open that no directory shows: memory files not mapped, whose memory groupMemory does not see, and deleted files on the scratch directory's filesystem, whose space the scratch directory no longer shows. Each file counts once however many descriptors hold it.
-func groupHeldFiles(cmd *exec.Cmd, scratch string) heldFiles {
+// groupHeldFiles finds what the plugin's processes hold that no directory shows: memory files, held open or only mapped, whose pages groupMemory sees only where they are mapped and touched, and deleted files on the scratch directory's filesystem, held open or only mapped, whose space the scratch directory no longer shows. Each file counts once however many descriptors and mappings hold it, at its full size; the host's own files in own, the plugin's binary and launch configuration, are left to groupMemory as before. A file held only by a mapping is measured through the mapping's entry in map_files, which the kernel shows only to a host with administrative rights, and otherwise is reported as unmeasured.
+func groupHeldFiles(cmd *exec.Cmd, scratch string, own []fileKey) heldFiles {
 	var held heldFiles
 	var scratchStat unix.Stat_t
 	if err := unix.Stat(scratch, &scratchStat); err != nil {
 		return held
 	}
 	members := groupMembers(cmd)
-	mapped := map[uint64]bool{}
-	for _, member := range members {
-		data, err := os.ReadFile("/proc/" + strconv.Itoa(member.pid) + "/maps")
-		if err != nil {
-			continue
+	seen := map[fileKey]bool{}
+	for _, key := range own {
+		seen[key] = true
+	}
+	// memoryFiles are the memory files counted at full size, whose mapped pages groupMemory also counts and are taken off again here.
+	memoryFiles := map[fileKey]bool{}
+	count := func(stat *unix.Stat_t, memoryFile bool) {
+		key := fileKey{stat.Dev, stat.Ino}
+		if seen[key] || stat.Mode&unix.S_IFMT != unix.S_IFREG {
+			return
 		}
-		// address, permissions, offset, device, inode, path.
-		for _, line := range strings.Split(string(data), "\n") {
-			if fields := strings.Fields(line); len(fields) > 5 && strings.HasPrefix(fields[5], "/memfd:") {
-				inode, _ := strconv.ParseUint(fields[4], 10, 64)
-				mapped[inode] = true
-			}
+		seen[key] = true
+		switch {
+		case memoryFile:
+			memoryFiles[key] = true
+			held.memory += uint64(stat.Blocks) * 512 //nolint:gosec // G115: a block count
+		case stat.Dev == scratchStat.Dev && stat.Nlink == 0:
+			held.scratch += stat.Size
 		}
 	}
-	seen := map[[2]uint64]bool{}
 	for _, member := range members {
 		dir := "/proc/" + strconv.Itoa(member.pid) + "/fd/"
 		entries, err := os.ReadDir(dir)
@@ -383,23 +395,112 @@ func groupHeldFiles(cmd *exec.Cmd, scratch string) heldFiles {
 				continue
 			}
 			var stat unix.Stat_t
-			if err := unix.Stat(dir+entry.Name(), &stat); err != nil || stat.Mode&unix.S_IFMT != unix.S_IFREG {
-				continue
-			}
-			key := [2]uint64{stat.Dev, stat.Ino}
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
-			switch {
-			case memoryFile && !mapped[stat.Ino]:
-				held.memory += uint64(stat.Blocks) * 512 //nolint:gosec // G115: a block count
-			case !memoryFile && stat.Dev == scratchStat.Dev && stat.Nlink == 0:
-				held.scratch += stat.Size
+			if err := unix.Stat(dir+entry.Name(), &stat); err == nil {
+				count(&stat, memoryFile)
 			}
 		}
 	}
+	for _, member := range members {
+		pid := strconv.Itoa(member.pid)
+		data, err := os.ReadFile("/proc/" + pid + "/maps")
+		if err != nil {
+			continue
+		}
+		mapsMemoryFile := false
+		for _, line := range strings.Split(string(data), "\n") {
+			m, ok := parseMapping(line)
+			if !ok || !m.memoryFile && !(m.deleted && m.key[0] == scratchStat.Dev) {
+				continue
+			}
+			if m.memoryFile && !slices.Contains(own, m.key) {
+				mapsMemoryFile = true
+			}
+			if seen[m.key] {
+				continue
+			}
+			var stat unix.Stat_t
+			if err := unix.Stat("/proc/"+pid+"/map_files/"+m.addresses, &stat); err != nil {
+				if m.memoryFile {
+					held.memoryUnmeasured = true
+				} else {
+					held.scratchUnmeasured = true
+				}
+				continue
+			}
+			count(&stat, m.memoryFile)
+		}
+		if mapsMemoryFile {
+			held.mapped += mappedMemoryFiles(pid, memoryFiles)
+		}
+	}
 	return held
+}
+
+// mapping is the part of one line of /proc/<pid>/maps the host looks at.
+type mapping struct {
+	addresses           string
+	key                 fileKey
+	memoryFile, deleted bool
+}
+
+// parseMapping reads one line of /proc/<pid>/maps: address range, permissions, offset, device, inode and path, which may hold spaces.
+func parseMapping(line string) (mapping, bool) {
+	fields := strings.Fields(line)
+	if len(fields) < 6 {
+		return mapping{}, false
+	}
+	major, minor, ok := strings.Cut(fields[3], ":")
+	if !ok {
+		return mapping{}, false
+	}
+	maj, err1 := strconv.ParseUint(major, 16, 32)
+	minr, err2 := strconv.ParseUint(minor, 16, 32)
+	inode, err3 := strconv.ParseUint(fields[4], 10, 64)
+	if err1 != nil || err2 != nil || err3 != nil || inode == 0 {
+		return mapping{}, false
+	}
+	path := strings.Join(fields[5:], " ")
+	return mapping{
+		addresses:  fields[0],
+		key:        fileKey{unix.Mkdev(uint32(maj), uint32(minr)), inode},
+		memoryFile: strings.HasPrefix(path, "/memfd:"),
+		deleted:    strings.HasSuffix(path, " (deleted)"),
+	}, true
+}
+
+// mappedMemoryFiles is the memory groupMemory counts for one process in its mappings of the memory files in counted, which groupHeldFiles counts at full size already: each mapping's proportional share less the private copies made of its pages, which belong to the process alone.
+func mappedMemoryFiles(pid string, counted map[fileKey]bool) uint64 {
+	data, err := os.ReadFile("/proc/" + pid + "/smaps")
+	if err != nil {
+		return 0
+	}
+	var total, pss, anonymous uint64
+	inside := false
+	flush := func() {
+		if inside && pss > anonymous {
+			total += pss - anonymous
+		}
+		pss, anonymous = 0, 0
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		// A mapping's own line starts with its address range, and every line about it with a name and a colon.
+		if first, _, _ := strings.Cut(line, " "); first != "" && !strings.HasSuffix(first, ":") {
+			flush()
+			m, ok := parseMapping(line)
+			inside = ok && m.memoryFile && counted[m.key]
+			continue
+		}
+		if !inside {
+			continue
+		}
+		if value, ok := kilobytes([]byte(line), "Pss:"); ok {
+			pss = value
+		} else if value, ok := kilobytes([]byte(line), "Anonymous:"); ok {
+			anonymous = value
+		}
+	}
+	flush()
+	return total
 }
 
 // groupSize counts the processes in the plugin's process group.

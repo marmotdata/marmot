@@ -451,7 +451,7 @@ func groupTasks(cmd *exec.Cmd) int { return groupSize(cmd) }
 func groupMemory(*exec.Cmd) uint64 { return 0 }
 
 // groupHeldFiles is not measured here: macOS does not show another process's open files without a library call.
-func groupHeldFiles(*exec.Cmd, string) heldFiles { return heldFiles{} }
+func groupHeldFiles(*exec.Cmd, string, []fileKey) heldFiles { return heldFiles{} }
 
 // groupSize counts the processes of the plugin: those in its process group and those carrying its name.
 func groupSize(cmd *exec.Cmd) int {

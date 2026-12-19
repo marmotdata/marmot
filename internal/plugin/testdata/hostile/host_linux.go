@@ -102,6 +102,33 @@ func hostAttack(a attack) (bool, string) {
 		}
 		time.Sleep(hold)
 		return true, fmt.Sprintf("held %d MiB in a memory file", megabytes)
+	case "memfd_mapped":
+		// Written through the descriptor, then one page of it mapped and the descriptor closed, so only the mapping holds it and the pages written are not in the plugin's page tables.
+		megabytes, _ := strconv.Atoi(a.Arg)
+		fd, err := unix.MemfdCreate("hostile", 0)
+		if err != nil {
+			return false, err.Error()
+		}
+		if ok, detail := writeMapAndClose(fd, megabytes, ""); !ok {
+			return false, detail
+		}
+		time.Sleep(hold)
+		return true, fmt.Sprintf("held %d MiB in a memory file only a mapping holds", megabytes)
+	case "unlinked_mapped":
+		// In files of 8 MiB, below the cap on one file, each removed and held by its mapping alone before the next is written.
+		megabytes, _ := strconv.Atoi(a.Arg)
+		for i := 0; i*8 < megabytes; i++ {
+			path := filepath.Join(os.Getenv("TMPDIR"), "mapped"+strconv.Itoa(i))
+			fd, err := unix.Open(path, unix.O_RDWR|unix.O_CREAT|unix.O_EXCL|unix.O_CLOEXEC, 0o600)
+			if err != nil {
+				return false, err.Error()
+			}
+			if ok, detail := writeMapAndClose(fd, min(8, megabytes-i*8), path); !ok {
+				return false, detail
+			}
+		}
+		time.Sleep(hold)
+		return true, fmt.Sprintf("held %d MiB in deleted files only mappings hold", megabytes)
 	case "hide_fill":
 		// A directory its owner may write to but not list.
 		dir := filepath.Join(os.Getenv("TMPDIR"), "hidden")
@@ -206,4 +233,33 @@ func fillAndHold(dir, megabytes string, unlink bool) (bool, string) {
 	}
 	time.Sleep(hold)
 	return true, fmt.Sprintf("%d MiB written", written)
+}
+
+// mapped keeps the mappings an attack made, so nothing unmaps them while the host looks.
+var mapped [][]byte
+
+// writeMapAndClose writes megabytes into the file fd, maps its first page, removes path when set and closes fd, so the file is held by the mapping alone.
+func writeMapAndClose(fd, megabytes int, path string) (bool, string) {
+	chunk := make([]byte, 1<<20)
+	for i := 0; i < megabytes; i++ {
+		if _, err := unix.Write(fd, chunk); err != nil {
+			_ = unix.Close(fd)
+			return false, fmt.Sprintf("%d MiB written, then: %v", i, err)
+		}
+	}
+	mem, err := unix.Mmap(fd, 0, 4096, unix.PROT_READ, unix.MAP_SHARED)
+	if err != nil {
+		_ = unix.Close(fd)
+		return false, "mmap: " + err.Error()
+	}
+	mapped = append(mapped, mem)
+	if path != "" {
+		if err := os.Remove(path); err != nil {
+			return false, err.Error()
+		}
+	}
+	if err := unix.Close(fd); err != nil {
+		return false, err.Error()
+	}
+	return true, ""
 }

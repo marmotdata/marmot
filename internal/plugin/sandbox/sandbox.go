@@ -87,7 +87,7 @@ type LimitError struct {
 	By ResourceControl
 	// Likely is set when the plugin crashed for want of memory without saying so, which is how a Go program may die at the data segment cap the watchdog sets at twice the memory limit.
 	Likely bool
-	// Unmeasured is set when the plugin was stopped for keeping files in its scratch directory where they cannot be measured.
+	// Unmeasured is set when the plugin was stopped for keeping files in its scratch directory where they cannot be measured, or for holding a memory file the host cannot measure.
 	Unmeasured bool
 }
 
@@ -95,12 +95,14 @@ func (e *LimitError) Error() string {
 	switch {
 	case e.Resource == ResourceMemory && e.Likely:
 		return fmt.Sprintf("the plugin crashed, most likely because it needed far more than the %s of memory it may use", FormatBytes(e.Limit))
+	case e.Resource == ResourceMemory && e.Unmeasured:
+		return fmt.Sprintf("the plugin was stopped because it held a memory file only through a mapping, whose size Marmot cannot measure against the %s of memory it may use without administrative rights", FormatBytes(e.Limit))
 	case e.Resource == ResourceMemory:
 		return fmt.Sprintf("the plugin was stopped because it needed more than the %s of memory it may use", FormatBytes(e.Limit))
 	case e.Resource == ResourceProcesses:
 		return fmt.Sprintf("the plugin reached the %d processes and threads it may run at once", e.Limit)
 	case e.Unmeasured:
-		return fmt.Sprintf("the plugin was stopped because it kept files in its scratch directory where Marmot cannot measure them against the %s it may keep there: in a directory Marmot may not list, or more than %d directories deep", FormatBytes(e.Limit), maxScratchDepth)
+		return fmt.Sprintf("the plugin was stopped because it kept files in its scratch directory where Marmot cannot measure them against the %s it may keep there: in a directory Marmot may not list, more than %d directories deep or in a deleted file held only through a mapping", FormatBytes(e.Limit), maxScratchDepth)
 	default:
 		return fmt.Sprintf("the plugin was stopped because it wrote more than the %s a plugin may keep in its scratch directory", FormatBytes(e.Limit))
 	}
@@ -221,7 +223,9 @@ type Launch struct {
 	// maxGroup, when positive, is the most processes the watchdog lets the plugin's process group hold.
 	maxGroup int
 	files    []*os.File
-	capture  *lineCapture
+	// own are the host's own files the plugin holds, its binary and launch configuration, which the watchdog leaves out of what it measures as held files.
+	own     []fileKey
+	capture *lineCapture
 
 	mu        sync.Mutex
 	violation *LimitError
@@ -331,16 +335,19 @@ func (l *Launch) watch() {
 		case <-ticker.C:
 		}
 		if tick%memoryEvery == 0 {
-			held = groupHeldFiles(l.Cmd, l.Scratch)
+			held = groupHeldFiles(l.Cmd, l.Scratch, l.own)
 		}
 		var violation *LimitError
 		used, unmeasured := scratchUsage(l.Scratch)
+		unmeasured = unmeasured || held.scratchUnmeasured
 		switch {
 		case unmeasured || used+held.scratch > l.limits.ScratchBytes:
 			violation = &LimitError{Resource: ResourceScratch, Limit: uint64(l.limits.ScratchBytes), By: ResourcesWatchdog, Unmeasured: unmeasured} //nolint:gosec // G115: withDefaults makes it positive
 		case l.maxGroup > 0 && groupTasks(l.Cmd) > l.maxGroup:
 			violation = &LimitError{Resource: ResourceProcesses, Limit: uint64(l.maxGroup), By: ResourcesWatchdog} //nolint:gosec // G115: a small positive count
-		case l.kernel == nil && l.limits.MemoryBytes > 0 && tick%memoryEvery == 0 && groupMemory(l.Cmd)+held.memory > l.limits.MemoryBytes:
+		case l.kernel == nil && l.limits.MemoryBytes > 0 && held.memoryUnmeasured:
+			violation = &LimitError{Resource: ResourceMemory, Limit: l.limits.MemoryBytes, By: ResourcesWatchdog, Unmeasured: true}
+		case l.kernel == nil && l.limits.MemoryBytes > 0 && tick%memoryEvery == 0 && max(groupMemory(l.Cmd), held.mapped)-held.mapped+held.memory > l.limits.MemoryBytes:
 			violation = &LimitError{Resource: ResourceMemory, Limit: l.limits.MemoryBytes, By: ResourcesWatchdog}
 		}
 		if violation != nil {
@@ -363,7 +370,14 @@ const maxScratchDepth = 64
 type heldFiles struct {
 	memory  uint64
 	scratch int64
+	// mapped is the part of memory that groupMemory also sees, in the pages of those memory files the plugin has mapped.
+	mapped uint64
+	// memoryUnmeasured and scratchUnmeasured are set when the plugin holds a memory file, or a deleted file of the scratch directory's filesystem, only by a mapping the host may not measure.
+	memoryUnmeasured, scratchUnmeasured bool
 }
+
+// fileKey names a file by its device and inode.
+type fileKey [2]uint64
 
 // exitSettle is how long Explain waits, for a plugin whose connection dropped, to learn whether it reached a limit.
 const exitSettle = 500 * time.Millisecond
