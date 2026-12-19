@@ -1,7 +1,7 @@
-# Airflow 2.10.5, the Airflow 2 line the airflow plugin reads through /api/v1; airflow3/compose.yml covers Airflow 3. SQLite metadata database; the container migrates it, creates the admin, parses fixture/dags once with `airflow dags reserialize` and serves the webserver. No scheduler runs, so there are no DAG runs. Pinned by digest; the tag is a note.
+# Airflow 2.11.2, the Airflow 2 line the airflow plugin reads through /api/v1; airflow3/compose.yml covers Airflow 3. SQLite metadata database; the container migrates it, creates the admin, parses fixture/dags once with `airflow dags reserialize` and serves the webserver. No scheduler runs, so there are no DAG runs. Pinned by digest; the tag is a note.
 services:
   airflow:
-    image: apache/airflow@sha256:6499a680a93463846d3a6be980e85d601dc97b0d81e82eed9ef5e5cb9da31b79 # apache/airflow:2.10.5
+    image: apache/airflow@sha256:6e9b7079f0b2d9d4a3f08f0dcd418d9ec2eb1abcf429089f78f7874f558d1eeb # apache/airflow:2.11.2
     entrypoint: ["/bin/bash", "-c", "airflow db migrate >/dev/null && airflow users create --username admin --password admin --firstname E2E --lastname Admin --role Admin --email admin@example.com >/dev/null && airflow dags reserialize && exec airflow webserver --port 8080 --workers 1"]
     environment:
       AIRFLOW__CORE__LOAD_EXAMPLES: "False"

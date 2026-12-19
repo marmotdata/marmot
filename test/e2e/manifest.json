@@ -9,8 +9,8 @@
       "gate": false,
       "mem_mb": 3072,
       "images": [
-        "apache/airflow@sha256:6499a680a93463846d3a6be980e85d601dc97b0d81e82eed9ef5e5cb9da31b79 # apache/airflow:2.10.5",
-        "apache/airflow@sha256:e81cb98fe4e5f60fadde8cc6a1c926a363720339062cd53db04b6442950ab9ee # apache/airflow:3.1.0"
+        "apache/airflow@sha256:6e9b7079f0b2d9d4a3f08f0dcd418d9ec2eb1abcf429089f78f7874f558d1eeb # apache/airflow:2.11.2",
+        "apache/airflow@sha256:027275fd9c9e4a646b4a91e1b2a0cf4cf3bf04b3c6a7f22e7894f1d04ede55f7 # apache/airflow:3.4.1"
       ],
       "notes": "heavy; periodic. Two tests: Airflow 2.10.5 (REST v1) and Airflow 3.1.0 (REST v2); run one at a time"
     },

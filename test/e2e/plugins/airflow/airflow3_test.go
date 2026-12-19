@@ -14,7 +14,7 @@ import (
 	"github.com/marmotdata/marmot/test/e2e/harness"
 )
 
-// fx3 is the Airflow 3.1.0 fixture in airflow3/, its own compose project so it never shares state with the Airflow 2 one.
+// fx3 is the Airflow 3.4.1 fixture in airflow3/, its own compose project so it never shares state with the Airflow 2 one.
 var fx3 = &harness.Fixture{Dir: filepath.Join(harness.Root(), "plugins", "airflow", "airflow3"), Project: "e2e-airflow3"}
 
 // api3 calls Airflow 3's REST API with a JWT from /auth/token for the admin and returns the status.
@@ -52,7 +52,7 @@ func api3(t *testing.T, base, method, path, body string) int {
 	return resp.StatusCode
 }
 
-// TestAirflow3 runs the plugin against Airflow 3.1.0, which serves only /api/v2 and signs in with a JWT. With only the connection settings it must find the version itself and catalogue the same DAGs, tasks, assets and lineage as on Airflow 2 (expected_airflow3.json) plus the one recent DAG run the test triggers. A second run must change nothing and deleting DAG cleanup must remove its assets.
+// TestAirflow3 runs the plugin against Airflow 3.4.1, which serves only /api/v2 and signs in with a JWT. With only the connection settings it must find the version itself and catalogue the same DAGs, tasks, assets and lineage as on Airflow 2 (expected_airflow3.json) plus the one recent DAG run the test triggers. A second run must change nothing and deleting DAG cleanup must remove its assets.
 func TestAirflow3(t *testing.T) {
 	c := harness.NewClient(t)
 	harness.RequireLocal(t, c.T)
@@ -71,9 +71,9 @@ func TestAirflow3(t *testing.T) {
 			t.Fatalf("unpausing orders_etl: status %d", s)
 		}
 	}
-	// Two finished runs of orders_etl: one due in January 2026, outside the default seven days of run history, and one due now, which failed.
+	// Two finished runs of orders_etl: one due in January 2026, outside the default seven days of run history, and one due now, which failed. Airflow 3.4 sets a triggered run's run_after to the time of the trigger unless the request names it, so the old run names it.
 	for _, r := range []struct{ id, logicalDate, state string }{{"e2e-old", `"2026-01-02T00:00:00Z"`, "success"}, {"e2e-run", "null", "failed"}} {
-		if s := api3(t, base, http.MethodPost, "/api/v2/dags/orders_etl/dagRuns", `{"dag_run_id": "`+r.id+`", "logical_date": `+r.logicalDate+`}`); s != http.StatusOK {
+		if s := api3(t, base, http.MethodPost, "/api/v2/dags/orders_etl/dagRuns", `{"dag_run_id": "`+r.id+`", "logical_date": `+r.logicalDate+`, "run_after": `+r.logicalDate+`}`); s != http.StatusOK {
 			t.Fatalf("triggering run %s: status %d", r.id, s)
 		}
 		if s := api3(t, base, http.MethodPatch, "/api/v2/dags/orders_etl/dagRuns/"+r.id, `{"state": "`+r.state+`"}`); s != http.StatusOK {
