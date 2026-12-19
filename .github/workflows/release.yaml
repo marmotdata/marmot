@@ -238,15 +238,18 @@ jobs:
         run: |
           VERSION="${REF_NAME#v}"
           MINOR="${VERSION%.*}"
-          echo "minor=$MINOR" >> "$GITHUB_OUTPUT"
-          echo "full=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "branch=docs/snapshot-$MINOR" >> "$GITHUB_OUTPUT"
           if [ -d "web/docs/versioned_docs/version-$MINOR" ]; then
             echo "Docs version $MINOR is already on main"
-            echo "needed=false" >> "$GITHUB_OUTPUT"
+            NEEDED=false
           else
-            echo "needed=true" >> "$GITHUB_OUTPUT"
+            NEEDED=true
           fi
+          {
+            echo "minor=$MINOR"
+            echo "full=$VERSION"
+            echo "branch=docs/snapshot-$MINOR"
+            echo "needed=$NEEDED"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
         if: steps.version.outputs.needed == 'true'
