@@ -44,6 +44,7 @@ func e2eConfig(host string) pluginsdk.RawConfig {
 	return pluginsdk.RawConfig{
 		"hosts":     []interface{}{host},
 		"keyspaces": []interface{}{"shop"},
+		"ssl":       false,
 	}
 }
 
