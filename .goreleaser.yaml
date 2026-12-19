@@ -78,18 +78,17 @@ nfpms:
 # Prebuilt-binary AUR package, pushed over SSH with the AUR_KEY secret. The
 # push is skipped when the secret is unset and for prereleases.
 aurs:
-  - name: marmotdata-bin
+  - name: marmot-bin
     ids: [marmot]
     homepage: https://marmotdata.io
     description: Open-source data catalog with a CLI and server in one binary
     maintainers:
       - "Marmot <support@marmotdata.io>"
     license: MIT
-    provides: [marmotdata]
     # maxpert/marmot is a different project that also installs /usr/bin/marmot.
-    conflicts: [marmotdata, marmot]
+    conflicts: [marmot]
     private_key: '{{ index .Env "AUR_KEY" }}'
-    git_url: "ssh://aur@aur.archlinux.org/marmotdata-bin.git"
+    git_url: "ssh://aur@aur.archlinux.org/marmot-bin.git"
     skip_upload: '{{ if or (not (index .Env "AUR_KEY")) .Prerelease }}true{{ end }}'
     commit_author:
       name: Marmot

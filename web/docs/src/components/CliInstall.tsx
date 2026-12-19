@@ -73,10 +73,10 @@ export function CliInstall(): JSX.Element {
 
         <TabPanel>
           <p>
-            Install the <code>marmotdata-bin</code> package from the AUR with
+            Install the <code>marmot-bin</code> package from the AUR with
             your AUR helper, such as yay:
           </p>
-          <CodeBlock language="bash">yay -S marmotdata-bin</CodeBlock>
+          <CodeBlock language="bash">yay -S marmot-bin</CodeBlock>
         </TabPanel>
 
         <TabPanel>
