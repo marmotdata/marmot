@@ -51,7 +51,7 @@ func TestResolveShowsTheReviewWithoutRunningAnything(t *testing.T) {
 	assert.Equal(t, "https://github.com/"+sourceRepo, review.Repository.URL)
 	assert.Equal(t, ".github/workflows/release.yml", review.Workflow)
 	assert.Equal(t, fixturePermissions(t), review.Permissions)
-	assert.Contains(t, review.Lines, "Connects to the host you set in its host setting (port 5432 unless the setting names one)")
+	assert.Contains(t, review.Lines, "Connects to the host you set in its host setting (on the port the setting names or the usual port of an http, https, ws or wss address, otherwise 5432)")
 	assert.Contains(t, review.Lines, "Reads files at the path you set in its path setting")
 	assert.Len(t, review.Warnings, 1, "an image named directly is not in the registry")
 	assert.Equal(t, []approvals.Notice{{Kind: approvals.NoticeUnlisted, Value: sourceRepo}}, review.Notices, "each warning has its notice by kind")

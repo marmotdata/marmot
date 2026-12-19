@@ -53,10 +53,10 @@ Each entry under `permissions.network` lets the plugin open TCP connections to o
 | `port` | The TCP port of a `host` rule, a fixed port for a `from_config` rule, or the only port of an `any_public_host` rule |
 | `from_config` | The config setting that holds the host: a name or address, `host:port`, a URL, or several of those as a list or separated by commas. Name a nested setting by its path, such as `connection.host` |
 | `port_from_config` | The config setting that holds the port of a `from_config` rule |
-| `default_port` | The port of a `from_config` rule when neither `port`, `port_from_config` nor the host setting names one |
+| `default_port` | The port of a `from_config` rule when neither `port`, `port_from_config` nor the host setting names one, and the host setting isn't an `http`, `https`, `ws` or `wss` URL |
 | `any_public_host` | `true` lets the plugin connect to any host on the public internet, on `port` or on any port when the rule has none, and to a private host the pipeline's owner allows. It takes no other key |
 
-A `from_config` rule takes its port from `port`, then the `port_from_config` setting, then the port written in the host setting, then `default_port`. The setting of a `from_config` rule can also hold a Unix socket, written as `unix:` and an absolute path, or as the directory the socket is in.
+A `from_config` rule takes its port from `port`, then the `port_from_config` setting, then the port written in the host setting, then the usual port of a URL's scheme, then `default_port`. The schemes with a usual port are `http` and `ws` on 80 and `https` and `wss` on 443, so `http://wiki.example.com` uses 80 and `http://wiki.example.com:3000` uses 3000. A URL with another scheme and no port uses `default_port`. The setting of a `from_config` rule can also hold a Unix socket, written as `unix:` and an absolute path, or as the directory the socket is in.
 
 A rule may not name a bare `*`, a wildcard at or directly under a public suffix such as `*.co.uk` or `*.github.io`, an IP address in any spelling, a range or a URL. Public suffixes include hosting services that give each customer a name, such as `herokuapp.com` and `workers.dev`. A host the user chooses comes through `from_config`.
 
@@ -68,7 +68,7 @@ The same rules decide the plugin's DNS questions through `LookupHost`, `LookupSR
 | --- | --- |
 | `{host: api.kelp-data.com, port: 443}` | Connects to api.kelp-data.com, port 443 |
 | `{host: "*.kelp-data.com", port: 443}` | Connects to any host under kelp-data.com, port 443 |
-| `{from_config: host, default_port: 5432}` | Connects to the host you set in each pipeline, port 5432 unless the host names one |
+| `{from_config: host, default_port: 5432}` | Connects to the host you set in each pipeline, on the port the host names or the usual port of an http, https, ws or wss address, otherwise port 5432 |
 | `{from_config: url, port_from_config: port}` | Connects to the host and port you set in each pipeline |
 | `{any_public_host: true, port: 443}` | Can connect to any host on the public internet, port 443 |
 | `{any_public_host: true}` | Can connect to any host on the public internet |

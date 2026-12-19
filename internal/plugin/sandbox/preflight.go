@@ -32,7 +32,7 @@ type Need struct {
 // preflightLookupTimeout bounds the lookups made to tell a private endpoint from a public one.
 const preflightLookupTimeout = 10 * time.Second
 
-// Named lists every endpoint, Unix socket and local path config points the plugin at under its permissions, without asking the DNS: everything an allowance could be given for. Endpoints are written as host:port, sockets as unix: and their path.
+// Named lists every endpoint, Unix socket and local path config points the plugin at under its permissions, without asking the DNS: everything an allowance could be given for. Endpoints are written as host:port, sockets as unix: and their path. An endpoint takes the port the broker allows it on: the rule's port, then its port setting, then the port in the value, then the usual port of the value's URL scheme and last the rule's default port.
 func Named(permissions pluginsdk.Permissions, config pluginsdk.RawConfig) []Need {
 	var named []Need
 	add := func(n Need) {

@@ -47,7 +47,9 @@ const lineCases: { name: string; permissions: Permissions; pipeline?: string; wa
 		permissions: {
 			network: [{ from_config: 'host', port_from_config: 'port', default_port: 5432 }]
 		},
-		want: ['Connects to the host and port you set in each pipeline, port 5432 if no port is set']
+		want: [
+			'Connects to the host and port you set in each pipeline; with no port set, on the port the host names or the usual port of an http, https, ws or wss address, otherwise port 5432'
+		]
 	},
 	{
 		name: 'the host and port from config without a default',
@@ -57,7 +59,9 @@ const lineCases: { name: string; permissions: Permissions; pipeline?: string; wa
 	{
 		name: 'the host from config with a default port',
 		permissions: { network: [{ from_config: 'url', default_port: 443 }] },
-		want: ['Connects to the host you set in each pipeline, port 443 unless the host names one']
+		want: [
+			'Connects to the host you set in each pipeline, on the port the host names or the usual port of an http, https, ws or wss address, otherwise port 443'
+		]
 	},
 	{
 		name: 'the host from config alone',

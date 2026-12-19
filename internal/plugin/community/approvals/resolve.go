@@ -500,11 +500,11 @@ func permissionLines(p pluginsdk.Permissions) []string {
 			case rule.Port != 0:
 				port = fmt.Sprintf(" on port %d", rule.Port)
 			case rule.PortFromConfig != "" && rule.DefaultPort != 0:
-				port = fmt.Sprintf(" on the port in its %s setting (%d if not set)", rule.PortFromConfig, rule.DefaultPort)
+				port = fmt.Sprintf(" on the port in its %s setting (if not set, the port the host names or the usual port of an http, https, ws or wss address, otherwise %d)", rule.PortFromConfig, rule.DefaultPort)
 			case rule.PortFromConfig != "":
 				port = fmt.Sprintf(" on the port in its %s setting", rule.PortFromConfig)
 			case rule.DefaultPort != 0:
-				port = fmt.Sprintf(" (port %d unless the setting names one)", rule.DefaultPort)
+				port = fmt.Sprintf(" (on the port the setting names or the usual port of an http, https, ws or wss address, otherwise %d)", rule.DefaultPort)
 			}
 			lines = append(lines, fmt.Sprintf("Connects to the host you set in its %s setting%s", rule.FromConfig, port))
 		}
