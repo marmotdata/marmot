@@ -1838,9 +1838,9 @@ spec:
                       description: MountPath is the absolute directory the files appear
                         in. It must not overlap the operator's own mounts (/config,
                         /var/run/secrets/marmot) or /var/run/secrets/kubernetes.io,
-                        and a claim's must not overlap /var/run/secrets, /run/secrets,
-                        /proc, /sys or /dev either, which the plugin sandbox never
-                        opens.
+                        and a claim's must be /data, /mnt or a path under one of them,
+                        so a claim the plugin may write to never stands in for the
+                        image's programs, libraries or settings.
                       maxLength: 255
                       pattern: ^(/[A-Za-z0-9._-]+)+$
                       type: string
@@ -1910,12 +1910,10 @@ spec:
                   rule: self.all(v, ['/config', '/var/run/secrets/marmot', '/var/run/secrets/kubernetes.io'].all(r,
                     !(v.mountPath == r || v.mountPath.startsWith(r + '/') || r.startsWith(v.mountPath
                     + '/'))))
-                - message: a persistentVolumeClaim mountPath must not overlap /config,
-                    /var/run/secrets, /run/secrets, /proc, /sys or /dev
-                  rule: self.all(v, !has(v.persistentVolumeClaim) || ['/config', '/var/run/secrets',
-                    '/run/secrets', '/proc', '/sys', '/dev'].all(r, !(v.mountPath
-                    == r || v.mountPath.startsWith(r + '/') || r.startsWith(v.mountPath
-                    + '/'))))
+                - message: a persistentVolumeClaim mountPath must be /data, /mnt or
+                    a path under one of them
+                  rule: self.all(v, !has(v.persistentVolumeClaim) || ['/data', '/mnt'].exists(r,
+                    v.mountPath == r || v.mountPath.startsWith(r + '/')))
             required:
             - runs
             type: object

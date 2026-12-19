@@ -37,8 +37,18 @@ var volumeNamePattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
 // reservedMountPaths are the paths a Run's volumes may not equal, sit under or contain.
 var reservedMountPaths = []string{configMountPath, marmotTokenDir, serviceAccountMountRoot}
 
-// reservedClaimPaths are the further paths a claim may not equal, sit under or contain: the directories the plugin sandbox never opens, which a writable claim must not stand in for.
-var reservedClaimPaths = []string{"/var/run/secrets", "/run/secrets", "/proc", "/sys", "/dev"}
+// claimRoots are the only directories a claim may be mounted at or under, so a claim the plugin may write to never stands in for the image's programs, libraries or settings.
+var claimRoots = []string{"/data", "/mnt"}
+
+// underClaimRoot reports whether p is one of claimRoots or a path under one.
+func underClaimRoot(p string) bool {
+	for _, r := range claimRoots {
+		if p == r || strings.HasPrefix(p, r+"/") {
+			return true
+		}
+	}
+	return false
+}
 
 // validateVolumes repeats the CRD's CEL rules so a Run created with admission validation bypassed or an older CRD still cannot mount over the operator's paths.
 func validateVolumes(vols []runsv1alpha1.RunVolume) error {
@@ -76,10 +86,8 @@ func validateVolumes(vols []runsv1alpha1.RunVolume) error {
 
 		if err := validateMountPath(v.MountPath); err != nil {
 			errs = append(errs, fmt.Errorf("volume %q: %w", v.Name, err))
-		} else if claim != nil {
-			if r := overlapping(v.MountPath, reservedClaimPaths); r != "" {
-				errs = append(errs, fmt.Errorf("volume %q: a persistentVolumeClaim mountPath %q overlaps %s, which the plugin sandbox never opens", v.Name, v.MountPath, r))
-			}
+		} else if claim != nil && !underClaimRoot(v.MountPath) {
+			errs = append(errs, fmt.Errorf("volume %q: a persistentVolumeClaim mountPath must be /data, /mnt or a path under one of them, not %q", v.Name, v.MountPath))
 		}
 		if _, dup := paths[v.MountPath]; dup {
 			errs = append(errs, fmt.Errorf("duplicate mountPath %q", v.MountPath))

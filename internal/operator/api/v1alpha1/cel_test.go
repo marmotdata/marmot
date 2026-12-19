@@ -140,7 +140,9 @@ func claim(name, path string) map[string]any {
 func TestRunClaimVolumes(t *testing.T) {
 	ok := []any{
 		claim("lakehouse", "/data"),
-		map[string]any{"name": "scratch", "persistentVolumeClaim": map[string]any{"claimName": "scratch", "readOnly": false}, "mountPath": "/scratch"},
+		claim("mnt", "/mnt"),
+		claim("nested", "/data/lakehouse/2026"),
+		map[string]any{"name": "scratch", "persistentVolumeClaim": map[string]any{"claimName": "scratch", "readOnly": false}, "mountPath": "/mnt/scratch"},
 		volume("ch", "/etc/clickhouse"),
 		// A Secret may still sit under /var/run/secrets beside the operator's own mounts, as before claims existed.
 		volume("tls", "/var/run/secrets/tls"),
@@ -169,6 +171,15 @@ func TestRunClaimVolumes(t *testing.T) {
 		"relative":             {claim("a", "data")},
 		"dotdot":               {claim("a", "/data/../config")},
 		"duplicate path":       {claim("a", "/data"), volume("b", "/data")},
+		"outside the roots":    {claim("a", "/scratch")},
+		"binaries":             {claim("a", "/usr/local/bin")},
+		"libraries":            {claim("a", "/usr/lib")},
+		"lib":                  {claim("a", "/lib/x86_64-linux-gnu")},
+		"settings":             {claim("a", "/etc/ssl")},
+		"home":                 {claim("a", "/home/marmot")},
+		"tmp":                  {claim("a", "/tmp")},
+		"root prefix":          {claim("a", "/database")},
+		"mnt prefix":           {claim("a", "/mntx")},
 	}
 	for name, vols := range bad {
 		assert.NotEmpty(t, validateSpec(t, map[string]any{"runs": runs(), "volumes": vols}), name)

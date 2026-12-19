@@ -153,7 +153,7 @@ spec:
 
 The claim is mounted into the Job, CronJob and serving Deployment pods. The pod runs with `fsGroup: 10001` and `fsGroupChangePolicy: OnRootMismatch`, so the kubelet changes the claim's ownership only when its root directory doesn't already match. A claim that is `ReadWriteOnce` can be mounted by one node at a time, so a scheduled Run whose Jobs overlap needs `concurrencyPolicy: Forbid`, the default.
 
-A claim's `mountPath` follows the rules in [Files from Secrets](#files-from-secrets). It also can't be, contain or sit inside `/var/run/secrets`, `/run/secrets`, `/proc`, `/sys` or `/dev`, which the plugin sandbox never opens. As with Secrets, the operator needs no access to claims, and whoever can create Runs in a namespace can read that namespace's claims through a pipeline.
+A claim's `mountPath` follows the rules in [Files from Secrets](#files-from-secrets), and it must be `/data`, `/mnt` or a path under one of them, such as `/mnt/lakehouse`. A claim mounted anywhere else, such as `/usr/lib` or `/etc/ssl`, is refused, because a writable claim there could replace the image's programs, libraries or settings. As with Secrets, the operator needs no access to claims, and whoever can create Runs in a namespace can read that namespace's claims through a pipeline.
 
 A community plugin reaches a file on a claim only when the pipeline allows its path; see [Community plugins](#community-plugins). Mounting the claim allows nothing by itself.
 

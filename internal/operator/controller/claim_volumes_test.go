@@ -37,8 +37,8 @@ func TestClaimVolumesOnAllWorkloads(t *testing.T) {
 	run := communityRun("lakehouse", "")
 	run.Spec.Volumes = []runsv1alpha1.RunVolume{
 		claimVolume("lakehouse", "kelp-lakehouse", "/data", nil),
-		claimVolume("scratch", "kelp-scratch", "/scratch", ptr(false)),
-		claimVolume("archive", "kelp-archive", "/archive", ptr(true)),
+		claimVolume("scratch", "kelp-scratch", "/mnt/scratch", ptr(false)),
+		claimVolume("archive", "kelp-archive", "/mnt/archive", ptr(true)),
 		{Name: "tls", SecretName: "kelp-tls", MountPath: "/etc/kelp"},
 	}
 	for name, spec := range allWorkloadPods(run) {
@@ -48,8 +48,8 @@ func TestClaimVolumesOnAllWorkloads(t *testing.T) {
 				readOnly            bool
 			}{
 				{"pvc-lakehouse", "kelp-lakehouse", "/data", true},
-				{"pvc-scratch", "kelp-scratch", "/scratch", false},
-				{"pvc-archive", "kelp-archive", "/archive", true},
+				{"pvc-scratch", "kelp-scratch", "/mnt/scratch", false},
+				{"pvc-archive", "kelp-archive", "/mnt/archive", true},
 			} {
 				v := findVolume(spec, want.volume)
 				require.NotNil(t, v, want.volume)
@@ -82,7 +82,7 @@ func TestSecretOnlyRunHasNoFSGroupChangePolicy(t *testing.T) {
 func TestValidateClaimVolumesMatchesCRD(t *testing.T) {
 	require.NoError(t, validateVolumes([]runsv1alpha1.RunVolume{
 		claimVolume("lakehouse", "kelp-lakehouse", "/data", nil),
-		claimVolume("scratch", "kelp-scratch", "/scratch", ptr(false)),
+		claimVolume("scratch", "kelp-scratch", "/mnt/scratch", ptr(false)),
 		{Name: "tls", SecretName: "kelp-tls", MountPath: "/var/run/secrets/tls"},
 	}))
 
@@ -111,6 +111,15 @@ func TestValidateClaimVolumesMatchesCRD(t *testing.T) {
 		"relative":                                {claimVolume("a", "c", "data", nil)},
 		"dotdot":                                  {claimVolume("a", "c", "/data/../config", nil)},
 		"duplicate path":                          {claimVolume("a", "c", "/data", nil), {Name: "b", SecretName: "s", MountPath: "/data"}},
+		"outside the roots":                       {claimVolume("a", "c", "/scratch", nil)},
+		"binaries":                                {claimVolume("a", "c", "/usr/local/bin", nil)},
+		"libraries":                               {claimVolume("a", "c", "/usr/lib", nil)},
+		"lib":                                     {claimVolume("a", "c", "/lib/x86_64-linux-gnu", nil)},
+		"settings":                                {claimVolume("a", "c", "/etc/ssl", nil)},
+		"home":                                    {claimVolume("a", "c", "/home/marmot", nil)},
+		"tmp":                                     {claimVolume("a", "c", "/tmp", nil)},
+		"root prefix":                             {claimVolume("a", "c", "/database", nil)},
+		"mnt prefix":                              {claimVolume("a", "c", "/mntx", nil)},
 	} {
 		assert.Error(t, validateVolumes(vols), name)
 	}

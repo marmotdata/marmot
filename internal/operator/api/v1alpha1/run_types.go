@@ -65,7 +65,7 @@ type RunSpec struct {
 	// +kubebuilder:validation:XValidation:rule="self.all(a, self.exists_one(b, b.name == a.name))",message="volume names must be unique"
 	// +kubebuilder:validation:XValidation:rule="self.all(a, self.exists_one(b, b.mountPath == a.mountPath))",message="volume mountPaths must be unique"
 	// +kubebuilder:validation:XValidation:rule="self.all(v, ['/config', '/var/run/secrets/marmot', '/var/run/secrets/kubernetes.io'].all(r, !(v.mountPath == r || v.mountPath.startsWith(r + '/') || r.startsWith(v.mountPath + '/'))))",message="volume mountPath must not overlap /config, /var/run/secrets/marmot or /var/run/secrets/kubernetes.io"
-	// +kubebuilder:validation:XValidation:rule="self.all(v, !has(v.persistentVolumeClaim) || ['/config', '/var/run/secrets', '/run/secrets', '/proc', '/sys', '/dev'].all(r, !(v.mountPath == r || v.mountPath.startsWith(r + '/') || r.startsWith(v.mountPath + '/'))))",message="a persistentVolumeClaim mountPath must not overlap /config, /var/run/secrets, /run/secrets, /proc, /sys or /dev"
+	// +kubebuilder:validation:XValidation:rule="self.all(v, !has(v.persistentVolumeClaim) || ['/data', '/mnt'].exists(r, v.mountPath == r || v.mountPath.startsWith(r + '/')))",message="a persistentVolumeClaim mountPath must be /data, /mnt or a path under one of them"
 	// +listType=map
 	// +listMapKey=name
 	// +optional
@@ -169,7 +169,7 @@ type RunVolume struct {
 	// +optional
 	Items []SecretKeyPath `json:"items,omitempty"`
 
-	// MountPath is the absolute directory the files appear in. It must not overlap the operator's own mounts (/config, /var/run/secrets/marmot) or /var/run/secrets/kubernetes.io, and a claim's must not overlap /var/run/secrets, /run/secrets, /proc, /sys or /dev either, which the plugin sandbox never opens.
+	// MountPath is the absolute directory the files appear in. It must not overlap the operator's own mounts (/config, /var/run/secrets/marmot) or /var/run/secrets/kubernetes.io, and a claim's must be /data, /mnt or a path under one of them, so a claim the plugin may write to never stands in for the image's programs, libraries or settings.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MaxLength=255
 	// +kubebuilder:validation:Pattern=`^(/[A-Za-z0-9._-]+)+$`

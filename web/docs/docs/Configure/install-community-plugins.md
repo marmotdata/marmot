@@ -298,7 +298,7 @@ kubectl cp kelp.duckdb kelp-lakehouse-copy:/data/kelp.duckdb
 kubectl delete pod kelp-lakehouse-copy
 ```
 
-Mount the claim on the Run and allow the path:
+Mount the claim on the Run and allow the path. A claim mounts only at `/data`, `/mnt` or a path under one of them:
 
 ```yaml
 spec:
