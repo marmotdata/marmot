@@ -228,7 +228,7 @@ sdk-go-clean:
 	rm -rf $(SDK_GO_DIR)/internal/gen
 
 $(SDK_OPENAPI3): docs/swagger.yaml
-	npx --yes swagger2openapi@7 docs/swagger.yaml --outfile $(SDK_OPENAPI3) --yaml
+	npx --yes swagger2openapi@7.0.8 docs/swagger.yaml --outfile $(SDK_OPENAPI3) --yaml
 
 sdk-py-deps:
 	@command -v uv >/dev/null 2>&1 || (echo "Installing uv $(UV_VERSION)..." && curl -LsSf https://astral.sh/uv/install.sh | UV_VERSION=$(UV_VERSION) sh)
