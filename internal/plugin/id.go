@@ -31,6 +31,14 @@ func SplitCommunityID(id string) (owner, name string, err error) {
 	return owner, name, nil
 }
 
+// ValidateCommunityName refuses a name the name part of a community plugin's ID may not have.
+func ValidateCommunityName(name string) error {
+	if !communityNamePattern.MatchString(name) {
+		return fmt.Errorf("%q is not a plugin name: it starts with a lower-case letter or a digit and holds 2 to 39 lower-case letters, digits and hyphens", name)
+	}
+	return nil
+}
+
 // ValidateCoreID refuses an ID a core or locally installed plugin may not have: anything but lower-case letters, digits, hyphens and underscores, which leaves out the slash of a community ID and every character a path or a key could be confused by.
 func ValidateCoreID(id string) error {
 	if !coreIDPattern.MatchString(id) {
