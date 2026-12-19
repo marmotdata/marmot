@@ -20,7 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The macOS sandbox. A plugin runs under /usr/bin/sandbox-exec with a profile generated for the run: everything is denied but running its own binary, reading the system's libraries, its scratch directory, the paths granted for the run and listening on a Unix socket in the scratch directory, which is how the host reaches it. It has no outbound network of any kind. Its binary is copied under a name of its own for each launch, and every process of the plugin carries that name, which nothing inside the sandbox can change: the host finds and stops them by it, so a process that leaves the plugin's session and process group is still stopped with the plugin. sandbox-exec is deprecated by Apple but still shipped and still what browsers and build tools use; Probe runs a confined process and has it check its own confinement, so a macOS that drops or changes it refuses plugins and never runs one unconfined.
+// The macOS sandbox. A plugin runs under /usr/bin/sandbox-exec with a profile generated for the run: it starts from what Apple's system.sb grants every program so that it can start, takes back its network, writes, other programs and private files, and beyond that allows only running its own binary, its scratch directory, the paths granted for the run and listening on a Unix socket in the scratch directory, which is how the host reaches it. It has no outbound network of any kind. Its binary is copied under a name of its own for each launch, and every process of the plugin carries that name, which nothing inside the sandbox can change: the host finds and stops them by it, so a process that leaves the plugin's session and process group is still stopped with the plugin. sandbox-exec is deprecated by Apple but still shipped and still what browsers and build tools use; Probe runs a confined process and has it check its own confinement, so a macOS that drops or changes it refuses plugins and never runs one unconfined.
 
 const sandboxExec = "/usr/bin/sandbox-exec"
 
@@ -183,13 +183,16 @@ func privateCopy(source, target string, want []byte) error {
 	return nil
 }
 
-// systemReadPaths are what a program needs to start on macOS: the dynamic loader, the shared cache of system libraries and the system's frameworks. They hold no secrets.
-var systemReadPaths = []string{"/usr/lib", "/System/Library", "/System/Cryptexes", "/System/Volumes/Preboot/Cryptexes", "/private/preboot/Cryptexes", "/private/var/db/dyld", "/Library/Apple/System/Library", "/Library/Apple/usr/lib", "/private/var/db/timezone", "/usr/share/zoneinfo", "/usr/share/icu"}
+// systemReadPaths are system files a plugin may read beyond what system.sb grants: the time zone database, the ICU data and the rest of /System/Library. They are Apple's files and hold no secrets.
+var systemReadPaths = []string{"/System/Library", "/private/var/db/timezone", "/usr/share/zoneinfo", "/usr/share/icu"}
 
-// systemCodePaths are where the dynamic loader maps the system's code from: the shared cache, in its cryptex since macOS 13 and in /System/Library before, and the system's libraries and frameworks. All of it is Apple's signed code and readable through systemReadPaths already.
-var systemCodePaths = []string{"/usr/lib", "/System/Library", "/System/Cryptexes", "/System/Volumes/Preboot/Cryptexes", "/private/preboot/Cryptexes", "/private/var/db/dyld", "/Library/Apple/System/Library", "/Library/Apple/usr/lib"}
+// privateReadPaths hold other users' and this user's files, mounted volumes, the per-user temporary directories and the system's configuration. Nothing under them may be read but the plugin's own binary, its scratch directory and the paths granted for the run, whatever system.sb allows.
+var privateReadPaths = []string{"/Users", "/Volumes", "/private/var/folders", "/private/etc"}
 
-// sysctlReadable are the system values a plugin may read: the hardware, the processor's features and the system's version and name, which the Go runtime, the C library and the dynamic loader read as a program starts. Values about other processes, such as their arguments and environment, are left out.
+// deniedServices are the system's directory services, which list the machine's users and groups much as /etc/passwd does; system.sb lets a process reach them.
+var deniedServices = []string{"com.apple.system.opendirectoryd.libinfo", "com.apple.system.opendirectoryd.membership", "com.apple.system.DirectoryService.libinfo_v1", "com.apple.system.DirectoryService.membership_v1"}
+
+// sysctlReadable are the system values a plugin may read beyond what system.sb grants: the hardware, the processor's features and the system's version and name, which the Go runtime reads as a program starts. Values about other processes, such as their arguments and environment, are left out.
 var sysctlReadable = []string{
 	`(sysctl-name-prefix "hw.")`,
 	`(sysctl-name-prefix "machdep.cpu.")`,
@@ -212,16 +215,6 @@ var sysctlReadable = []string{
 	`(sysctl-name "kern.usrstack64")`,
 	`(sysctl-name "kern.boottime")`,
 	`(sysctl-name "vm.pagesize")`,
-	// Read by the C library, the memory allocator and the dynamic loader as a program starts on recent macOS: the release's type and compatibility version, whether pointer authentication is on, the size of addresses, whether the machine is a virtual one, whether the processor's context switch mitigation is on and whether the allocator's footprint accounting is paused. None of them says anything about another process or the user.
-	`(sysctl-name "kern.osreleasetype")`,
-	`(sysctl-name "kern.osproductversioncompat")`,
-	`(sysctl-name "kern.iossupportversion")`,
-	`(sysctl-name "kern.hv_vmm_present")`,
-	`(sysctl-name "kern.tcsm_available")`,
-	`(sysctl-name "kern.tcsm_enable")`,
-	`(sysctl-name "machdep.ptrauth_enabled")`,
-	`(sysctl-name "machdep.virtual_address_size")`,
-	`(sysctl-name "vm.footprint_suspend")`,
 }
 
 // sbplString quotes a path for a profile.
@@ -229,35 +222,48 @@ func sbplString(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
-// seatbeltProfile writes the profile of one run.
+// seatbeltProfile writes the profile of one run. It starts from Apple's system.sb, which Apple keeps in step with what the dynamic loader and the C library need to start a program on each release, then takes back what system.sb allows that a plugin must not have and last grants the plugin its own files. A later rule wins over an earlier one, so the order matters.
 func seatbeltProfile(binary, scratch string, files []FileGrant) string {
 	var b strings.Builder
 	line := func(format string, args ...any) { fmt.Fprintf(&b, format+"\n", args...) }
 	line("(version 1)")
 	line("(deny default)")
+	line(`(import "system.sb")`)
+
+	// Taken back from system.sb: every network operation, which takes away its connection to the system log's socket, sockets other than the plugin's own Unix socket, writing anywhere, running any program, signalling and asking about other processes, the arguments of other processes, the directory services and the kernel's drivers.
+	line("(deny network*)")
+	line("(deny system-socket)")
+	line("(deny file-write*)")
+	line("(deny process-exec*)")
+	line("(deny signal)")
+	line("(deny process-info*)")
+	line(`(deny sysctl-read (sysctl-name-prefix "kern.procargs") (sysctl-name-prefix "kern.proc."))`)
+	quoted := make([]string, len(deniedServices))
+	for i, service := range deniedServices {
+		quoted[i] = sbplString(service)
+	}
+	line("(deny mach-lookup (global-name %s))", strings.Join(quoted, " "))
+	line("(deny iokit-open)")
+	// Looking at a path's attributes is needed to walk to the paths below; reading contents is not allowed by it.
+	line("(allow file-read-metadata)")
+	for _, path := range privateReadPaths {
+		line("(deny file-read-data file-read-xattr (subpath %s))", sbplString(path))
+	}
+
 	// Its own binary only; child processes inherit this profile.
 	line("(allow process-exec (literal %s))", sbplString(binary))
 	line("(allow process-fork)")
-	line("(allow signal (target same-sandbox))")
-	// The Go runtime signals its own process to preempt goroutines and the C library asks the system about its own process as it starts; same-sandbox should already cover the process itself, but self says so outright.
+	// The Go runtime signals its own process to preempt goroutines and the C library asks the system about its own process as it starts.
 	line("(allow signal (target self))")
+	line("(allow signal (target same-sandbox))")
 	line("(allow process-info* (target self))")
 	line("(allow process-info* (target same-sandbox))")
-	// The system's names a program reads to learn the machine it runs on, and nothing about other processes.
 	line("(allow sysctl-read %s)", strings.Join(sysctlReadable, " "))
-	// Looking at a path's attributes is needed to walk to the paths below; reading contents is not allowed by it.
-	line("(allow file-read-metadata)")
-	line("(allow file-read* (literal %s))", sbplString(binary))
 	for _, path := range systemReadPaths {
 		line("(allow file-read* (subpath %s))", sbplString(path))
 	}
-	// Mapping code as executable is checked apart from reading it, so the dynamic loader needs it for the system's code and the plugin's own binary; it grants no read of anything new and no write.
-	line("(allow file-map-executable (literal %s))", sbplString(binary))
-	for _, path := range systemCodePaths {
-		line("(allow file-map-executable (subpath %s))", sbplString(path))
-	}
-	// The notification library reads the system's shared table of notification states as the C library starts; reading it changes nothing and it holds no user data.
-	line(`(allow ipc-posix-shm-read-data (ipc-posix-name "apple.shm.notification_center"))`)
+	// The dynamic loader maps the plugin's own binary as executable, which is checked apart from reading it.
+	line("(allow file-read* file-map-executable (literal %s))", sbplString(binary))
 	line(`(allow file-read* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom"))`)
 	line(`(allow file-write-data (literal "/dev/null"))`)
 	line("(allow file-read* file-write* (subpath %s))", sbplString(scratch))
