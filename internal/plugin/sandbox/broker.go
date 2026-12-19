@@ -112,7 +112,8 @@ func (b *Broker) Dial(ctx context.Context, host string, port int) (net.Conn, err
 	if port < 1 || port > 65535 {
 		return nil, b.refuse(EventDial, hostPort, "", "refused to connect to %s: %d is not a TCP port", hostPort, port)
 	}
-	if !b.cfg.Permissions.Allows(b.cfg.Config, t.name, port) && !b.run.knowsSRV(t.name, port) {
+	// A host no rule names may still be reached through an any_public_host rule; filterDial holds its private addresses to the pipeline's allowance as for any other host.
+	if !b.cfg.Permissions.Allows(b.cfg.Config, t.name, port) && !b.run.knowsSRV(t.name, port) && !b.cfg.Permissions.AllowsAnyPublicHost(port) {
 		return nil, b.refuse(EventDial, hostPort, "", "this plugin is not allowed to connect to %s. Its author allows it by adding %s under permissions.network in marmot-plugin.yaml; if the address comes from the pipeline's settings, check the setting the plugin's from_config rule reads", hostPort, networkLine(t, port))
 	}
 	if len(b.cfg.AllowedPorts) > 0 && !slices.Contains(b.cfg.AllowedPorts, port) {

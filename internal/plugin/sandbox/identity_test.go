@@ -69,6 +69,9 @@ func TestIdentityHandlerMintsOnlyForThePipelinesOwnServer(t *testing.T) {
 		"a server no rule covers": {asked: audience, change: func(c *IdentityConfig) {
 			c.Permissions.Network = []pluginsdk.NetworkRule{{Host: "api.example.com", Port: 443}}
 		}, want: `adds "- {host: grafana.example.com, port: 443}" to permissions.network`},
+		"a server only any_public_host covers": {asked: audience, change: func(c *IdentityConfig) {
+			c.Permissions.Network = []pluginsdk.NetworkRule{{AnyPublicHost: true}}
+		}, want: `adds "- {host: grafana.example.com, port: 443}" to permissions.network`},
 		"a config audience the plugin's sign-in does not give": {asked: "https://attacker.example.net", change: func(c *IdentityConfig) {
 			c.Config = pluginsdk.RawConfig{"server": "https://grafana.example.com", "audience": "https://attacker.example.net"}
 		}, want: "a token is minted for nothing else"},

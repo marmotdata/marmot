@@ -28,6 +28,16 @@ const lineCases: { name: string; permissions: Permissions; pipeline?: string; wa
 		want: ['Connects to api.example.com, port 443']
 	},
 	{
+		name: 'any public host on one port',
+		permissions: { network: [{ any_public_host: true, port: 443 }] },
+		want: ['Can connect to any host on the public internet, port 443']
+	},
+	{
+		name: 'any public host on every port',
+		permissions: { network: [{ any_public_host: true }] },
+		want: ['Can connect to any host on the public internet']
+	},
+	{
 		name: 'the host from config with a fixed port',
 		permissions: { network: [{ from_config: 'host', port: 5432 }] },
 		want: ['Connects to the host you set in each pipeline, port 5432']
@@ -146,13 +156,19 @@ for (const c of lineCases) {
 
 test('permissionLines: every line carries the rule as the manifest writes it', () => {
 	const lines = permissionLines({
-		network: [{ from_config: 'host', port_from_config: 'port', default_port: 5432 }],
+		network: [
+			{ from_config: 'host', port_from_config: 'port', default_port: 5432 },
+			{ any_public_host: true, port: 443 },
+			{ any_public_host: true }
+		],
 		files: [{ from_config: 'path' }]
 	});
 	assert.deepEqual(
 		lines.map((l) => l.rule),
 		[
 			'from_config: host, port_from_config: port, default_port: 5432',
+			'any_public_host: true, port: 443',
+			'any_public_host: true',
 			'from_config: path, access: read'
 		]
 	);
@@ -170,6 +186,12 @@ const growthCases: {
 		name: 'a new host',
 		growth: { network: [{ host: 'api.example.com', port: 443 }] },
 		want: ['Connects to api.example.com, port 443'],
+		reapprove: true
+	},
+	{
+		name: 'any public host',
+		growth: { network: [{ any_public_host: true, port: 443 }] },
+		want: ['Can connect to any host on the public internet, port 443'],
 		reapprove: true
 	},
 	{

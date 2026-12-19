@@ -486,6 +486,10 @@ func permissionLines(p pluginsdk.Permissions) []string {
 	lines := []string{}
 	for _, rule := range p.Network {
 		switch {
+		case rule.AnyPublicHost && rule.Port != 0:
+			lines = append(lines, fmt.Sprintf("Can connect to any host on the public internet, port %d", rule.Port))
+		case rule.AnyPublicHost:
+			lines = append(lines, "Can connect to any host on the public internet")
 		case strings.HasPrefix(rule.Host, "*."):
 			lines = append(lines, fmt.Sprintf("Connects to any host under %s on port %d", rule.Host[2:], rule.Port))
 		case rule.Host != "":

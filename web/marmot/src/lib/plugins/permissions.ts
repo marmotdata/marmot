@@ -7,6 +7,8 @@ export interface NetworkRule {
 	from_config?: string;
 	port_from_config?: string;
 	default_port?: number;
+	/** Any host on the public internet, on port or on every port when it names none. */
+	any_public_host?: boolean;
 }
 
 export interface FileRule {
@@ -71,6 +73,10 @@ const CAPABILITY_ORDER = [
 ];
 
 function networkLine(rule: NetworkRule): string {
+	if (rule.any_public_host)
+		return rule.port
+			? m.community_perm_network_any_public_host_port({ port: rule.port })
+			: m.community_perm_network_any_public_host();
 	if (rule.host?.startsWith('*.'))
 		return m.community_perm_network_wildcard({ domain: rule.host.slice(2), port: rule.port ?? 0 });
 	if (rule.host) return m.community_perm_network_host({ host: rule.host, port: rule.port ?? 0 });
@@ -140,6 +146,7 @@ function signInLine(s: HostSignIn): string {
 
 function networkRule(rule: NetworkRule): string {
 	const parts: string[] = [];
+	if (rule.any_public_host) parts.push('any_public_host: true');
 	if (rule.host) parts.push(`host: ${rule.host}`);
 	if (rule.from_config) parts.push(`from_config: ${rule.from_config}`);
 	if (rule.port) parts.push(`port: ${rule.port}`);

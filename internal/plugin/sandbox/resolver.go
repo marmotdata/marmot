@@ -24,18 +24,21 @@ func nameLine(name string) string {
 	return fmt.Sprintf(`"- {host: %s, port: <port>}"`, name)
 }
 
-// checkLookup holds one question to the run's cap and the plugin's rules. domain is the name the rules are checked against.
-func (b *Broker) checkLookup(question, domain string) error {
+// checkLookup holds one question to the run's cap and the plugin's rules. domain is the name the rules are checked against. unnamed is set when only an any_public_host rule lets the question through.
+func (b *Broker) checkLookup(question, domain string) (unnamed bool, err error) {
 	if !b.cfg.Permissions.AllowsName(b.cfg.Config, domain) && !b.run.knowsSRVName(domain) {
-		return b.refuse(EventLookup, question, "", "this plugin is not allowed to look up %s. Its author allows it by adding %s under permissions.network in marmot-plugin.yaml, with the port the plugin connects to", domain, nameLine(domain))
+		if !b.cfg.Permissions.AnyPublicHost() {
+			return false, b.refuse(EventLookup, question, "", "this plugin is not allowed to look up %s. Its author allows it by adding %s under permissions.network in marmot-plugin.yaml, with the port the plugin connects to", domain, nameLine(domain))
+		}
+		unnamed = true
 	}
 	if err := b.run.takeLookup(); err != nil {
-		return b.refuse(EventLookup, question, "", "refused to look up %s: %v", domain, err)
+		return false, b.refuse(EventLookup, question, "", "refused to look up %s: %v", domain, err)
 	}
-	return nil
+	return unnamed, nil
 }
 
-// LookupHost answers with the addresses of a name the plugin's rules cover, after the same filter a connection goes through: addresses that are never reachable are left out, and private ones too unless the pipeline allows the host. An answer grants nothing: connecting to an address still needs a rule that covers it.
+// LookupHost answers with the addresses of a name the plugin's rules cover, after the same filter a connection goes through: addresses that are never reachable are left out, and private ones too unless the pipeline allows the host, whether a rule names it or an any_public_host rule lets it through. An answer grants nothing: connecting to an address still needs a rule that covers it.
 func (b *Broker) LookupHost(ctx context.Context, name string) ([]string, error) {
 	t, err := parseTarget(name)
 	if err != nil {
@@ -45,7 +48,7 @@ func (b *Broker) LookupHost(ctx context.Context, name string) ([]string, error) 
 	if t.isAddr() {
 		return nil, b.refuse(EventLookup, question, "", "refused to look up %s: it is an address, not a name", t.name)
 	}
-	if err := b.checkLookup(question, t.name); err != nil {
+	if _, err := b.checkLookup(question, t.name); err != nil {
 		return nil, err
 	}
 	addrs, err := b.cfg.Resolver.LookupNetIP(ctx, "ip", t.name)
@@ -74,7 +77,7 @@ func (b *Broker) LookupHost(ctx context.Context, name string) ([]string, error) 
 	return out, nil
 }
 
-// LookupSRV answers an SRV question about a domain the plugin's rules cover. Every target must sit under the parent of the queried domain, as drivers that find their servers this way demand; the targets are then remembered for the run, so the plugin may connect to them without a wildcard in its manifest, through every other check a connection gets.
+// LookupSRV answers an SRV question about a domain the plugin's rules cover. Every target must sit under the parent of the queried domain, as drivers that find their servers this way demand; the targets are then remembered for the run, so the plugin may connect to them without a wildcard in its manifest, through every other check a connection gets. Targets of a domain only an any_public_host rule lets through are not remembered, so connecting to them stays within that rule's port.
 func (b *Broker) LookupSRV(ctx context.Context, service, proto, name string) (string, []*net.SRV, error) {
 	var full, domain string
 	var err error
@@ -97,7 +100,8 @@ func (b *Broker) LookupSRV(ctx context.Context, service, proto, name string) (st
 	if service != "" || proto != "" {
 		question = fmt.Sprintf("srv _%s._%s.%s", strings.ToLower(service), strings.ToLower(proto), full)
 	}
-	if err := b.checkLookup(question, domain); err != nil {
+	unnamed, err := b.checkLookup(question, domain)
+	if err != nil {
 		return "", nil, err
 	}
 	cname, records, err := b.cfg.Resolver.LookupSRV(ctx, service, proto, full)
@@ -119,7 +123,9 @@ func (b *Broker) LookupSRV(ctx context.Context, service, proto, name string) (st
 	targets := make([]string, 0, len(records))
 	for _, record := range records {
 		host := strings.TrimSuffix(record.Target, ".")
-		b.run.rememberSRV(host, int(record.Port))
+		if !unnamed {
+			b.run.rememberSRV(host, int(record.Port))
+		}
 		targets = append(targets, fmt.Sprintf("%s:%d", host, record.Port))
 	}
 	b.run.record(Event{Kind: EventLookup, Target: question, Address: strings.Join(targets, ","), Allowed: true})
@@ -142,7 +148,7 @@ func (b *Broker) LookupTXT(ctx context.Context, name string) ([]string, error) {
 		return nil, b.refuse(EventLookup, "txt "+quoteName(name), "", "refused to look up a name: %v", err)
 	}
 	question := "txt " + full
-	if err := b.checkLookup(question, domain); err != nil {
+	if _, err := b.checkLookup(question, domain); err != nil {
 		return nil, err
 	}
 	records, err := b.cfg.Resolver.LookupTXT(ctx, full)
