@@ -328,7 +328,7 @@ func (m *Manager) ApproveUpdate(ctx context.Context, id string, req UpdateReques
 	return m.approve(ctx, review, rec, req.Digest, req.Permissions, installed.Digest, ActionUpdated)
 }
 
-// ResolveUpdate works out the review of a newer version of an approved plugin: the registry's latest for a listed plugin, or the image ref names for one approved from its image, held to the repository and account IDs recorded when it was first approved.
+// ResolveUpdate works out the review of a newer version of an approved plugin: the registry's latest for a listed plugin, or the image ref names for one approved from its image, held to the repository and account IDs and the signing workflow recorded when it was first approved.
 func (m *Manager) ResolveUpdate(ctx context.Context, id, ref string) (*Review, error) {
 	installed, err := m.store.get(ctx, id)
 	if err != nil {
@@ -352,6 +352,9 @@ func (m *Manager) ResolveUpdate(ctx context.Context, id, ref string) (*Review, e
 		in.tier = installed.Tier
 	}
 	in.identity.OwnerID, in.identity.RepositoryID = installed.OwnerID, installed.RepositoryID
+	if installed.SignerWorkflow != "" {
+		in.identity.Workflow = installed.SignerWorkflow
+	}
 	review, err := m.review(ctx, in)
 	if err != nil {
 		return nil, err
