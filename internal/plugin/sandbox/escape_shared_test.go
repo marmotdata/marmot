@@ -14,7 +14,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -459,4 +461,24 @@ func TestUnsupportedPlatformNamesTheContainerCommand(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnsupportedPlatform)
 	assert.Contains(t, err.Error(), "docker run --rm")
 	assert.Contains(t, err.Error(), "ghcr.io/marmotdata/marmot")
+}
+
+// A process of the plugin's that tries to leave its session and process group is still stopped with the plugin.
+func TestEscapeDetachedProcess(t *testing.T) {
+	eachLevel(t, func(t *testing.T, level Level) {
+		outcomes, launch, err := scenario{level: level}.attempt(t, attack{"detach", "detach", ""})
+		require.NoError(t, err)
+		require.True(t, outcomes["detach"].Allowed, outcomes["detach"].Detail)
+		pid, err := strconv.Atoi(outcomes["detach"].Detail)
+		require.NoError(t, err)
+		pid = hostPID(t, launch, pid)
+		t.Cleanup(func() {
+			if processRunning(pid) {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		})
+		require.True(t, processRunning(pid), "the detached child is not running")
+		launch.Close()
+		assert.Eventually(t, func() bool { return !processRunning(pid) }, 5*time.Second, 20*time.Millisecond, "a process of the plugin's that left its process group outlived it")
+	})
 }

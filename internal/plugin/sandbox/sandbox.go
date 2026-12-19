@@ -353,6 +353,9 @@ func (l *Launch) watch() {
 	}
 }
 
+// processSlack is the room left above the plugin's own allowance where the kernel counts processes per user and not per sandbox: other programs of the same user must be able to grow by this much while the plugin runs without starving it of threads.
+const processSlack = 768
+
 // maxScratchDepth is how many directories deep the host measures a scratch directory. Anything deeper stops the plugin, since it could not be counted.
 const maxScratchDepth = 64
 

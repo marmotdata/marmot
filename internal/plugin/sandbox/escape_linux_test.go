@@ -3,11 +3,13 @@
 package sandbox
 
 import (
+	"bytes"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -218,4 +220,49 @@ func TestCgoPluginRuns(t *testing.T) {
 		assert.True(t, outcomes["cgo"].Allowed, "a plugin linked against the C library does not work in the sandbox: %s", outcomes["cgo"].Detail)
 		assertDenied(t, outcomes, "passwd", "tcp", "shell")
 	})
+}
+
+// processRunning reports whether pid is a live process, not one that has exited and waits to be collected.
+func processRunning(pid int) bool {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return false
+	}
+	fields := strings.Fields(string(data[bytes.LastIndexByte(data, ')')+1:]))
+	return len(fields) > 0 && fields[0] != "Z" && fields[0] != "X"
+}
+
+// hostPID turns the process id a plugin reports into the host's: the same number, except inside a PID namespace of the plugin's own.
+func hostPID(t *testing.T, launch *Launch, pid int) int {
+	t.Helper()
+	if launch.Level != LevelNamespaces {
+		return pid
+	}
+	namespace, err := os.Readlink("/proc/" + strconv.Itoa(launch.Cmd.Process.Pid) + "/ns/pid")
+	require.NoError(t, err)
+	entries, err := os.ReadDir("/proc")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if _, err := strconv.Atoi(entry.Name()); err != nil {
+			continue
+		}
+		if ns, err := os.Readlink("/proc/" + entry.Name() + "/ns/pid"); err != nil || ns != namespace {
+			continue
+		}
+		status, err := os.ReadFile("/proc/" + entry.Name() + "/status")
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(status), "\n") {
+			if ids, ok := strings.CutPrefix(line, "NSpid:"); ok {
+				fields := strings.Fields(ids)
+				if len(fields) > 1 && fields[len(fields)-1] == strconv.Itoa(pid) {
+					host, _ := strconv.Atoi(fields[0])
+					return host
+				}
+			}
+		}
+	}
+	t.Fatalf("no process %d in the plugin's PID namespace", pid)
+	return 0
 }

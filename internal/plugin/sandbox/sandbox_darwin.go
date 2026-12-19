@@ -2,7 +2,9 @@ package sandbox
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// The macOS sandbox. A plugin runs under /usr/bin/sandbox-exec with a profile generated for the run: everything is denied but running its own binary, reading the system's libraries, its scratch directory, the paths granted for the run and listening on a Unix socket in the scratch directory, which is how the host reaches it. It has no outbound network of any kind. sandbox-exec is deprecated by Apple but still shipped and still what browsers and build tools use; Probe runs a confined process and has it check its own confinement, so a macOS that drops or changes it refuses plugins and never runs one unconfined.
+// The macOS sandbox. A plugin runs under /usr/bin/sandbox-exec with a profile generated for the run: everything is denied but running its own binary, reading the system's libraries, its scratch directory, the paths granted for the run and listening on a Unix socket in the scratch directory, which is how the host reaches it. It has no outbound network of any kind. Its binary is copied under a name of its own for each launch, and every process of the plugin carries that name, which nothing inside the sandbox can change: the host finds and stops them by it, so a process that leaves the plugin's session and process group is still stopped with the plugin. sandbox-exec is deprecated by Apple but still shipped and still what browsers and build tools use; Probe runs a confined process and has it check its own confinement, so a macOS that drops or changes it refuses plugins and never runs one unconfined.
 
 const sandboxExec = "/usr/bin/sandbox-exec"
 
@@ -121,7 +123,13 @@ func prepare(spec Spec, args []string) (launch *Launch, err error) {
 			return nil, fmt.Errorf("creating the plugin's scratch directory: %w", err)
 		}
 	}
-	binary := filepath.Join(binDir, "marmot-plugin")
+	var suffix [6]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		return nil, fmt.Errorf("naming the plugin's binary: %w", err)
+	}
+	// Short enough to be kept whole as the process name, which macOS cuts at sixteen characters.
+	name := "mp-" + hex.EncodeToString(suffix[:])
+	binary := filepath.Join(binDir, name)
 	if err := privateCopy(spec.Binary, binary, spec.SHA256); err != nil {
 		return nil, err
 	}
@@ -147,7 +155,8 @@ func prepare(spec Spec, args []string) (launch *Launch, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("finding the Marmot binary: %w", err)
 	}
-	cmd := exec.Command(self, LauncherArg) //nolint:gosec // G204: this very binary, with a fixed argument
+	// The launcher ignores the name; it rides on the command so the host can find the plugin's processes by it.
+	cmd := exec.Command(self, LauncherArg, name) //nolint:gosec // G204: this very binary, with a fixed argument and a name made above
 	cmd.Env = pluginEnv(launch.Scratch, limits)
 	// The launcher reads its configuration from the second of these; the first only keeps the numbering the same as on Linux.
 	cmd.ExtraFiles = files[:]
@@ -184,6 +193,31 @@ func privateCopy(source, target string, want []byte) error {
 // systemReadPaths are what a program needs to start on macOS: the dynamic loader, the shared cache of system libraries and the system's frameworks. They hold no secrets.
 var systemReadPaths = []string{"/usr/lib", "/System/Library", "/System/Cryptexes", "/System/Volumes/Preboot/Cryptexes", "/private/var/db/dyld", "/Library/Apple/System/Library", "/private/var/db/timezone", "/usr/share/zoneinfo", "/usr/share/icu"}
 
+// sysctlReadable are the system values a plugin may read: the hardware, the processor's features and the system's version and name, which the Go runtime, the C library and the dynamic loader read as a program starts. Values about other processes, such as their arguments and environment, are left out.
+var sysctlReadable = []string{
+	`(sysctl-name-prefix "hw.")`,
+	`(sysctl-name-prefix "machdep.cpu.")`,
+	`(sysctl-name-prefix "sysctl.proc_")`,
+	`(sysctl-name "kern.ostype")`,
+	`(sysctl-name "kern.osrelease")`,
+	`(sysctl-name "kern.osrevision")`,
+	`(sysctl-name "kern.osversion")`,
+	`(sysctl-name "kern.osproductversion")`,
+	`(sysctl-name "kern.osvariant_status")`,
+	`(sysctl-name "kern.version")`,
+	`(sysctl-name "kern.hostname")`,
+	`(sysctl-name "kern.secure_kernel")`,
+	`(sysctl-name "kern.argmax")`,
+	`(sysctl-name "kern.maxfiles")`,
+	`(sysctl-name "kern.maxfilesperproc")`,
+	`(sysctl-name "kern.maxproc")`,
+	`(sysctl-name "kern.maxprocperuid")`,
+	`(sysctl-name "kern.ngroups")`,
+	`(sysctl-name "kern.usrstack64")`,
+	`(sysctl-name "kern.boottime")`,
+	`(sysctl-name "vm.pagesize")`,
+}
+
 // sbplString quotes a path for a profile.
 func sbplString(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
@@ -200,7 +234,8 @@ func seatbeltProfile(binary, scratch string, files []FileGrant) string {
 	line("(allow process-fork)")
 	line("(allow signal (target same-sandbox))")
 	line("(allow process-info* (target same-sandbox))")
-	line("(allow sysctl-read)")
+	// The system's names a program reads to learn the machine it runs on, and nothing about other processes.
+	line("(allow sysctl-read %s)", strings.Join(sysctlReadable, " "))
 	// Looking at a path's attributes is needed to walk to the paths below; reading contents is not allowed by it.
 	line("(allow file-read-metadata)")
 	line("(allow file-read* (literal %s))", sbplString(binary))
@@ -276,6 +311,16 @@ func launch() error {
 			return fmt.Errorf("setting a resource limit: %w", err)
 		}
 	}
+	// macOS counts processes per user, so the cap leaves room for everything else this user runs; the host's watchdog holds the plugin to its own number.
+	if running, err := unix.SysctlKinfoProcSlice("kern.proc.uid", os.Getuid()); err == nil {
+		var old unix.Rlimit
+		if err := unix.Getrlimit(unix.RLIMIT_NPROC, &old); err == nil {
+			value := min(uint64(len(running))+limits.Processes+processSlack, old.Max)
+			if err := unix.Setrlimit(unix.RLIMIT_NPROC, &unix.Rlimit{Cur: value, Max: value}); err != nil {
+				return fmt.Errorf("setting the process limit: %w", err)
+			}
+		}
+	}
 	// Every descriptor but the standard three closes when the plugin starts.
 	for fd := 3; fd < int(limits.OpenFiles); fd++ { //nolint:gosec // G115: a small count
 		unix.CloseOnExec(fd)
@@ -317,6 +362,9 @@ func runCheck() {
 			problems = append(problems, "the environment holds "+strings.SplitN(kv, "=", 2)[0])
 		}
 	}
+	if _, err := unix.SysctlRaw("kern.procargs2", os.Getppid()); err == nil {
+		problems = append(problems, "reading the arguments of another process was allowed")
+	}
 	if err := os.WriteFile(filepath.Join(os.Getenv("TMPDIR"), "check"), []byte("ok"), 0o600); err != nil { //nolint:gosec // G703: a file in the scratch directory the host made
 		problems = append(problems, "writing to the scratch directory failed: "+err.Error())
 	}
@@ -353,12 +401,47 @@ func (unixListenConfig) listen(path string) (int, error) {
 	return fd, nil
 }
 
-// killGroup stops every process of the plugin, which the launcher made a session and process group of its own.
+// killGroup stops every process of the plugin: its process group, which the launcher made a session of its own, and then every process carrying the plugin's name, which finds those that left the group. It looks again until none is left, since one may be starting a child as it is stopped.
 func killGroup(cmd *exec.Cmd) {
 	if cmd == nil || cmd.Process == nil || cmd.Process.Pid <= 1 {
 		return
 	}
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	for range 50 {
+		stray := namedProcesses(cmd)
+		if len(stray) == 0 {
+			return
+		}
+		for _, pid := range stray {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// namedProcesses lists the live processes of this user that carry the plugin's name.
+func namedProcesses(cmd *exec.Cmd) []int {
+	if len(cmd.Args) < 3 || cmd.Args[2] == "" {
+		return nil
+	}
+	name := cmd.Args[2]
+	processes, err := unix.SysctlKinfoProcSlice("kern.proc.uid", os.Getuid())
+	if err != nil {
+		return nil
+	}
+	self := os.Getpid()
+	var pids []int
+	for _, process := range processes {
+		comm := process.Proc.P_comm[:]
+		if i := bytes.IndexByte(comm, 0); i >= 0 {
+			comm = comm[:i]
+		}
+		// SZOMB: exited and only waiting to be collected.
+		if pid := int(process.Proc.P_pid); pid != self && process.Proc.P_stat != 5 && string(comm) == name {
+			pids = append(pids, pid)
+		}
+	}
+	return pids
 }
 
 // groupTasks counts the processes only here: threads are not counted against the limit.
@@ -370,16 +453,21 @@ func groupMemory(*exec.Cmd) uint64 { return 0 }
 // groupHeldFiles is not measured here: macOS does not show another process's open files without a library call.
 func groupHeldFiles(*exec.Cmd, string) heldFiles { return heldFiles{} }
 
-// groupSize counts the processes in the plugin's process group.
+// groupSize counts the processes of the plugin: those in its process group and those carrying its name.
 func groupSize(cmd *exec.Cmd) int {
 	if cmd == nil || cmd.Process == nil {
 		return 0
 	}
-	processes, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", cmd.Process.Pid)
-	if err != nil {
-		return 0
+	members := map[int]bool{}
+	if processes, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", cmd.Process.Pid); err == nil {
+		for _, process := range processes {
+			members[int(process.Proc.P_pid)] = true
+		}
 	}
-	return len(processes)
+	for _, pid := range namedProcesses(cmd) {
+		members[pid] = true
+	}
+	return len(members)
 }
 
 // reapGroup does nothing here: the system's first process collects the plugin's dead processes.

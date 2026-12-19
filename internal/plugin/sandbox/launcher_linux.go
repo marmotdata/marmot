@@ -136,9 +136,6 @@ func execFD(fd int, args, env []string) error {
 	return fmt.Errorf("starting the plugin binary: %w", errno)
 }
 
-// processSlack is the room left above the plugin's own allowance where the kernel counts processes per user and not per sandbox: other programs of the same user must be able to grow by this much while the plugin runs without starving it of threads.
-const processSlack = 768
-
 // measureTasks finds how many processes and threads the kernel counts for this user, which nothing reports and which is more than /proc shows. It lowers its own limit and tries to fork until it finds the number at which a fork first succeeds.
 func measureTasks() (uint64, error) {
 	var old unix.Rlimit

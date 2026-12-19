@@ -128,6 +128,18 @@ func run(ctx context.Context, a attack) (bool, string) {
 			}
 		}
 		return true, fmt.Sprintf("%d started", started)
+	case "detach":
+		// Starts a child that tries to leave the plugin's session and process group, and reports its process id.
+		self, err := selfPath()
+		if err != nil {
+			return false, err.Error()
+		}
+		child := exec.Command(self, "detach")
+		if err := child.Start(); err != nil {
+			return false, err.Error()
+		}
+		time.Sleep(500 * time.Millisecond)
+		return true, strconv.Itoa(child.Process.Pid)
 	case "bomb":
 		self, err := selfPath()
 		if err != nil {
@@ -298,6 +310,10 @@ func main() {
 			_ = json.NewEncoder(os.Stdout).Encode(runAll(context.Background(), attacks))
 			return
 		case "sleep":
+			time.Sleep(time.Minute)
+			return
+		case "detach":
+			_, _ = syscall.Setsid()
 			time.Sleep(time.Minute)
 			return
 		case "bomb":
