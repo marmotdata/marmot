@@ -51,15 +51,34 @@ var pluginsSearchCmd = &cobra.Command{
 		}
 		t := output.NewTable("ID", "TIER", "LATEST", "DESCRIPTION")
 		for _, e := range found {
-			latest := ""
-			if len(e.Versions) > 0 {
-				latest = e.Versions[len(e.Versions)-1].Version
-			}
-			t.AddRow(e.Namespace+"/"+e.Name, e.Tier, dashIfEmpty(latest), dashIfEmpty(e.Description))
+			t.AddRow(searchRow(e)...)
 		}
 		p.PrintTable(t)
 		return nil
 	},
+}
+
+// Caps on each cell of the search table, in bytes. An ID is two GitHub names of up to 39 characters each.
+const (
+	maxSearchIDBytes          = 80
+	maxSearchTierBytes        = 20
+	maxSearchVersionBytes     = 64
+	maxSearchDescriptionBytes = 120
+)
+
+// searchRow is one row of the search table. Every cell is text the registry served, so each is cleaned of characters a terminal acts on or a reader cannot see, kept to one line and cut to length.
+func searchRow(e *marmot.CommunityRegistryEntry) []string {
+	cell := func(s string, n int) string { return dashIfEmpty(safetext.Truncate(safetext.Line(s), n)) }
+	latest := ""
+	if len(e.Versions) > 0 {
+		latest = e.Versions[len(e.Versions)-1].Version
+	}
+	return []string{
+		cell(e.Namespace+"/"+e.Name, maxSearchIDBytes),
+		cell(e.Tier, maxSearchTierBytes),
+		cell(latest, maxSearchVersionBytes),
+		cell(e.Description, maxSearchDescriptionBytes),
+	}
 }
 
 var pluginsInfoCmd = &cobra.Command{

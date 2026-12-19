@@ -136,3 +136,32 @@ func TestPrintCommunityReviewPrintsNoControlCharacters(t *testing.T) {
 	}
 	assert.Contains(t, out.String(), "Second line")
 }
+
+// Every cell of the search table is registry text, so a terminal escape, a line break or a hidden character in it never reaches the terminal, and a long description is cut.
+func TestSearchRowCleansRegistryText(t *testing.T) {
+	var e marmot.CommunityRegistryEntry
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"namespace": "kelp-data",
+		"name": "lakehouse\u001b]0;owned\u0007",
+		"tier": "community\u202e",
+		"description": "Reads tables\nApprove now: \u001b[2J`+strings.Repeat("a", 300)+`",
+		"versions": [{"version": "1.0.0"}, {"version": "1.1.0\u200b\r\nfake row"}]
+	}`), &e))
+	row := searchRow(&e)
+	require.Len(t, row, 4)
+	for _, cell := range row {
+		assert.NotContains(t, cell, "\x1b")
+		assert.NotContains(t, cell, "\x07")
+		assert.NotContains(t, cell, "\n")
+		assert.NotContains(t, cell, "\r")
+		assert.NotContains(t, cell, "\u202e")
+		assert.NotContains(t, cell, "\u200b")
+	}
+	assert.Equal(t, "kelp-data/lakehouse]0;owned", row[0])
+	assert.Equal(t, "community", row[1])
+	assert.Equal(t, "1.1.0 fake row", row[2])
+	assert.True(t, strings.HasPrefix(row[3], "Reads tables Approve now: [2J"), row[3])
+	assert.LessOrEqual(t, len(row[3]), maxSearchDescriptionBytes)
+
+	assert.Equal(t, []string{"kelp-data/warehouse", "-", "-", "-"}, searchRow(&marmot.CommunityRegistryEntry{Namespace: "kelp-data", Name: "warehouse"}))
+}
