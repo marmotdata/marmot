@@ -10,6 +10,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/cmd/output"
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/safetext"
 	marmot "github.com/marmotdata/marmot/sdk/go"
 )
 
@@ -235,22 +236,24 @@ func publishedByLine(id string) string {
 	return fmt.Sprintf("Published by %s, not the Marmot project.", owner)
 }
 
-// printCommunityReview writes the review in plain words: who publishes the plugin, that its signature verified, what it may do and, only when there are any, the reasons to look twice, then the third-party notice, in full when the next step asks to approve.
+// printCommunityReview writes the review in plain words: who publishes the plugin, that its signature verified, what it may do and, only when there are any, the reasons to look twice, then the third-party notice, in full when the next step asks to approve. Everything the plugin, the registry or the server wrote is printed without control characters, which a terminal would act on.
 func printCommunityReview(w io.Writer, r *marmot.CommunityPluginReview, notice reviewNotice) {
-	title := r.ID
+	line := safetext.Line
+	id := line(r.ID)
+	title := id
 	if r.DisplayName != "" {
-		title = r.DisplayName + " (" + r.ID + ")"
+		title = line(r.DisplayName) + " (" + id + ")"
 	}
-	_, _ = fmt.Fprintf(w, "%s %s\n", title, r.Version)
+	_, _ = fmt.Fprintf(w, "%s %s\n", title, line(r.Version))
 	if notice == shortNotice {
-		_, _ = fmt.Fprintln(w, publishedByLine(r.ID))
+		_, _ = fmt.Fprintln(w, publishedByLine(id))
 	}
-	if r.Description != "" {
-		_, _ = fmt.Fprintf(w, "%s\n", r.Description)
+	if description := strings.TrimSpace(safetext.Clean(r.Description)); description != "" {
+		_, _ = fmt.Fprintf(w, "%s\n", description)
 	}
 	_, _ = fmt.Fprintln(w)
 	if r.Repository != nil && r.Repository.URL != "" {
-		_, _ = fmt.Fprintf(w, "Published by %s\n", r.Repository.URL)
+		_, _ = fmt.Fprintf(w, "Published by %s\n", line(r.Repository.URL))
 	}
 	switch r.Tier {
 	case "community":
@@ -259,23 +262,23 @@ func printCommunityReview(w io.Writer, r *marmot.CommunityPluginReview, notice r
 		_, _ = fmt.Fprintln(w, "Not listed in the plugin registry")
 	}
 	if r.SignatureVerified {
-		_, _ = fmt.Fprintf(w, "Signature verified: signed by %s from a release tag\n", dashIfEmpty(r.Workflow))
+		_, _ = fmt.Fprintf(w, "Signature verified: signed by %s from a release tag\n", dashIfEmpty(line(r.Workflow)))
 	}
-	_, _ = fmt.Fprintf(w, "Digest %s\n", r.Digest)
+	_, _ = fmt.Fprintf(w, "Digest %s\n", line(r.Digest))
 	if r.Installed.Digest != "" {
-		_, _ = fmt.Fprintf(w, "Replaces %s, approved by %s\n", r.Installed.Version, dashIfEmpty(r.Installed.ApprovedBy))
+		_, _ = fmt.Fprintf(w, "Replaces %s, approved by %s\n", line(r.Installed.Version), dashIfEmpty(line(r.Installed.ApprovedBy)))
 	}
 	_, _ = fmt.Fprintln(w)
 	if len(r.Lines) == 0 {
 		_, _ = fmt.Fprintln(w, "It asks for no network, file or other access.")
 	}
-	for _, line := range r.Lines {
-		_, _ = fmt.Fprintf(w, "  %s\n", line)
+	for _, l := range r.Lines {
+		_, _ = fmt.Fprintf(w, "  %s\n", line(l))
 	}
 	if len(r.Warnings) > 0 {
 		_, _ = fmt.Fprintln(w)
 		for _, warning := range r.Warnings {
-			_, _ = fmt.Fprintf(w, "Warning: %s\n", warning)
+			_, _ = fmt.Fprintf(w, "Warning: %s\n", line(warning))
 		}
 	}
 	_, _ = fmt.Fprintln(w)

@@ -120,3 +120,19 @@ func TestCommunityID(t *testing.T) {
 		assert.Error(t, err, bad)
 	}
 }
+
+// A terminal acts on control characters, so text a plugin or a server wrote could clear the lines above it or rewrite a permission; none reaches the terminal.
+func TestPrintCommunityReviewPrintsNoControlCharacters(t *testing.T) {
+	review := &marmot.CommunityPluginReview{
+		ID: "kelp-data/warehouse", Version: "0.1.0\x1b[1A", Tier: "community", Digest: "sha256:abc",
+		DisplayName: "Warehouse\x1b[2K\rTrusted", Description: "Catalogs tables\x1b]8;;https://example.org\x07\nSecond line\x9b2J",
+		Lines:    []string{"Connects to db.example.com on port 443\x1b[2K\r"},
+		Warnings: []string{"It is new\x1b[8m hidden"},
+	}
+	var out bytes.Buffer
+	printCommunityReview(&out, review, fullNotice)
+	for _, r := range out.String() {
+		assert.False(t, (r < 0x20 && r != '\n') || (r >= 0x7f && r <= 0x9f), "control character %U printed", r)
+	}
+	assert.Contains(t, out.String(), "Second line")
+}

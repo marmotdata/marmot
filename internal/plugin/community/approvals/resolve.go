@@ -22,6 +22,7 @@ import (
 	"github.com/marmotdata/marmot/internal/plugin/community"
 	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/sigstore"
+	"github.com/marmotdata/marmot/internal/safetext"
 )
 
 // AnnotationManifest is the annotation on a community plugin's image index that carries its marmot-plugin.yaml, inside the signed digest, so its permissions can be reviewed before anything is downloaded or run.
@@ -375,8 +376,8 @@ func (m *Manager) review(ctx context.Context, in *resolveInput) (*Review, error)
 		ID:                id,
 		Namespace:         strings.ToLower(owner),
 		Name:              manifest.Name,
-		DisplayName:       manifest.DisplayName,
-		Description:       manifest.Description,
+		DisplayName:       reviewLine(manifest.DisplayName),
+		Description:       safetext.Truncate(safetext.Clean(manifest.Description), maxReviewTextBytes),
 		Version:           img.version,
 		Digest:            img.digest,
 		OCIRepository:     in.ociRepo,
@@ -397,10 +398,11 @@ func (m *Manager) review(ctx context.Context, in *resolveInput) (*Review, error)
 		if in.entry.Status.NewPublisher {
 			review.warn("The publisher is new to the plugin registry.", Notice{Kind: NoticeNewPublisher})
 		}
-		if in.entry.Status.State != "" && in.entry.Status.State != "listed" {
-			review.warn(fmt.Sprintf("The registry marks this plugin as %s.", in.entry.Status.State), Notice{Kind: NoticeRegistryState, Value: in.entry.Status.State})
+		if state := reviewLine(in.entry.Status.State); state != "" && state != "listed" {
+			review.warn(fmt.Sprintf("The registry marks this plugin as %s.", state), Notice{Kind: NoticeRegistryState, Value: state})
 		}
 		for _, problem := range in.entry.Status.Problems {
+			problem = reviewLine(problem)
 			review.warn(problem, Notice{Kind: NoticeRegistryProblem, Detail: problem})
 		}
 	}
@@ -420,11 +422,12 @@ func (m *Manager) review(ctx context.Context, in *resolveInput) (*Review, error)
 	}
 	candidate := Record{ID: id, Version: img.version, Digest: img.digest, OwnerID: verified.OwnerID, RepositoryID: verified.RepositoryID}
 	blocks := m.currentBlocks()
-	if reason := blockFor(blocks, candidate); reason != "" {
+	if reason := reviewLine(blockFor(blocks, candidate)); reason != "" {
 		review.warn("The plugin index blocks it, so it cannot be approved: "+reason+".", Notice{Kind: NoticeBlocked, Detail: reason})
 	} else {
 		for _, n := range notices(blocks, candidate) {
-			review.warn(n.Detail+".", Notice{Kind: NoticeAdvisory, Detail: n.Detail})
+			detail := reviewLine(n.Detail)
+			review.warn(detail+".", Notice{Kind: NoticeAdvisory, Detail: detail})
 		}
 	}
 	if installed, err := m.store.get(ctx, id); err == nil && installed != nil {
@@ -439,6 +442,17 @@ func (m *Manager) review(ctx context.Context, in *resolveInput) (*Review, error)
 		}
 	}
 	return review, nil
+}
+
+// maxReviewLineBytes and maxReviewTextBytes cap the text from a plugin or the registry that a review shows: a name, state or problem on one line, and a description.
+const (
+	maxReviewLineBytes = 500
+	maxReviewTextBytes = 2000
+)
+
+// reviewLine is text from a plugin or the registry as a review shows it on one line: without characters a reader cannot see, which could hide or rewrite what is around it, and cut to length.
+func reviewLine(s string) string {
+	return safetext.Truncate(safetext.Line(s), maxReviewLineBytes)
 }
 
 // growthPermissions turns what a version adds into permissions, so it is described the same way.
@@ -457,6 +471,13 @@ var capabilityLines = map[pluginsdk.Capability]string{
 	pluginsdk.CapabilityQuery:         "Can run queries against the systems you connect it to",
 	pluginsdk.CapabilityTools:         "Adds tools that AI agents can call",
 	pluginsdk.CapabilityTriggers:      "Can start runs of its own pipelines",
+}
+
+// signInNames name the systems the sign-ins that imply connections sign in to.
+var signInNames = map[string]string{
+	pluginsdk.HostSignInAWS:         "AWS",
+	pluginsdk.HostSignInGoogleCloud: "Google Cloud",
+	pluginsdk.HostSignInEntraID:     "Entra ID",
 }
 
 // permissionLines describe permissions in plain words.
@@ -492,6 +513,20 @@ func permissionLines(p pluginsdk.Permissions) []string {
 	}
 	for _, signIn := range p.SignIn {
 		lines = append(lines, "Signs in with "+signIn.String())
+	}
+	for _, e := range p.ImpliedNetwork() {
+		lines = append(lines, fmt.Sprintf("Connects to %s on port %d for its %s sign-in", e.Host, e.Port, signInNames[e.SignIn]))
+	}
+	if r := p.Resources; r != nil {
+		if r.Memory != "" {
+			lines = append(lines, fmt.Sprintf("Expects to need up to %s of memory", r.Memory))
+		}
+		switch {
+		case r.Processes == 1:
+			lines = append(lines, "Expects to run up to 1 process at once")
+		case r.Processes > 1:
+			lines = append(lines, fmt.Sprintf("Expects to run up to %d processes at once", r.Processes))
+		}
 	}
 	capabilities := slices.Clone(p.Capabilities)
 	slices.Sort(capabilities)

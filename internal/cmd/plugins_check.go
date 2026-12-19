@@ -12,6 +12,7 @@ import (
 
 	"github.com/marmotdata/marmot/internal/plugin/community/check"
 	"github.com/marmotdata/marmot/internal/plugin/sigstore"
+	"github.com/marmotdata/marmot/internal/safetext"
 )
 
 var pluginsCheckReleaseCmd = &cobra.Command{
@@ -98,7 +99,7 @@ func printCheckReport(w io.Writer, r *check.Report) {
 	fmt.Fprintf(w, "%s\n", id)
 	if r.Name != "" {
 		owner, _, _ := strings.Cut(r.Repository, "/")
-		fmt.Fprintf(w, "  plugin       %s/%s %s\n", strings.ToLower(owner), r.Name, r.Version)
+		fmt.Fprintf(w, "  plugin       %s/%s %s\n", strings.ToLower(owner), safetext.Line(r.Name), safetext.Line(r.Version))
 	}
 	for _, name := range []string{check.CheckManifest, check.CheckSignature, check.CheckPermissions} {
 		line := fmt.Sprintf("  %-12s %s", name, r.Checks[name])
@@ -108,10 +109,10 @@ func printCheckReport(w io.Writer, r *check.Report) {
 		fmt.Fprintln(w, line)
 	}
 	for _, p := range r.Problems {
-		fmt.Fprintf(w, "FAIL %s\n", p)
+		fmt.Fprintf(w, "FAIL %s\n", safetext.Line(fmt.Sprint(p)))
 	}
 	for _, p := range r.Warnings {
-		fmt.Fprintf(w, "WARN %s\n", p)
+		fmt.Fprintf(w, "WARN %s\n", safetext.Line(fmt.Sprint(p)))
 	}
 	if r.OK {
 		fmt.Fprintln(w, "All checks passed.")
