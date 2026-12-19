@@ -71,7 +71,7 @@ If the key is lost or changes, Marmot won't start, because it can't read the ses
 
 ## Use a managed PostgreSQL
 
-Marmot keeps everything in PostgreSQL 14 or later. A managed database, or [CloudNativePG](Helm.md#database) on Kubernetes, gives you failover and snapshots. The embedded PostgreSQL in the Helm chart and the `postgres` container in the Compose file are for trials only.
+Marmot keeps everything in PostgreSQL 15 or later. A managed database, or [CloudNativePG](Helm.md#database) on Kubernetes, gives you failover and snapshots. The embedded PostgreSQL in the Helm chart and the `postgres` container in the Compose file are for trials only.
 
 Point Marmot at the database with TLS, and keep the password in the environment:
 

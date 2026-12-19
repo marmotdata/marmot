@@ -77,7 +77,7 @@ server:
 
 ## Database
 
-Marmot needs PostgreSQL 14 or later, and a database user that can create tables and indexes.
+Marmot needs PostgreSQL 15 or later, and a database user that can create tables and indexes.
 
 | Key                      | Description                              | Default     |
 | ------------------------ | ---------------------------------------- | ----------- |
