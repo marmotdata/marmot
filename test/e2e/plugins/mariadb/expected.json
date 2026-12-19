@@ -28,7 +28,7 @@
         "host": "${HOST}",
         "port": ${PORT},
         "database": "shop",
-        "server_version": "11.8.10-MariaDB-ubu2404",
+        "server_version": "13.1.2-MariaDB-ubu2604",
         "character_set": "utf8mb4",
         "collation": "utf8mb4_uca1400_ai_ci"
       }

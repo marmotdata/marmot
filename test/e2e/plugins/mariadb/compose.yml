@@ -1,7 +1,7 @@
 # The MariaDB server the mariadb plugin test seeds and discovers. Pinned by digest; the tag is a note.
 services:
   mariadb:
-    image: mariadb@sha256:f9c8e1499321d4fef75cd16828bfa6e64a108710ab50c27a27e27812f22afc24 # mariadb:11.8
+    image: mariadb@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c # mariadb:13.1.2
     environment:
       MARIADB_ROOT_PASSWORD: root
       MARIADB_DATABASE: shop
