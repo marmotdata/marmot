@@ -38,13 +38,13 @@ func newViewDefinition(v *view.View, ident icetable.Identifier, mrnValue string)
 	}
 	for _, rep := range ver.Representations {
 		dialect := strings.ToLower(rep.Dialect)
-		if !lineageDialects[dialect] || rep.Sql == "" {
+		if !lineageDialects[dialect] || rep.SQL == "" {
 			continue
 		}
 		return viewDefinition{
 			mrn:              mrnValue,
 			name:             strings.Join(ident, "."),
-			sql:              rep.Sql,
+			sql:              rep.SQL,
 			dialect:          dialect,
 			defaultCatalog:   ver.DefaultCatalog,
 			defaultNamespace: cmp.Or(strings.Join(ver.DefaultNamespace, "."), namespacePath(ident)),

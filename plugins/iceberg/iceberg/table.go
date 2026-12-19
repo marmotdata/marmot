@@ -35,7 +35,7 @@ func (s *Source) discoverTables(ctx context.Context, namespaces map[string]iceta
 
 			tbl, err := s.cat.LoadTable(ctx, ident)
 			if err != nil {
-				tableName := catalog.TableNameFromIdent(ident)
+				tableName := catalog.ObjectNameFromIdent(ident)
 				log.Warn().Err(err).Str("table", tableName).Str("namespace", nsPath).Msg("Failed to load table")
 				continue
 			}
@@ -69,7 +69,7 @@ func (s *Source) discoverViews(ctx context.Context, namespaces map[string]icetab
 
 			v, err := vc.LoadView(ctx, ident)
 			if err != nil {
-				viewName := catalog.TableNameFromIdent(ident)
+				viewName := catalog.ObjectNameFromIdent(ident)
 				log.Warn().Err(err).Str("view", viewName).Str("namespace", nsPath).Msg("Failed to load view")
 				continue
 			}
@@ -87,7 +87,7 @@ func (s *Source) discoverViews(ctx context.Context, namespaces map[string]icetab
 
 func (s *Source) createTableAsset(tbl *icetable.Table, ident icetable.Identifier) pluginsdk.Asset {
 	metadata := make(map[string]interface{})
-	tableName := catalog.TableNameFromIdent(ident)
+	tableName := catalog.ObjectNameFromIdent(ident)
 	meta := tbl.Metadata()
 
 	// The namespace this table belongs to, written as its own key rather
@@ -98,7 +98,7 @@ func (s *Source) createTableAsset(tbl *icetable.Table, ident icetable.Identifier
 	metadata["namespace"] = namespacePath(ident)
 	metadata["table_uuid"] = meta.TableUUID().String()
 	metadata["location"] = meta.Location()
-	metadata["format_version"] = meta.Version()
+	metadata["format_version"] = meta.FormatVersion()
 	metadata["last_updated_ms"] = meta.LastUpdatedMillis()
 
 	var schemaMap map[string]string
@@ -165,7 +165,7 @@ func (s *Source) createTableAsset(tbl *icetable.Table, ident icetable.Identifier
 
 func (s *Source) createViewAsset(v *view.View, ident icetable.Identifier) pluginsdk.Asset {
 	metadata := make(map[string]interface{})
-	viewName := catalog.TableNameFromIdent(ident)
+	viewName := catalog.ObjectNameFromIdent(ident)
 	meta := v.Metadata()
 
 	metadata["namespace"] = namespacePath(ident)
@@ -184,7 +184,7 @@ func (s *Source) createViewAsset(v *view.View, ident icetable.Identifier) plugin
 	sqlLang := "SQL"
 	if ver := v.CurrentVersion(); ver != nil {
 		if len(ver.Representations) > 0 {
-			query = &ver.Representations[0].Sql
+			query = &ver.Representations[0].SQL
 			if dialect := ver.Representations[0].Dialect; dialect != "" {
 				metadata["sql_dialect"] = dialect
 			}

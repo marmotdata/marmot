@@ -195,10 +195,10 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 			return nil, fmt.Errorf("creating AWS config: %w", err)
 		}
 
-		glueOpts := []gluecat.Option{gluecat.WithAwsConfig(awsCfg)}
+		glueOpts := []gluecat.Option{gluecat.WithAWSConfig(awsCfg)}
 		if config.GlueCatalogID != "" {
-			glueOpts = append(glueOpts, gluecat.WithAwsProperties(gluecat.AwsProperties{
-				gluecat.CatalogIdKey: config.GlueCatalogID,
+			glueOpts = append(glueOpts, gluecat.WithAWSProperties(gluecat.AWSProperties{
+				gluecat.CatalogIDKey: config.GlueCatalogID,
 			}))
 		}
 		glueCat, err := gluecat.NewCatalog(glueOpts...)
