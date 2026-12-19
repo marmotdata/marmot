@@ -1,7 +1,7 @@
 # The ClickHouse server the clickhouse plugin test seeds and discovers over the native protocol. Pinned by digest; the tag is a note.
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server@sha256:0152dd511befe6a2c2ef53e930726179669b08116da78500b37c51c96ff5ee77 # clickhouse/clickhouse-server:25.8.33.6
+    image: clickhouse/clickhouse-server@sha256:4f474ff215a7c996cc6d780ec13d371fac5ebbd72a3109c20a355256cb685699 # clickhouse/clickhouse-server:26.11.25.11
     environment:
       CLICKHOUSE_USER: marmot
       CLICKHOUSE_PASSWORD: marmot

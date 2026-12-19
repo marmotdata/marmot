@@ -1,6 +1,6 @@
 # clickhouse
 
-`compose.yml` starts ClickHouse 25.8 (pinned by digest) with user `marmot`; the test reaches it over the native protocol on the published port 9000, without TLS.
+`compose.yml` starts ClickHouse 26.11 (pinned by digest) with user `marmot`; the test reaches it over the native protocol on the published port 9000, without TLS.
 
 `fixture/seed.sql` creates database `shop` (with a comment) holding two MergeTree tables (one with a column default, comments and a primary key distinct from its sorting key), a SummingMergeTree target table, a materialized view writing into it and a plain view, then inserts rows. The server's own `default` database is catalogued too.
 
