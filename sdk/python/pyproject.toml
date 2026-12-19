@@ -23,12 +23,12 @@ classifiers = [
 ]
 dependencies = [
     "httpx>=0.28.1",
-    "typing-extensions>=4.7.1",
-    "python-dateutil>=2.8.2",
-    "pydantic>=2.11",
-    "lazy-imports (>=1,<2)",
-    "pyyaml>=6.0",
-    "strenum",
+    "typing-extensions>=4.16.0",
+    "python-dateutil>=2.9.0.post0",
+    "pydantic>=2.14.4",
+    "lazy-imports (>=1.2.0,<2)",
+    "pyyaml>=6.0.5",
+    "strenum>=0.5.0",
 ]
 
 [project.urls]
@@ -38,22 +38,22 @@ Issues = "https://github.com/marmotdata/marmot/issues"
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.4.2",
-    "pytest-asyncio>=0.23",
-    "pytest-cov>= 2.8.1",
-    "types-python-dateutil>= 2.8.19.14",
-    "pytest-httpx>=0.30",
-    "ruff>=0.6",
-    "mypy>=1.11",
-    "types-PyYAML>=6.0",
-    "pip>=26.2",
-    "pip-audit>=2.7; python_version >= '3.11'",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "types-python-dateutil>=2.9.0.20261218",
+    "pytest-httpx>=0.36.2",
+    "ruff>=0.17.8",
+    "mypy>=2.5.0",
+    "types-PyYAML>=6.0.12.20261217",
+    "pip>=26.3.1",
+    "pip-audit>=2.10.1; python_version >= '3.11'",
 ]
 langchain = [
     "langchain-core>=0.3",
 ]
 claude-agent = [
-    "claude-agent-sdk>=0.1",
+    "claude-agent-sdk>=0.2.200",
 ]
 
 [tool.hatch.build.targets.wheel]

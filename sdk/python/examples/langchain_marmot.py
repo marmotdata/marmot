@@ -51,7 +51,14 @@ def _scripted_model() -> FakeMessagesListChatModel:
     """Stands in for a provider: replies once, with token usage attached."""
     reply = AIMessage(
         content="The orders table is the primary sales fact table.",
-        usage_metadata=UsageMetadata(input_tokens=120, output_tokens=18, total_tokens=138),
+        # The empty breakdowns are optional, but langchain-core marks them with typing.NotRequired, which a type check for Python 3.10 cannot see
+        usage_metadata=UsageMetadata(
+            input_tokens=120,
+            output_tokens=18,
+            total_tokens=138,
+            input_token_details={},
+            output_token_details={},
+        ),
     )
     return FakeMessagesListChatModel(responses=[reply])
 
