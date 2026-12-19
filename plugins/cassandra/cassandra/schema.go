@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gocql/gocql"
+	gocql "github.com/apache/cassandra-gocql-driver/v2"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 )
 
@@ -85,8 +85,7 @@ func (s *Source) clusterInfo(ctx context.Context) (clusterInfo, error) {
 
 	var info clusterInfo
 	err := s.session.Query(`SELECT release_version, cluster_name, data_center FROM system.local`).
-		WithContext(ctx).
-		Scan(&info.Version, &info.Name, &info.Datacenter)
+		ScanContext(ctx, &info.Version, &info.Name, &info.Datacenter)
 	if err != nil {
 		return clusterInfo{}, fmt.Errorf("querying system.local: %w", err)
 	}
@@ -98,8 +97,7 @@ func (s *Source) listKeyspaces(ctx context.Context) ([]keyspaceInfo, error) {
 	defer cancel()
 
 	iter := s.session.Query(`SELECT keyspace_name, durable_writes, replication FROM system_schema.keyspaces`).
-		WithContext(ctx).
-		Iter()
+		IterContext(ctx)
 
 	var keyspaces []keyspaceInfo
 	var ks keyspaceInfo
@@ -124,8 +122,7 @@ func (s *Source) listTables(ctx context.Context, keyspace string) ([]tableInfo, 
 		       gc_grace_seconds, bloom_filter_fp_chance, caching, flags
 		FROM system_schema.tables
 		WHERE keyspace_name = ?`, keyspace).
-		WithContext(ctx).
-		Iter()
+		IterContext(ctx)
 
 	var tables []tableInfo
 	var t tableInfo
@@ -150,8 +147,7 @@ func (s *Source) listViews(ctx context.Context, keyspace string) ([]viewInfo, er
 		SELECT view_name, base_table_name, include_all_columns, where_clause, comment, id
 		FROM system_schema.views
 		WHERE keyspace_name = ?`, keyspace).
-		WithContext(ctx).
-		Iter()
+		IterContext(ctx)
 
 	var views []viewInfo
 	var v viewInfo
@@ -178,8 +174,7 @@ func (s *Source) listColumns(ctx context.Context, keyspace string) (map[string][
 		SELECT table_name, column_name, clustering_order, kind, position, type
 		FROM system_schema.columns
 		WHERE keyspace_name = ?`, keyspace).
-		WithContext(ctx).
-		Iter()
+		IterContext(ctx)
 
 	columns := make(map[string][]columnInfo)
 	var c columnInfo
@@ -205,8 +200,7 @@ func (s *Source) listIndexes(ctx context.Context, keyspace string) (map[string][
 		SELECT table_name, index_name, kind, options
 		FROM system_schema.indexes
 		WHERE keyspace_name = ?`, keyspace).
-		WithContext(ctx).
-		Iter()
+		IterContext(ctx)
 
 	indexes := make(map[string][]indexInfo)
 	var idx indexInfo
@@ -229,8 +223,7 @@ func (s *Source) listUserTypes(ctx context.Context, keyspace string) ([]userType
 		SELECT type_name, field_names, field_types
 		FROM system_schema.types
 		WHERE keyspace_name = ?`, keyspace).
-		WithContext(ctx).
-		Iter()
+		IterContext(ctx)
 
 	var types []userType
 	var t userType

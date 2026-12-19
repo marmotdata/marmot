@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gocql/gocql"
+	gocql "github.com/apache/cassandra-gocql-driver/v2"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/rs/zerolog/log"
 	"gopkg.in/inf.v0"
@@ -46,7 +46,7 @@ func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawCon
 
 	log.Debug().Str("keyspace", keyspace).Str("table", table).Msg("Fetching sample data")
 
-	iter := session.Query(query).WithContext(fetchCtx).Iter()
+	iter := session.Query(query).IterContext(fetchCtx)
 	names, rows, err := scanRows(iter)
 	if err != nil {
 		return nil, nil, fmt.Errorf("querying %s.%s: %w", keyspace, table, err)
@@ -142,11 +142,11 @@ func addNullableDest(row map[string]interface{}, c gocql.ColumnInfo) error {
 
 // nullableDest returns a **T for the Go type gocql maps the CQL type to.
 func nullableDest(t gocql.TypeInfo) (interface{}, error) {
-	value, err := t.NewWithError()
-	if err != nil {
-		return nil, err
+	zero := t.Zero()
+	if zero == nil {
+		return nil, fmt.Errorf("no Go type for CQL type %v", t.Type())
 	}
-	return reflect.New(reflect.TypeOf(value)).Interface(), nil
+	return reflect.New(reflect.PointerTo(reflect.TypeOf(zero))).Interface(), nil
 }
 
 // convertValue renders a gocql value as something JSON can carry: ids,
@@ -185,7 +185,7 @@ func convertValue(v interface{}) interface{} {
 
 	rv := reflect.ValueOf(v)
 	switch rv.Kind() {
-	case reflect.Ptr:
+	case reflect.Pointer:
 		if rv.IsNil() {
 			return nil
 		}

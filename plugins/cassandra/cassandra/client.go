@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gocql/gocql"
+	gocql "github.com/apache/cassandra-gocql-driver/v2"
 	"github.com/rs/zerolog/log"
 )
 
@@ -58,6 +58,8 @@ func clusterConfig(config *Config) *gocql.ClusterConfig {
 	// Read-only metadata queries need no more than one connection per node.
 	cluster.NumConns = 1
 	cluster.Logger = driverLogger{}
+	// The plugin reads system_schema itself, so the driver caches only keyspace replication, which token-aware routing needs, rather than every table and column as its default does.
+	cluster.Metadata.CacheMode = gocql.KeyspaceOnly
 
 	if config.Username != "" {
 		cluster.Authenticator = gocql.PasswordAuthenticator{
@@ -67,7 +69,7 @@ func clusterConfig(config *Config) *gocql.ClusterConfig {
 	}
 
 	if config.Datacenter != "" {
-		cluster.HostFilter = gocql.DataCentreHostFilter(config.Datacenter)
+		cluster.HostFilter = gocql.DataCenterHostFilter(config.Datacenter)
 		cluster.PoolConfig.HostSelectionPolicy = gocql.TokenAwareHostPolicy(gocql.DCAwareRoundRobinPolicy(config.Datacenter))
 	}
 
@@ -93,13 +95,18 @@ func connect(config *Config) (*gocql.Session, error) {
 	return session, nil
 }
 
-// driverLogger routes gocql's own messages through zerolog at debug level,
-// so the host's log stays readable while driver chatter is still available
-// when debugging a connection.
+// driverLogger routes gocql's own messages through zerolog at debug level, whatever level the driver gives them, so the host's log stays readable while driver chatter is still available when debugging a connection.
 type driverLogger struct{}
 
-func (driverLogger) Print(v ...interface{}) { log.Debug().Msg(strings.TrimSpace(fmt.Sprint(v...))) }
-func (driverLogger) Printf(format string, v ...interface{}) {
-	log.Debug().Msg(strings.TrimSpace(fmt.Sprintf(format, v...)))
+func (driverLogger) Error(msg string, fields ...gocql.LogField)   { debugLog(msg, fields) }
+func (driverLogger) Warning(msg string, fields ...gocql.LogField) { debugLog(msg, fields) }
+func (driverLogger) Info(msg string, fields ...gocql.LogField)    { debugLog(msg, fields) }
+func (driverLogger) Debug(msg string, fields ...gocql.LogField)   { debugLog(msg, fields) }
+
+func debugLog(msg string, fields []gocql.LogField) {
+	event := log.Debug()
+	for _, f := range fields {
+		event = event.Interface(f.Name, f.Value.Any())
+	}
+	event.Msg(strings.TrimSpace(msg))
 }
-func (driverLogger) Println(v ...interface{}) { log.Debug().Msg(strings.TrimSpace(fmt.Sprintln(v...))) }
