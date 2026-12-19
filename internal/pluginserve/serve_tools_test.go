@@ -2,6 +2,8 @@ package pluginserve
 
 import (
 	"context"
+	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -147,7 +149,14 @@ type toolServer struct {
 // serveTools runs a serving process for a fresh source. policy is the policy file's body with SOURCE standing for the source's name, or empty for no policy.
 func (h *harness) serveTools(hub *Hub, allow bool, policy string) *toolServer {
 	h.t.Helper()
+	return h.serveToolsWith(hub, allow, policy, testToolManifest())
+}
+
+// serveToolsWith is serveTools for a plugin whose manifest is specs.
+func (h *harness) serveToolsWith(hub *Hub, allow bool, policy string, specs []pluginsdk.ToolSpec) *toolServer {
+	h.t.Helper()
 	a := &toolServer{source: newSourceName(), principal: servePrincipal(), runner: newFakePluginTools()}
+	a.runner.specs = specs
 	a.auditPath = filepath.Join(h.t.TempDir(), "audit.log")
 	var err error
 	a.audit, err = OpenAuditLog(a.auditPath)
@@ -255,6 +264,81 @@ func TestServeToolsPlanAndExecuteEndToEnd(t *testing.T) {
 	assert.Equal(t, testManifestDigest, entries[1].ManifestDigest)
 	assert.NotEmpty(t, entries[2].ReceiptSignature)
 	assert.Empty(t, entries[2].StatementSHA256, "a tool has no statement")
+}
+
+// TestServeToolsCarryALongParameter sends a parameter as long as a tool may declare, such as a page a tool writes, through a replica holding the session and a forwarding one, then approves and executes it: the whole value reaches the plugin, the approval covers it, and the audit log records its hash alone. One byte over the declared bound is refused before the plugin.
+func TestServeToolsCarryALongParameter(t *testing.T) {
+	h := newHarness(t)
+	connected, other := h.startHub(), h.startHub()
+	writePage := pluginsdk.ToolSpec{
+		Name: "write_page", Version: 1, Title: "Write page", Description: "Replaces a page's text",
+		Targets:       []pluginsdk.TargetKind{"test/page"},
+		Reversibility: pluginsdk.ReversibilitySelfHealing, Risk: pluginsdk.RiskBounded,
+		Params: []pluginsdk.ToolParam{
+			{Name: "namespace", Description: "Namespace", Type: pluginsdk.ParamString, Required: true, MaxLength: 63},
+			{Name: "text", Description: "The page", Type: pluginsdk.ParamString, Required: true, MaxLength: pluginsdk.MaxLongStringParamLength, Multiline: true},
+		},
+	}
+	specs := append(testToolManifest(), writePage)
+	require.NoError(t, pluginsdk.ValidateManifest(specs))
+	a := h.serveToolsWith(connected, true, approvalsYAML()+"sources:\n  SOURCE:\n    query: false\n    tools:\n      write_page: {}\n", specs)
+	digest := pluginsdk.ManifestDigest(specs)
+
+	page := strings.Repeat("A line of the page.\n", pluginsdk.MaxLongStringParamLength/20)
+	page += strings.Repeat("x", pluginsdk.MaxLongStringParamLength-len(page))
+	require.Len(t, page, pluginsdk.MaxLongStringParamLength)
+
+	for name, hub := range map[string]*Hub{"from the replica holding the session": connected, "through a forwarding replica": other} {
+		t.Run(name, func(t *testing.T) {
+			call := a.call("write_page", map[string]any{"namespace": "payments", "text": page})
+			call.ManifestDigest = digest
+			plan, receipt, err := hub.PlanTool(h.ctx, call)
+			require.NoError(t, err)
+			require.True(t, receipt.Verified(), receipt.Problem)
+
+			call.ID = uuid.NewString()
+			call.Request.Precondition = plan.Precondition
+			call.Approval = approve(t, hub, call, 5*time.Minute, alice)
+			_, receipt, err = hub.ExecuteTool(h.ctx, call)
+			require.NoError(t, err)
+			require.True(t, receipt.Verified(), receipt.Problem)
+			assert.NotEmpty(t, receipt.ApprovalDigest)
+
+			a.runner.mu.Lock()
+			got := a.runner.executes[len(a.runner.executes)-1].StringParam("text")
+			a.runner.mu.Unlock()
+			assert.Equal(t, page, got, "the plugin gets the whole value")
+		})
+	}
+
+	// encoding/json writes each "<" as six bytes, the most any character of a valid value grows by, and the envelope still holds it.
+	escaped := a.call("write_page", map[string]any{"namespace": "payments", "text": strings.Repeat("<", pluginsdk.MaxLongStringParamLength)})
+	escaped.ManifestDigest = digest
+	_, receipt, err := other.PlanTool(h.ctx, escaped)
+	require.NoError(t, err)
+	require.True(t, receipt.Verified(), receipt.Problem)
+
+	n, err := VerifyAuditLog(a.auditPath)
+	require.NoError(t, err)
+	assert.Positive(t, n)
+	data, err := os.ReadFile(a.auditPath)
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "A line of the page", "the audit log records parameters by hash")
+
+	plans, executes := a.runner.calls()
+	call := a.call("write_page", map[string]any{"namespace": "payments", "text": page + "x"})
+	call.ManifestDigest = digest
+	_, receipt, err = connected.PlanTool(h.ctx, call)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err), err)
+	assert.ErrorContains(t, err, fmt.Sprintf("must be at most %d bytes", pluginsdk.MaxLongStringParamLength))
+	assert.Nil(t, receipt)
+	call.Request.Precondition = "0"
+	call.Approval = approve(t, connected, call, 5*time.Minute, alice)
+	_, _, err = connected.ExecuteTool(h.ctx, call)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err), err)
+	gotPlans, gotExecutes := a.runner.calls()
+	assert.Equal(t, plans, gotPlans, "a value over the declared bound never reaches the plugin")
+	assert.Equal(t, executes, gotExecutes, "a value over the declared bound never reaches the plugin")
 }
 
 func TestServeToolsRefusals(t *testing.T) {

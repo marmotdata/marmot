@@ -38,6 +38,28 @@ type Querier interface {
 
 A `Source` can also implement `DataFetcher`, which returns the sample rows Marmot shows on an asset's page. `Serve` detects it the same way.
 
+A `Source` can also implement `Toolset`, which offers tools that Marmot tasks call to change the systems the plugin catalogs. `Tools` returns the manifest, `PlanTool` previews a change without making it and `ExecuteTool` makes it. Every parameter is a typed, bounded scalar:
+
+| Type | Bounds |
+| --- | --- |
+| `ParamString` | `MaxLength` in bytes, required, and an optional `Pattern` the whole value must match. `Multiline` allows line breaks and tabs |
+| `ParamInt` | `Min` and `Max`, both required |
+| `ParamBool` | None |
+| `ParamEnum` | `Enum`, the values allowed |
+
+Most string parameters declare `MaxLength: pluginsdk.MaxStringParamLength`, which is 1024 bytes. A parameter that carries a document, such as the text of a page a tool writes, can declare up to `pluginsdk.MaxLongStringParamLength`, which is 64 KiB. `Serve` refuses to start with a larger bound, and a value longer than the bound the parameter declares is refused before the plugin sees it. The bound is part of the tool manifest, so raising it on a community plugin needs a new approval. A parameter for the text of a page looks like this:
+
+```go
+pluginsdk.ToolParam{
+    Name:        "text",
+    Description: "The page's new text, in Markdown",
+    Type:        pluginsdk.ParamString,
+    Required:    true,
+    MaxLength:   pluginsdk.MaxLongStringParamLength,
+    Multiline:   true,
+}
+```
+
 ## Serve the plugin
 
 `main.go` embeds `marmot-plugin.yaml` and hands the source to `pluginsdk.Serve`, which blocks until Marmot disconnects:
