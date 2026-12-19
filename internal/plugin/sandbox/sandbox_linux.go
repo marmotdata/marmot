@@ -109,14 +109,7 @@ func selfCheck(level Level) error {
 	if err == nil && strings.Contains(stdout.String(), checkOK) {
 		return nil
 	}
-	said := strings.TrimSpace(strings.ReplaceAll(stderr.String(), launcherPrefix, ""))
-	if len(said) > 400 {
-		said = said[:400]
-	}
-	if said == "" && err != nil {
-		said = err.Error()
-	}
-	return errors.New(said)
+	return checkFailure(err, stderr.String())
 }
 
 // Prepare gets a plugin process ready to start at the strongest level this machine has: it copies the binary into memory while checking its checksum, makes the scratch directory and returns the command for the plugin SDK to run.

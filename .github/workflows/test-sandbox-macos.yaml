@@ -48,3 +48,21 @@ jobs:
         run: go test -v -count=1 ./internal/plugin/sandbox/ ./internal/plugin/ -run 'Escape|SelfCheck|Cgo|Community|ResolveFiles|Broker|ParseTarget|Classify'
         env:
           MARMOT_SANDBOX_REQUIRE: seatbelt
+
+      # Nobody can log in to the runner, so a failure prints what the sandbox refused and how the confined process died. Seatbelt logs each refusal as "Sandbox: <process>(<pid>) deny(1) <operation> <path>"; a confined plugin's process is named mp- and twelve hex digits.
+      - name: Show sandbox refusals and crash reports
+        if: failure()
+        run: |
+          echo "::group::Sandbox refusals of confined plugins"
+          sudo log show --last 15m --style compact --predicate 'sender == "Sandbox" OR eventMessage CONTAINS "deny("' 2>&1 | grep -E 'mp-[0-9a-f]{12}' | tail -n 300 || true
+          echo "::endgroup::"
+          echo "::group::Every sandbox refusal, last 200"
+          sudo log show --last 15m --style compact --predicate 'sender == "Sandbox" OR eventMessage CONTAINS "deny("' 2>&1 | tail -n 200 || true
+          echo "::endgroup::"
+          echo "::group::Crash reports of confined plugins"
+          find "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports -name 'mp-*' -mmin -30 2>/dev/null | head -n 3 | while read -r report; do
+            echo "== $report"
+            head -c 12000 "$report"
+            echo
+          done
+          echo "::endgroup::"

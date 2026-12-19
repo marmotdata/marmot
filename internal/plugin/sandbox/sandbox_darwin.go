@@ -71,14 +71,7 @@ func selfCheck() error {
 	if err == nil && strings.Contains(stdout.String(), checkOK) {
 		return nil
 	}
-	said := strings.TrimSpace(strings.ReplaceAll(stderr.String(), launcherPrefix, ""))
-	if len(said) > 400 {
-		said = said[:400]
-	}
-	if said == "" && err != nil {
-		said = err.Error()
-	}
-	return errors.New(said)
+	return checkFailure(err, stderr.String())
 }
 
 // Prepare gets a plugin process ready to start under the macOS sandbox: it copies the binary to a private directory while checking its checksum, makes the scratch directory, writes the profile and returns the command for the plugin SDK to run.

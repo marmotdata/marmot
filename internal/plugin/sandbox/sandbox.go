@@ -220,6 +220,25 @@ const checkOK = "marmot-sandbox-check: ok"
 // launcherPrefix starts every line the launcher writes to its standard error, so the host can tell its failures from the plugin's own output.
 const launcherPrefix = "marmot-sandbox: "
 
+// checkFailure describes a self-test that did not pass: how the confined process ended and what it wrote to its standard error, cut short, so a failure on a machine nobody can log in to still says where the process stopped.
+func checkFailure(err error, stderr string) error {
+	ended := "it ended without reporting that the sandbox holds"
+	if err != nil {
+		ended = err.Error()
+	}
+	said := strings.Join(strings.Fields(strings.ReplaceAll(stderr, launcherPrefix, "")), " ")
+	if said == "" {
+		return fmt.Errorf("%s, with nothing on its standard error", ended)
+	}
+	if len(said) > maxCheckOutput {
+		said = said[:maxCheckOutput] + "..."
+	}
+	return fmt.Errorf("%s: %s", ended, said)
+}
+
+// maxCheckOutput is how much of the self-test's standard error a failure carries.
+const maxCheckOutput = 2000
+
 // Launch is a prepared plugin process: the command to hand to the plugin SDK, and everything that must be undone afterwards.
 type Launch struct {
 	// Cmd starts the launcher, which confines itself and then becomes the plugin.
