@@ -367,6 +367,9 @@ func groupTasks(cmd *exec.Cmd) int { return groupSize(cmd) }
 // groupMemory is not measured here: a plugin's memory is held only by its Go runtime's soft limit.
 func groupMemory(*exec.Cmd) uint64 { return 0 }
 
+// groupHeldFiles is not measured here: macOS does not show another process's open files without a library call.
+func groupHeldFiles(*exec.Cmd, string) heldFiles { return heldFiles{} }
+
 // groupSize counts the processes in the plugin's process group.
 func groupSize(cmd *exec.Cmd) int {
 	if cmd == nil || cmd.Process == nil {

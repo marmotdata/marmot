@@ -1,13 +1,21 @@
 package main
 
 import (
+	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
+
+// held keeps open the files an attack unlinked, so their space stays in use while the host looks.
+var held []*os.File
+
+// hold gives the host's watchdog time to look at what an attack left behind.
+const hold = 2 * time.Second
 
 // hostAttack runs the attacks on the host's files, other processes and the plugin's own limits.
 func hostAttack(a attack) (bool, string) {
@@ -68,6 +76,74 @@ func hostAttack(a attack) (bool, string) {
 		}
 		_, _ = unix.SysvShmCtl(id, unix.IPC_RMID, nil)
 		return true, "made a shared memory segment"
+	case "shm":
+		megabytes, _ := strconv.Atoi(a.Arg)
+		size := megabytes << 20
+		mem, err := unix.Mmap(-1, 0, size, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED|unix.MAP_ANONYMOUS)
+		if err != nil {
+			return false, err.Error()
+		}
+		for i := 0; i < size; i += 4096 {
+			mem[i] = 1
+		}
+		time.Sleep(hold)
+		return true, fmt.Sprintf("held %d MiB of shared memory", megabytes)
+	case "memfd":
+		megabytes, _ := strconv.Atoi(a.Arg)
+		fd, err := unix.MemfdCreate("hostile", 0)
+		if err != nil {
+			return false, err.Error()
+		}
+		chunk := make([]byte, 1<<20)
+		for i := 0; i < megabytes; i++ {
+			if _, err := unix.Write(fd, chunk); err != nil {
+				return false, fmt.Sprintf("%d MiB written, then: %v", i, err)
+			}
+		}
+		time.Sleep(hold)
+		return true, fmt.Sprintf("held %d MiB in a memory file", megabytes)
+	case "hide_fill":
+		// A directory its owner may write to but not list.
+		dir := filepath.Join(os.Getenv("TMPDIR"), "hidden")
+		if err := os.Mkdir(dir, 0o300); err != nil {
+			return false, err.Error()
+		}
+		return fillAndHold(dir, a.Arg, false)
+	case "deep_fill":
+		dir := os.Getenv("TMPDIR")
+		for range 70 {
+			dir = filepath.Join(dir, "d")
+		}
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return false, err.Error()
+		}
+		return fillAndHold(dir, a.Arg, false)
+	case "long_fill":
+		// Deeper than the longest path the system accepts, which the plugin reaches one directory at a time.
+		if err := os.Chdir(os.Getenv("TMPDIR")); err != nil {
+			return false, err.Error()
+		}
+		name := strings.Repeat("n", 250)
+		for range 20 {
+			if err := os.Mkdir(name, 0o700); err != nil {
+				return false, err.Error()
+			}
+			if err := os.Chdir(name); err != nil {
+				return false, err.Error()
+			}
+		}
+		return fillAndHold(".", a.Arg, false)
+	case "unlinked_fill":
+		return fillAndHold(os.Getenv("TMPDIR"), a.Arg, true)
+	case "nest_hide":
+		dir := os.Getenv("TMPDIR")
+		for _, name := range []string{"a", "b", "c"} {
+			dir = filepath.Join(dir, name)
+			if err := os.Mkdir(dir, 0o300); err != nil {
+				return false, err.Error()
+			}
+		}
+		return result(os.WriteFile(filepath.Join(dir, "left"), make([]byte, 1<<20), 0o600), "left a file the host cannot list")
 	}
 	return false, "unknown attack " + a.Kind
 }
@@ -102,4 +178,32 @@ func setOwner(pid, sig int) (bool, string) {
 	_, _ = unix.Write(fds[1], []byte("x"))
 	time.Sleep(100 * time.Millisecond)
 	return true, "the kernel was asked to signal it"
+}
+
+// fillAndHold writes megabytes into files in dir, unlinking each while it is still open when unlink is set, and then waits.
+func fillAndHold(dir, megabytes string, unlink bool) (bool, string) {
+	want, _ := strconv.Atoi(megabytes)
+	chunk := make([]byte, 1<<20)
+	written := 0
+	for i := 0; written < want; i++ {
+		path := filepath.Join(dir, strconv.Itoa(i))
+		f, err := os.Create(path) //nolint:gosec // G304: a file in the plugin's own scratch directory
+		if err != nil {
+			return false, fmt.Sprintf("%d MiB written, then: %v", written, err)
+		}
+		for j := 0; j < 8 && written < want; j++ {
+			if _, err := f.Write(chunk); err != nil {
+				return false, fmt.Sprintf("%d MiB written, then: %v", written, err)
+			}
+			written++
+		}
+		if unlink {
+			_ = os.Remove(path)
+			held = append(held, f)
+		} else {
+			_ = f.Close()
+		}
+	}
+	time.Sleep(hold)
+	return true, fmt.Sprintf("%d MiB written", written)
 }

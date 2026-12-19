@@ -3,6 +3,7 @@
 package sandbox
 
 import (
+	"os"
 	"os/exec"
 	"runtime"
 )
@@ -33,3 +34,13 @@ func groupTasks(*exec.Cmd) int { return 0 }
 
 // reapGroup does nothing here: the system's first process collects the plugin's dead processes.
 func reapGroup(*exec.Cmd) {}
+
+func groupHeldFiles(*exec.Cmd, string) heldFiles { return heldFiles{} }
+
+func scratchUsage(string) (int64, bool) { return 0, false }
+
+func removeAll(dir string) {
+	if dir != "" {
+		_ = os.RemoveAll(dir)
+	}
+}

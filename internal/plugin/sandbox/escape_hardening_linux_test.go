@@ -170,3 +170,60 @@ func TestEscapeSystemVIPC(t *testing.T) {
 		assertDenied(t, outcomes, "shmget")
 	})
 }
+
+// withWatchdog holds the plugin's resources with the watchdog for the rest of the test, as on a machine without a delegated cgroup.
+func withWatchdog(t *testing.T) {
+	t.Helper()
+	saved := pluginCgroups
+	pluginCgroups = ""
+	t.Cleanup(func() { pluginCgroups = saved })
+}
+
+// The watchdog counts the memory a plugin holds in shared mappings and in memory files, not only in its private memory.
+func TestEscapeMemoryLimitWithSharedMemory(t *testing.T) {
+	eachLevel(t, func(t *testing.T, level Level) {
+		withWatchdog(t)
+		for _, a := range []attack{{"shared-mapping", "shm", "400"}, {"memory-file", "memfd", "200"}} {
+			t.Run(a.Name, func(t *testing.T) {
+				s := scenario{level: level, limits: Limits{MemoryBytes: 64 << 20}}
+				outcomes, launch, err := s.attempt(t, a)
+				assert.Eventually(t, func() bool { return launch.Violation() != "" }, 3*time.Second, 20*time.Millisecond, "the plugin held %s MiB with a memory limit of 64 MiB: %+v %v", a.Arg, outcomes, err)
+				assert.Contains(t, launch.Violation(), "memory")
+			})
+		}
+	})
+}
+
+// The plugin cannot keep more in its scratch directory than its limit by putting it where the host does not look: in a directory the host cannot list, deeper than the host walks, below a path longer than the system accepts, or in files it deleted but holds open.
+func TestEscapeScratchLimitWithHiddenFiles(t *testing.T) {
+	eachLevel(t, func(t *testing.T, level Level) {
+		for _, a := range []attack{
+			{"unlistable", "hide_fill", "64"},
+			{"deep", "deep_fill", "64"},
+			{"long-path", "long_fill", "64"},
+			{"unlinked", "unlinked_fill", "64"},
+		} {
+			t.Run(a.Name, func(t *testing.T) {
+				s := scenario{level: level, limits: Limits{ScratchBytes: 32 << 20}}
+				outcomes, launch, err := s.attempt(t, a)
+				assert.Eventually(t, func() bool { return launch.Violation() != "" }, 3*time.Second, 20*time.Millisecond, "the plugin kept 64 MiB in a scratch directory capped at 32 MiB: %+v %v", outcomes, err)
+				assert.Contains(t, launch.Violation(), "scratch directory")
+				launch.Close()
+				_, statErr := os.Lstat(launch.base)
+				assert.True(t, os.IsNotExist(statErr), "the scratch directory was left behind")
+			})
+		}
+	})
+}
+
+// What a plugin leaves in directories the host cannot list is removed with the rest of its scratch directory.
+func TestEscapeScratchLeftovers(t *testing.T) {
+	eachLevel(t, func(t *testing.T, level Level) {
+		outcomes, launch, err := scenario{level: level}.attempt(t, attack{"nest", "nest_hide", ""})
+		require.NoError(t, err)
+		require.True(t, outcomes["nest"].Allowed, outcomes["nest"].Detail)
+		launch.Close()
+		_, statErr := os.Lstat(launch.base)
+		assert.True(t, os.IsNotExist(statErr), "the plugin's scratch directory outlived it")
+	})
+}

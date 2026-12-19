@@ -87,6 +87,8 @@ type LimitError struct {
 	By ResourceControl
 	// Likely is set when the plugin crashed for want of memory without saying so, which is how a Go program may die at the data segment cap the watchdog sets at twice the memory limit.
 	Likely bool
+	// Unmeasured is set when the plugin was stopped for keeping files in its scratch directory where they cannot be measured.
+	Unmeasured bool
 }
 
 func (e *LimitError) Error() string {
@@ -97,6 +99,8 @@ func (e *LimitError) Error() string {
 		return fmt.Sprintf("the plugin was stopped because it needed more than the %s of memory it may use", FormatBytes(e.Limit))
 	case e.Resource == ResourceProcesses:
 		return fmt.Sprintf("the plugin reached the %d processes and threads it may run at once", e.Limit)
+	case e.Unmeasured:
+		return fmt.Sprintf("the plugin was stopped because it kept files in its scratch directory where Marmot cannot measure them against the %s it may keep there: in a directory Marmot may not list, or more than %d directories deep", FormatBytes(e.Limit), maxScratchDepth)
 	default:
 		return fmt.Sprintf("the plugin was stopped because it wrote more than the %s a plugin may keep in its scratch directory", FormatBytes(e.Limit))
 	}
@@ -315,22 +319,28 @@ func (l *Launch) Close() {
 	})
 }
 
-// watch stops the plugin when its scratch directory outgrows its cap, when it runs more processes than it may where the kernel cannot hold it to an exact number, or when it uses more memory than it may where no cgroup holds it. The per-file limit bounds a single write; this bounds the sum.
+// watch stops the plugin when its scratch directory outgrows its cap or holds what cannot be measured, when it runs more processes than it may where the kernel cannot hold it to an exact number, or when it uses more memory than it may where no cgroup holds it. The per-file limit bounds a single write; this bounds the sum, deleted files the plugin still holds open included.
 func (l *Launch) watch() {
 	ticker := time.NewTicker(watchInterval)
 	defer ticker.Stop()
+	var held heldFiles
 	for tick := 0; ; tick++ {
 		select {
 		case <-l.stop:
 			return
 		case <-ticker.C:
 		}
+		if tick%memoryEvery == 0 {
+			held = groupHeldFiles(l.Cmd, l.Scratch)
+		}
 		var violation *LimitError
-		if used := dirSize(l.Scratch); used > l.limits.ScratchBytes {
-			violation = &LimitError{Resource: ResourceScratch, Limit: uint64(l.limits.ScratchBytes), By: ResourcesWatchdog} //nolint:gosec // G115: withDefaults makes it positive
-		} else if l.maxGroup > 0 && groupTasks(l.Cmd) > l.maxGroup {
+		used, unmeasured := scratchUsage(l.Scratch)
+		switch {
+		case unmeasured || used+held.scratch > l.limits.ScratchBytes:
+			violation = &LimitError{Resource: ResourceScratch, Limit: uint64(l.limits.ScratchBytes), By: ResourcesWatchdog, Unmeasured: unmeasured} //nolint:gosec // G115: withDefaults makes it positive
+		case l.maxGroup > 0 && groupTasks(l.Cmd) > l.maxGroup:
 			violation = &LimitError{Resource: ResourceProcesses, Limit: uint64(l.maxGroup), By: ResourcesWatchdog} //nolint:gosec // G115: a small positive count
-		} else if l.kernel == nil && l.limits.MemoryBytes > 0 && tick%memoryEvery == 0 && groupMemory(l.Cmd) > l.limits.MemoryBytes {
+		case l.kernel == nil && l.limits.MemoryBytes > 0 && tick%memoryEvery == 0 && groupMemory(l.Cmd)+held.memory > l.limits.MemoryBytes:
 			violation = &LimitError{Resource: ResourceMemory, Limit: l.limits.MemoryBytes, By: ResourcesWatchdog}
 		}
 		if violation != nil {
@@ -341,6 +351,15 @@ func (l *Launch) watch() {
 			return
 		}
 	}
+}
+
+// maxScratchDepth is how many directories deep the host measures a scratch directory. Anything deeper stops the plugin, since it could not be counted.
+const maxScratchDepth = 64
+
+// heldFiles is what the plugin's processes hold open that no directory shows: memory files, which hold memory, and deleted files of the scratch directory's filesystem, which hold disk space.
+type heldFiles struct {
+	memory  uint64
+	scratch int64
 }
 
 // exitSettle is how long Explain waits, for a plugin whose connection dropped, to learn whether it reached a limit.
@@ -460,50 +479,6 @@ func filterEnv(env []string) []string {
 		}
 	}
 	return out
-}
-
-// dirSize adds up the files under dir. Errors are skipped: a file that vanishes mid-walk is the normal case.
-func dirSize(dir string) int64 {
-	var total int64
-	var walk func(string, int)
-	walk = func(path string, depth int) {
-		entries, err := os.ReadDir(path)
-		if err != nil || depth > 64 {
-			return
-		}
-		for _, entry := range entries {
-			if entry.IsDir() {
-				walk(path+"/"+entry.Name(), depth+1)
-				continue
-			}
-			if info, err := entry.Info(); err == nil && info.Mode().IsRegular() {
-				total += info.Size()
-			}
-		}
-	}
-	walk(dir, 0)
-	return total
-}
-
-// removeAll removes a scratch tree the plugin may have left unreadable.
-func removeAll(dir string) {
-	if dir == "" {
-		return
-	}
-	if err := os.RemoveAll(dir); err != nil {
-		makeWritable(dir)
-		_ = os.RemoveAll(dir)
-	}
-}
-
-func makeWritable(dir string) {
-	entries, _ := os.ReadDir(dir)
-	_ = os.Chmod(dir, 0o700) //nolint:gosec // G302: a directory needs its execute bit, and this one is the host's own scratch tree
-	for _, entry := range entries {
-		if entry.IsDir() {
-			makeWritable(dir + "/" + entry.Name())
-		}
-	}
 }
 
 // copyHashed copies src to dst and returns the sha256 of what it copied.

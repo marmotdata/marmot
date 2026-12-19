@@ -307,27 +307,99 @@ func groupMembers(cmd *exec.Cmd) []groupMember {
 	return members
 }
 
-// groupMemory adds up the memory the processes of the plugin's process group use of their own: what is resident and not shared with a file or another process.
+// groupMemory adds up the memory the processes of the plugin's process group hold: private memory and shared memory, from anonymous shared mappings, memory files they map and System V segments, each shared page counted once across the group. Memory files held open but not mapped are counted by groupHeldFiles.
 func groupMemory(cmd *exec.Cmd) uint64 {
-	page := uint64(os.Getpagesize()) //nolint:gosec // G115: a page size
 	var total uint64
 	for _, member := range groupMembers(cmd) {
-		data, err := os.ReadFile("/proc/" + strconv.Itoa(member.pid) + "/statm")
-		if err != nil {
-			continue
-		}
-		// size resident shared text lib data dirty, in pages.
-		fields := strings.Fields(string(data))
-		if len(fields) < 3 {
-			continue
-		}
-		resident, _ := strconv.ParseUint(fields[1], 10, 64)
-		shared, _ := strconv.ParseUint(fields[2], 10, 64)
-		if resident > shared {
-			total += (resident - shared) * page
+		if !member.zombie {
+			total += processMemory(strconv.Itoa(member.pid))
 		}
 	}
 	return total
+}
+
+// processMemory is the memory one process holds of its own and in shared memory: its proportional share of both where the kernel reports it, and otherwise both in full.
+func processMemory(pid string) uint64 {
+	if data, err := os.ReadFile("/proc/" + pid + "/smaps_rollup"); err == nil {
+		anon, haveAnon := kilobytes(data, "Pss_Anon:")
+		shmem, haveShmem := kilobytes(data, "Pss_Shmem:")
+		if haveAnon && haveShmem {
+			return anon + shmem
+		}
+	}
+	data, err := os.ReadFile("/proc/" + pid + "/status")
+	if err != nil {
+		return 0
+	}
+	anon, _ := kilobytes(data, "RssAnon:")
+	shmem, _ := kilobytes(data, "RssShmem:")
+	return anon + shmem
+}
+
+// kilobytes reads a "Name:   123 kB" line of a /proc file, in bytes.
+func kilobytes(data []byte, name string) (uint64, bool) {
+	for _, line := range strings.Split(string(data), "\n") {
+		if rest, ok := strings.CutPrefix(line, name); ok {
+			value, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimSpace(rest), " kB"), 10, 64)
+			return value << 10, err == nil
+		}
+	}
+	return 0, false
+}
+
+// groupHeldFiles finds what the plugin's processes hold open that no directory shows: memory files not mapped, whose memory groupMemory does not see, and deleted files on the scratch directory's filesystem, whose space the scratch directory no longer shows. Each file counts once however many descriptors hold it.
+func groupHeldFiles(cmd *exec.Cmd, scratch string) heldFiles {
+	var held heldFiles
+	var scratchStat unix.Stat_t
+	if err := unix.Stat(scratch, &scratchStat); err != nil {
+		return held
+	}
+	members := groupMembers(cmd)
+	mapped := map[uint64]bool{}
+	for _, member := range members {
+		data, err := os.ReadFile("/proc/" + strconv.Itoa(member.pid) + "/maps")
+		if err != nil {
+			continue
+		}
+		// address, permissions, offset, device, inode, path.
+		for _, line := range strings.Split(string(data), "\n") {
+			if fields := strings.Fields(line); len(fields) > 5 && strings.HasPrefix(fields[5], "/memfd:") {
+				inode, _ := strconv.ParseUint(fields[4], 10, 64)
+				mapped[inode] = true
+			}
+		}
+	}
+	seen := map[[2]uint64]bool{}
+	for _, member := range members {
+		dir := "/proc/" + strconv.Itoa(member.pid) + "/fd/"
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			target, err := os.Readlink(dir + entry.Name())
+			memoryFile := strings.HasPrefix(target, "/memfd:")
+			if err != nil || !memoryFile && !strings.HasSuffix(target, " (deleted)") {
+				continue
+			}
+			var stat unix.Stat_t
+			if err := unix.Stat(dir+entry.Name(), &stat); err != nil || stat.Mode&unix.S_IFMT != unix.S_IFREG {
+				continue
+			}
+			key := [2]uint64{stat.Dev, stat.Ino}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			switch {
+			case memoryFile && !mapped[stat.Ino]:
+				held.memory += uint64(stat.Blocks) * 512 //nolint:gosec // G115: a block count
+			case !memoryFile && stat.Dev == scratchStat.Dev && stat.Nlink == 0:
+				held.scratch += stat.Size
+			}
+		}
+	}
+	return held
 }
 
 // groupSize counts the processes in the plugin's process group.
