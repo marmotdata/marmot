@@ -43,16 +43,21 @@ if [[ -n "${OPENLINEAGE_API_KEY:-}" ]]; then
   auth=(--conf spark.openlineage.transport.auth.type=api_key --conf "spark.openlineage.transport.auth.apiKey=${OPENLINEAGE_API_KEY}")
 fi
 
-# Write files as the invoking user: under rootless docker that user is root inside the container.
+# Write files as the invoking user: under rootless docker that user is root inside the container. Any other uid is missing from the image's /etc/passwd, which leaves Java without a user name or home (Ivy then refuses "?/.ivy2" and Hadoop's login fails), so the image's passwd plus a line for that uid is mounted over it.
+passwd=()
 if docker info --format '{{.SecurityOptions}}' | grep -q rootless; then
   run_as="0:0"
 else
   run_as="$(id -u):$(id -g)"
+  docker run --rm --entrypoint cat "$IMAGE" /etc/passwd > .passwd
+  echo "e2e:x:$(id -u):$(id -g)::/tmp:/bin/sh" >> .passwd
+  passwd=(-v "$PWD/.passwd:/etc/passwd:ro")
 fi
 
 docker run --rm --network host --memory "${SPARK_MEMORY:-2g}" \
   --add-host "$(uname -n):127.0.0.1" \
   --user "$run_as" \
+  "${passwd[@]}" \
   -e HOME=/tmp -e HADOOP_USER_NAME=spark -e SPARK_USER=spark -e SPARK_LOCAL_HOSTNAME=localhost \
   -v "$PWD/job.py:/job/job.py:ro" \
   -v "$PWD/work:/data" \

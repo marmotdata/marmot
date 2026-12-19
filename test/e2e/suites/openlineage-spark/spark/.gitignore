@@ -1,3 +1,4 @@
 work/
 .ivy/
 .jars/
+.passwd
