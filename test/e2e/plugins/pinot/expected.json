@@ -24,7 +24,7 @@
           "OFFLINE"
         ],
         "url": "${CONTROLLER}/#/tenants/table/orders_OFFLINE",
-        "pinot_version": "1.7.0-SNAPSHOT-8e04f6e4608d0c55c2a2547f21775d38efe74219",
+        "pinot_version": "1.6.1-e5a6a4036005ff1d6d1d9484051c9b7e6ed4b1d4",
         "time_column": "ts",
         "time_type": "MILLISECONDS",
         "replication": "1",
@@ -100,7 +100,7 @@
           "REALTIME"
         ],
         "url": "${CONTROLLER}/#/tenants/table/events_REALTIME",
-        "pinot_version": "1.7.0-SNAPSHOT-8e04f6e4608d0c55c2a2547f21775d38efe74219",
+        "pinot_version": "1.6.1-e5a6a4036005ff1d6d1d9484051c9b7e6ed4b1d4",
         "time_column": "ts",
         "time_type": "MILLISECONDS",
         "replication": "1",

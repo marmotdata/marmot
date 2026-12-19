@@ -1,7 +1,7 @@
 # A single-container Apache Pinot cluster (ZooKeeper, controller, broker, server and minion in one JVM, the EMPTY quickstart) that the pinot plugin test seeds through the controller REST API and discovers, plus a single-node Kafka (KRaft) that its realtime table consumes from. Pinned by digest; the tags are notes.
 services:
   kafka:
-    image: apache/kafka@sha256:0bc1bb2478f45b6cea78864df86acdc11e8df2c5172477819a4d12942cbe5d40 # apache/kafka:4.1.1
+    image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
     environment:
       KAFKA_NODE_ID: "1"
       KAFKA_PROCESS_ROLES: broker,controller
@@ -21,7 +21,7 @@ services:
       timeout: 15s
       retries: 60
   pinot:
-    image: apachepinot/pinot@sha256:e73b2fea856f16e7bc38b25201db9c33ce84449daedee7012da74444f9a70214 # apachepinot/pinot:latest (1.7.0-SNAPSHOT-8e04f6e)
+    image: apachepinot/pinot@sha256:4b51c87e97a5a4fe753588569489c642e5a6a00e5662d8626896a2512e26d3b0 # apachepinot/pinot:1.6.1
     command: ["QuickStart", "-type", "EMPTY"]
     environment:
       JAVA_OPTS: "-Xms1G -Xmx2G -Dpinot.admin.system.exit=true"
