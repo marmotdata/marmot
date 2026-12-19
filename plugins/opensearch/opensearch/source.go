@@ -16,8 +16,9 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
-	opensearchgo "github.com/opensearch-project/opensearch-go/v4"
-	"github.com/opensearch-project/opensearch-go/v4/opensearchapi"
+	opensearchgo "github.com/opensearch-project/opensearch-go/v5"
+	"github.com/opensearch-project/opensearch-go/v5/errmask"
+	"github.com/opensearch-project/opensearch-go/v5/opensearchapi"
 	"github.com/rs/zerolog/log"
 )
 
@@ -101,10 +102,14 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 }
 
 func (s *Source) initClient() error {
+	// The plugin talks only to the configured addresses, as the v4 client did: node discovery would swap them for the nodes' published addresses, which a cluster behind a load balancer, proxy or managed endpoint does not expose, and the client-side DNS cache would keep a stale address after a managed endpoint moves.
 	cfg := opensearchgo.Config{
-		Addresses: s.config.Addresses,
-		Username:  s.config.Username,
-		Password:  s.config.Password,
+		Addresses:             s.config.Addresses,
+		Username:              s.config.Username,
+		Password:              s.config.Password,
+		DiscoverNodesOnStart:  new(false),
+		DiscoverNodesInterval: -1,
+		DNSCacheRefresh:       -1,
 	}
 
 	if s.config.TLSSkipVerify || s.config.CACertPath != "" {
@@ -125,7 +130,13 @@ func (s *Source) initClient() error {
 		cfg.Transport = transport
 	}
 
-	client, err := opensearchapi.NewClient(opensearchapi.Config{Client: cfg})
+	// The default request router can only be turned off through the environment; the plugin runs as its own process per call, so setting it here affects nothing else.
+	if err := os.Setenv("OPENSEARCH_GO_ROUTER", "false"); err != nil {
+		return fmt.Errorf("disabling the request router: %w", err)
+	}
+
+	// The plugin makes no bulk, search or write calls, so masking every partial-failure category only keeps the v4 behaviour should one be added.
+	client, err := opensearchapi.NewClient(opensearchapi.Config{Client: cfg, Errors: errmask.New(errmask.All)})
 	if err != nil {
 		return fmt.Errorf("creating opensearch client: %w", err)
 	}
@@ -239,16 +250,18 @@ func (s *Source) getClusterName(ctx context.Context) (string, error) {
 }
 
 func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]pluginsdk.Asset, []pluginsdk.Statistic, error) {
-	// _cat/indices answers only its default columns unless h names them, and creation.date.string is not one of the defaults.
-	resp, err := s.client.Cat.Indices(ctx, &opensearchapi.CatIndicesReq{Params: opensearchapi.CatIndicesParams{
-		H: []string{"health", "status", "index", "uuid", "pri", "rep", "docs.count", "store.size", "creation.date.string"},
-	}})
+	// _cat/indices answers only its default columns unless h names them, and creation.date.string is not one of the defaults; the typed v5 request has no h parameter, so this one is sent raw.
+	var indices []catIndex
+	err := getJSON(ctx, s.client, "/_cat/indices", url.Values{
+		"format": {"json"},
+		"h":      {"health,status,index,uuid,pri,rep,docs.count,store.size,creation.date.string"},
+	}, &indices)
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing indices: %w", err)
 	}
 
 	var indexNames []string
-	for _, idx := range resp.Indices {
+	for _, idx := range indices {
 		if idx.Index == "" {
 			continue
 		}
@@ -267,7 +280,7 @@ func (s *Source) discoverIndices(ctx context.Context, clusterName string) ([]plu
 	var assets []pluginsdk.Asset
 	var statistics []pluginsdk.Statistic
 
-	for _, idx := range resp.Indices {
+	for _, idx := range indices {
 		if idx.Index == "" {
 			continue
 		}
@@ -368,15 +381,16 @@ func (s *Source) getMappings(ctx context.Context, indexNames []string) (map[stri
 		return nil, nil
 	}
 
-	resp, err := s.client.Indices.Mapping.Get(ctx, &opensearchapi.MappingGetReq{
-		Indices: indexNames,
-	})
-	if err != nil {
+	// Read raw rather than through the typed v5 response, which fails the whole decode on a field type its API specification does not know and would lose every index's schema.
+	var resp map[string]struct {
+		Mappings json.RawMessage `json:"mappings"`
+	}
+	if err := getJSON(ctx, s.client, "/"+strings.Join(indexNames, ",")+"/_mapping", nil, &resp); err != nil {
 		return nil, fmt.Errorf("getting mappings: %w", err)
 	}
 
 	result := make(map[string]map[string]interface{})
-	for indexName, indexMapping := range resp.GetIndices() {
+	for indexName, indexMapping := range resp {
 		var parsed struct {
 			Properties map[string]interface{} `json:"properties"`
 		}
@@ -444,7 +458,7 @@ func flattenMappingProperties(prefix string, properties map[string]interface{}) 
 }
 
 func (s *Source) discoverDataStreams(ctx context.Context, clusterName string) ([]pluginsdk.Asset, []pluginsdk.LineageEdge, error) {
-	resp, err := s.client.DataStream.Get(ctx, nil)
+	resp, err := s.client.Indices.GetDataStream(ctx, nil)
 	if err != nil {
 		return nil, nil, fmt.Errorf("listing data streams: %w", err)
 	}
@@ -462,7 +476,7 @@ func (s *Source) discoverDataStreams(ctx context.Context, clusterName string) ([
 			"data_stream_name": ds.Name,
 			"timestamp_field":  ds.TimestampField.Name,
 			"backing_indices":  len(ds.Indices),
-			"generation":       ds.Generation,
+			"generation":       int(ds.Generation),
 			"status":           ds.Status,
 			"template":         ds.Template,
 		}
@@ -489,10 +503,10 @@ func (s *Source) discoverDataStreams(ctx context.Context, clusterName string) ([
 		})
 
 		for _, backingIndex := range ds.Indices {
-			if !s.config.IncludeSystemIndices && strings.HasPrefix(backingIndex.Name, ".") {
+			if !s.config.IncludeSystemIndices && strings.HasPrefix(backingIndex.IndexName, ".") {
 				continue
 			}
-			indexMRN := s.config.AssetMRN("Table", "opensearch", backingIndex.Name)
+			indexMRN := s.config.AssetMRN("Table", "opensearch", backingIndex.IndexName)
 			lineages = append(lineages, pluginsdk.LineageEdge{
 				Source: mrnValue,
 				Target: indexMRN,
@@ -517,20 +531,21 @@ func (s *Source) discoverAliases(ctx context.Context, clusterName string) ([]plu
 	}
 	aliasMap := make(map[string]*aliasInfo)
 
-	for _, entry := range resp.Aliases {
-		if !s.config.IncludeSystemIndices && strings.HasPrefix(entry.Alias, ".") {
+	for _, record := range resp.Records {
+		alias, index := deref(record.Alias), deref(record.Index)
+		if !s.config.IncludeSystemIndices && strings.HasPrefix(alias, ".") {
 			continue
 		}
-		info, ok := aliasMap[entry.Alias]
+		info, ok := aliasMap[alias]
 		if !ok {
 			info = &aliasInfo{}
-			aliasMap[entry.Alias] = info
+			aliasMap[alias] = info
 		}
-		info.indices = append(info.indices, entry.Index)
-		if entry.IsWriteIndex == "true" {
+		info.indices = append(info.indices, index)
+		if deref(record.IsWriteIndex) == "true" {
 			info.isWriteIndex = "true"
 		}
-		if entry.Filter != "-" && entry.Filter != "" {
+		if filter := deref(record.Filter); filter != "-" && filter != "" {
 			info.hasFilter = true
 		}
 	}
@@ -594,4 +609,52 @@ func (s *Source) discoverAliases(ctx context.Context, clusterName string) ([]plu
 	}
 
 	return assets, lineages, nil
+}
+
+// catIndex is one row of _cat/indices in JSON format, which gives every column as a string or null.
+type catIndex struct {
+	Health             string  `json:"health"`
+	Status             string  `json:"status"`
+	Index              string  `json:"index"`
+	UUID               string  `json:"uuid"`
+	Primary            *int    `json:"pri,string"`
+	Replica            *int    `json:"rep,string"`
+	DocsCount          *int    `json:"docs.count,string"`
+	CreationDateString string  `json:"creation.date.string"`
+	StoreSize          *string `json:"store.size"`
+}
+
+// rawRequest is a GET the typed client cannot express, sent through the same client so it keeps the configured addresses, credentials, TLS and retries.
+type rawRequest struct {
+	path  string
+	query url.Values
+}
+
+func (r rawRequest) GetRequest(method string) (*http.Request, error) {
+	u := url.URL{Path: r.path, RawQuery: r.query.Encode()}
+	return http.NewRequest(method, u.String(), nil)
+}
+
+// getJSON sends a raw GET and decodes the JSON answer into dest, failing on an error status as the typed calls do.
+func getJSON[T any](ctx context.Context, client *opensearchapi.Client, path string, query url.Values, dest *T) error {
+	resp, err := opensearchgo.Execute(ctx, client.Client, http.MethodGet, rawRequest{path: path, query: query}, dest)
+	if err != nil {
+		return err
+	}
+	if resp.IsError() {
+		body := resp.RawBody()
+		const maxErrorBody = 512
+		if len(body) > maxErrorBody {
+			body = body[:maxErrorBody]
+		}
+		return fmt.Errorf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

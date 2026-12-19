@@ -6,10 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
-	opensearchgo "github.com/opensearch-project/opensearch-go/v4"
-	"github.com/opensearch-project/opensearch-go/v4/opensearchapi"
+	opensearchgo "github.com/opensearch-project/opensearch-go/v5"
+	"github.com/opensearch-project/opensearch-go/v5/opensearchapi"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -504,4 +505,93 @@ func TestDiscover_ReadsIndexCreationDate(t *testing.T) {
 		}
 	}
 	assert.True(t, found, "the index is catalogued")
+}
+
+// TestDiscover_SendsOnlyItsOwnRequests checks the client keeps to the configured address and the five discovery calls: node discovery, node stats polling and health probes would reach nodes by their published addresses, which a cluster behind a load balancer does not expose.
+func TestDiscover_SendsOnlyItsOwnRequests(t *testing.T) {
+	var (
+		mu   sync.Mutex
+		seen []string
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Method+" "+r.URL.Path)
+		mu.Unlock()
+
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"cluster_name": "test-cluster", "version": map[string]interface{}{"number": "3.0.0", "distribution": "opensearch"}})
+		case "/_cat/indices":
+			_ = json.NewEncoder(w).Encode([]map[string]interface{}{{"index": "orders", "health": "green", "status": "open", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "5", "store.size": "1kb"}})
+		case "/orders/_mapping":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"orders": map[string]interface{}{"mappings": map[string]interface{}{"properties": map[string]interface{}{"id": map[string]interface{}{"type": "keyword"}}}}})
+		case "/_data_stream":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"data_streams": []interface{}{}})
+		case "/_cat/aliases":
+			_ = json.NewEncoder(w).Encode([]interface{}{})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	cfg := pluginsdk.RawConfig{"addresses": []interface{}{server.URL}}
+	s := &Source{}
+	_, err := s.Validate(cfg)
+	require.NoError(t, err)
+
+	_, err = s.Discover(context.Background(), cfg)
+	require.NoError(t, err)
+
+	mu.Lock()
+	defer mu.Unlock()
+	assert.ElementsMatch(t, []string{
+		"GET /",
+		"GET /_cat/indices",
+		"GET /orders/_mapping",
+		"GET /_data_stream",
+		"GET /_cat/aliases",
+	}, seen)
+}
+
+// TestDiscover_KeepsSchemaWithAFieldTypeTheClientDoesNotKnow answers _mapping with a field type from a plugin, which the typed client's API specification does not list.
+func TestDiscover_KeepsSchemaWithAFieldTypeTheClientDoesNotKnow(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"cluster_name": "test-cluster", "version": map[string]interface{}{"number": "3.0.0"}})
+		case "/_cat/indices":
+			_ = json.NewEncoder(w).Encode([]map[string]interface{}{{"index": "docs", "health": "green", "status": "open", "uuid": "u1", "pri": "1", "rep": "0", "docs.count": "1", "store.size": "1kb"}})
+		case "/docs/_mapping":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"docs": map[string]interface{}{"mappings": map[string]interface{}{"properties": map[string]interface{}{
+				"title":     map[string]interface{}{"type": "text", "analyzer": "english"},
+				"embedding": map[string]interface{}{"type": "acme_vector", "dimension": 3},
+			}}}})
+		case "/_data_stream":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{"data_streams": []interface{}{}})
+		case "/_cat/aliases":
+			_ = json.NewEncoder(w).Encode([]interface{}{})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	cfg := pluginsdk.RawConfig{"addresses": []interface{}{server.URL}}
+	s := &Source{}
+	_, err := s.Validate(cfg)
+	require.NoError(t, err)
+
+	result, err := s.Discover(context.Background(), cfg)
+	require.NoError(t, err)
+	require.Len(t, result.Assets, 1)
+
+	var columns []map[string]interface{}
+	require.NoError(t, json.Unmarshal([]byte(result.Assets[0].Schema["columns"]), &columns))
+	assert.Equal(t, []map[string]interface{}{
+		{"name": "embedding", "type": "acme_vector"},
+		{"name": "title", "type": "text", "analyzer": "english"},
+	}, columns)
 }
