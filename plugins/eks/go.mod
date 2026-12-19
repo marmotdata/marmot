@@ -8,7 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/sts v1.57.2
 	github.com/aws/smithy-go v1.31.2
 	github.com/marmotdata/marmot/plugins/kubernetes v0.5.1
-	github.com/marmotdata/plugin-sdk v0.0.0-20261204222210-213cdf53de50
+	github.com/marmotdata/plugin-sdk v0.1.2
 	github.com/stretchr/testify v1.12.1
 	k8s.io/client-go v0.38.0
 )
@@ -68,6 +68,7 @@ require (
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
+	golang.org/x/crypto/x509roots/fallback v0.0.0-20261216131220-24b868333c62 // indirect
 	golang.org/x/exp v0.0.0-20261218190411-d2ce13eaf1d9 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect

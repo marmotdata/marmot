@@ -3,7 +3,7 @@ module github.com/marmotdata/marmot/plugins/sftp
 go 1.27.5
 
 require (
-	github.com/marmotdata/plugin-sdk v0.0.0-20261109181633-c7fd293ab06a
+	github.com/marmotdata/plugin-sdk v0.1.2
 	github.com/pkg/sftp v1.13.13
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
@@ -20,6 +20,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.34.2 // indirect
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.2 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.16 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/rds/auth v1.6.31 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.19 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.19 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.19 // indirect
@@ -50,6 +51,7 @@ require (
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
+	golang.org/x/crypto/x509roots/fallback v0.0.0-20261216131220-24b868333c62 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
