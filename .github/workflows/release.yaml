@@ -100,6 +100,39 @@ jobs:
           # SSH key for the AUR package; the AUR push is skipped when it is unset.
           AUR_KEY: ${{ secrets.AUR_KEY }}
 
+      # The deb, rpm and apk packages also go to the Cloudsmith apt, dnf and apk repository marmotdata/marmot. Skipped for previews and when the CLOUDSMITH_API_KEY secret is unset.
+      - name: Check for a Cloudsmith key
+        id: cloudsmith-key
+        if: ${{ !contains(github.ref_name, 'preview') }}
+        env:
+          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
+        run: |
+          if [ -n "$CLOUDSMITH_API_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "CLOUDSMITH_API_KEY is unset, so the packages are not uploaded to Cloudsmith"
+          fi
+
+      - name: Install the Cloudsmith CLI
+        id: cloudsmith
+        if: steps.cloudsmith-key.outputs.enabled == 'true'
+        uses: cloudsmith-io/cloudsmith-cli-action@588ab68e633b5d891e63f9135ec265c053f2fedf # v3.5.1
+        with:
+          api-key: ${{ secrets.CLOUDSMITH_API_KEY }}
+          # Keeps the key out of the environment of later steps.
+          configure-environment: "false"
+
+      - name: Upload packages to Cloudsmith
+        if: steps.cloudsmith-key.outputs.enabled == 'true'
+        env:
+          CLOUDSMITH: ${{ steps.cloudsmith.outputs.cli-path }}
+          CLOUDSMITH_API_KEY: ${{ secrets.CLOUDSMITH_API_KEY }}
+        run: |
+          set -euo pipefail
+          "$CLOUDSMITH" push deb marmotdata/marmot/any-distro/any-version dist/*.deb --republish
+          "$CLOUDSMITH" push rpm marmotdata/marmot/any-distro/any-version dist/*.rpm --republish
+          "$CLOUDSMITH" push alpine marmotdata/marmot/alpine/any-version dist/*.apk --republish
+
       - name: Update server.json version
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
