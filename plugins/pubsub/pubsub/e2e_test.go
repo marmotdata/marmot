@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
-	gpubsub "cloud.google.com/go/pubsub"
+	gpubsub "cloud.google.com/go/pubsub/v2"
+	vkit "cloud.google.com/go/pubsub/v2/apiv1"
+	"cloud.google.com/go/pubsub/v2/apiv1/pubsubpb"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/plugintest"
 	"github.com/stretchr/testify/assert"
@@ -15,6 +17,7 @@ import (
 	"google.golang.org/api/option"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/protobuf/types/known/durationpb"
 )
 
 // These tests exercise the compiled plugin binary over the same gRPC wire
@@ -79,84 +82,101 @@ func seedEmulator(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { client.Close() })
 
-	schemaClient, err := gpubsub.NewSchemaClient(ctx, e2eProjectID, opts...)
+	schemaClient, err := vkit.NewSchemaClient(ctx, opts...)
 	require.NoError(t, err)
 	t.Cleanup(func() { schemaClient.Close() })
+
+	project := "projects/" + e2eProjectID
+	topic := func(id string) string { return project + "/topics/" + id }
+	subscription := func(id string) string { return project + "/subscriptions/" + id }
 
 	// Delete in dependency order: subscriptions reference topics, topics
 	// reference schemas.
 	for _, id := range []string{"orders-sub", "orders-push", "orders-bq", "orders-gcs"} {
-		_ = client.Subscription(id).Delete(ctx)
+		_ = client.SubscriptionAdminClient.DeleteSubscription(ctx, &pubsubpb.DeleteSubscriptionRequest{Subscription: subscription(id)})
 	}
 	for _, id := range []string{"orders", "orders-dlq", "orders-typed", "orders-from-kinesis"} {
-		_ = client.Topic(id).Delete(ctx)
+		_ = client.TopicAdminClient.DeleteTopic(ctx, &pubsubpb.DeleteTopicRequest{Topic: topic(id)})
 	}
-	_ = schemaClient.DeleteSchema(ctx, "order")
+	_ = schemaClient.DeleteSchema(ctx, &pubsubpb.DeleteSchemaRequest{Name: project + "/schemas/order"})
 
-	_, err = schemaClient.CreateSchema(ctx, "order", gpubsub.SchemaConfig{
-		Type:       gpubsub.SchemaAvro,
-		Definition: ordersSchema,
-	})
-	require.NoError(t, err)
-
-	orders, err := client.CreateTopicWithConfig(ctx, "orders", &gpubsub.TopicConfig{
-		Labels: map[string]string{"team": "commerce"},
-	})
-	require.NoError(t, err)
-
-	dlq, err := client.CreateTopic(ctx, "orders-dlq")
-	require.NoError(t, err)
-
-	_, err = client.CreateTopicWithConfig(ctx, "orders-typed", &gpubsub.TopicConfig{
-		SchemaSettings: &gpubsub.SchemaSettings{
-			Schema:   "projects/" + e2eProjectID + "/schemas/order",
-			Encoding: gpubsub.EncodingJSON,
+	_, err = schemaClient.CreateSchema(ctx, &pubsubpb.CreateSchemaRequest{
+		Parent:   project,
+		SchemaId: "order",
+		Schema: &pubsubpb.Schema{
+			Type:       pubsubpb.Schema_AVRO,
+			Definition: ordersSchema,
 		},
 	})
 	require.NoError(t, err)
 
-	_, err = client.CreateTopicWithConfig(ctx, "orders-from-kinesis", &gpubsub.TopicConfig{
-		IngestionDataSourceSettings: &gpubsub.IngestionDataSourceSettings{
-			Source: &gpubsub.IngestionDataSourceAWSKinesis{
-				StreamARN:         kinesisStreamARN,
-				ConsumerARN:       kinesisStreamARN + "/consumer/marmot:1",
-				AWSRoleARN:        "arn:aws:iam::111122223333:role/pubsub-ingestion",
-				GCPServiceAccount: "ingestion@" + e2eProjectID + ".iam.gserviceaccount.com",
+	_, err = client.TopicAdminClient.CreateTopic(ctx, &pubsubpb.Topic{
+		Name:   topic("orders"),
+		Labels: map[string]string{"team": "commerce"},
+	})
+	require.NoError(t, err)
+
+	_, err = client.TopicAdminClient.CreateTopic(ctx, &pubsubpb.Topic{Name: topic("orders-dlq")})
+	require.NoError(t, err)
+
+	_, err = client.TopicAdminClient.CreateTopic(ctx, &pubsubpb.Topic{
+		Name: topic("orders-typed"),
+		SchemaSettings: &pubsubpb.SchemaSettings{
+			Schema:   project + "/schemas/order",
+			Encoding: pubsubpb.Encoding_JSON,
+		},
+	})
+	require.NoError(t, err)
+
+	_, err = client.TopicAdminClient.CreateTopic(ctx, &pubsubpb.Topic{
+		Name: topic("orders-from-kinesis"),
+		IngestionDataSourceSettings: &pubsubpb.IngestionDataSourceSettings{
+			Source: &pubsubpb.IngestionDataSourceSettings_AwsKinesis_{
+				AwsKinesis: &pubsubpb.IngestionDataSourceSettings_AwsKinesis{
+					StreamArn:         kinesisStreamARN,
+					ConsumerArn:       kinesisStreamARN + "/consumer/marmot:1",
+					AwsRoleArn:        "arn:aws:iam::111122223333:role/pubsub-ingestion",
+					GcpServiceAccount: "ingestion@" + e2eProjectID + ".iam.gserviceaccount.com",
+				},
 			},
 		},
 	})
 	require.NoError(t, err)
 
-	_, err = client.CreateSubscription(ctx, "orders-sub", gpubsub.SubscriptionConfig{
-		Topic:             orders,
-		AckDeadline:       30 * time.Second,
-		RetentionDuration: 7 * 24 * time.Hour,
-		Labels:            map[string]string{"team": "commerce"},
-		DeadLetterPolicy: &gpubsub.DeadLetterPolicy{
-			DeadLetterTopic:     dlq.String(),
+	_, err = client.SubscriptionAdminClient.CreateSubscription(ctx, &pubsubpb.Subscription{
+		Name:                     subscription("orders-sub"),
+		Topic:                    topic("orders"),
+		AckDeadlineSeconds:       30,
+		MessageRetentionDuration: durationpb.New(7 * 24 * time.Hour),
+		Labels:                   map[string]string{"team": "commerce"},
+		DeadLetterPolicy: &pubsubpb.DeadLetterPolicy{
+			DeadLetterTopic:     topic("orders-dlq"),
 			MaxDeliveryAttempts: 5,
 		},
 	})
 	require.NoError(t, err)
 
-	_, err = client.CreateSubscription(ctx, "orders-push", gpubsub.SubscriptionConfig{
-		Topic:       orders,
-		AckDeadline: 10 * time.Second,
-		PushConfig:  gpubsub.PushConfig{Endpoint: "https://example.com/hooks/orders"},
+	_, err = client.SubscriptionAdminClient.CreateSubscription(ctx, &pubsubpb.Subscription{
+		Name:               subscription("orders-push"),
+		Topic:              topic("orders"),
+		AckDeadlineSeconds: 10,
+		PushConfig:         &pubsubpb.PushConfig{PushEndpoint: "https://example.com/hooks/orders"},
 	})
 	require.NoError(t, err)
 
-	_, err = client.CreateSubscription(ctx, "orders-bq", gpubsub.SubscriptionConfig{
-		Topic:          orders,
-		AckDeadline:    10 * time.Second,
-		BigQueryConfig: gpubsub.BigQueryConfig{Table: bigQueryTable, WriteMetadata: true},
+	_, err = client.SubscriptionAdminClient.CreateSubscription(ctx, &pubsubpb.Subscription{
+		Name:               subscription("orders-bq"),
+		Topic:              topic("orders"),
+		AckDeadlineSeconds: 10,
+		BigqueryConfig:     &pubsubpb.BigQueryConfig{Table: bigQueryTable, WriteMetadata: true},
 	})
 	require.NoError(t, err)
 
-	_, err = client.CreateSubscription(ctx, "orders-gcs", gpubsub.SubscriptionConfig{
-		Topic:       orders,
-		AckDeadline: 10 * time.Second,
-		CloudStorageConfig: gpubsub.CloudStorageConfig{
+	_, err = client.SubscriptionAdminClient.CreateSubscription(ctx, &pubsubpb.Subscription{
+		Name:               subscription("orders-gcs"),
+		Topic:              topic("orders"),
+		AckDeadlineSeconds: 10,
+		CloudStorageConfig: &pubsubpb.CloudStorageConfig{
 			Bucket:         gcsBucket,
 			FilenamePrefix: "orders-",
 			FilenameSuffix: ".json",
@@ -164,7 +184,7 @@ func seedEmulator(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	publisher := client.Topic("orders")
+	publisher := client.Publisher("orders")
 	defer publisher.Stop()
 	for _, body := range []string{`{"order_id":"a1"}`, `{"order_id":"a2"}`} {
 		_, err := publisher.Publish(ctx, &gpubsub.Message{

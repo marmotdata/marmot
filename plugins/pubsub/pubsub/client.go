@@ -7,7 +7,9 @@ import (
 	"sync"
 	"time"
 
-	gpubsub "cloud.google.com/go/pubsub"
+	gpubsub "cloud.google.com/go/pubsub/v2"
+	vkit "cloud.google.com/go/pubsub/v2/apiv1"
+	"cloud.google.com/go/pubsub/v2/apiv1/pubsubpb"
 	"github.com/rs/zerolog/log"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
@@ -108,7 +110,9 @@ type client interface {
 // googleClient talks to the real Pub/Sub API.
 type googleClient struct {
 	pub     *gpubsub.Client
-	schemas *gpubsub.SchemaClient
+	schemas *vkit.SchemaClient
+	// project is the "projects/<id>" parent every list call takes.
+	project string
 }
 
 // newGoogleClient connects to Pub/Sub, or to an emulator when emulatorHost is
@@ -142,12 +146,12 @@ func newGoogleClient(ctx context.Context, config *Config) (*googleClient, error)
 		return nil, fmt.Errorf("creating Pub/Sub client: %w", err)
 	}
 
-	c := &googleClient{pub: pub}
+	c := &googleClient{pub: pub, project: "projects/" + config.ProjectID}
 
 	// Schemas live behind a second client. It is optional: an emulator does
 	// not implement the schema service at all, so a failure here must not
 	// stop topic discovery.
-	schemas, err := gpubsub.NewSchemaClient(ctx, config.ProjectID, opts...)
+	schemas, err := vkit.NewSchemaClient(ctx, opts...)
 	if err == nil {
 		c.schemas = schemas
 	}
@@ -170,14 +174,14 @@ func (c *googleClient) ping(ctx context.Context, timeout time.Duration) error {
 	checkCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	if _, err := c.pub.Topics(checkCtx).NextConfig(); err != nil && err != iterator.Done {
+	if _, err := c.pub.TopicAdminClient.ListTopics(checkCtx, &pubsubpb.ListTopicsRequest{Project: c.project}).Next(); err != nil && err != iterator.Done {
 		return fmt.Errorf("listing topics: %w", err)
 	}
 	return nil
 }
 
 func (c *googleClient) Topics(ctx context.Context) ([]topicInfo, error) {
-	it := c.pub.Topics(ctx)
+	it := c.pub.TopicAdminClient.ListTopics(ctx, &pubsubpb.ListTopicsRequest{Project: c.project})
 
 	var topics []topicInfo
 	for {
@@ -186,21 +190,21 @@ func (c *googleClient) Topics(ctx context.Context) ([]topicInfo, error) {
 			break
 		}
 
-		cfg, err := it.NextConfig()
+		t, err := it.Next()
 		if err == iterator.Done {
 			break
 		}
 		if err != nil {
 			return topics, fmt.Errorf("listing topics: %w", err)
 		}
-		topics = append(topics, topicInfoFromConfig(cfg))
+		topics = append(topics, topicInfoFromProto(t))
 	}
 
 	return topics, nil
 }
 
 func (c *googleClient) Subscriptions(ctx context.Context, topicID string) ([]subscriptionInfo, error) {
-	it := c.pub.Topic(topicID).Subscriptions(ctx)
+	it := c.pub.TopicAdminClient.ListTopicSubscriptions(ctx, &pubsubpb.ListTopicSubscriptionsRequest{Topic: c.project + "/topics/" + topicID})
 
 	var subs []subscriptionInfo
 	for {
@@ -209,7 +213,7 @@ func (c *googleClient) Subscriptions(ctx context.Context, topicID string) ([]sub
 			break
 		}
 
-		sub, err := it.Next()
+		name, err := it.Next()
 		if err == iterator.Done {
 			break
 		}
@@ -219,11 +223,11 @@ func (c *googleClient) Subscriptions(ctx context.Context, topicID string) ([]sub
 
 		// ListTopicSubscriptions returns names only, so each subscription's
 		// settings need their own call.
-		cfg, err := sub.Config(ctx)
+		sub, err := c.pub.SubscriptionAdminClient.GetSubscription(ctx, &pubsubpb.GetSubscriptionRequest{Subscription: name})
 		if err != nil {
-			return subs, fmt.Errorf("reading subscription %s: %w", sub.ID(), err)
+			return subs, fmt.Errorf("reading subscription %s: %w", lastSegment(name), err)
 		}
-		subs = append(subs, subscriptionInfoFromConfig(sub.ID(), sub.String(), &cfg))
+		subs = append(subs, subscriptionInfoFromProto(lastSegment(name), name, sub))
 	}
 
 	return subs, nil
@@ -234,7 +238,7 @@ func (c *googleClient) Schemas(ctx context.Context) ([]schemaInfo, error) {
 		return nil, fmt.Errorf("schema client unavailable")
 	}
 
-	it := c.schemas.Schemas(ctx, gpubsub.SchemaViewFull)
+	it := c.schemas.ListSchemas(ctx, &pubsubpb.ListSchemasRequest{Parent: c.project, View: pubsubpb.SchemaView_FULL})
 
 	var schemas []schemaInfo
 	for {
@@ -251,11 +255,11 @@ func (c *googleClient) Schemas(ctx context.Context) ([]schemaInfo, error) {
 			return schemas, fmt.Errorf("listing schemas: %w", err)
 		}
 		schemas = append(schemas, schemaInfo{
-			ID:         lastSegment(cfg.Name),
-			FullName:   cfg.Name,
-			Type:       schemaTypeName(cfg.Type),
-			Definition: cfg.Definition,
-			RevisionID: cfg.RevisionID,
+			ID:         lastSegment(cfg.GetName()),
+			FullName:   cfg.GetName(),
+			Type:       schemaTypeName(cfg.GetType()),
+			Definition: cfg.GetDefinition(),
+			RevisionID: cfg.GetRevisionId(),
 		})
 	}
 
@@ -281,7 +285,7 @@ func (c *googleClient) PullSubscriptionIDs(ctx context.Context, topicID string) 
 // wait elapses first. Every message is nacked so the sample does not consume
 // the subscription's backlog; Pub/Sub redelivers them to the real consumer.
 func (c *googleClient) ReceiveMessages(ctx context.Context, subscriptionID string, max int, wait time.Duration) ([]sampleMessage, error) {
-	sub := c.pub.Subscription(subscriptionID)
+	sub := c.pub.Subscriber(subscriptionID)
 	sub.ReceiveSettings.NumGoroutines = 1
 	sub.ReceiveSettings.MaxOutstandingMessages = max
 
@@ -323,144 +327,137 @@ func (c *googleClient) ReceiveMessages(ctx context.Context, subscriptionID strin
 	return messages, nil
 }
 
-func topicInfoFromConfig(cfg *gpubsub.TopicConfig) topicInfo {
+func topicInfoFromProto(t *pubsubpb.Topic) topicInfo {
 	info := topicInfo{
-		ID:                        cfg.ID(),
-		FullName:                  cfg.String(),
-		Labels:                    cfg.Labels,
-		KMSKeyName:                cfg.KMSKeyName,
-		AllowedPersistenceRegions: cfg.MessageStoragePolicy.AllowedPersistenceRegions,
-		State:                     topicStateName(cfg.State),
+		ID:                        lastSegment(t.GetName()),
+		FullName:                  t.GetName(),
+		Labels:                    t.GetLabels(),
+		KMSKeyName:                t.GetKmsKeyName(),
+		AllowedPersistenceRegions: t.GetMessageStoragePolicy().GetAllowedPersistenceRegions(),
+		RetentionDuration:         t.GetMessageRetentionDuration().AsDuration(),
+		State:                     topicStateName(t.GetState()),
 	}
 
-	if cfg.RetentionDuration != nil {
-		if d, ok := cfg.RetentionDuration.(time.Duration); ok {
-			info.RetentionDuration = d
-		}
+	if ss := t.GetSchemaSettings(); ss != nil {
+		info.SchemaName = ss.GetSchema()
+		info.SchemaEncoding = schemaEncodingName(ss.GetEncoding())
+		info.SchemaFirstRevisionID = ss.GetFirstRevisionId()
+		info.SchemaLastRevisionID = ss.GetLastRevisionId()
 	}
 
-	if cfg.SchemaSettings != nil {
-		info.SchemaName = cfg.SchemaSettings.Schema
-		info.SchemaEncoding = schemaEncodingName(cfg.SchemaSettings.Encoding)
-		info.SchemaFirstRevisionID = cfg.SchemaSettings.FirstRevisionID
-		info.SchemaLastRevisionID = cfg.SchemaSettings.LastRevisionID
-	}
-
-	if cfg.IngestionDataSourceSettings != nil {
-		switch src := cfg.IngestionDataSourceSettings.Source.(type) {
-		case *gpubsub.IngestionDataSourceAWSKinesis:
-			info.IngestionSource = "aws_kinesis"
-			info.IngestionKinesisStreamARN = src.StreamARN
-		case *gpubsub.IngestionDataSourceCloudStorage:
-			info.IngestionSource = "cloud_storage"
-			info.IngestionBucket = src.Bucket
-		case *gpubsub.IngestionDataSourceAzureEventHubs:
-			info.IngestionSource = "azure_event_hubs"
-		case *gpubsub.IngestionDataSourceAmazonMSK:
-			info.IngestionSource = "amazon_msk"
-		case *gpubsub.IngestionDataSourceConfluentCloud:
-			info.IngestionSource = "confluent_cloud"
-		}
+	switch src := t.GetIngestionDataSourceSettings().GetSource().(type) {
+	case *pubsubpb.IngestionDataSourceSettings_AwsKinesis_:
+		info.IngestionSource = "aws_kinesis"
+		info.IngestionKinesisStreamARN = src.AwsKinesis.GetStreamArn()
+	case *pubsubpb.IngestionDataSourceSettings_CloudStorage_:
+		info.IngestionSource = "cloud_storage"
+		info.IngestionBucket = src.CloudStorage.GetBucket()
+	case *pubsubpb.IngestionDataSourceSettings_AzureEventHubs_:
+		info.IngestionSource = "azure_event_hubs"
+	case *pubsubpb.IngestionDataSourceSettings_AwsMsk_:
+		info.IngestionSource = "amazon_msk"
+	case *pubsubpb.IngestionDataSourceSettings_ConfluentCloud_:
+		info.IngestionSource = "confluent_cloud"
 	}
 
 	return info
 }
 
-func subscriptionInfoFromConfig(id, fullName string, cfg *gpubsub.SubscriptionConfig) subscriptionInfo {
+// defaultSubscriptionRetention is what Pub/Sub keeps unacknowledged messages for when a subscription sets no retention; the v1 client filled it in for an unset field and the plugin keeps doing so, so the recorded retention does not change.
+const defaultSubscriptionRetention = 7 * 24 * time.Hour
+
+func subscriptionInfoFromProto(id, fullName string, s *pubsubpb.Subscription) subscriptionInfo {
 	info := subscriptionInfo{
 		ID:                     id,
 		FullName:               fullName,
-		PushEndpoint:           cfg.PushConfig.Endpoint,
-		BigQueryTable:          cfg.BigQueryConfig.Table,
-		BigQueryUseTopicSchema: cfg.BigQueryConfig.UseTopicSchema,
-		AckDeadline:            cfg.AckDeadline,
-		RetainAckedMessages:    cfg.RetainAckedMessages,
-		RetentionDuration:      cfg.RetentionDuration,
-		Labels:                 cfg.Labels,
-		EnableMessageOrdering:  cfg.EnableMessageOrdering,
-		Filter:                 cfg.Filter,
-		Detached:               cfg.Detached,
-		ExactlyOnceDelivery:    cfg.EnableExactlyOnceDelivery,
-		State:                  subscriptionStateName(cfg.State),
+		TopicID:                lastSegment(s.GetTopic()),
+		PushEndpoint:           s.GetPushConfig().GetPushEndpoint(),
+		BigQueryTable:          s.GetBigqueryConfig().GetTable(),
+		BigQueryUseTopicSchema: s.GetBigqueryConfig().GetUseTopicSchema(),
+		AckDeadline:            time.Duration(s.GetAckDeadlineSeconds()) * time.Second,
+		RetainAckedMessages:    s.GetRetainAckedMessages(),
+		RetentionDuration:      defaultSubscriptionRetention,
+		ExpirationTTL:          s.GetExpirationPolicy().GetTtl().AsDuration(),
+		Labels:                 s.GetLabels(),
+		EnableMessageOrdering:  s.GetEnableMessageOrdering(),
+		Filter:                 s.GetFilter(),
+		Detached:               s.GetDetached(),
+		ExactlyOnceDelivery:    s.GetEnableExactlyOnceDelivery(),
+		State:                  subscriptionStateName(s.GetState()),
 	}
 
-	if cfg.Topic != nil {
-		info.TopicID = cfg.Topic.ID()
+	if rd := s.GetMessageRetentionDuration(); rd != nil {
+		info.RetentionDuration = rd.AsDuration()
 	}
-	if cfg.BigQueryConfig.Table != "" {
-		info.BigQueryState = bigQueryStateName(cfg.BigQueryConfig.State)
+	if info.BigQueryTable != "" {
+		info.BigQueryState = bigQueryStateName(s.GetBigqueryConfig().GetState())
 	}
-	if cfg.CloudStorageConfig.Bucket != "" {
-		info.CloudStorageBucket = cfg.CloudStorageConfig.Bucket
-		info.CloudStorageFilenamePrefix = cfg.CloudStorageConfig.FilenamePrefix
-		info.CloudStorageFilenameSuffix = cfg.CloudStorageConfig.FilenameSuffix
-		info.CloudStorageState = cloudStorageStateName(cfg.CloudStorageConfig.State)
+	if cs := s.GetCloudStorageConfig(); cs.GetBucket() != "" {
+		info.CloudStorageBucket = cs.GetBucket()
+		info.CloudStorageFilenamePrefix = cs.GetFilenamePrefix()
+		info.CloudStorageFilenameSuffix = cs.GetFilenameSuffix()
+		info.CloudStorageState = cloudStorageStateName(cs.GetState())
 	}
-	if cfg.ExpirationPolicy != nil {
-		if d, ok := cfg.ExpirationPolicy.(time.Duration); ok {
-			info.ExpirationTTL = d
-		}
-	}
-	if cfg.DeadLetterPolicy != nil {
-		info.DeadLetterTopicID = lastSegment(cfg.DeadLetterPolicy.DeadLetterTopic)
-		info.MaxDeliveryAttempts = cfg.DeadLetterPolicy.MaxDeliveryAttempts
+	if dlp := s.GetDeadLetterPolicy(); dlp != nil {
+		info.DeadLetterTopicID = lastSegment(dlp.GetDeadLetterTopic())
+		info.MaxDeliveryAttempts = int(dlp.GetMaxDeliveryAttempts())
 	}
 
 	return info
 }
 
-func topicStateName(state gpubsub.TopicState) string {
+func topicStateName(state pubsubpb.Topic_State) string {
 	switch state {
-	case gpubsub.TopicStateActive:
+	case pubsubpb.Topic_ACTIVE:
 		return "ACTIVE"
-	case gpubsub.TopicStateIngestionResourceError:
+	case pubsubpb.Topic_INGESTION_RESOURCE_ERROR:
 		return "INGESTION_RESOURCE_ERROR"
 	default:
 		return ""
 	}
 }
 
-func subscriptionStateName(state gpubsub.SubscriptionState) string {
+func subscriptionStateName(state pubsubpb.Subscription_State) string {
 	switch state {
-	case gpubsub.SubscriptionStateActive:
+	case pubsubpb.Subscription_ACTIVE:
 		return "ACTIVE"
-	case gpubsub.SubscriptionStateResourceError:
+	case pubsubpb.Subscription_RESOURCE_ERROR:
 		return "RESOURCE_ERROR"
 	default:
 		return ""
 	}
 }
 
-func bigQueryStateName(state gpubsub.BigQueryConfigState) string {
-	if state == gpubsub.BigQueryConfigActive {
+func bigQueryStateName(state pubsubpb.BigQueryConfig_State) string {
+	if state == pubsubpb.BigQueryConfig_ACTIVE {
 		return "ACTIVE"
 	}
 	return ""
 }
 
-func cloudStorageStateName(state gpubsub.CloudStorageConfigState) string {
-	if state == gpubsub.CloudStorageConfigActive {
+func cloudStorageStateName(state pubsubpb.CloudStorageConfig_State) string {
+	if state == pubsubpb.CloudStorageConfig_ACTIVE {
 		return "ACTIVE"
 	}
 	return ""
 }
 
-func schemaTypeName(t gpubsub.SchemaType) string {
+func schemaTypeName(t pubsubpb.Schema_Type) string {
 	switch t {
-	case gpubsub.SchemaAvro:
+	case pubsubpb.Schema_AVRO:
 		return "AVRO"
-	case gpubsub.SchemaProtocolBuffer:
+	case pubsubpb.Schema_PROTOCOL_BUFFER:
 		return "PROTOCOL_BUFFER"
 	default:
 		return ""
 	}
 }
 
-func schemaEncodingName(e gpubsub.SchemaEncoding) string {
+func schemaEncodingName(e pubsubpb.Encoding) string {
 	switch e {
-	case gpubsub.EncodingJSON:
+	case pubsubpb.Encoding_JSON:
 		return "JSON"
-	case gpubsub.EncodingBinary:
+	case pubsubpb.Encoding_BINARY:
 		return "BINARY"
 	default:
 		return ""
