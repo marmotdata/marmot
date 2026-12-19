@@ -87,6 +87,8 @@ postgresql:
     passwordKey: password
 ```
 
+The embedded PostgreSQL stays on one major version (17) and one Debian release (bookworm). Chart updates move it to newer patch releases only. A data directory works only with the major version that created it, so setting `postgresql.image` to another major on an existing volume leaves the pod failing to start. To change major version, dump the database with `pg_dump` from the running pod, reinstall with a new volume and restore it with `psql`, or move to your own PostgreSQL or CloudNativePG.
+
   </TabPanel>
   <TabPanel>
 
@@ -99,7 +101,7 @@ Install the operator with the [CloudNativePG installation guide](https://cloudna
 
 ```bash
 kubectl apply --server-side -f \
-  https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/main/releases/cnpg-1.25.1.yaml
+  https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/main/releases/cnpg-1.31.0.yaml
 ```
 
   </Step>

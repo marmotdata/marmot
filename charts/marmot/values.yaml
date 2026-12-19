@@ -382,6 +382,7 @@ env: {}
 
 # Embedded PostgreSQL is intended for fresh development and test installs only.
 # Use external PostgreSQL or CloudNativePG for production deployments.
+# The image stays on one major version and one Debian release; chart updates move only the patch version. A data directory works only with the major that created it, so overriding the image to another major on an existing volume will not start: dump with pg_dump, reinstall with a new volume and restore with psql instead.
 postgresql:
   enabled: false
   image:
