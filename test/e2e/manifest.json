@@ -21,7 +21,7 @@
       "gate": true,
       "mem_mb": 1024,
       "images": [
-        "neo4j@sha256:0bf0ec1c55ca60ea3841fe33615921909b3dd355cd77c1f37ef121fb7192cc88 # neo4j:5-community"
+        "neo4j@sha256:cc4a557fe6ca37e102b27f2955cacc761d5eb7429d1c7d44da85f3cf28f80fea # neo4j:2026.11.0-community"
       ],
       "notes": "plugin reads Amundsen's Neo4j directly, so only Neo4j community is needed"
     },
