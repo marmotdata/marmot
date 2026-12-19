@@ -51,7 +51,7 @@ jobs:
       - name: Setup Node.js for frontend build
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: "26"
           cache: "npm"
           cache-dependency-path: "web/marmot/pnpm-lock.yaml"
 
@@ -93,7 +93,7 @@ jobs:
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
-          version: "v2.20.5"
+          version: "v2.20.6"
           args: release --clean --skip=before
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -110,8 +110,8 @@ jobs:
         if: ${{ !contains(github.ref_name, 'preview') }}
         # Pinned release and the checksum from its signed checksums file.
         env:
-          MCP_PUBLISHER_VERSION: v1.8.23
-          MCP_PUBLISHER_SHA256: d338561760933e87af6dfce4673b0b9e76d2bb7b954f8d090a9285a77a2d449c
+          MCP_PUBLISHER_VERSION: v1.8.40
+          MCP_PUBLISHER_SHA256: aa4fa3c2c7c29013e332b3d965e149ad77433bfb7d1c929236eca6220462b475
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
@@ -252,7 +252,7 @@ jobs:
         if: steps.version.outputs.needed == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
+          node-version: "26"
 
       - name: Setup pnpm
         if: steps.version.outputs.needed == 'true'

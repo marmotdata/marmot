@@ -28,8 +28,8 @@ jobs:
       - name: Install dev dependencies
         run: |
           go install github.com/swaggo/swag/cmd/swag@v1.16.6
-          go install github.com/go-swagger/go-swagger/cmd/swagger@v0.36.5
-          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/25c5369a93aacb8cccea0d46e1569ca4a194564d/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.15.0
+          go install github.com/go-swagger/go-swagger/cmd/swagger@v0.37.0
+          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/4142a21e995c290ebc506d2009f7d12be660f01d/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.16.0
 
       - name: Generate Go SDK
         run: make sdk-go-generate

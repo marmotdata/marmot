@@ -1,3 +1,3 @@
 #!/bin/bash
 
-/usr/bin/helm unittest --color ./charts/marmot;
+/usr/bin/helm unittest --color=always ./charts/marmot;

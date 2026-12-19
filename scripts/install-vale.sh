@@ -6,16 +6,16 @@ version=${1:?usage: install-vale.sh VERSION [DEST]}
 dest=${2:-bin/tools}
 
 case "$(uname -s)/$(uname -m)" in
-  Linux/x86_64) asset=Linux_64-bit sha=068954ad869ebec24b8dec6ebcd1cbb1fd5f5a83e966a35baedfae8b2cdc093a ;;
-  Linux/aarch64 | Linux/arm64) asset=Linux_arm64 sha=af0ca36ec6133ba20093295591e43ed2823b2632520d1f3811293aa4cbe758f2 ;;
-  Darwin/x86_64) asset=macOS_64-bit sha=4a59f52678b4e6bd55846fb6c22371ed531a274a614ea8e4d51a365c365b563e ;;
-  Darwin/arm64) asset=macOS_arm64 sha=b5362c16d2c95db9d773078b957f5bd59cef27d05dac34c5248a93fed130e9f1 ;;
+  Linux/x86_64) asset=Linux_64-bit sha=2ef171fe912ba94b3d0c41460920140484704c78d5fcb21207b7279938124252 ;;
+  Linux/aarch64 | Linux/arm64) asset=Linux_arm64 sha=5c51964e2cdac552a960603a66f08a9bc117843761dbafc579aa701390bfe7f3 ;;
+  Darwin/x86_64) asset=macOS_64-bit sha=5d4532d2b4c8afa52631c51b4609683a64f4eef6d5890db809cc0d3dc8d650f5 ;;
+  Darwin/arm64) asset=macOS_arm64 sha=890a9d03d22e3552f5086f456f6f9e87dd4d50ffb77619a113fe3410c32be260 ;;
   *) echo "install-vale: no Vale build for $(uname -s)/$(uname -m); install Vale $version yourself and set VALE" >&2; exit 1 ;;
 esac
 
 # The checksums above belong to this version; a version bump updates both.
-if [ "$version" != "3.28.1" ]; then
-  echo "install-vale: checksums are pinned for 3.28.1, update them in $0 with the new version" >&2
+if [ "$version" != "3.32.0" ]; then
+  echo "install-vale: checksums are pinned for 3.32.0, update them in $0 with the new version" >&2
   exit 1
 fi
 

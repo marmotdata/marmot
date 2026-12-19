@@ -12,8 +12,9 @@ VERSION ?= $(shell git describe --tags --always --dirty --match=v* 2> /dev/null 
 LDFLAGS_VERSION=-X "github.com/marmotdata/marmot/internal/cmd.Version=$(VERSION)"
 
 SWAG_VERSION := v1.16.6
-GO_SWAGGER_VERSION := v0.36.5
-UV_VERSION := 0.12
+GO_SWAGGER_VERSION := v0.37.0
+ACTIONLINT_VERSION := v1.7.12
+UV_VERSION := 0.14
 SWAG := $(shell go env GOPATH)/bin/swag
 
 $(SWAG):
@@ -95,7 +96,7 @@ verify-rule-ids:
 	scripts/check-rule-ids.sh
 
 # Prose lint (R-WRITE-*) with a pinned Vale over user docs, the UI message catalog, plugin READMEs, agent guidance and the text tools/vale/extract copies out of plugins, CLI help, MCP tools and the docs site's pages: the rule cases in tools/vale/fixtures first, then the files, then the structural docs checks (R-DOC-7, R-DOC-9). Errors fail; make verify-prose VALE_LEVEL=warning also lists the heuristic warnings.
-VALE_VERSION := 3.28.1
+VALE_VERSION := 3.32.0
 VALE ?= bin/tools/vale-$(VALE_VERSION)
 VALE_LEVEL ?= error
 VALE_CONFIG := tools/vale/vale.ini
@@ -189,10 +190,10 @@ docker-build:
 	docker build -t marmot -f deployments/docker/Dockerfile.backend .
 
 dev-deps:
-	curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b $$(go env GOPATH)/bin v2.15.0
+	curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/4142a21e995c290ebc506d2009f7d12be660f01d/install.sh | sh -s -- -b $$(go env GOPATH)/bin v2.16.0
 	go install github.com/swaggo/swag/cmd/swag@$(SWAG_VERSION)
 	go install github.com/go-swagger/go-swagger/cmd/swagger@$(GO_SWAGGER_VERSION)
-	go install github.com/rhysd/actionlint/cmd/actionlint@latest
+	go install github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
 
 sdk: sdk-generate
 sdk-generate: sdk-go-generate sdk-py-generate sdk-ts-generate
@@ -302,7 +303,7 @@ sdk-ts-clean:
 	rm -rf $(SDK_TS_DIR)/src/_gen $(SDK_TS_DIR)/dist $(SDK_TS_DIR)/node_modules
 
 chart-test:
-	docker run ${DOCKER_ARGS} --user root --entrypoint /bin/sh --rm -v $(CURDIR):/charts -w /charts helmunittest/helm-unittest:3.17.3-0.8.2 /charts/.github/test.sh
+	docker run ${DOCKER_ARGS} --user root --entrypoint /bin/sh --rm -v $(CURDIR):/charts -w /charts helmunittest/helm-unittest:4.3.2-1.3.0@sha256:417b0cd795f7448a0489d4434997b032074a8c89268abc35f37a334621dd224e /charts/.github/test.sh
 
 chart-lint:
-	docker run ${DOCKER_ARGS} --env GIT_SAFE_DIR="true" --entrypoint /bin/sh --rm -v $(CURDIR):/charts -w /charts quay.io/helmpack/chart-testing:v3.13.0 /charts/.github/lint.sh
+	docker run ${DOCKER_ARGS} --env GIT_SAFE_DIR="true" --entrypoint /bin/sh --rm -v $(CURDIR):/charts -w /charts quay.io/helmpack/chart-testing:v3.15.0@sha256:54317f2d93730ea9ca1236e3d79cd95d74110b8d733b6ab124e5829209b5f4e4 /charts/.github/lint.sh
