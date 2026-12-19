@@ -143,7 +143,7 @@ const validators = new WeakMap<object, Validator | null>();
 
 function compile(schema: Schema): Validator | null {
 	if (validators.has(schema)) return validators.get(schema) ?? null;
-	let validator: Validator | null = null;
+	let validator: Validator | null;
 	try {
 		validator = new Validator(schema as never, '2020-12', false);
 	} catch {

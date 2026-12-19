@@ -190,7 +190,7 @@ export function processSchema(schemaSection: unknown): SchemaProcessingResult {
 	}
 
 	const schemaType = detectSchemaType(processableSchema);
-	let fields: Field[] = [];
+	let fields: Field[];
 
 	try {
 		switch (schemaType) {

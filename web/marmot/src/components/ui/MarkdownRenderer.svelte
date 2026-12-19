@@ -15,7 +15,7 @@
 	export let content: string;
 	export let className: string = '';
 
-	let renderedHtml = '';
+	let renderedHtml: string;
 	let containerElement: HTMLDivElement;
 
 	$: {
