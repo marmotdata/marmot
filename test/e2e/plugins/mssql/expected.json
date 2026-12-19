@@ -10,7 +10,7 @@
     "source.go routineAsset: type Function; host, port, database, schema, object_type (stored_procedure, scalar_function), created and modified (volatile), encrypted; no table_name, columns or description",
     "source.go foreignKeyEdges: FOREIGN_KEY per referencing/referenced pair including the cross-schema sales.orders -> dbo.customers",
     "source.go viewOfEdges + view_lineage.go: VIEW_OF from each object named after FROM/JOIN in the view's module definition, column lineage from plugin-sdk@v0.0.0-20261204222210-213cdf53de50 lineage/sql with the tsql parser, a column-list view wrapped as SELECT * FROM (body) AS [v](cols); the tsql parser marks both the renamed GROUP BY key and the positional rename plain (corrected after the first run, see the agent log)",
-    "Vendor facts (product version 16.0.4315.2, edition, database_id 5, recovery model FULL, collation, default and computed definition text, sys.types lengths) read from the seeded fixture before the plugin's first run",
+    "Vendor facts (product version 17.0.5075.4 and edition Enterprise Developer Edition (64-bit), the name SQL Server 2025 gives MSSQL_PID Developer, both read from SERVERPROPERTY on the 2025-CU11-GDR1 image; database_id 5, recovery model FULL, collation, default and computed definition text, sys.types lengths) read from the seeded fixture before the plugin's first run",
     "Removal is documented in web/docs/docs/MRNs/index.md"
   ],
   "assets": [
@@ -35,8 +35,8 @@
         "state": "ONLINE",
         "recovery_model": "FULL",
         "owner": "sa",
-        "server_version": "16.0.4315.2",
-        "edition": "Developer Edition (64-bit)",
+        "server_version": "17.0.5075.4",
+        "edition": "Enterprise Developer Edition (64-bit)",
         "engine_edition": 3
       },
       "volatile_metadata": {
