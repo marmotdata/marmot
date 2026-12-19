@@ -44,10 +44,10 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      # Runs a small Go program under profiles from the most open to the one plugins get and prints how each ended, so a failure of the tests below shows which layer stops a program from starting. It never fails the job.
+      # Runs a small Go program under profiles from the most open to the one plugins get and prints how each ended, then one escape test through the real launcher with the plugin's own output, so a failure of the tests below shows which layer stops a plugin from starting. It never fails the job.
       - name: Bisect the sandbox profile
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: |
           set +e
           sysctl kern.osproductversion
@@ -78,6 +78,13 @@ jobs:
           run "system.sb with exec and reads" '(version 1)(deny default)(import "system.sb")(allow process-exec*)(allow file-read*)'
           run "no system.sb, exec, reads, code maps and system values" '(version 1)(deny default)(allow process-exec*)(allow process-fork)(allow file-read*)(allow file-map-executable)(allow sysctl-read)(allow signal (target self))(allow process-info* (target self))'
           run "generated profile" "$(cat "$dir/generated.sb")"
+          # A go-plugin plugin started through the real launcher: one escape test, three times, showing what the plugin writes to its standard error and then what the sandbox refused it.
+          echo "== one escape test through the launcher"
+          MARMOT_SANDBOX_DEBUG=1 MARMOT_SANDBOX_REQUIRE=seatbelt go test -v -count=3 -run '^TestEscapeHostFiles$' ./internal/plugin/sandbox/ 2>&1 | tail -n 400
+          echo "exit status ${PIPESTATUS[0]}"
+          echo "::group::Sandbox refusals during that test"
+          sudo log show --last 3m --style compact --predicate 'sender == "Sandbox" OR eventMessage CONTAINS "deny("' 2>&1 | grep -E 'mp-[0-9a-f]{12}' | tail -n 150
+          echo "::endgroup::"
           exit 0
 
       - name: Run the adversarial tests
