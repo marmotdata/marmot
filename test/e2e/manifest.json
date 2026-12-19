@@ -689,7 +689,7 @@
       "gate": true,
       "mem_mb": 1024,
       "images": [
-        "questdb/questdb@sha256:bbf5b3cb0dfb08ad667a008dbcc48794bf942d18d1ad832cb6ecb7ff87314694 # questdb/questdb:latest"
+        "questdb/questdb@sha256:0f76204aadafb6ce23a82807a272f219ad56a5685e78d6dbca71ef7478e85d00 # questdb/questdb:10.4.0"
       ],
       "notes": "pg wire, distinct engine"
     },
