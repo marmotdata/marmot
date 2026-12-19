@@ -68,7 +68,7 @@ In the sandbox a plugin:
 - has no network of its own: Marmot opens each connection for it after checking the host and port against its `network` rules, and resolves each name itself
 - reaches a private, local or loopback address, or a Unix socket, only after the pipeline's owner allows it for that pipeline
 - never reaches a link-local or cloud metadata address, or Marmot's own API, database and search backend
-- can't trace, signal or read the memory of other processes
+- can't trace, signal or read the memory of other processes, or change their limits or priority
 
 TLS runs inside the plugin, so Marmot sees which hosts it connects to and how much it sends, never what. Every connection, refusal and DNS question is recorded on the run.
 
@@ -109,6 +109,7 @@ An operator changes them under [`plugins.community.limits`](../Configure/index.m
 - Marmot doesn't ask a community plugin for a data preview.
 - The review says a plugin adds tools for AI agents without naming each tool.
 - On Windows, community plugins run only in Marmot's Docker image.
+- At level `restricted`, a plugin shares the machine's abstract Unix socket names. It can't connect to a socket, but it can claim a name before the program that uses it. Run Marmot where user namespaces are available, at level `namespaces`, to give each plugin names of its own.
 - In a Kubernetes Run pod, the node must pass the sandbox self-test. The operator creates no NetworkPolicy for Run pods; see [Install community plugins](../Configure/install-community-plugins.md#run-community-plugins-in-kubernetes).
 
 ## Next steps

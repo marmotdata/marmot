@@ -82,7 +82,7 @@ func system(a attack) (bool, string) {
 	case "syscall":
 		return rawSyscall(a.Arg)
 	}
-	return false, "unknown attack " + a.Kind
+	return hostAttack(a)
 }
 
 func rawSyscall(name string) (bool, string) {

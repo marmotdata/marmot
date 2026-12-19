@@ -112,8 +112,8 @@ func launch() error {
 	}
 
 	// Inside a PID namespace no other process is visible, and from Landlock 6 the kernel keeps signals inside the sandbox. Without either the filter does it.
-	confineSignals := cfg.Level != LevelNamespaces && abi < 6
-	if err := loadFilter(buildFilter(os.Getpid(), confineSignals)); err != nil {
+	opts := filterOptions{self: os.Getpid(), confineSignals: cfg.Level != LevelNamespaces && abi < 6, sharedFilesystem: cfg.Level != LevelNamespaces}
+	if err := loadFilter(buildFilter(opts)); err != nil {
 		return err
 	}
 

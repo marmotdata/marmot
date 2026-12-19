@@ -17,3 +17,6 @@ func archPrelude(enosys uint32) []bpf.Instruction {
 		bpf.RetConstant{Val: enosys},
 	}
 }
+
+// legacyMetadataSyscalls are the older forms of metadataSyscalls this architecture still has.
+var legacyMetadataSyscalls = []uintptr{unix.SYS_CHMOD, unix.SYS_CHOWN, unix.SYS_LCHOWN, unix.SYS_UTIME, unix.SYS_UTIMES, unix.SYS_FUTIMESAT}
