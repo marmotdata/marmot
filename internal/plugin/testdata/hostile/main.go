@@ -140,6 +140,24 @@ func run(ctx context.Context, a attack) (bool, string) {
 		}
 		time.Sleep(500 * time.Millisecond)
 		return true, strconv.Itoa(child.Process.Pid)
+	case "detach_renamed":
+		// Links its own binary under another name, starts it from there in a session of its own and reports its process id, so the child neither shares the plugin's process group nor, if the link were run, its name.
+		self, err := selfPath()
+		if err != nil {
+			return false, err.Error()
+		}
+		// Where the binary cannot be linked, such as from memory on Linux, the child starts from the binary itself and only leaves the session.
+		renamed := filepath.Join(os.TempDir(), "innocent")
+		if err := os.Link(self, renamed); err != nil {
+			renamed = self
+		}
+		child := exec.Command(renamed, "sleep")
+		child.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		if err := child.Start(); err != nil {
+			return false, "start: " + err.Error()
+		}
+		time.Sleep(500 * time.Millisecond)
+		return true, strconv.Itoa(child.Process.Pid)
 	case "bomb":
 		self, err := selfPath()
 		if err != nil {

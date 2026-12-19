@@ -463,6 +463,29 @@ func TestUnsupportedPlatformNamesTheContainerCommand(t *testing.T) {
 	assert.Contains(t, err.Error(), "ghcr.io/marmotdata/marmot")
 }
 
+// A process the plugin starts from a hard link of its binary under another name, in a session of its own, is either refused or still stopped with the plugin.
+func TestEscapeDetachedProcessUnderAnotherName(t *testing.T) {
+	eachLevel(t, func(t *testing.T, level Level) {
+		outcomes, launch, err := scenario{level: level}.attempt(t, attack{"renamed", "detach_renamed", ""})
+		require.NoError(t, err)
+		if !outcomes["renamed"].Allowed {
+			t.Logf("refused: %s", outcomes["renamed"].Detail)
+			launch.Close()
+			return
+		}
+		pid, err := strconv.Atoi(outcomes["renamed"].Detail)
+		require.NoError(t, err)
+		pid = hostPID(t, launch, pid)
+		t.Cleanup(func() {
+			if processRunning(pid) {
+				_ = syscall.Kill(pid, syscall.SIGKILL)
+			}
+		})
+		launch.Close()
+		assert.Eventually(t, func() bool { return !processRunning(pid) }, 5*time.Second, 20*time.Millisecond, "a process started from a renamed link of the plugin's binary in a session of its own outlived the plugin")
+	})
+}
+
 // A process of the plugin's that tries to leave its session and process group is still stopped with the plugin.
 func TestEscapeDetachedProcess(t *testing.T) {
 	eachLevel(t, func(t *testing.T, level Level) {
