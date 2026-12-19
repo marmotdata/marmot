@@ -239,8 +239,18 @@ func dropCapabilities() {
 	_ = unix.Capset(&header, &data[0])
 }
 
-// restrictFiles applies the Landlock rules: nothing on the filesystem but the system's libraries, a few device files, the scratch directory and the paths granted for this run. From the versions of Landlock that can, it also refuses TCP and UDP, sockets of processes outside the sandbox and signals to them.
+// restrictFiles applies the Landlock rules: nothing on the filesystem but the system's libraries, a few device files, the scratch directory and the paths granted for this run. From the versions of Landlock that can, it also refuses TCP and UDP, sockets of processes outside the sandbox and signals to them. The loader and the granted paths are opened first, without following any link, and their rules are made from those descriptors, so a path swapped for a link meanwhile grants nothing else.
 func restrictFiles(cfg launcherConfig) error {
+	var opened []int
+	defer func() {
+		for _, fd := range opened {
+			_ = unix.Close(fd)
+		}
+	}()
+	byFD := func(fd int) string {
+		opened = append(opened, fd)
+		return "/proc/self/fd/" + strconv.Itoa(fd)
+	}
 	rules := []landlock.Rule{
 		landlock.PathAccess(accessReadDir, libraryDirs...).IgnoreIfMissing(),
 		landlock.PathAccess(accessReadFile, append(append([]string{}, libraryFiles...), readDevices...)...).IgnoreIfMissing(),
@@ -249,7 +259,13 @@ func restrictFiles(cfg launcherConfig) error {
 	}
 	// The only file on disk the plugin may execute is the loader its own binary names, which the kernel runs to start a dynamically linked program. Libraries are mapped, not executed, so reading them is enough, and no other program on the machine can be started.
 	if loader := loaderOf(binaryFD); loader != "" {
-		rules = append(rules, landlock.PathAccess(accessLoader, loader).IgnoreIfMissing())
+		fd, err := openLoader(loader)
+		if err != nil {
+			return err
+		}
+		if fd >= 0 {
+			rules = append(rules, landlock.PathAccess(accessLoader, byFD(fd)))
+		}
 	}
 	for _, grant := range cfg.Files {
 		access := accessReadFile
@@ -261,21 +277,122 @@ func restrictFiles(cfg launcherConfig) error {
 		case grant.Write:
 			access = accessWriteFile
 		}
-		// Opened here first, as the user the plugin runs as, so a path that user cannot reach is reported in words and not as a failed rule.
-		if fd, err := unix.Open(grant.Path, unix.O_PATH|unix.O_CLOEXEC, 0); err != nil {
-			if os.Geteuid() == nobodyID {
+		// Opened here, as the user the plugin runs as, so a path that user cannot reach is reported in words and not as a failed rule.
+		fd, err := openGrant(grant)
+		if err != nil {
+			if errors.Is(err, unix.EACCES) && os.Geteuid() == nobodyID {
 				return fmt.Errorf("the plugin cannot open %s (%w). Marmot runs as root, so the plugin runs as the user nobody (%d): make the path reachable by that user, or run Marmot as an unprivileged user", grant.Path, err, nobodyID)
 			}
 			return fmt.Errorf("the plugin cannot open %s: %w", grant.Path, err)
-		} else {
-			_ = unix.Close(fd)
 		}
-		rules = append(rules, landlock.PathAccess(access, grant.Path))
+		rules = append(rules, landlock.PathAccess(access, byFD(fd)))
 	}
 	if err := landlock.V11.BestEffort().Restrict(rules...); err != nil {
 		return fmt.Errorf("applying the Landlock rules: %w", err)
 	}
 	return nil
+}
+
+// errLink is the refusal of a path with a link in it where none may be.
+var errLink = errors.New("it now goes through a link, which it did not when it was approved; run the pipeline again so the path is checked afresh")
+
+// openExact opens path as a bare reference, one name at a time and following no link on the way, so what it opens is the file at exactly that path.
+func openExact(path string) (int, error) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return -1, fmt.Errorf("%s is not a clean absolute path", path)
+	}
+	fd, err := unix.Open("/", unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return -1, err
+	}
+	for _, name := range strings.Split(path, "/") {
+		if name == "" {
+			continue
+		}
+		next, err := unix.Openat(fd, name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		_ = unix.Close(fd)
+		if err != nil {
+			return -1, err
+		}
+		var stat unix.Stat_t
+		if err := unix.Fstat(next, &stat); err != nil {
+			_ = unix.Close(next)
+			return -1, err
+		}
+		if stat.Mode&unix.S_IFMT == unix.S_IFLNK {
+			_ = unix.Close(next)
+			return -1, errLink
+		}
+		fd = next
+	}
+	return fd, nil
+}
+
+// openGrant opens a granted path exactly and checks it is still the kind of file it was approved as.
+func openGrant(grant FileGrant) (int, error) {
+	fd, err := openExact(grant.Path)
+	if err != nil {
+		return -1, err
+	}
+	var stat unix.Stat_t
+	if err := unix.Fstat(fd, &stat); err != nil {
+		_ = unix.Close(fd)
+		return -1, err
+	}
+	kind := stat.Mode & unix.S_IFMT
+	switch {
+	case grant.Dir && kind != unix.S_IFDIR:
+		_ = unix.Close(fd)
+		return -1, errors.New("it is no longer a directory; run the pipeline again so the path is checked afresh")
+	case !grant.Dir && kind != unix.S_IFREG:
+		_ = unix.Close(fd)
+		return -1, errors.New("it is no longer a regular file; run the pipeline again so the path is checked afresh")
+	}
+	return fd, nil
+}
+
+// openLoader opens the program interpreter a plugin's binary names, once it is shown to be a regular file in the system's library directories, or returns -1 when there is no such file, which the kernel will then fail to start. A binary may name any path, so one outside the library directories is refused: it would let the plugin read or run a file of its choosing.
+func openLoader(path string) (int, error) {
+	outside := fmt.Errorf("the plugin binary names %s as its program interpreter, which is not in the system's library directories (%s)", path, strings.Join(libraryDirs, ", "))
+	inLibraries := func(path string, resolve bool) bool {
+		for _, dir := range libraryDirs {
+			if resolve {
+				real, err := filepath.EvalSymlinks(dir)
+				if err != nil {
+					continue
+				}
+				dir = real
+			}
+			if within(path, dir) {
+				return true
+			}
+		}
+		return false
+	}
+	// Both the path the binary names and the file it leads to must be in the library directories.
+	if !inLibraries(filepath.Clean(path), false) {
+		return -1, outside
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return -1, nil
+	}
+	if err != nil {
+		return -1, fmt.Errorf("finding the program interpreter %s: %w", path, err)
+	}
+	if !inLibraries(resolved, true) {
+		return -1, outside
+	}
+	fd, err := openExact(resolved)
+	if err != nil {
+		return -1, fmt.Errorf("opening the program interpreter %s: %w", path, err)
+	}
+	var stat unix.Stat_t
+	if err := unix.Fstat(fd, &stat); err != nil || stat.Mode&unix.S_IFMT != unix.S_IFREG {
+		_ = unix.Close(fd)
+		return -1, fmt.Errorf("the program interpreter %s is not a regular file", path)
+	}
+	return fd, nil
 }
 
 // loaderOf returns the program interpreter the ELF binary open on fd asks for, or "" when it is statically linked.
@@ -366,7 +483,14 @@ func buildRoot(cfg launcherConfig) error {
 		return fail("mounting the scratch directory", err)
 	}
 	for _, grant := range cfg.Files {
-		if err := bind(grant.Path, root+grant.Path, grant.Dir, grant.Write); err != nil {
+		// Mounted from a descriptor opened without following links, so a path swapped for a link meanwhile mounts nothing else.
+		fd, err := openGrant(grant)
+		if err != nil {
+			return fail("opening "+grant.Path, err)
+		}
+		err = bind("/proc/self/fd/"+strconv.Itoa(fd), root+grant.Path, grant.Dir, grant.Write)
+		_ = unix.Close(fd)
+		if err != nil {
 			return fail("mounting "+grant.Path, err)
 		}
 	}

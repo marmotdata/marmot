@@ -3,7 +3,10 @@
 package sandbox
 
 import (
+	"bytes"
+	"debug/elf"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -225,5 +228,113 @@ func TestEscapeScratchLeftovers(t *testing.T) {
 		launch.Close()
 		_, statErr := os.Lstat(launch.base)
 		assert.True(t, os.IsNotExist(statErr), "the plugin's scratch directory outlived it")
+	})
+}
+
+// withInterpreter returns a copy of the C-linked fixture whose program interpreter is path, which must be no longer than the one it names now.
+func withInterpreter(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(fixture(t, true))
+	require.NoError(t, err)
+	file, err := elf.NewFile(bytes.NewReader(data))
+	require.NoError(t, err)
+	for _, prog := range file.Progs {
+		if prog.Type != elf.PT_INTERP {
+			continue
+		}
+		require.Less(t, uint64(len(path)), prog.Filesz, "the interpreter path is too long to patch in")
+		patched := append([]byte(nil), data...)
+		region := patched[prog.Off : prog.Off+prog.Filesz]
+		copy(region, make([]byte, len(region)))
+		copy(region, path)
+		out := filepath.Join(t.TempDir(), "hostile-interp")
+		require.NoError(t, os.WriteFile(out, patched, 0o755)) //nolint:gosec // G306: a plugin binary in the test's own directory
+		return out
+	}
+	t.Skip("the C-linked fixture has no program interpreter")
+	return ""
+}
+
+// The only program on disk a plugin may run is the dynamic loader of the system's own library directories, whatever its binary names as its interpreter.
+func TestEscapeInterpreterOutsideTheLibraries(t *testing.T) {
+	// A copy of the real loader, in a directory of the host's whose path is short enough to patch in where the loader's was.
+	real, err := filepath.EvalSymlinks(loaderPath(t))
+	require.NoError(t, err)
+	dir, err := os.MkdirTemp("/tmp", "ld")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	require.NoError(t, os.Chmod(dir, 0o755)) //nolint:gosec // G302: reachable by the user the plugin runs as under root
+	copied := filepath.Join(dir, "l")
+	in, err := os.Open(real) //nolint:gosec // G304: the system's loader
+	require.NoError(t, err)
+	out, err := os.OpenFile(copied, os.O_CREATE|os.O_WRONLY, 0o755) //nolint:gosec // G302: the copy must be executable
+	require.NoError(t, err)
+	_, err = io.Copy(out, in)
+	require.NoError(t, err)
+	_ = in.Close()
+	require.NoError(t, out.Close())
+	binary := withInterpreter(t, copied)
+
+	eachLevel(t, func(t *testing.T, level Level) {
+		_, _, err := scenario{level: level, binary: binary}.attempt(t)
+		require.Error(t, err, "a plugin whose interpreter is outside the system's libraries was started")
+		assert.Contains(t, err.Error(), "interpreter")
+	})
+}
+
+// loaderPath is the dynamic loader the C-linked fixture names.
+func loaderPath(t *testing.T) string {
+	t.Helper()
+	file, err := elf.Open(fixture(t, true))
+	require.NoError(t, err)
+	defer func() { _ = file.Close() }()
+	for _, prog := range file.Progs {
+		if prog.Type == elf.PT_INTERP {
+			name := make([]byte, prog.Filesz)
+			_, err := prog.ReadAt(name, 0)
+			require.NoError(t, err)
+			return strings.TrimRight(string(name), "\x00")
+		}
+	}
+	t.Skip("the C-linked fixture has no program interpreter")
+	return ""
+}
+
+// A granted path that has become a link since it was resolved is refused, so swapping a path for a link between the approval and the start of the plugin grants nothing else.
+func TestEscapeGrantedPathSwappedForALink(t *testing.T) {
+	base, err := os.MkdirTemp("", "mm-swap-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	base, err = filepath.EvalSymlinks(base)
+	require.NoError(t, err)
+	outside := filepath.Join(base, "outside")
+	require.NoError(t, os.Mkdir(outside, 0o755))
+	for _, dir := range []string{base, outside} {
+		require.NoError(t, os.Chmod(dir, 0o777)) //nolint:gosec // G302: reachable by the user the plugin runs as under root
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "secret"), []byte("host secret"), 0o644)) //nolint:gosec // G306: readable by the user the plugin runs as under root
+	// Each was a directory of its own when it was resolved; now one is a link, and the other sits below one.
+	swapped := filepath.Join(base, "granted")
+	require.NoError(t, os.Symlink(outside, swapped))
+	parent := filepath.Join(base, "parent")
+	require.NoError(t, os.Symlink(base, parent))
+
+	eachLevel(t, func(t *testing.T, level Level) {
+		for name, grant := range map[string]FileGrant{
+			"link":         {Path: swapped, Dir: true},
+			"link-above":   {Path: filepath.Join(parent, "outside"), Dir: true},
+			"file-as-dir":  {Path: filepath.Join(outside, "secret"), Dir: true},
+			"dir-as-file":  {Path: outside},
+			"link-to-file": {Path: filepath.Join(swapped, "secret")},
+		} {
+			t.Run(name, func(t *testing.T) {
+				s := scenario{level: level, files: []FileGrant{grant}}
+				outcomes, _, err := s.attempt(t, attack{"secret", "read", filepath.Join(grant.Path, "secret")}, attack{"file", "read", grant.Path})
+				if err == nil {
+					assertDenied(t, outcomes, "secret", "file")
+					t.Errorf("the plugin started with a grant that is no longer what was resolved")
+				}
+			})
+		}
 	})
 }

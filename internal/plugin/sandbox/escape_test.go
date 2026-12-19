@@ -136,8 +136,10 @@ func eachLevel(t *testing.T, test func(t *testing.T, level Level)) {
 
 // scenario is one start of the hostile plugin.
 type scenario struct {
-	level   Level
-	cgo     bool
+	level Level
+	cgo   bool
+	// binary, when set, is the plugin to run in place of the fixture.
+	binary  string
 	perms   pluginsdk.Permissions
 	config  map[string]any
 	run     *Run
@@ -157,6 +159,9 @@ func (s scenario) attempt(t *testing.T, attacks ...attack) (map[string]outcome, 
 	binary := fixture(t, s.cgo)
 	if s.identity != nil {
 		binary = identityFixture(t)
+	}
+	if s.binary != "" {
+		binary = s.binary
 	}
 	data, err := os.ReadFile(binary)
 	require.NoError(t, err)
