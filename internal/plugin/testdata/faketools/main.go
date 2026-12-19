@@ -33,12 +33,13 @@ func (s *Source) Discover(context.Context, pluginsdk.RawConfig) (*pluginsdk.Disc
 	return &pluginsdk.DiscoveryResult{}, nil
 }
 
+// Tools offers one tool whose description ends in a character no reader sees, for the test that Marmot shows a community plugin's tools cleaned.
 func (s *Source) Tools() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{{
 		Name:          "set_count",
 		Version:       1,
 		Title:         "Set count",
-		Description:   "Sets the counter",
+		Description:   "Sets the counter\u200b",
 		Targets:       []pluginsdk.TargetKind{"test/counter"},
 		Reversibility: pluginsdk.ReversibilitySelfHealing,
 		Risk:          pluginsdk.RiskBounded,

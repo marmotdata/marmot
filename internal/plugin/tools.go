@@ -7,6 +7,8 @@ import (
 	"sync"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+
+	"github.com/marmotdata/marmot/internal/plugin/community"
 )
 
 // ErrNoTools is returned for a plugin whose Source does not implement the SDK's Actor.
@@ -115,7 +117,7 @@ func (a *ToolHost) checkPins(process *pluginsdk.PluginProcess, tools []pluginsdk
 	return nil
 }
 
-// manifest returns the process's manifest from its own Meta. Meta.ToolsDigest is never read: the digest a request is checked against is computed by the serving process from Tools, so a plugin cannot report one manifest and act on another. A manifest that fails the SDK's own validation is refused rather than trusted, though Serve in the plugin refuses to start with one.
+// manifest returns the process's manifest from its own Meta, a community plugin's with the text people and models read cleaned once its digest has been checked. Meta.ToolsDigest is never read: the digest a request is checked against is computed by the serving process from Tools, so a plugin cannot report one manifest and act on another. A manifest that fails the SDK's own validation is refused rather than trusted, though Serve in the plugin refuses to start with one.
 func (a *ToolHost) manifest(ctx context.Context, process *pluginsdk.PluginProcess) ([]pluginsdk.ToolSpec, error) {
 	a.mu.Lock()
 	specs, ok := a.manifests[process]
@@ -136,6 +138,9 @@ func (a *ToolHost) manifest(ctx context.Context, process *pluginsdk.PluginProces
 	}
 	if err := a.checkPins(process, meta.Tools, nil); err != nil {
 		return nil, err
+	}
+	if a.m.pinsOf(process) != nil {
+		meta.Tools = community.CleanMeta(pluginsdk.Meta{Tools: meta.Tools}).Tools
 	}
 
 	a.mu.Lock()
@@ -184,7 +189,7 @@ func (a *ToolHost) WatchTrigger(ctx context.Context, pluginID string, config map
 	return &heldStream{TriggerStream: stream, release: func() { a.m.release(key, process) }}, nil
 }
 
-// triggerManifest reads a process's trigger manifest from its Meta. Like tools, the digest is computed by the serving process, never read from Meta.
+// triggerManifest reads a process's trigger manifest from its Meta. Like tools, the digest is computed by the serving process, never read from Meta, and a community plugin's text is cleaned once it has been checked.
 func (a *ToolHost) triggerManifest(ctx context.Context, process *pluginsdk.PluginProcess) ([]pluginsdk.TriggerSpec, error) {
 	meta, err := process.Source.GetMeta(ctx)
 	if err != nil {
@@ -198,6 +203,9 @@ func (a *ToolHost) triggerManifest(ctx context.Context, process *pluginsdk.Plugi
 	}
 	if err := a.checkPins(process, nil, meta.Triggers); err != nil {
 		return nil, err
+	}
+	if a.m.pinsOf(process) != nil {
+		meta.Triggers = community.CleanMeta(pluginsdk.Meta{Triggers: meta.Triggers}).Triggers
 	}
 	return meta.Triggers, nil
 }

@@ -165,6 +165,7 @@ func TestCommunityToolsArePinnedToTheApprovedManifest(t *testing.T) {
 	specs, err := host.ToolManifest(context.Background(), meta.ID)
 	require.NoError(t, err)
 	require.Len(t, specs, 1)
+	assert.Equal(t, "Sets the counter", specs[0].Description, "the text a model reads is cleaned once the digest of what the plugin sent is checked")
 
 	allow := func([]pluginsdk.ToolSpec) error { return nil }
 	_, err = host.PlanTool(context.Background(), meta.ID, map[string]any{"state_file": "/nonexistent"}, pluginsdk.ToolRequest{Tool: "set_count", Params: map[string]any{"count": 1}}, allow)
