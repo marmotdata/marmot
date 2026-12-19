@@ -1,6 +1,6 @@
 # unitycatalog
 
-`compose.yml` starts the open-source Unity Catalog server v0.7.0 (pinned by digest). The test seeds it through the REST API with `fixture/seed.json`: catalog `shop` (comment, property, a local storage root so models can be registered) with schema `sales` holding an external Delta table on S3 (partitioned, with a primary-key-free column comment and properties), an external Parquet table on GCS, a view joining them, an external volume, a Python function and a registered model with two versions, the second finalised. The plugin is pointed at `shop` only, leaving out the sample `unity` catalog the server ships.
+`compose.yml` starts the open-source Unity Catalog server v0.8.0 (pinned by digest). The test seeds it through the REST API with `fixture/seed.json`: catalog `shop` (comment, property, a local storage root so models can be registered) with schema `sales` holding an external Delta table on S3 (partitioned, with a primary-key-free column comment and properties), an external Parquet table on GCS, a view joining them, an external volume, a Python function and a registered model with two versions, the second finalised. The plugin is pointed at `shop` only, leaving out the sample `unity` catalog the server ships.
 
 The FEEDS edges the plugin emits from the S3 and GCS buckets are rejected by Marmot because no bucket assets exist, so they are not asserted.
 

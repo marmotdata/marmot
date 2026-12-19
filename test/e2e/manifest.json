@@ -869,7 +869,7 @@
       "gate": false,
       "mem_mb": 2048,
       "images": [
-        "unitycatalog/unitycatalog@sha256:cdacdc5e7624795e7b2a18ece0d7357c5a1ec640db17fccb4d0fb208dd0d335b # unitycatalog/unitycatalog:v0.7.0"
+        "unitycatalog/unitycatalog@sha256:204992385962d650fc452e109a545cb16a83968dde5085b4b717661040957831 # unitycatalog/unitycatalog:v0.8.0"
       ],
       "notes": "heavy (3.3 GB image), periodic"
     },
