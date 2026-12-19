@@ -52,7 +52,7 @@ test:
 # The plugin sandbox's adversarial tests at the level a container gives: no capabilities, an unprivileged user and
 # Docker's default seccomp profile, where user namespaces are not available. On the host, go test runs the same
 # tests at every level the machine has; MARMOT_SANDBOX_REQUIRE makes a missing level a failure, not a skip.
-SANDBOX_TEST_IMAGE ?= debian:stable-slim@sha256:a64d9dbf633e2a2503afac76be521dc25d9b5765150b30d31a3914d4ae969cab
+SANDBOX_TEST_IMAGE ?= debian:stable-slim@sha256:cca278b81870b7181a348383880667206bd348c46de2d4aca3db9eb0ca94f873
 SANDBOX_TEST_DIR := bin/sandbox-test
 test-sandbox-container:
 	mkdir -p $(SANDBOX_TEST_DIR)

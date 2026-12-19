@@ -35,7 +35,7 @@ tests:
         template: postgresql-statefulset.yaml
       - equal:
           path: spec.template.spec.containers[0].image
-          value: docker.io/postgres@sha256:9b18b78397054fce88a9552e9d5a3ad5bb7fd258c5b3cc1c5028e46373d6ea8f
+          value: docker.io/postgres@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
         template: postgresql-statefulset.yaml
       - equal:
           path: spec.template.spec.containers[0].env[0].name

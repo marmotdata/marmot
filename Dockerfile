@@ -1,6 +1,7 @@
-FROM node:22-alpine AS frontend
+FROM node:26-alpine AS frontend
 
-RUN corepack enable && corepack prepare pnpm@11 --activate
+# Node 25 and later no longer ship corepack, so pnpm comes from npm and then runs the version packageManager names
+RUN npm install -g pnpm@11
 
 WORKDIR /app/web/marmot
 COPY web/marmot/package.json web/marmot/pnpm-lock.yaml web/marmot/pnpm-workspace.yaml ./
@@ -19,7 +20,7 @@ COPY . .
 COPY --from=frontend /app/web/marmot/build ./internal/staticfiles/build
 RUN CGO_ENABLED=0 go build -tags production -ldflags '-s -w' -o marmot ./cmd/main.go
 
-FROM alpine:3.23.3
+FROM alpine:3.25.1
 
 LABEL io.modelcontextprotocol.server.name="io.github.marmotdata/marmot"
 

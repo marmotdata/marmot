@@ -1,4 +1,4 @@
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 LABEL io.modelcontextprotocol.server.name="io.github.marmotdata/marmot"
 # The binary belongs to root so the nonroot user that runs it cannot change it.
 COPY --chown=0:0 --chmod=0755 marmot /usr/local/bin/marmot
