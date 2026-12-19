@@ -22,6 +22,10 @@ on:
         description: Run the k6 load smoke
         type: boolean
         default: true
+      db_image:
+        description: Postgres image for Marmot's own database, such as postgres:15 for the oldest supported version (empty uses the stack's default)
+        type: string
+        default: ""
   workflow_call:
     inputs:
       mode:
@@ -33,6 +37,9 @@ on:
       load:
         type: boolean
         default: true
+      db_image:
+        type: string
+        default: ""
     secrets:
       DOCKERHUB_USERNAME:
         required: false
@@ -46,7 +53,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-${{ github.ref }}-${{ inputs.mode || 'periodic' }}-${{ inputs.plugin || 'all' }}
+  group: e2e-${{ github.ref }}-${{ inputs.mode || 'periodic' }}-${{ inputs.plugin || 'all' }}-${{ inputs.db_image || 'default-db' }}
   cancel-in-progress: false
 
 env:
@@ -101,6 +108,8 @@ jobs:
     timeout-minutes: 60
     env:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      # stack.sh falls back to its default image when this is empty.
+      E2E_DB_IMAGE: ${{ inputs.db_image || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -173,6 +182,8 @@ jobs:
     if: ${{ needs.plan.outputs.load == 'true' && needs.plan.outputs.mode != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      E2E_DB_IMAGE: ${{ inputs.db_image || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

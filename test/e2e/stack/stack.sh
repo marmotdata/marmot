@@ -10,6 +10,7 @@
 #   E2E_PORT           Marmot HTTP port (18080)
 #   E2E_METRICS_PORT   Prometheus metrics port (19090)
 #   E2E_DB_PORT        Marmot database port (55460)
+#   E2E_DB_IMAGE       Postgres image for the Marmot database (postgres:19), such as postgres:15 to run on the oldest supported version
 #   E2E_STACK_NAME     a name for a second stack (its dir is .stack-<name>, its env file .stack-<name>/env)
 #   E2E_DB_ARGS        extra Postgres server flags for the Marmot database, such as "-c log_lock_waits=on"
 #   E2E_EXTRA_ENV      colon-separated files of KEY=VALUE lines exported into Marmot's environment, such as the proxy's proxy.env or a plugin's stack.env
@@ -24,7 +25,7 @@ port="${E2E_PORT:-18080}"
 metrics_port="${E2E_METRICS_PORT:-19090}"
 db_port="${E2E_DB_PORT:-55460}"
 db_container="marmot-e2e-db${name:+-$name}"
-db_image="${E2E_DB_IMAGE:-postgres:17}"
+db_image="${E2E_DB_IMAGE:-postgres:19}"
 
 log() { printf '[stack] %s\n' "$*" >&2; }
 

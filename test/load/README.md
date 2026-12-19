@@ -65,7 +65,7 @@ seconds, takes `CAPTURE` seconds of CPU, mutex, block and allocation profiles pl
 (`<run>-<phase>-<kind>.pprof`), then saves `pg_stat_statements`, `pg_stat_user_tables`, `pg_stat_user_indexes` and
 `pg_stat_database` as CSV and the database log for the phase. For profiling runs, `scripts/pg.sh explain-on` also
 loads `auto_explain` (plans of statements over 100 ms, with analyze and buffers, no per-node timing, JSON) and turns on
-`log_lock_waits`. `pg_stat_lock` needs PostgreSQL 19; the stack runs 17, so each phase records that it is unavailable.
+`log_lock_waits`. Each phase also saves `pg_stat_lock`, which needs PostgreSQL 19; on an older stack database (`E2E_DB_IMAGE`) it records that the view is unavailable.
 
 `observability/compose.yml` runs Pyroscope (127.0.0.1:4240) and Grafana (127.0.0.1:3240) with the Pyroscope data source.
 `run.sh` pushes each phase's profiles to Pyroscope labelled `scenario`, `run` and `scale`. Labels come from the capture

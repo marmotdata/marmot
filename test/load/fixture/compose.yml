@@ -2,7 +2,7 @@
 name: marmot-load-fixture-${E2E_STACK_NAME:-default}
 services:
   big:
-    image: postgres@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a # postgres:17
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
     environment:
       POSTGRES_USER: load
       POSTGRES_PASSWORD: load
@@ -20,7 +20,7 @@ services:
       timeout: 5s
       retries: 90
   tiny:
-    image: postgres@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a # postgres:17
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
     environment:
       POSTGRES_USER: load
       POSTGRES_PASSWORD: load
