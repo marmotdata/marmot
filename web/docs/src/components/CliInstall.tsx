@@ -23,7 +23,13 @@ wget ${RELEASES_URL}/download/v<version>/marmot_<version>_checksums.txt
 grep linux_amd64.apk marmot_<version>_checksums.txt | sha256sum -c -
 apk add --allow-untrusted ./marmot_<version>_linux_amd64.apk`;
 
-function PackageFile({ ext, code }: { ext: string; code: string }): JSX.Element {
+function PackageFile({
+  ext,
+  code,
+}: {
+  ext: string;
+  code: string;
+}): JSX.Element {
   return (
     <>
       <h4 className="doc-subhead">Install a package file</h4>
@@ -50,31 +56,34 @@ export function CliInstall(): JSX.Element {
     <>
       <Tabs
         items={[
-          { label: "Automatic", value: "auto" },
+          { label: "macOS", value: "macos" },
           { label: "Arch Linux", value: "arch" },
           { label: "Debian and Ubuntu", value: "deb" },
           { label: "Fedora and RHEL", value: "rpm" },
           { label: "Alpine", value: "apk" },
+          { label: "Install script", value: "script" },
+          { label: "Docker", value: "docker" },
           { label: "Manual", value: "manual" },
         ]}
       >
         <TabPanel>
-          <h4 className="doc-subhead">Homebrew</h4>
+          <p>
+            Install Marmot with{" "}
+            <a href="https://brew.sh" target="_blank" rel="noopener noreferrer">
+              Homebrew
+            </a>
+            . The same command works with Homebrew on Linux:
+          </p>
           <CodeBlock language="bash">brew install marmot</CodeBlock>
-
-          <h4 className="doc-subhead">Install script</h4>
-          <CodeBlock language="bash">curl -fsSL get.marmotdata.io | sh</CodeBlock>
-
-          <TipBox variant="info" title="Verify scripts">
-            It&apos;s good practice to inspect the contents of any script before
-            piping it into bash.
-          </TipBox>
+          <p>
+            Update it with <code>brew upgrade marmot</code>.
+          </p>
         </TabPanel>
 
         <TabPanel>
           <p>
-            Install the <code>marmot-bin</code> package from the AUR with
-            your AUR helper, such as yay:
+            Install the <code>marmot-bin</code> package from the AUR with your
+            AUR helper, such as yay:
           </p>
           <CodeBlock language="bash">yay -S marmot-bin</CodeBlock>
         </TabPanel>
@@ -96,8 +105,8 @@ export function CliInstall(): JSX.Element {
         <TabPanel>
           <Steps>
             <Step title="Add the repository">
-              Add the dnf repository once. It checks the signatures of both
-              the repository and each package:
+              Add the dnf repository once. It checks the signatures of both the
+              repository and each package:
               <CodeBlock language="bash">{RPM_REPO}</CodeBlock>
             </Step>
             <Step title="Install marmot">
@@ -125,6 +134,30 @@ export function CliInstall(): JSX.Element {
         </TabPanel>
 
         <TabPanel>
+          <p>
+            On macOS or Linux, the install script downloads the right binary for
+            your machine, checks it against the release&apos;s checksums and
+            puts it on your <code>PATH</code>:
+          </p>
+          <CodeBlock language="bash">
+            curl -fsSL get.marmotdata.io | sh
+          </CodeBlock>
+          <TipBox variant="info" title="Verify scripts">
+            It&apos;s good practice to inspect the contents of any script before
+            piping it into a shell.
+          </TipBox>
+        </TabPanel>
+
+        <TabPanel>
+          <p>
+            Run the CLI from the Marmot image without installing anything. Mount
+            the directory that holds your pipeline file:
+          </p>
+          <CodeBlock language="bash">{`docker run --rm -v "$PWD:/work" -w /work \\
+  ghcr.io/marmotdata/marmot:latest ingest -c pipeline.yaml`}</CodeBlock>
+        </TabPanel>
+
+        <TabPanel>
           <Steps>
             <Step title="Download the binary">
               Download the latest Marmot binary for your platform from{" "}
@@ -137,7 +170,9 @@ export function CliInstall(): JSX.Element {
               <CodeBlock language="bash">chmod +x marmot</CodeBlock>
             </Step>
             <Step title="Move to your PATH">
-              <CodeBlock language="bash">sudo mv marmot /usr/local/bin/</CodeBlock>
+              <CodeBlock language="bash">
+                sudo mv marmot /usr/local/bin/
+              </CodeBlock>
             </Step>
           </Steps>
         </TabPanel>
