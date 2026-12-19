@@ -792,9 +792,9 @@
       "gate": true,
       "mem_mb": 1536,
       "images": [
-        "absaoss/spline-rest-server@sha256:60a6c58d35641093a6ae81b34a087f625306c0e852bea88d9fa587adf1595de6 # absaoss/spline-rest-server:latest",
-        "arangodb@sha256:e83f37055170f647ebca1a09dd65ec850a578d8d4c9b90904de3359b909c1f16 # arangodb:3.11",
-        "absaoss/spline-admin@sha256:9e5c2411ec274462352629c4a2d9b1b6fa033b8b60bc24c42d41bdfc522c8e91 # absaoss/spline-admin"
+        "absaoss/spline-rest-server@sha256:26b4ecb54cc4ff64ff10fb92021ed0afa1aeeff2bd9ca2d532c837796c5691a4 # absaoss/spline-rest-server:1.0.0-RC4",
+        "arangodb@sha256:e83f37055170f647ebca1a09dd65ec850a578d8d4c9b90904de3359b909c1f16 # arangodb:3.11.14",
+        "absaoss/spline-admin@sha256:a263b0732c6cf56cdc51db74910f5a78209ccf357ca4c5b814aad23513dc52b0 # absaoss/spline-admin:1.0.0-RC4"
       ],
       "notes": "REST server + ArangoDB + admin (DB init)"
     },
