@@ -14,11 +14,27 @@ On a Marmot with an Atlassian connection, select **Connect to Atlassian** and ch
 | `read:user:confluence` | Page and space owners, by name. Without it owners are left out |
 | `offline_access` | Marmot refreshing the token; the plugin never sees the refresh token |
 
-Jira user names arrive with each issue and project, so no Jira user scope is needed.
+Jira user names arrive with each issue and project, so no Jira user scope is needed for discovery.
+
+Tools and triggers need more than discovery, and only a runner that allows them uses these:
+
+| Scope | Needed for |
+| --- | --- |
+| `write:jira-work` | Creating, commenting on, transitioning, assigning, labelling, linking and deleting issues |
+| `read:jira-user` | Checking that an issue can be assigned to someone |
+| `search:confluence` | Searching pages |
+| `write:page:confluence` | Creating and editing draft pages |
+| `delete:page:confluence` | Discarding a draft page the plugin wrote |
 
 ## API token
 
-Create an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) for an account that can browse the projects and view the spaces to catalogue, and set it with that account's email and `site_url`. An API token carries all its account's permissions, so use an account with read-only access. A token set without an email is treated as an OAuth access token.
+Create an [API token](https://id.atlassian.com/manage-profile/security/api-tokens) for an account that can browse the projects and view the spaces to catalogue, and set it with that account's email and `site_url`. An API token carries all its account's permissions, so use an account with read-only access unless the pipeline's tools are meant to write. A token set without an email is treated as an OAuth access token.
+
+For tools, that account needs the Jira project permissions Create issues, Add comments, Transition issues, Assign issues, Edit issues, Link issues and Delete issues in the projects tools may use, and Add and Delete page in the Confluence spaces tools may use.
+
+## What the tools may change
+
+Tools act only on issues in the Jira projects listed in `tools.jira_projects` and pages in the spaces listed in `tools.confluence_spaces`; with both empty, no tool reads or writes anything. Issue searches and page searches are confined to those projects and spaces. Every issue a tool writes carries a `marmot.task_run` issue property naming the task run, and every description, comment and draft page it writes ends with a line naming it. An issue is deleted only if the plugin created it and nothing else has happened to it since, so undoing a create stops working once someone works on the issue. Confluence tools write only drafts that have never been published: no tool publishes a page or edits a published one.
 
 ## Limits
 

@@ -6,6 +6,11 @@
 // one sign-in: a single Atlassian connection, cloud id and credential
 // reach both, and a team that keeps its runbooks in Confluence tracks the
 // work in Jira on the same site. Each product can be turned off.
+//
+// Its tools read, search, create and work Jira issues and write draft
+// Confluence pages, only in the projects and spaces a runner allows, and
+// its triggers report issues created or moved to another status in
+// watched projects.
 package atlassian
 
 import (
@@ -67,6 +72,8 @@ type Config struct {
 
 	MaxIssues int `json:"max_issues_per_project,omitempty" group:"Advanced" label:"Most issues per project" description:"Stop reading a project's issues after this many, most recently updated first." default:"1000" validate:"omitempty,min=1,max=100000"`
 	MaxPages  int `json:"max_pages_per_space,omitempty" group:"Advanced" label:"Most pages per space" description:"Stop reading a space's pages after this many." default:"2000" validate:"omitempty,min=1,max=100000"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on what tools may read and change. Tools run only in a runner that allows them, and discovery never uses these settings."`
 }
 
 // Example configuration for the plugin
@@ -93,7 +100,7 @@ func Meta() pluginsdk.Meta {
 		Icon:                         "atlassian",
 		Category:                     "knowledge",
 		Status:                       "experimental",
-		Features:                     []string{"Assets", "Lineage", "Documentation"},
+		Features:                     []string{"Assets", "Lineage", "Documentation", "Tools", "Triggers"},
 		ConnectionTestTimeoutSeconds: 120,
 		ConfigSpec:                   pluginsdk.DeriveSpec(Config{}),
 		AssetSchemas: []pluginsdk.AssetSchema{
@@ -109,6 +116,8 @@ func Meta() pluginsdk.Meta {
 type Source struct {
 	// gatewayURL replaces https://api.atlassian.com in tests.
 	gatewayURL string
+	// now replaces time.Now in tests of the triggers.
+	now func() time.Time
 }
 
 var _ pluginsdk.Source = (*Source)(nil)
@@ -141,6 +150,9 @@ func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	}
 	if config.Email != "" && config.SiteURL == "" {
 		return nil, errors.New("site_url is required with an email and API token")
+	}
+	if err := config.Tools.Validate(); err != nil {
+		return nil, err
 	}
 	if !config.IncludeJira && !config.IncludeConfluence {
 		return nil, errors.New("nothing to catalogue: turn on Jira, Confluence or both")

@@ -59,6 +59,9 @@ type client struct {
 	site  string
 	http  *http.Client
 	sleep func(context.Context, time.Duration) error
+	// userAgent replaces the default User-Agent, so a change a tool makes
+	// names the task run in Atlassian's audit log.
+	userAgent string
 }
 
 func newHTTPClient() *http.Client {
@@ -183,6 +186,21 @@ func (c *client) post(ctx context.Context, base, path string, body, out any) err
 	return c.do(ctx, http.MethodPost, base, path, nil, body, out)
 }
 
+// write sends a change a tool makes. A rate-limited answer is retried like
+// a read's, since Atlassian has not acted on a request it turned away.
+func (c *client) write(ctx context.Context, method, base, path string, query url.Values, body, out any) error {
+	return c.do(ctx, method, base, path, query, body, out)
+}
+
+// statusOf returns the HTTP status of an Atlassian error, or 0.
+func statusOf(err error) int {
+	var e *apiError
+	if errors.As(err, &e) {
+		return e.Status
+	}
+	return 0
+}
+
 func (c *client) do(ctx context.Context, method, base, path string, query url.Values, body, out any) error {
 	target := strings.TrimRight(base, "/") + path
 	if len(query) > 0 {
@@ -239,7 +257,7 @@ func (c *client) send(ctx context.Context, method, target, label string, data []
 	}
 	req.Header.Set("Authorization", c.auth)
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "marmot-plugin-atlassian")
+	req.Header.Set("User-Agent", firstNonEmpty(c.userAgent, "marmot-plugin-atlassian"))
 	if data != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -259,6 +277,11 @@ func (c *client) send(ctx context.Context, method, target, label string, data []
 	}
 	if len(raw) > maxResponseBytes {
 		return 0, fmt.Errorf("reading Atlassian %s %s: the response is over %d MiB", method, label, maxResponseBytes>>20)
+	}
+	// A write that answers with no content, such as a transition, is
+	// asked for with no out.
+	if out == nil {
+		return 0, nil
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return 0, fmt.Errorf("decoding Atlassian %s %s: %w", method, label, err)

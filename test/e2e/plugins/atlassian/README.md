@@ -13,10 +13,26 @@ gateway path (`api.atlassian.com`, for connected pipelines) is not exercised.
 | `GET /wiki/api/v2/spaces/98301/pages?status=current&limit=50&body-format=atlas_doc_format`, two pages by `cursor` | homepage, a child page, and a page inside a folder |
 | `POST /wiki/api/v2/users-bulk` | names for the owner and author account ids; an unknown id gets none |
 
+`fixture/tools` is loaded only by the `Tools` subtest, which builds the plugin and drives it over the plugin protocol
+with `fixture/toolcall` (the OSS server has no endpoint for tools), its process pointed at the same proxy and CA:
+
+| Endpoint | Fixture |
+|---|---|
+| `GET /rest/api/3/issue/ENG-1` with the read fields, and `GET .../comment?orderBy=-created&maxResults=5` | ENG-1 and one comment |
+| `GET /rest/api/3/search/jql` with `project in ("ENG") AND (labels = data) ORDER BY updated DESC` | ENG-1: the caller's JQL confined to the allowed project |
+| `GET /rest/api/3/issue/ENG-1?fields=status,project,updated`, then `POST .../comment` | matches only a body ending with the task run line and carrying the `marmot.task_run` property |
+| `GET /wiki/api/v2/spaces?keys=DOCS`, `GET /wiki/api/v2/pages` by space and title, `POST /wiki/api/v2/pages` | DOCS, no page with the title, and a draft that matches only `status: draft` in ADF with the task run line |
+
+A write built without the task run reaches the catch-all, so `RequireAllMatched` fails. The stale and out-of-scope
+calls must make no request, which the test checks against the proxy's journal.
+
 `fixture/remove` drops the Guide page and its author from the lookup. `fixture/break` renames ENG-1 and drops ENG-2 (P2-27).
 
 Sources: the Jira Cloud platform REST API v3 OpenAPI description,
 https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json, for `project/search` and the enhanced JQL
 `search/jql`. The Confluence Cloud REST API v2 OpenAPI description,
-https://developer.atlassian.com/cloud/confluence/openapi-v2.v3.json, for spaces, pages and users-bulk. Check these
-when updating the fake.
+https://developer.atlassian.com/cloud/confluence/openapi-v2.v3.json, for spaces, pages and users-bulk. The tools'
+issue, comment, createmeta, transition, assignee, issue link and issue property shapes are from the same Jira
+description, and Confluence search from the Confluence Cloud REST API v1 OpenAPI description,
+https://developer.atlassian.com/cloud/confluence/swagger.v3.json (`/wiki/rest/api/search`). Check these when updating
+the fake.
