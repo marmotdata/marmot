@@ -12,6 +12,7 @@ const sidebars: SidebarsConfig = {
       label: 'Get started',
       collapsed: false,
       items: [
+        doc('install', 'Install the CLI'),
         doc('quick-start', 'Run it yourself'),
         doc('first-source', 'Catalog your first source'),
         // A ref points at the Cloud getting-started page without moving it out of the Cloud section.

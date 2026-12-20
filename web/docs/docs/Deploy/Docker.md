@@ -9,14 +9,19 @@ description: Run the Marmot container against your own PostgreSQL database.
 Run the Marmot container against a PostgreSQL database you already have.
 
 import { Steps, Step, Tabs, TabPanel, TipBox } from '@site/src/components/Steps';
+import { CliInstallStep } from '@site/src/components/CliInstall';
 
 <Steps>
+<Step title="Install the CLI">
+
+<CliInstallStep />
+
+</Step>
 <Step title="Generate an encryption key">
 
-Install the Marmot CLI and generate a key. Keep it somewhere safe, because losing it means re-entering every stored credential:
+Marmot encrypts the credentials it stores with this key. Keep it somewhere safe, because losing it means re-entering every stored credential:
 
 ```bash
-curl -fsSL get.marmotdata.io | sh
 marmot generate-encryption-key
 ```
 

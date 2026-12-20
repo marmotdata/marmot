@@ -7,11 +7,11 @@ title: CLI reference
 
 The Marmot CLI works with your catalog from the terminal. It also runs plugins on your own machine and pushes what they find to Marmot, which [populating with the CLI](Populating/CLI.md) covers.
 
-import { CliInstall } from '@site/src/components/CliInstall';
+import { CliInstallStep } from '@site/src/components/CliInstall';
 
 ## Installation
 
-<CliInstall />
+<CliInstallStep />
 
 ---
 

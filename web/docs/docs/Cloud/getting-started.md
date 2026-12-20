@@ -4,7 +4,7 @@ title: Get started
 description: Sign up for Marmot Cloud, launch an instance and catalog your first source from the UI.
 ---
 
-import { CliInstall } from '@site/src/components/CliInstall';
+import { CliInstallStep } from '@site/src/components/CliInstall';
 import { Steps, Step } from '@site/src/components/Steps';
 import { ThemedImg } from '@site/src/components/ThemedImg';
 
@@ -84,9 +84,9 @@ When the run finishes, open **Discover**. Your source's tables, topics or files 
 
 Everything above can also be done from the CLI or Terraform. Neither is needed to use Marmot Cloud.
 
-Install the CLI and sign in. Your browser opens, and the CLI keeps a token for 24 hours:
+<CliInstallStep />
 
-<CliInstall />
+Sign in. Your browser opens, and the CLI keeps a token for 24 hours:
 
 ```bash
 marmot login <instance>.marmotdata.cloud

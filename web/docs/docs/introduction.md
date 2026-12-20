@@ -27,6 +27,12 @@ People and agents can also run SQL through Marmot against the sources you connec
     docId="Cloud/getting-started"
     icon="mdi:cloud-outline"
   />
+  <DocCard
+    title="Install the CLI"
+    description="Work with your catalog from the terminal and run plugins on your own machine or in CI."
+    docId="install"
+    icon="mdi:console"
+  />
 </DocCardGrid>
 
 ## What you can do with it

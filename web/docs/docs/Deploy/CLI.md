@@ -9,11 +9,11 @@ description: Run the Marmot server from the single binary against your own Postg
 Run Marmot directly on a server from the single binary, against a PostgreSQL database you already have.
 
 import { Steps, Step, TipBox } from '@site/src/components/Steps';
-import { CliInstall } from '@site/src/components/CliInstall';
+import { CliInstallStep } from '@site/src/components/CliInstall';
 
 ## Install
 
-<CliInstall />
+<CliInstallStep />
 
 ## Start the server
 

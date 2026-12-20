@@ -3,7 +3,7 @@ sidebar_position: 3
 title: Run plugins from the CLI
 ---
 
-import { CliInstall } from '@site/src/components/CliInstall';
+import { CliInstallStep } from '@site/src/components/CliInstall';
 
 # Run plugins from the CLI
 
@@ -11,7 +11,7 @@ import { CliInstall } from '@site/src/components/CliInstall';
 
 ## Installation
 
-<CliInstall />
+<CliInstallStep />
 
 See the [CLI reference](/docs/cli) for configuring the host, API key and other global options.
 

@@ -9,13 +9,12 @@ description: Run Marmot and PostgreSQL together with Docker Compose, with an enc
 Run Marmot and PostgreSQL together with Docker Compose. Unlike the [quick start](../quick-start.md), this setup encrypts the credentials Marmot stores.
 
 import { Steps, Step } from '@site/src/components/Steps';
+import { CliInstallStep } from '@site/src/components/CliInstall';
 
 <Steps>
 <Step title="Install the CLI">
 
-```bash
-curl -fsSL get.marmotdata.io | sh
-```
+<CliInstallStep />
 
 </Step>
 <Step title="Generate an encryption key">
