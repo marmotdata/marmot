@@ -1,0 +1,424 @@
+{
+  "plugin": "datadog",
+  "trace": [
+    "plugins/datadog/datadog/source.go: site defaults to datadoghq.com, so the API is https://api.datadoghq.com and web links use https://app.datadoghq.com; there is no base URL setting, so the test reaches the fake through the stack's HTTPS proxy",
+    "client.go send: DD-API-KEY and DD-APPLICATION-KEY headers from api_key and application_key (no connection or token); source.go readAll sends the page size 100 and position 0 and stops at a short page, so each list is one request",
+    "source.go loadConfig: every include_* is absent so true; Discover reads /api/v2/team (page[size], page[number]), /api/v2/catalog/entity (include=schema, includeDiscovered=true, page[limit], page[offset]), /api/v2/catalog/relation (includeDiscovered=true), /api/v1/monitor (page_size, page), /api/v1/slo (limit, offset), /api/v1/dashboard (count, start), /api/v1/notebooks (include_cells=false, count, start)",
+    "discover.go addTeam: Team named name, description (null when null), metadata team_id and handle; MRN AssetMRN(Team, Datadog, id); user_count is not read",
+    "discover.go addEntity: kinds service, datastore, queue, system and api only (storefront, kind frontend, is skipped); MRN AssetMRN(<Kind>, Datadog, namespace, name); definition metadata wins over attributes; metadata entity_ref, kind, namespace, display_name when it differs from name, component_type=spec.type, tier, lifecycle, languages, contacts as 'type: contact', pagerduty_service, datadog_tags, owner/owners from owner then additionalOwners resolved to team names; payments-gateway has no schema so only entity_ref, kind, namespace; CONTAINS from each owning team",
+    "discover.go addRelation: edges only between catalogued entities: DependsOn gives DEPENDS_ON from 'to' to 'from', DependencyOf from 'from' to 'to' (deduplicated with rel-1), PartsOf gives CONTAINS from 'to' to 'from', HasPart from 'from' to 'to'; Owns (team) and ghost-service add nothing",
+    "discover.go addMonitor: Monitor named name, no description, metadata monitor_id, url, monitor_type, query on one line, priority when not null, datadog_tags, services from service: tags, creator = name or handle, created; overall_state and message are not stored; DEPENDS_ON from the one catalogued service of each service tag",
+    "discover.go addSLO: SLO, description, metadata slo_id, url /slo?slo_id=, slo_type, target/warning/timeframe of the first threshold, datadog_tags, services, creator, created from created_at (1767225600 = 2026-01-01T00:00:00Z); DEPENDS_ON from its service and from catalogued monitor_ids",
+    "discover.go addDashboard: url = app host + the list's /dashboard/ path; metadata dashboard_id, author=author_handle, layout_type, created=created_at. addNotebook: metadata notebook_id, url /notebook/<id>, author name, notebook_type, created",
+    "add: tags = config tags interpolated (e2e); removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/team/datadog@${ZONE}/7f1c2a3e-98a8-11ec-ac2c-da7ad0900001",
+      "type": "Team",
+      "name": "Payments",
+      "providers": [
+        "Datadog"
+      ],
+      "description": "Runs checkout and card payments",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "7f1c2a3e-98a8-11ec-ac2c-da7ad0900001",
+        "handle": "payments"
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/datadog@${ZONE}/7f1c2a3e-98a8-11ec-ac2c-da7ad0900002",
+      "type": "Team",
+      "name": "Data platform",
+      "providers": [
+        "Datadog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "7f1c2a3e-98a8-11ec-ac2c-da7ad0900002",
+        "handle": "data-platform"
+      }
+    },
+    {
+      "mrn": "mrn://asset/service/datadog@${ZONE}/default.checkout-api",
+      "type": "Service",
+      "name": "checkout-api",
+      "providers": [
+        "Datadog"
+      ],
+      "description": "Takes card payments for the web shop",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_ref": "service:default/checkout-api",
+        "kind": "service",
+        "namespace": "default",
+        "display_name": "Checkout API",
+        "component_type": "web",
+        "tier": "1",
+        "lifecycle": "production",
+        "languages": [
+          "go",
+          "python"
+        ],
+        "contacts": [
+          "slack: https://example.slack.com/archives/C0PAY"
+        ],
+        "pagerduty_service": "https://example.pagerduty.com/service-directory/PSVC001",
+        "datadog_tags": [
+          "env:prod",
+          "tier:critical"
+        ],
+        "owner": "Payments",
+        "owners": [
+          "Payments",
+          "Data platform"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/service/datadog@${ZONE}/default.orders-worker",
+      "type": "Service",
+      "name": "orders-worker",
+      "providers": [
+        "Datadog"
+      ],
+      "description": "Fulfils paid orders",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_ref": "service:default/orders-worker",
+        "kind": "service",
+        "namespace": "default",
+        "component_type": "worker",
+        "lifecycle": "production",
+        "languages": [
+          "java"
+        ],
+        "owner": "Payments",
+        "owners": [
+          "Payments"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/datastore/datadog@${ZONE}/default.orders-db",
+      "type": "Datastore",
+      "name": "orders-db",
+      "providers": [
+        "Datadog"
+      ],
+      "description": "Orders and payments",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_ref": "datastore:default/orders-db",
+        "kind": "datastore",
+        "namespace": "default",
+        "component_type": "postgres",
+        "tier": "1",
+        "lifecycle": "production",
+        "owner": "Data platform",
+        "owners": [
+          "Data platform"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/queue/datadog@${ZONE}/default.order-events",
+      "type": "Queue",
+      "name": "order-events",
+      "providers": [
+        "Datadog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_ref": "queue:default/order-events",
+        "kind": "queue",
+        "namespace": "default",
+        "component_type": "kafka",
+        "lifecycle": "production",
+        "owner": "Data platform",
+        "owners": [
+          "Data platform"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/system/datadog@${ZONE}/default.shop",
+      "type": "System",
+      "name": "shop",
+      "providers": [
+        "Datadog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_ref": "system:default/shop",
+        "kind": "system",
+        "namespace": "default",
+        "display_name": "Web shop",
+        "lifecycle": "production",
+        "owner": "Payments",
+        "owners": [
+          "Payments"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/service/datadog@${ZONE}/default.payments-gateway",
+      "type": "Service",
+      "name": "payments-gateway",
+      "providers": [
+        "Datadog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_ref": "service:default/payments-gateway",
+        "kind": "service",
+        "namespace": "default"
+      }
+    },
+    {
+      "mrn": "mrn://asset/monitor/datadog@${ZONE}/2001",
+      "type": "Monitor",
+      "name": "Checkout error rate is high",
+      "providers": [
+        "Datadog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "monitor_id": 2001,
+        "url": "https://app.datadoghq.com/monitors/2001",
+        "monitor_type": "query alert",
+        "query": "sum(last_5m):sum:trace.http.request.errors{service:checkout-api,env:prod}.as_count() / sum:trace.http.request.hits{service:checkout-api,env:prod}.as_count() > 0.05",
+        "priority": 1,
+        "datadog_tags": [
+          "service:checkout-api",
+          "team:payments",
+          "env:prod"
+        ],
+        "services": [
+          "checkout-api"
+        ],
+        "creator": "Ada Lovelace",
+        "created": "2026-02-03T09:15:00.123456+00:00"
+      }
+    },
+    {
+      "mrn": "mrn://asset/monitor/datadog@${ZONE}/2002",
+      "type": "Monitor",
+      "name": "Orders worker consumer lag",
+      "providers": [
+        "Datadog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "monitor_id": 2002,
+        "url": "https://app.datadoghq.com/monitors/2002",
+        "monitor_type": "metric alert",
+        "query": "avg(last_10m):max:kafka.consumer_lag{consumer_group:orders-worker} > 10000",
+        "datadog_tags": [
+          "service:orders-worker"
+        ],
+        "services": [
+          "orders-worker"
+        ],
+        "creator": "grace@example.com",
+        "created": "2026-04-05T00:00:00.000000+00:00"
+      }
+    },
+    {
+      "mrn": "mrn://asset/monitor/datadog@${ZONE}/2003",
+      "type": "Monitor",
+      "name": "Disk space low on build hosts",
+      "providers": [
+        "Datadog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "monitor_id": 2003,
+        "url": "https://app.datadoghq.com/monitors/2003",
+        "monitor_type": "metric alert",
+        "query": "avg(last_5m):avg:system.disk.in_use{role:build} by {host} > 0.9",
+        "priority": 4,
+        "creator": "Grace Hopper",
+        "created": "2026-05-06T00:00:00.000000+00:00"
+      }
+    },
+    {
+      "mrn": "mrn://asset/slo/datadog@${ZONE}/abc123def4567890abc123def4567890",
+      "type": "SLO",
+      "name": "Checkout availability",
+      "providers": [
+        "Datadog"
+      ],
+      "description": "99.9% of checkout requests succeed over 30 days",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "slo_id": "abc123def4567890abc123def4567890",
+        "url": "https://app.datadoghq.com/slo?slo_id=abc123def4567890abc123def4567890",
+        "slo_type": "monitor",
+        "target": 99.9,
+        "warning": 99.95,
+        "timeframe": "30d",
+        "datadog_tags": [
+          "service:checkout-api",
+          "team:payments"
+        ],
+        "services": [
+          "checkout-api"
+        ],
+        "creator": "Ada Lovelace",
+        "created": "2026-01-01T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dashboard/datadog@${ZONE}/abc-def-ghi",
+      "type": "Dashboard",
+      "name": "Checkout overview",
+      "providers": [
+        "Datadog"
+      ],
+      "description": "Latency, errors and throughput of checkout",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dashboard_id": "abc-def-ghi",
+        "url": "https://app.datadoghq.com/dashboard/abc-def-ghi/checkout-overview",
+        "author": "ada@example.com",
+        "layout_type": "ordered",
+        "created": "2026-02-10T10:00:00.000000+00:00"
+      }
+    },
+    {
+      "mrn": "mrn://asset/notebook/datadog@${ZONE}/123456",
+      "type": "Notebook",
+      "name": "Checkout outage postmortem",
+      "providers": [
+        "Datadog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "notebook_id": 123456,
+        "url": "https://app.datadoghq.com/notebook/123456",
+        "author": "Grace Hopper",
+        "notebook_type": "postmortem",
+        "created": "2026-06-01T12:00:00.000000+00:00"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/team/datadog@${ZONE}/7f1c2a3e-98a8-11ec-ac2c-da7ad0900001",
+      "target": "mrn://asset/service/datadog@${ZONE}/default.checkout-api",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/datadog@${ZONE}/7f1c2a3e-98a8-11ec-ac2c-da7ad0900001",
+      "target": "mrn://asset/service/datadog@${ZONE}/default.orders-worker",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/datadog@${ZONE}/7f1c2a3e-98a8-11ec-ac2c-da7ad0900001",
+      "target": "mrn://asset/system/datadog@${ZONE}/default.shop",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/datadog@${ZONE}/7f1c2a3e-98a8-11ec-ac2c-da7ad0900002",
+      "target": "mrn://asset/service/datadog@${ZONE}/default.checkout-api",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/datadog@${ZONE}/7f1c2a3e-98a8-11ec-ac2c-da7ad0900002",
+      "target": "mrn://asset/datastore/datadog@${ZONE}/default.orders-db",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/datadog@${ZONE}/7f1c2a3e-98a8-11ec-ac2c-da7ad0900002",
+      "target": "mrn://asset/queue/datadog@${ZONE}/default.order-events",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/datastore/datadog@${ZONE}/default.orders-db",
+      "target": "mrn://asset/service/datadog@${ZONE}/default.checkout-api",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/queue/datadog@${ZONE}/default.order-events",
+      "target": "mrn://asset/service/datadog@${ZONE}/default.orders-worker",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/service/datadog@${ZONE}/default.payments-gateway",
+      "target": "mrn://asset/service/datadog@${ZONE}/default.checkout-api",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/system/datadog@${ZONE}/default.shop",
+      "target": "mrn://asset/service/datadog@${ZONE}/default.checkout-api",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/system/datadog@${ZONE}/default.shop",
+      "target": "mrn://asset/service/datadog@${ZONE}/default.orders-worker",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/service/datadog@${ZONE}/default.checkout-api",
+      "target": "mrn://asset/monitor/datadog@${ZONE}/2001",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/service/datadog@${ZONE}/default.orders-worker",
+      "target": "mrn://asset/monitor/datadog@${ZONE}/2002",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/service/datadog@${ZONE}/default.checkout-api",
+      "target": "mrn://asset/slo/datadog@${ZONE}/abc123def4567890abc123def4567890",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/monitor/datadog@${ZONE}/2001",
+      "target": "mrn://asset/slo/datadog@${ZONE}/abc123def4567890abc123def4567890",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 14,
+    "lineage_created": 15
+  }
+}

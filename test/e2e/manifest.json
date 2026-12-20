@@ -1156,6 +1156,18 @@
       ],
       "notes": "ServiceNow Table API fake from ServiceNow's REST API reference (result envelope, sysparm_* parameters, Link header paging); an instance URL is always HTTPS on the vendor's domain, so the plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
       "proxy": true
+    },
+    "datadog": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Datadog API v1/v2 fake from its published OpenAPI descriptions; no base-URL setting (site only): plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
+      "proxy": true
     }
   },
   "suites": {

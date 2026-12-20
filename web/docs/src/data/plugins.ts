@@ -164,6 +164,12 @@ export const plugins: Plugin[] = [
     icon: "devicon:googlecloud",
   },
   {
+    id: "datadog",
+    name: "Datadog",
+    description: "Discover Software Catalog services, datastores and queues, teams, monitors, SLOs, dashboards and notebooks from Datadog, with service dependencies as lineage",
+    icon: "logos:datadog-icon",
+  },
+  {
     id: "dbt",
     name: "DBT",
     description: "Ingest metadata from DBT (Data Build Tool) projects including models, tests, and lineage",

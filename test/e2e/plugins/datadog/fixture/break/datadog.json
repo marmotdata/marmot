@@ -1,0 +1,369 @@
+{
+  "mappings": [
+    {
+      "name": "catalog entities, broken",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.datadoghq.com"
+        },
+        "urlPath": "/api/v2/catalog/entity",
+        "headers": {
+          "DD-API-KEY": {
+            "equalTo": "e2e-datadog-api-key"
+          },
+          "DD-APPLICATION-KEY": {
+            "equalTo": "e2e-datadog-application-key"
+          }
+        },
+        "queryParameters": {
+          "include": {
+            "equalTo": "schema"
+          },
+          "includeDiscovered": {
+            "equalTo": "true"
+          },
+          "page[limit]": {
+            "equalTo": "100"
+          },
+          "page[offset]": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "4b163705-23c0-4573-b2fb-f6cea2163fc1",
+              "type": "entity",
+              "attributes": {
+                "apiVersion": "v3",
+                "kind": "service",
+                "name": "checkout-api",
+                "namespace": "default",
+                "owner": "payments",
+                "description": "Takes card payments for the web shop",
+                "displayName": "Checkout API",
+                "tags": [
+                  "env:prod",
+                  "tier:critical"
+                ]
+              },
+              "meta": {
+                "createdAt": "2026-01-10T00:00:00Z",
+                "modifiedAt": "2026-11-01T00:00:00Z",
+                "ingestionSource": "api",
+                "origin": "user"
+              },
+              "relationships": {
+                "schema": {
+                  "data": {
+                    "id": "sch-checkout",
+                    "type": "schema"
+                  }
+                }
+              }
+            },
+            {
+              "id": "4b163705-23c0-4573-b2fb-f6cea2163fc2",
+              "type": "entity",
+              "attributes": {
+                "apiVersion": "v3",
+                "kind": "service",
+                "name": "orders-worker",
+                "namespace": "default",
+                "owner": "payments",
+                "description": "Fulfils paid orders"
+              },
+              "meta": {
+                "createdAt": "2026-01-10T00:00:00Z",
+                "modifiedAt": "2026-11-01T00:00:00Z",
+                "ingestionSource": "api",
+                "origin": "user"
+              },
+              "relationships": {
+                "schema": {
+                  "data": {
+                    "id": "sch-worker",
+                    "type": "schema"
+                  }
+                }
+              }
+            },
+            {
+              "id": "4b163705-23c0-4573-b2fb-f6cea2163fc4",
+              "type": "entity",
+              "attributes": {
+                "apiVersion": "v3",
+                "kind": "queue",
+                "name": "order-events",
+                "namespace": "default",
+                "owner": "data-platform"
+              },
+              "meta": {
+                "createdAt": "2026-01-10T00:00:00Z",
+                "modifiedAt": "2026-11-01T00:00:00Z",
+                "ingestionSource": "api",
+                "origin": "user"
+              },
+              "relationships": {
+                "schema": {
+                  "data": {
+                    "id": "sch-queue",
+                    "type": "schema"
+                  }
+                }
+              }
+            },
+            {
+              "id": "4b163705-23c0-4573-b2fb-f6cea2163fc5",
+              "type": "entity",
+              "attributes": {
+                "apiVersion": "v3",
+                "kind": "system",
+                "name": "shop",
+                "namespace": "default",
+                "owner": "payments",
+                "displayName": "Web shop"
+              },
+              "meta": {
+                "createdAt": "2026-01-10T00:00:00Z",
+                "modifiedAt": "2026-11-01T00:00:00Z",
+                "ingestionSource": "api",
+                "origin": "user"
+              },
+              "relationships": {
+                "schema": {
+                  "data": {
+                    "id": "sch-shop",
+                    "type": "schema"
+                  }
+                }
+              }
+            },
+            {
+              "id": "4b163705-23c0-4573-b2fb-f6cea2163fc7",
+              "type": "entity",
+              "attributes": {
+                "apiVersion": "v3",
+                "kind": "service",
+                "name": "payments-gateway",
+                "namespace": "default"
+              },
+              "meta": {
+                "createdAt": "2026-01-10T00:00:00Z",
+                "modifiedAt": "2026-11-01T00:00:00Z",
+                "ingestionSource": "api",
+                "origin": "user"
+              }
+            },
+            {
+              "id": "4b163705-23c0-4573-b2fb-f6cea2163fc6",
+              "type": "entity",
+              "attributes": {
+                "apiVersion": "v3",
+                "kind": "frontend",
+                "name": "storefront",
+                "namespace": "default"
+              },
+              "meta": {
+                "createdAt": "2026-01-10T00:00:00Z",
+                "modifiedAt": "2026-11-01T00:00:00Z",
+                "ingestionSource": "api",
+                "origin": "user"
+              },
+              "relationships": {
+                "schema": {
+                  "data": {
+                    "id": "sch-web",
+                    "type": "schema"
+                  }
+                }
+              }
+            }
+          ],
+          "included": [
+            {
+              "id": "sch-checkout",
+              "type": "schema",
+              "attributes": {
+                "schema": {
+                  "apiVersion": "v3",
+                  "kind": "service",
+                  "metadata": {
+                    "name": "checkout-api",
+                    "namespace": "default",
+                    "displayName": "Checkout API",
+                    "description": "Broken on purpose",
+                    "owner": "payments",
+                    "id": "4b163705-23c0-4573-b2fb-f6cea2163fc1",
+                    "additionalOwners": [
+                      {
+                        "name": "data-platform",
+                        "type": "operator"
+                      }
+                    ],
+                    "links": [
+                      {
+                        "name": "Runbook",
+                        "type": "runbook",
+                        "url": "https://wiki.example.com/runbooks/checkout"
+                      },
+                      {
+                        "name": "Source",
+                        "type": "repo",
+                        "provider": "github",
+                        "url": "https://github.com/example/checkout"
+                      }
+                    ],
+                    "contacts": [
+                      {
+                        "name": "Payments channel",
+                        "type": "slack",
+                        "contact": "https://example.slack.com/archives/C0PAY"
+                      }
+                    ],
+                    "tags": [
+                      "env:prod",
+                      "tier:critical"
+                    ],
+                    "managed": {
+                      "lastSeen": "2026-12-20T00:00:00Z"
+                    }
+                  },
+                  "spec": {
+                    "type": "web",
+                    "tier": "1",
+                    "lifecycle": "production",
+                    "languages": [
+                      "go",
+                      "python"
+                    ],
+                    "dependsOn": [
+                      "datastore:orders-db",
+                      "service:payments-gateway"
+                    ],
+                    "componentOf": [
+                      "system:shop"
+                    ]
+                  },
+                  "integrations": {
+                    "pagerduty": {
+                      "serviceURL": "https://example.pagerduty.com/service-directory/PSVC001"
+                    }
+                  },
+                  "datadog": {
+                    "performanceData": {
+                      "tags": [
+                        "service:checkout-api"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "sch-worker",
+              "type": "schema",
+              "attributes": {
+                "schema": {
+                  "apiVersion": "v3",
+                  "kind": "service",
+                  "metadata": {
+                    "name": "orders-worker",
+                    "namespace": "default",
+                    "description": "Fulfils paid orders",
+                    "owner": "payments",
+                    "id": "4b163705-23c0-4573-b2fb-f6cea2163fc2"
+                  },
+                  "spec": {
+                    "type": "worker",
+                    "lifecycle": "production",
+                    "languages": [
+                      "java"
+                    ],
+                    "dependsOn": [
+                      "queue:order-events"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "sch-queue",
+              "type": "schema",
+              "attributes": {
+                "schema": {
+                  "apiVersion": "v3",
+                  "kind": "queue",
+                  "metadata": {
+                    "name": "order-events",
+                    "namespace": "default",
+                    "owner": "data-platform",
+                    "id": "4b163705-23c0-4573-b2fb-f6cea2163fc4"
+                  },
+                  "spec": {
+                    "type": "kafka",
+                    "lifecycle": "production"
+                  }
+                }
+              }
+            },
+            {
+              "id": "sch-shop",
+              "type": "schema",
+              "attributes": {
+                "schema": {
+                  "apiVersion": "v3",
+                  "kind": "system",
+                  "metadata": {
+                    "name": "shop",
+                    "namespace": "default",
+                    "displayName": "Web shop",
+                    "owner": "payments",
+                    "id": "4b163705-23c0-4573-b2fb-f6cea2163fc5"
+                  },
+                  "spec": {
+                    "components": [
+                      "service:checkout-api",
+                      "service:orders-worker"
+                    ],
+                    "lifecycle": "production"
+                  }
+                }
+              }
+            },
+            {
+              "id": "sch-web",
+              "type": "schema",
+              "attributes": {
+                "schema": {
+                  "apiVersion": "v3",
+                  "kind": "frontend",
+                  "metadata": {
+                    "name": "storefront",
+                    "namespace": "default",
+                    "id": "4b163705-23c0-4573-b2fb-f6cea2163fc6"
+                  }
+                }
+              }
+            }
+          ],
+          "links": {
+            "self": "https://api.datadoghq.com/api/v2/catalog/entity?page[offset]=0&page[limit]=100"
+          },
+          "meta": {
+            "count": 6,
+            "includeCount": 5
+          }
+        }
+      }
+    }
+  ]
+}
