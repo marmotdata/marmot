@@ -344,6 +344,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Google Pub Sub",
   },
   {
+    id: "pulsar",
+    name: "Apache Pulsar",
+    description: "Discover tenants, namespaces, topics with their schemas, and functions and IO connectors from Apache Pulsar, with lineage through functions and connectors",
+    icon: "simple-icons:apachepulsar",
+  },
+  {
     id: "grafana",
     name: "Grafana",
     description: "Discover dashboards, panels and data sources from Grafana, and query metrics, logs and alerts through its data sources",

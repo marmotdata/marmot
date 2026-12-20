@@ -1,0 +1,298 @@
+{
+  "plugin": "pulsar",
+  "trace": [
+    "fixture/seed.json and function.json: tenant shop (admin role shop-admin, cluster standalone); namespaces shop/orders (retention 1440 min / 512 MB, TTL 3600 s, destination_storage backlog quota 268435456 bytes, no time limit, producer_request_hold, compatibility BACKWARD) and shop/archive (no policies set); in shop/orders persistent topics created (AVRO Order schema, subscriptions billing and audit), events (3 partitions, subscription analytics), raw and enriched (STRING schemas, no data), non-persistent clicks (2 partitions); function enrich (ExclamationFunction from the image's example jar, input raw, output enriched, userConfig region=eu)",
+    "source.go Discover: GET /admin/v2/tenants; the pipeline sets tenants [shop], so public and pulsar are skipped; Tenant asset AssetMRN(Tenant, Pulsar, shop), metadata tenantMetadata: tenant, admin_roles and allowed_clusters, sorted",
+    "discoverTenant: GET /admin/v2/namespaces/shop, sorted (archive, orders); discoverNamespace: GET /admin/v2/namespaces/<ns>, Namespace asset AssetMRN(Namespace, Pulsar, tenant, namespace), name the namespace; namespaceMetadata: namespace, replication_clusters (Pulsar sets the local cluster, standalone, on a namespace created without policies), encryption_required and schema_validation_enforced (both false by Pulsar's Policies defaults), retention_time_minutes and retention_size_mb only when retention_policies is set, message_ttl_seconds only when message_ttl_in_seconds is set, backlog_quota_* only when backlog_quota_map has destination_storage, schema_compatibility_strategy (UNDEFINED is Pulsar's default for a new namespace), allow_auto_update_schema from is_allow_auto_update_schema (true by default); deduplication_enabled only when deduplicationEnabled is set, which the fixture never does; tenant CONTAINS namespace",
+    "discoverTopics: GET /admin/v2/{persistent,non-persistent}/shop/<ns>/partitioned and /admin/v2/persistent/shop/<ns>; partitions events-partition-N are folded into events; the non-persistent clicks comes from the partitioned list; topics sorted by full name; names starting with __ skipped; Topic asset AssetMRN(Topic, Pulsar, tenant, namespace, local name), name the local name; metadata topic_name, persistence, partitions (GET .../partitions for partitioned topics, else 0), subscriptions (persistent only, GET .../subscriptions, sorted; raw carries the function's subscription, named by Pulsar after the function's full name shop/orders/enrich, which the test waits for), schema_type and schema_version from GET /admin/v2/schemas/.../schema when a schema exists; schema value key holds the schema data when non-empty (the AVRO one; STRING schemas have empty data); columns from schemaColumns for the AVRO record: id long not nullable, note union with null so nullable string with its doc; namespace CONTAINS topic",
+    "discoverComponents: GET /admin/v3/{functions,sources,sinks}/shop/<ns>; only enrich exists; GET /admin/v3/functions/shop/orders/enrich returns inputs as inputSpecs keys and no jar field (the package was given by URL), so metadata is namespace, parallelism, inputs, runtime, class_name, processing_guarantees (ATLEAST_ONCE, Pulsar's default), output and user_config (region; no key looks like a credential); Function asset AssetMRN(Function, Pulsar, tenant, namespace, name); raw FEEDS enrich and enrich PRODUCES enriched",
+    "tags: config tags [e2e] on every asset; descriptions are never set; no lineage leaves Pulsar, so there is no unresolved lineage"
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 9
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/tenant/pulsar@${ZONE}/shop",
+      "type": "Tenant",
+      "name": "shop",
+      "providers": [
+        "Pulsar"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "tenant": "shop",
+        "admin_roles": [
+          "shop-admin"
+        ],
+        "allowed_clusters": [
+          "standalone"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/pulsar@${ZONE}/shop.archive",
+      "type": "Namespace",
+      "name": "archive",
+      "providers": [
+        "Pulsar"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "namespace": "shop/archive",
+        "replication_clusters": [
+          "standalone"
+        ],
+        "encryption_required": false,
+        "schema_validation_enforced": false,
+        "schema_compatibility_strategy": "UNDEFINED",
+        "allow_auto_update_schema": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/pulsar@${ZONE}/shop.orders",
+      "type": "Namespace",
+      "name": "orders",
+      "providers": [
+        "Pulsar"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "namespace": "shop/orders",
+        "replication_clusters": [
+          "standalone"
+        ],
+        "encryption_required": false,
+        "schema_validation_enforced": false,
+        "retention_time_minutes": 1440,
+        "retention_size_mb": 512,
+        "message_ttl_seconds": 3600,
+        "backlog_quota_limit_bytes": 268435456,
+        "backlog_quota_limit_seconds": -1,
+        "backlog_quota_policy": "producer_request_hold",
+        "schema_compatibility_strategy": "BACKWARD",
+        "allow_auto_update_schema": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.created",
+      "type": "Topic",
+      "name": "created",
+      "providers": [
+        "Pulsar"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "topic_name": "persistent://shop/orders/created",
+        "persistence": "persistent",
+        "partitions": 0,
+        "subscriptions": [
+          "audit",
+          "billing"
+        ],
+        "schema_type": "AVRO",
+        "schema_version": 0
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "long",
+          "is_nullable": false
+        },
+        {
+          "column_name": "note",
+          "data_type": "string",
+          "is_nullable": true,
+          "description": "Free text"
+        }
+      ],
+      "schema": {
+        "value": {
+          "type": "record",
+          "name": "Order",
+          "namespace": "shop",
+          "fields": [
+            {
+              "name": "id",
+              "type": "long"
+            },
+            {
+              "name": "note",
+              "type": [
+                "null",
+                "string"
+              ],
+              "default": null,
+              "doc": "Free text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.events",
+      "type": "Topic",
+      "name": "events",
+      "providers": [
+        "Pulsar"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "topic_name": "persistent://shop/orders/events",
+        "persistence": "persistent",
+        "partitions": 3,
+        "subscriptions": [
+          "analytics"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.raw",
+      "type": "Topic",
+      "name": "raw",
+      "providers": [
+        "Pulsar"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "topic_name": "persistent://shop/orders/raw",
+        "persistence": "persistent",
+        "partitions": 0,
+        "subscriptions": [
+          "shop/orders/enrich"
+        ],
+        "schema_type": "STRING",
+        "schema_version": 0
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.enriched",
+      "type": "Topic",
+      "name": "enriched",
+      "providers": [
+        "Pulsar"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "topic_name": "persistent://shop/orders/enriched",
+        "persistence": "persistent",
+        "partitions": 0,
+        "subscriptions": [],
+        "schema_type": "STRING",
+        "schema_version": 0
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.clicks",
+      "type": "Topic",
+      "name": "clicks",
+      "providers": [
+        "Pulsar"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "topic_name": "non-persistent://shop/orders/clicks",
+        "persistence": "non-persistent",
+        "partitions": 2
+      }
+    },
+    {
+      "mrn": "mrn://asset/function/pulsar@${ZONE}/shop.orders.enrich",
+      "type": "Function",
+      "name": "enrich",
+      "providers": [
+        "Pulsar"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "namespace": "shop/orders",
+        "parallelism": 1,
+        "inputs": [
+          "persistent://shop/orders/raw"
+        ],
+        "runtime": "JAVA",
+        "class_name": "org.apache.pulsar.functions.api.examples.ExclamationFunction",
+        "processing_guarantees": "ATLEAST_ONCE",
+        "output": "persistent://shop/orders/enriched",
+        "user_config": {
+          "region": "eu"
+        }
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/tenant/pulsar@${ZONE}/shop",
+      "target": "mrn://asset/namespace/pulsar@${ZONE}/shop.archive",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/tenant/pulsar@${ZONE}/shop",
+      "target": "mrn://asset/namespace/pulsar@${ZONE}/shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/pulsar@${ZONE}/shop.orders",
+      "target": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.clicks",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/pulsar@${ZONE}/shop.orders",
+      "target": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.created",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/pulsar@${ZONE}/shop.orders",
+      "target": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.enriched",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/pulsar@${ZONE}/shop.orders",
+      "target": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.events",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/pulsar@${ZONE}/shop.orders",
+      "target": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.raw",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.raw",
+      "target": "mrn://asset/function/pulsar@${ZONE}/shop.orders.enrich",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/function/pulsar@${ZONE}/shop.orders.enrich",
+      "target": "mrn://asset/topic/pulsar@${ZONE}/shop.orders.enriched",
+      "type": "PRODUCES"
+    }
+  ]
+}

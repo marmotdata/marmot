@@ -1,0 +1,18 @@
+# One Pulsar standalone broker with its functions worker, which the pulsar plugin test seeds over the admin REST API and discovers. The worker runs functions as threads inside the broker's JVM, so a function costs no extra process. Pinned by digest; the tag is a note.
+services:
+  pulsar:
+    image: apachepulsar/pulsar@sha256:4507075d8c11b34629f3a0b41f48e3c659951e601538562ee0c088cd2c737ec0 # apachepulsar/pulsar:5.0.1
+    command: ["sh", "/fixture/start.sh"]
+    volumes:
+      - ./fixture:/fixture:ro
+    environment:
+      PULSAR_MEM: -Xms640m -Xmx640m -XX:MaxDirectMemorySize=256m
+      PULSAR_STANDALONE_USE_ZOOKEEPER: "0"
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 1792m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/admin/v2/tenants/public && curl -sf http://127.0.0.1:8080/admin/v2/worker/cluster"]
+      interval: 3s
+      timeout: 5s
+      retries: 80

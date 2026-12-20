@@ -1334,6 +1334,17 @@
       ],
       "notes": "Zendesk Support and Help Center API fake from Zendesk's published OpenAPI descriptions (cursor pagination meta, brands, help center lists, Support configuration); the account and each brand are HTTPS subdomains of zendesk.com, so the plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
       "proxy": true
+    },
+    "pulsar": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "pulsar",
+      "gate": true,
+      "mem_mb": 1792,
+      "images": [
+        "apachepulsar/pulsar@sha256:4507075d8c11b34629f3a0b41f48e3c659951e601538562ee0c088cd2c737ec0 # apachepulsar/pulsar:5.0.1"
+      ],
+      "notes": "standalone with the functions worker running functions as threads; one JVM at about 1.3 GB (PULSAR_MEM 640 MB heap, 256 MB direct); IO connectors are not in this image, so sinks and sources are covered by unit tests"
     }
   },
   "suites": {

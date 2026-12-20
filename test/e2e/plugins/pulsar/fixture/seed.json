@@ -1,0 +1,20 @@
+[
+  {"method": "PUT", "path": "/admin/v2/tenants/shop", "body": {"adminRoles": ["shop-admin"], "allowedClusters": ["standalone"]}},
+  {"method": "PUT", "path": "/admin/v2/namespaces/shop/orders"},
+  {"method": "PUT", "path": "/admin/v2/namespaces/shop/archive"},
+  {"method": "POST", "path": "/admin/v2/namespaces/shop/orders/retention", "body": {"retentionTimeInMinutes": 1440, "retentionSizeInMB": 512}},
+  {"method": "POST", "path": "/admin/v2/namespaces/shop/orders/messageTTL", "body": 3600},
+  {"method": "POST", "path": "/admin/v2/namespaces/shop/orders/backlogQuota", "body": {"limitSize": 268435456, "limitTime": -1, "policy": "producer_request_hold"}},
+  {"method": "PUT", "path": "/admin/v2/namespaces/shop/orders/schemaCompatibilityStrategy", "body": "BACKWARD"},
+  {"method": "PUT", "path": "/admin/v2/persistent/shop/orders/created"},
+  {"method": "POST", "path": "/admin/v2/schemas/shop/orders/created/schema", "body": {"type": "AVRO", "schema": "{\"type\":\"record\",\"name\":\"Order\",\"namespace\":\"shop\",\"fields\":[{\"name\":\"id\",\"type\":\"long\"},{\"name\":\"note\",\"type\":[\"null\",\"string\"],\"default\":null,\"doc\":\"Free text\"}]}", "properties": {}}},
+  {"method": "PUT", "path": "/admin/v2/persistent/shop/orders/created/subscription/billing"},
+  {"method": "PUT", "path": "/admin/v2/persistent/shop/orders/created/subscription/audit"},
+  {"method": "PUT", "path": "/admin/v2/persistent/shop/orders/events/partitions", "body": 3},
+  {"method": "PUT", "path": "/admin/v2/persistent/shop/orders/events/subscription/analytics"},
+  {"method": "PUT", "path": "/admin/v2/non-persistent/shop/orders/clicks/partitions", "body": 2},
+  {"method": "PUT", "path": "/admin/v2/persistent/shop/orders/raw"},
+  {"method": "POST", "path": "/admin/v2/schemas/shop/orders/raw/schema", "body": {"type": "STRING", "schema": "", "properties": {}}},
+  {"method": "PUT", "path": "/admin/v2/persistent/shop/orders/enriched"},
+  {"method": "POST", "path": "/admin/v2/schemas/shop/orders/enriched/schema", "body": {"type": "STRING", "schema": "", "properties": {}}}
+]

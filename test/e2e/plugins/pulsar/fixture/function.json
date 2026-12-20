@@ -1,0 +1,11 @@
+{
+  "tenant": "shop",
+  "namespace": "orders",
+  "name": "enrich",
+  "className": "org.apache.pulsar.functions.api.examples.ExclamationFunction",
+  "inputs": ["persistent://shop/orders/raw"],
+  "output": "persistent://shop/orders/enriched",
+  "runtime": "JAVA",
+  "parallelism": 1,
+  "userConfig": {"region": "eu"}
+}
