@@ -1,0 +1,331 @@
+{
+  "plugin": "airbyte",
+  "trace": [
+    "plugins/airbyte/airbyte/source.go parseConfig: the test sets api_url http://127.0.0.1:<port>/api/public/v1, client_id e2e-client, client_secret e2e-secret, workspaces [6f1c2a3b-...], tags [e2e], zone; page_size defaults to 100 and include_column_lineage to true (rawConfig has no key)",
+    "client.go accessToken: POST <api_url>/applications/token with client_id, client_secret and grant-type client_credentials (fixture token.json), then every call carries Authorization: Bearer e2e-access-token",
+    "client.go listAll + workspaceQuery: GET /workspaces, /sources, /destinations, /connections each with workspaceIds=<id>, limit=100, offset=0; every fixture list has fewer than 100 items, so one page each and no further request (any other request hits zz-catch-all and fails the test)",
+    "source.go readSnapshot: the configured workspace is listed; every connection's sourceId and destinationId is in the source and destination lists, so the run succeeds",
+    "assets.go mrn: AssetMRN(type, Airbyte, lower(id)) gives mrn://asset/<type>/airbyte@<zone>/<id> for Workspace, Source, Destination and Pipeline; Name is the Airbyte name; tags [e2e] from InterpolateTags; description is never set",
+    "assets.go workspaceAsset: workspace_id and data_residency (auto)",
+    "assets.go connectorAsset: source_id or destination_id, workspace_id, connector_type (sourceType or destinationType), definition_id, created_at from createdAt read as Unix seconds (1732924800 is 2024-11-30T00:00:00Z, then +1h for each of the next three); the configuration never goes into metadata",
+    "assets.go pipelineAsset: connection_id, workspace_id, source_id, destination_id, stream_count, source_type and destination_type from the connectors, status, schedule_type, cron_expression (C1 only), namespace_definition, prefix (empty on C2, so omitted), non_breaking_schema_updates_behavior, created_at; streams sorted by namespace then name with streamFields (primary_key paths joined with dots, selected_fields joined paths, mapper types; empty lists omitted, C2's streams have no namespace); airbyte_tags sorted tag names, omitted when there are none (C2)",
+    "assets.go buildDiscovery: workspace CONTAINS each source, destination and connection; source FEEDS its connection; connection PRODUCES its destination",
+    "datasets.go sourceDataset postgres: Table PostgreSQL [database shop, stream namespace public, stream name] with host hint shop-db.e2e.test:5432; no zone is bound to that host, so Marmot resolves it to no zone (web/docs/docs/MRNs/zones.md); stripe has no source dataset",
+    "datasets.go destinationDataset snowflake: namespaceRule destination gives the destination's schema RAW; name prefix shop_ + stream; identifier() keeps them, strings.ToUpper folds; the MRN lowercases every part, so analytics.raw.shop_orders and analytics.raw.shop_customers",
+    "datasets.go destinationDataset bigquery: namespaceRule source with no stream namespace falls back to dataset_id lake; project e2e-project keeps its spelling (only the last two levels pass through identifier); e2e-project.lake.charges and .refunds",
+    "assets.go streamLineage + columnLineage: orders selects id, email, total, updated_at; the hashing mapper renames email to email_hashed; the Snowflake column function upper-cases, so ID, EMAIL_HASHED, TOTAL, UPDATED_AT on a DEPENDS_ON edge from the Postgres table to the Snowflake table with the connection as job_mrn; customers selects nothing, so no column edge",
+    "the test creates the Postgres tables shop.public.orders and shop.public.customers, the Snowflake tables analytics.raw.shop_orders and analytics.raw.shop_customers and the BigQuery table e2e-project.lake.charges as stubs, so their edges are written; e2e-project.lake.refunds is not created, so that PRODUCES edge fails on every run and is declared in unresolved_lineage",
+    "run counters: a first run into an empty zone creates the 7 expected assets and the 16 written edges (17 sent, 1 unresolved)",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them; fixture/remove drops the Payments to lake connection"
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 16
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/workspace/airbyte@${ZONE}/6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+      "type": "Workspace",
+      "name": "e2e-analytics",
+      "providers": [
+        "Airbyte"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+        "data_residency": "auto"
+      }
+    },
+    {
+      "mrn": "mrn://asset/source/airbyte@${ZONE}/0b6d3f1e-2a4c-4e8b-9d1f-3c5e7a9b1d2f",
+      "type": "Source",
+      "name": "Shop DB",
+      "providers": [
+        "Airbyte"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "source_id": "0b6d3f1e-2a4c-4e8b-9d1f-3c5e7a9b1d2f",
+        "workspace_id": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+        "connector_type": "postgres",
+        "definition_id": "decd338e-5647-4c0b-adf4-da0e75f5a750",
+        "created_at": "2024-11-30T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/source/airbyte@${ZONE}/1c7e4a2f-3b5d-4f9c-8e2a-4d6f8b0c2e3a",
+      "type": "Source",
+      "name": "Payments API",
+      "providers": [
+        "Airbyte"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "source_id": "1c7e4a2f-3b5d-4f9c-8e2a-4d6f8b0c2e3a",
+        "workspace_id": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+        "connector_type": "stripe",
+        "definition_id": "e094cb9a-26de-4645-8761-65c0c425d1de",
+        "created_at": "2024-11-30T01:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/destination/airbyte@${ZONE}/2d8f5b3a-4c6e-4a0d-9f3b-5e7a9c1d3f4b",
+      "type": "Destination",
+      "name": "Warehouse",
+      "providers": [
+        "Airbyte"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "destination_id": "2d8f5b3a-4c6e-4a0d-9f3b-5e7a9c1d3f4b",
+        "workspace_id": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+        "connector_type": "snowflake",
+        "definition_id": "424892c4-daac-4491-b35d-c6688ba547ba",
+        "created_at": "2024-11-30T02:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/destination/airbyte@${ZONE}/3e9a6c4b-5d7f-4b1e-8a4c-6f8b0d2e4a5c",
+      "type": "Destination",
+      "name": "Lake",
+      "providers": [
+        "Airbyte"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "destination_id": "3e9a6c4b-5d7f-4b1e-8a4c-6f8b0d2e4a5c",
+        "workspace_id": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+        "connector_type": "bigquery",
+        "definition_id": "22f6c74f-5699-40ff-833c-4a879ea40133",
+        "created_at": "2024-11-30T03:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/airbyte@${ZONE}/4fab7d5c-6e8a-4c2f-9b5d-7a9c1e3f5b6d",
+      "type": "Pipeline",
+      "name": "Shop to warehouse",
+      "providers": [
+        "Airbyte"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "connection_id": "4fab7d5c-6e8a-4c2f-9b5d-7a9c1e3f5b6d",
+        "workspace_id": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+        "source_id": "0b6d3f1e-2a4c-4e8b-9d1f-3c5e7a9b1d2f",
+        "destination_id": "2d8f5b3a-4c6e-4a0d-9f3b-5e7a9c1d3f4b",
+        "stream_count": 2,
+        "source_type": "postgres",
+        "destination_type": "snowflake",
+        "status": "active",
+        "schedule_type": "cron",
+        "cron_expression": "0 0 2 * * ?",
+        "namespace_definition": "destination",
+        "prefix": "shop_",
+        "non_breaking_schema_updates_behavior": "propagate_columns",
+        "created_at": "2024-12-01T00:00:00Z",
+        "streams": [
+          {
+            "namespace": "public",
+            "name": "customers",
+            "sync_mode": "full_refresh_overwrite"
+          },
+          {
+            "namespace": "public",
+            "name": "orders",
+            "sync_mode": "incremental_deduped_history",
+            "cursor_field": [
+              "updated_at"
+            ],
+            "primary_key": [
+              "id"
+            ],
+            "selected_fields": [
+              "id",
+              "email",
+              "total",
+              "updated_at"
+            ],
+            "mappers": [
+              "hashing"
+            ]
+          }
+        ],
+        "airbyte_tags": [
+          "finance"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/airbyte@${ZONE}/5abc8e6d-7f9b-4d3a-8c6e-8b0d2f4a6c7e",
+      "type": "Pipeline",
+      "name": "Payments to lake",
+      "providers": [
+        "Airbyte"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "connection_id": "5abc8e6d-7f9b-4d3a-8c6e-8b0d2f4a6c7e",
+        "workspace_id": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+        "source_id": "1c7e4a2f-3b5d-4f9c-8e2a-4d6f8b0c2e3a",
+        "destination_id": "3e9a6c4b-5d7f-4b1e-8a4c-6f8b0d2e4a5c",
+        "stream_count": 2,
+        "source_type": "stripe",
+        "destination_type": "bigquery",
+        "status": "inactive",
+        "schedule_type": "manual",
+        "namespace_definition": "source",
+        "non_breaking_schema_updates_behavior": "ignore",
+        "created_at": "2024-12-02T00:00:00Z",
+        "streams": [
+          {
+            "name": "charges",
+            "sync_mode": "incremental_append",
+            "cursor_field": [
+              "created"
+            ]
+          },
+          {
+            "name": "refunds",
+            "sync_mode": "full_refresh_append"
+          }
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workspace/airbyte@${ZONE}/6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+      "target": "mrn://asset/source/airbyte@${ZONE}/0b6d3f1e-2a4c-4e8b-9d1f-3c5e7a9b1d2f",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/airbyte@${ZONE}/6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+      "target": "mrn://asset/source/airbyte@${ZONE}/1c7e4a2f-3b5d-4f9c-8e2a-4d6f8b0c2e3a",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/airbyte@${ZONE}/6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+      "target": "mrn://asset/destination/airbyte@${ZONE}/2d8f5b3a-4c6e-4a0d-9f3b-5e7a9c1d3f4b",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/airbyte@${ZONE}/6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+      "target": "mrn://asset/destination/airbyte@${ZONE}/3e9a6c4b-5d7f-4b1e-8a4c-6f8b0d2e4a5c",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/airbyte@${ZONE}/6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+      "target": "mrn://asset/pipeline/airbyte@${ZONE}/4fab7d5c-6e8a-4c2f-9b5d-7a9c1e3f5b6d",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/airbyte@${ZONE}/6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+      "target": "mrn://asset/pipeline/airbyte@${ZONE}/5abc8e6d-7f9b-4d3a-8c6e-8b0d2f4a6c7e",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/source/airbyte@${ZONE}/0b6d3f1e-2a4c-4e8b-9d1f-3c5e7a9b1d2f",
+      "target": "mrn://asset/pipeline/airbyte@${ZONE}/4fab7d5c-6e8a-4c2f-9b5d-7a9c1e3f5b6d",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/airbyte@${ZONE}/4fab7d5c-6e8a-4c2f-9b5d-7a9c1e3f5b6d",
+      "target": "mrn://asset/destination/airbyte@${ZONE}/2d8f5b3a-4c6e-4a0d-9f3b-5e7a9c1d3f4b",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/source/airbyte@${ZONE}/1c7e4a2f-3b5d-4f9c-8e2a-4d6f8b0c2e3a",
+      "target": "mrn://asset/pipeline/airbyte@${ZONE}/5abc8e6d-7f9b-4d3a-8c6e-8b0d2f4a6c7e",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/airbyte@${ZONE}/5abc8e6d-7f9b-4d3a-8c6e-8b0d2f4a6c7e",
+      "target": "mrn://asset/destination/airbyte@${ZONE}/3e9a6c4b-5d7f-4b1e-8a4c-6f8b0d2e4a5c",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/shop.public.orders",
+      "target": "mrn://asset/pipeline/airbyte@${ZONE}/4fab7d5c-6e8a-4c2f-9b5d-7a9c1e3f5b6d",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/airbyte@${ZONE}/4fab7d5c-6e8a-4c2f-9b5d-7a9c1e3f5b6d",
+      "target": "mrn://asset/table/snowflake/analytics.raw.shop_orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/shop.public.orders",
+      "target": "mrn://asset/table/snowflake/analytics.raw.shop_orders",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "ID"
+        },
+        {
+          "from_columns": [
+            "email"
+          ],
+          "to_column": "EMAIL_HASHED"
+        },
+        {
+          "from_columns": [
+            "total"
+          ],
+          "to_column": "TOTAL"
+        },
+        {
+          "from_columns": [
+            "updated_at"
+          ],
+          "to_column": "UPDATED_AT"
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/postgresql/shop.public.customers",
+      "target": "mrn://asset/pipeline/airbyte@${ZONE}/4fab7d5c-6e8a-4c2f-9b5d-7a9c1e3f5b6d",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/airbyte@${ZONE}/4fab7d5c-6e8a-4c2f-9b5d-7a9c1e3f5b6d",
+      "target": "mrn://asset/table/snowflake/analytics.raw.shop_customers",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/pipeline/airbyte@${ZONE}/5abc8e6d-7f9b-4d3a-8c6e-8b0d2f4a6c7e",
+      "target": "mrn://asset/table/bigquery/e2e-project.lake.charges",
+      "type": "PRODUCES"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/pipeline/airbyte@${ZONE}/5abc8e6d-7f9b-4d3a-8c6e-8b0d2f4a6c7e",
+      "target": "mrn://asset/table/bigquery/e2e-project.lake.refunds",
+      "type": "PRODUCES"
+    }
+  ]
+}

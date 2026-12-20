@@ -11,6 +11,13 @@ export interface Plugin {
 
 export const plugins: Plugin[] = [
   {
+    id: "airbyte",
+    name: "Airbyte",
+    description:
+      "Discover workspaces, sources, destinations and connections from Airbyte with lineage from the tables each connection reads to the tables it writes",
+    icon: "simple-icons:airbyte",
+  },
+  {
     id: "airflow",
     name: "Airflow",
     description: "Ingest metadata from Apache Airflow including DAGs, tasks, and dataset lineage",

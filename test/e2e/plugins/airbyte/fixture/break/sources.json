@@ -1,0 +1,82 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/public/v1/sources",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-access-token"
+      }
+    },
+    "queryParameters": {
+      "workspaceIds": {
+        "equalTo": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c"
+      },
+      "limit": {
+        "equalTo": "100"
+      },
+      "offset": {
+        "equalTo": "0"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": [
+        {
+          "sourceId": "0b6d3f1e-2a4c-4e8b-9d1f-3c5e7a9b1d2f",
+          "name": "Shop DB",
+          "sourceType": "postgres",
+          "definitionId": "decd338e-5647-4c0b-adf4-da0e75f5a750",
+          "workspaceId": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+          "createdAt": 1732924800,
+          "configuration": {
+            "host": "shop-db.e2e.test",
+            "port": 5432,
+            "database": "shop",
+            "schemas": [
+              "public"
+            ],
+            "username": "airbyte",
+            "password": "**********",
+            "ssl_mode": {
+              "mode": "prefer"
+            },
+            "replication_method": {
+              "method": "Standard"
+            },
+            "tunnel_method": {
+              "tunnel_method": "NO_TUNNEL"
+            }
+          }
+        },
+        {
+          "sourceId": "1c7e4a2f-3b5d-4f9c-8e2a-4d6f8b0c2e3a",
+          "name": "Payments API",
+          "sourceType": "stripe",
+          "definitionId": "e094cb9a-26de-4645-8761-65c0c425d1de",
+          "workspaceId": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+          "createdAt": 1732928400,
+          "configuration": {
+            "account_id": "acct_e2e",
+            "client_secret": "**********",
+            "start_date": "2024-01-01T00:00:00Z"
+          }
+        },
+        {
+          "sourceId": "7def1b9a-0c2e-4a6d-9f1b-1e3a5c7e9f0b",
+          "name": "Stray",
+          "sourceType": "stripe",
+          "definitionId": "e094cb9a-26de-4645-8761-65c0c425d1de",
+          "workspaceId": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+          "createdAt": 1732939200,
+          "configuration": {}
+        }
+      ]
+    }
+  }
+}

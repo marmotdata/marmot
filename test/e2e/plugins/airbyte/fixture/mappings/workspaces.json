@@ -1,0 +1,39 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/public/v1/workspaces",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-access-token"
+      }
+    },
+    "queryParameters": {
+      "workspaceIds": {
+        "equalTo": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c"
+      },
+      "limit": {
+        "equalTo": "100"
+      },
+      "offset": {
+        "equalTo": "0"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": [
+        {
+          "workspaceId": "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c",
+          "name": "e2e-analytics",
+          "dataResidency": "auto",
+          "notifications": {}
+        }
+      ]
+    }
+  }
+}
