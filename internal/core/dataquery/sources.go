@@ -198,6 +198,28 @@ var sourceTableLocators = map[string]sourceTableLocator{
 			return previewStatement(name)
 		},
 	},
+	// Spanner queries run against one database, query_instance and query_database, else the only configured instance and database, so only that database's tables are listed. GoogleSQL quotes names in backticks and the PostgreSQL dialect in double quotes.
+	"spanner": {
+		label:    "Spanner",
+		required: []string{"instance_id", "database_id", "table_name"},
+		metadata: func(config map[string]any) map[string]string {
+			return map[string]string{
+				"instance_id": configOrOnly(config, "query_instance", "instances"),
+				"database_id": configOrOnly(config, "query_database", "databases"),
+			}
+		},
+		statement: func(meta map[string]any, _ string) string {
+			quote := func(id string) string { return "`" + bigqueryIdent(id) + "`" }
+			if metaString(meta, "dialect") == "POSTGRESQL" {
+				quote = alwaysQuoteIdent
+			}
+			table := quote(metaString(meta, "table_name"))
+			if schema := metaString(meta, "schema"); schema != "" {
+				table = quote(schema) + "." + table
+			}
+			return previewStatement(table)
+		},
+	},
 }
 
 // dremioQualifiedName is a Dremio dataset path written as double-quoted names joined by dots, with "" inside a name.
@@ -275,6 +297,25 @@ func backtickIdent(id string) string {
 // bigqueryIdent escapes one part of a backtick-quoted BigQuery path.
 func bigqueryIdent(id string) string {
 	return strings.NewReplacer(`\`, `\\`, "`", "\\`").Replace(id)
+}
+
+// configOrOnly returns the string setting key, else the single entry of the list setting list, else "".
+func configOrOnly(config map[string]any, key, list string) string {
+	if v := configString(config, key); v != "" {
+		return v
+	}
+	switch items := config[list].(type) {
+	case []any:
+		if len(items) == 1 {
+			v, _ := items[0].(string)
+			return v
+		}
+	case []string:
+		if len(items) == 1 {
+			return items[0]
+		}
+	}
+	return ""
 }
 
 func configString(config map[string]any, key string) string {

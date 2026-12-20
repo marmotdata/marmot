@@ -1,0 +1,49 @@
+{
+  "instances": [
+    {"id": "e2e-inst", "display_name": "E2E instance", "node_count": 1, "labels": {"env": "e2e"}}
+  ],
+  "databases": [
+    {
+      "instance": "e2e-inst",
+      "id": "shop",
+      "dialect": "GOOGLE_STANDARD_SQL",
+      "ddl": [
+        "CREATE TABLE Customers (CustomerId INT64 NOT NULL, Name STRING(100), Email STRING(MAX), Tier STRING(10) DEFAULT ('basic')) PRIMARY KEY (CustomerId)",
+        "CREATE TABLE Orders (CustomerId INT64 NOT NULL, OrderId INT64 NOT NULL, Total NUMERIC, CreatedAt TIMESTAMP) PRIMARY KEY (CustomerId, OrderId), INTERLEAVE IN PARENT Customers ON DELETE CASCADE",
+        "CREATE TABLE Products (ProductId STRING(36) NOT NULL, Title STRING(200) NOT NULL) PRIMARY KEY (ProductId)",
+        "CREATE TABLE OrderLines (CustomerId INT64 NOT NULL, OrderId INT64 NOT NULL, LineId INT64 NOT NULL, ProductId STRING(36), Quantity INT64, CONSTRAINT FK_LineProduct FOREIGN KEY (ProductId) REFERENCES Products (ProductId)) PRIMARY KEY (CustomerId, OrderId, LineId), INTERLEAVE IN PARENT Orders",
+        "CREATE TABLE Audit (AuditId INT64 NOT NULL, Note STRING(MAX)) PRIMARY KEY (AuditId)",
+        "CREATE INDEX OrdersByTotal ON Orders(Total DESC) STORING (CreatedAt)",
+        "CREATE UNIQUE NULL_FILTERED INDEX CustomersByEmail ON Customers(Email)",
+        "CREATE VIEW BigOrders SQL SECURITY INVOKER AS SELECT o.CustomerId, o.OrderId, c.Name FROM Orders o JOIN Customers c ON c.CustomerId = o.CustomerId WHERE o.Total > 100",
+        "CREATE CHANGE STREAM OrdersStream FOR Orders, OrderLines(Quantity) OPTIONS (retention_period = '36h')",
+        "CREATE SEQUENCE TicketSeq OPTIONS (sequence_kind = 'bit_reversed_positive')",
+        "ALTER DATABASE shop SET OPTIONS (version_retention_period = '2d')"
+      ],
+      "rows": [
+        {"table": "Customers", "columns": ["CustomerId", "Name", "Email"], "values": [["1", "Ada", "ada@example.com"], ["2", "Grace", "grace@example.com"], ["3", "Linus", null]]},
+        {"table": "Orders", "columns": ["CustomerId", "OrderId", "Total"], "values": [["1", "10", "250.5"], ["1", "11", "20"], ["2", "20", "120"]]},
+        {"table": "Products", "columns": ["ProductId", "Title"], "values": [["p-1", "Kettle"], ["p-2", "Toaster"]]}
+      ]
+    },
+    {
+      "instance": "e2e-inst",
+      "id": "ledger",
+      "dialect": "POSTGRESQL",
+      "ddl": [
+        "CREATE TABLE regions (code varchar(8) NOT NULL PRIMARY KEY, label text)",
+        "CREATE TABLE accounts (account_id bigint NOT NULL, name varchar(100), region varchar(8), PRIMARY KEY (account_id), CONSTRAINT fk_account_region FOREIGN KEY (region) REFERENCES regions (code))",
+        "CREATE TABLE invoices (account_id bigint NOT NULL, invoice_id bigint NOT NULL, amount numeric, issued_on date, PRIMARY KEY (account_id, invoice_id)) INTERLEAVE IN PARENT accounts ON DELETE CASCADE",
+        "CREATE INDEX invoices_by_date ON invoices (issued_on)",
+        "CREATE VIEW big_invoices SQL SECURITY INVOKER AS SELECT i.account_id, i.invoice_id FROM invoices i WHERE i.amount > 100",
+        "CREATE CHANGE STREAM invoices_stream FOR invoices",
+        "CREATE SEQUENCE ticket_seq BIT_REVERSED_POSITIVE",
+        "CREATE SCHEMA billing",
+        "CREATE TABLE billing.entries (entry_id bigint NOT NULL PRIMARY KEY, note text)"
+      ],
+      "rows": [
+        {"table": "regions", "columns": ["code", "label"], "values": [["eu", "Europe"]]}
+      ]
+    }
+  ]
+}

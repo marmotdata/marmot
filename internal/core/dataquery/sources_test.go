@@ -62,6 +62,9 @@ func TestPreviewStatementsPerDialect(t *testing.T) {
 		{"dremio", map[string]any{"qualified_name": `"s3"."a ""b"".csv"`}, "SELECT *\nFROM \"s3\".\"a \"\"b\"\".csv\"\nLIMIT 10"},
 		{"dremio", map[string]any{"qualified_name": `"a"; DROP TABLE x; --"b"`}, ""},
 		{"dremio", map[string]any{"qualified_name": "orders"}, ""},
+		{"spanner", map[string]any{"table_name": "Orders", "dialect": "GOOGLE_STANDARD_SQL"}, "SELECT *\nFROM `Orders`\nLIMIT 10"},
+		{"spanner", map[string]any{"schema": "billing", "table_name": "a`b", "dialect": "GOOGLE_STANDARD_SQL"}, "SELECT *\nFROM `billing`.`a\\`b`\nLIMIT 10"},
+		{"spanner", map[string]any{"schema": "billing", "table_name": "entries", "dialect": "POSTGRESQL"}, "SELECT *\nFROM \"billing\".\"entries\"\nLIMIT 10"},
 	}
 	for _, c := range cases {
 		locator, ok := sourceTableLocators[c.plugin]
@@ -83,6 +86,9 @@ func TestPreviewMetadataPins(t *testing.T) {
 		"redshift queries the database it connects to when no query database is set")
 	assert.Equal(t, map[string]string{"database": "dev"}, sourceTableLocators["redshift"].metadata(map[string]any{}))
 	assert.Equal(t, map[string]string{"project_id": "p-41j1"}, sourceTableLocators["bigquery"].metadata(map[string]any{"project_id": "p-41j1"}))
+	assert.Equal(t, map[string]string{"instance_id": "orders", "database_id": "shop"}, sourceTableLocators["spanner"].metadata(map[string]any{"instances": []any{"orders"}, "databases": []any{"shop"}}),
+		"spanner queries the only configured instance and database when no query target is set")
+	assert.Equal(t, map[string]string{"instance_id": "orders", "database_id": "ledger"}, sourceTableLocators["spanner"].metadata(map[string]any{"query_instance": "orders", "query_database": "ledger", "databases": []any{"shop", "ledger"}}))
 }
 
 // Every plugin that answers queries needs a locator, or its tables fall back to a bare name its engine may not resolve.

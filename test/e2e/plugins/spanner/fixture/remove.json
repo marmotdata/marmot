@@ -1,0 +1,5 @@
+{
+  "ddl": [
+    {"instance": "e2e-inst", "database": "shop", "statements": ["DROP TABLE Audit"]}
+  ]
+}

@@ -1,0 +1,798 @@
+{
+  "plugin": "spanner",
+  "trace": [
+    "run counters (P2-13): a first run into an empty zone creates every expected asset (18) and every expected edge (25); every edge joins two expected assets",
+    "plugins/spanner/spanner/source.go assetMRN/objectMRN: mrn://asset/<type>/spanner@<zone>/<project>.<instance>[.<database>[.<schema>].<object>]; the default schema ('' in GoogleSQL, public in PostgreSQL, catalog.go schemaOf) is left out, so billing.entries carries its schema; names are lowercased by the MRN, the asset name keeps Spanner's case",
+    "client.go Instances: the emulator implements ListInstances, so the instance carries display_name, instance_config (last segment of the config name, emulator-config), state READY, labels, node_count 1 and processing_units 1000 (the emulator reports 1000 processing units per node, as the REST answer to the seed's CreateInstance shows); no autoscaling config, so no autoscaling_* keys; emulator=true from emulator_host",
+    "discover.go database: dialect from ListDatabases (GOOGLE_STANDARD_SQL, POSTGRESQL), state READY, drop_protection false; version_retention_period from INFORMATION_SCHEMA.DATABASE_OPTIONS (set to 2d on shop by the seed's ALTER DATABASE, not set on ledger, and the emulator's ListDatabases carries none); no create_time (the emulator sets none), no encryption and no external links under emulator_host",
+    "catalog.go readSchema: tables from TABLES (BASE TABLE and VIEW), columns from COLUMNS in ordinal order with SPANNER_TYPE as data_type, IS_NULLABLE, COLUMN_DEFAULT; primary_key from the PRIMARY_KEY rows of INDEX_COLUMNS; parent_table, interleave_type, on_delete from TABLES for the interleaved tables (Orders CASCADE, OrderLines NO ACTION as the DDL gives no ON DELETE, invoices CASCADE)",
+    "catalog.go readIndexes: PRIMARY_KEY and Spanner-managed indexes (the ones backing FK_LineProduct and fk_account_region) are left out; key columns in order with DESC appended for a descending one, storing columns (no ordinal) sorted; unique and null_filtered from IS_UNIQUE and IS_NULL_FILTERED (BOOL in GoogleSQL, YES/NO in PostgreSQL); no interleaved_in or filter for the seeded indexes",
+    "catalog.go readForeignKeys: FOREIGN KEY rows of TABLE_CONSTRAINTS; referenced table from CONSTRAINT_TABLE_USAGE; columns from KEY_COLUMN_USAGE and referenced columns from the referenced primary key's KEY_COLUMN_USAGE by POSITION_IN_UNIQUE_CONSTRAINT; on_delete from REFERENTIAL_CONSTRAINTS.DELETE_RULE (NO ACTION by default); enforced from ENFORCED; the referencing column gets is_foreign_key",
+    "views: definition goes to the asset query (not compared), security_type INVOKER from VIEWS; view columns come from COLUMNS like a table's, all nullable; the emulator reports the SPANNER_TYPE of a STRING view column that is computed through a join as STRING(0), which is what the plugin passes on",
+    "change streams: CHANGE_STREAMS (all false for both), CHANGE_STREAM_TABLES sorted by name, CHANGE_STREAM_COLUMNS for a table watched on some columns only (OrderLines(Quantity)), CHANGE_STREAM_OPTIONS (retention_period 36h on OrdersStream, none on invoices_stream, so no options key)",
+    "sequences: GoogleSQL SEQUENCES plus SEQUENCE_OPTIONS (sequence_kind); PostgreSQL SEQUENCES columns sequence_kind and counter_start_value, which the emulator fills with 1 when not set, as start_with_counter",
+    "discover.go lineage: instance CONTAINS database, database CONTAINS every table, view, change stream and sequence; interleave parent DEPENDS_ON child (source parent, target child); FOREIGN_KEY from the referencing to the referenced table; each watched table FEEDS its change stream",
+    "Removal is documented in web/docs/docs/MRNs/index.md: dropping table Audit removes its asset and its CONTAINS edge; nothing else changes"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/instance/spanner@${ZONE}/e2e-project.e2e-inst",
+      "type": "Instance",
+      "name": "e2e-inst",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "emulator": true,
+        "display_name": "E2E instance",
+        "instance_config": "emulator-config",
+        "state": "READY",
+        "labels": {
+          "env": "e2e"
+        },
+        "node_count": 1,
+        "processing_units": 1000
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.shop",
+      "type": "Database",
+      "name": "shop",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "shop",
+        "dialect": "GOOGLE_STANDARD_SQL",
+        "state": "READY",
+        "version_retention_period": "2d",
+        "drop_protection": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.audit",
+      "type": "Table",
+      "name": "Audit",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "shop",
+        "table_name": "Audit",
+        "dialect": "GOOGLE_STANDARD_SQL",
+        "primary_key": [
+          "AuditId"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "AuditId",
+          "data_type": "INT64",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "Note",
+          "data_type": "STRING(MAX)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.customers",
+      "type": "Table",
+      "name": "Customers",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "shop",
+        "table_name": "Customers",
+        "dialect": "GOOGLE_STANDARD_SQL",
+        "primary_key": [
+          "CustomerId"
+        ],
+        "indexes": [
+          {
+            "name": "CustomersByEmail",
+            "columns": [
+              "Email"
+            ],
+            "unique": true,
+            "null_filtered": true
+          }
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "CustomerId",
+          "data_type": "INT64",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "Name",
+          "data_type": "STRING(100)",
+          "is_nullable": true
+        },
+        {
+          "column_name": "Email",
+          "data_type": "STRING(MAX)",
+          "is_nullable": true
+        },
+        {
+          "column_name": "Tier",
+          "data_type": "STRING(10)",
+          "is_nullable": true,
+          "default_expression": "'basic'"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.orderlines",
+      "type": "Table",
+      "name": "OrderLines",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "shop",
+        "table_name": "OrderLines",
+        "dialect": "GOOGLE_STANDARD_SQL",
+        "primary_key": [
+          "CustomerId",
+          "OrderId",
+          "LineId"
+        ],
+        "parent_table": "Orders",
+        "interleave_type": "IN PARENT",
+        "on_delete": "NO ACTION",
+        "foreign_keys": [
+          {
+            "name": "FK_LineProduct",
+            "columns": [
+              "ProductId"
+            ],
+            "referenced_table": "Products",
+            "referenced_columns": [
+              "ProductId"
+            ],
+            "on_delete": "NO ACTION",
+            "enforced": true
+          }
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "CustomerId",
+          "data_type": "INT64",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "OrderId",
+          "data_type": "INT64",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "LineId",
+          "data_type": "INT64",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "ProductId",
+          "data_type": "STRING(36)",
+          "is_nullable": true,
+          "is_foreign_key": true
+        },
+        {
+          "column_name": "Quantity",
+          "data_type": "INT64",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.orders",
+      "type": "Table",
+      "name": "Orders",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "shop",
+        "table_name": "Orders",
+        "dialect": "GOOGLE_STANDARD_SQL",
+        "primary_key": [
+          "CustomerId",
+          "OrderId"
+        ],
+        "parent_table": "Customers",
+        "interleave_type": "IN PARENT",
+        "on_delete": "CASCADE",
+        "indexes": [
+          {
+            "name": "OrdersByTotal",
+            "columns": [
+              "Total DESC"
+            ],
+            "storing": [
+              "CreatedAt"
+            ],
+            "unique": false,
+            "null_filtered": false
+          }
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "CustomerId",
+          "data_type": "INT64",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "OrderId",
+          "data_type": "INT64",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "Total",
+          "data_type": "NUMERIC",
+          "is_nullable": true
+        },
+        {
+          "column_name": "CreatedAt",
+          "data_type": "TIMESTAMP",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.products",
+      "type": "Table",
+      "name": "Products",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "shop",
+        "table_name": "Products",
+        "dialect": "GOOGLE_STANDARD_SQL",
+        "primary_key": [
+          "ProductId"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "ProductId",
+          "data_type": "STRING(36)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "Title",
+          "data_type": "STRING(200)",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/spanner@${ZONE}/e2e-project.e2e-inst.shop.bigorders",
+      "type": "View",
+      "name": "BigOrders",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "shop",
+        "table_name": "BigOrders",
+        "dialect": "GOOGLE_STANDARD_SQL",
+        "security_type": "INVOKER"
+      },
+      "columns": [
+        {
+          "column_name": "CustomerId",
+          "data_type": "INT64",
+          "is_nullable": true
+        },
+        {
+          "column_name": "OrderId",
+          "data_type": "INT64",
+          "is_nullable": true
+        },
+        {
+          "column_name": "Name",
+          "data_type": "STRING(0)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/changestream/spanner@${ZONE}/e2e-project.e2e-inst.shop.ordersstream",
+      "type": "ChangeStream",
+      "name": "OrdersStream",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "shop",
+        "change_stream_name": "OrdersStream",
+        "dialect": "GOOGLE_STANDARD_SQL",
+        "all_tables": false,
+        "watched_tables": [
+          "OrderLines",
+          "Orders"
+        ],
+        "watched_columns": {
+          "OrderLines": [
+            "Quantity"
+          ]
+        },
+        "options": {
+          "retention_period": "36h"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/sequence/spanner@${ZONE}/e2e-project.e2e-inst.shop.ticketseq",
+      "type": "Sequence",
+      "name": "TicketSeq",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "shop",
+        "sequence_name": "TicketSeq",
+        "dialect": "GOOGLE_STANDARD_SQL",
+        "data_type": "INT64",
+        "options": {
+          "sequence_kind": "bit_reversed_positive"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.ledger",
+      "type": "Database",
+      "name": "ledger",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "ledger",
+        "dialect": "POSTGRESQL",
+        "state": "READY",
+        "drop_protection": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.accounts",
+      "type": "Table",
+      "name": "accounts",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "ledger",
+        "table_name": "accounts",
+        "dialect": "POSTGRESQL",
+        "primary_key": [
+          "account_id"
+        ],
+        "foreign_keys": [
+          {
+            "name": "fk_account_region",
+            "columns": [
+              "region"
+            ],
+            "referenced_table": "regions",
+            "referenced_columns": [
+              "code"
+            ],
+            "on_delete": "NO ACTION",
+            "enforced": true
+          }
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "account_id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "character varying(100)",
+          "is_nullable": true
+        },
+        {
+          "column_name": "region",
+          "data_type": "character varying(8)",
+          "is_nullable": true,
+          "is_foreign_key": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.invoices",
+      "type": "Table",
+      "name": "invoices",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "ledger",
+        "table_name": "invoices",
+        "dialect": "POSTGRESQL",
+        "primary_key": [
+          "account_id",
+          "invoice_id"
+        ],
+        "parent_table": "accounts",
+        "interleave_type": "IN PARENT",
+        "on_delete": "CASCADE",
+        "indexes": [
+          {
+            "name": "invoices_by_date",
+            "columns": [
+              "issued_on"
+            ],
+            "unique": false,
+            "null_filtered": false
+          }
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "account_id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "invoice_id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "amount",
+          "data_type": "numeric",
+          "is_nullable": true
+        },
+        {
+          "column_name": "issued_on",
+          "data_type": "date",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.regions",
+      "type": "Table",
+      "name": "regions",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "ledger",
+        "table_name": "regions",
+        "dialect": "POSTGRESQL",
+        "primary_key": [
+          "code"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "code",
+          "data_type": "character varying(8)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "label",
+          "data_type": "character varying",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.billing.entries",
+      "type": "Table",
+      "name": "entries",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "ledger",
+        "schema": "billing",
+        "table_name": "entries",
+        "dialect": "POSTGRESQL",
+        "primary_key": [
+          "entry_id"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "entry_id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "note",
+          "data_type": "character varying",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/spanner@${ZONE}/e2e-project.e2e-inst.ledger.big_invoices",
+      "type": "View",
+      "name": "big_invoices",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "ledger",
+        "table_name": "big_invoices",
+        "dialect": "POSTGRESQL",
+        "security_type": "INVOKER"
+      },
+      "columns": [
+        {
+          "column_name": "account_id",
+          "data_type": "bigint",
+          "is_nullable": true
+        },
+        {
+          "column_name": "invoice_id",
+          "data_type": "bigint",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/changestream/spanner@${ZONE}/e2e-project.e2e-inst.ledger.invoices_stream",
+      "type": "ChangeStream",
+      "name": "invoices_stream",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "ledger",
+        "change_stream_name": "invoices_stream",
+        "dialect": "POSTGRESQL",
+        "all_tables": false,
+        "watched_tables": [
+          "invoices"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/sequence/spanner@${ZONE}/e2e-project.e2e-inst.ledger.ticket_seq",
+      "type": "Sequence",
+      "name": "ticket_seq",
+      "providers": [
+        "Spanner"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "project_id": "e2e-project",
+        "instance_id": "e2e-inst",
+        "database_id": "ledger",
+        "sequence_name": "ticket_seq",
+        "dialect": "POSTGRESQL",
+        "data_type": "INT64",
+        "options": {
+          "sequence_kind": "bit_reversed_positive",
+          "start_with_counter": "1"
+        }
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/instance/spanner@${ZONE}/e2e-project.e2e-inst",
+      "target": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.shop",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/instance/spanner@${ZONE}/e2e-project.e2e-inst",
+      "target": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.ledger",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.shop",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.audit",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.shop",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.shop",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.orderlines",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.shop",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.shop",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.products",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.shop",
+      "target": "mrn://asset/view/spanner@${ZONE}/e2e-project.e2e-inst.shop.bigorders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.shop",
+      "target": "mrn://asset/changestream/spanner@${ZONE}/e2e-project.e2e-inst.shop.ordersstream",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.shop",
+      "target": "mrn://asset/sequence/spanner@${ZONE}/e2e-project.e2e-inst.shop.ticketseq",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.ledger",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.accounts",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.ledger",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.invoices",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.ledger",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.regions",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.ledger",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.billing.entries",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.ledger",
+      "target": "mrn://asset/view/spanner@${ZONE}/e2e-project.e2e-inst.ledger.big_invoices",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.ledger",
+      "target": "mrn://asset/changestream/spanner@${ZONE}/e2e-project.e2e-inst.ledger.invoices_stream",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/spanner@${ZONE}/e2e-project.e2e-inst.ledger",
+      "target": "mrn://asset/sequence/spanner@${ZONE}/e2e-project.e2e-inst.ledger.ticket_seq",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.customers",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.orders",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.orders",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.orderlines",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.accounts",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.invoices",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.orderlines",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.products",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.accounts",
+      "target": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.regions",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.orders",
+      "target": "mrn://asset/changestream/spanner@${ZONE}/e2e-project.e2e-inst.shop.ordersstream",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.shop.orderlines",
+      "target": "mrn://asset/changestream/spanner@${ZONE}/e2e-project.e2e-inst.shop.ordersstream",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/spanner@${ZONE}/e2e-project.e2e-inst.ledger.invoices",
+      "target": "mrn://asset/changestream/spanner@${ZONE}/e2e-project.e2e-inst.ledger.invoices_stream",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 18,
+    "lineage_created": 25
+  }
+}

@@ -677,6 +677,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/SNS",
   },
   {
+    id: "spanner",
+    name: "Spanner",
+    description: "Discover instances, databases, tables, views, change streams and sequences from Google Cloud Spanner, with lineage from interleaving, foreign keys and change streams",
+    icon: "devicon:googlecloud",
+  },
+  {
     id: "spline",
     name: "Spline",
     description: "Discover Spark applications and their lineage from a Spline server",

@@ -1,0 +1,20 @@
+# The Cloud Spanner emulator the spanner plugin test seeds and discovers. Its image has no shell or HTTP client, so a busybox sidecar sharing its network namespace carries the health check against the emulator's REST port. Pinned by digest; the tags are notes.
+services:
+  spanner:
+    image: gcr.io/cloud-spanner-emulator/emulator@sha256:b8d3977d9904f5d1b8ba921fc42bb968d75025befd1930d0d497966789f64a9f # gcr.io/cloud-spanner-emulator/emulator:1.5.62
+    ports:
+      - "127.0.0.1::9010"
+      - "127.0.0.1::9020"
+    mem_limit: 512m
+  health:
+    image: busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 # busybox:1.37
+    network_mode: "service:spanner"
+    command: ["sleep", "86400"]
+    mem_limit: 32m
+    depends_on:
+      - spanner
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9020/v1/projects/e2e-project/instanceConfigs"]
+      interval: 1s
+      timeout: 3s
+      retries: 120

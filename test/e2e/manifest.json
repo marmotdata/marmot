@@ -1275,6 +1275,18 @@
       ],
       "notes": "Census Activations API (v2) fake from its published API reference; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
       "proxy": true
+    },
+    "spanner": {
+      "group": "gcp-azure",
+      "tier": "B",
+      "family": "spanner-emulator",
+      "gate": true,
+      "mem_mb": 544,
+      "images": [
+        "gcr.io/cloud-spanner-emulator/emulator@sha256:b8d3977d9904f5d1b8ba921fc42bb968d75025befd1930d0d497966789f64a9f # gcr.io/cloud-spanner-emulator/emulator:1.5.62",
+        "busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 # busybox:1.37"
+      ],
+      "notes": "Cloud Spanner emulator seeded over its REST port with a GoogleSQL and a PostgreSQL-dialect database; plugin has emulator_host; busybox sidecar carries the health check as the emulator image has no shell; the emulator returns no query plans and implements neither backups nor database operations, so create_backup and the operation and backup reads are unit-tested; get_database_ddl, preview and data queries run against it"
     }
   },
   "suites": {
