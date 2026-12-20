@@ -1,6 +1,9 @@
 // Package linear catalogues the teams, projects, issues and, optionally,
 // cycles of a Linear workspace, with project and issue descriptions as
-// documentation and CONTAINS edges from each team to what it holds.
+// documentation and CONTAINS edges from each team to what it holds. Its
+// tools read issues and change them in the teams a runner allows, and its
+// triggers report issues created in, or moved between workflow states of,
+// watched teams.
 package linear
 
 import (
@@ -51,6 +54,8 @@ type Config struct {
 	IncludeDescriptions bool `json:"include_descriptions" group:"What to include" label:"Descriptions as documentation" description:"Attach project and issue descriptions to them as documentation." default:"true"`
 
 	MaxIssues int `json:"max_issues_per_team,omitempty" group:"Advanced" label:"Most issues per team" description:"Stop reading a team's issues after this many, most recently updated first." default:"1000" validate:"omitempty,min=1,max=50000"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
 }
 
 // Example configuration for the plugin
@@ -90,6 +95,15 @@ type Source struct {
 	// endpoint is the GraphQL endpoint; empty is Linear's. Tests point it
 	// at a fake.
 	endpoint string
+	// now is the clock; nil is the real one. Tests set it.
+	now func() time.Time
+}
+
+func (s *Source) clock() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
 }
 
 var _ pluginsdk.Source = (*Source)(nil)
@@ -110,6 +124,9 @@ func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	}
 	if config.MaxIssues == 0 {
 		config.MaxIssues = defaultMaxIssues
+	}
+	if err := config.Tools.Validate(); err != nil {
+		return nil, err
 	}
 	return config, nil
 }

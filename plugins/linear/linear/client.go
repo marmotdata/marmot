@@ -52,8 +52,10 @@ func (e *apiError) Error() string {
 type client struct {
 	endpoint string
 	token    string
-	http     *http.Client
-	sleep    func(context.Context, time.Duration) error
+	// userAgent names the plugin and, for tools, the task run.
+	userAgent string
+	http      *http.Client
+	sleep     func(context.Context, time.Duration) error
 }
 
 func newClient(endpoint, token string) *client {
@@ -61,8 +63,9 @@ func newClient(endpoint, token string) *client {
 		endpoint = defaultEndpoint
 	}
 	return &client{
-		endpoint: endpoint,
-		token:    token,
+		endpoint:  endpoint,
+		token:     token,
+		userAgent: "marmot-plugin-linear",
 		http: &http.Client{
 			Timeout:       requestTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -107,6 +110,16 @@ func (c *client) query(ctx context.Context, query string, vars map[string]any, o
 	}
 }
 
+// mutate runs one GraphQL mutation and decodes its data into out. It is sent once and never retried, so a change is never made twice.
+func (c *client) mutate(ctx context.Context, mutation string, vars map[string]any, out any) error {
+	body, err := json.Marshal(map[string]any{"query": mutation, "variables": vars})
+	if err != nil {
+		return fmt.Errorf("encoding a Linear mutation: %w", err)
+	}
+	_, err = c.send(ctx, body, out)
+	return err
+}
+
 type gqlError struct {
 	Message    string `json:"message"`
 	Extensions struct {
@@ -121,7 +134,7 @@ func (c *client) send(ctx context.Context, body []byte, out any) (time.Duration,
 	}
 	req.Header.Set("Authorization", c.authorization())
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "marmot-plugin-linear")
+	req.Header.Set("User-Agent", c.userAgent)
 
 	resp, err := c.http.Do(req)
 	if err != nil {

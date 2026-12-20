@@ -471,7 +471,7 @@
       "images": [
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
-      "notes": "Linear GraphQL fake from its published schema; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
+      "notes": "Linear GraphQL fake from its published schema; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*); tools driven over the plugin protocol by fixture/toolcall",
       "proxy": true
     },
     "mariadb": {

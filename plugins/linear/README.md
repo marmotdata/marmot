@@ -2,7 +2,9 @@ The Linear plugin catalogues a Linear workspace's teams, projects and issues, an
 
 ## Required permissions
 
-The plugin needs read access only. Create a personal API key under **Settings > Security & access** in Linear and limit it to reading. **Connect to Linear** asks for the `read` scope only.
+Cataloguing, the read tools and the triggers need read access only. Create a personal API key under **Settings > Security & access** in Linear and limit it to reading. **Connect to Linear** asks for the `read` scope only.
+
+Tools change issues only in the teams named in `tools.teams`, and need an API key or OAuth token with the `write` scope. A token limited to `issues:create` and `comments:create` can create issues and comment, but not change, label, link or delete them. Each change is made as the key's user, so Linear's issue history shows that user; new issues and comments end in a line naming the task run.
 
 ## Limits
 
