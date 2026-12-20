@@ -1,0 +1,21 @@
+# The Gitea the gitea plugin test seeds through its API and discovers, on SQLite with Actions on. ROOT_URL is fixed, and PUBLIC_URL_DETECTION off so Gitea does not build links from the request's Host, so the links it sends are the same whatever host port the run publishes. Pinned by digest; the tag is a note.
+services:
+  gitea:
+    image: gitea/gitea@sha256:90653821ae0010ec43d8cc186521dc4a967f24c48b28cece3200468e5409da06 # gitea/gitea:28.5.0-rootless
+    environment:
+      GITEA__security__INSTALL_LOCK: "true"
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__ROOT_URL: http://gitea.e2e.test:3000/
+      GITEA__server__PUBLIC_URL_DETECTION: never
+      GITEA__actions__ENABLED: "true"
+      GITEA__packages__ENABLED: "true"
+      GITEA__service__DISABLE_REGISTRATION: "true"
+      GITEA__cron__ENABLED: "false"
+    ports:
+      - "127.0.0.1::3000"
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/healthz"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

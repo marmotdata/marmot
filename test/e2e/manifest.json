@@ -1011,6 +1011,17 @@
         "temporalio/temporal@sha256:6a61f3ebaed5f315cec908d140fc2837d2f81ff8bacd006cbbcb9ad7285ed1fa # temporalio/temporal:1.11.0"
       ],
       "notes": "temporal server start-dev (in-memory SQLite), seeded with the temporal CLI in the image; no worker. Image 139 MB, about 125 MiB resident"
+    },
+    "gitea": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "gitea",
+      "gate": true,
+      "mem_mb": 384,
+      "images": [
+        "gitea/gitea@sha256:90653821ae0010ec43d8cc186521dc4a967f24c48b28cece3200468e5409da06 # gitea/gitea:28.5.0-rootless"
+      ],
+      "notes": "Real Gitea on SQLite seeded through its API; Forgejo shares the API"
     }
   },
   "suites": {

@@ -221,6 +221,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Flink",
   },
   {
+    id: "gitea",
+    name: "Gitea",
+    description: "Discover organisations, repositories, branches, pull requests, issues, Actions workflows and packages from Gitea or Forgejo",
+    icon: "logos:gitea",
+  },
+  {
     id: "github",
     name: "GitHub",
     description: "Discover repositories, branches, pull requests and issues from a GitHub organisation or user",

@@ -1,0 +1,302 @@
+{
+  "plugin": "gitea",
+  "trace": [
+    "written 2026-12-20 from the seed in gitea_test.go and the plugin source, before the first run (R-TEST-3)",
+    "plugins/gitea/gitea/assets.go run/addOrganization: one Organization for an org owner, MRN AssetMRN(Organization, Gitea, owner); metadata name, url (the owner's html_url from GET /users/{owner}, which follows ROOT_URL http://gitea.e2e.test:3000/ in compose.yml), full_name, website, location and visibility when not empty; description = the org's description",
+    "source.go inScope with the defaults include_private=false and include_archived=false: legacy-reports (archived) and secrets (private) are left out though the readers team can read them",
+    "assets.go addRepository: name owner/repo, MRN [owner, repo], tags = topics, description = repo description; metadata owner, repository, full_name, default_branch, visibility, archived, fork, mirror, template, url (html_url), language when set (Gitea's primary language: orders.py is the only counted file, Markdown and YAML are not counted), topics, languages (names of GET /languages, sorted; README-only warehouse-models has none), owners (teamOwners: teams whose units_map repo.code is write/admin/owner, without includes_all_repositories teams: data-eng on pipelines; Owners and readers hold every repository so are left out), created_at (volatile timestamp)",
+    "assets.go addChildren branches: branches=active keeps the default branch, open-pull-request heads and branches with a commit within 30 days, so main and feature/dedupe of pipelines and main of warehouse-models; name owner/repo:branch, MRN [owner, repo, branch] with / to -, metadata repository, branch, default, protected, commit_sha (volatile nonempty string), url html_url + /src/branch/ + name",
+    "assets.go addPullRequest: open pull request #1 (created before the issue, so number 1), name owner/repo#1, description = title, tags = labels; metadata repository, number, title, author (the seeding admin), draft, head_branch, base_branch, head_repository, url (html_url /pulls/1), state open, opened_by_marmot false (feature/dedupe is not under marmot/), labels, created_at (volatile); no assignees or reviewers",
+    "assets.go addIssue: open issues only (type=issues), #2 with label data-quality; the closed issue of warehouse-models is left out; metadata repository, number, title, author, url (/issues/2), labels, created_at (volatile)",
+    "assets.go workflows: GET /actions/workflows lists .gitea/workflows/ci.yml (name CI, state active, html_url /src/branch/main/<path>); name owner/repo/<path>, MRN [owner, repo, path], a part with a dot is quoted and / becomes -; warehouse-models has no workflow files",
+    "assets.go addPackages with include_packages true: one Package per type and name, MRN [owner, type, name]; linked to pipelines, so metadata repository and its parent is the pipelines repository; url = owner html_url + /-/packages/generic/orders-export; versions are left out",
+    "lineage: every edge is CONTAINS from the parent passed to add: organization -> repositories; repository -> branches, pull requests, issues, workflows and linked packages",
+    "run counters: 10 assets and 9 CONTAINS edges on the first run",
+    "removal: deleting warehouse-models withdraws its repository and its main branch (2 assets); break: closing issue #2 drops the issue",
+    "documentation (README, pull request and issue bodies) is not compared"
+  ],
+  "run": {
+    "assets_created": 10,
+    "lineage_created": 9
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/organization/gitea@${ZONE}/analytics",
+      "type": "Organization",
+      "name": "analytics",
+      "providers": [
+        "Gitea"
+      ],
+      "description": "Data team",
+      "tags": [],
+      "metadata": {
+        "name": "analytics",
+        "full_name": "Analytics",
+        "website": "https://analytics.example.com",
+        "visibility": "public",
+        "url": "http://gitea.e2e.test:3000/analytics"
+      }
+    },
+    {
+      "mrn": "mrn://asset/repository/gitea@${ZONE}/analytics.pipelines",
+      "type": "Repository",
+      "name": "analytics/pipelines",
+      "providers": [
+        "Gitea"
+      ],
+      "description": "Batch pipelines",
+      "tags": [
+        "etl",
+        "orders"
+      ],
+      "metadata": {
+        "owner": "analytics",
+        "repository": "pipelines",
+        "full_name": "analytics/pipelines",
+        "default_branch": "main",
+        "visibility": "public",
+        "archived": false,
+        "fork": false,
+        "mirror": false,
+        "template": false,
+        "url": "http://gitea.e2e.test:3000/analytics/pipelines",
+        "language": "Python",
+        "languages": [
+          "Python"
+        ],
+        "topics": [
+          "etl",
+          "orders"
+        ],
+        "owners": [
+          "data-eng"
+        ]
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/repository/gitea@${ZONE}/analytics.warehouse-models",
+      "type": "Repository",
+      "name": "analytics/warehouse-models",
+      "providers": [
+        "Gitea"
+      ],
+      "description": "dbt models",
+      "tags": [],
+      "metadata": {
+        "owner": "analytics",
+        "repository": "warehouse-models",
+        "full_name": "analytics/warehouse-models",
+        "default_branch": "main",
+        "visibility": "public",
+        "archived": false,
+        "fork": false,
+        "mirror": false,
+        "template": false,
+        "url": "http://gitea.e2e.test:3000/analytics/warehouse-models"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/branch/gitea@${ZONE}/analytics.pipelines.main",
+      "type": "Branch",
+      "name": "analytics/pipelines:main",
+      "providers": [
+        "Gitea"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "repository": "analytics/pipelines",
+        "branch": "main",
+        "default": true,
+        "protected": false,
+        "url": "http://gitea.e2e.test:3000/analytics/pipelines/src/branch/main"
+      },
+      "volatile_metadata": {
+        "commit_sha": "nonempty"
+      }
+    },
+    {
+      "mrn": "mrn://asset/branch/gitea@${ZONE}/analytics.pipelines.feature-dedupe",
+      "type": "Branch",
+      "name": "analytics/pipelines:feature/dedupe",
+      "providers": [
+        "Gitea"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "repository": "analytics/pipelines",
+        "branch": "feature/dedupe",
+        "default": false,
+        "protected": false,
+        "url": "http://gitea.e2e.test:3000/analytics/pipelines/src/branch/feature/dedupe"
+      },
+      "volatile_metadata": {
+        "commit_sha": "nonempty"
+      }
+    },
+    {
+      "mrn": "mrn://asset/branch/gitea@${ZONE}/analytics.warehouse-models.main",
+      "type": "Branch",
+      "name": "analytics/warehouse-models:main",
+      "providers": [
+        "Gitea"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "repository": "analytics/warehouse-models",
+        "branch": "main",
+        "default": true,
+        "protected": false,
+        "url": "http://gitea.e2e.test:3000/analytics/warehouse-models/src/branch/main"
+      },
+      "volatile_metadata": {
+        "commit_sha": "nonempty"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pull-request/gitea@${ZONE}/analytics.pipelines.1",
+      "type": "Pull Request",
+      "name": "analytics/pipelines#1",
+      "providers": [
+        "Gitea"
+      ],
+      "description": "Dedupe orders",
+      "tags": [
+        "data-quality"
+      ],
+      "metadata": {
+        "repository": "analytics/pipelines",
+        "number": 1,
+        "title": "Dedupe orders",
+        "author": "e2e-admin",
+        "draft": false,
+        "head_branch": "feature/dedupe",
+        "base_branch": "main",
+        "head_repository": "analytics/pipelines",
+        "url": "http://gitea.e2e.test:3000/analytics/pipelines/pulls/1",
+        "state": "open",
+        "opened_by_marmot": false,
+        "labels": [
+          "data-quality"
+        ]
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/issue/gitea@${ZONE}/analytics.pipelines.2",
+      "type": "Issue",
+      "name": "analytics/pipelines#2",
+      "providers": [
+        "Gitea"
+      ],
+      "description": "Orders double counted",
+      "tags": [
+        "data-quality"
+      ],
+      "metadata": {
+        "repository": "analytics/pipelines",
+        "number": 2,
+        "title": "Orders double counted",
+        "author": "e2e-admin",
+        "url": "http://gitea.e2e.test:3000/analytics/pipelines/issues/2",
+        "labels": [
+          "data-quality"
+        ]
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/workflow/gitea@${ZONE}/analytics.pipelines.\".gitea-workflows-ci.yml\"",
+      "type": "Workflow",
+      "name": "analytics/pipelines/.gitea/workflows/ci.yml",
+      "providers": [
+        "Gitea"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "repository": "analytics/pipelines",
+        "workflow": "CI",
+        "path": ".gitea/workflows/ci.yml",
+        "state": "active",
+        "url": "http://gitea.e2e.test:3000/analytics/pipelines/src/branch/main/.gitea/workflows/ci.yml"
+      }
+    },
+    {
+      "mrn": "mrn://asset/package/gitea@${ZONE}/analytics.generic.orders-export",
+      "type": "Package",
+      "name": "analytics/generic/orders-export",
+      "providers": [
+        "Gitea"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "owner": "analytics",
+        "package_type": "generic",
+        "package": "orders-export",
+        "repository": "analytics/pipelines",
+        "url": "http://gitea.e2e.test:3000/analytics/-/packages/generic/orders-export"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/organization/gitea@${ZONE}/analytics",
+      "target": "mrn://asset/repository/gitea@${ZONE}/analytics.pipelines",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organization/gitea@${ZONE}/analytics",
+      "target": "mrn://asset/repository/gitea@${ZONE}/analytics.warehouse-models",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitea@${ZONE}/analytics.pipelines",
+      "target": "mrn://asset/branch/gitea@${ZONE}/analytics.pipelines.main",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitea@${ZONE}/analytics.pipelines",
+      "target": "mrn://asset/branch/gitea@${ZONE}/analytics.pipelines.feature-dedupe",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitea@${ZONE}/analytics.pipelines",
+      "target": "mrn://asset/pull-request/gitea@${ZONE}/analytics.pipelines.1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitea@${ZONE}/analytics.pipelines",
+      "target": "mrn://asset/issue/gitea@${ZONE}/analytics.pipelines.2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitea@${ZONE}/analytics.pipelines",
+      "target": "mrn://asset/workflow/gitea@${ZONE}/analytics.pipelines.\".gitea-workflows-ci.yml\"",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitea@${ZONE}/analytics.pipelines",
+      "target": "mrn://asset/package/gitea@${ZONE}/analytics.generic.orders-export",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/gitea@${ZONE}/analytics.warehouse-models",
+      "target": "mrn://asset/branch/gitea@${ZONE}/analytics.warehouse-models.main",
+      "type": "CONTAINS"
+    }
+  ]
+}
