@@ -378,6 +378,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Iceberg",
   },
   {
+    id: "intercom",
+    name: "Intercom",
+    description: "Discover Intercom help center articles, collections, teams, tags, conversation data attributes and ticket types, without reading conversations",
+    icon: "logos:intercom-icon",
+  },
+  {
     id: "jenkins",
     name: "Jenkins",
     description: "Discover folders, jobs, views and nodes from Jenkins, with lineage between jobs and from the repositories they build",

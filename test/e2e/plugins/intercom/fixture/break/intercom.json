@@ -1,0 +1,186 @@
+{
+  "mappings": [
+    {
+      "name": "articles with Pricing plans redescribed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/articles",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "page": {
+            "equalTo": "1"
+          },
+          "per_page": {
+            "equalTo": "50"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "list",
+          "pages": {
+            "type": "pages",
+            "page": 1,
+            "per_page": 50,
+            "total_pages": 1
+          },
+          "total_count": 3,
+          "data": [
+            {
+              "id": "201",
+              "type": "article",
+              "workspace_id": "e2eacme",
+              "parent_id": 101,
+              "parent_type": "collection",
+              "parent_ids": [
+                100,
+                101
+              ],
+              "tags": {
+                "type": "tag.list",
+                "tags": [
+                  {
+                    "type": "tag",
+                    "id": "80",
+                    "name": "billing",
+                    "applied_at": 1735689600,
+                    "applied_by": {
+                      "type": "admin",
+                      "id": "5"
+                    }
+                  }
+                ]
+              },
+              "title": "How refunds work",
+              "description": "",
+              "body": "<h2>Refunds</h2><p>We refund card payments within 5 working days.</p>",
+              "author_id": 5,
+              "state": "published",
+              "created_at": 1735689600,
+              "updated_at": 1736035200,
+              "url": "https://help.acme.example/en/articles/201-how-refunds-work",
+              "default_locale": "en"
+            },
+            {
+              "id": "202",
+              "type": "article",
+              "workspace_id": "e2eacme",
+              "parent_id": 100,
+              "parent_type": "collection",
+              "parent_ids": [
+                100
+              ],
+              "tags": {
+                "type": "tag.list",
+                "tags": []
+              },
+              "title": "Pricing plans",
+              "description": "A description the expectation does not hold",
+              "body": "<p>Starter, Team and Business.</p>",
+              "author_id": 6,
+              "state": "published",
+              "created_at": 1735689600,
+              "updated_at": 1736035200,
+              "url": "https://help.acme.example/en/articles/202-pricing-plans",
+              "default_locale": "en"
+            },
+            {
+              "id": "203",
+              "type": "article",
+              "workspace_id": "e2eacme",
+              "parent_id": 101,
+              "parent_type": "collection",
+              "parent_ids": [
+                100,
+                101
+              ],
+              "tags": {
+                "type": "tag.list",
+                "tags": []
+              },
+              "title": "Refunds for annual plans",
+              "description": "",
+              "body": "<p>Work in progress.</p>",
+              "author_id": 5,
+              "state": "draft",
+              "created_at": 1735689600,
+              "updated_at": 1736035200,
+              "url": null,
+              "default_locale": "en"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "teams without Escalations",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/teams",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "team.list",
+          "teams": [
+            {
+              "type": "team",
+              "id": "7",
+              "name": "Support",
+              "admin_ids": [
+                6,
+                5
+              ],
+              "admin_priority_level": {
+                "primary_admin_ids": [
+                  5
+                ],
+                "secondary_admin_ids": [
+                  6
+                ]
+              },
+              "assignment_limit": 10,
+              "distribution_method": "round_robin"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

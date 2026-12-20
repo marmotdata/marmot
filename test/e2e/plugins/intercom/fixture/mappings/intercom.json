@@ -1,0 +1,729 @@
+{
+  "mappings": [
+    {
+      "name": "me",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/me",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "admin",
+          "id": "5",
+          "name": "Ada Lovelace",
+          "email": "ada@acme.example",
+          "job_title": "Support lead",
+          "away_mode_enabled": false,
+          "away_mode_reassign": false,
+          "has_inbox_seat": true,
+          "team_ids": [
+            7
+          ],
+          "email_verified": true,
+          "app": {
+            "type": "app",
+            "id_code": "e2eacme",
+            "name": "Acme",
+            "region": "US",
+            "timezone": "Europe/London",
+            "created_at": 1600000000,
+            "identity_verification": false
+          }
+        }
+      }
+    },
+    {
+      "name": "admins",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/admins",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "admin.list",
+          "admins": [
+            {
+              "type": "admin",
+              "id": "5",
+              "name": "Ada Lovelace",
+              "email": "ada@acme.example",
+              "job_title": "Support lead",
+              "away_mode_enabled": false,
+              "away_mode_reassign": false,
+              "has_inbox_seat": true,
+              "team_ids": [
+                7
+              ],
+              "avatar": "https://static.intercomassets.com/avatars/5/square_128/ada.png"
+            },
+            {
+              "type": "admin",
+              "id": "6",
+              "name": "Grace Hopper",
+              "email": "grace@acme.example",
+              "job_title": "Writer",
+              "away_mode_enabled": false,
+              "away_mode_reassign": false,
+              "has_inbox_seat": true,
+              "team_ids": [
+                7
+              ],
+              "avatar": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "help centers",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/help_center/help_centers",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "list",
+          "data": [
+            {
+              "id": "11",
+              "workspace_id": "e2eacme",
+              "created_at": 1600000000,
+              "updated_at": 1700000000,
+              "identifier": "acme",
+              "website_turned_on": true,
+              "display_name": "Acme Help Center",
+              "url": "https://help.acme.example",
+              "custom_domain": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "collections page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/help_center/collections",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "page": {
+            "equalTo": "1"
+          },
+          "per_page": {
+            "equalTo": "50"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "list",
+          "total_count": 2,
+          "pages": {
+            "type": "pages",
+            "page": 1,
+            "per_page": 50,
+            "total_pages": 2
+          },
+          "data": [
+            {
+              "id": "101",
+              "workspace_id": "e2eacme",
+              "name": "Refunds",
+              "description": "Getting money back",
+              "created_at": 1600000000,
+              "updated_at": 1700000000,
+              "url": "https://help.acme.example/en/collections/101-refunds",
+              "icon": "bookmark",
+              "order": 1,
+              "default_locale": "en",
+              "parent_id": "100",
+              "help_center_id": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "collections page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/help_center/collections",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "page": {
+            "equalTo": "2"
+          },
+          "per_page": {
+            "equalTo": "50"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "list",
+          "total_count": 2,
+          "pages": {
+            "type": "pages",
+            "page": 2,
+            "per_page": 50,
+            "total_pages": 2
+          },
+          "data": [
+            {
+              "id": "100",
+              "workspace_id": "e2eacme",
+              "name": "Billing",
+              "description": "Paying for Acme",
+              "created_at": 1600000000,
+              "updated_at": 1700000000,
+              "url": "https://help.acme.example/en/collections/100-billing",
+              "icon": "credit-card",
+              "order": 1,
+              "default_locale": "en",
+              "parent_id": null,
+              "help_center_id": 11
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "articles",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/articles",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "page": {
+            "equalTo": "1"
+          },
+          "per_page": {
+            "equalTo": "50"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "list",
+          "pages": {
+            "type": "pages",
+            "page": 1,
+            "per_page": 50,
+            "total_pages": 1
+          },
+          "total_count": 3,
+          "data": [
+            {
+              "id": "201",
+              "type": "article",
+              "workspace_id": "e2eacme",
+              "parent_id": 101,
+              "parent_type": "collection",
+              "parent_ids": [
+                100,
+                101
+              ],
+              "tags": {
+                "type": "tag.list",
+                "tags": [
+                  {
+                    "type": "tag",
+                    "id": "80",
+                    "name": "billing",
+                    "applied_at": 1735689600,
+                    "applied_by": {
+                      "type": "admin",
+                      "id": "5"
+                    }
+                  }
+                ]
+              },
+              "title": "How refunds work",
+              "description": "",
+              "body": "<h2>Refunds</h2><p>We refund card payments within 5 working days.</p>",
+              "author_id": 5,
+              "state": "published",
+              "created_at": 1735689600,
+              "updated_at": 1736035200,
+              "url": "https://help.acme.example/en/articles/201-how-refunds-work",
+              "default_locale": "en"
+            },
+            {
+              "id": "202",
+              "type": "article",
+              "workspace_id": "e2eacme",
+              "parent_id": 100,
+              "parent_type": "collection",
+              "parent_ids": [
+                100
+              ],
+              "tags": {
+                "type": "tag.list",
+                "tags": []
+              },
+              "title": "Pricing plans",
+              "description": "Our three plans and what they cost",
+              "body": "<p>Starter, Team and Business.</p>",
+              "author_id": 6,
+              "state": "published",
+              "created_at": 1735689600,
+              "updated_at": 1736035200,
+              "url": "https://help.acme.example/en/articles/202-pricing-plans",
+              "default_locale": "en"
+            },
+            {
+              "id": "203",
+              "type": "article",
+              "workspace_id": "e2eacme",
+              "parent_id": 101,
+              "parent_type": "collection",
+              "parent_ids": [
+                100,
+                101
+              ],
+              "tags": {
+                "type": "tag.list",
+                "tags": []
+              },
+              "title": "Refunds for annual plans",
+              "description": "",
+              "body": "<p>Work in progress.</p>",
+              "author_id": 5,
+              "state": "draft",
+              "created_at": 1735689600,
+              "updated_at": 1736035200,
+              "url": null,
+              "default_locale": "en"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "teams",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/teams",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "team.list",
+          "teams": [
+            {
+              "type": "team",
+              "id": "7",
+              "name": "Support",
+              "admin_ids": [
+                6,
+                5
+              ],
+              "admin_priority_level": {
+                "primary_admin_ids": [
+                  5
+                ],
+                "secondary_admin_ids": [
+                  6
+                ]
+              },
+              "assignment_limit": 10,
+              "distribution_method": "round_robin"
+            },
+            {
+              "type": "team",
+              "id": "8",
+              "name": "Escalations",
+              "admin_ids": [],
+              "assignment_limit": null,
+              "distribution_method": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "tags",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/tags",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "list",
+          "data": [
+            {
+              "type": "tag",
+              "id": "80",
+              "name": "billing"
+            },
+            {
+              "type": "tag",
+              "id": "81",
+              "name": "vip"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "conversation data attributes",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/data_attributes",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "model": {
+            "equalTo": "conversation"
+          },
+          "include_archived": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "list",
+          "data": [
+            {
+              "type": "data_attribute",
+              "name": "title",
+              "full_name": "title",
+              "label": "Title",
+              "description": "Title of the conversation",
+              "data_type": "string",
+              "api_writable": true,
+              "ui_writable": true,
+              "messenger_writable": false,
+              "custom": false,
+              "archived": false,
+              "model": "conversation"
+            },
+            {
+              "type": "data_attribute",
+              "id": 31,
+              "name": "order_id",
+              "full_name": "custom_attributes.order_id",
+              "label": "Order ID",
+              "description": "The order the conversation is about",
+              "data_type": "string",
+              "api_writable": true,
+              "ui_writable": true,
+              "messenger_writable": false,
+              "custom": true,
+              "archived": false,
+              "created_at": 1700000000,
+              "updated_at": 1700000000,
+              "admin_id": "5",
+              "model": "conversation"
+            },
+            {
+              "type": "data_attribute",
+              "id": 32,
+              "name": "legacy_flag",
+              "full_name": "custom_attributes.legacy_flag",
+              "label": "Legacy flag",
+              "description": "",
+              "data_type": "boolean",
+              "api_writable": true,
+              "ui_writable": true,
+              "messenger_writable": false,
+              "custom": true,
+              "archived": true,
+              "created_at": 1600000000,
+              "updated_at": 1600000000,
+              "admin_id": "5",
+              "model": "conversation"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ticket types",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.intercom.io"
+        },
+        "urlPath": "/ticket_types",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-intercom-token"
+          },
+          "Intercom-Version": {
+            "equalTo": "2.14"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "list",
+          "data": [
+            {
+              "type": "ticket_type",
+              "id": "40",
+              "category": "Back-office",
+              "name": "Bug report",
+              "description": "A defect support found",
+              "icon": "🐞",
+              "workspace_id": "e2eacme",
+              "archived": false,
+              "created_at": 1700000000,
+              "updated_at": 1700000000,
+              "ticket_states": {
+                "type": "list",
+                "data": []
+              },
+              "ticket_type_attributes": {
+                "type": "list",
+                "ticket_type_attributes": [
+                  {
+                    "type": "ticket_type_attribute",
+                    "id": "402",
+                    "workspace_id": "e2eacme",
+                    "name": "Severity",
+                    "description": "How bad it is",
+                    "data_type": "list",
+                    "input_options": {
+                      "list_options": [
+                        {
+                          "label": "High"
+                        },
+                        {
+                          "label": "Low"
+                        }
+                      ]
+                    },
+                    "order": 2,
+                    "required_to_create": true,
+                    "required_to_create_for_contacts": false,
+                    "visible_on_create": true,
+                    "visible_to_contacts": false,
+                    "default": false,
+                    "ticket_type_id": 40,
+                    "archived": false,
+                    "created_at": 1700000000,
+                    "updated_at": 1700000000
+                  },
+                  {
+                    "type": "ticket_type_attribute",
+                    "id": "401",
+                    "workspace_id": "e2eacme",
+                    "name": "_default_title_",
+                    "description": "Title",
+                    "data_type": "string",
+                    "input_options": {},
+                    "order": 1,
+                    "required_to_create": false,
+                    "required_to_create_for_contacts": false,
+                    "visible_on_create": true,
+                    "visible_to_contacts": true,
+                    "default": true,
+                    "ticket_type_id": 40,
+                    "archived": false,
+                    "created_at": 1700000000,
+                    "updated_at": 1700000000
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ticket_type",
+              "id": "41",
+              "category": "Customer",
+              "name": "Old request",
+              "description": "Retired",
+              "icon": "📦",
+              "workspace_id": "e2eacme",
+              "archived": true,
+              "created_at": 1600000000,
+              "updated_at": 1600000000,
+              "ticket_states": {
+                "type": "list",
+                "data": []
+              },
+              "ticket_type_attributes": {
+                "type": "list",
+                "ticket_type_attributes": []
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

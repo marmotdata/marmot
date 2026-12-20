@@ -1,0 +1,200 @@
+{
+  "plugin": "intercom",
+  "trace": [
+    "plugins/intercom/intercom/source.go apiBase: https://api.intercom.io for the default region us, with no setting to change it; the test reaches the fake through the stack's HTTPS proxy",
+    "client.go send: Authorization 'Bearer <token>', Accept application/json, Intercom-Version 2.14; list sends page=N and per_page=50 and stops at pages.total_pages (collections: pages 1 and 2) or an empty page",
+    "source.go loadConfig: every include_* that defaults to true is absent so true; include_drafts and include_archived default false",
+    "source.go Discover: GET /me for app.id_code (e2eacme), the workspace ID in every MRN as AssetMRN(type, Intercom, e2eacme, id); GET /admins for display names (email, job_title and avatar not decoded); then /help_center/help_centers, /help_center/collections, /articles, /teams, /tags, /data_attributes?model=conversation (no include_archived), /ticket_types",
+    "source.go readHelpCenters: Help Center named display_name, no description, metadata help_center_id, identifier, url, website_turned_on (custom_domain null so absent)",
+    "readHelpCenters: a collection with no parent_id is a Collection (100 Billing, help_center_id 11); one with a parent_id is a Section (101 Refunds under 100), placed in the help center of its root; Collection metadata collection_id, help_center_id, help_center (name), default_locale, url; Section metadata section_id, parent_collection_id, parent_collection (name), help_center_id, help_center, default_locale, url; description from the collection's description",
+    "readHelpCenters edges: help center CONTAINS top-level collection, a collection CONTAINS the section nested in it, the collection or section an article is in CONTAINS the article",
+    "readHelpCenters articles: drafts (203) skipped; metadata article_id, state, collection_id (parent_id), collection (its name), help_center_id, help_center, default_locale, created_at/updated_at from Unix seconds as RFC 3339 UTC (1735689600 = 2025-01-01T00:00:00Z, 1736035200 = 2025-01-05T00:00:00Z), url, labels from tag names (also added to tags after the config tags), owner/owners = author display name; description is the article's description when set, else excerpt of the body text with heading marks dropped (201: 'Refunds We refund card payments within 5 working days.')",
+    "source.go addTeam: Team named name, no description, metadata team_id, members = display names of admin_ids sorted (only when any), distribution_method when set, assignment_limit when above 0",
+    "Discover tags: Tag named name, metadata tag_id",
+    "source.go readConversationSchema: one Conversation Schema 'Conversations' (MRN id conversations), description fixed, metadata workspace_id, columns from non-archived attributes in order: column_name full_name, data_type, is_nullable true, description = description or label; legacy_flag is archived so left out",
+    "source.go readTicketTypes: archived ticket type 41 skipped; Ticket Type metadata ticket_type_id, archived, category; columns ordered by order: _default_title_ (not required so nullable) then Severity (required_to_create so not nullable)",
+    "add: tags = config tags interpolated (e2e) plus article labels; Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/help-center/intercom@${ZONE}/e2eacme.11",
+      "type": "Help Center",
+      "name": "Acme Help Center",
+      "providers": ["Intercom"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "help_center_id": "11",
+        "identifier": "acme",
+        "url": "https://help.acme.example",
+        "website_turned_on": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/collection/intercom@${ZONE}/e2eacme.100",
+      "type": "Collection",
+      "name": "Billing",
+      "providers": ["Intercom"],
+      "description": "Paying for Acme",
+      "tags": ["e2e"],
+      "metadata": {
+        "collection_id": "100",
+        "help_center_id": "11",
+        "help_center": "Acme Help Center",
+        "default_locale": "en",
+        "url": "https://help.acme.example/en/collections/100-billing"
+      }
+    },
+    {
+      "mrn": "mrn://asset/section/intercom@${ZONE}/e2eacme.101",
+      "type": "Section",
+      "name": "Refunds",
+      "providers": ["Intercom"],
+      "description": "Getting money back",
+      "tags": ["e2e"],
+      "metadata": {
+        "section_id": "101",
+        "parent_collection_id": "100",
+        "parent_collection": "Billing",
+        "help_center_id": "11",
+        "help_center": "Acme Help Center",
+        "default_locale": "en",
+        "url": "https://help.acme.example/en/collections/101-refunds"
+      }
+    },
+    {
+      "mrn": "mrn://asset/article/intercom@${ZONE}/e2eacme.201",
+      "type": "Article",
+      "name": "How refunds work",
+      "providers": ["Intercom"],
+      "description": "Refunds We refund card payments within 5 working days.",
+      "tags": ["e2e", "billing"],
+      "metadata": {
+        "article_id": "201",
+        "state": "published",
+        "collection_id": "101",
+        "collection": "Refunds",
+        "help_center_id": "11",
+        "help_center": "Acme Help Center",
+        "default_locale": "en",
+        "created_at": "2025-01-01T00:00:00Z",
+        "updated_at": "2025-01-05T00:00:00Z",
+        "url": "https://help.acme.example/en/articles/201-how-refunds-work",
+        "labels": ["billing"],
+        "owner": "Ada Lovelace",
+        "owners": ["Ada Lovelace"]
+      }
+    },
+    {
+      "mrn": "mrn://asset/article/intercom@${ZONE}/e2eacme.202",
+      "type": "Article",
+      "name": "Pricing plans",
+      "providers": ["Intercom"],
+      "description": "Our three plans and what they cost",
+      "tags": ["e2e"],
+      "metadata": {
+        "article_id": "202",
+        "state": "published",
+        "collection_id": "100",
+        "collection": "Billing",
+        "help_center_id": "11",
+        "help_center": "Acme Help Center",
+        "default_locale": "en",
+        "created_at": "2025-01-01T00:00:00Z",
+        "updated_at": "2025-01-05T00:00:00Z",
+        "url": "https://help.acme.example/en/articles/202-pricing-plans",
+        "owner": "Grace Hopper",
+        "owners": ["Grace Hopper"]
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/intercom@${ZONE}/e2eacme.7",
+      "type": "Team",
+      "name": "Support",
+      "providers": ["Intercom"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "team_id": "7",
+        "members": ["Ada Lovelace", "Grace Hopper"],
+        "distribution_method": "round_robin",
+        "assignment_limit": 10
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/intercom@${ZONE}/e2eacme.8",
+      "type": "Team",
+      "name": "Escalations",
+      "providers": ["Intercom"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "team_id": "8"
+      }
+    },
+    {
+      "mrn": "mrn://asset/tag/intercom@${ZONE}/e2eacme.80",
+      "type": "Tag",
+      "name": "billing",
+      "providers": ["Intercom"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "tag_id": "80"
+      }
+    },
+    {
+      "mrn": "mrn://asset/tag/intercom@${ZONE}/e2eacme.81",
+      "type": "Tag",
+      "name": "vip",
+      "providers": ["Intercom"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "tag_id": "81"
+      }
+    },
+    {
+      "mrn": "mrn://asset/conversation-schema/intercom@${ZONE}/e2eacme.conversations",
+      "type": "Conversation Schema",
+      "name": "Conversations",
+      "providers": ["Intercom"],
+      "description": "The data attributes of a conversation in this Intercom workspace",
+      "tags": ["e2e"],
+      "metadata": {
+        "workspace_id": "e2eacme"
+      },
+      "columns": [
+        {"column_name": "title", "data_type": "string", "is_nullable": true, "description": "Title of the conversation"},
+        {"column_name": "custom_attributes.order_id", "data_type": "string", "is_nullable": true, "description": "The order the conversation is about"}
+      ]
+    },
+    {
+      "mrn": "mrn://asset/ticket-type/intercom@${ZONE}/e2eacme.40",
+      "type": "Ticket Type",
+      "name": "Bug report",
+      "providers": ["Intercom"],
+      "description": "A defect support found",
+      "tags": ["e2e"],
+      "metadata": {
+        "ticket_type_id": "40",
+        "archived": false,
+        "category": "Back-office"
+      },
+      "columns": [
+        {"column_name": "_default_title_", "data_type": "string", "is_nullable": true, "description": "Title"},
+        {"column_name": "Severity", "data_type": "list", "is_nullable": false, "description": "How bad it is"}
+      ]
+    }
+  ],
+  "lineage": [
+    {"source": "mrn://asset/help-center/intercom@${ZONE}/e2eacme.11", "target": "mrn://asset/collection/intercom@${ZONE}/e2eacme.100", "type": "CONTAINS"},
+    {"source": "mrn://asset/collection/intercom@${ZONE}/e2eacme.100", "target": "mrn://asset/section/intercom@${ZONE}/e2eacme.101", "type": "CONTAINS"},
+    {"source": "mrn://asset/section/intercom@${ZONE}/e2eacme.101", "target": "mrn://asset/article/intercom@${ZONE}/e2eacme.201", "type": "CONTAINS"},
+    {"source": "mrn://asset/collection/intercom@${ZONE}/e2eacme.100", "target": "mrn://asset/article/intercom@${ZONE}/e2eacme.202", "type": "CONTAINS"}
+  ],
+  "run": {
+    "assets_created": 11,
+    "lineage_created": 4
+  }
+}
