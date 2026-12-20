@@ -1,0 +1,190 @@
+{
+  "plugin": "outline",
+  "trace": [
+    "Written 2026-12-20 from outline_test.go seed, fixture/seed.sql and plugins/outline/outline before the first run (R-TEST-3).",
+    "source.go parseConfig: url is the stack's http://127.0.0.1:<port>, api_key Grace's read-scoped key; include_content, include_owners, include_links and include_groups default to true; max_documents 10000; no collections filter, so every collection the key can read",
+    "workspace.go read: auth.info gives team.url http://outline.e2e.test:3000 (compose URL), used for links and as a second host for absolute document links; collections.list as Grace returns Engineering (permission read) and Operations (permission read_write) but not Leadership, created without a permission so only its members (Ada) see it",
+    "documents.list per collection (collectionId, sort createdAt ASC, offset/limit 100): Engineering holds Runbooks, Orders pipeline (parentDocumentId Runbooks) and Ada's draft Scratch, which Outline does not list for Grace and published() would skip anyway; Operations holds On-call and Old process, archived by the seed, so published() skips it",
+    "groups.list returns Data team; teamAsset keeps group_id and created_at, the description as description; memberCount is not read",
+    "collectionAsset: metadata collection_id, url_id, permission, sharing (Outline's default true), created_at, icon only when set (Engineering code; Operations was created without one), url = team url + collection url path; description from the collection, none for Operations",
+    "documentAsset: document_id, url_id, collection_id, collection name, template false (Outline 1.13 keeps templates apart, so the field is absent and false), created_at, updated_at, published_at, parent_document_id for Orders pipeline, created_by/owner/owners and last_edited_by Ada Lovelace (Ada's key wrote them; the email Outline embeds is not read), url = team url + path; revision, popularityScore and collaborators are not read",
+    "build: collection CONTAINS each top-level document (Engineering->Runbooks, Operations->On-call), Runbooks CONTAINS Orders pipeline; linkedURLIDs: Orders pipeline links /doc/runbooks-<urlId> (relative) so Orders pipeline REFERENCES Runbooks; On-call links http://outline.e2e.test:3000/doc/orders-pipeline-<urlId>, on the team host, so On-call REFERENCES Orders pipeline; its status.example.com link is ignored",
+    "MRNs AssetMRN(Collection|Document|Team, Outline, id) with the run's zone; Outline chooses collection and group ids, which the test passes in as ENGINEERING, OPERATIONS and GROUP; document ids are fixed by the seed; url_id and url embed Outline's random short id and timestamps are Outline's, so they are volatile",
+    "6 assets and 5 edges, all between catalogued assets, so no unresolved lineage; no tags in the config",
+    "Removal: documents.delete moves On-call to the trash, documents.list no longer returns it, and web/docs/docs/MRNs/index.md says an asset a pipeline stops seeing is withdrawn with its edges"
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 5
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/collection/outline@${ZONE}/${ENGINEERING}",
+      "type": "Collection",
+      "name": "Engineering",
+      "providers": [
+        "Outline"
+      ],
+      "description": "How we build things",
+      "tags": [],
+      "metadata": {
+        "collection_id": "${ENGINEERING}",
+        "permission": "read",
+        "sharing": true,
+        "icon": "code"
+      },
+      "volatile_metadata": {
+        "url_id": "nonempty",
+        "url": "nonempty",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/collection/outline@${ZONE}/${OPERATIONS}",
+      "type": "Collection",
+      "name": "Operations",
+      "providers": [
+        "Outline"
+      ],
+      "tags": [],
+      "metadata": {
+        "collection_id": "${OPERATIONS}",
+        "permission": "read_write",
+        "sharing": true
+      },
+      "volatile_metadata": {
+        "url_id": "nonempty",
+        "url": "nonempty",
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/document/outline@${ZONE}/0e5c3a8e-1111-4c1a-9a00-00000000d001",
+      "type": "Document",
+      "name": "Runbooks",
+      "providers": [
+        "Outline"
+      ],
+      "tags": [],
+      "metadata": {
+        "document_id": "0e5c3a8e-1111-4c1a-9a00-00000000d001",
+        "collection_id": "${ENGINEERING}",
+        "collection": "Engineering",
+        "template": false,
+        "created_by": "Ada Lovelace",
+        "last_edited_by": "Ada Lovelace",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      },
+      "volatile_metadata": {
+        "url_id": "nonempty",
+        "url": "nonempty",
+        "created_at": "timestamp",
+        "published_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/document/outline@${ZONE}/0e5c3a8e-1111-4c1a-9a00-00000000d002",
+      "type": "Document",
+      "name": "Orders pipeline",
+      "providers": [
+        "Outline"
+      ],
+      "tags": [],
+      "metadata": {
+        "document_id": "0e5c3a8e-1111-4c1a-9a00-00000000d002",
+        "collection_id": "${ENGINEERING}",
+        "collection": "Engineering",
+        "template": false,
+        "created_by": "Ada Lovelace",
+        "last_edited_by": "Ada Lovelace",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ],
+        "parent_document_id": "0e5c3a8e-1111-4c1a-9a00-00000000d001"
+      },
+      "volatile_metadata": {
+        "url_id": "nonempty",
+        "url": "nonempty",
+        "created_at": "timestamp",
+        "published_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/document/outline@${ZONE}/0e5c3a8e-1111-4c1a-9a00-00000000d004",
+      "type": "Document",
+      "name": "On-call",
+      "providers": [
+        "Outline"
+      ],
+      "tags": [],
+      "metadata": {
+        "document_id": "0e5c3a8e-1111-4c1a-9a00-00000000d004",
+        "collection_id": "${OPERATIONS}",
+        "collection": "Operations",
+        "template": false,
+        "created_by": "Ada Lovelace",
+        "last_edited_by": "Ada Lovelace",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      },
+      "volatile_metadata": {
+        "url_id": "nonempty",
+        "url": "nonempty",
+        "created_at": "timestamp",
+        "published_at": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/outline@${ZONE}/${GROUP}",
+      "type": "Team",
+      "name": "Data team",
+      "providers": [
+        "Outline"
+      ],
+      "description": "Owns the warehouse",
+      "tags": [],
+      "metadata": {
+        "group_id": "${GROUP}"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/collection/outline@${ZONE}/${ENGINEERING}",
+      "target": "mrn://asset/document/outline@${ZONE}/0e5c3a8e-1111-4c1a-9a00-00000000d001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/document/outline@${ZONE}/0e5c3a8e-1111-4c1a-9a00-00000000d001",
+      "target": "mrn://asset/document/outline@${ZONE}/0e5c3a8e-1111-4c1a-9a00-00000000d002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/collection/outline@${ZONE}/${OPERATIONS}",
+      "target": "mrn://asset/document/outline@${ZONE}/0e5c3a8e-1111-4c1a-9a00-00000000d004",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/document/outline@${ZONE}/0e5c3a8e-1111-4c1a-9a00-00000000d002",
+      "target": "mrn://asset/document/outline@${ZONE}/0e5c3a8e-1111-4c1a-9a00-00000000d001",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/document/outline@${ZONE}/0e5c3a8e-1111-4c1a-9a00-00000000d004",
+      "target": "mrn://asset/document/outline@${ZONE}/0e5c3a8e-1111-4c1a-9a00-00000000d002",
+      "type": "REFERENCES"
+    }
+  ]
+}

@@ -1381,6 +1381,19 @@
       ],
       "notes": "Asana REST API 1.0 fake from its published OpenAPI description; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
       "proxy": true
+    },
+    "outline": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "outline",
+      "gate": false,
+      "mem_mb": 1088,
+      "images": [
+        "outlinewiki/outline@sha256:4583bb244dbb4464d8a632c75044d3b2f9fe44382b6a4b84d97995f473b823e4 # outlinewiki/outline:1.13.0",
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0",
+        "redis@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a # redis:8.12.2"
+      ],
+      "notes": "heavy: real Outline (0.9 GB image) on Postgres and Redis; workspace, people and API keys written to Postgres after migration, the rest seeded through the API; periodic"
     }
   },
   "suites": {

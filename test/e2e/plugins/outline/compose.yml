@@ -1,0 +1,48 @@
+# The Outline the outline plugin test seeds and discovers: the official image on Postgres and Redis, with local file storage. Outline offers no sign-in without an external identity provider or SMTP, so the test writes the workspace, two people and their API keys straight into Postgres once Outline has migrated it (fixture/seed.sql) and seeds everything else through the API. URL is fixed, so the workspace URL Outline reports is the same whatever host port the run publishes. Pinned by digest; the tag is a note.
+services:
+  postgres:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
+    environment:
+      POSTGRES_USER: outline
+      POSTGRES_PASSWORD: outline
+      POSTGRES_DB: outline
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U outline -d outline"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+  redis:
+    image: redis@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a # redis:8.12.2
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+  outline:
+    image: outlinewiki/outline@sha256:4583bb244dbb4464d8a632c75044d3b2f9fe44382b6a4b84d97995f473b823e4 # outlinewiki/outline:1.13.0
+    environment:
+      NODE_ENV: production
+      SECRET_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      UTILS_SECRET: fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210
+      DATABASE_URL: postgres://outline:outline@postgres:5432/outline
+      PGSSLMODE: disable
+      REDIS_URL: redis://redis:6379
+      URL: http://outline.e2e.test:3000
+      PORT: "3000"
+      FILE_STORAGE: local
+      FORCE_HTTPS: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::3000"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/_health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 3s
+      timeout: 5s
+      retries: 100

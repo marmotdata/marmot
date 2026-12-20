@@ -563,6 +563,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Oracle",
   },
   {
+    id: "outline",
+    name: "Outline",
+    description: "Discover collections, documents and groups from an Outline knowledge base, with document text as documentation",
+    icon: "simple-icons:outline",
+  },
+  {
     id: "pagerduty",
     name: "PagerDuty",
     description: "Discover services, business services, teams, escalation policies, schedules and integrations from PagerDuty, with service dependencies as lineage",
