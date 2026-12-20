@@ -1,0 +1,15 @@
+# The wiki the mediawiki plugin test seeds and discovers: the official MediaWiki image on SQLite, installed without the web installer by fixture/entrypoint.sh and seeded by fixture/seed.sh through MediaWiki's own maintenance scripts. The server URL is fixed, so the page links the wiki reports are the same whatever host port the run publishes. Pinned by digest; the tag is a note.
+services:
+  mediawiki:
+    image: mediawiki@sha256:e2e3e9db737b3a24720bd381ebcca2952b211a1637f32a546e426ff4af40efae # mediawiki:1.47.1
+    entrypoint: ["/fixture/entrypoint.sh"]
+    volumes:
+      - ./fixture:/fixture:ro
+    ports:
+      - "127.0.0.1::80"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/api.php?action=query&meta=siteinfo&format=json"]
+      interval: 3s
+      timeout: 5s
+      retries: 60

@@ -526,6 +526,12 @@ export const plugins: Plugin[] = [
     icon: "mdi:graph-outline",
   },
   {
+    id: "mediawiki",
+    name: "MediaWiki",
+    description: "Discover namespaces, categories and pages from a MediaWiki wiki, with page text as documentation",
+    icon: "simple-icons:mediawiki",
+  },
+  {
     id: "metabase",
     name: "Metabase",
     description: "Discover dashboards, charts and models from Metabase, with lineage from the tables they read",

@@ -1,0 +1,305 @@
+{
+  "plugin": "mediawiki",
+  "trace": [
+    "Written 2026-12-20 from fixture/entrypoint.sh, fixture/seed.sh, mediawiki_test.go and plugins/mediawiki/mediawiki before the first run (R-TEST-3).",
+    "Config: url http://127.0.0.1:<port>/api.php, namespaces [0, 4], no credentials (anonymous read of a public wiki); source.go parseConfig defaults include_content, include_links and include_editors to true, max_pages 10000, github_hosts [github.com], gitlab_hosts [gitlab.com], no repo_zones.",
+    "site.go readSite: entrypoint.sh installs with --server http://wiki.e2e.test --scriptpath '' --dbname e2e_wiki and site name E2E Wiki, so siteinfo gives sitename E2E Wiki, generator MediaWiki 1.47.1 (the pinned image), mainpage Main Page, base http://wiki.e2e.test/index.php/Main_Page (MediaWiki's default article path /index.php/$$1 without short URLs), server http://wiki.e2e.test, lang en, wikiid e2e_wiki; host wiki.e2e.test is the first part of every MRN, which mrn quotes because it holds dots. --extensions TextExtracts installs TextExtracts, so pageProps asks for prop=extracts (exintro, explaintext).",
+    "wiki.go build: wikiAsset metadata wiki_id, generator, main_page, language, server, url (= base); namespaceAsset for 0 (name Main, content true, no canonical name) and 4 (local name E2E Wiki, canonical Project, content false).",
+    "readNamespace: generator=allpages with gapfilterredir=nonredirects. Namespace 0 holds Main Page (the installer's page, then edited by Ada through edit.php), Runbooks, Orders pipeline and the redirect Ops runbooks, which is filtered out; namespace 4 holds E2E Wiki:Style guide. User:Ada (2) and Talk:Runbooks (1) are in namespaces the pipeline does not list. Page IDs come from MediaWiki, so the test reads them by title and passes MAIN, RUNBOOKS, ORDERS and STYLE.",
+    "pageAsset: page_id, title, namespace (namespaceName), namespace_id, language en (pagelanguage), content_model wikitext, categories (visible ones without prefix), protection sorted type=level, aliases (prop=redirects titles), last_edited_by (latest revision's user), url (prop=info fullurl). seed.sh runs protect.php on Runbooks as Admin last, which sets edit=sysop and move=sysop and saves a null revision by Admin, so Runbooks' last editor is Admin; every other page was last saved by Ada. Ops runbooks redirects to Runbooks, so Runbooks has alias Ops runbooks.",
+    "Descriptions: firstParagraph of the TextExtracts plain-text intro, which drops bold, links and categories and stops at the first heading: Main Page 'Welcome to the E2E Wiki. Start at Orders pipeline.', Runbooks 'Top runbooks for the data platform.' (the second paragraph is cut), Orders pipeline 'The orders pipeline loads orders nightly into the warehouse.', Style guide 'How we write pages. Back to the Main Page.'",
+    "readCategories: the catalogued pages are in Operations (Runbooks), Pipelines (Orders pipeline) and Guides (Style guide); Category:Pipelines is itself in Data platform, which is added. Operations and Guides have no page (has_page false, no description); Pipelines and Data platform have pages whose first paragraphs are their descriptions. url is fullurl, which MediaWiki gives for missing pages too. Talk:Runbooks and User:Ada add nothing, since they are not catalogued. Category MRNs are mrn-normalised names: operations, pipelines, guides, data-platform.",
+    "Lineage: wiki CONTAINS both namespaces; namespace CONTAINS each page; category CONTAINS each catalogued page in it; Data platform CONTAINS Pipelines. prop=links: Main Page links Orders pipeline; Orders pipeline links Ops runbooks (resolved through the alias to Runbooks), E2E Wiki:Style guide and Template:Missing template (not catalogued, dropped); Runbooks links User:Ada (dropped); Style guide links Main Page. 14 edges.",
+    "repos.go: Orders pipeline's external links https://github.com/acme/orders-pipeline/tree/main and https://gitlab.com/acme/data/loaders/-/blob/main/README.md give Repository/GitHub/acme/orders-pipeline and Repository/GitLab/gitlab.com/acme/data/loaders without a zone; nothing catalogues them, so both REFERENCES edges fail on every run and are listed in unresolved_lineage.",
+    "11 assets; no tags configured; no timestamps or revision IDs are recorded, so no metadata is volatile.",
+    "Removal: remove.sh deletes E2E Wiki:Style guide; Guides then holds only User:Ada, which is not catalogued, so the page and the Guides category are both withdrawn with their edges (web/docs/docs/MRNs/index.md: an asset a pipeline stops seeing is removed)."
+  ],
+  "run": {
+    "assets_created": 11,
+    "lineage_created": 14
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/wiki/mediawiki@${ZONE}/wiki.e2e.test",
+      "type": "Wiki",
+      "name": "E2E Wiki",
+      "providers": [
+        "MediaWiki"
+      ],
+      "tags": [],
+      "metadata": {
+        "wiki_id": "e2e_wiki",
+        "generator": "MediaWiki 1.47.1",
+        "main_page": "Main Page",
+        "language": "en",
+        "server": "http://wiki.e2e.test",
+        "url": "http://wiki.e2e.test/index.php/Main_Page"
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/mediawiki@${ZONE}/\"wiki.e2e.test\".0",
+      "type": "Namespace",
+      "name": "Main",
+      "providers": [
+        "MediaWiki"
+      ],
+      "tags": [],
+      "metadata": {
+        "namespace_id": 0,
+        "content": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/mediawiki@${ZONE}/\"wiki.e2e.test\".4",
+      "type": "Namespace",
+      "name": "E2E Wiki",
+      "providers": [
+        "MediaWiki"
+      ],
+      "tags": [],
+      "metadata": {
+        "namespace_id": 4,
+        "content": false,
+        "canonical_name": "Project"
+      }
+    },
+    {
+      "mrn": "mrn://asset/category/mediawiki@${ZONE}/\"wiki.e2e.test\".operations",
+      "type": "Category",
+      "name": "Operations",
+      "providers": [
+        "MediaWiki"
+      ],
+      "tags": [],
+      "metadata": {
+        "category": "Operations",
+        "has_page": false,
+        "url": "http://wiki.e2e.test/index.php/Category:Operations"
+      }
+    },
+    {
+      "mrn": "mrn://asset/category/mediawiki@${ZONE}/\"wiki.e2e.test\".pipelines",
+      "type": "Category",
+      "name": "Pipelines",
+      "providers": [
+        "MediaWiki"
+      ],
+      "description": "Pipelines that move data.",
+      "tags": [],
+      "metadata": {
+        "category": "Pipelines",
+        "has_page": true,
+        "url": "http://wiki.e2e.test/index.php/Category:Pipelines"
+      }
+    },
+    {
+      "mrn": "mrn://asset/category/mediawiki@${ZONE}/\"wiki.e2e.test\".guides",
+      "type": "Category",
+      "name": "Guides",
+      "providers": [
+        "MediaWiki"
+      ],
+      "tags": [],
+      "metadata": {
+        "category": "Guides",
+        "has_page": false,
+        "url": "http://wiki.e2e.test/index.php/Category:Guides"
+      }
+    },
+    {
+      "mrn": "mrn://asset/category/mediawiki@${ZONE}/\"wiki.e2e.test\".data-platform",
+      "type": "Category",
+      "name": "Data platform",
+      "providers": [
+        "MediaWiki"
+      ],
+      "description": "Everything about the data platform.",
+      "tags": [],
+      "metadata": {
+        "category": "Data platform",
+        "has_page": true,
+        "url": "http://wiki.e2e.test/index.php/Category:Data_platform"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${MAIN}",
+      "type": "Page",
+      "name": "Main Page",
+      "providers": [
+        "MediaWiki"
+      ],
+      "description": "Welcome to the E2E Wiki. Start at Orders pipeline.",
+      "tags": [],
+      "metadata": {
+        "page_id": ${MAIN},
+        "title": "Main Page",
+        "namespace": "Main",
+        "namespace_id": 0,
+        "language": "en",
+        "content_model": "wikitext",
+        "last_edited_by": "Ada",
+        "url": "http://wiki.e2e.test/index.php/Main_Page"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${RUNBOOKS}",
+      "type": "Page",
+      "name": "Runbooks",
+      "providers": [
+        "MediaWiki"
+      ],
+      "description": "Top runbooks for the data platform.",
+      "tags": [],
+      "metadata": {
+        "page_id": ${RUNBOOKS},
+        "title": "Runbooks",
+        "namespace": "Main",
+        "namespace_id": 0,
+        "language": "en",
+        "content_model": "wikitext",
+        "categories": [
+          "Operations"
+        ],
+        "protection": [
+          "edit=sysop",
+          "move=sysop"
+        ],
+        "aliases": [
+          "Ops runbooks"
+        ],
+        "last_edited_by": "Admin",
+        "url": "http://wiki.e2e.test/index.php/Runbooks"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${ORDERS}",
+      "type": "Page",
+      "name": "Orders pipeline",
+      "providers": [
+        "MediaWiki"
+      ],
+      "description": "The orders pipeline loads orders nightly into the warehouse.",
+      "tags": [],
+      "metadata": {
+        "page_id": ${ORDERS},
+        "title": "Orders pipeline",
+        "namespace": "Main",
+        "namespace_id": 0,
+        "language": "en",
+        "content_model": "wikitext",
+        "categories": [
+          "Pipelines"
+        ],
+        "last_edited_by": "Ada",
+        "url": "http://wiki.e2e.test/index.php/Orders_pipeline"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${STYLE}",
+      "type": "Page",
+      "name": "E2E Wiki:Style guide",
+      "providers": [
+        "MediaWiki"
+      ],
+      "description": "How we write pages. Back to the Main Page.",
+      "tags": [],
+      "metadata": {
+        "page_id": ${STYLE},
+        "title": "E2E Wiki:Style guide",
+        "namespace": "E2E Wiki",
+        "namespace_id": 4,
+        "language": "en",
+        "content_model": "wikitext",
+        "categories": [
+          "Guides"
+        ],
+        "last_edited_by": "Ada",
+        "url": "http://wiki.e2e.test/index.php/E2E_Wiki:Style_guide"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/wiki/mediawiki@${ZONE}/wiki.e2e.test",
+      "target": "mrn://asset/namespace/mediawiki@${ZONE}/\"wiki.e2e.test\".0",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/wiki/mediawiki@${ZONE}/wiki.e2e.test",
+      "target": "mrn://asset/namespace/mediawiki@${ZONE}/\"wiki.e2e.test\".4",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/category/mediawiki@${ZONE}/\"wiki.e2e.test\".data-platform",
+      "target": "mrn://asset/category/mediawiki@${ZONE}/\"wiki.e2e.test\".pipelines",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/mediawiki@${ZONE}/\"wiki.e2e.test\".0",
+      "target": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${MAIN}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/mediawiki@${ZONE}/\"wiki.e2e.test\".0",
+      "target": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${RUNBOOKS}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/mediawiki@${ZONE}/\"wiki.e2e.test\".0",
+      "target": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${ORDERS}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/mediawiki@${ZONE}/\"wiki.e2e.test\".4",
+      "target": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${STYLE}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/category/mediawiki@${ZONE}/\"wiki.e2e.test\".operations",
+      "target": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${RUNBOOKS}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/category/mediawiki@${ZONE}/\"wiki.e2e.test\".pipelines",
+      "target": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${ORDERS}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/category/mediawiki@${ZONE}/\"wiki.e2e.test\".guides",
+      "target": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${STYLE}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${MAIN}",
+      "target": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${ORDERS}",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${ORDERS}",
+      "target": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${RUNBOOKS}",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${ORDERS}",
+      "target": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${STYLE}",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${STYLE}",
+      "target": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${MAIN}",
+      "type": "REFERENCES"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${ORDERS}",
+      "target": "mrn://asset/repository/github/acme.orders-pipeline",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/page/mediawiki@${ZONE}/\"wiki.e2e.test\".${ORDERS}",
+      "target": "mrn://asset/repository/gitlab/\"gitlab.com\".acme.data.loaders",
+      "type": "REFERENCES"
+    }
+  ]
+}

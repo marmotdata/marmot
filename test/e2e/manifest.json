@@ -1526,6 +1526,17 @@
       ],
       "notes": "Box Platform API and content host fake from Box's OpenAPI description (box/box-openapi, Apache-2.0); fixed hosts, so the fake is the HTTPS proxy with a test CA; carries privacy traps the catalog must not hold",
       "proxy": true
+    },
+    "mediawiki": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "mediawiki",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "mediawiki@sha256:e2e3e9db737b3a24720bd381ebcca2952b211a1637f32a546e426ff4af40efae # mediawiki:1.47.1"
+      ],
+      "notes": "Real MediaWiki on SQLite, installed by the fixture entrypoint and seeded with maintenance scripts; about 100 MB at peak"
     }
   },
   "suites": {
