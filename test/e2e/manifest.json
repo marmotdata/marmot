@@ -1074,6 +1074,17 @@
       ],
       "notes": "Entra ID token endpoint and Azure Resource Manager Data Factory API fake from the published azure-rest-api-specs DataFactory specification; fixed hosts, so the fake is the HTTPS proxy with a test CA",
       "proxy": true
+    },
+    "jenkins": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "jenkins",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "jenkins/jenkins@sha256:161ec15b027ea80911256552191034bf2aaede1aa39dd06ca1fef60d9b585be5 # jenkins/jenkins:lts (2.580.3)"
+      ],
+      "notes": "official image, 446 MB, no plugins installed and none downloaded; freestyle jobs, a list view and nodes seeded from fixture/ref. Folders, pipelines, multibranch and git need plugins the image lacks and are covered by unit tests"
     }
   },
   "suites": {

@@ -316,6 +316,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Iceberg",
   },
   {
+    id: "jenkins",
+    name: "Jenkins",
+    description: "Discover folders, jobs, views and nodes from Jenkins, with lineage between jobs and from the repositories they build",
+    icon: "logos:jenkins",
+  },
+  {
     id: "kafka",
     name: "Kafka",
     description: "Discover Kafka topics from Kafka clusters",

@@ -1,0 +1,209 @@
+{
+  "plugin": "jenkins",
+  "trace": [
+    "fixture/ref/jobs/*/config.xml: four freestyle jobs; jenkins/source.go walk/listItems reads /api/json?tree=jobs[itemTree] (client.go itemTree) and addItem makes one Job per item, MRN AssetMRN(Job, Jenkins, full name split at /), name the full name, description from the job, metadata full_name, job_kind (jobKind: hudson.model.FreeStyleProject -> freestyle), job_class, disabled/buildable/concurrent_build from the API, label_expression from assignedNode (absent for orders-report, which roams), parameters from parameterDefinitions (paramMetadata: name, type, description, choices, default; a ChoiceParameterDefinition defaults to its first choice; no default for the PasswordParameterDefinition, secretParam), last_build_result from lastCompletedBuild.result",
+    "seed.groovy schedules orders-etl build 1 (echo, SUCCESS); its BuildTrigger (threshold SUCCESS) builds orders-report once, whose shell step exits 1 (FAILURE); nightly-cleanup is disabled and its ReverseBuildTrigger has threshold FAILURE, and deploy-api is never built, so neither has last_build_result",
+    "include_config defaults to true (source.go loadConfig): readJobConfig (configxml.go) gives schedule from hudson.triggers.TimerTrigger spec (orders-etl 'H 2 * * *') and poll_schedule from hudson.triggers.SCMTrigger spec (nightly-cleanup 'H/15 * * * *'); every job has hudson.scm.NullSCM, so no scm_type, repository_urls or branches",
+    "Lineage: orders-etl's BuildTrigger to orders-report and nightly-cleanup's ReverseBuildTrigger on orders-etl put both in orders-etl's downstreamProjects and in their own upstreamProjects; linkJobs makes one DEPENDS_ON edge from upstream to downstream for each pair (link dedupes); no folders, so no CONTAINS; no git, so no FEEDS",
+    "seed.groovy adds ListView orders with orders-etl and orders-report; discoverViews skips hudson.model.AllView and makes View AssetMRN(View, Jenkins, name), description, metadata view_class and jobs (sorted full names)",
+    "discoverNodes reads /computer/api/json: the built-in node (displayName 'Built-In Node', Jenkins' own description, 2 executors from seed.groovy setNumExecutors, label built-in left out as its own) and DumbSlave linux-agent-1 (description, 3 executors, labels linux docker without its own name, sorted); node_kind built_in for Hudson$$MasterComputer, agent otherwise; MRN AssetMRN(Node, Jenkins, displayName), which lowercases and turns the spaces into dashes",
+    "Run counts: 7 assets (4 jobs, 1 view, 2 nodes) and 2 lineage edges",
+    "Removal: the test deletes nightly-cleanup through POST /job/nightly-cleanup/doDelete; web/docs/docs/MRNs/index.md: its Job is deleted with its edge",
+    "Break: the test disables orders-etl first, so its disabled and buildable no longer match"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/job/jenkins@${ZONE}/deploy-api",
+      "type": "Job",
+      "name": "deploy-api",
+      "providers": [
+        "Jenkins"
+      ],
+      "description": "Deploys the orders API.",
+      "tags": [],
+      "metadata": {
+        "full_name": "deploy-api",
+        "job_kind": "freestyle",
+        "job_class": "hudson.model.FreeStyleProject",
+        "disabled": false,
+        "buildable": true,
+        "concurrent_build": false,
+        "label_expression": "built-in",
+        "parameters": [
+          {
+            "name": "ENVIRONMENT",
+            "type": "ChoiceParameterDefinition",
+            "description": "Where to deploy",
+            "choices": [
+              "staging",
+              "production"
+            ],
+            "default": "staging"
+          },
+          {
+            "name": "VERSION",
+            "type": "StringParameterDefinition",
+            "description": "Release to deploy",
+            "default": "latest"
+          }
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/jenkins@${ZONE}/nightly-cleanup",
+      "type": "Job",
+      "name": "nightly-cleanup",
+      "providers": [
+        "Jenkins"
+      ],
+      "description": "Removes temporary orders files after a failed extract.",
+      "tags": [],
+      "metadata": {
+        "full_name": "nightly-cleanup",
+        "job_kind": "freestyle",
+        "job_class": "hudson.model.FreeStyleProject",
+        "disabled": true,
+        "buildable": false,
+        "concurrent_build": false,
+        "label_expression": "linux && docker",
+        "poll_schedule": "H/15 * * * *"
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/jenkins@${ZONE}/orders-etl",
+      "type": "Job",
+      "name": "orders-etl",
+      "providers": [
+        "Jenkins"
+      ],
+      "description": "Extracts the day's orders into the warehouse.",
+      "tags": [],
+      "metadata": {
+        "full_name": "orders-etl",
+        "job_kind": "freestyle",
+        "job_class": "hudson.model.FreeStyleProject",
+        "disabled": false,
+        "buildable": true,
+        "concurrent_build": false,
+        "label_expression": "built-in",
+        "last_build_result": "SUCCESS",
+        "schedule": "H 2 * * *"
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/jenkins@${ZONE}/orders-report",
+      "type": "Job",
+      "name": "orders-report",
+      "providers": [
+        "Jenkins"
+      ],
+      "description": "Builds the daily orders report.",
+      "tags": [],
+      "metadata": {
+        "full_name": "orders-report",
+        "job_kind": "freestyle",
+        "job_class": "hudson.model.FreeStyleProject",
+        "disabled": false,
+        "buildable": true,
+        "concurrent_build": false,
+        "last_build_result": "FAILURE",
+        "parameters": [
+          {
+            "name": "REGION",
+            "type": "StringParameterDefinition",
+            "description": "Region to report on",
+            "default": "eu-west-1"
+          },
+          {
+            "name": "FORMAT",
+            "type": "ChoiceParameterDefinition",
+            "description": "Output format",
+            "choices": [
+              "csv",
+              "parquet"
+            ],
+            "default": "csv"
+          },
+          {
+            "name": "DRY_RUN",
+            "type": "BooleanParameterDefinition",
+            "description": "Build without publishing",
+            "default": true
+          },
+          {
+            "name": "API_KEY",
+            "type": "PasswordParameterDefinition",
+            "description": "Key for the reporting service"
+          }
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/view/jenkins@${ZONE}/orders",
+      "type": "View",
+      "name": "orders",
+      "providers": [
+        "Jenkins"
+      ],
+      "description": "Jobs that build the orders data",
+      "tags": [],
+      "metadata": {
+        "view_class": "hudson.model.ListView",
+        "jobs": [
+          "orders-etl",
+          "orders-report"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/node/jenkins@${ZONE}/built-in-node",
+      "type": "Node",
+      "name": "Built-In Node",
+      "providers": [
+        "Jenkins"
+      ],
+      "description": "the Jenkins controller's built-in node",
+      "tags": [],
+      "metadata": {
+        "node_kind": "built_in",
+        "node_class": "hudson.model.Hudson$$MasterComputer",
+        "num_executors": 2
+      }
+    },
+    {
+      "mrn": "mrn://asset/node/jenkins@${ZONE}/linux-agent-1",
+      "type": "Node",
+      "name": "linux-agent-1",
+      "providers": [
+        "Jenkins"
+      ],
+      "description": "Linux build agent for container builds",
+      "tags": [],
+      "metadata": {
+        "node_kind": "agent",
+        "node_class": "hudson.slaves.SlaveComputer",
+        "num_executors": 3,
+        "labels": [
+          "docker",
+          "linux"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/job/jenkins@${ZONE}/orders-etl",
+      "target": "mrn://asset/job/jenkins@${ZONE}/nightly-cleanup",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/job/jenkins@${ZONE}/orders-etl",
+      "target": "mrn://asset/job/jenkins@${ZONE}/orders-report",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 2
+  }
+}

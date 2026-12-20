@@ -1,0 +1,16 @@
+# Jenkins 2.580.3 LTS, the official image with no plugins added: the setup wizard is off, fixture/ref is the image's reference directory, so the four freestyle jobs under fixture/ref/jobs are loaded at start and fixture/ref/init.groovy.d/seed.groovy creates the admin (admin/admin), an offline agent, a list view and the first build of orders-etl, which builds orders-report through its BuildTrigger. Folders, pipelines, multibranch projects and git need plugins the image does not ship, so the plugin's unit tests cover them. The health check waits for orders-report's build to finish. Pinned by digest; the tag is a note.
+services:
+  jenkins:
+    image: jenkins/jenkins@sha256:161ec15b027ea80911256552191034bf2aaede1aa39dd06ca1fef60d9b585be5 # jenkins/jenkins:lts (2.580.3)
+    environment:
+      JAVA_OPTS: "-Djenkins.install.runSetupWizard=false -Xmx512m"
+    volumes:
+      - ./fixture/ref:/usr/share/jenkins/ref:ro
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 1024m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -u admin:admin http://127.0.0.1:8080/job/orders-report/lastCompletedBuild/api/json >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 100
