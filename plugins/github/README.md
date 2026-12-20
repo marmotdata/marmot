@@ -7,7 +7,9 @@ Use a [fine-grained personal access token](https://docs.github.com/en/authentica
 - discovery, `read_file` and `list_files` need Metadata: read and Contents: read, and pull requests and issues in discovery need Pull requests: read and Issues: read;
 - `list_pull_requests` and `read_pull_request` need Pull requests: read, Checks: read and Commit statuses: read;
 - the pull request tools need Contents: write and Pull requests: write, and merging also Checks: read and Commit statuses: read;
-- the issue tools need Issues: write, and changes to workflows need Workflows: write.
+- the issue tools, labels and assignees included, need Issues: write, and changes to workflows need Workflows: write;
+- `list_workflow_runs`, `get_workflow_run` and the `workflow_run_failed` trigger need Actions: read, and rerunning, cancelling or starting workflow runs needs Actions: read and write;
+- the `issue_opened` trigger needs Issues: read, and `pull_request_opened` needs Pull requests: read.
 
 Avoid a classic token: its `repo` scope grants all of this and more, on every repository its user can reach.
 
@@ -22,10 +24,12 @@ To have the plugin sign in as your own GitHub App, so no long-lived token exists
 3. Generate a private key, and install the App on only the repositories to catalogue.
 4. Put the `.pem` where the plugin runs, such as a mounted Kubernetes Secret, and set the App ID and private key file, leaving the token unset.
 
+A connection's token never holds Actions, so the workflow run tools and the `workflow_run_failed` trigger need a token or the plugin's own App with Actions granted. Signing in as its own App, the plugin asks for Actions only when one of those runs, so an App without it keeps everything else; after adding Actions to an App's permissions, approve the change on each installation.
+
 With an installation token, from a connection or an App, discovery lists the repositories the installation was granted, not everything the owner made public. The filters narrow that list but never widen it, and in a connected pipeline private repositories in the installation are catalogued without turning on private repositories.
 
 ## Limits
 
 Up to 1000 branches, pull requests and issues are read per repository. A rate-limited read is retried after the wait GitHub asks for, up to a minute.
 
-Tools run only where a runner or, on Marmot Cloud, an admin's policy allows them, and a change happens only on repositories the pipeline's `tools.repos` lists. The plugin edits existing files only, pushes only to its own branches, never force-pushes and never touches repository settings. GitHub counts an approval from the plugin towards required reviews like a person's, so if branch protection requires review, require it from code owners or a team the token is not in. Without branch protection GitHub reports every pull request cleanly mergeable, so that check proves little there. Workflows still run on the plugin's branches, so keep deployment secrets in [environments](https://docs.github.com/en/actions/deployment/targeting-different-environments/using-environments-for-deployment) that require review. Nothing the plugin reads is redacted: a secret committed to a repository is returned like any other text.
+Tools run only where a runner or, on Marmot Cloud, an admin's policy allows them, and a change happens only on repositories the pipeline's `tools.repos` lists. Workflow runs are rerun, cancelled or started only for the workflow files `tools.workflows` lists, and a run has the repository's secrets, so list only workflows an agent may run. The plugin edits existing files only, pushes only to its own branches, never force-pushes and never touches repository settings. GitHub counts an approval from the plugin towards required reviews like a person's, so if branch protection requires review, require it from code owners or a team the token is not in. Without branch protection GitHub reports every pull request cleanly mergeable, so that check proves little there. Workflows still run on the plugin's branches, so keep deployment secrets in [environments](https://docs.github.com/en/actions/deployment/targeting-different-environments/using-environments-for-deployment) that require review. Nothing the plugin reads is redacted: a secret committed to a repository is returned like any other text.

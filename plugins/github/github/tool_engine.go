@@ -42,6 +42,16 @@ type engine struct {
 }
 
 func newEngine(rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
+	return newEngineFor(rawConfig, origin, "")
+}
+
+// newToolEngine is newEngine for one request, asking an installation token
+// for the Actions permission only when the tool needs it.
+func newToolEngine(rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*engine, error) {
+	return newEngineFor(rawConfig, req.Origin, req.Tool)
+}
+
+func newEngineFor(rawConfig pluginsdk.RawConfig, origin, tool string) (*engine, error) {
 	config, err := loadConfig(rawConfig)
 	if err != nil {
 		return nil, err
@@ -51,7 +61,7 @@ func newEngine(rawConfig pluginsdk.RawConfig, origin string) (*engine, error) {
 	}
 	// The SDK has already refused an origin that is not printable ASCII
 	// without spaces, so it cannot split the header.
-	c, err := config.newAPIClient(config.toolPermissions(), fmt.Sprintf("marmot-plugin-github/tools (origin %s)", origin))
+	c, err := config.newAPIClient(config.toolPermissionsFor(tool), fmt.Sprintf("marmot-plugin-github/tools (origin %s)", origin))
 	if err != nil {
 		return nil, err
 	}
@@ -194,6 +204,20 @@ func (e *engine) prepare(ctx context.Context, req pluginsdk.ToolRequest) (*prepa
 		return e.commentOnIssue(ctx, r, req)
 	case toolDeleteIssueComment:
 		return e.deleteIssueComment(ctx, r, req)
+	case toolAddLabel:
+		return e.setLabel(ctx, r, req, true)
+	case toolRemoveLabel:
+		return e.setLabel(ctx, r, req, false)
+	case toolAssignIssue:
+		return e.setAssignee(ctx, r, req, true)
+	case toolUnassignIssue:
+		return e.setAssignee(ctx, r, req, false)
+	case toolRerunFailedJobs:
+		return e.rerunFailedJobs(ctx, r, req)
+	case toolCancelWorkflowRun:
+		return e.cancelWorkflowRun(ctx, r, req)
+	case toolDispatchWorkflow:
+		return e.dispatchWorkflow(ctx, r, req)
 	}
 	return nil, fmt.Errorf("unknown tool %q", req.Tool)
 }

@@ -37,6 +37,9 @@ type ToolsConfig struct {
 	// without branch protection reports every pull request cleanly
 	// mergeable, so with no checks nothing at all vouches for the change.
 	AllowMergeWithoutChecks bool `json:"allow_merge_without_checks,omitempty" label:"Merge without checks" description:"Let merge_pull_request merge a pull request whose head has no check runs or commit statuses at all. Off by default"`
+	// Workflows bounds the Actions tools on top of repos, since a workflow
+	// run can deploy with the repository's secrets.
+	Workflows []string `json:"workflows,omitempty" description:"Workflow files, by file name such as ci.yml, whose runs rerun_failed_jobs, cancel_workflow_run and dispatch_workflow may start or stop in the repositories of repos. Empty allows none"`
 }
 
 const (
@@ -58,6 +61,11 @@ func (c *ToolsConfig) Validate() error {
 	for _, r := range c.Repos {
 		if !validRepoName(r) {
 			return fmt.Errorf("tools.repos: %q is not a repository name", r)
+		}
+	}
+	for _, w := range c.Workflows {
+		if !workflowFilePattern.MatchString(w) {
+			return fmt.Errorf("tools.workflows: %q is not a workflow file name such as ci.yml", w)
 		}
 	}
 	if c.BranchPrefix != "" && !branchPrefixPattern.MatchString(c.BranchPrefix) {
@@ -119,6 +127,8 @@ const (
 	kindRepository  pluginsdk.TargetKind = "github/repository"
 	kindIssue       pluginsdk.TargetKind = "github/issue"
 	kindReview      pluginsdk.TargetKind = "github/review"
+	kindWorkflowRun pluginsdk.TargetKind = "github/workflowrun"
+	kindWorkflow    pluginsdk.TargetKind = "github/workflow"
 )
 
 // Tool names.
@@ -139,6 +149,13 @@ const (
 	toolReopenIssue        = "reopen_issue"
 	toolCommentIssue       = "comment_on_issue"
 	toolDeleteIssueComment = "delete_issue_comment"
+	toolAddLabel           = "add_label"
+	toolRemoveLabel        = "remove_label"
+	toolAssignIssue        = "assign_issue"
+	toolUnassignIssue      = "unassign_issue"
+	toolRerunFailedJobs    = "rerun_failed_jobs"
+	toolCancelWorkflowRun  = "cancel_workflow_run"
+	toolDispatchWorkflow   = "dispatch_workflow"
 )
 
 const (
@@ -289,7 +306,7 @@ func writeSpecs() []pluginsdk.ToolSpec {
 			Risk:          pluginsdk.RiskBounded,
 			Inverse:       toolComment,
 		},
-	}, pullRequestWriteSpecs()...), issueWriteSpecs()...)
+	}, pullRequestWriteSpecs()...), slices.Concat(issueWriteSpecs(), issueTriageSpecs(), actionsWriteSpecs())...)
 }
 
 // Tools returns the plugin's tool manifest.
@@ -299,7 +316,7 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 
 // PlanTool previews a write without changing anything.
 func (s *Source) PlanTool(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
-	engine, err := newEngine(rawConfig, req.Origin)
+	engine, err := newToolEngine(rawConfig, req)
 	if err != nil {
 		return nil, err
 	}
@@ -309,7 +326,7 @@ func (s *Source) PlanTool(ctx context.Context, rawConfig pluginsdk.RawConfig, re
 
 // ExecuteTool runs a read, or a write against the state its plan saw.
 func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
-	engine, err := newEngine(rawConfig, req.Origin)
+	engine, err := newToolEngine(rawConfig, req)
 	if err != nil {
 		return nil, err
 	}

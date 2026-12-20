@@ -24,8 +24,17 @@ GraphQL query as GitHub reports a GraphQL primary rate limit: HTTP 200, a `RATE_
 plugin retries only 403 and 429, so it falls back to REST endpoints the fake does not serve and fails that test
 (audit B7).
 
+`fixture/tools` (`testTools`, through `fixture/toolcall`) serves `GET /repos/e2e-org/catalog`, a failed run
+`GET .../actions/runs/30433642` with its latest attempt's jobs, `POST .../rerun-failed-jobs`, the `deploy.yml` workflow,
+the `main` ref and the workflow file at that commit for `dispatch_workflow`, its `POST .../dispatches` matched on the exact
+body, and issue 9, the `needs-triage` label and `POST .../issues/9/labels` for `add_label`. It answers the trigger polls
+(`GET .../actions/runs?status=failure|timed_out`, `GET .../issues?state=all&sort=created`) with nothing. `fixture/watch`,
+loaded once both watches have started, returns a failed run and an opened issue stamped `${UPDATED_AT}`, the moment it
+is loaded, so they fall after each watch's start.
+
 Sources: GitHub's OpenAPI description, https://github.com/github/rest-api-description
 (`descriptions/api.github.com/api.github.com.json`, API version 2022-11-28, main, info 1.1.4, read 2026-12-08), for the users, org repositories and
-pagination Link header. GitHub's public GraphQL schema, https://docs.github.com/public/fpt/schema.docs.graphql, for
+pagination Link header, and for the workflow run, jobs, workflow, re-run, dispatch, git ref, contents, issue, label and
+issue labels shapes in `fixture/tools` and `fixture/watch`. GitHub's public GraphQL schema, https://docs.github.com/public/fpt/schema.docs.graphql, for
 the `nodes`, `Repository.object`, `refs`, `pullRequests` and `issues` fields the query selects. Check these when
 updating the fake.

@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package github runs the github plugin through Marmot against a WireMock fake of the GitHub REST and GraphQL APIs, reached at its default https://api.github.com through the stack's fail-closed HTTPS proxy and its test CA, and checks what lands against expected.json, then that a second run changes nothing and that a closed issue is removed.
+// Package github runs the github plugin through Marmot against a WireMock fake of the GitHub REST and GraphQL APIs, reached at its default https://api.github.com through the stack's fail-closed HTTPS proxy and its test CA, and checks what lands against expected.json, then that a second run changes nothing, that tools and triggers work over the plugin protocol with fixture/toolcall, and that a closed issue is removed.
 package github
 
 import (
@@ -59,6 +59,8 @@ func TestGitHub(t *testing.T) {
 	harness.AssertIdempotentRun(t, c, first, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
+
+	t.Run("Tools", func(t *testing.T) { testTools(t, px) })
 
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, host))

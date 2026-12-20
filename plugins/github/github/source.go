@@ -349,7 +349,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "github",
 		Category:      "source-control",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage", "Documentation"},
+		Features:      []string{"Assets", "Lineage", "Documentation", "Tools", "Triggers"},
 		// GitHub asks for requests one at a time, and each repository costs
 		// several, so even a small organisation outlasts the default test.
 		ConnectionTestTimeoutSeconds: 120,

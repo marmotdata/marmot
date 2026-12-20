@@ -345,6 +345,39 @@ func (c *Config) toolPermissions() map[string]string {
 	return p
 }
 
+// toolPermissionsFor is toolPermissions for one tool: the Actions tools
+// also ask for Actions, read to look and write to change runs when the
+// runner allows workflows, and no other tool asks for it, so an App
+// installed without Actions keeps every other tool.
+func (c *Config) toolPermissionsFor(tool string) map[string]string {
+	p := c.toolPermissions()
+	if p == nil || !isActionsTool(tool) {
+		return p
+	}
+	p["actions"] = "read"
+	if isActionsWrite(tool) && len(c.Tools.Repos) > 0 && len(c.Tools.Workflows) > 0 {
+		p["actions"] = "write"
+	}
+	return p
+}
+
+// triggerPermissions are what a trigger reads.
+func (c *Config) triggerPermissions(trigger string) map[string]string {
+	if !c.limitPermissions() {
+		return nil
+	}
+	p := map[string]string{"metadata": "read"}
+	switch trigger {
+	case triggerWorkflowRunFailed:
+		p["actions"] = "read"
+	case triggerIssueOpened:
+		p["issues"] = "read"
+	case triggerPullRequestOpened:
+		p["pull_requests"] = "read"
+	}
+	return p
+}
+
 func (c *Config) limitPermissions() bool {
 	return c.LimitPermissions
 }

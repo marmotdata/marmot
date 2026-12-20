@@ -51,6 +51,10 @@ const (
 )
 
 func readSpecs() []pluginsdk.ToolSpec {
+	return append(fileAndPullRequestReadSpecs(), actionsReadSpecs()...)
+}
+
+func fileAndPullRequestReadSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name:        toolReadFile,
@@ -111,7 +115,8 @@ func readSpecs() []pluginsdk.ToolSpec {
 }
 
 func isRead(tool string) bool {
-	return tool == toolReadFile || tool == toolListFiles || tool == toolListPullRequests || tool == toolReadPullRequest
+	return tool == toolReadFile || tool == toolListFiles || tool == toolListPullRequests || tool == toolReadPullRequest ||
+		tool == toolListWorkflowRuns || tool == toolGetWorkflowRun
 }
 
 // read runs a read verb, checked against the manifest here as well as in
@@ -159,6 +164,18 @@ func (e *engine) read(ctx context.Context, req pluginsdk.ToolRequest) (*pluginsd
 		if d, err = e.readPullRequest(ctx, r, req); err == nil {
 			target, kind, out = fmt.Sprintf("%s#%d", fullName, d.Number), kindPullRequest, d
 			summary = fmt.Sprintf("%s, %s, %d of %d files, checks %s", target, d.State, len(d.Files), d.ChangedFiles, d.Checks.State)
+		}
+	case toolListWorkflowRuns:
+		var l *workflowRunList
+		if l, err = e.listWorkflowRuns(ctx, r, req); err == nil {
+			target, kind, out = fullName, kindWorkflowRun, l
+			summary = fmt.Sprintf("%d workflow runs in %s", len(l.Runs), fullName)
+		}
+	case toolGetWorkflowRun:
+		var d *workflowRunDetail
+		if d, err = e.getWorkflowRunDetail(ctx, r, req); err == nil {
+			target, kind, out = fmt.Sprintf("%s run %d", fullName, d.ID), kindWorkflowRun, d
+			summary = fmt.Sprintf("%s, %s %s, %d jobs", target, d.Status, d.Conclusion, len(d.Jobs))
 		}
 	default:
 		err = fmt.Errorf("unknown read %q", req.Tool)

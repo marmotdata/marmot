@@ -1,0 +1,721 @@
+{
+  "mappings": [
+    {
+      "name": "tools: repository",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": 70975156,
+          "node_id": "R_kgDOE2Ecat",
+          "name": "catalog",
+          "full_name": "e2e-org/catalog",
+          "private": false,
+          "owner": {
+            "login": "e2e-org",
+            "id": 9000001,
+            "node_id": "O_kgE2EOrg",
+            "type": "Organization",
+            "site_admin": false,
+            "html_url": "https://github.com/e2e-org"
+          },
+          "html_url": "https://github.com/e2e-org/catalog",
+          "description": "The catalogue",
+          "fork": false,
+          "url": "https://api.github.com/repos/e2e-org/catalog",
+          "created_at": "2024-05-01T10:00:00Z",
+          "updated_at": "2026-03-01T10:00:00Z",
+          "pushed_at": "2026-03-01T09:00:00Z",
+          "stargazers_count": 42,
+          "watchers_count": 42,
+          "language": "Go",
+          "forks_count": 3,
+          "archived": false,
+          "disabled": false,
+          "open_issues_count": 2,
+          "license": {
+            "key": "mit",
+            "name": "MIT License",
+            "spdx_id": "MIT",
+            "url": "https://api.github.com/licenses/mit",
+            "node_id": "MDc6TGljZW5zZTEz"
+          },
+          "topics": [
+            "data",
+            "catalog"
+          ],
+          "visibility": "public",
+          "default_branch": "main"
+        }
+      }
+    },
+    {
+      "name": "tools: triggers read the repository",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/triggers"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": 70975156,
+          "node_id": "R_kgDOE2Ecat",
+          "name": "catalog",
+          "full_name": "e2e-org/catalog",
+          "private": false,
+          "owner": {
+            "login": "e2e-org",
+            "id": 9000001,
+            "node_id": "O_kgE2EOrg",
+            "type": "Organization",
+            "site_admin": false,
+            "html_url": "https://github.com/e2e-org"
+          },
+          "html_url": "https://github.com/e2e-org/catalog",
+          "description": "The catalogue",
+          "fork": false,
+          "url": "https://api.github.com/repos/e2e-org/catalog",
+          "created_at": "2024-05-01T10:00:00Z",
+          "updated_at": "2026-03-01T10:00:00Z",
+          "pushed_at": "2026-03-01T09:00:00Z",
+          "stargazers_count": 42,
+          "watchers_count": 42,
+          "language": "Go",
+          "forks_count": 3,
+          "archived": false,
+          "disabled": false,
+          "open_issues_count": 2,
+          "license": {
+            "key": "mit",
+            "name": "MIT License",
+            "spdx_id": "MIT",
+            "url": "https://api.github.com/licenses/mit",
+            "node_id": "MDc6TGljZW5zZTEz"
+          },
+          "topics": [
+            "data",
+            "catalog"
+          ],
+          "visibility": "public",
+          "default_branch": "main"
+        }
+      }
+    },
+    {
+      "name": "get_workflow_run: run",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/actions/runs/30433642",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": 30433642,
+          "name": "CI",
+          "node_id": "WFR_kwLOE2E30433642",
+          "head_branch": "main",
+          "head_sha": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d",
+          "path": ".github/workflows/ci.yml",
+          "display_title": "Bump the orders model",
+          "run_number": 118,
+          "event": "push",
+          "status": "completed",
+          "conclusion": "failure",
+          "workflow_id": 161335,
+          "url": "https://api.github.com/repos/e2e-org/catalog/actions/runs/30433642",
+          "html_url": "https://github.com/e2e-org/catalog/actions/runs/30433642",
+          "created_at": "2026-03-02T10:00:00Z",
+          "updated_at": "2026-03-02T10:06:00Z",
+          "run_attempt": 1,
+          "run_started_at": "2026-03-02T10:00:00Z",
+          "actor": {
+            "login": "octocat",
+            "id": 1,
+            "type": "User"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_workflow_run: jobs of the latest attempt",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/actions/runs/30433642/jobs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "filter": {
+            "equalTo": "latest"
+          },
+          "per_page": {
+            "equalTo": "50"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "total_count": 2,
+          "jobs": [
+            {
+              "id": 399444496,
+              "run_id": 30433642,
+              "name": "test",
+              "status": "completed",
+              "conclusion": "failure",
+              "started_at": "2026-03-02T10:01:00Z",
+              "completed_at": "2026-03-02T10:05:00Z",
+              "html_url": "https://github.com/e2e-org/catalog/actions/runs/30433642/job/399444496",
+              "steps": [
+                {
+                  "name": "Set up job",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "number": 1
+                },
+                {
+                  "name": "Run dbt tests",
+                  "status": "completed",
+                  "conclusion": "failure",
+                  "number": 2
+                }
+              ]
+            },
+            {
+              "id": 399444497,
+              "run_id": 30433642,
+              "name": "lint",
+              "status": "completed",
+              "conclusion": "success",
+              "started_at": "2026-03-02T10:01:00Z",
+              "completed_at": "2026-03-02T10:02:00Z",
+              "html_url": "https://github.com/e2e-org/catalog/actions/runs/30433642/job/399444497",
+              "steps": [
+                {
+                  "name": "Set up job",
+                  "status": "completed",
+                  "conclusion": "success",
+                  "number": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "rerun_failed_jobs",
+      "priority": 3,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/actions/runs/30433642/rerun-failed-jobs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 201
+      }
+    },
+    {
+      "name": "dispatch_workflow: workflow",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/actions/workflows/deploy.yml",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": 161335,
+          "node_id": "W_kwDOE2E",
+          "name": "Deploy",
+          "path": ".github/workflows/deploy.yml",
+          "state": "active",
+          "created_at": "2026-01-01T10:00:00Z",
+          "updated_at": "2026-01-01T10:00:00Z"
+        }
+      }
+    },
+    {
+      "name": "dispatch_workflow: branch head",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/git/ref/heads/main",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "ref": "refs/heads/main",
+          "node_id": "REF_main",
+          "object": {
+            "type": "commit",
+            "sha": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+          }
+        }
+      }
+    },
+    {
+      "name": "dispatch_workflow: workflow file at the head",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/contents/.github/workflows/deploy.yml",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        },
+        "queryParameters": {
+          "ref": {
+            "equalTo": "5d2c3a1f9e8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "type": "file",
+          "encoding": "base64",
+          "size": 361,
+          "name": "deploy.yml",
+          "path": ".github/workflows/deploy.yml",
+          "sha": "a3c1f0e2b4d6",
+          "content": "bmFtZTogRGVwbG95Cm9uOgogIHdvcmtmbG93X2Rpc3BhdGNoOgogICAgaW5wdXRzOgogICAgICBl\nbnZpcm9ubWVudDoKICAgICAgICBkZXNjcmlwdGlvbjogV2hlcmUgdG8gZGVwbG95CiAgICAgICAg\ndHlwZTogY2hvaWNlCiAgICAgICAgcmVxdWlyZWQ6IHRydWUKICAgICAgICBvcHRpb25zOiBbc3Rh\nZ2luZywgcHJvZHVjdGlvbl0KICAgICAgZHJ5X3J1bjoKICAgICAgICB0eXBlOiBib29sZWFuCiAg\nICAgICAgZGVmYXVsdDogdHJ1ZQpqb2JzOgogIGRlcGxveToKICAgIHJ1bnMtb246IHVidW50dS1s\nYXRlc3QKICAgIHN0ZXBzOgogICAgICAtIHJ1bjogZWNobyAiZGVwbG95aW5nIHRvICR7eyBpbnB1\ndHMuZW52aXJvbm1lbnQgfX0iCg==\n"
+        }
+      }
+    },
+    {
+      "name": "dispatch_workflow: dispatch",
+      "priority": 3,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/actions/workflows/deploy.yml/dispatches",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "ref": "main",
+              "inputs": {
+                "environment": "staging",
+                "dry_run": "false"
+              }
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 204
+      }
+    },
+    {
+      "name": "add_label: issue",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/issues/9",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": 2001,
+          "node_id": "I_kwDOE2E9",
+          "number": 9,
+          "title": "Orders table is late",
+          "state": "open",
+          "locked": false,
+          "user": {
+            "login": "octocat",
+            "id": 1,
+            "type": "User"
+          },
+          "labels": [
+            {
+              "id": 1,
+              "name": "bug",
+              "color": "d73a4a"
+            }
+          ],
+          "assignees": [],
+          "comments": 0,
+          "html_url": "https://github.com/e2e-org/catalog/issues/9",
+          "created_at": "2026-03-01T10:00:00Z",
+          "updated_at": "2026-03-03T10:00:00Z",
+          "body": "Orders landed late."
+        }
+      }
+    },
+    {
+      "name": "add_label: label",
+      "priority": 3,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/labels/needs-triage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": 2,
+          "name": "needs-triage",
+          "color": "fbca04",
+          "default": false
+        }
+      }
+    },
+    {
+      "name": "add_label: add",
+      "priority": 3,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/issues/9/labels",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/tools (origin task_run:e2e)"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "labels": [
+                "needs-triage"
+              ]
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": 1,
+            "name": "bug",
+            "color": "d73a4a"
+          },
+          {
+            "id": 2,
+            "name": "needs-triage",
+            "color": "fbca04"
+          }
+        ]
+      }
+    },
+    {
+      "name": "workflow_run_failed: nothing failed yet",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/actions/runs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/triggers"
+          }
+        },
+        "queryParameters": {
+          "status": {
+            "matches": "failure|timed_out"
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "total_count": 0,
+          "workflow_runs": []
+        }
+      }
+    },
+    {
+      "name": "issue_opened: nothing opened yet",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.github.com"
+        },
+        "urlPath": "/repos/e2e-org/catalog/issues",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ghp_e2eToken0000000000000000000000000000"
+          },
+          "X-GitHub-Api-Version": {
+            "equalTo": "2022-11-28"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.github+json"
+          },
+          "User-Agent": {
+            "equalTo": "marmot-plugin-github/triggers"
+          }
+        },
+        "queryParameters": {
+          "state": {
+            "equalTo": "all"
+          },
+          "sort": {
+            "equalTo": "created"
+          },
+          "direction": {
+            "equalTo": "desc"
+          },
+          "since": {
+            "matches": ".+"
+          },
+          "per_page": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": []
+      }
+    }
+  ]
+}
