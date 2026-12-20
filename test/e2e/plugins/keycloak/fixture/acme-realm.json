@@ -1,0 +1,336 @@
+{
+  "id": "e2e00000-0000-4000-8000-00000000a001",
+  "realm": "acme",
+  "displayName": "Acme Corp",
+  "enabled": true,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
+  "smtpServer": {
+    "host": "smtp.acme.test",
+    "from": "keycloak@acme.test",
+    "auth": "true",
+    "user": "mailer",
+    "password": "smtp-password-must-not-appear"
+  },
+  "identityProviders": [
+    {
+      "alias": "corp-oidc",
+      "displayName": "Corporate sign-in",
+      "providerId": "oidc",
+      "enabled": true,
+      "config": {
+        "clientId": "keycloak",
+        "clientSecret": "idp-secret-must-not-appear",
+        "clientAuthMethod": "client_secret_post",
+        "authorizationUrl": "https://idp.acme.test/authorize",
+        "tokenUrl": "https://idp.acme.test/token",
+        "syncMode": "IMPORT"
+      }
+    },
+    {
+      "alias": "old-oidc",
+      "providerId": "oidc",
+      "enabled": false,
+      "config": {
+        "clientId": "keycloak-old",
+        "clientSecret": "old-idp-secret-must-not-appear",
+        "clientAuthMethod": "client_secret_post",
+        "authorizationUrl": "https://old-idp.acme.test/authorize",
+        "tokenUrl": "https://old-idp.acme.test/token",
+        "syncMode": "IMPORT"
+      }
+    }
+  ],
+  "roles": {
+    "realm": [
+      {
+        "id": "e2e00000-0000-4000-8000-00000000b001",
+        "name": "data-reader",
+        "description": "Reads the analytics warehouse",
+        "composite": false
+      },
+      {
+        "id": "e2e00000-0000-4000-8000-00000000b002",
+        "name": "data-writer",
+        "description": "Writes to the analytics warehouse",
+        "composite": true,
+        "composites": {
+          "realm": [
+            "data-reader"
+          ],
+          "client": {
+            "orders-api": [
+              "orders-reader"
+            ]
+          }
+        },
+        "attributes": {
+          "owner": [
+            "data-platform"
+          ]
+        }
+      }
+    ],
+    "client": {
+      "orders-api": [
+        {
+          "id": "e2e00000-0000-4000-8000-00000000b101",
+          "name": "orders-reader",
+          "description": "Reads orders",
+          "composite": false
+        },
+        {
+          "id": "e2e00000-0000-4000-8000-00000000b102",
+          "name": "orders-admin",
+          "composite": true,
+          "composites": {
+            "client": {
+              "orders-api": [
+                "orders-reader"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "clients": [
+    {
+      "id": "e2e00000-0000-4000-8000-00000000c001",
+      "clientId": "orders-api",
+      "name": "Orders API",
+      "description": "Order management service",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "orders-secret-must-not-appear",
+      "rootUrl": "https://orders.acme.test",
+      "redirectUris": [
+        "https://orders.acme.test/callback",
+        "https://orders.acme.test/silent"
+      ],
+      "standardFlowEnabled": true,
+      "serviceAccountsEnabled": false
+    },
+    {
+      "id": "e2e00000-0000-4000-8000-00000000c002",
+      "clientId": "orders-web",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": true,
+      "rootUrl": "https://shop.acme.test",
+      "redirectUris": [
+        "https://shop.acme.test/*"
+      ],
+      "webOrigins": [
+        "https://shop.acme.test"
+      ],
+      "standardFlowEnabled": true
+    },
+    {
+      "id": "e2e00000-0000-4000-8000-00000000c003",
+      "clientId": "legacy-portal",
+      "protocol": "openid-connect",
+      "enabled": false,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "legacy-secret-must-not-appear",
+      "redirectUris": []
+    },
+    {
+      "id": "e2e00000-0000-4000-8000-00000000c004",
+      "clientId": "marmot",
+      "name": "Marmot catalog",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "e2e-marmot-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "optionalClientScopes": [
+        "kc-admin-api"
+      ]
+    },
+    {
+      "id": "e2e00000-0000-4000-8000-00000000c005",
+      "clientId": "marmot-tools",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "e2e-marmot-tools-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email",
+        "kc-admin-api"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "id": "e2e00000-0000-4000-8000-00000000d001",
+      "name": "engineering",
+      "path": "/engineering",
+      "attributes": {
+        "cost_centre": [
+          "cc-100"
+        ],
+        "slack_channel": [
+          "#eng"
+        ]
+      },
+      "realmRoles": [
+        "data-reader"
+      ],
+      "subGroups": [
+        {
+          "id": "e2e00000-0000-4000-8000-00000000d002",
+          "name": "data",
+          "path": "/engineering/data",
+          "realmRoles": [
+            "data-writer"
+          ],
+          "clientRoles": {
+            "orders-api": [
+              "orders-admin"
+            ]
+          },
+          "subGroups": [
+            {
+              "id": "e2e00000-0000-4000-8000-00000000d003",
+              "name": "oncall",
+              "path": "/engineering/data/oncall",
+              "subGroups": []
+            }
+          ]
+        },
+        {
+          "id": "e2e00000-0000-4000-8000-00000000d004",
+          "name": "platform",
+          "path": "/engineering/platform",
+          "realmRoles": [
+            "offline_access"
+          ],
+          "subGroups": []
+        }
+      ]
+    },
+    {
+      "id": "e2e00000-0000-4000-8000-00000000d005",
+      "name": "finance",
+      "path": "/finance",
+      "clientRoles": {
+        "orders-api": [
+          "orders-reader"
+        ]
+      },
+      "subGroups": []
+    },
+    {
+      "id": "e2e00000-0000-4000-8000-00000000d006",
+      "name": "contractors",
+      "path": "/contractors",
+      "subGroups": []
+    }
+  ],
+  "users": [
+    {
+      "id": "e2e00000-0000-4000-8000-00000000e001",
+      "username": "ada",
+      "enabled": true,
+      "email": "ada@acme.test",
+      "emailVerified": true,
+      "firstName": "Ada",
+      "lastName": "Lovelace",
+      "attributes": {
+        "phoneNumber": [
+          "+44 7700 900123"
+        ],
+        "department": [
+          "Data"
+        ]
+      },
+      "groups": [
+        "/engineering/data"
+      ]
+    },
+    {
+      "id": "e2e00000-0000-4000-8000-00000000e002",
+      "username": "grace",
+      "enabled": true,
+      "email": "grace@acme.test",
+      "emailVerified": true,
+      "firstName": "Grace",
+      "lastName": "Hopper",
+      "attributes": {
+        "phoneNumber": [
+          "+1 202 555 0143"
+        ]
+      },
+      "groups": [
+        "/engineering",
+        "/finance"
+      ]
+    },
+    {
+      "id": "e2e00000-0000-4000-8000-00000000e003",
+      "username": "bob",
+      "enabled": false,
+      "email": "bob@acme.test",
+      "firstName": "Bob",
+      "lastName": "Retired",
+      "groups": [
+        "/engineering"
+      ]
+    },
+    {
+      "id": "e2e00000-0000-4000-8000-00000000e004",
+      "username": "linus",
+      "enabled": true,
+      "email": "linus@acme.test",
+      "firstName": "Linus",
+      "lastName": "Torvalds",
+      "groups": []
+    },
+    {
+      "id": "e2e00000-0000-4000-8000-00000000e009",
+      "username": "service-account-marmot",
+      "enabled": true,
+      "serviceAccountClientId": "marmot",
+      "clientRoles": {
+        "realm-management": [
+          "view-realm",
+          "view-users",
+          "view-clients",
+          "view-identity-providers"
+        ]
+      }
+    },
+    {
+      "id": "e2e00000-0000-4000-8000-00000000e010",
+      "username": "service-account-marmot-tools",
+      "enabled": true,
+      "serviceAccountClientId": "marmot-tools",
+      "clientRoles": {
+        "realm-management": [
+          "view-realm",
+          "view-users",
+          "manage-users",
+          "view-events"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+# The Keycloak the keycloak plugin test discovers, seeded at start-up from fixture/acme-realm.json with H2 storage in the container. Pinned by digest; the tag is a note.
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 # quay.io/keycloak/keycloak:26.8.3
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+      JAVA_OPTS_KC_HEAP: "-Xms64m -Xmx320m"
+    volumes:
+      - ./fixture/acme-realm.json:/opt/keycloak/data/import/acme-realm.json:ro
+    ports:
+      - "127.0.0.1::8080"
+    # About 740 MB once started with a 320 MB heap.
+    mem_limit: 1g
+    healthcheck:
+      # The image has no curl or wget; bash reads the management port's readiness check.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"UP\"' <&3"]
+      interval: 3s
+      timeout: 5s
+      retries: 100

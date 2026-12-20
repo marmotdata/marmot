@@ -1,0 +1,519 @@
+{
+  "plugin": "keycloak",
+  "trace": [
+    "test/e2e/plugins/keycloak/fixture/acme-realm.json is imported at start-up (start-dev --import-realm); every object carries a fixed id, so MRNs are stable. The test signs in as client marmot (service account with realm-management view-realm, view-users, view-clients, view-identity-providers; kc-admin-api as an optional client scope)",
+    "plugins/keycloak/keycloak/source.go loadConfig: url is the stack's http://127.0.0.1:<port>, realm acme, client_id and client_secret set so the client_credentials sign-in; realms defaults to [acme]; group_name defaults to path; include_identity_providers absent so true; include_built_in false; include_members true from the test; max_members 200",
+    "client.go newAPI: gocloak LoginClient asks scope 'openid kc-admin-api', which Keycloak 26.8 needs for the Admin REST API audience",
+    "source.go readRealm: GET /admin/realms/acme into realmRep (id, realm, displayName, enabled, ssoSessionIdleTimeout 1800, ssoSessionMaxLifespan 36000, adminEventsEnabled true); smtpServer is not decoded; identity-provider/instances?briefRepresentation=true keeps enabled aliases only: corp-oidc (old-oidc is disabled); IdP config is not decoded",
+    "source.go readGroups: /groups?briefRepresentation=false gives contractors, engineering, finance (alphabetical) with subGroupCount, attributes, realmRoles, clientRoles; children are read only where subGroupCount > 0, breadth first: engineering -> data, platform; data -> oncall. Members via /groups/<id>/members?briefRepresentation=true, disabled users dropped (bob on engineering)",
+    "source.go readClientsAndRoles: all clients; account, account-console, admin-cli, broker, realm-management and security-admin-console are built in and skipped with their roles; realm roles offline_access, uma_authorization and default-roles-acme are built in and skipped; composites read from /roles-by-id/<id>/composites for data-writer (data-reader, orders-api orders-reader) and orders-admin (orders-reader)",
+    "source.go addRealm: Realm named realm, MRN by realm id, metadata as read, identity_providers sorted, url = <url>/admin/<sign-in realm>/console/#/<realm>/realm-settings, no description",
+    "source.go addGroup: Group named by path (group_name path), metadata group_id, path, group_name, realm, sub_groups (child paths sorted), realm_roles and client_roles (client ID/role) sorted, attribute_keys sorted (values never read), members 'First Last <email>' sorted, url through every ancestor id; empty lists omitted; no description",
+    "source.go addClient: Client named clientId, description, metadata client_id, id, realm, protocol, access_type (bearer-only, public else confidential), enabled, service_account, display_name unless absent or a console message key (dollar-brace form), root_url, redirect_uris sorted, url .../clients/<id>/settings; secrets are never put in metadata",
+    "source.go addRole: realm role named by name, client role as clientId/name; metadata role_id, role_name, realm, composite, role_type, client_id for a client role, composites as labels sorted, url .../roles/<id>/details or .../clients/<client id>/roles/<id>/details; description unless a console message key",
+    "source.go addRealm edges: realm CONTAINS top-level groups, clients and realm roles; parent group CONTAINS child; group DEPENDS_ON each catalogued assigned role (offline_access on platform is built in so no edge); client CONTAINS its roles; composite role FEEDS each catalogued role it gives",
+    "AssetMRN(type, Keycloak, id): segments lower-cased; tags = config tags (e2e). Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/realm/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000a001",
+      "type": "Realm",
+      "name": "acme",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "realm_id": "e2e00000-0000-4000-8000-00000000a001",
+        "realm": "acme",
+        "display_name": "Acme Corp",
+        "enabled": true,
+        "sso_session_idle_timeout": 1800,
+        "sso_session_max_lifespan": 36000,
+        "admin_events_enabled": true,
+        "identity_providers": [
+          "corp-oidc"
+        ],
+        "url": "${URL}/admin/acme/console/#/acme/realm-settings"
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d006",
+      "type": "Group",
+      "name": "/contractors",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "e2e00000-0000-4000-8000-00000000d006",
+        "path": "/contractors",
+        "group_name": "contractors",
+        "realm": "acme",
+        "url": "${URL}/admin/acme/console/#/acme/groups/e2e00000-0000-4000-8000-00000000d006"
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d001",
+      "type": "Group",
+      "name": "/engineering",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "e2e00000-0000-4000-8000-00000000d001",
+        "path": "/engineering",
+        "group_name": "engineering",
+        "realm": "acme",
+        "url": "${URL}/admin/acme/console/#/acme/groups/e2e00000-0000-4000-8000-00000000d001",
+        "sub_groups": [
+          "/engineering/data",
+          "/engineering/platform"
+        ],
+        "realm_roles": [
+          "data-reader"
+        ],
+        "attribute_keys": [
+          "cost_centre",
+          "slack_channel"
+        ],
+        "members": [
+          "Grace Hopper <grace@acme.test>"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d005",
+      "type": "Group",
+      "name": "/finance",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "e2e00000-0000-4000-8000-00000000d005",
+        "path": "/finance",
+        "group_name": "finance",
+        "realm": "acme",
+        "url": "${URL}/admin/acme/console/#/acme/groups/e2e00000-0000-4000-8000-00000000d005",
+        "client_roles": [
+          "orders-api/orders-reader"
+        ],
+        "members": [
+          "Grace Hopper <grace@acme.test>"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d002",
+      "type": "Group",
+      "name": "/engineering/data",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "e2e00000-0000-4000-8000-00000000d002",
+        "path": "/engineering/data",
+        "group_name": "data",
+        "realm": "acme",
+        "url": "${URL}/admin/acme/console/#/acme/groups/e2e00000-0000-4000-8000-00000000d001/e2e00000-0000-4000-8000-00000000d002",
+        "sub_groups": [
+          "/engineering/data/oncall"
+        ],
+        "realm_roles": [
+          "data-writer"
+        ],
+        "client_roles": [
+          "orders-api/orders-admin"
+        ],
+        "members": [
+          "Ada Lovelace <ada@acme.test>"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d004",
+      "type": "Group",
+      "name": "/engineering/platform",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "e2e00000-0000-4000-8000-00000000d004",
+        "path": "/engineering/platform",
+        "group_name": "platform",
+        "realm": "acme",
+        "url": "${URL}/admin/acme/console/#/acme/groups/e2e00000-0000-4000-8000-00000000d001/e2e00000-0000-4000-8000-00000000d004",
+        "realm_roles": [
+          "offline_access"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d003",
+      "type": "Group",
+      "name": "/engineering/data/oncall",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "e2e00000-0000-4000-8000-00000000d003",
+        "path": "/engineering/data/oncall",
+        "group_name": "oncall",
+        "realm": "acme",
+        "url": "${URL}/admin/acme/console/#/acme/groups/e2e00000-0000-4000-8000-00000000d001/e2e00000-0000-4000-8000-00000000d002/e2e00000-0000-4000-8000-00000000d003"
+      }
+    },
+    {
+      "mrn": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c001",
+      "type": "Client",
+      "name": "orders-api",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": "Order management service",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "client_id": "orders-api",
+        "id": "e2e00000-0000-4000-8000-00000000c001",
+        "realm": "acme",
+        "protocol": "openid-connect",
+        "access_type": "confidential",
+        "enabled": true,
+        "service_account": false,
+        "url": "${URL}/admin/acme/console/#/acme/clients/e2e00000-0000-4000-8000-00000000c001/settings",
+        "display_name": "Orders API",
+        "root_url": "https://orders.acme.test",
+        "redirect_uris": [
+          "https://orders.acme.test/callback",
+          "https://orders.acme.test/silent"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c002",
+      "type": "Client",
+      "name": "orders-web",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "client_id": "orders-web",
+        "id": "e2e00000-0000-4000-8000-00000000c002",
+        "realm": "acme",
+        "protocol": "openid-connect",
+        "access_type": "public",
+        "enabled": true,
+        "service_account": false,
+        "url": "${URL}/admin/acme/console/#/acme/clients/e2e00000-0000-4000-8000-00000000c002/settings",
+        "root_url": "https://shop.acme.test",
+        "redirect_uris": [
+          "https://shop.acme.test/*"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c003",
+      "type": "Client",
+      "name": "legacy-portal",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "client_id": "legacy-portal",
+        "id": "e2e00000-0000-4000-8000-00000000c003",
+        "realm": "acme",
+        "protocol": "openid-connect",
+        "access_type": "confidential",
+        "enabled": false,
+        "service_account": false,
+        "url": "${URL}/admin/acme/console/#/acme/clients/e2e00000-0000-4000-8000-00000000c003/settings"
+      }
+    },
+    {
+      "mrn": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c004",
+      "type": "Client",
+      "name": "marmot",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "client_id": "marmot",
+        "id": "e2e00000-0000-4000-8000-00000000c004",
+        "realm": "acme",
+        "protocol": "openid-connect",
+        "access_type": "confidential",
+        "enabled": true,
+        "service_account": true,
+        "url": "${URL}/admin/acme/console/#/acme/clients/e2e00000-0000-4000-8000-00000000c004/settings",
+        "display_name": "Marmot catalog"
+      }
+    },
+    {
+      "mrn": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c005",
+      "type": "Client",
+      "name": "marmot-tools",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "client_id": "marmot-tools",
+        "id": "e2e00000-0000-4000-8000-00000000c005",
+        "realm": "acme",
+        "protocol": "openid-connect",
+        "access_type": "confidential",
+        "enabled": true,
+        "service_account": true,
+        "url": "${URL}/admin/acme/console/#/acme/clients/e2e00000-0000-4000-8000-00000000c005/settings"
+      }
+    },
+    {
+      "mrn": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b001",
+      "type": "Role",
+      "name": "data-reader",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": "Reads the analytics warehouse",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "role_id": "e2e00000-0000-4000-8000-00000000b001",
+        "role_name": "data-reader",
+        "realm": "acme",
+        "composite": false,
+        "role_type": "realm",
+        "url": "${URL}/admin/acme/console/#/acme/roles/e2e00000-0000-4000-8000-00000000b001/details"
+      }
+    },
+    {
+      "mrn": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b002",
+      "type": "Role",
+      "name": "data-writer",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": "Writes to the analytics warehouse",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "role_id": "e2e00000-0000-4000-8000-00000000b002",
+        "role_name": "data-writer",
+        "realm": "acme",
+        "composite": true,
+        "role_type": "realm",
+        "url": "${URL}/admin/acme/console/#/acme/roles/e2e00000-0000-4000-8000-00000000b002/details",
+        "composites": [
+          "data-reader",
+          "orders-api/orders-reader"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b101",
+      "type": "Role",
+      "name": "orders-api/orders-reader",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": "Reads orders",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "role_id": "e2e00000-0000-4000-8000-00000000b101",
+        "role_name": "orders-reader",
+        "realm": "acme",
+        "composite": false,
+        "role_type": "client",
+        "client_id": "orders-api",
+        "url": "${URL}/admin/acme/console/#/acme/clients/e2e00000-0000-4000-8000-00000000c001/roles/e2e00000-0000-4000-8000-00000000b101/details"
+      }
+    },
+    {
+      "mrn": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b102",
+      "type": "Role",
+      "name": "orders-api/orders-admin",
+      "providers": [
+        "Keycloak"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "role_id": "e2e00000-0000-4000-8000-00000000b102",
+        "role_name": "orders-admin",
+        "realm": "acme",
+        "composite": true,
+        "role_type": "client",
+        "client_id": "orders-api",
+        "url": "${URL}/admin/acme/console/#/acme/clients/e2e00000-0000-4000-8000-00000000c001/roles/e2e00000-0000-4000-8000-00000000b102/details",
+        "composites": [
+          "orders-api/orders-reader"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/realm/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000a001",
+      "target": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d006",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/realm/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000a001",
+      "target": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/realm/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000a001",
+      "target": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d005",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d001",
+      "target": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d001",
+      "target": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d004",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d002",
+      "target": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d003",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d001",
+      "target": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b001",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d005",
+      "target": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b101",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d002",
+      "target": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b002",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/group/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000d002",
+      "target": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b102",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/realm/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000a001",
+      "target": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/realm/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000a001",
+      "target": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/realm/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000a001",
+      "target": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c003",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/realm/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000a001",
+      "target": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c004",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/realm/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000a001",
+      "target": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c005",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/realm/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000a001",
+      "target": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/realm/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000a001",
+      "target": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c001",
+      "target": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b101",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/client/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000c001",
+      "target": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b102",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b002",
+      "target": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b002",
+      "target": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b101",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b102",
+      "target": "mrn://asset/role/keycloak@${ZONE}/e2e00000-0000-4000-8000-00000000b101",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 16,
+    "lineage_created": 22
+  }
+}

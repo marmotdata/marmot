@@ -436,6 +436,12 @@ export const plugins: Plugin[] = [
     icon: "mdi:workflow",
   },
   {
+    id: "keycloak",
+    name: "Keycloak",
+    description: "Discover realms, groups, clients and roles from Keycloak, with sub-groups, role assignments and composite roles as lineage",
+    icon: "simple-icons:keycloak",
+  },
+  {
     id: "kinesis",
     name: "Kinesis",
     description: "Discover Kinesis Data Streams from AWS accounts",

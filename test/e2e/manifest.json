@@ -1454,6 +1454,17 @@
         "osixia/openldap@sha256:b804ae8b3f3e50be7315916e929ad7b21897a2f7eb3a482096967f509c61d264 # osixia/openldap:2.6.15"
       ],
       "notes": "real OpenLDAP 2.6 seeded from LDIF; the member tools run against it over the plugin protocol"
+    },
+    "keycloak": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "keycloak",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "quay.io/keycloak/keycloak@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 # quay.io/keycloak/keycloak:26.8.3"
+      ],
+      "notes": "Real Keycloak in start-dev with H2, seeded by realm import; about 740 MB with a 320 MB heap"
     }
   },
   "suites": {
