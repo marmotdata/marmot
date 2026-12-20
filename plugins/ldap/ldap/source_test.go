@@ -1,6 +1,7 @@
 package ldap
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"slices"
@@ -9,6 +10,8 @@ import (
 
 	goldap "github.com/go-ldap/ldap/v3"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -33,26 +36,26 @@ func openLDAPEntries() []*goldap.Entry {
 	}
 	return []*goldap.Entry{
 		entry(suffix, map[string][]string{"objectClass": {"dcObject", "organization"}, "dc": {"example"}}),
-		entry("ou=People,"+suffix, map[string][]string{"objectClass": {"organizationalUnit"}, "ou": {"People"}}),
-		entry("ou=Groups,"+suffix, map[string][]string{"objectClass": {"organizationalUnit"}, "ou": {"Groups"}, "description": {"All groups"}}),
-		entry("ou=Eng, ou=Groups,"+suffix, map[string][]string{"objectClass": {"organizationalUnit"}, "ou": {"Eng"}}),
+		entry("ou=People,"+suffix, map[string][]string{"objectClass": {"organizationalUnit"}, "ou": {"People"}, "entryUUID": {uuidPeople}}),
+		entry("ou=Groups,"+suffix, map[string][]string{"objectClass": {"organizationalUnit"}, "ou": {"Groups"}, "description": {"All groups"}, "entryUUID": {uuidGroups}}),
+		entry("ou=Eng, ou=Groups,"+suffix, map[string][]string{"objectClass": {"organizationalUnit"}, "ou": {"Eng"}, "entryUUID": {uuidEng}}),
 		person("ada", "Ada Lovelace", "Ada L.", "ada@example.org"),
 		person("grace", "Grace Hopper", "", "grace@example.org"),
 		person("linus", "Linus Torvalds", "", ""),
 		entry("cn=SRE,ou=Eng,ou=Groups,"+suffix, map[string][]string{
-			"objectClass": {"groupOfNames"}, "cn": {"SRE"}, "member": {"uid=grace,ou=People," + suffix},
+			"objectClass": {"groupOfNames"}, "cn": {"SRE"}, "entryUUID": {uuidSRE}, "member": {"uid=grace,ou=People," + suffix},
 		}),
 		entry("cn=Platform,ou=Eng,ou=Groups,"+suffix, map[string][]string{
 			"objectClass": {"groupOfNames", "extensibleObject"}, "cn": {"Platform", "Platform team"}, "description": {"Builds the platform"},
-			"mail": {"platform@example.org"}, "owner": {"uid=grace,ou=People," + suffix},
+			"entryUUID": {strings.ToUpper(uuidPlatform)}, "mail": {"platform@example.org"}, "owner": {"uid=grace,ou=People," + suffix},
 			"member": {"uid=ada,ou=People," + suffix, "CN=SRE, OU=Eng,ou=Groups," + suffix, "uid=gone,ou=People," + suffix},
 		}),
 		entry("cn=Data,ou=Groups,"+suffix, map[string][]string{
-			"objectClass": {"groupOfUniqueNames"}, "cn": {"Data"},
+			"objectClass": {"groupOfUniqueNames"}, "cn": {"Data"}, "entryUUID": {uuidData},
 			"uniqueMember": {"uid=ada,ou=People," + suffix + "#'0101'B", "cn=Platform,ou=Eng,ou=Groups," + suffix},
 		}),
 		entry("cn=devs,ou=Groups,"+suffix, map[string][]string{
-			"objectClass": {"posixGroup"}, "cn": {"devs"}, "gidNumber": {"5000"}, "memberUid": {"linus", "ada", "ghost"},
+			"objectClass": {"posixGroup"}, "cn": {"devs"}, "gidNumber": {"5000"}, "entryUUID": {uuidDevs}, "memberUid": {"linus", "ada", "ghost"},
 		}),
 	}
 }
@@ -98,14 +101,25 @@ func edges(res *pluginsdk.DiscoveryResult) []string {
 	return out
 }
 
+// Each entry's entryUUID, which OpenLDAP keeps across renames and moves.
 const (
-	mrnGroups   = "mrn://asset/organizationalunit/ldap/ou=groups,dc=example,dc=org"
-	mrnPeople   = "mrn://asset/organizationalunit/ldap/ou=people,dc=example,dc=org"
-	mrnEng      = "mrn://asset/organizationalunit/ldap/ou=eng,ou=groups,dc=example,dc=org"
-	mrnSRE      = "mrn://asset/group/ldap/cn=sre,ou=eng,ou=groups,dc=example,dc=org"
-	mrnPlatform = "mrn://asset/group/ldap/cn=platform,ou=eng,ou=groups,dc=example,dc=org"
-	mrnData     = "mrn://asset/group/ldap/cn=data,ou=groups,dc=example,dc=org"
-	mrnDevs     = "mrn://asset/group/ldap/cn=devs,ou=groups,dc=example,dc=org"
+	uuidGroups   = "0a5b7c1e-1f2d-4e3a-9b8c-000000000001"
+	uuidPeople   = "0a5b7c1e-1f2d-4e3a-9b8c-000000000002"
+	uuidEng      = "0a5b7c1e-1f2d-4e3a-9b8c-000000000003"
+	uuidSRE      = "0a5b7c1e-1f2d-4e3a-9b8c-000000000004"
+	uuidPlatform = "0a5b7c1e-1f2d-4e3a-9b8c-00000000000a"
+	uuidData     = "0a5b7c1e-1f2d-4e3a-9b8c-000000000006"
+	uuidDevs     = "0a5b7c1e-1f2d-4e3a-9b8c-000000000007"
+)
+
+const (
+	mrnGroups   = "mrn://asset/organizationalunit/ldap/" + uuidGroups
+	mrnPeople   = "mrn://asset/organizationalunit/ldap/" + uuidPeople
+	mrnEng      = "mrn://asset/organizationalunit/ldap/" + uuidEng
+	mrnSRE      = "mrn://asset/group/ldap/" + uuidSRE
+	mrnPlatform = "mrn://asset/group/ldap/" + uuidPlatform
+	mrnData     = "mrn://asset/group/ldap/" + uuidData
+	mrnDevs     = "mrn://asset/group/ldap/" + uuidDevs
 )
 
 func TestDiscoverOpenLDAP(t *testing.T) {
@@ -149,20 +163,20 @@ func TestDiscoverOpenLDAP(t *testing.T) {
 	assert.Equal(t, []string{"Grace Hopper <grace@example.org>"}, assets[mrnSRE].Metadata["members"])
 
 	assert.Equal(t, []string{
-		mrnPlatform + " FEEDS " + mrnData,
 		mrnSRE + " FEEDS " + mrnPlatform,
-		mrnEng + " CONTAINS " + mrnPlatform,
-		mrnEng + " CONTAINS " + mrnSRE,
+		mrnPlatform + " FEEDS " + mrnData,
 		mrnGroups + " CONTAINS " + mrnData,
 		mrnGroups + " CONTAINS " + mrnDevs,
 		mrnGroups + " CONTAINS " + mrnEng,
+		mrnEng + " CONTAINS " + mrnSRE,
+		mrnEng + " CONTAINS " + mrnPlatform,
 	}, edges(res))
 
 	// Every search asks for named attributes, and only these.
 	for _, s := range f.searches {
 		assert.NotEmpty(t, s.Attributes, "search %s %s", s.BaseDN, s.Filter)
 	}
-	assert.Equal(t, []string{"cn", "description", "displayname", "gidnumber", "mail", "member", "memberuid", "objectclass", "ou", "owner", "supportedcapabilities", "uniquemember"}, f.requestedAttrs())
+	assert.Equal(t, []string{"cn", "description", "displayname", "entryuuid", "gidnumber", "mail", "member", "memberuid", "objectclass", "ou", "owner", "supportedcapabilities", "uniquemember"}, f.requestedAttrs())
 	raw, err := json.Marshal(res)
 	require.NoError(t, err)
 	for _, trap := range []string{"7946", "Secret title", "4242", "boss", "SSHA", "binary"} {
@@ -310,4 +324,84 @@ func TestCanonicalDNs(t *testing.T) {
 	assert.Equal(t, "uid=ada,dc=example", memberDN("uid=ada,dc=example#'0101'B"))
 	_, err = key("")
 	assert.Error(t, err)
+}
+
+func TestRenameAndMoveKeepTheMRN(t *testing.T) {
+	cfg := with(baseConfig(), "include_members", true)
+	before, err := sourceFor(newFakeDir(t, openLDAPEntries()...)).Discover(context.Background(), cfg)
+	require.NoError(t, err)
+	require.Contains(t, byMRN(before), mrnSRE)
+
+	// SRE is renamed to Reliability and moved from Eng to Groups; its entryUUID stays.
+	entries := openLDAPEntries()
+	for i, e := range entries {
+		switch {
+		case strings.HasPrefix(e.DN, "cn=SRE,"):
+			e.DN = "cn=Reliability,ou=Groups," + suffix
+			entries[i] = e
+		case strings.HasPrefix(e.DN, "cn=Platform,"):
+			for _, a := range e.Attributes {
+				if a.Name == "member" {
+					a.Values[1] = "cn=Reliability,ou=Groups," + suffix
+				}
+			}
+		}
+	}
+	after, err := sourceFor(newFakeDir(t, entries...)).Discover(context.Background(), cfg)
+	require.NoError(t, err)
+	assets := byMRN(after)
+	require.Len(t, assets, 7)
+	sre := assets[mrnSRE]
+	assert.Equal(t, "Reliability", *sre.Name)
+	assert.Equal(t, "cn=Reliability,ou=Groups,dc=example,dc=org", sre.Metadata["dn"])
+	assert.Contains(t, edges(after), mrnGroups+" CONTAINS "+mrnSRE)
+	assert.NotContains(t, edges(after), mrnEng+" CONTAINS "+mrnSRE)
+	assert.Contains(t, edges(after), mrnSRE+" FEEDS "+mrnPlatform)
+}
+
+func TestEntriesWithoutAnIDAreNamedByDN(t *testing.T) {
+	var buf bytes.Buffer
+	saved := log.Logger
+	log.Logger = zerolog.New(&buf)
+	t.Cleanup(func() { log.Logger = saved })
+
+	// Data has no entryUUID and devs has a value that is not a UUID, as a server too old to keep one might give.
+	entries := openLDAPEntries()
+	for _, e := range entries {
+		for _, a := range e.Attributes {
+			if a.Name != "entryUUID" {
+				continue
+			}
+			switch {
+			case strings.HasPrefix(e.DN, "cn=Data,"):
+				a.Name = "notEntryUUID"
+			case strings.HasPrefix(e.DN, "cn=devs,"):
+				a.Values, a.ByteValues = []string{"not-a-uuid"}, [][]byte{[]byte("not-a-uuid")}
+			}
+		}
+	}
+	res, err := sourceFor(newFakeDir(t, entries...)).Discover(context.Background(), baseConfig())
+	require.NoError(t, err)
+	assets := byMRN(res)
+	require.Len(t, assets, 7)
+	byDN := map[string]string{
+		"mrn://asset/group/ldap/cn=data,ou=groups,dc=example,dc=org": "Data",
+		"mrn://asset/group/ldap/cn=devs,ou=groups,dc=example,dc=org": "devs",
+	}
+	for m, name := range byDN {
+		require.Contains(t, assets, m)
+		assert.Equal(t, name, *assets[m].Name)
+	}
+	assert.Contains(t, assets, mrnPlatform, "the others keep their entryUUID, upper case or not")
+	assert.Contains(t, edges(res), mrnPlatform+" FEEDS mrn://asset/group/ldap/cn=data,ou=groups,dc=example,dc=org")
+
+	var warnings []string
+	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+		if strings.Contains(line, `"level":"warn"`) {
+			warnings = append(warnings, line)
+		}
+	}
+	require.Len(t, warnings, 1, "one warning for the run, not one per entry")
+	assert.Contains(t, warnings[0], `"entries":2`)
+	assert.Contains(t, warnings[0], "entryUUID")
 }

@@ -3,6 +3,7 @@ package ldap
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
@@ -150,6 +151,8 @@ type flavour struct {
 	memberUIDAttr string
 	ownerAttr     string
 	loginAttr     string
+	// idAttr is the operational attribute holding an entry's permanent ID, which survives renames and moves.
+	idAttr string
 }
 
 const (
@@ -165,6 +168,7 @@ var flavours = map[string]flavour{
 		memberUIDAttr: "memberUid",
 		ownerAttr:     "owner",
 		loginAttr:     "uid",
+		idAttr:        "entryUUID",
 	},
 	flavourAD: {
 		name:          flavourAD,
@@ -172,7 +176,33 @@ var flavours = map[string]flavour{
 		memberDNAttrs: []string{"member"},
 		ownerAttr:     "managedBy",
 		loginAttr:     "sAMAccountName",
+		idAttr:        "objectGUID",
 	},
+}
+
+// uuidForm matches a UUID in its canonical string form, as OpenLDAP writes entryUUID.
+var uuidForm = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// entryID is an entry's permanent ID in canonical lower-case UUID form: entryUUID in OpenLDAP, and objectGUID in Active Directory decoded from its binary form. It is "" when the entry has none or the value is malformed.
+func (f flavour) entryID(e *goldap.Entry) string {
+	switch f.idAttr {
+	case "objectGUID":
+		return guidString(e.GetEqualFoldRawAttributeValue(f.idAttr))
+	case "entryUUID":
+		if v := strings.TrimSpace(e.GetEqualFoldAttributeValue(f.idAttr)); uuidForm.MatchString(v) {
+			return strings.ToLower(v)
+		}
+	}
+	return ""
+}
+
+// guidString decodes Active Directory's 16-byte objectGUID to its canonical string. The first three fields are stored little-endian and the last eight bytes in order, so bytes 00 11 22 33 44 55 66 77 88 99 aa bb cc dd ee ff read as 33221100-5544-7766-8899-aabbccddeeff.
+func guidString(b []byte) string {
+	if len(b) != 16 {
+		return ""
+	}
+	return fmt.Sprintf("%08x-%04x-%04x-%x-%x",
+		binary.LittleEndian.Uint32(b[0:4]), binary.LittleEndian.Uint16(b[4:6]), binary.LittleEndian.Uint16(b[6:8]), b[8:10], b[10:16])
 }
 
 // groupFilter matches the flavour's groups, narrowed by an extra filter from the config.

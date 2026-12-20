@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package ldap tests the ldap plugin against a real OpenLDAP 2.6 seeded from fixture/seed.ldif. It runs the plugin through Marmot as a pipeline run and checks what lands against expected.json, then that a second run changes nothing, that the member tools work against the real server over the plugin protocol with fixture/toolcall, that a run with the server unreachable withdraws nothing and that a group deleted from the directory is removed.
+// Package ldap tests the ldap plugin against a real OpenLDAP 2.6 seeded from fixture/seed.ldif. It runs the plugin through Marmot as a pipeline run and checks what lands against expected.json, then that a second run changes nothing, that the member tools work against the real server over the plugin protocol with fixture/toolcall, that a run with the server unreachable withdraws nothing, that a group deleted from the directory is removed and that a renamed group keeps its asset.
 package ldap
 
 import (
@@ -28,7 +28,22 @@ const (
 	sreDN    = "cn=SRE,ou=Engineering,ou=Groups," + suffix
 	devsDN   = "cn=developers,ou=Groups," + suffix
 	linusDN  = "uid=linus,ou=People," + suffix
+	// dataPlatformDN and dataEngineeringDN are the group fixture/rename.ldif renames, before and after.
+	dataPlatformDN    = "cn=Data Platform,ou=Groups," + suffix
+	dataEngineeringDN = "cn=Data Engineering,ou=Groups," + suffix
 )
+
+// idEntries maps each expected.json placeholder to the entry whose entryUUID fills it. The server assigns entryUUIDs when the seed is loaded, so they differ on every run and are read back from the directory.
+var idEntries = map[string]string{
+	"UUID_PEOPLE":        "ou=People," + suffix,
+	"UUID_GROUPS":        "ou=Groups," + suffix,
+	"UUID_ENGINEERING":   "ou=Engineering,ou=Groups," + suffix,
+	"UUID_SRE":           sreDN,
+	"UUID_PLATFORM":      "cn=Platform,ou=Engineering,ou=Groups," + suffix,
+	"UUID_DATA_PLATFORM": dataPlatformDN,
+	"UUID_DEVELOPERS":    devsDN,
+	"UUID_FINANCE":       "cn=Finance,ou=Groups," + suffix,
+}
 
 func TestMain(m *testing.M) {
 	code := m.Run()
@@ -52,6 +67,19 @@ func members(t *testing.T, group string) string {
 	return fx.Exec(t, "openldap", nil, "ldapsearch", "-x", "-LLL", "-o", "ldif-wrap=no", "-H", "ldap://127.0.0.1:3890", "-D", adminDN, "-w", password, "-b", group, "-s", "base", "member")
 }
 
+// entryUUID reads an entry's entryUUID straight from the server.
+func entryUUID(t *testing.T, dn string) string {
+	t.Helper()
+	out := fx.Exec(t, "openldap", nil, "ldapsearch", "-x", "-LLL", "-o", "ldif-wrap=no", "-H", "ldap://127.0.0.1:3890", "-D", adminDN, "-w", password, "-b", dn, "-s", "base", "entryUUID")
+	for _, line := range strings.Split(out, "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "entryUUID: "); ok && v != "" {
+			return v
+		}
+	}
+	t.Fatalf("%s has no entryUUID:\n%s", dn, out)
+	return ""
+}
+
 func TestLDAP(t *testing.T) {
 	c := harness.NewClient(t)
 	harness.RequireLocal(t, c.T)
@@ -61,7 +89,11 @@ func TestLDAP(t *testing.T) {
 	if harness.Breaking() {
 		ldapmodify(t, "fixture/break.ldif", false)
 	}
-	want := harness.LoadExpected(t, fx.Path("expected.json"), map[string]string{"ZONE": zone})
+	vars := map[string]string{"ZONE": zone}
+	for name, dn := range idEntries {
+		vars[name] = entryUUID(t, dn)
+	}
+	want := harness.LoadExpected(t, fx.Path("expected.json"), vars)
 
 	config := map[string]any{
 		"url": "ldap://127.0.0.1:" + fx.Port(t, "openldap", 3890), "start_tls": false, "base_dn": suffix,
@@ -103,13 +135,66 @@ func TestLDAP(t *testing.T) {
 
 	// Removal: Finance leaves the directory, so its asset and the CONTAINS edge to it go.
 	ldapmodify(t, "fixture/remove.ldif", false)
-	gone := "mrn://asset/group/ldap@" + zone + "/cn=finance,ou=groups,dc=e2e,dc=example"
+	gone := "mrn://asset/group/ldap@" + zone + "/" + vars["UUID_FINANCE"]
 	third := c.RunPipeline(t, p.ID, 2*time.Minute)
 	harness.RequireSucceeded(t, third)
 	if third.AssetsDeleted != 1 {
 		t.Errorf("run after Finance was deleted deleted %d assets, want 1", third.AssetsDeleted)
 	}
-	harness.AssertCatalog(t, c, want.Without(gone), gone)
+	afterRemoval := want.Without(gone)
+	harness.AssertCatalog(t, c, afterRemoval, gone)
+
+	t.Run("Rename", func(t *testing.T) { testRename(t, c, p, afterRemoval, vars) })
+}
+
+// testRename renames Data Platform to Data Engineering, then checks that the next run updates the same asset in place: same MRN, new name and DN, the same lineage, and nothing created or withdrawn.
+func testRename(t *testing.T, c *harness.Client, p *harness.Pipeline, before *harness.Expected, vars map[string]string) {
+	ldapmodify(t, "fixture/rename.ldif", false)
+	if got := entryUUID(t, dataEngineeringDN); got != vars["UUID_DATA_PLATFORM"] {
+		t.Fatalf("the server gave the renamed group entryUUID %s, not its old %s, so the rename cannot test anything", got, vars["UUID_DATA_PLATFORM"])
+	}
+
+	mrn := "mrn://asset/group/ldap@" + zone + "/" + vars["UUID_DATA_PLATFORM"]
+	want := &harness.Expected{Plugin: before.Plugin, Lineage: before.Lineage}
+	renamed := false
+	for _, a := range before.Assets {
+		if a.MRN == mrn {
+			a.Name = "Data Engineering"
+			metadata := map[string]any{}
+			for k, v := range a.Metadata {
+				metadata[k] = v
+			}
+			metadata["dn"] = dataEngineeringDN
+			a.Metadata = metadata
+			renamed = true
+		}
+		want.Assets = append(want.Assets, a)
+	}
+	if !renamed {
+		t.Fatalf("expected.json has no asset %s", mrn)
+	}
+
+	run := c.RunPipeline(t, p.ID, 2*time.Minute)
+	harness.RequireSucceeded(t, run)
+	if run.AssetsCreated != 0 || run.AssetsDeleted != 0 {
+		t.Errorf("run after the rename created %d and deleted %d assets, want neither", run.AssetsCreated, run.AssetsDeleted)
+	}
+	updated := false
+	for _, ent := range c.RunEntities(t, run.ID) {
+		if ent.EntityType != "asset" {
+			continue
+		}
+		if ent.Status == "created" || ent.Status == "deleted" {
+			t.Errorf("run after the rename recorded asset %s as %s", ent.EntityMRN, ent.Status)
+		}
+		if ent.EntityMRN == mrn && ent.Status == "updated" {
+			updated = true
+		}
+	}
+	if !updated {
+		t.Errorf("run after the rename did not record %s as updated", mrn)
+	}
+	harness.AssertCatalog(t, c, want)
 }
 
 func buildPlugin(t *testing.T) string {

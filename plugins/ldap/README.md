@@ -12,6 +12,6 @@ Tools that add and remove members need write access to the member attribute of t
 
 ## Naming
 
-Groups and organisational units are named by their DN, for example `mrn://asset/group/ldap/cn=platform,ou=groups,dc=example,dc=com`. Renaming or moving an entry changes its DN, so the catalog sees a new asset and withdraws the old one.
+Groups and organisational units are named by their permanent ID, `entryUUID` in OpenLDAP and `objectGUID` in Active Directory, for example `mrn://asset/group/ldap/33221100-5544-7766-8899-aabbccddeeff`. Renaming an entry or moving it to another organisational unit keeps its asset and everything people added to it, and its new name and DN replace the old ones. An entry on a server too old to keep either ID is named by its DN instead, so renaming or moving it replaces its asset, and each run logs a warning saying how many entries this affects.
 
 A group's name is its cn, which is what a single sign-on provider backed by the directory usually sends in the `groups` claim, and its full DN is kept with it. When that provider is also Marmot's single sign-on, map the group to a team in the single sign-on settings and its members join the team as they sign in, so the catalogued group and the team that owns assets share one name.

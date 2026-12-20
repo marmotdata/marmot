@@ -189,7 +189,7 @@ func (s *Source) open(config *Config) (*session, error) {
 
 // groupAttrs are the only attributes read from a group.
 func (ss *session) groupAttrs() []string {
-	attrs := []string{"cn", "description", "objectClass", "mail", "gidNumber", ss.f.ownerAttr}
+	attrs := []string{"cn", "description", "objectClass", "mail", "gidNumber", ss.f.ownerAttr, ss.f.idAttr}
 	attrs = append(attrs, ss.f.memberDNAttrs...)
 	if ss.f.memberUIDAttr != "" {
 		attrs = append(attrs, ss.f.memberUIDAttr)
@@ -214,7 +214,7 @@ func (ss *session) searchGroups() ([]*goldap.Entry, error) {
 
 func (ss *session) searchOUs() ([]*goldap.Entry, error) {
 	entries, err := ss.d.search(goldap.NewSearchRequest(ss.config.OUBaseDN, goldap.ScopeWholeSubtree, goldap.NeverDerefAliases, 0, 0, false,
-		and("(objectClass=organizationalUnit)", ss.config.OUFilter), []string{"ou", "description"}, nil))
+		and("(objectClass=organizationalUnit)", ss.config.OUFilter), []string{"ou", "description", ss.f.idAttr}, nil))
 	if err != nil {
 		return nil, fmt.Errorf("searching for organisational units under %s: %w", ss.config.OUBaseDN, err)
 	}
@@ -429,7 +429,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 				continue
 			}
 			kept = append(kept, e)
-			b.ouMRN[k] = config.AssetMRN(ouType, provider, mustCanonical(e.DN))
+			b.ouMRN[k] = b.assetMRN(ss, ouType, e)
 		}
 	}
 
@@ -450,7 +450,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 			return nil, err
 		}
 		groups = append(groups, g)
-		b.groupMRN[g.key] = config.AssetMRN(groupType, provider, mustCanonical(e.DN))
+		b.groupMRN[g.key] = b.assetMRN(ss, groupType, e)
 	}
 
 	for _, e := range kept {
@@ -466,12 +466,25 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 	}
 
+	if b.namedByDN > 0 {
+		log.Warn().Str("directory", ss.f.name).Int("entries", b.namedByDN).
+			Msgf("entries without %s are named by their DN, so renaming or moving one replaces its asset", ss.f.idAttr)
+	}
 	log.Info().
 		Str("directory", ss.f.name).
 		Int("assets", len(b.result.Assets)).
 		Int("lineage", len(b.result.Lineage)).
 		Msg("LDAP discovery completed")
 	return b.result, nil
+}
+
+// assetMRN names an entry by its permanent ID, so renaming or moving it in the directory keeps its asset. An entry without one, on a server too old to keep it, is named by its normalised DN instead.
+func (b *builder) assetMRN(ss *session, assetType string, e *goldap.Entry) string {
+	if id := ss.f.entryID(e); id != "" {
+		return b.config.AssetMRN(assetType, provider, id)
+	}
+	b.namedByDN++
+	return b.config.AssetMRN(assetType, provider, mustCanonical(e.DN))
 }
 
 // mustCanonical is canonical for a DN already checked with key.
@@ -487,6 +500,8 @@ type builder struct {
 	ouMRN    map[string]string
 	groupMRN map[string]string
 	edges    map[string]bool
+	// namedByDN counts entries without a permanent ID, warned about once per run.
+	namedByDN int
 }
 
 func newBuilder(config *Config) *builder {

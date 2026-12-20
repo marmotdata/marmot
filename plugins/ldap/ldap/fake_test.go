@@ -39,7 +39,11 @@ func entry(dn string, attrs map[string][]string) *goldap.Entry {
 	slices.Sort(names)
 	e := &goldap.Entry{DN: dn}
 	for _, n := range names {
-		e.Attributes = append(e.Attributes, &goldap.EntryAttribute{Name: n, Values: attrs[n]})
+		a := &goldap.EntryAttribute{Name: n, Values: attrs[n]}
+		for _, v := range attrs[n] {
+			a.ByteValues = append(a.ByteValues, []byte(v))
+		}
+		e.Attributes = append(e.Attributes, a)
 	}
 	return e
 }
@@ -105,7 +109,7 @@ func project(e *goldap.Entry, attrs []string) *goldap.Entry {
 		for _, want := range attrs {
 			base, _, _ := strings.Cut(want, ";")
 			if strings.EqualFold(a.Name, base) {
-				out.Attributes = append(out.Attributes, &goldap.EntryAttribute{Name: a.Name, Values: slices.Clone(a.Values)})
+				out.Attributes = append(out.Attributes, &goldap.EntryAttribute{Name: a.Name, Values: slices.Clone(a.Values), ByteValues: slices.Clone(a.ByteValues)})
 				break
 			}
 		}

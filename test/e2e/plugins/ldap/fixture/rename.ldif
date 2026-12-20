@@ -1,0 +1,5 @@
+# The rename step: Data Platform becomes Data Engineering. Its entryUUID stays, so its asset must too.
+dn: cn=Data Platform,ou=Groups,dc=e2e,dc=example
+changetype: modrdn
+newrdn: cn=Data Engineering
+deleteoldrdn: 1

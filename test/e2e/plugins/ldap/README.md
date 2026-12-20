@@ -12,7 +12,10 @@ database's root DN.
 | groupOfUniqueNames | Data Platform (Ada and the Platform group), with a space in its cn and no description |
 | posixGroup | developers, gidNumber 5000, memberUid ada, grace and ghost, who has no entry |
 
-`fixture/remove.ldif` deletes Finance. `fixture/break.ldif` redescribes SRE and removes Platform's mail address.
+The server assigns each entry a new entryUUID when the seed loads, so the test reads them back with `ldapsearch` to fill the
+`UUID_` placeholders in `expected.json`. `fixture/remove.ldif` deletes Finance. `fixture/rename.ldif` renames Data Platform
+to Data Engineering, which must keep its asset. `fixture/break.ldif` redescribes SRE and
+removes Platform's mail address.
 `fixture/toolcall` drives the built plugin over the plugin protocol for the member tools, which the OSS server has no
 endpoint for: it lists developers, adds Linus to SRE by sign-in name and undoes it, checking the server with
 `ldapsearch` in between.

@@ -47,24 +47,24 @@ func adEntries(bigMembers int) []*goldap.Entry {
 	big = append(big, "CN=Ada Lovelace,OU=Staff,"+adSuffix)
 	return []*goldap.Entry{
 		entry(adSuffix, map[string][]string{"objectClass": {"top", "domain", "domainDNS"}}),
-		entry("OU=Staff,"+adSuffix, map[string][]string{"objectClass": {"top", "organizationalUnit"}, "ou": {"Staff"}}),
-		entry("OU=Groups,"+adSuffix, map[string][]string{"objectClass": {"top", "organizationalUnit"}, "ou": {"Groups"}, "description": {"Security and mail groups"}}),
+		entry("OU=Staff,"+adSuffix, map[string][]string{"objectClass": {"top", "organizationalUnit"}, "ou": {"Staff"}, "objectGUID": {guidStaff}}),
+		entry("OU=Groups,"+adSuffix, map[string][]string{"objectClass": {"top", "organizationalUnit"}, "ou": {"Groups"}, "description": {"Security and mail groups"}, "objectGUID": {guidGroupsOU}}),
 		entry("CN=Users,"+adSuffix, map[string][]string{"objectClass": {"top", "container"}, "cn": {"Users"}}),
 		user("ada", "Ada Lovelace", "ada@corp.example.com"),
 		user("grace", "Grace Hopper", "grace@corp.example.com"),
 		entry("CN=Domain Admins,CN=Users,"+adSuffix, map[string][]string{
-			"objectClass": {"top", "group"}, "cn": {"Domain Admins"}, "groupType": {"-2147483646"},
+			"objectClass": {"top", "group"}, "cn": {"Domain Admins"}, "groupType": {"-2147483646"}, "objectGUID": {guidAdmins},
 			"description": {"Designated administrators of the domain"},
 			"member":      {"CN=Grace Hopper,OU=Staff," + adSuffix},
 			"whenChanged": {"20261201120000.0Z"}, "uSNChanged": {"99"},
 		}),
 		entry("CN=Data Engineers,OU=Groups,"+adSuffix, map[string][]string{
-			"objectClass": {"top", "group"}, "cn": {"Data Engineers"}, "groupType": {"-2147483640"},
+			"objectClass": {"top", "group"}, "cn": {"Data Engineers"}, "groupType": {"-2147483640"}, "objectGUID": {guidDataEng},
 			"managedBy": {"CN=Grace Hopper,OU=Staff," + adSuffix}, "mail": {"data-eng@corp.example.com"},
 			"member": {"CN=Ada Lovelace,OU=Staff," + adSuffix, "CN=Domain Admins,CN=Users," + adSuffix},
 		}),
 		entry("CN=All Staff,OU=Groups,"+adSuffix, map[string][]string{
-			"objectClass": {"top", "group"}, "cn": {"All Staff"}, "groupType": {"8"}, "mail": {"all@corp.example.com"},
+			"objectClass": {"top", "group"}, "cn": {"All Staff"}, "groupType": {"8"}, "mail": {"all@corp.example.com"}, "objectGUID": {guidAll},
 			"member": append(big, "CN=Data Engineers,OU=Groups,"+adSuffix),
 		}),
 	}
@@ -77,11 +77,20 @@ func adConfig() pluginsdk.RawConfig {
 	}
 }
 
+// objectGUID values as Active Directory sends them: 16 bytes, the first three fields little-endian.
 const (
-	mrnAdmins  = "mrn://asset/group/ldap/cn=domain-admins,cn=users,dc=corp,dc=example,dc=com"
-	mrnDataEng = "mrn://asset/group/ldap/cn=data-engineers,ou=groups,dc=corp,dc=example,dc=com"
-	mrnAll     = "mrn://asset/group/ldap/cn=all-staff,ou=groups,dc=corp,dc=example,dc=com"
-	mrnADOU    = "mrn://asset/organizationalunit/ldap/ou=groups,dc=corp,dc=example,dc=com"
+	guidGroupsOU = "\x41\x8a\x0c\x5e\x2d\x7b\x19\x4c\x8f\x3e\x6a\x1d\x2b\x3c\x4d\x01"
+	guidAdmins   = "\x41\x8a\x0c\x5e\x2d\x7b\x19\x4c\x8f\x3e\x6a\x1d\x2b\x3c\x4d\x02"
+	guidAll      = "\x41\x8a\x0c\x5e\x2d\x7b\x19\x4c\x8f\x3e\x6a\x1d\x2b\x3c\x4d\x03"
+	guidStaff    = "\x41\x8a\x0c\x5e\x2d\x7b\x19\x4c\x8f\x3e\x6a\x1d\x2b\x3c\x4d\x04"
+	guidDataEng  = "\x00\x11\x22\x33\x44\x55\x66\x77\x88\x99\xaa\xbb\xcc\xdd\xee\xff"
+)
+
+const (
+	mrnAdmins  = "mrn://asset/group/ldap/5e0c8a41-7b2d-4c19-8f3e-6a1d2b3c4d02"
+	mrnDataEng = "mrn://asset/group/ldap/33221100-5544-7766-8899-aabbccddeeff"
+	mrnAll     = "mrn://asset/group/ldap/5e0c8a41-7b2d-4c19-8f3e-6a1d2b3c4d03"
+	mrnADOU    = "mrn://asset/organizationalunit/ldap/5e0c8a41-7b2d-4c19-8f3e-6a1d2b3c4d01"
 )
 
 func TestDiscoverActiveDirectory(t *testing.T) {
@@ -119,8 +128,8 @@ func TestDiscoverActiveDirectory(t *testing.T) {
 	assert.Equal(t, []string{
 		mrnDataEng + " FEEDS " + mrnAll,
 		mrnAdmins + " FEEDS " + mrnDataEng,
-		mrnADOU + " CONTAINS " + mrnAll,
 		mrnADOU + " CONTAINS " + mrnDataEng,
+		mrnADOU + " CONTAINS " + mrnAll,
 	}, edges(res))
 
 	ranged := 0
@@ -132,7 +141,7 @@ func TestDiscoverActiveDirectory(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 2, ranged, "values 1500-2999 and 3000-*")
-	assert.Equal(t, []string{"cn", "description", "displayname", "gidnumber", "grouptype", "mail", "managedby", "member", "objectclass", "ou", "supportedcapabilities"}, f.requestedAttrs())
+	assert.Equal(t, []string{"cn", "description", "displayname", "gidnumber", "grouptype", "mail", "managedby", "member", "objectclass", "objectguid", "ou", "supportedcapabilities"}, f.requestedAttrs())
 	for _, a := range res.Assets {
 		for k := range a.Metadata {
 			assert.NotContains(t, []string{"whenChanged", "uSNChanged", "when_changed"}, k)
@@ -187,4 +196,16 @@ func TestAllValuesRejectsABrokenRange(t *testing.T) {
 	values, err := allValues(f, e, "member")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"CN=A", "CN=B"}, values)
+}
+
+func TestGUIDString(t *testing.T) {
+	assert.Equal(t, "33221100-5544-7766-8899-aabbccddeeff", guidString([]byte(guidDataEng)))
+	assert.Equal(t, "5e0c8a41-7b2d-4c19-8f3e-6a1d2b3c4d01", guidString([]byte(guidGroupsOU)))
+	assert.Equal(t, "", guidString([]byte("\x00\x11\x22")), "not 16 bytes")
+	assert.Equal(t, "", guidString(nil))
+
+	// The ID is read from the raw value, not a string form some servers return for display.
+	e := entry("CN=G,"+adSuffix, map[string][]string{"objectGUID": {guidDataEng}})
+	assert.Equal(t, "33221100-5544-7766-8899-aabbccddeeff", flavours[flavourAD].entryID(e))
+	assert.Equal(t, "", flavours[flavourOpenLDAP].entryID(e), "OpenLDAP names by entryUUID only")
 }
