@@ -1,0 +1,591 @@
+{
+  "plugin": "zendesk",
+  "trace": [
+    "plugins/zendesk/zendesk/source.go loadConfig: subdomain e2e-acme gives https://e2e-acme.zendesk.com; email and api_token give basic auth as e2e-agent@acme.example/token (client.go authorize); every include_* absent so true except include_inactive, false; brands empty so every brand is kept",
+    "client.go list: GET <path>?page[size]=100 with Accept application/json, then page[after]=<meta.after_cursor> while meta.has_more (help center articles of e2e-acme: page 1 then page[after]=c2); slas/policies is one GET without paging",
+    "source.go Discover: brands list; is_deleted (Old Brand) dropped; help center read for brands with has_help_center and a state other than disabled (Acme enabled, Acme Docs restricted; Acme Labs has none); brandURL: the account's own subdomain uses the account address, e2e-acme-docs is read from https://e2e-acme-docs.zendesk.com",
+    "source.go Discover: authors of non-draft articles (9001, 9002; draft 360032's author 9003 is not looked up), sorted, one GET /api/v2/users/show_many?ids=9001,9002 (client.go userNames keeps only name)",
+    "source.go addBrand: name, MRN AssetMRN(Brand, Zendesk, e2e-acme, id), metadata brand_id, default, active, subdomain lower-cased, url = brand_url, host_mapping and help_center_state when non-empty; external link brand_url",
+    "source.go addHelpCenter: Help Center '<brand> help center', metadata brand_id, brand, state, url = brand_url + /hc; brand CONTAINS help center; categories under the help center; sections: description oneLine, null when empty; a section whose parent_section_id is a section read hangs under it (Passwords under Accounts), else under its category; parent_section_id metadata only when set",
+    "source.go addHelpCenter articles: drafts skipped; metadata article_id, section_id, brand, promoted, visibility everyone or restricted when user_segment_id is set, section and category names, locale, source_locale, created_at, edited_at, url, labels when any, owner/owners = author display name; vote counts not read; description = excerpt(htmlToText(body)) (text.go: script dropped, h2 becomes '## ' and its marks are stripped from the excerpt, https links as [text](url), &amp; unescaped, one line); tags = config tags then labels; section CONTAINS article",
+    "source.go readSupport groups: deleted groups dropped; Team with metadata group_id, default, public, description from the group",
+    "source.go readTicketSchema: inactive fields (Legacy code) and forms (Old form) dropped; Ticket Schema 'Tickets' MRN AssetMRN(Ticket Schema, Zendesk, e2e-acme, tickets) with every active field as a column (column: title, type, is_nullable = !required, description when set); each form with its ticket_field_ids that are active, in form order; metadata form_id, default, active, end_user_visible, in_all_brands, display_name; brand CONTAINS each form in its ticket_form_ids",
+    "source.go readSupport rules: inactive dropped (Retired macro); macros and views restricted to a User are dropped (My own reply); restricted to a Group: owner/owners = the group names; metadata rule_id, active, category_id for a trigger (string 10026); description oneLine, null when empty or null; conditions and actions never read",
+    "source.go readSupport SLA policies: metadata policy_id and targets '<priority> <metric> <target> min (calendar hours|business hours)'",
+    "add: external link only where Zendesk gives a page (brands, help centers, categories, sections, articles). Removal per web/docs/docs/MRNs/index.md: an asset a pipeline stops seeing is withdrawn and deleted when nothing else describes it (fixture/remove drops Billing reply from macros)"
+  ],
+  "run": {
+    "assets_created": 23,
+    "lineage_created": 11
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/brand/zendesk@${ZONE}/e2e-acme.360001001",
+      "type": "Brand",
+      "name": "Acme",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "brand_id": "360001001",
+        "default": true,
+        "active": true,
+        "subdomain": "e2e-acme",
+        "url": "https://e2e-acme.zendesk.com",
+        "host_mapping": "help.acme.example",
+        "help_center_state": "enabled"
+      }
+    },
+    {
+      "mrn": "mrn://asset/brand/zendesk@${ZONE}/e2e-acme.360001002",
+      "type": "Brand",
+      "name": "Acme Docs",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "brand_id": "360001002",
+        "default": false,
+        "active": true,
+        "subdomain": "e2e-acme-docs",
+        "url": "https://e2e-acme-docs.zendesk.com",
+        "help_center_state": "restricted"
+      }
+    },
+    {
+      "mrn": "mrn://asset/brand/zendesk@${ZONE}/e2e-acme.360001004",
+      "type": "Brand",
+      "name": "Acme Labs",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "brand_id": "360001004",
+        "default": false,
+        "active": false,
+        "subdomain": "e2e-acme-labs",
+        "url": "https://e2e-acme-labs.zendesk.com",
+        "help_center_state": "disabled"
+      }
+    },
+    {
+      "mrn": "mrn://asset/help-center/zendesk@${ZONE}/e2e-acme.360001001",
+      "type": "Help Center",
+      "name": "Acme help center",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "brand_id": "360001001",
+        "brand": "Acme",
+        "state": "enabled",
+        "url": "https://e2e-acme.zendesk.com/hc"
+      }
+    },
+    {
+      "mrn": "mrn://asset/help-center/zendesk@${ZONE}/e2e-acme.360001002",
+      "type": "Help Center",
+      "name": "Acme Docs help center",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "brand_id": "360001002",
+        "brand": "Acme Docs",
+        "state": "restricted",
+        "url": "https://e2e-acme-docs.zendesk.com/hc"
+      }
+    },
+    {
+      "mrn": "mrn://asset/category/zendesk@${ZONE}/e2e-acme.360011",
+      "type": "Category",
+      "name": "Getting started",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": "First steps with Acme",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "category_id": "360011",
+        "brand": "Acme",
+        "locale": "en-us",
+        "source_locale": "en-us",
+        "url": "https://e2e-acme.zendesk.com/hc/en-us/categories/360011"
+      }
+    },
+    {
+      "mrn": "mrn://asset/category/zendesk@${ZONE}/e2e-acme.360012",
+      "type": "Category",
+      "name": "API",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "category_id": "360012",
+        "brand": "Acme Docs",
+        "locale": "en-us",
+        "source_locale": "en-us",
+        "url": "https://e2e-acme-docs.zendesk.com/hc/en-us/categories/360012"
+      }
+    },
+    {
+      "mrn": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360022",
+      "type": "Section",
+      "name": "Passwords",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "section_id": "360022",
+        "category_id": "360011",
+        "parent_section_id": "360021",
+        "brand": "Acme",
+        "locale": "en-us",
+        "source_locale": "en-us",
+        "url": "https://e2e-acme.zendesk.com/hc/en-us/sections/360022"
+      }
+    },
+    {
+      "mrn": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360021",
+      "type": "Section",
+      "name": "Accounts",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": "Signing in and out",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "section_id": "360021",
+        "category_id": "360011",
+        "brand": "Acme",
+        "locale": "en-us",
+        "source_locale": "en-us",
+        "url": "https://e2e-acme.zendesk.com/hc/en-us/sections/360021"
+      }
+    },
+    {
+      "mrn": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360023",
+      "type": "Section",
+      "name": "Authentication",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "section_id": "360023",
+        "category_id": "360012",
+        "brand": "Acme Docs",
+        "locale": "en-us",
+        "source_locale": "en-us",
+        "url": "https://e2e-acme-docs.zendesk.com/hc/en-us/sections/360023"
+      }
+    },
+    {
+      "mrn": "mrn://asset/article/zendesk@${ZONE}/e2e-acme.360031",
+      "type": "Article",
+      "name": "Reset your password",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": "Steps Open [the reset page](https://acme.example/reset) & follow it.",
+      "tags": [
+        "e2e",
+        "password",
+        "accounts"
+      ],
+      "metadata": {
+        "article_id": "360031",
+        "section_id": "360022",
+        "section": "Passwords",
+        "category": "Getting started",
+        "brand": "Acme",
+        "promoted": true,
+        "visibility": "everyone",
+        "locale": "en-us",
+        "source_locale": "en-us",
+        "created_at": "2026-01-10T09:00:00Z",
+        "edited_at": "2026-03-01T12:00:00Z",
+        "url": "https://e2e-acme.zendesk.com/hc/en-us/articles/360031",
+        "labels": [
+          "password",
+          "accounts"
+        ],
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/article/zendesk@${ZONE}/e2e-acme.360033",
+      "type": "Article",
+      "name": "Single sign-on for staff",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": "Staff sign in with SSO.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "article_id": "360033",
+        "section_id": "360021",
+        "section": "Accounts",
+        "category": "Getting started",
+        "brand": "Acme",
+        "promoted": false,
+        "visibility": "restricted",
+        "locale": "en-us",
+        "source_locale": "en-us",
+        "created_at": "2026-02-02T09:00:00Z",
+        "edited_at": "2026-02-02T09:00:00Z",
+        "url": "https://e2e-acme.zendesk.com/hc/en-us/articles/360033",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/article/zendesk@${ZONE}/e2e-acme.360034",
+      "type": "Article",
+      "name": "API tokens",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": "Create a token in settings.",
+      "tags": [
+        "e2e",
+        "api"
+      ],
+      "metadata": {
+        "article_id": "360034",
+        "section_id": "360023",
+        "section": "Authentication",
+        "category": "API",
+        "brand": "Acme Docs",
+        "promoted": false,
+        "visibility": "everyone",
+        "locale": "en-us",
+        "source_locale": "en-us",
+        "created_at": "2026-04-04T09:00:00Z",
+        "edited_at": "2026-04-05T09:00:00Z",
+        "url": "https://e2e-acme-docs.zendesk.com/hc/en-us/articles/360034",
+        "labels": [
+          "api"
+        ],
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/zendesk@${ZONE}/e2e-acme.360004001",
+      "type": "Team",
+      "name": "Tier 1",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": "First line support",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "360004001",
+        "default": true,
+        "public": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/zendesk@${ZONE}/e2e-acme.360004002",
+      "type": "Team",
+      "name": "Billing",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "360004002",
+        "default": false,
+        "public": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/ticket-schema/zendesk@${ZONE}/e2e-acme.tickets",
+      "type": "Ticket Schema",
+      "name": "Tickets",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": "The fields of a ticket in this Zendesk account",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "account": "e2e-acme"
+      },
+      "columns": [
+        {
+          "column_name": "Subject",
+          "data_type": "subject",
+          "is_nullable": false,
+          "description": "Short summary"
+        },
+        {
+          "column_name": "Description",
+          "data_type": "description",
+          "is_nullable": false
+        },
+        {
+          "column_name": "Product",
+          "data_type": "tagger",
+          "is_nullable": true,
+          "description": "Which product"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/ticket-form/zendesk@${ZONE}/e2e-acme.360005001",
+      "type": "Ticket Form",
+      "name": "Default form",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "form_id": "360005001",
+        "display_name": "Get help",
+        "default": true,
+        "active": true,
+        "end_user_visible": true,
+        "in_all_brands": false
+      },
+      "columns": [
+        {
+          "column_name": "Subject",
+          "data_type": "subject",
+          "is_nullable": false,
+          "description": "Short summary"
+        },
+        {
+          "column_name": "Description",
+          "data_type": "description",
+          "is_nullable": false
+        },
+        {
+          "column_name": "Product",
+          "data_type": "tagger",
+          "is_nullable": true,
+          "description": "Which product"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/macro/zendesk@${ZONE}/e2e-acme.360006001",
+      "type": "Macro",
+      "name": "Close and save",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": "Solves the ticket",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "rule_id": "360006001",
+        "active": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/macro/zendesk@${ZONE}/e2e-acme.360006003",
+      "type": "Macro",
+      "name": "Billing reply",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": "Answers billing questions",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "rule_id": "360006003",
+        "active": true,
+        "owner": "Billing",
+        "owners": [
+          "Billing"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/trigger/zendesk@${ZONE}/e2e-acme.360007001",
+      "type": "Trigger",
+      "name": "Notify requester of received request",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "rule_id": "360007001",
+        "active": true,
+        "category_id": "10026"
+      }
+    },
+    {
+      "mrn": "mrn://asset/automation/zendesk@${ZONE}/e2e-acme.360008001",
+      "type": "Automation",
+      "name": "Close ticket 4 days after status is set to solved",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "rule_id": "360008001",
+        "active": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/view/zendesk@${ZONE}/e2e-acme.360009001",
+      "type": "View",
+      "name": "Unassigned tickets",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": "Tickets with no assignee",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "rule_id": "360009001",
+        "active": true,
+        "owner": "Tier 1",
+        "owners": [
+          "Tier 1"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/sla-policy/zendesk@${ZONE}/e2e-acme.360009501",
+      "type": "SLA Policy",
+      "name": "Urgent incidents",
+      "providers": [
+        "Zendesk"
+      ],
+      "description": "Reply to urgent tickets fast",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "policy_id": "360009501",
+        "targets": [
+          "urgent first_reply_time 10 min (calendar hours)",
+          "high first_reply_time 60 min (business hours)"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/brand/zendesk@${ZONE}/e2e-acme.360001001",
+      "target": "mrn://asset/help-center/zendesk@${ZONE}/e2e-acme.360001001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/help-center/zendesk@${ZONE}/e2e-acme.360001001",
+      "target": "mrn://asset/category/zendesk@${ZONE}/e2e-acme.360011",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/category/zendesk@${ZONE}/e2e-acme.360011",
+      "target": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360021",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360021",
+      "target": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360022",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360022",
+      "target": "mrn://asset/article/zendesk@${ZONE}/e2e-acme.360031",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360021",
+      "target": "mrn://asset/article/zendesk@${ZONE}/e2e-acme.360033",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/brand/zendesk@${ZONE}/e2e-acme.360001002",
+      "target": "mrn://asset/help-center/zendesk@${ZONE}/e2e-acme.360001002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/help-center/zendesk@${ZONE}/e2e-acme.360001002",
+      "target": "mrn://asset/category/zendesk@${ZONE}/e2e-acme.360012",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/category/zendesk@${ZONE}/e2e-acme.360012",
+      "target": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360023",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/section/zendesk@${ZONE}/e2e-acme.360023",
+      "target": "mrn://asset/article/zendesk@${ZONE}/e2e-acme.360034",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/brand/zendesk@${ZONE}/e2e-acme.360001001",
+      "target": "mrn://asset/ticket-form/zendesk@${ZONE}/e2e-acme.360005001",
+      "type": "CONTAINS"
+    }
+  ]
+}

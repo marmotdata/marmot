@@ -1322,6 +1322,18 @@
         "neo4j@sha256:1d8d184679210c332c1ce719bc6b4d17dbed03ee80c419d0c10296fe6ecf3fd5 # neo4j:5.26.35-community"
       ],
       "notes": "Neo4j 5 Community, JVM heap capped at 512 MB and page cache at 64 MB under a 1 GB limit; query, preview and the index tools run against the real server"
+    },
+    "zendesk": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Zendesk Support and Help Center API fake from Zendesk's published OpenAPI descriptions (cursor pagination meta, brands, help center lists, Support configuration); the account and each brand are HTTPS subdomains of zendesk.com, so the plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
+      "proxy": true
     }
   },
   "suites": {

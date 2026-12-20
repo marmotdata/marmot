@@ -798,4 +798,11 @@ export const plugins: Plugin[] = [
       "Discover collections, their properties, vector settings, tenants and aliases from Weaviate, with cross-references as lineage",
     icon: "logos:weaviate-icon",
   },
+  {
+    id: "zendesk",
+    name: "Zendesk",
+    description:
+      "Discover Zendesk help center articles, brands, groups, ticket fields and forms, and the macros, triggers, SLA policies and views that run support, without reading tickets",
+    icon: "simple-icons:zendesk",
+  },
 ];

@@ -1,0 +1,87 @@
+{
+  "mappings": [
+    {
+      "name": "macros (Billing reply removed)",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.zendesk.com"
+        },
+        "urlPath": "/api/v2/macros",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWFnZW50QGFjbWUuZXhhbXBsZS90b2tlbjplMmUtemVuZGVzay10b2tlbg=="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "page[size]": {
+            "equalTo": "100"
+          },
+          "page[after]": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "macros": [
+            {
+              "id": 360006001,
+              "title": "Close and save",
+              "description": "Solves the ticket",
+              "active": true,
+              "restriction": null,
+              "position": 1,
+              "actions": [
+                {
+                  "field": "status",
+                  "value": "solved"
+                },
+                {
+                  "field": "comment_value",
+                  "value": "Dear customer, we have solved your request."
+                }
+              ]
+            },
+            {
+              "id": 360006002,
+              "title": "My own reply",
+              "description": null,
+              "active": true,
+              "restriction": {
+                "type": "User",
+                "id": 9001
+              },
+              "actions": []
+            },
+            {
+              "id": 360006004,
+              "title": "Retired macro",
+              "description": null,
+              "active": false,
+              "restriction": null,
+              "actions": []
+            }
+          ],
+          "meta": {
+            "has_more": false,
+            "after_cursor": null,
+            "before_cursor": null
+          },
+          "links": {
+            "next": null,
+            "prev": null
+          }
+        }
+      }
+    }
+  ]
+}
