@@ -29,7 +29,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "postgresql",
 		Category:      "database",
 		Status:        "experimental",
-		Features:      []string{"Assets", "Lineage"},
+		Features:      []string{"Assets", "Lineage", "Tools", "Triggers"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:        signInMethods(),
 		AssetSchemas: []pluginsdk.AssetSchema{
@@ -69,6 +69,9 @@ type Config struct {
 
 	// Data query configuration
 	QueryDatabase string `json:"query_database" label:"Query Database" description:"Database that data queries run against when this source answers queries" default:"postgres"`
+
+	// Tools configuration
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"What tools may change. Empty allows no changes; reads need no entry."`
 }
 
 // Example configuration for the plugin
@@ -156,6 +159,9 @@ func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
+	}
+	if err := config.Tools.validate(); err != nil {
+		return nil, pluginsdk.ValidationErrors{Errors: []pluginsdk.ValidationError{{Field: "tools", Message: err.Error()}}}
 	}
 
 	return config, nil

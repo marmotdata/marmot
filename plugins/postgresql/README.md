@@ -16,6 +16,13 @@ GRANT USAGE ON SCHEMA public TO marmot_reader;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO marmot_reader;
 ```
 
+The statistics reads and the schema watch need nothing more, since the catalog and the statistics views are open to every user. Writing comments back is different: PostgreSQL lets only a table's owner set its comments, so the user needs membership in the role that owns the tables, and the tables must be listed in the tools settings too. To keep the user that catalogues read-only, give tools a source of their own that signs in as a user like this:
+
+```sql
+CREATE ROLE marmot_writer LOGIN PASSWORD '...';
+GRANT app_owner TO marmot_writer;
+```
+
 ## Sign in with Marmot's identity
 
 On Amazon RDS and Aurora, Cloud SQL and Azure Database for PostgreSQL, the pipeline can sign in without a password. Marmot exchanges the pipeline's identity token for the cloud's credentials and makes a short-lived database password from them for each connection, always over TLS.

@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package postgresql is the worked example of a plugin test: it seeds a real PostgreSQL from fixture/seed.sql, runs the postgresql plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing and that removing a table removes its asset and edges.
+// Package postgresql is the worked example of a plugin test: it seeds a real PostgreSQL from fixture/seed.sql, runs the postgresql plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing, that the tools and the schema_changed trigger work over the plugin protocol with fixture/toolcall, and that removing a table removes its asset and edges.
 package postgresql
 
 import (
@@ -80,6 +80,9 @@ func TestPostgreSQL(t *testing.T) {
 	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
+
+	// Tools and the schema_changed trigger over the plugin protocol; each puts back what it changed.
+	t.Run("Tools", func(t *testing.T) { testTools(t, portNum) })
 
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
