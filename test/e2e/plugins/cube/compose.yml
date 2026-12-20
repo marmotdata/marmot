@@ -1,0 +1,45 @@
+# Cube Core in development mode over a small PostgreSQL, the cube plugin test's fixture. The model folder is copied into the container at start so the test can remove and change files in it without touching the checkout. Pinned by digest; the tag is a note.
+services:
+  postgres:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+    volumes:
+      - ./fixture/seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro
+    ports:
+      - "127.0.0.1::5432"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U shop -d shop -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  cube:
+    image: cubejs/cube@sha256:9c526496749d4ce36e60e593a785119e822eac331741245e7b7083223eadd8c7 # cubejs/cube:v1.8.45
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CUBEJS_DEV_MODE: "true"
+      CUBEJS_API_SECRET: e2e-cube-api-secret-0123456789abcdef
+      CUBEJS_DB_TYPE: postgres
+      CUBEJS_DB_HOST: postgres
+      CUBEJS_DB_PORT: "5432"
+      CUBEJS_DB_NAME: shop
+      CUBEJS_DB_USER: shop
+      CUBEJS_DB_PASS: shop
+      CUBEJS_TELEMETRY: "false"
+      CUBEJS_DEFAULT_API_SCOPES: meta,data,sql,jobs
+    volumes:
+      - ./fixture/model:/fixture/model:ro
+    command: ["sh", "-c", "rm -rf /cube/conf/model && cp -r /fixture/model /cube/conf/model && exec docker-entrypoint.sh cubejs-server"]
+    ports:
+      - "127.0.0.1::4000"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/readyz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

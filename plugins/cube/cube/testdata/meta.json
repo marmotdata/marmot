@@ -1,0 +1,418 @@
+{
+ "cubes": [
+  {
+   "name": "customers",
+   "type": "cube",
+   "title": "Customers",
+   "isVisible": true,
+   "public": true,
+   "description": "Everyone who has placed an order.",
+   "connectedComponent": 1,
+   "measures": [
+    {
+     "name": "customers.count",
+     "title": "Customers Count",
+     "shortTitle": "Count",
+     "formatDescription": {
+      "name": "number",
+      "specifier": ",.2~f"
+     },
+     "cumulativeTotal": false,
+     "cumulative": false,
+     "type": "number",
+     "aggType": "count",
+     "drillMembers": [],
+     "drillMembersGrouped": {
+      "measures": [],
+      "dimensions": []
+     },
+     "isVisible": true,
+     "public": true
+    }
+   ],
+   "dimensions": [
+    {
+     "name": "customers.id",
+     "title": "Customers ID",
+     "type": "number",
+     "shortTitle": "ID",
+     "suggestFilterValues": true,
+     "formatDescription": {
+      "name": "number",
+      "specifier": ",.2~f"
+     },
+     "isVisible": false,
+     "public": false,
+     "primaryKey": true,
+     "sql": "`id`"
+    },
+    {
+     "name": "customers.name",
+     "title": "Customers Name",
+     "type": "string",
+     "shortTitle": "Name",
+     "suggestFilterValues": true,
+     "isVisible": true,
+     "public": true,
+     "primaryKey": false,
+     "sql": "`name`"
+    },
+    {
+     "name": "customers.country",
+     "title": "Customers Country",
+     "type": "string",
+     "shortTitle": "Country",
+     "suggestFilterValues": true,
+     "isVisible": true,
+     "public": true,
+     "primaryKey": false,
+     "sql": "`country`"
+    },
+    {
+     "name": "customers.city",
+     "title": "Customers City",
+     "type": "string",
+     "shortTitle": "City",
+     "suggestFilterValues": true,
+     "isVisible": true,
+     "public": true,
+     "primaryKey": false,
+     "sql": "`city`"
+    }
+   ],
+   "segments": [],
+   "hierarchies": [
+    {
+     "name": "customers.location",
+     "title": "Location",
+     "levels": [
+      "customers.country",
+      "customers.city"
+     ],
+     "public": true
+    }
+   ],
+   "folders": [],
+   "nestedFolders": [],
+   "fileName": "cubes/customers.yml",
+   "joins": [],
+   "preAggregations": []
+  },
+  {
+   "name": "line_items",
+   "type": "cube",
+   "title": "Line Items",
+   "isVisible": false,
+   "public": false,
+   "description": "Products on each order.",
+   "connectedComponent": 1,
+   "measures": [
+    {
+     "name": "line_items.quantity",
+     "title": "Line Items Quantity",
+     "shortTitle": "Quantity",
+     "formatDescription": {
+      "name": "number",
+      "specifier": ",.2~f"
+     },
+     "cumulativeTotal": false,
+     "cumulative": false,
+     "type": "number",
+     "aggType": "sum",
+     "drillMembers": [],
+     "drillMembersGrouped": {
+      "measures": [],
+      "dimensions": []
+     },
+     "isVisible": false,
+     "public": false,
+     "sql": "`quantity`"
+    }
+   ],
+   "dimensions": [
+    {
+     "name": "line_items.id",
+     "title": "Line Items ID",
+     "type": "number",
+     "shortTitle": "ID",
+     "suggestFilterValues": true,
+     "formatDescription": {
+      "name": "number",
+      "specifier": ",.2~f"
+     },
+     "isVisible": false,
+     "public": false,
+     "primaryKey": true,
+     "sql": "`id`"
+    },
+    {
+     "name": "line_items.sku",
+     "title": "Line Items Sku",
+     "type": "string",
+     "shortTitle": "Sku",
+     "suggestFilterValues": true,
+     "isVisible": false,
+     "public": false,
+     "primaryKey": false,
+     "sql": "`sku`"
+    }
+   ],
+   "segments": [],
+   "hierarchies": [],
+   "folders": [],
+   "nestedFolders": [],
+   "sql": "`SELECT * FROM shop.line_items`",
+   "fileName": "cubes/line_items.yml",
+   "joins": [
+    {
+     "name": "orders",
+     "relationship": "belongsTo",
+     "sql": "`${CUBE}.order_id = ${orders}.id`"
+    }
+   ],
+   "preAggregations": []
+  },
+  {
+   "name": "orders",
+   "type": "cube",
+   "title": "Orders",
+   "isVisible": true,
+   "public": true,
+   "description": "Orders placed in the shop, one row per order.",
+   "connectedComponent": 1,
+   "meta": {
+    "owner": "sales-analytics"
+   },
+   "measures": [
+    {
+     "name": "orders.count",
+     "title": "Orders Count",
+     "description": "Number of orders.",
+     "shortTitle": "Count",
+     "formatDescription": {
+      "name": "number",
+      "specifier": ",.2~f"
+     },
+     "cumulativeTotal": false,
+     "cumulative": false,
+     "type": "number",
+     "aggType": "count",
+     "drillMembers": [],
+     "drillMembersGrouped": {
+      "measures": [],
+      "dimensions": []
+     },
+     "isVisible": true,
+     "public": true
+    },
+    {
+     "name": "orders.total_amount",
+     "title": "Orders Total amount",
+     "description": "Sum of order amounts.",
+     "shortTitle": "Total amount",
+     "format": "currency",
+     "formatDescription": {
+      "name": "currency",
+      "specifier": "$,.2~f"
+     },
+     "cumulativeTotal": false,
+     "cumulative": false,
+     "type": "number",
+     "aggType": "sum",
+     "drillMembers": [],
+     "drillMembersGrouped": {
+      "measures": [],
+      "dimensions": []
+     },
+     "isVisible": true,
+     "public": true,
+     "sql": "`amount`"
+    }
+   ],
+   "dimensions": [
+    {
+     "name": "orders.id",
+     "title": "Orders ID",
+     "type": "number",
+     "shortTitle": "ID",
+     "suggestFilterValues": true,
+     "formatDescription": {
+      "name": "number",
+      "specifier": ",.2~f"
+     },
+     "isVisible": false,
+     "public": false,
+     "primaryKey": true,
+     "sql": "`id`"
+    },
+    {
+     "name": "orders.status",
+     "title": "Orders Status",
+     "type": "string",
+     "description": "Order status.",
+     "shortTitle": "Status",
+     "suggestFilterValues": true,
+     "isVisible": true,
+     "public": true,
+     "primaryKey": false,
+     "sql": "`status`"
+    },
+    {
+     "name": "orders.created_at",
+     "title": "Orders Created at",
+     "type": "time",
+     "shortTitle": "Created at",
+     "suggestFilterValues": true,
+     "isVisible": true,
+     "public": true,
+     "primaryKey": false,
+     "sql": "`created_at`"
+    }
+   ],
+   "segments": [
+    {
+     "name": "orders.completed",
+     "title": "Orders Completed",
+     "shortTitle": "Completed",
+     "description": "Completed orders only.",
+     "isVisible": true,
+     "public": true,
+     "sql": "`${CUBE}.status = 'completed'`"
+    }
+   ],
+   "hierarchies": [],
+   "folders": [],
+   "nestedFolders": [],
+   "fileName": "cubes/orders.yml",
+   "joins": [
+    {
+     "name": "customers",
+     "relationship": "belongsTo",
+     "sql": "`${CUBE}.customer_id = ${customers}.id`"
+    }
+   ],
+   "preAggregations": [
+    {
+     "granularity": "day",
+     "type": "rollup",
+     "allowNonStrictDateRangeMatch": true,
+     "scheduledRefresh": true,
+     "external": true,
+     "timeDimensionReference": "created_at",
+     "dimensionReferences": "[status]",
+     "measureReferences": "[count, total_amount]",
+     "name": "daily_by_status"
+    }
+   ]
+  },
+  {
+   "name": "sales",
+   "type": "view",
+   "title": "Sales",
+   "isVisible": true,
+   "public": true,
+   "description": "Orders with the customer who placed them.",
+   "measures": [
+    {
+     "name": "sales.count",
+     "title": "Sales Count",
+     "description": "Number of orders.",
+     "shortTitle": "Count",
+     "formatDescription": {
+      "name": "number",
+      "specifier": ",.2~f"
+     },
+     "cumulativeTotal": false,
+     "cumulative": false,
+     "type": "number",
+     "aggType": "count",
+     "drillMembers": [],
+     "drillMembersGrouped": {
+      "measures": [],
+      "dimensions": []
+     },
+     "aliasMember": "orders.count",
+     "isVisible": true,
+     "public": true
+    },
+    {
+     "name": "sales.total_amount",
+     "title": "Sales Total amount",
+     "description": "Sum of order amounts.",
+     "shortTitle": "Total amount",
+     "format": "currency",
+     "formatDescription": {
+      "name": "currency",
+      "specifier": "$,.2~f"
+     },
+     "cumulativeTotal": false,
+     "cumulative": false,
+     "type": "number",
+     "aggType": "sum",
+     "drillMembers": [],
+     "drillMembersGrouped": {
+      "measures": [],
+      "dimensions": []
+     },
+     "aliasMember": "orders.total_amount",
+     "isVisible": true,
+     "public": true
+    }
+   ],
+   "dimensions": [
+    {
+     "name": "sales.status",
+     "title": "Sales Status",
+     "type": "string",
+     "description": "Order status.",
+     "shortTitle": "Status",
+     "suggestFilterValues": true,
+     "isVisible": true,
+     "public": true,
+     "primaryKey": false,
+     "aliasMember": "orders.status"
+    },
+    {
+     "name": "sales.created_at",
+     "title": "Sales Created at",
+     "type": "time",
+     "shortTitle": "Created at",
+     "suggestFilterValues": true,
+     "isVisible": true,
+     "public": true,
+     "primaryKey": false,
+     "aliasMember": "orders.created_at"
+    },
+    {
+     "name": "sales.customers_country",
+     "title": "Sales Customers Country",
+     "type": "string",
+     "shortTitle": "Customers Country",
+     "suggestFilterValues": true,
+     "isVisible": true,
+     "public": true,
+     "primaryKey": false,
+     "aliasMember": "customers.country"
+    },
+    {
+     "name": "sales.customers_city",
+     "title": "Sales Customers City",
+     "type": "string",
+     "shortTitle": "Customers City",
+     "suggestFilterValues": true,
+     "isVisible": true,
+     "public": true,
+     "primaryKey": false,
+     "aliasMember": "customers.city"
+    }
+   ],
+   "segments": [],
+   "hierarchies": [],
+   "folders": [],
+   "nestedFolders": [],
+   "fileName": "views/sales.yml",
+   "joins": [],
+   "preAggregations": []
+  }
+ ]
+}

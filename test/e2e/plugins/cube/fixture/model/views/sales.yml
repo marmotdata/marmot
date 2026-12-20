@@ -1,0 +1,16 @@
+views:
+  - name: sales
+    title: Sales
+    description: Orders with the customer who placed them.
+    cubes:
+      - join_path: orders
+        includes:
+          - count
+          - total_amount
+          - status
+          - created_at
+      - join_path: orders.customers
+        prefix: true
+        includes:
+          - country
+          - city

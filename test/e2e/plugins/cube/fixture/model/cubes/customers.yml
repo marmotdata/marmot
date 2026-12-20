@@ -1,0 +1,28 @@
+cubes:
+  - name: customers
+    title: Customers
+    description: Everyone who has placed an order.
+    sql_table: shop.customers
+    measures:
+      - name: count
+        type: count
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: name
+        sql: name
+        type: string
+      - name: country
+        sql: country
+        type: string
+      - name: city
+        sql: city
+        type: string
+    hierarchies:
+      - name: location
+        title: Location
+        levels:
+          - country
+          - city

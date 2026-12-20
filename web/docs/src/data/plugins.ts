@@ -143,6 +143,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Couchbase",
   },
   {
+    id: "cube",
+    name: "Cube",
+    description:
+      "Discover cubes and views with their measures, dimensions and pre-aggregations from a Cube semantic layer, with lineage from warehouse tables",
+    icon: "logos:cube-icon",
+  },
+  {
     id: "dagster",
     name: "Dagster",
     description: "Discover jobs, ops and software-defined assets from Dagster",

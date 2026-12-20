@@ -1,0 +1,46 @@
+cubes:
+  - name: orders
+    title: Orders
+    description: Orders placed in the shop, one row per order.
+    sql_table: shop.orders
+    meta:
+      owner: sales-analytics
+    joins:
+      - name: customers
+        relationship: many_to_one
+        sql: "{CUBE}.customer_id = {customers}.id"
+    measures:
+      - name: count
+        type: count
+        description: Number of orders.
+      - name: total_amount
+        title: Total amount
+        type: sum
+        sql: amount
+        format: currency
+        description: Sum of order amounts.
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: status
+        sql: status
+        type: string
+        description: Order status.
+      - name: created_at
+        sql: created_at
+        type: time
+    segments:
+      - name: completed
+        sql: "{CUBE}.status = 'completed'"
+        description: Completed orders only.
+    pre_aggregations:
+      - name: daily_by_status
+        measures:
+          - count
+          - total_amount
+        dimensions:
+          - status
+        time_dimension: created_at
+        granularity: day

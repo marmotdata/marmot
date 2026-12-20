@@ -1,0 +1,298 @@
+{
+  "plugin": "cube",
+  "trace": [
+    "fixture/model: three cubes (customers and orders with sql_table, line_items with sql: SELECT * FROM shop.line_items and public: false) and one view (sales) in Cube Core v1.8.45 dev mode over fixture/seed.sql; the test runs the postgresql plugin over the same database in the same zone first, so table edges resolve",
+    "plugins/cube/cube/client.go: GET <base_url>/cubejs-api/v1/meta?extended=true with Authorization: Bearer <HS256 token signed with api_secret>; POST /sql per cube for its table",
+    "source.go Discover: cubes and views sorted by name; Cube AssetMRN(Cube, Cube, name) and View AssetMRN(View, Cube, name), named by the cube name, description from the model, no tags configured",
+    "source.go addCube: metadata cube_name, public (Cube's public flag; line_items sets public: false), title (Cube titleizes a name without a title: line_items -> Line Items), file_name (path under the model folder), joins (join names sorted), segments (short names), hierarchies ('<name>: <level> > <level>'), pre_aggregations ('<name> (<type>)', rollup is Cube's default type), meta (the model's meta map), sql_table and data_source from /sql",
+    "source.go cubeTable/probeQuery: the probe is the primary key dimension (id) with limit 1; orders.id is not in the daily_by_status rollup so the main SQL reads shop.orders; Cube rewrites the plain SELECT * FROM shop.line_items to FROM shop.line_items AS \"line_items\"; sqltable.go tableForCube reads the name before the cube's alias; dataSource is default; dev mode lets the non-public line_items be compiled",
+    "mrn.go warehouseTableFor: db_type postgres, db_name shop, shop.<table> qualified to shop.shop.<table>, provider PostgreSQL; warehouse_zone is the test zone so tableMRN carries @<zone>",
+    "source.go columns: dimensions then measures in model order; column_name short member name, data_type Cube's member type (measures are number), description when the model sets one, is_primary_key for primary keys, member_kind, aggregation (aggType) for measures, title = Cube's shortTitle (titleized name unless title is set: total_amount -> Total amount, id -> ID, sku -> Sku), alias_of for view members (aliasMember), hidden when the member is not public (primary keys are not public by default; every member of a non-public cube is not public)",
+    "view sales: members in include order (orders: status, created_at; orders.customers with prefix: customers_country, customers_city); viewCubes reads the cube before the member in aliasMember, so cubes [customers, orders]; view members inherit descriptions and shortTitles are the prefixed titleized names (Customers Country)",
+    "Discover lineage: table FEEDS cube; each join gives joined cube DEPENDS_ON joining cube (orders joins customers, line_items joins orders); each cube in a view FEEDS the view",
+    "Removal: deleting cubes/line_items.yml in the running container drops line_items from meta on the next run (dev mode recompiles the model), so its asset and its edges go; web/docs/docs/MRNs/index.md describes the withdrawal"
+  ],
+  "run": {
+    "assets_created": 4,
+    "lineage_created": 7
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/cube/cube@${ZONE}/customers",
+      "type": "Cube",
+      "name": "customers",
+      "providers": [
+        "Cube"
+      ],
+      "description": "Everyone who has placed an order.",
+      "tags": [],
+      "metadata": {
+        "cube_name": "customers",
+        "public": true,
+        "title": "Customers",
+        "file_name": "cubes/customers.yml",
+        "hierarchies": [
+          "location: country > city"
+        ],
+        "sql_table": "shop.customers",
+        "data_source": "default"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "number",
+          "is_primary_key": true,
+          "member_kind": "dimension",
+          "title": "ID",
+          "hidden": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "string",
+          "member_kind": "dimension",
+          "title": "Name"
+        },
+        {
+          "column_name": "country",
+          "data_type": "string",
+          "member_kind": "dimension",
+          "title": "Country"
+        },
+        {
+          "column_name": "city",
+          "data_type": "string",
+          "member_kind": "dimension",
+          "title": "City"
+        },
+        {
+          "column_name": "count",
+          "data_type": "number",
+          "member_kind": "measure",
+          "aggregation": "count",
+          "title": "Count"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/cube/cube@${ZONE}/line_items",
+      "type": "Cube",
+      "name": "line_items",
+      "providers": [
+        "Cube"
+      ],
+      "description": "Products on each order.",
+      "tags": [],
+      "metadata": {
+        "cube_name": "line_items",
+        "public": false,
+        "title": "Line Items",
+        "file_name": "cubes/line_items.yml",
+        "joins": [
+          "orders"
+        ],
+        "sql_table": "shop.line_items",
+        "data_source": "default"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "number",
+          "is_primary_key": true,
+          "member_kind": "dimension",
+          "title": "ID",
+          "hidden": true
+        },
+        {
+          "column_name": "sku",
+          "data_type": "string",
+          "member_kind": "dimension",
+          "title": "Sku",
+          "hidden": true
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "number",
+          "member_kind": "measure",
+          "aggregation": "sum",
+          "title": "Quantity",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/cube/cube@${ZONE}/orders",
+      "type": "Cube",
+      "name": "orders",
+      "providers": [
+        "Cube"
+      ],
+      "description": "Orders placed in the shop, one row per order.",
+      "tags": [],
+      "metadata": {
+        "cube_name": "orders",
+        "public": true,
+        "title": "Orders",
+        "file_name": "cubes/orders.yml",
+        "joins": [
+          "customers"
+        ],
+        "segments": [
+          "completed"
+        ],
+        "pre_aggregations": [
+          "daily_by_status (rollup)"
+        ],
+        "meta": {
+          "owner": "sales-analytics"
+        },
+        "sql_table": "shop.orders",
+        "data_source": "default"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "number",
+          "is_primary_key": true,
+          "member_kind": "dimension",
+          "title": "ID",
+          "hidden": true
+        },
+        {
+          "column_name": "status",
+          "data_type": "string",
+          "description": "Order status.",
+          "member_kind": "dimension",
+          "title": "Status"
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "time",
+          "member_kind": "dimension",
+          "title": "Created at"
+        },
+        {
+          "column_name": "count",
+          "data_type": "number",
+          "description": "Number of orders.",
+          "member_kind": "measure",
+          "aggregation": "count",
+          "title": "Count"
+        },
+        {
+          "column_name": "total_amount",
+          "data_type": "number",
+          "description": "Sum of order amounts.",
+          "member_kind": "measure",
+          "aggregation": "sum",
+          "title": "Total amount"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/cube@${ZONE}/sales",
+      "type": "View",
+      "name": "sales",
+      "providers": [
+        "Cube"
+      ],
+      "description": "Orders with the customer who placed them.",
+      "tags": [],
+      "metadata": {
+        "view_name": "sales",
+        "public": true,
+        "title": "Sales",
+        "file_name": "views/sales.yml",
+        "cubes": [
+          "customers",
+          "orders"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "status",
+          "data_type": "string",
+          "description": "Order status.",
+          "member_kind": "dimension",
+          "title": "Status",
+          "alias_of": "orders.status"
+        },
+        {
+          "column_name": "created_at",
+          "data_type": "time",
+          "member_kind": "dimension",
+          "title": "Created at",
+          "alias_of": "orders.created_at"
+        },
+        {
+          "column_name": "customers_country",
+          "data_type": "string",
+          "member_kind": "dimension",
+          "title": "Customers Country",
+          "alias_of": "customers.country"
+        },
+        {
+          "column_name": "customers_city",
+          "data_type": "string",
+          "member_kind": "dimension",
+          "title": "Customers City",
+          "alias_of": "customers.city"
+        },
+        {
+          "column_name": "count",
+          "data_type": "number",
+          "description": "Number of orders.",
+          "member_kind": "measure",
+          "aggregation": "count",
+          "title": "Count",
+          "alias_of": "orders.count"
+        },
+        {
+          "column_name": "total_amount",
+          "data_type": "number",
+          "description": "Sum of order amounts.",
+          "member_kind": "measure",
+          "aggregation": "sum",
+          "title": "Total amount",
+          "alias_of": "orders.total_amount"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.shop.customers",
+      "target": "mrn://asset/cube/cube@${ZONE}/customers",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.shop.line_items",
+      "target": "mrn://asset/cube/cube@${ZONE}/line_items",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.shop.orders",
+      "target": "mrn://asset/cube/cube@${ZONE}/orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/cube/cube@${ZONE}/customers",
+      "target": "mrn://asset/cube/cube@${ZONE}/orders",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/cube/cube@${ZONE}/orders",
+      "target": "mrn://asset/cube/cube@${ZONE}/line_items",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/cube/cube@${ZONE}/customers",
+      "target": "mrn://asset/view/cube@${ZONE}/sales",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/cube/cube@${ZONE}/orders",
+      "target": "mrn://asset/view/cube@${ZONE}/sales",
+      "type": "FEEDS"
+    }
+  ]
+}

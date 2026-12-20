@@ -1,0 +1,21 @@
+cubes:
+  - name: line_items
+    description: Products on each order.
+    sql: SELECT * FROM shop.line_items
+    public: false
+    joins:
+      - name: orders
+        relationship: many_to_one
+        sql: "{CUBE}.order_id = {orders}.id"
+    measures:
+      - name: quantity
+        type: sum
+        sql: quantity
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: sku
+        sql: sku
+        type: string

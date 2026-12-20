@@ -1192,6 +1192,21 @@
       ],
       "notes": "Entra ID token endpoint and Microsoft Graph fake from the Graph v1.0 OpenAPI description and reference; fixed hosts, so the fake is the HTTPS proxy with a test CA",
       "proxy": true
+    },
+    "cube": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "cube",
+      "gate": true,
+      "needs_plugins": [
+        "postgresql"
+      ],
+      "mem_mb": 1024,
+      "images": [
+        "cubejs/cube@sha256:9c526496749d4ce36e60e593a785119e822eac331741245e7b7083223eadd8c7 # cubejs/cube:v1.8.45",
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
+      ],
+      "notes": "Cube Core dev mode (embedded Cube Store) over the shared postgres image; cube image 346 MB to pull, 1.08 GB unpacked, about 420 MB resident; the postgresql plugin runs first so table edges resolve"
     }
   },
   "suites": {
