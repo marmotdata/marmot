@@ -338,6 +338,12 @@ export const plugins: Plugin[] = [
     icon: "logos:linear-icon",
   },
   {
+    id: "looker",
+    name: "Looker",
+    description: "Discover folders, LookML models, explores, views, Looks and dashboards from Looker, with lineage from warehouse tables to dashboards",
+    icon: "simple-icons:looker",
+  },
+  {
     id: "mariadb",
     name: "MariaDB",
     description: "Discover databases, tables, views and sequences from MariaDB servers",

@@ -1,0 +1,684 @@
+{
+  "plugin": "looker",
+  "trace": [
+    "plugins/looker/looker/client.go: every call goes to base_url + /api/4.0 (https://looker.example.com, reached through the stack's HTTPS proxy); login is POST /api/4.0/login with client_id and client_secret in an x-www-form-urlencoded body and no query; later calls send Authorization: token <access_token> and Accept: application/json",
+    "source.go Discover: include_connections and discover_lineage default true, so GET /connections; each connection becomes a Connection asset AssetMRN(Connection, Looker, name), named by its name, metadata connection_name, dialect (dialect_name), host, port, database, schema when set; username and password are never read",
+    "source.go discoverLookML: GET /projects then GET /lookml_models?limit=100&offset=0 (two models, fewer than 100, so no second page); no models filter; projects sorted by id: LookML Project AssetMRN(LookML Project, Looker, id), name, metadata project_id, uses_git, validation_required, git_remote_url (an scp-style URL has no userinfo to strip), git_production_branch, pull_request_mode",
+    "discoverLookML: models sorted by name (ecommerce, shop): LookML Model AssetMRN(LookML Model, Looker, name), named by label; metadata model_name, project_name, and allowed_connections only when unlimited_db_connections is false (shop: [pg_shop]); CONTAINS from the project",
+    "addExplore: GET /lookml_models/<model>/explores/<explore> per explore in the model's list; Explore AssetMRN(Explore, Looker, model, explore), named by label, description from the explore; metadata model_name, explore_name, hidden, project_name, base_view (view_name), sql_table_name, connection, dialect (the connection's dialect_name), group_label, source_file, joined_views (from or name of each join, sorted); columns: dimensions then measures in API order, each column_name = field name, data_type = type, description when set, is_primary_key when true, field_kind, label = label_short, view = original_view, hidden when true; CONTAINS from the model",
+    "collectViews: views keyed by project and view name in first-seen order (orders, customers, users, accounts): base view with the explore's sql_table_name, joined views with the join's sql_table_name (buyer joins from users), fields grouped by original_view and renamed <original_view>.<field>; LookML View AssetMRN(LookML View, Looker, project, view), metadata view_name, project_name, sql_table_name, connection (the first explore's); columns sorted by name without the view key; CONTAINS from the project and FEEDS to each explore using it",
+    "mrn.go warehouseTableFor: snowflake marts.orders and marts.customers are qualified with the connection database ANALYTICS and upper-cased, then lowercased by the MRN helper; connection_map snowflake_prod -> WH_ZONE puts them in that zone; postgres public.accounts is qualified with database shop and hinted with host pg.e2e.internal:5432, which no zone binds, so it resolves to no zone; the users view's Liquid-templated table name is refused and gets no table edge; nothing catalogues these tables, so the three FEEDS edges are unresolved lineage",
+    "discoverFolders: GET /folders; the Users root (2) and the personal folder (7) are out of scope without include_personal_folders; Folder AssetMRN(Folder, Looker, id), metadata folder_id, is_personal, parent_id and created_at when set, owner = email of creator_id via GET /users/<id>?fields=id,email,display_name (21 is ada@kelp.example.com, 22 answers 404 so no owner); CONTAINS from the parent folder when the parent is in scope",
+    "discoverLooks: GET /looks, then GET /looks/<id> only for Looks in folders in scope (11 in Finance, 12 in Marketing; 13 in the personal folder is never read); Look AssetMRN(Look, Looker, id), named by title, description when set; metadata look_id, folder_id, public, created_at, model, explore, fields, owner; view counts, favourites and last viewed times drift and are left out; CONTAINS from the folder, FEEDS from the explore of its query",
+    "discoverDashboards: GET /dashboards; ecommerce::overview is a LookML dashboard and is skipped; GET /dashboards/31: Dashboard AssetMRN(Dashboard, Looker, id), metadata dashboard_id, folder_id, hidden, tile_count (elements with a query, look or merge result: 101, 102; the text tile 103 is not a tile), created_at; user 22 is deleted so no owner; CONTAINS from the folder",
+    "tiles: Chart AssetMRN(Chart, Looker, dashboard id, element id), named by title, else the Look's title (102 -> Weekly orders); metadata element_id, dashboard_id, element_type, look_id when set, model, explore, fields of the tile's query, else its Look's query; FEEDS from its Look when the Look is in the run, else from the explore; FEEDS to the dashboard",
+    "tags: config tags [e2e] on every asset; descriptions only where Looker has one"
+  ],
+  "run": {
+    "assets_created": 19,
+    "lineage_created": 23
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/connection/looker@${ZONE}/pg_shop",
+      "type": "Connection",
+      "name": "pg_shop",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "connection_name": "pg_shop",
+        "dialect": "postgres",
+        "host": "pg.e2e.internal",
+        "port": "5432",
+        "database": "shop"
+      }
+    },
+    {
+      "mrn": "mrn://asset/connection/looker@${ZONE}/snowflake_prod",
+      "type": "Connection",
+      "name": "snowflake_prod",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "connection_name": "snowflake_prod",
+        "dialect": "snowflake",
+        "host": "kelp.snowflakecomputing.com",
+        "port": "443",
+        "database": "ANALYTICS",
+        "schema": "PUBLIC"
+      }
+    },
+    {
+      "mrn": "mrn://asset/lookml-project/looker@${ZONE}/ecommerce",
+      "type": "LookML Project",
+      "name": "ecommerce",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "ecommerce",
+        "uses_git": true,
+        "validation_required": true,
+        "git_remote_url": "git@github.com:kelp-data/looker-ecommerce.git",
+        "git_production_branch": "main",
+        "pull_request_mode": "links"
+      }
+    },
+    {
+      "mrn": "mrn://asset/lookml-model/looker@${ZONE}/ecommerce",
+      "type": "LookML Model",
+      "name": "E-commerce",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "model_name": "ecommerce",
+        "project_name": "ecommerce"
+      }
+    },
+    {
+      "mrn": "mrn://asset/explore/looker@${ZONE}/ecommerce.orders",
+      "type": "Explore",
+      "name": "Orders",
+      "providers": [
+        "Looker"
+      ],
+      "description": "Every order placed in the web shop",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "model_name": "ecommerce",
+        "explore_name": "orders",
+        "hidden": false,
+        "project_name": "ecommerce",
+        "base_view": "orders",
+        "sql_table_name": "marts.orders",
+        "connection": "snowflake_prod",
+        "dialect": "snowflake",
+        "group_label": "Sales",
+        "source_file": "ecommerce.model.lkml",
+        "joined_views": [
+          "customers",
+          "users"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "orders.id",
+          "data_type": "number",
+          "is_primary_key": true,
+          "field_kind": "dimension",
+          "label": "ID",
+          "view": "orders"
+        },
+        {
+          "column_name": "orders.status",
+          "data_type": "string",
+          "description": "Fulfilment status of the order",
+          "field_kind": "dimension",
+          "label": "Status",
+          "view": "orders"
+        },
+        {
+          "column_name": "customers.region",
+          "data_type": "string",
+          "field_kind": "dimension",
+          "label": "Region",
+          "view": "customers"
+        },
+        {
+          "column_name": "buyer.email",
+          "data_type": "string",
+          "field_kind": "dimension",
+          "label": "Email",
+          "view": "users",
+          "hidden": true
+        },
+        {
+          "column_name": "orders.count",
+          "data_type": "count",
+          "field_kind": "measure",
+          "label": "Count",
+          "view": "orders"
+        },
+        {
+          "column_name": "orders.revenue",
+          "data_type": "sum",
+          "description": "Total revenue in EUR",
+          "field_kind": "measure",
+          "label": "Revenue",
+          "view": "orders"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/lookml-model/looker@${ZONE}/shop",
+      "type": "LookML Model",
+      "name": "Shop",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "model_name": "shop",
+        "project_name": "ecommerce",
+        "allowed_connections": [
+          "pg_shop"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/explore/looker@${ZONE}/shop.accounts",
+      "type": "Explore",
+      "name": "Accounts",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "model_name": "shop",
+        "explore_name": "accounts",
+        "hidden": false,
+        "project_name": "ecommerce",
+        "base_view": "accounts",
+        "sql_table_name": "public.accounts",
+        "connection": "pg_shop",
+        "dialect": "postgres",
+        "group_label": "Shop",
+        "source_file": "shop.model.lkml"
+      },
+      "columns": [
+        {
+          "column_name": "accounts.id",
+          "data_type": "number",
+          "is_primary_key": true,
+          "field_kind": "dimension",
+          "label": "ID",
+          "view": "accounts"
+        },
+        {
+          "column_name": "accounts.plan",
+          "data_type": "string",
+          "field_kind": "dimension",
+          "label": "Plan",
+          "view": "accounts"
+        },
+        {
+          "column_name": "accounts.count",
+          "data_type": "count",
+          "field_kind": "measure",
+          "label": "Count",
+          "view": "accounts"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.orders",
+      "type": "LookML View",
+      "name": "orders",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "view_name": "orders",
+        "project_name": "ecommerce",
+        "sql_table_name": "marts.orders",
+        "connection": "snowflake_prod"
+      },
+      "columns": [
+        {
+          "column_name": "orders.count",
+          "data_type": "count",
+          "field_kind": "measure",
+          "label": "Count"
+        },
+        {
+          "column_name": "orders.id",
+          "data_type": "number",
+          "is_primary_key": true,
+          "field_kind": "dimension",
+          "label": "ID"
+        },
+        {
+          "column_name": "orders.revenue",
+          "data_type": "sum",
+          "description": "Total revenue in EUR",
+          "field_kind": "measure",
+          "label": "Revenue"
+        },
+        {
+          "column_name": "orders.status",
+          "data_type": "string",
+          "description": "Fulfilment status of the order",
+          "field_kind": "dimension",
+          "label": "Status"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.customers",
+      "type": "LookML View",
+      "name": "customers",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "view_name": "customers",
+        "project_name": "ecommerce",
+        "sql_table_name": "marts.customers",
+        "connection": "snowflake_prod"
+      },
+      "columns": [
+        {
+          "column_name": "customers.region",
+          "data_type": "string",
+          "field_kind": "dimension",
+          "label": "Region"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.users",
+      "type": "LookML View",
+      "name": "users",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "view_name": "users",
+        "project_name": "ecommerce",
+        "sql_table_name": "{{ _user_attributes['crm_schema'] }}.users",
+        "connection": "snowflake_prod"
+      },
+      "columns": [
+        {
+          "column_name": "users.email",
+          "data_type": "string",
+          "field_kind": "dimension",
+          "label": "Email",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.accounts",
+      "type": "LookML View",
+      "name": "accounts",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "view_name": "accounts",
+        "project_name": "ecommerce",
+        "sql_table_name": "public.accounts",
+        "connection": "pg_shop"
+      },
+      "columns": [
+        {
+          "column_name": "accounts.count",
+          "data_type": "count",
+          "field_kind": "measure",
+          "label": "Count"
+        },
+        {
+          "column_name": "accounts.id",
+          "data_type": "number",
+          "is_primary_key": true,
+          "field_kind": "dimension",
+          "label": "ID"
+        },
+        {
+          "column_name": "accounts.plan",
+          "data_type": "string",
+          "field_kind": "dimension",
+          "label": "Plan"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/folder/looker@${ZONE}/1",
+      "type": "Folder",
+      "name": "Shared",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "1",
+        "is_personal": false,
+        "created_at": "2024-01-08T09:00:00.000+00:00"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/looker@${ZONE}/5",
+      "type": "Folder",
+      "name": "Finance",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "5",
+        "is_personal": false,
+        "parent_id": "1",
+        "created_at": "2024-02-01T10:00:00.000+00:00",
+        "owner": "ada@kelp.example.com"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/looker@${ZONE}/6",
+      "type": "Folder",
+      "name": "Marketing",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "6",
+        "is_personal": false,
+        "parent_id": "1",
+        "created_at": "2024-02-02T10:00:00.000+00:00"
+      }
+    },
+    {
+      "mrn": "mrn://asset/look/looker@${ZONE}/11",
+      "type": "Look",
+      "name": "Weekly orders",
+      "providers": [
+        "Looker"
+      ],
+      "description": "Orders per week by status",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "look_id": "11",
+        "folder_id": "5",
+        "public": false,
+        "created_at": "2024-03-01T08:00:00.000+00:00",
+        "model": "ecommerce",
+        "explore": "orders",
+        "fields": [
+          "orders.status",
+          "orders.count"
+        ],
+        "owner": "ada@kelp.example.com"
+      }
+    },
+    {
+      "mrn": "mrn://asset/look/looker@${ZONE}/12",
+      "type": "Look",
+      "name": "Accounts by plan",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "look_id": "12",
+        "folder_id": "6",
+        "public": false,
+        "created_at": "2024-03-05T08:00:00.000+00:00",
+        "model": "shop",
+        "explore": "accounts",
+        "fields": [
+          "accounts.plan",
+          "accounts.count"
+        ],
+        "owner": "ada@kelp.example.com"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dashboard/looker@${ZONE}/31",
+      "type": "Dashboard",
+      "name": "Revenue",
+      "providers": [
+        "Looker"
+      ],
+      "description": "Revenue and orders for the finance team",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dashboard_id": "31",
+        "folder_id": "5",
+        "hidden": false,
+        "tile_count": 2,
+        "created_at": "2024-04-01T08:00:00.000+00:00"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/looker@${ZONE}/31.101",
+      "type": "Chart",
+      "name": "Revenue by region",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "element_id": "101",
+        "dashboard_id": "31",
+        "element_type": "vis",
+        "model": "ecommerce",
+        "explore": "orders",
+        "fields": [
+          "customers.region",
+          "orders.revenue"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/looker@${ZONE}/31.102",
+      "type": "Chart",
+      "name": "Weekly orders",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "element_id": "102",
+        "dashboard_id": "31",
+        "element_type": "vis",
+        "look_id": "11",
+        "model": "ecommerce",
+        "explore": "orders",
+        "fields": [
+          "orders.status",
+          "orders.count"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/lookml-project/looker@${ZONE}/ecommerce",
+      "target": "mrn://asset/lookml-model/looker@${ZONE}/ecommerce",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/lookml-model/looker@${ZONE}/ecommerce",
+      "target": "mrn://asset/explore/looker@${ZONE}/ecommerce.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/lookml-project/looker@${ZONE}/ecommerce",
+      "target": "mrn://asset/lookml-model/looker@${ZONE}/shop",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/lookml-model/looker@${ZONE}/shop",
+      "target": "mrn://asset/explore/looker@${ZONE}/shop.accounts",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/lookml-project/looker@${ZONE}/ecommerce",
+      "target": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.orders",
+      "target": "mrn://asset/explore/looker@${ZONE}/ecommerce.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/lookml-project/looker@${ZONE}/ecommerce",
+      "target": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.customers",
+      "target": "mrn://asset/explore/looker@${ZONE}/ecommerce.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/lookml-project/looker@${ZONE}/ecommerce",
+      "target": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.users",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.users",
+      "target": "mrn://asset/explore/looker@${ZONE}/ecommerce.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/lookml-project/looker@${ZONE}/ecommerce",
+      "target": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.accounts",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.accounts",
+      "target": "mrn://asset/explore/looker@${ZONE}/shop.accounts",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/folder/looker@${ZONE}/1",
+      "target": "mrn://asset/folder/looker@${ZONE}/5",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/looker@${ZONE}/1",
+      "target": "mrn://asset/folder/looker@${ZONE}/6",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/looker@${ZONE}/5",
+      "target": "mrn://asset/look/looker@${ZONE}/11",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/explore/looker@${ZONE}/ecommerce.orders",
+      "target": "mrn://asset/look/looker@${ZONE}/11",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/folder/looker@${ZONE}/6",
+      "target": "mrn://asset/look/looker@${ZONE}/12",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/explore/looker@${ZONE}/shop.accounts",
+      "target": "mrn://asset/look/looker@${ZONE}/12",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/folder/looker@${ZONE}/5",
+      "target": "mrn://asset/dashboard/looker@${ZONE}/31",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/explore/looker@${ZONE}/ecommerce.orders",
+      "target": "mrn://asset/chart/looker@${ZONE}/31.101",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/chart/looker@${ZONE}/31.101",
+      "target": "mrn://asset/dashboard/looker@${ZONE}/31",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/look/looker@${ZONE}/11",
+      "target": "mrn://asset/chart/looker@${ZONE}/31.102",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/chart/looker@${ZONE}/31.102",
+      "target": "mrn://asset/dashboard/looker@${ZONE}/31",
+      "type": "FEEDS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/snowflake@${WH_ZONE}/analytics.marts.orders",
+      "target": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${WH_ZONE}/analytics.marts.customers",
+      "target": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.customers",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/shop.public.accounts",
+      "target": "mrn://asset/lookml-view/looker@${ZONE}/ecommerce.accounts",
+      "type": "FEEDS"
+    }
+  ]
+}

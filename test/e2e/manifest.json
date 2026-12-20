@@ -976,6 +976,18 @@
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "fakesnow (SQL API v2 emulator) for inventory, ACCOUNT_USAGE lineage, query and preview; WireMock in front (tier C) for tasks, streams, pipes, dynamic tables, warehouses, EXPLAIN and the tool statements fakesnow cannot run; tools driven over the plugin protocol by fixture/toolcall"
+    },
+    "looker": {
+      "group": "orchestration-bi",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Looker API 4.0 fake from its published OpenAPI definition; Looker has no free self-hosted image. base_url must be https, so the fake is served by the fail-closed proxy with its test CA",
+      "proxy": true
     }
   },
   "suites": {

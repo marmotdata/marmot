@@ -1,0 +1,1234 @@
+{
+  "mappings": [
+    {
+      "name": "login with the API key in the form body",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "url": "/api/4.0/login",
+        "headers": {
+          "Content-Type": {
+            "equalTo": "application/x-www-form-urlencoded"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalTo": "client_id=looker_e2e_client_id&client_secret=looker_e2e_client_secret"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "access_token": "e2e-looker-access-token",
+          "token_type": "Bearer",
+          "expires_in": 3600,
+          "refresh_token": null
+        }
+      }
+    },
+    {
+      "name": "connections",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/connections",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "name": "snowflake_prod",
+            "dialect": {
+              "name": "snowflake",
+              "label": "Snowflake",
+              "supports_cost_estimate": false
+            },
+            "dialect_name": "snowflake",
+            "host": "kelp.snowflakecomputing.com",
+            "port": "443",
+            "username": "LOOKER",
+            "password": "********",
+            "has_password": true,
+            "database": "ANALYTICS",
+            "schema": "PUBLIC",
+            "db_timezone": "UTC",
+            "query_timezone": "UTC",
+            "max_connections": 30,
+            "pdts_enabled": true,
+            "tmp_db_name": "LOOKER_SCRATCH",
+            "ssl": true,
+            "created_at": "2024-01-08T09:00:00.000+00:00",
+            "user_id": "21",
+            "example": false
+          },
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "name": "pg_shop",
+            "dialect": {
+              "name": "postgres",
+              "label": "PostgreSQL 9.5+"
+            },
+            "dialect_name": "postgres",
+            "host": "pg.e2e.internal",
+            "port": "5432",
+            "username": "looker",
+            "password": "********",
+            "has_password": true,
+            "database": "shop",
+            "schema": null,
+            "ssl": false,
+            "pdts_enabled": false,
+            "created_at": "2024-01-08T09:05:00.000+00:00",
+            "example": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "projects",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/projects",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "id": "ecommerce",
+            "name": "ecommerce",
+            "uses_git": true,
+            "is_git_dev_locked": false,
+            "git_remote_url": "git@github.com:kelp-data/looker-ecommerce.git",
+            "git_username": null,
+            "git_password": null,
+            "git_production_branch_name": "main",
+            "use_git_cookie_auth": false,
+            "git_service_name": "github",
+            "pull_request_mode": "links",
+            "validation_required": true,
+            "git_release_mgmt_enabled": false,
+            "allow_warnings": true,
+            "is_example": false,
+            "dependency_status": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "lookml models, first and only page",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/lookml_models",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "allowed_db_connection_names": [],
+            "explores": [
+              {
+                "name": "orders",
+                "description": "Every order placed in the web shop",
+                "label": "Orders",
+                "hidden": false,
+                "group_label": "Sales"
+              }
+            ],
+            "has_content": true,
+            "label": "E-commerce",
+            "name": "ecommerce",
+            "project_name": "ecommerce",
+            "unlimited_db_connections": true
+          },
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "allowed_db_connection_names": [
+              "pg_shop"
+            ],
+            "explores": [
+              {
+                "name": "accounts",
+                "description": null,
+                "label": "Accounts",
+                "hidden": false,
+                "group_label": "Shop"
+              }
+            ],
+            "has_content": true,
+            "label": "Shop",
+            "name": "shop",
+            "project_name": "ecommerce",
+            "unlimited_db_connections": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "explore ecommerce::orders",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/lookml_models/ecommerce/explores/orders",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "ecommerce::orders",
+          "name": "orders",
+          "description": "Every order placed in the web shop",
+          "label": "Orders",
+          "title": "Orders",
+          "scopes": [
+            "orders",
+            "customers",
+            "buyer"
+          ],
+          "can_total": true,
+          "can_save": true,
+          "connection_name": "snowflake_prod",
+          "dialect_name": "snowflake",
+          "null_sort_treatment": "low",
+          "files": [
+            "ecommerce/ecommerce.model.lkml",
+            "ecommerce/orders.view.lkml"
+          ],
+          "source_file": "ecommerce.model.lkml",
+          "project_name": "ecommerce",
+          "model_name": "ecommerce",
+          "view_name": "orders",
+          "hidden": false,
+          "sql_table_name": "marts.orders",
+          "access_filters": [],
+          "aliases": [],
+          "always_filter": [],
+          "conditionally_filter": [],
+          "index_fields": [],
+          "sets": [],
+          "tags": [],
+          "errors": [],
+          "fields": {
+            "dimensions": [
+              {
+                "name": "orders.id",
+                "type": "number",
+                "view": "orders",
+                "original_view": "orders",
+                "label": "Orders ID",
+                "label_short": "ID",
+                "description": null,
+                "primary_key": true,
+                "hidden": false,
+                "measure": false,
+                "category": "dimension",
+                "is_numeric": true,
+                "sql": "${TABLE}.id",
+                "view_label": "Orders",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              },
+              {
+                "name": "orders.status",
+                "type": "string",
+                "view": "orders",
+                "original_view": "orders",
+                "label": "Orders Status",
+                "label_short": "Status",
+                "description": "Fulfilment status of the order",
+                "primary_key": false,
+                "hidden": false,
+                "measure": false,
+                "category": "dimension",
+                "is_numeric": false,
+                "sql": "${TABLE}.status",
+                "view_label": "Orders",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              },
+              {
+                "name": "customers.region",
+                "type": "string",
+                "view": "customers",
+                "original_view": "customers",
+                "label": "Customers Region",
+                "label_short": "Region",
+                "description": null,
+                "primary_key": false,
+                "hidden": false,
+                "measure": false,
+                "category": "dimension",
+                "is_numeric": false,
+                "sql": "${TABLE}.region",
+                "view_label": "Customers",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              },
+              {
+                "name": "buyer.email",
+                "type": "string",
+                "view": "buyer",
+                "original_view": "users",
+                "label": "Buyer Email",
+                "label_short": "Email",
+                "description": null,
+                "primary_key": false,
+                "hidden": true,
+                "measure": false,
+                "category": "dimension",
+                "is_numeric": false,
+                "sql": "${TABLE}.email",
+                "view_label": "Buyer",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              }
+            ],
+            "measures": [
+              {
+                "name": "orders.count",
+                "type": "count",
+                "view": "orders",
+                "original_view": "orders",
+                "label": "Orders Count",
+                "label_short": "Count",
+                "description": null,
+                "primary_key": false,
+                "hidden": false,
+                "measure": true,
+                "category": "measure",
+                "is_numeric": true,
+                "sql": "${TABLE}.count",
+                "view_label": "Orders",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              },
+              {
+                "name": "orders.revenue",
+                "type": "sum",
+                "view": "orders",
+                "original_view": "orders",
+                "label": "Orders Revenue",
+                "label_short": "Revenue",
+                "description": "Total revenue in EUR",
+                "primary_key": false,
+                "hidden": false,
+                "measure": true,
+                "category": "measure",
+                "is_numeric": true,
+                "sql": "${TABLE}.revenue",
+                "view_label": "Orders",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              }
+            ],
+            "filters": [],
+            "parameters": []
+          },
+          "joins": [
+            {
+              "name": "customers",
+              "dependent_fields": [],
+              "fields": [],
+              "foreign_key": null,
+              "from": null,
+              "outer_only": false,
+              "relationship": "many_to_one",
+              "required_joins": [],
+              "sql_foreign_key": null,
+              "sql_on": "${orders.customer_id} = ${customers.id}",
+              "sql_table_name": "marts.customers",
+              "type": "left_outer",
+              "view_label": null
+            },
+            {
+              "name": "buyer",
+              "dependent_fields": [],
+              "fields": [],
+              "foreign_key": null,
+              "from": "users",
+              "outer_only": false,
+              "relationship": "many_to_one",
+              "required_joins": [],
+              "sql_foreign_key": null,
+              "sql_on": "${orders.buyer_id} = ${buyer.id}",
+              "sql_table_name": "{{ _user_attributes['crm_schema'] }}.users",
+              "type": "left_outer",
+              "view_label": "Buyer"
+            }
+          ],
+          "group_label": "Sales",
+          "always_join": []
+        }
+      }
+    },
+    {
+      "name": "explore shop::accounts",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/lookml_models/shop/explores/accounts",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "shop::accounts",
+          "name": "accounts",
+          "description": null,
+          "label": "Accounts",
+          "title": "Accounts",
+          "scopes": [
+            "accounts"
+          ],
+          "connection_name": "pg_shop",
+          "dialect_name": "postgres",
+          "source_file": "shop.model.lkml",
+          "project_name": "ecommerce",
+          "model_name": "shop",
+          "view_name": "accounts",
+          "hidden": false,
+          "sql_table_name": "public.accounts",
+          "tags": [],
+          "errors": [],
+          "fields": {
+            "dimensions": [
+              {
+                "name": "accounts.id",
+                "type": "number",
+                "view": "accounts",
+                "original_view": "accounts",
+                "label": "Accounts ID",
+                "label_short": "ID",
+                "description": null,
+                "primary_key": true,
+                "hidden": false,
+                "measure": false,
+                "category": "dimension",
+                "is_numeric": true,
+                "sql": "${TABLE}.id",
+                "view_label": "Accounts",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              },
+              {
+                "name": "accounts.plan",
+                "type": "string",
+                "view": "accounts",
+                "original_view": "accounts",
+                "label": "Accounts Plan",
+                "label_short": "Plan",
+                "description": null,
+                "primary_key": false,
+                "hidden": false,
+                "measure": false,
+                "category": "dimension",
+                "is_numeric": false,
+                "sql": "${TABLE}.plan",
+                "view_label": "Accounts",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              }
+            ],
+            "measures": [
+              {
+                "name": "accounts.count",
+                "type": "count",
+                "view": "accounts",
+                "original_view": "accounts",
+                "label": "Accounts Count",
+                "label_short": "Count",
+                "description": null,
+                "primary_key": false,
+                "hidden": false,
+                "measure": true,
+                "category": "measure",
+                "is_numeric": true,
+                "sql": "${TABLE}.count",
+                "view_label": "Accounts",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              }
+            ],
+            "filters": [],
+            "parameters": []
+          },
+          "joins": [],
+          "group_label": "Shop",
+          "always_join": []
+        }
+      }
+    },
+    {
+      "name": "folders",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/folders",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "name": "Shared",
+            "parent_id": null,
+            "id": "1",
+            "content_metadata_id": "c1",
+            "created_at": "2024-01-08T09:00:00.000+00:00",
+            "creator_id": null,
+            "child_count": 2,
+            "external_id": null,
+            "is_embed": false,
+            "is_embed_shared_root": false,
+            "is_embed_users_root": false,
+            "is_personal": false,
+            "is_personal_descendant": false,
+            "is_shared_root": true,
+            "is_users_root": false,
+            "can": {
+              "show": true,
+              "index": true
+            }
+          },
+          {
+            "name": "Users",
+            "parent_id": null,
+            "id": "2",
+            "content_metadata_id": "c2",
+            "created_at": null,
+            "creator_id": null,
+            "child_count": 1,
+            "external_id": null,
+            "is_embed": false,
+            "is_embed_shared_root": false,
+            "is_embed_users_root": false,
+            "is_personal": false,
+            "is_personal_descendant": false,
+            "is_shared_root": false,
+            "is_users_root": true,
+            "can": {
+              "show": true,
+              "index": true
+            }
+          },
+          {
+            "name": "Finance",
+            "parent_id": "1",
+            "id": "5",
+            "content_metadata_id": "c5",
+            "created_at": "2024-02-01T10:00:00.000+00:00",
+            "creator_id": "21",
+            "child_count": 0,
+            "external_id": null,
+            "is_embed": false,
+            "is_embed_shared_root": false,
+            "is_embed_users_root": false,
+            "is_personal": false,
+            "is_personal_descendant": false,
+            "is_shared_root": false,
+            "is_users_root": false,
+            "can": {
+              "show": true,
+              "index": true
+            }
+          },
+          {
+            "name": "Marketing",
+            "parent_id": "1",
+            "id": "6",
+            "content_metadata_id": "c6",
+            "created_at": "2024-02-02T10:00:00.000+00:00",
+            "creator_id": "22",
+            "child_count": 0,
+            "external_id": null,
+            "is_embed": false,
+            "is_embed_shared_root": false,
+            "is_embed_users_root": false,
+            "is_personal": false,
+            "is_personal_descendant": false,
+            "is_shared_root": false,
+            "is_users_root": false,
+            "can": {
+              "show": true,
+              "index": true
+            }
+          },
+          {
+            "name": "Ada Lovelace",
+            "parent_id": "2",
+            "id": "7",
+            "content_metadata_id": "c7",
+            "created_at": "2024-02-03T10:00:00.000+00:00",
+            "creator_id": "21",
+            "child_count": 0,
+            "external_id": null,
+            "is_embed": false,
+            "is_embed_shared_root": false,
+            "is_embed_users_root": false,
+            "is_personal": true,
+            "is_personal_descendant": false,
+            "is_shared_root": false,
+            "is_users_root": false,
+            "can": {
+              "show": true,
+              "index": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "looks",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/looks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "content_metadata_id": "l11",
+            "id": "11",
+            "title": "Weekly orders",
+            "user_id": "21",
+            "created_at": "2024-03-01T08:00:00.000+00:00",
+            "deleted": false,
+            "deleted_at": null,
+            "description": "Orders per week by status",
+            "favorite_count": 2,
+            "is_run_on_load": false,
+            "last_accessed_at": "2026-12-18T09:00:00.000+00:00",
+            "last_updater_id": "21",
+            "last_viewed_at": "2026-12-18T09:00:00.000+00:00",
+            "public": false,
+            "query_id": "9011",
+            "folder": {
+              "id": "5"
+            },
+            "folder_id": "5",
+            "updated_at": "2024-06-01T00:00:00.000+00:00",
+            "view_count": 37,
+            "usage_count": 12
+          },
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "content_metadata_id": "l12",
+            "id": "12",
+            "title": "Accounts by plan",
+            "user_id": "21",
+            "created_at": "2024-03-05T08:00:00.000+00:00",
+            "deleted": false,
+            "deleted_at": null,
+            "description": null,
+            "favorite_count": 2,
+            "is_run_on_load": false,
+            "last_accessed_at": "2026-12-18T09:00:00.000+00:00",
+            "last_updater_id": "21",
+            "last_viewed_at": "2026-12-18T09:00:00.000+00:00",
+            "public": false,
+            "query_id": "9012",
+            "folder": {
+              "id": "6"
+            },
+            "folder_id": "6",
+            "updated_at": "2024-06-01T00:00:00.000+00:00",
+            "view_count": 37,
+            "usage_count": 12
+          },
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "content_metadata_id": "l13",
+            "id": "13",
+            "title": "My scratch look",
+            "user_id": "21",
+            "created_at": "2024-03-07T08:00:00.000+00:00",
+            "deleted": false,
+            "deleted_at": null,
+            "description": null,
+            "favorite_count": 2,
+            "is_run_on_load": false,
+            "last_accessed_at": "2026-12-18T09:00:00.000+00:00",
+            "last_updater_id": "21",
+            "last_viewed_at": "2026-12-18T09:00:00.000+00:00",
+            "public": false,
+            "query_id": "9013",
+            "folder": {
+              "id": "7"
+            },
+            "folder_id": "7",
+            "updated_at": "2024-06-01T00:00:00.000+00:00",
+            "view_count": 37,
+            "usage_count": 12
+          }
+        ]
+      }
+    },
+    {
+      "name": "look 11",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/looks/11",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "can": {
+            "show": true,
+            "index": true
+          },
+          "content_metadata_id": "l11",
+          "id": "11",
+          "title": "Weekly orders",
+          "user_id": "21",
+          "created_at": "2024-03-01T08:00:00.000+00:00",
+          "deleted": false,
+          "deleted_at": null,
+          "description": "Orders per week by status",
+          "favorite_count": 2,
+          "is_run_on_load": false,
+          "last_accessed_at": "2026-12-18T09:00:00.000+00:00",
+          "last_updater_id": "21",
+          "last_viewed_at": "2026-12-18T09:00:00.000+00:00",
+          "public": false,
+          "query_id": "9011",
+          "folder": {
+            "id": "5"
+          },
+          "folder_id": "5",
+          "updated_at": "2024-06-01T00:00:00.000+00:00",
+          "view_count": 37,
+          "usage_count": 12,
+          "query": {
+            "id": "9011",
+            "model": "ecommerce",
+            "view": "orders",
+            "fields": [
+              "orders.status",
+              "orders.count"
+            ],
+            "pivots": null,
+            "filters": {
+              "orders.created_week": "8 weeks"
+            },
+            "sorts": [
+              "orders.count desc"
+            ],
+            "limit": "500"
+          },
+          "url": "/looks/11"
+        }
+      }
+    },
+    {
+      "name": "look 12",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/looks/12",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "can": {
+            "show": true,
+            "index": true
+          },
+          "content_metadata_id": "l12",
+          "id": "12",
+          "title": "Accounts by plan",
+          "user_id": "21",
+          "created_at": "2024-03-05T08:00:00.000+00:00",
+          "deleted": false,
+          "deleted_at": null,
+          "description": null,
+          "favorite_count": 2,
+          "is_run_on_load": false,
+          "last_accessed_at": "2026-12-18T09:00:00.000+00:00",
+          "last_updater_id": "21",
+          "last_viewed_at": "2026-12-18T09:00:00.000+00:00",
+          "public": false,
+          "query_id": "9012",
+          "folder": {
+            "id": "6"
+          },
+          "folder_id": "6",
+          "updated_at": "2024-06-01T00:00:00.000+00:00",
+          "view_count": 37,
+          "usage_count": 12,
+          "query": {
+            "id": "9012",
+            "model": "shop",
+            "view": "accounts",
+            "fields": [
+              "accounts.plan",
+              "accounts.count"
+            ],
+            "pivots": null,
+            "filters": null,
+            "sorts": [],
+            "limit": "500"
+          },
+          "url": "/looks/12"
+        }
+      }
+    },
+    {
+      "name": "dashboards",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/dashboards",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "description": "Revenue and orders for the finance team",
+            "hidden": false,
+            "id": "31",
+            "model": null,
+            "query_timezone": null,
+            "readonly": false,
+            "refresh_interval": null,
+            "folder": {
+              "id": "5",
+              "name": "Finance"
+            },
+            "title": "Revenue",
+            "user_id": "22",
+            "slug": "rev31",
+            "preferred_viewer": "dashboards-next"
+          },
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "description": null,
+            "hidden": false,
+            "id": "ecommerce::overview",
+            "model": {
+              "id": "ecommerce",
+              "label": "E-commerce"
+            },
+            "readonly": true,
+            "folder": {
+              "id": "lookml",
+              "name": "LookML Dashboards"
+            },
+            "title": "Overview",
+            "user_id": null,
+            "slug": "overview"
+          }
+        ]
+      }
+    },
+    {
+      "name": "dashboard 31",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/dashboards/31",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "can": {
+            "show": true,
+            "index": true
+          },
+          "description": "Revenue and orders for the finance team",
+          "hidden": false,
+          "id": "31",
+          "model": null,
+          "query_timezone": null,
+          "readonly": false,
+          "refresh_interval": null,
+          "folder": {
+            "id": "5",
+            "name": "Finance"
+          },
+          "title": "Revenue",
+          "user_id": "22",
+          "slug": "rev31",
+          "preferred_viewer": "dashboards-next",
+          "created_at": "2024-04-01T08:00:00.000+00:00",
+          "deleted": false,
+          "folder_id": "5",
+          "updated_at": "2024-06-02T00:00:00.000+00:00",
+          "view_count": 120,
+          "favorite_count": 9,
+          "last_viewed_at": "2026-12-19T07:00:00.000+00:00",
+          "last_accessed_at": "2026-12-19T07:00:00.000+00:00",
+          "dashboard_filters": [],
+          "dashboard_layouts": [],
+          "dashboard_elements": [
+            {
+              "can": {
+                "show": true,
+                "index": true
+              },
+              "id": "101",
+              "dashboard_id": "31",
+              "type": "vis",
+              "title": "Revenue by region",
+              "title_hidden": false,
+              "look_id": null,
+              "look": null,
+              "query_id": "9101",
+              "query": {
+                "id": "9101",
+                "model": "ecommerce",
+                "view": "orders",
+                "fields": [
+                  "customers.region",
+                  "orders.revenue"
+                ],
+                "limit": "500"
+              },
+              "result_maker_id": "301",
+              "result_maker": {
+                "id": "301",
+                "query_id": "9101"
+              },
+              "merge_result_id": null,
+              "note_text": null
+            },
+            {
+              "can": {
+                "show": true,
+                "index": true
+              },
+              "id": "102",
+              "dashboard_id": "31",
+              "type": "vis",
+              "title": null,
+              "title_hidden": false,
+              "look_id": "11",
+              "look": {
+                "id": "11",
+                "title": "Weekly orders",
+                "query": {
+                  "id": "9011",
+                  "model": "ecommerce",
+                  "view": "orders",
+                  "fields": [
+                    "orders.status",
+                    "orders.count"
+                  ],
+                  "pivots": null,
+                  "filters": {
+                    "orders.created_week": "8 weeks"
+                  },
+                  "sorts": [
+                    "orders.count desc"
+                  ],
+                  "limit": "500"
+                }
+              },
+              "query_id": null,
+              "query": null,
+              "merge_result_id": null
+            },
+            {
+              "can": {
+                "show": true,
+                "index": true
+              },
+              "id": "103",
+              "dashboard_id": "31",
+              "type": "text",
+              "title": null,
+              "title_text": "Read me",
+              "body_text": "Figures are in EUR.",
+              "look_id": null,
+              "look": null,
+              "query_id": null,
+              "query": null,
+              "merge_result_id": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "user 21",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/users/21",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,email,display_name"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "21",
+          "email": "ada@kelp.example.com",
+          "display_name": "Ada Lovelace"
+        }
+      }
+    },
+    {
+      "name": "user 22 was deleted",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/users/22",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,email,display_name"
+          }
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "message": "Not found",
+          "documentation_url": "https://cloud.google.com/looker/docs/r/err/4.0/404/get/users/:user_id"
+        }
+      }
+    }
+  ]
+}

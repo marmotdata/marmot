@@ -1,0 +1,220 @@
+{
+  "mappings": [
+    {
+      "name": "explore ecommerce::orders with a changed description and field type",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/lookml_models/ecommerce/explores/orders",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "ecommerce::orders",
+          "name": "orders",
+          "description": "Orders, renamed after the expectation was written",
+          "label": "Orders",
+          "title": "Orders",
+          "scopes": [
+            "orders",
+            "customers",
+            "buyer"
+          ],
+          "can_total": true,
+          "can_save": true,
+          "connection_name": "snowflake_prod",
+          "dialect_name": "snowflake",
+          "null_sort_treatment": "low",
+          "files": [
+            "ecommerce/ecommerce.model.lkml",
+            "ecommerce/orders.view.lkml"
+          ],
+          "source_file": "ecommerce.model.lkml",
+          "project_name": "ecommerce",
+          "model_name": "ecommerce",
+          "view_name": "orders",
+          "hidden": false,
+          "sql_table_name": "marts.orders",
+          "access_filters": [],
+          "aliases": [],
+          "always_filter": [],
+          "conditionally_filter": [],
+          "index_fields": [],
+          "sets": [],
+          "tags": [],
+          "errors": [],
+          "fields": {
+            "dimensions": [
+              {
+                "name": "orders.id",
+                "type": "number",
+                "view": "orders",
+                "original_view": "orders",
+                "label": "Orders ID",
+                "label_short": "ID",
+                "description": null,
+                "primary_key": true,
+                "hidden": false,
+                "measure": false,
+                "category": "dimension",
+                "is_numeric": true,
+                "sql": "${TABLE}.id",
+                "view_label": "Orders",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              },
+              {
+                "name": "orders.status",
+                "type": "tier",
+                "view": "orders",
+                "original_view": "orders",
+                "label": "Orders Status",
+                "label_short": "Status",
+                "description": "Fulfilment status of the order",
+                "primary_key": false,
+                "hidden": false,
+                "measure": false,
+                "category": "dimension",
+                "is_numeric": false,
+                "sql": "${TABLE}.status",
+                "view_label": "Orders",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              },
+              {
+                "name": "customers.region",
+                "type": "string",
+                "view": "customers",
+                "original_view": "customers",
+                "label": "Customers Region",
+                "label_short": "Region",
+                "description": null,
+                "primary_key": false,
+                "hidden": false,
+                "measure": false,
+                "category": "dimension",
+                "is_numeric": false,
+                "sql": "${TABLE}.region",
+                "view_label": "Customers",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              },
+              {
+                "name": "buyer.email",
+                "type": "string",
+                "view": "buyer",
+                "original_view": "users",
+                "label": "Buyer Email",
+                "label_short": "Email",
+                "description": null,
+                "primary_key": false,
+                "hidden": true,
+                "measure": false,
+                "category": "dimension",
+                "is_numeric": false,
+                "sql": "${TABLE}.email",
+                "view_label": "Buyer",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              }
+            ],
+            "measures": [
+              {
+                "name": "orders.count",
+                "type": "count",
+                "view": "orders",
+                "original_view": "orders",
+                "label": "Orders Count",
+                "label_short": "Count",
+                "description": null,
+                "primary_key": false,
+                "hidden": false,
+                "measure": true,
+                "category": "measure",
+                "is_numeric": true,
+                "sql": "${TABLE}.count",
+                "view_label": "Orders",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              },
+              {
+                "name": "orders.revenue",
+                "type": "sum",
+                "view": "orders",
+                "original_view": "orders",
+                "label": "Orders Revenue",
+                "label_short": "Revenue",
+                "description": "Total revenue in EUR",
+                "primary_key": false,
+                "hidden": false,
+                "measure": true,
+                "category": "measure",
+                "is_numeric": true,
+                "sql": "${TABLE}.revenue",
+                "view_label": "Orders",
+                "project_name": "ecommerce",
+                "can_filter": true,
+                "sortable": true
+              }
+            ],
+            "filters": [],
+            "parameters": []
+          },
+          "joins": [
+            {
+              "name": "customers",
+              "dependent_fields": [],
+              "fields": [],
+              "foreign_key": null,
+              "from": null,
+              "outer_only": false,
+              "relationship": "many_to_one",
+              "required_joins": [],
+              "sql_foreign_key": null,
+              "sql_on": "${orders.customer_id} = ${customers.id}",
+              "sql_table_name": "marts.customers",
+              "type": "left_outer",
+              "view_label": null
+            },
+            {
+              "name": "buyer",
+              "dependent_fields": [],
+              "fields": [],
+              "foreign_key": null,
+              "from": "users",
+              "outer_only": false,
+              "relationship": "many_to_one",
+              "required_joins": [],
+              "sql_foreign_key": null,
+              "sql_on": "${orders.buyer_id} = ${buyer.id}",
+              "sql_table_name": "{{ _user_attributes['crm_schema'] }}.users",
+              "type": "left_outer",
+              "view_label": "Buyer"
+            }
+          ],
+          "group_label": "Sales",
+          "always_join": []
+        }
+      }
+    }
+  ]
+}

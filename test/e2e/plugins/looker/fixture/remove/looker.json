@@ -1,0 +1,87 @@
+{
+  "mappings": [
+    {
+      "name": "looks after Accounts by plan was deleted",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "looker.example.com"
+        },
+        "urlPath": "/api/4.0/looks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "token e2e-looker-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "content_metadata_id": "l11",
+            "id": "11",
+            "title": "Weekly orders",
+            "user_id": "21",
+            "created_at": "2024-03-01T08:00:00.000+00:00",
+            "deleted": false,
+            "deleted_at": null,
+            "description": "Orders per week by status",
+            "favorite_count": 2,
+            "is_run_on_load": false,
+            "last_accessed_at": "2026-12-18T09:00:00.000+00:00",
+            "last_updater_id": "21",
+            "last_viewed_at": "2026-12-18T09:00:00.000+00:00",
+            "public": false,
+            "query_id": "9011",
+            "folder": {
+              "id": "5"
+            },
+            "folder_id": "5",
+            "updated_at": "2024-06-01T00:00:00.000+00:00",
+            "view_count": 37,
+            "usage_count": 12
+          },
+          {
+            "can": {
+              "show": true,
+              "index": true
+            },
+            "content_metadata_id": "l13",
+            "id": "13",
+            "title": "My scratch look",
+            "user_id": "21",
+            "created_at": "2024-03-07T08:00:00.000+00:00",
+            "deleted": false,
+            "deleted_at": null,
+            "description": null,
+            "favorite_count": 2,
+            "is_run_on_load": false,
+            "last_accessed_at": "2026-12-18T09:00:00.000+00:00",
+            "last_updater_id": "21",
+            "last_viewed_at": "2026-12-18T09:00:00.000+00:00",
+            "public": false,
+            "query_id": "9013",
+            "folder": {
+              "id": "7"
+            },
+            "folder_id": "7",
+            "updated_at": "2024-06-01T00:00:00.000+00:00",
+            "view_count": 37,
+            "usage_count": 12
+          }
+        ]
+      }
+    }
+  ]
+}
