@@ -1,0 +1,283 @@
+{
+  "plugin": "weaviate",
+  "trace": [
+    "plugins/weaviate/weaviate/source.go Discover: GET /v1/schema, one Collection per class sorted by name, MRN config.AssetMRN(\"Collection\",\"Weaviate\",class) -> mrn://asset/collection/weaviate@<zone>/<lower-case class>; description from the class (Draft has none); tags from config (none)",
+    "source.go collectionMetadata: collection_name; a class with vectorConfig gets named_vectors (Article) and no vectorizer/vector_index; a class with vectorizer gets vectorizer and vector_index (Author, Draft, Ticket: vectorizer none from fixture/seed.json)",
+    "source.go vectorIndex: index_type, distance, quantization (first of pq/bq/sq/rq enabled, else none; body_vec sets bq.enabled in seed.json), and for hnsw max_connections/ef_construction/ef. Weaviate 1.41.3 fills unset hnsw settings with maxConnections 32, efConstruction 128, ef -1 and a flat index's distance with cosine (GET /v1/schema on this image with the same classes)",
+    "source.go: no moduleConfig in the fixture classes, so no modules key",
+    "source.go multi-tenancy: multi_tenancy always; on Ticket auto_tenant_creation and auto_tenant_activation false (seed.json), tenants sorted [acme, globex] (max_tenants 100), tenant_activity since auto activation is off: acme HOT (created without a status, Weaviate's default), globex COLD",
+    "source.go sharding: non-tenant classes get shard_count/sharding_key/sharding_strategy from shardingConfig; Weaviate's defaults on one node are desiredCount 1, key _id, strategy hash. Replication defaults factor 1, asyncEnabled false, deletionStrategy TimeBasedResolution",
+    "source.go aliases: GET /v1/aliases -> Writers on Author: Author gets aliases [Writers]; Alias asset mrn://asset/alias/weaviate@<zone>/writers, description 'Weaviate alias of collection Author', metadata alias_name, collection_name; edge alias -> collection REFERENCES",
+    "source.go referencedClasses: Article.writtenBy has dataType [Author], so references [Author] and an edge Author -> Article DEPENDS_ON",
+    "source.go columns: one per property in schema order, nested properties joined with '.', is_nullable true, data_type the Weaviate type or cross-reference with references; tokenization only where Weaviate sets it (text and text[] default word); index flags from Weaviate defaults (filterable true for all, searchable true for text and text[], range filters only where seed.json sets indexRangeFilters)",
+    "Removal: fixture/remove.json deletes Draft; its asset is withdrawn and deleted (web/docs/docs/MRNs/index.md). Break: fixture/break.json adds an email property to Author, which changes its columns"
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 2
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/collection/weaviate@${ZONE}/article",
+      "type": "Collection",
+      "name": "Article",
+      "providers": [
+        "Weaviate"
+      ],
+      "description": "Published articles",
+      "tags": [],
+      "metadata": {
+        "collection_name": "Article",
+        "replication_factor": 1,
+        "async_replication": false,
+        "deletion_strategy": "TimeBasedResolution",
+        "shard_count": 1,
+        "sharding_key": "_id",
+        "sharding_strategy": "hash",
+        "multi_tenancy": false,
+        "references": [
+          "Author"
+        ],
+        "named_vectors": {
+          "title_vec": {
+            "index_type": "hnsw",
+            "distance": "dot",
+            "quantization": "none",
+            "max_connections": 32,
+            "ef_construction": 128,
+            "ef": -1,
+            "vectorizer": "none"
+          },
+          "body_vec": {
+            "index_type": "flat",
+            "distance": "cosine",
+            "quantization": "bq",
+            "vectorizer": "none"
+          }
+        }
+      },
+      "columns": [
+        {
+          "column_name": "title",
+          "data_type": "text",
+          "is_nullable": true,
+          "tokenization": "field",
+          "index_filterable": true,
+          "index_searchable": true,
+          "index_range_filters": false
+        },
+        {
+          "column_name": "published",
+          "data_type": "date",
+          "is_nullable": true,
+          "index_filterable": true,
+          "index_searchable": false,
+          "index_range_filters": true
+        },
+        {
+          "column_name": "tags",
+          "data_type": "text[]",
+          "is_nullable": true,
+          "tokenization": "word",
+          "index_filterable": true,
+          "index_searchable": true,
+          "index_range_filters": false
+        },
+        {
+          "column_name": "writtenBy",
+          "data_type": "cross-reference",
+          "is_nullable": true,
+          "description": "Author of the article",
+          "index_filterable": true,
+          "index_searchable": false,
+          "index_range_filters": false,
+          "references": [
+            "Author"
+          ]
+        },
+        {
+          "column_name": "meta",
+          "data_type": "object",
+          "is_nullable": true,
+          "index_filterable": true,
+          "index_searchable": false,
+          "index_range_filters": false
+        },
+        {
+          "column_name": "meta.source",
+          "data_type": "text",
+          "is_nullable": true,
+          "tokenization": "word",
+          "index_filterable": true,
+          "index_searchable": true,
+          "index_range_filters": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/collection/weaviate@${ZONE}/author",
+      "type": "Collection",
+      "name": "Author",
+      "providers": [
+        "Weaviate"
+      ],
+      "description": "People who write articles",
+      "tags": [],
+      "metadata": {
+        "collection_name": "Author",
+        "replication_factor": 1,
+        "async_replication": false,
+        "deletion_strategy": "TimeBasedResolution",
+        "shard_count": 1,
+        "sharding_key": "_id",
+        "sharding_strategy": "hash",
+        "multi_tenancy": false,
+        "vectorizer": "none",
+        "vector_index": {
+          "index_type": "hnsw",
+          "distance": "cosine",
+          "quantization": "none",
+          "max_connections": 32,
+          "ef_construction": 128,
+          "ef": -1
+        },
+        "aliases": [
+          "Writers"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "name",
+          "data_type": "text",
+          "is_nullable": true,
+          "description": "Full name",
+          "tokenization": "word",
+          "index_filterable": true,
+          "index_searchable": true,
+          "index_range_filters": false
+        },
+        {
+          "column_name": "age",
+          "data_type": "int",
+          "is_nullable": true,
+          "index_filterable": true,
+          "index_searchable": false,
+          "index_range_filters": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/collection/weaviate@${ZONE}/draft",
+      "type": "Collection",
+      "name": "Draft",
+      "providers": [
+        "Weaviate"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "collection_name": "Draft",
+        "replication_factor": 1,
+        "async_replication": false,
+        "deletion_strategy": "TimeBasedResolution",
+        "shard_count": 1,
+        "sharding_key": "_id",
+        "sharding_strategy": "hash",
+        "multi_tenancy": false,
+        "vectorizer": "none",
+        "vector_index": {
+          "index_type": "hnsw",
+          "distance": "cosine",
+          "quantization": "none",
+          "max_connections": 32,
+          "ef_construction": 128,
+          "ef": -1
+        }
+      },
+      "columns": [
+        {
+          "column_name": "body",
+          "data_type": "text",
+          "is_nullable": true,
+          "tokenization": "word",
+          "index_filterable": true,
+          "index_searchable": true,
+          "index_range_filters": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/collection/weaviate@${ZONE}/ticket",
+      "type": "Collection",
+      "name": "Ticket",
+      "providers": [
+        "Weaviate"
+      ],
+      "description": "Support tickets, one tenant per customer",
+      "tags": [],
+      "metadata": {
+        "collection_name": "Ticket",
+        "replication_factor": 1,
+        "async_replication": false,
+        "deletion_strategy": "TimeBasedResolution",
+        "multi_tenancy": true,
+        "auto_tenant_creation": false,
+        "auto_tenant_activation": false,
+        "tenants": [
+          "acme",
+          "globex"
+        ],
+        "tenant_activity": {
+          "acme": "HOT",
+          "globex": "COLD"
+        },
+        "vectorizer": "none",
+        "vector_index": {
+          "index_type": "hnsw",
+          "distance": "cosine",
+          "quantization": "none",
+          "max_connections": 32,
+          "ef_construction": 128,
+          "ef": -1
+        }
+      },
+      "columns": [
+        {
+          "column_name": "subject",
+          "data_type": "text",
+          "is_nullable": true,
+          "tokenization": "word",
+          "index_filterable": true,
+          "index_searchable": true,
+          "index_range_filters": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/alias/weaviate@${ZONE}/writers",
+      "type": "Alias",
+      "name": "Writers",
+      "providers": [
+        "Weaviate"
+      ],
+      "description": "Weaviate alias of collection Author",
+      "tags": [],
+      "metadata": {
+        "alias_name": "Writers",
+        "collection_name": "Author"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/collection/weaviate@${ZONE}/author",
+      "target": "mrn://asset/collection/weaviate@${ZONE}/article",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/alias/weaviate@${ZONE}/writers",
+      "target": "mrn://asset/collection/weaviate@${ZONE}/author",
+      "type": "REFERENCES"
+    }
+  ]
+}

@@ -761,4 +761,11 @@ export const plugins: Plugin[] = [
     icon: "material-symbols:robot-2-outline",
     docId: "Plugins/Vertex AI",
   },
+  {
+    id: "weaviate",
+    name: "Weaviate",
+    description:
+      "Discover collections, their properties, vector settings, tenants and aliases from Weaviate, with cross-references as lineage",
+    icon: "logos:weaviate-icon",
+  },
 ];

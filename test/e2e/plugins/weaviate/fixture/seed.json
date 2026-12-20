@@ -1,0 +1,39 @@
+[
+  {"method": "POST", "path": "/v1/schema", "body": {
+    "class": "Author", "description": "People who write articles",
+    "vectorizer": "none", "vectorIndexType": "hnsw", "vectorIndexConfig": {"distance": "cosine"},
+    "properties": [
+      {"name": "name", "dataType": ["text"], "tokenization": "word", "description": "Full name"},
+      {"name": "age", "dataType": ["int"], "indexRangeFilters": true}
+    ]}},
+  {"method": "POST", "path": "/v1/schema", "body": {
+    "class": "Article", "description": "Published articles",
+    "vectorConfig": {
+      "title_vec": {"vectorizer": {"none": {}}, "vectorIndexType": "hnsw", "vectorIndexConfig": {"distance": "dot"}},
+      "body_vec": {"vectorizer": {"none": {}}, "vectorIndexType": "flat", "vectorIndexConfig": {"bq": {"enabled": true}}}
+    },
+    "properties": [
+      {"name": "title", "dataType": ["text"], "tokenization": "field"},
+      {"name": "published", "dataType": ["date"], "indexRangeFilters": true},
+      {"name": "tags", "dataType": ["text[]"]},
+      {"name": "writtenBy", "dataType": ["Author"], "description": "Author of the article"},
+      {"name": "meta", "dataType": ["object"], "nestedProperties": [{"name": "source", "dataType": ["text"]}]}
+    ]}},
+  {"method": "POST", "path": "/v1/schema", "body": {
+    "class": "Ticket", "description": "Support tickets, one tenant per customer",
+    "multiTenancyConfig": {"enabled": true, "autoTenantCreation": false, "autoTenantActivation": false},
+    "vectorizer": "none",
+    "properties": [{"name": "subject", "dataType": ["text"]}]}},
+  {"method": "POST", "path": "/v1/schema", "body": {
+    "class": "Draft", "vectorizer": "none",
+    "properties": [{"name": "body", "dataType": ["text"]}]}},
+  {"method": "POST", "path": "/v1/schema/Ticket/tenants", "body": [{"name": "acme"}, {"name": "globex", "activityStatus": "COLD"}]},
+  {"method": "POST", "path": "/v1/aliases", "body": {"alias": "Writers", "class": "Author"}},
+  {"method": "POST", "path": "/v1/objects", "body": {"class": "Author", "id": "36ddd591-2dee-4e7e-a3cc-eb86d30a4303", "properties": {"name": "Jane Doe", "age": 41}, "vector": [0.1, 0.2, 0.3]}},
+  {"method": "POST", "path": "/v1/objects", "body": {"class": "Author", "id": "5b6a0c43-6c0d-4f1e-9d6a-8a2f8f1b7c11", "properties": {"name": "John Roe", "age": 29}, "vector": [0.3, 0.2, 0.1]}},
+  {"method": "POST", "path": "/v1/objects", "body": {"class": "Article", "id": "18310877-dc89-48a8-a43f-73b81ef2657a",
+    "properties": {"title": "Hello", "published": "2024-01-02T00:00:00Z", "tags": ["intro"], "meta": {"source": "web"},
+      "writtenBy": [{"beacon": "weaviate://localhost/Author/36ddd591-2dee-4e7e-a3cc-eb86d30a4303"}]},
+    "vectors": {"title_vec": [0.1, 0.2], "body_vec": [0.3, 0.4, 0.5]}}},
+  {"method": "POST", "path": "/v1/objects", "body": {"class": "Ticket", "tenant": "acme", "id": "000b1ff6-703a-47fc-abeb-b245ef139eae", "properties": {"subject": "Broken"}, "vector": [1, 0]}}
+]

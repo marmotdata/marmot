@@ -1,0 +1,3 @@
+[
+  {"method": "POST", "path": "/v1/schema/Author/properties", "body": {"name": "email", "dataType": ["text"]}}
+]

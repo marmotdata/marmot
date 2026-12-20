@@ -1252,6 +1252,17 @@
         "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
       ],
       "notes": "Dremio OSS is a JVM image of 1.4 GB (1.1 GB compressed) that wants about 3 GB with its 1 GB heap and 1 GB direct memory, so it runs periodic rather than in the gate; PostgreSQL is its source"
+    },
+    "weaviate": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "weaviate",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [
+        "cr.weaviate.io/semitechnologies/weaviate@sha256:e300d41faf1cff599b567b3120c658a5bb7edc7eef8334951316cafb2ae814c2 # cr.weaviate.io/semitechnologies/weaviate:1.41.3"
+      ],
+      "notes": "single node, no vectorizer, API-key sign-in, backup-filesystem module; seeded over REST with explicit vectors; also runs the plugin's live tool test (count, status, preview, backup, tenant and alias round trips)"
     }
   },
   "suites": {

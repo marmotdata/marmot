@@ -1,0 +1,24 @@
+# A single-node Weaviate with no vectorizer, API-key sign-in and the backup-filesystem module, that the weaviate plugin test seeds over its REST API from fixture/seed.json. Pinned by digest; the tag is a note.
+services:
+  weaviate:
+    image: cr.weaviate.io/semitechnologies/weaviate@sha256:e300d41faf1cff599b567b3120c658a5bb7edc7eef8334951316cafb2ae814c2 # cr.weaviate.io/semitechnologies/weaviate:1.41.3
+    environment:
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "false"
+      AUTHENTICATION_APIKEY_ENABLED: "true"
+      AUTHENTICATION_APIKEY_ALLOWED_KEYS: e2e-key
+      AUTHENTICATION_APIKEY_USERS: e2e
+      DEFAULT_VECTORIZER_MODULE: none
+      ENABLE_MODULES: backup-filesystem
+      BACKUP_FILESYSTEM_PATH: /var/lib/weaviate-backups
+      PERSISTENCE_DATA_PATH: /var/lib/weaviate
+      CLUSTER_HOSTNAME: node1
+      DISABLE_TELEMETRY: "true"
+      QUERY_DEFAULTS_LIMIT: "25"
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/v1/.well-known/ready"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
