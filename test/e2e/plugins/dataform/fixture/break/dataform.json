@@ -1,0 +1,187 @@
+{
+  "mappings": [
+    {
+      "name": "compilation actions with orders_v as a table",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dataform.googleapis.com"
+        },
+        "urlPath": "/v1/projects/e2e-project/locations/us-central1/repositories/analytics/compilationResults/prod-1:query",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "compilationResultActions": [
+            {
+              "target": {
+                "database": "e2e-raw",
+                "schema": "shop",
+                "name": "orders"
+              },
+              "canonicalTarget": {
+                "database": "e2e-raw",
+                "schema": "shop",
+                "name": "orders"
+              },
+              "filePath": "definitions/sources/orders.sqlx",
+              "declaration": {
+                "relationDescriptor": {
+                  "description": "Orders as the shop writes them"
+                }
+              }
+            },
+            {
+              "target": {
+                "database": "e2e-project",
+                "schema": "staging",
+                "name": "stg_orders"
+              },
+              "canonicalTarget": {
+                "database": "e2e-project",
+                "schema": "staging",
+                "name": "stg_orders"
+              },
+              "filePath": "definitions/staging/stg_orders.sqlx",
+              "relation": {
+                "relationType": "TABLE",
+                "tags": [
+                  "daily"
+                ],
+                "selectQuery": "SELECT order_id, customer_email FROM `e2e-raw.shop.orders`",
+                "dependencyTargets": [
+                  {
+                    "database": "e2e-raw",
+                    "schema": "shop",
+                    "name": "orders"
+                  }
+                ],
+                "relationDescriptor": {
+                  "description": "Cleaned orders",
+                  "columns": [
+                    {
+                      "path": [
+                        "order_id"
+                      ],
+                      "description": "Order key"
+                    },
+                    {
+                      "path": [
+                        "customer",
+                        "email"
+                      ],
+                      "description": "Customer email"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "target": {
+                "database": "e2e-project",
+                "schema": "marts",
+                "name": "orders_v"
+              },
+              "canonicalTarget": {
+                "database": "e2e-project",
+                "schema": "marts",
+                "name": "orders_v"
+              },
+              "filePath": "definitions/marts/orders_v.sqlx",
+              "relation": {
+                "relationType": "TABLE",
+                "selectQuery": "SELECT * FROM `e2e-project.staging.stg_orders`",
+                "dependencyTargets": [
+                  {
+                    "database": "e2e-project",
+                    "schema": "staging",
+                    "name": "stg_orders"
+                  }
+                ]
+              }
+            },
+            {
+              "target": {
+                "database": "e2e-project",
+                "schema": "marts",
+                "name": "fct_orders"
+              },
+              "canonicalTarget": {
+                "database": "e2e-project",
+                "schema": "marts",
+                "name": "fct_orders"
+              },
+              "filePath": "definitions/marts/fct_orders.sqlx",
+              "relation": {
+                "relationType": "INCREMENTAL_TABLE",
+                "tags": [
+                  "daily",
+                  "finance"
+                ],
+                "selectQuery": "SELECT * FROM `e2e-project.staging.stg_orders`",
+                "dependencyTargets": [
+                  {
+                    "database": "e2e-project",
+                    "schema": "staging",
+                    "name": "stg_orders"
+                  }
+                ],
+                "incrementalTableConfig": {
+                  "uniqueKeyParts": [
+                    "order_id"
+                  ]
+                },
+                "partitionExpression": "DATE(ordered_at)"
+              }
+            },
+            {
+              "target": {
+                "database": "e2e-project",
+                "schema": "assertions",
+                "name": "orders_v_assertions_rowConditions"
+              },
+              "canonicalTarget": {
+                "database": "e2e-project",
+                "schema": "assertions",
+                "name": "orders_v_assertions_rowConditions"
+              },
+              "filePath": "definitions/marts/orders_v.sqlx",
+              "assertion": {
+                "parentAction": {
+                  "database": "e2e-project",
+                  "schema": "marts",
+                  "name": "orders_v"
+                },
+                "dependencyTargets": [
+                  {
+                    "database": "e2e-project",
+                    "schema": "marts",
+                    "name": "orders_v"
+                  }
+                ],
+                "selectQuery": "SELECT * FROM `e2e-project.marts.orders_v` WHERE NOT (order_id IS NOT NULL)"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

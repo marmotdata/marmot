@@ -1,0 +1,616 @@
+{
+  "mappings": [
+    {
+      "name": "service account token",
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "oauth2.googleapis.com"
+        },
+        "urlPath": "/token",
+        "bodyPatterns": [
+          {
+            "contains": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
+          },
+          {
+            "contains": "assertion="
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "access_token": "ya29.e2e-access-token",
+          "expires_in": 3599,
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "name": "repositories",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dataform.googleapis.com"
+        },
+        "urlPath": "/v1/projects/e2e-project/locations/us-central1/repositories",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "repositories": [
+            {
+              "name": "projects/e2e-project/locations/us-central1/repositories/analytics",
+              "displayName": "Analytics",
+              "createTime": "2026-01-05T10:00:00.123456Z",
+              "serviceAccount": "dataform-runner@e2e-project.iam.gserviceaccount.com",
+              "gitRemoteSettings": {
+                "url": "https://github.com/acme/analytics.git",
+                "defaultBranch": "main",
+                "tokenStatus": "VALID"
+              },
+              "labels": {
+                "team": "data"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "release configs",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dataform.googleapis.com"
+        },
+        "urlPath": "/v1/projects/e2e-project/locations/us-central1/repositories/analytics/releaseConfigs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "releaseConfigs": [
+            {
+              "name": "projects/e2e-project/locations/us-central1/repositories/analytics/releaseConfigs/production",
+              "gitCommitish": "main",
+              "cronSchedule": "0 * * * *",
+              "timeZone": "Etc/UTC",
+              "releaseCompilationResult": "projects/e2e-project/locations/us-central1/repositories/analytics/compilationResults/prod-1",
+              "recentScheduledReleaseRecords": [
+                {
+                  "releaseTime": "2026-12-19T10:00:00Z",
+                  "compilationResult": "projects/e2e-project/locations/us-central1/repositories/analytics/compilationResults/prod-1"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "workflow configs",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dataform.googleapis.com"
+        },
+        "urlPath": "/v1/projects/e2e-project/locations/us-central1/repositories/analytics/workflowConfigs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "workflowConfigs": [
+            {
+              "name": "projects/e2e-project/locations/us-central1/repositories/analytics/workflowConfigs/nightly",
+              "releaseConfig": "projects/e2e-project/locations/us-central1/repositories/analytics/releaseConfigs/production",
+              "cronSchedule": "0 2 * * *",
+              "timeZone": "Europe/London",
+              "createTime": "2026-01-06T10:00:00Z",
+              "updateTime": "2026-12-01T10:00:00Z",
+              "invocationConfig": {
+                "includedTags": [
+                  "daily"
+                ],
+                "transitiveDependenciesIncluded": true
+              },
+              "recentScheduledExecutionRecords": [
+                {
+                  "executionTime": "2026-12-19T02:00:00Z",
+                  "workflowInvocation": "projects/e2e-project/locations/us-central1/repositories/analytics/workflowInvocations/1734573600-a1"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "compilation actions",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dataform.googleapis.com"
+        },
+        "urlPath": "/v1/projects/e2e-project/locations/us-central1/repositories/analytics/compilationResults/prod-1:query",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "compilationResultActions": [
+            {
+              "target": {
+                "database": "e2e-raw",
+                "schema": "shop",
+                "name": "orders"
+              },
+              "canonicalTarget": {
+                "database": "e2e-raw",
+                "schema": "shop",
+                "name": "orders"
+              },
+              "filePath": "definitions/sources/orders.sqlx",
+              "declaration": {
+                "relationDescriptor": {
+                  "description": "Orders as the shop writes them"
+                }
+              }
+            },
+            {
+              "target": {
+                "database": "e2e-project",
+                "schema": "staging",
+                "name": "stg_orders"
+              },
+              "canonicalTarget": {
+                "database": "e2e-project",
+                "schema": "staging",
+                "name": "stg_orders"
+              },
+              "filePath": "definitions/staging/stg_orders.sqlx",
+              "relation": {
+                "relationType": "TABLE",
+                "tags": [
+                  "daily"
+                ],
+                "selectQuery": "SELECT order_id, customer_email FROM `e2e-raw.shop.orders`",
+                "dependencyTargets": [
+                  {
+                    "database": "e2e-raw",
+                    "schema": "shop",
+                    "name": "orders"
+                  }
+                ],
+                "relationDescriptor": {
+                  "description": "Cleaned orders",
+                  "columns": [
+                    {
+                      "path": [
+                        "order_id"
+                      ],
+                      "description": "Order key"
+                    },
+                    {
+                      "path": [
+                        "customer",
+                        "email"
+                      ],
+                      "description": "Customer email"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "target": {
+                "database": "e2e-project",
+                "schema": "marts",
+                "name": "orders_v"
+              },
+              "canonicalTarget": {
+                "database": "e2e-project",
+                "schema": "marts",
+                "name": "orders_v"
+              },
+              "filePath": "definitions/marts/orders_v.sqlx",
+              "relation": {
+                "relationType": "VIEW",
+                "selectQuery": "SELECT * FROM `e2e-project.staging.stg_orders`",
+                "dependencyTargets": [
+                  {
+                    "database": "e2e-project",
+                    "schema": "staging",
+                    "name": "stg_orders"
+                  }
+                ]
+              }
+            },
+            {
+              "target": {
+                "database": "e2e-project",
+                "schema": "marts",
+                "name": "fct_orders"
+              },
+              "canonicalTarget": {
+                "database": "e2e-project",
+                "schema": "marts",
+                "name": "fct_orders"
+              },
+              "filePath": "definitions/marts/fct_orders.sqlx",
+              "relation": {
+                "relationType": "INCREMENTAL_TABLE",
+                "tags": [
+                  "daily",
+                  "finance"
+                ],
+                "selectQuery": "SELECT * FROM `e2e-project.staging.stg_orders`",
+                "dependencyTargets": [
+                  {
+                    "database": "e2e-project",
+                    "schema": "staging",
+                    "name": "stg_orders"
+                  }
+                ],
+                "incrementalTableConfig": {
+                  "uniqueKeyParts": [
+                    "order_id"
+                  ]
+                },
+                "partitionExpression": "DATE(ordered_at)"
+              }
+            },
+            {
+              "target": {
+                "database": "e2e-project",
+                "schema": "assertions",
+                "name": "orders_v_assertions_rowConditions"
+              },
+              "canonicalTarget": {
+                "database": "e2e-project",
+                "schema": "assertions",
+                "name": "orders_v_assertions_rowConditions"
+              },
+              "filePath": "definitions/marts/orders_v.sqlx",
+              "assertion": {
+                "parentAction": {
+                  "database": "e2e-project",
+                  "schema": "marts",
+                  "name": "orders_v"
+                },
+                "dependencyTargets": [
+                  {
+                    "database": "e2e-project",
+                    "schema": "marts",
+                    "name": "orders_v"
+                  }
+                ],
+                "selectQuery": "SELECT * FROM `e2e-project.marts.orders_v` WHERE NOT (order_id IS NOT NULL)"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "links of other entities",
+      "priority": 10,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "datalineage.googleapis.com"
+        },
+        "urlPath": "/v1/projects/e2e-project/locations/us:searchLinks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.pageSize == 100)]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {}
+      }
+    },
+    {
+      "name": "links into stg_orders",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "datalineage.googleapis.com"
+        },
+        "urlPath": "/v1/projects/e2e-project/locations/us:searchLinks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "target": {
+                "fullyQualifiedName": "bigquery:e2e-project.staging.stg_orders"
+              },
+              "pageSize": 100
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "links": [
+            {
+              "name": "projects/e2e-project/locations/us/links/l-stg",
+              "source": {
+                "fullyQualifiedName": "bigquery:e2e-raw.shop.orders"
+              },
+              "target": {
+                "fullyQualifiedName": "bigquery:e2e-project.staging.stg_orders"
+              },
+              "startTime": "2026-12-01T00:00:00Z",
+              "endTime": "2026-12-19T00:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "links out of orders_v",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "datalineage.googleapis.com"
+        },
+        "urlPath": "/v1/projects/e2e-project/locations/us:searchLinks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "source": {
+                "fullyQualifiedName": "bigquery:e2e-project.marts.orders_v"
+              },
+              "pageSize": 100
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "links": [
+            {
+              "name": "projects/e2e-project/locations/us/links/l-weekly",
+              "source": {
+                "fullyQualifiedName": "bigquery:e2e-project.marts.orders_v"
+              },
+              "target": {
+                "fullyQualifiedName": "bigquery:e2e-bi.reports.weekly"
+              },
+              "startTime": "2026-12-01T00:00:00Z",
+              "endTime": "2026-12-19T00:00:00Z"
+            },
+            {
+              "name": "projects/e2e-project/locations/us/links/l-export",
+              "source": {
+                "fullyQualifiedName": "bigquery:e2e-project.marts.orders_v"
+              },
+              "target": {
+                "fullyQualifiedName": "gcs:e2e-exports/orders.csv"
+              },
+              "startTime": "2026-12-01T00:00:00Z",
+              "endTime": "2026-12-19T00:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "processes of the links",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "datalineage.googleapis.com"
+        },
+        "urlPath": "/v1/projects/e2e-project/locations/us:batchSearchLinkProcesses",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "links": [
+                "projects/e2e-project/locations/us/links/l-weekly",
+                "projects/e2e-project/locations/us/links/l-export",
+                "projects/e2e-project/locations/us/links/l-stg"
+              ],
+              "pageSize": 100
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "processLinks": [
+            {
+              "process": "projects/e2e-project/locations/us/processes/dataform-stg-orders",
+              "links": [
+                {
+                  "link": "projects/e2e-project/locations/us/links/l-stg",
+                  "startTime": "2026-12-01T00:00:00Z",
+                  "endTime": "2026-12-19T00:00:00Z"
+                }
+              ]
+            },
+            {
+              "process": "projects/e2e-project/locations/us/processes/weekly-report",
+              "links": [
+                {
+                  "link": "projects/e2e-project/locations/us/links/l-weekly",
+                  "startTime": "2026-12-01T00:00:00Z",
+                  "endTime": "2026-12-19T00:00:00Z"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "process dataform-stg-orders",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "datalineage.googleapis.com"
+        },
+        "urlPath": "/v1/projects/e2e-project/locations/us/processes/dataform-stg-orders",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "name": "projects/e2e-project/locations/us/processes/dataform-stg-orders",
+          "displayName": "Dataform stg_orders",
+          "origin": {
+            "sourceType": "BIGQUERY",
+            "name": "projects/e2e-project/locations/us"
+          }
+        }
+      }
+    },
+    {
+      "name": "process weekly-report",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "datalineage.googleapis.com"
+        },
+        "urlPath": "/v1/projects/e2e-project/locations/us/processes/weekly-report",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "name": "projects/e2e-project/locations/us/processes/weekly-report",
+          "displayName": "weekly report",
+          "origin": {
+            "sourceType": "BIGQUERY",
+            "name": "projects/e2e-project/locations/us"
+          }
+        }
+      }
+    }
+  ]
+}

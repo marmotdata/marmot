@@ -1,0 +1,251 @@
+{
+  "plugin": "dataform",
+  "trace": [
+    "fixture/mappings/dataform.json is the Dataform v1 and Data Lineage v1 fake (shapes from the published discovery documents, revisions 20261213 and 20261215; see README.md), reached through the stack's HTTPS proxy: dataform/client.go has no endpoint setting and calls https://dataform.googleapis.com and https://datalineage.googleapis.com; the service account key's token_uri oauth2.googleapis.com/token issues the bearer token every mapping requires",
+    "client.go list: every list call sends pageSize=100 and no pageToken on the first page and stops when nextPageToken is empty; latestCompilationResults is not called because the release config has a releaseCompilationResult (source.go discoverRepository)",
+    "source.go Discover: listRepositories -> one repository analytics; discoverRepository: releaseConfigs -> production with releaseCompilationResult prod-1, whose actions come from compilationResults/prod-1:query; the repository asset is AssetMRN(Repository, Dataform, project, location, id) named by displayName Analytics with repositoryMetadata: repository_id, project_id, location, display_name, service_account, created_at (createTime as given), git_remote_url, default_branch, labels, release_configs [production]; Tags nil so addAsset uses the config tags [e2e]",
+    "source.go addActions: the declaration e2e-raw.shop.orders is not an asset; stg_orders (TABLE) -> Table, orders_v (VIEW) -> View, fct_orders (INCREMENTAL_TABLE) -> Table (mrn.go bigQueryAssetType), each bigQueryTableMRN(type, bigquery_zone, database, schema, name) with providers [BigQuery], description from relationDescriptor.description (none for orders_v and fct_orders), tags = action tags then config tags (mergeTags), tableMetadata: dataform_repository, dataform_action_type (lower-cased relationType), dataform_file_path, plus partition_expression and unique_key for fct_orders; columns from relationDescriptor.columns with path joined by '.', data_type unknown, description (source.go columns); orders_v and fct_orders have no columns so no schema",
+    "source.go upstream: stg_orders depends on the declaration -> DEPENDS_ON from the BigQuery Table MRN of e2e-raw.shop.orders, which nothing catalogues (unresolved); orders_v and fct_orders depend on stg_orders -> DEPENDS_ON from stg_orders",
+    "source.go addActions assertions: orders_v_assertions_rowConditions -> AssetMRN(Assertion, Dataform, database, schema, name) (the mrn package lower-cases the name segment), providers [Dataform], no description, tags [e2e], assertionMetadata: repository, dataset, file_path, tested_tables from parentAction; edges repo CONTAINS assertion and orders_v DEPENDS_ON assertion (testedTargets)",
+    "source.go workflow configs: nightly runs release config production, so it is kept: AssetMRN(Workflow, Dataform, project, location, repo, id), tags [e2e], workflowMetadata: workflow_config_id, repository, release_config, cron_schedule, time_zone, git_commitish (from the release config), created_at, included_tags, include_dependencies; recentScheduledExecutionRecords and updateTime are not read; edges repo CONTAINS nightly and nightly PRODUCES each enabled table selectActions picks: tag daily -> stg_orders and fct_orders (the assertion has no table), plus their transitive dependencies (the declaration, not a table)",
+    "lineage.go discoverDataLineage (use_data_lineage_api true, lineage_location us): searchLinks for each built table, target then source, in sorted order (fct_orders, orders_v, stg_orders), then target of the declared source; the generic mapping answers {} except links into stg_orders (raw -> stg_orders) and out of orders_v (orders_v -> e2e-bi.reports.weekly, and a gcs: entity that lineageMRN drops); batchSearchLinkProcesses with the three links in that order; each link's first process is fetched and catalogued by addProcess as AssetMRN(Process, Data Lineage, project, location, id) named by displayName, metadata process_id, project_id, location, origin_source_type, origin_name, tags [e2e]",
+    "lineage.go edges: raw -> stg_orders merges with the compilation's edge (unresolved either way); orders_v DEPENDS_ON e2e-bi.reports.weekly is unresolved because nothing catalogues that table; the harness does not compare job_mrn",
+    "Removal (fixture/remove): fct_orders leaves the compilation, so its asset and the edges stg_orders -> fct_orders and nightly -> fct_orders go; removal is documented in web/docs/docs/MRNs/index.md"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/repository/dataform@${ZONE}/e2e-project.us-central1.analytics",
+      "type": "Repository",
+      "name": "Analytics",
+      "providers": [
+        "Dataform"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "repository_id": "analytics",
+        "project_id": "e2e-project",
+        "location": "us-central1",
+        "display_name": "Analytics",
+        "service_account": "dataform-runner@e2e-project.iam.gserviceaccount.com",
+        "created_at": "2026-01-05T10:00:00.123456Z",
+        "git_remote_url": "https://github.com/acme/analytics.git",
+        "default_branch": "main",
+        "labels": {
+          "team": "data"
+        },
+        "release_configs": [
+          "production"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/workflow/dataform@${ZONE}/e2e-project.us-central1.analytics.nightly",
+      "type": "Workflow",
+      "name": "nightly",
+      "providers": [
+        "Dataform"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workflow_config_id": "nightly",
+        "repository": "analytics",
+        "release_config": "production",
+        "git_commitish": "main",
+        "cron_schedule": "0 2 * * *",
+        "time_zone": "Europe/London",
+        "created_at": "2026-01-06T10:00:00Z",
+        "included_tags": [
+          "daily"
+        ],
+        "include_dependencies": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/bigquery@${BQ_ZONE}/e2e-project.staging.stg_orders",
+      "type": "Table",
+      "name": "stg_orders",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": "Cleaned orders",
+      "tags": [
+        "daily",
+        "e2e"
+      ],
+      "metadata": {
+        "dataform_repository": "analytics",
+        "dataform_action_type": "table",
+        "dataform_file_path": "definitions/staging/stg_orders.sqlx"
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "unknown",
+          "description": "Order key"
+        },
+        {
+          "column_name": "customer.email",
+          "data_type": "unknown",
+          "description": "Customer email"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/bigquery@${BQ_ZONE}/e2e-project.marts.orders_v",
+      "type": "View",
+      "name": "orders_v",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dataform_repository": "analytics",
+        "dataform_action_type": "view",
+        "dataform_file_path": "definitions/marts/orders_v.sqlx"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/bigquery@${BQ_ZONE}/e2e-project.marts.fct_orders",
+      "type": "Table",
+      "name": "fct_orders",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": null,
+      "tags": [
+        "daily",
+        "finance",
+        "e2e"
+      ],
+      "metadata": {
+        "dataform_repository": "analytics",
+        "dataform_action_type": "incremental_table",
+        "dataform_file_path": "definitions/marts/fct_orders.sqlx",
+        "partition_expression": "DATE(ordered_at)",
+        "unique_key": [
+          "order_id"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/assertion/dataform@${ZONE}/e2e-project.assertions.orders_v_assertions_rowconditions",
+      "type": "Assertion",
+      "name": "orders_v_assertions_rowConditions",
+      "providers": [
+        "Dataform"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "repository": "analytics",
+        "dataset": "e2e-project.assertions",
+        "file_path": "definitions/marts/orders_v.sqlx",
+        "tested_tables": [
+          "e2e-project.marts.orders_v"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/process/data-lineage@${ZONE}/e2e-project.us.dataform-stg-orders",
+      "type": "Process",
+      "name": "Dataform stg_orders",
+      "providers": [
+        "Data Lineage"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "process_id": "dataform-stg-orders",
+        "project_id": "e2e-project",
+        "location": "us",
+        "origin_source_type": "BIGQUERY",
+        "origin_name": "projects/e2e-project/locations/us"
+      }
+    },
+    {
+      "mrn": "mrn://asset/process/data-lineage@${ZONE}/e2e-project.us.weekly-report",
+      "type": "Process",
+      "name": "weekly report",
+      "providers": [
+        "Data Lineage"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "process_id": "weekly-report",
+        "project_id": "e2e-project",
+        "location": "us",
+        "origin_source_type": "BIGQUERY",
+        "origin_name": "projects/e2e-project/locations/us"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/table/bigquery@${BQ_ZONE}/e2e-project.staging.stg_orders",
+      "target": "mrn://asset/view/bigquery@${BQ_ZONE}/e2e-project.marts.orders_v",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/bigquery@${BQ_ZONE}/e2e-project.staging.stg_orders",
+      "target": "mrn://asset/table/bigquery@${BQ_ZONE}/e2e-project.marts.fct_orders",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/repository/dataform@${ZONE}/e2e-project.us-central1.analytics",
+      "target": "mrn://asset/assertion/dataform@${ZONE}/e2e-project.assertions.orders_v_assertions_rowconditions",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/view/bigquery@${BQ_ZONE}/e2e-project.marts.orders_v",
+      "target": "mrn://asset/assertion/dataform@${ZONE}/e2e-project.assertions.orders_v_assertions_rowconditions",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/repository/dataform@${ZONE}/e2e-project.us-central1.analytics",
+      "target": "mrn://asset/workflow/dataform@${ZONE}/e2e-project.us-central1.analytics.nightly",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workflow/dataform@${ZONE}/e2e-project.us-central1.analytics.nightly",
+      "target": "mrn://asset/table/bigquery@${BQ_ZONE}/e2e-project.staging.stg_orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/workflow/dataform@${ZONE}/e2e-project.us-central1.analytics.nightly",
+      "target": "mrn://asset/table/bigquery@${BQ_ZONE}/e2e-project.marts.fct_orders",
+      "type": "PRODUCES"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/bigquery@${BQ_ZONE}/e2e-raw.shop.orders",
+      "target": "mrn://asset/table/bigquery@${BQ_ZONE}/e2e-project.staging.stg_orders",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/view/bigquery@${BQ_ZONE}/e2e-project.marts.orders_v",
+      "target": "mrn://asset/table/bigquery@${BQ_ZONE}/e2e-bi.reports.weekly",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 7
+  }
+}

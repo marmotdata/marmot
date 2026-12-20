@@ -151,6 +151,13 @@ export const plugins: Plugin[] = [
     icon: "simple-icons:databricks",
   },
   {
+    id: "dataform",
+    name: "Dataform",
+    description:
+      "Discover Dataform repositories, workflow configs, tables and assertions, with lineage between BigQuery tables",
+    icon: "devicon:googlecloud",
+  },
+  {
     id: "dbt",
     name: "DBT",
     description: "Ingest metadata from DBT (Data Build Tool) projects including models, tests, and lineage",
