@@ -1,0 +1,34 @@
+{
+  "mappings": [
+    {
+      "name": "triggers without tr_daily",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "management.azure.com"
+        },
+        "urlPath": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/triggers",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-arm-token"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "2018-06-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": []
+        }
+      }
+    }
+  ]
+}

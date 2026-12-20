@@ -1062,6 +1062,18 @@
         "sns",
         "dynamodb"
       ]
+    },
+    "azuredatafactory": {
+      "group": "orchestration-bi",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Entra ID token endpoint and Azure Resource Manager Data Factory API fake from the published azure-rest-api-specs DataFactory specification; fixed hosts, so the fake is the HTTPS proxy with a test CA",
+      "proxy": true
     }
   },
   "suites": {

@@ -68,6 +68,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Azure Blob Storage",
   },
   {
+    id: "azuredatafactory",
+    name: "Azure Data Factory",
+    description: "Discover pipelines, datasets, linked services, data flows and triggers from Azure Data Factory, with lineage from the tables and containers they copy",
+    icon: "logos:azure-icon",
+  },
+  {
     id: "bigquery",
     name: "BigQuery",
     description: "Discover datasets and tables from Google BigQuery projects",

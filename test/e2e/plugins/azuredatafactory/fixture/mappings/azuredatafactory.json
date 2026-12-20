@@ -1,0 +1,808 @@
+{
+  "mappings": [
+    {
+      "name": "client credentials token",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "login.microsoftonline.com"
+        },
+        "urlPath": "/7c1e0f2a-0000-4000-8000-0000000000aa/oauth2/v2.0/token",
+        "headers": {
+          "Content-Type": {
+            "equalTo": "application/x-www-form-urlencoded"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "contains": "client_id=7c1e0f2a-0000-4000-8000-0000000000bb"
+          },
+          {
+            "contains": "client_secret=e2e-client-secret"
+          },
+          {
+            "contains": "grant_type=client_credentials"
+          },
+          {
+            "contains": "scope=https%3A%2F%2Fmanagement.azure.com%2F.default"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "token_type": "Bearer",
+          "expires_in": 3599,
+          "ext_expires_in": 3599,
+          "access_token": "e2e-arm-token"
+        }
+      }
+    },
+    {
+      "name": "factories in the resource group",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "management.azure.com"
+        },
+        "urlPath": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-arm-token"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "2018-06-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "name": "e2e-sales-adf",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf",
+              "type": "Microsoft.DataFactory/factories",
+              "eTag": "\"00004004-0000-0000-0000-5b28979e0000\"",
+              "location": "westeurope",
+              "identity": {
+                "type": "SystemAssigned",
+                "principalId": "7c1e0f2a-0000-4000-8000-0000000000dd",
+                "tenantId": "7c1e0f2a-0000-4000-8000-0000000000aa"
+              },
+              "properties": {
+                "createTime": "2026-01-04T08:00:00.0041314Z",
+                "provisioningState": "Succeeded",
+                "version": "2018-06-01",
+                "repoConfiguration": {
+                  "type": "FactoryGitHubConfiguration",
+                  "accountName": "example-org",
+                  "repositoryName": "adf-sales",
+                  "collaborationBranch": "main",
+                  "rootFolder": "/",
+                  "lastCommitId": "3f2a9c1"
+                }
+              },
+              "tags": {
+                "team": "data"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pipelines",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "management.azure.com"
+        },
+        "urlPath": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/pipelines",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-arm-token"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "2018-06-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "name": "pl_load_orders",
+              "type": "Microsoft.DataFactory/factories/pipelines",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/pipelines/pl_load_orders",
+              "properties": {
+                "description": "Loads orders from the sales database into Snowflake",
+                "parameters": {
+                  "run_date": {
+                    "type": "String"
+                  },
+                  "batch_size": {
+                    "type": "Int",
+                    "defaultValue": 1000
+                  }
+                },
+                "folder": {
+                  "name": "ingest"
+                },
+                "concurrency": 1,
+                "annotations": [
+                  "finance"
+                ],
+                "activities": [
+                  {
+                    "name": "CopyToLanding",
+                    "type": "Copy",
+                    "dependsOn": [],
+                    "policy": {
+                      "timeout": "0.12:00:00",
+                      "retry": 0
+                    },
+                    "inputs": [
+                      {
+                        "referenceName": "ds_orders_sql",
+                        "type": "DatasetReference"
+                      }
+                    ],
+                    "outputs": [
+                      {
+                        "referenceName": "ds_orders_csv",
+                        "type": "DatasetReference"
+                      }
+                    ],
+                    "typeProperties": {
+                      "source": {
+                        "type": "AzureSqlSource"
+                      },
+                      "sink": {
+                        "type": "DelimitedTextSink"
+                      }
+                    }
+                  },
+                  {
+                    "name": "PerRegion",
+                    "type": "ForEach",
+                    "dependsOn": [
+                      {
+                        "activity": "CopyToLanding",
+                        "dependencyConditions": [
+                          "Succeeded"
+                        ]
+                      }
+                    ],
+                    "typeProperties": {
+                      "items": {
+                        "value": "@createArray('eu','us')",
+                        "type": "Expression"
+                      },
+                      "activities": [
+                        {
+                          "name": "CopyToSnowflake",
+                          "type": "Copy",
+                          "inputs": [
+                            {
+                              "referenceName": "ds_orders_csv",
+                              "type": "DatasetReference"
+                            }
+                          ],
+                          "outputs": [
+                            {
+                              "referenceName": "ds_orders_sf",
+                              "type": "DatasetReference"
+                            }
+                          ],
+                          "typeProperties": {
+                            "source": {
+                              "type": "DelimitedTextSource"
+                            },
+                            "sink": {
+                              "type": "SnowflakeV2Sink"
+                            }
+                          }
+                        },
+                        {
+                          "name": "LookupApi",
+                          "type": "Lookup",
+                          "typeProperties": {
+                            "source": {
+                              "type": "RestSource"
+                            },
+                            "dataset": {
+                              "referenceName": "ds_api",
+                              "type": "DatasetReference"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "name": "Dedupe",
+                    "type": "ExecuteDataFlow",
+                    "typeProperties": {
+                      "dataFlow": {
+                        "referenceName": "df_customers",
+                        "type": "DataFlowReference"
+                      },
+                      "compute": {
+                        "coreCount": 8,
+                        "computeType": "General"
+                      }
+                    }
+                  },
+                  {
+                    "name": "Export",
+                    "type": "ExecutePipeline",
+                    "typeProperties": {
+                      "pipeline": {
+                        "referenceName": "pl_export_orders",
+                        "type": "PipelineReference"
+                      },
+                      "waitOnCompletion": true
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "pl_export_orders",
+              "type": "Microsoft.DataFactory/factories/pipelines",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/pipelines/pl_export_orders",
+              "properties": {
+                "folder": {
+                  "name": "exports"
+                },
+                "activities": [
+                  {
+                    "name": "CopyOut",
+                    "type": "Copy",
+                    "inputs": [
+                      {
+                        "referenceName": "ds_orders_sf",
+                        "type": "DatasetReference"
+                      }
+                    ],
+                    "outputs": [
+                      {
+                        "referenceName": "ds_export",
+                        "type": "DatasetReference",
+                        "parameters": {
+                          "container": "curated",
+                          "file": {
+                            "value": "@concat('orders-', utcNow(), '.parquet')",
+                            "type": "Expression"
+                          }
+                        }
+                      }
+                    ],
+                    "typeProperties": {
+                      "source": {
+                        "type": "SnowflakeV2Source"
+                      },
+                      "sink": {
+                        "type": "ParquetSink"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "datasets",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "management.azure.com"
+        },
+        "urlPath": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/datasets",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-arm-token"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "2018-06-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "name": "ds_orders_sql",
+              "type": "Microsoft.DataFactory/factories/datasets",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/datasets/ds_orders_sql",
+              "properties": {
+                "type": "AzureSqlTable",
+                "description": "Orders in the sales database",
+                "linkedServiceName": {
+                  "referenceName": "ls_sql",
+                  "type": "LinkedServiceReference"
+                },
+                "typeProperties": {
+                  "schema": "dbo",
+                  "table": "orders"
+                },
+                "schema": [
+                  {
+                    "name": "order_id",
+                    "type": "int",
+                    "precision": 10
+                  },
+                  {
+                    "name": "amount",
+                    "type": "decimal",
+                    "precision": 18,
+                    "scale": 2
+                  },
+                  {
+                    "name": "placed_at",
+                    "type": "datetime2",
+                    "scale": 7
+                  }
+                ],
+                "folder": {
+                  "name": "sales"
+                }
+              }
+            },
+            {
+              "name": "ds_orders_csv",
+              "type": "Microsoft.DataFactory/factories/datasets",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/datasets/ds_orders_csv",
+              "properties": {
+                "type": "DelimitedText",
+                "linkedServiceName": {
+                  "referenceName": "ls_blob",
+                  "type": "LinkedServiceReference"
+                },
+                "typeProperties": {
+                  "location": {
+                    "type": "AzureBlobStorageLocation",
+                    "container": "landing",
+                    "folderPath": "orders",
+                    "fileName": "orders.csv"
+                  },
+                  "columnDelimiter": ",",
+                  "firstRowAsHeader": true
+                },
+                "annotations": [
+                  "landing"
+                ]
+              }
+            },
+            {
+              "name": "ds_orders_sf",
+              "type": "Microsoft.DataFactory/factories/datasets",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/datasets/ds_orders_sf",
+              "properties": {
+                "type": "SnowflakeV2Table",
+                "linkedServiceName": {
+                  "referenceName": "ls_snowflake",
+                  "type": "LinkedServiceReference"
+                },
+                "typeProperties": {
+                  "schema": "RAW",
+                  "table": "ORDERS"
+                }
+              }
+            },
+            {
+              "name": "ds_customers_pg",
+              "type": "Microsoft.DataFactory/factories/datasets",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/datasets/ds_customers_pg",
+              "properties": {
+                "type": "AzurePostgreSqlTable",
+                "linkedServiceName": {
+                  "referenceName": "ls_pg",
+                  "type": "LinkedServiceReference"
+                },
+                "typeProperties": {
+                  "schema": "public",
+                  "table": "customers"
+                }
+              }
+            },
+            {
+              "name": "ds_customers_dbx",
+              "type": "Microsoft.DataFactory/factories/datasets",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/datasets/ds_customers_dbx",
+              "properties": {
+                "type": "AzureDatabricksDeltaLakeDataset",
+                "linkedServiceName": {
+                  "referenceName": "ls_dbx",
+                  "type": "LinkedServiceReference"
+                },
+                "typeProperties": {
+                  "database": "main.sales",
+                  "table": "customers"
+                }
+              }
+            },
+            {
+              "name": "ds_export",
+              "type": "Microsoft.DataFactory/factories/datasets",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/datasets/ds_export",
+              "properties": {
+                "type": "Parquet",
+                "linkedServiceName": {
+                  "referenceName": "ls_blob",
+                  "type": "LinkedServiceReference"
+                },
+                "parameters": {
+                  "container": {
+                    "type": "String",
+                    "defaultValue": "exports"
+                  },
+                  "file": {
+                    "type": "String"
+                  }
+                },
+                "typeProperties": {
+                  "location": {
+                    "type": "AzureBlobStorageLocation",
+                    "container": {
+                      "value": "@dataset().container",
+                      "type": "Expression"
+                    },
+                    "fileName": {
+                      "value": "@dataset().file",
+                      "type": "Expression"
+                    }
+                  },
+                  "compressionCodec": "snappy"
+                }
+              }
+            },
+            {
+              "name": "ds_api",
+              "type": "Microsoft.DataFactory/factories/datasets",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/datasets/ds_api",
+              "properties": {
+                "type": "RestResource",
+                "linkedServiceName": {
+                  "referenceName": "ls_rest",
+                  "type": "LinkedServiceReference"
+                },
+                "typeProperties": {
+                  "relativeUrl": "/orders"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "linked services",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "management.azure.com"
+        },
+        "urlPath": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/linkedservices",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-arm-token"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "2018-06-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "name": "ls_sql",
+              "type": "Microsoft.DataFactory/factories/linkedservices",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/linkedservices/ls_sql",
+              "properties": {
+                "type": "AzureSqlDatabase",
+                "description": "Sales OLTP database",
+                "typeProperties": {
+                  "server": "sql-e2e.database.windows.net",
+                  "database": "sales",
+                  "authenticationType": "SQL",
+                  "userName": "adf_reader",
+                  "password": {
+                    "type": "AzureKeyVaultSecret",
+                    "store": {
+                      "referenceName": "ls_keyvault",
+                      "type": "LinkedServiceReference"
+                    },
+                    "secretName": "sql-password"
+                  }
+                },
+                "connectVia": {
+                  "referenceName": "AutoResolveIntegrationRuntime",
+                  "type": "IntegrationRuntimeReference"
+                }
+              }
+            },
+            {
+              "name": "ls_blob",
+              "type": "Microsoft.DataFactory/factories/linkedservices",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/linkedservices/ls_blob",
+              "properties": {
+                "type": "AzureBlobStorage",
+                "typeProperties": {
+                  "serviceEndpoint": "https://e2elanding.blob.core.windows.net/",
+                  "accountKind": "StorageV2",
+                  "sasToken": {
+                    "type": "SecureString",
+                    "value": "**********"
+                  },
+                  "encryptedCredential": "ew0KICAiVmVyc2lvbiI6ICIyMDE3LTExLTMwIg0KfQ=="
+                }
+              }
+            },
+            {
+              "name": "ls_snowflake",
+              "type": "Microsoft.DataFactory/factories/linkedservices",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/linkedservices/ls_snowflake",
+              "properties": {
+                "type": "SnowflakeV2",
+                "typeProperties": {
+                  "accountIdentifier": "xy12345.west-europe.azure",
+                  "database": "ANALYTICS",
+                  "warehouse": "TRANSFORM_WH",
+                  "authenticationType": "Basic",
+                  "user": "adf_loader",
+                  "password": {
+                    "type": "SecureString",
+                    "value": "**********"
+                  }
+                }
+              }
+            },
+            {
+              "name": "ls_pg",
+              "type": "Microsoft.DataFactory/factories/linkedservices",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/linkedservices/ls_pg",
+              "properties": {
+                "type": "AzurePostgreSql",
+                "typeProperties": {
+                  "server": "pg-e2e.postgres.database.azure.com",
+                  "port": 5432,
+                  "database": "crm",
+                  "username": "adf",
+                  "password": {
+                    "type": "SecureString",
+                    "value": "**********"
+                  },
+                  "sslMode": 2
+                }
+              }
+            },
+            {
+              "name": "ls_dbx",
+              "type": "Microsoft.DataFactory/factories/linkedservices",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/linkedservices/ls_dbx",
+              "properties": {
+                "type": "AzureDatabricksDeltaLake",
+                "typeProperties": {
+                  "domain": "https://adb-1234567890123456.7.azuredatabricks.net",
+                  "clusterId": "0101-120000-abcd123",
+                  "accessToken": {
+                    "type": "SecureString",
+                    "value": "**********"
+                  }
+                }
+              }
+            },
+            {
+              "name": "ls_rest",
+              "type": "Microsoft.DataFactory/factories/linkedservices",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/linkedservices/ls_rest",
+              "properties": {
+                "type": "RestService",
+                "typeProperties": {
+                  "url": "https://api.example.com/v1",
+                  "authenticationType": "Anonymous",
+                  "enableServerCertificateValidation": true
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "data flows",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "management.azure.com"
+        },
+        "urlPath": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/dataflows",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-arm-token"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "2018-06-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "name": "df_customers",
+              "type": "Microsoft.DataFactory/factories/dataflows",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/dataflows/df_customers",
+              "properties": {
+                "type": "MappingDataFlow",
+                "description": "Deduplicates CRM customers into the lakehouse",
+                "folder": {
+                  "name": "crm"
+                },
+                "typeProperties": {
+                  "sources": [
+                    {
+                      "name": "pgCustomers",
+                      "dataset": {
+                        "referenceName": "ds_customers_pg",
+                        "type": "DatasetReference"
+                      }
+                    }
+                  ],
+                  "sinks": [
+                    {
+                      "name": "dbxCustomers",
+                      "dataset": {
+                        "referenceName": "ds_customers_dbx",
+                        "type": "DatasetReference"
+                      }
+                    }
+                  ],
+                  "transformations": [
+                    {
+                      "name": "dedupe"
+                    }
+                  ],
+                  "scriptLines": [
+                    "source(allowSchemaDrift: true, validateSchema: false) ~> pgCustomers",
+                    "pgCustomers aggregate(groupBy(customer_id), name = first(name)) ~> dedupe",
+                    "dedupe sink(allowSchemaDrift: true) ~> dbxCustomers"
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "triggers",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "management.azure.com"
+        },
+        "urlPath": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/triggers",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-arm-token"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "2018-06-01"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "name": "tr_daily",
+              "type": "Microsoft.DataFactory/factories/triggers",
+              "etag": "0a0064d4-0000-0000-0000-5b245bd00000",
+              "id": "/subscriptions/7c1e0f2a-0000-4000-8000-0000000000cc/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories/e2e-sales-adf/triggers/tr_daily",
+              "properties": {
+                "type": "ScheduleTrigger",
+                "description": "Every morning at six",
+                "runtimeState": "Started",
+                "pipelines": [
+                  {
+                    "pipelineReference": {
+                      "referenceName": "pl_load_orders",
+                      "type": "PipelineReference"
+                    },
+                    "parameters": {
+                      "run_date": "@trigger().scheduledTime"
+                    }
+                  }
+                ],
+                "typeProperties": {
+                  "recurrence": {
+                    "frequency": "Day",
+                    "interval": 1,
+                    "startTime": "2026-01-01T06:00:00Z",
+                    "timeZone": "UTC",
+                    "schedule": {
+                      "hours": [
+                        6
+                      ],
+                      "minutes": [
+                        0
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,598 @@
+{
+  "plugin": "azuredatafactory",
+  "trace": [
+    "Written 2026-12-20 from fixture/mappings/azuredatafactory.json and plugins/azuredatafactory/azuredatafactory before the first run (R-TEST-3).",
+    "client.go: client credentials grant POST https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token with client_id, client_secret, grant_type and scope https://management.azure.com/.default; API base https://management.azure.com with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; every request carries api-version=2018-06-01",
+    "source.go Discover: resource_groups [rg-e2e-data], so listFactories GET /subscriptions/<sub>/resourceGroups/rg-e2e-data/providers/Microsoft.DataFactory/factories; no factories filter; readFactory GET <factory>/pipelines, /datasets, /linkedservices, /dataflows and /triggers (no nextLink)",
+    "assets.go: every MRN is AssetMRN(type, Azure Data Factory, lower(factory)[, item name]) with the pipeline zone (provider azure-data-factory); names are the factory's and items' own; descriptions where the resource has one; putIf leaves out empty strings, lists, maps and 0; tags e2e from the pipeline",
+    "assets.go factory: subscription_id (lowercased config), resource_group from the resource ID, location, version, created_at (createTime as given), provisioning_state, repo_type, repo_account, repo_name, collaboration_branch, root_folder (no projectName for GitHub, lastCommitId never read), url https://adf.azure.com/en/home?factory=<QueryEscape(id)>",
+    "assets.go linked service: factory, resource_group, linked_service_type, integration_runtime from connectVia; connectionMetadata keeps only literal values of server/host, port (5432 as a string through scalar), database, url/serviceEndpoint, accountIdentifier, warehouse, domain, accountKind, authenticationType; userName, user, username, password, sasToken, accessToken, clusterId, encryptedCredential and sslMode are never read",
+    "assets.go dataset: dataset_type, linked_service and its type, table from datasetTable (schema.table; database.table for Databricks), location from datasetLocation (container/folderPath/fileName; ds_export stops at the default container exports because @dataset().file has no default), parameters as name to type, folder, annotations; columns from schema: column_name, data_type and precision/scale only when present (no is_nullable)",
+    "assets.go data flow: data_flow_type, sources, sinks, transformations, folder; script lines become the query (not compared here)",
+    "assets.go pipeline: folder, activity_count 6 (walk counts the ForEach's CopyToSnowflake and LookupApi), sorted unique activity_types, top-level activities, parameters, concurrency, annotations, url https://adf.azure.com/en/authoring/pipeline/<name>?factory=<id>",
+    "assets.go trigger: trigger_type, runtime_state, pipelines (resolved names), recurrence frequency, interval and timeZone",
+    "Lineage: CONTAINS from the factory to its 17 items; ds_api's RestService has no mapping in mrn.go resolveDataset, so the dataset asset FEEDS pl_load_orders (LookupApi); ExecuteDataFlow and ExecutePipeline give pl_load_orders DEPENDS_ON df_customers and pl_export_orders; tr_daily DEPENDS_ON pl_load_orders: 21 edges written on the first run",
+    "unresolved_lineage: mrn.go resolveDataset gives table/sql-server@host=sql-e2e.database.windows.net:1433/sales.dbo.orders, container/azureblob@host=e2elanding.blob.core.windows.net:443/landing and /curated (ds_export's container parameter passed by CopyOut), table/snowflake/analytics.raw.orders, table/postgresql@host=pg-e2e.postgres.database.azure.com:5432/crm.public.customers and table/unity-catalog/main.sales.customers (database main.sales is catalog.schema). Nothing binds those hosts, so Marmot resolves them to no zone, and nothing catalogues these, so each run records the 8 edges as failed",
+    "Removal: fixture/remove serves the trigger list without tr_daily; web/docs/docs/MRNs/index.md says an asset a pipeline stops seeing is withdrawn and deleted when nothing else describes it, with its edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "type": "Factory",
+      "name": "e2e-sales-adf",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "subscription_id": "7c1e0f2a-0000-4000-8000-0000000000cc",
+        "resource_group": "rg-e2e-data",
+        "location": "westeurope",
+        "version": "2018-06-01",
+        "created_at": "2026-01-04T08:00:00.0041314Z",
+        "provisioning_state": "Succeeded",
+        "repo_type": "FactoryGitHubConfiguration",
+        "repo_account": "example-org",
+        "repo_name": "adf-sales",
+        "collaboration_branch": "main",
+        "root_folder": "/",
+        "url": "https://adf.azure.com/en/home?factory=%2Fsubscriptions%2F7c1e0f2a-0000-4000-8000-0000000000cc%2FresourceGroups%2Frg-e2e-data%2Fproviders%2FMicrosoft.DataFactory%2Ffactories%2Fe2e-sales-adf"
+      }
+    },
+    {
+      "mrn": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_sql",
+      "type": "Linked Service",
+      "name": "ls_sql",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": "Sales OLTP database",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "linked_service_type": "AzureSqlDatabase",
+        "integration_runtime": "AutoResolveIntegrationRuntime",
+        "server": "sql-e2e.database.windows.net",
+        "database": "sales",
+        "authentication_type": "SQL"
+      }
+    },
+    {
+      "mrn": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_blob",
+      "type": "Linked Service",
+      "name": "ls_blob",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "linked_service_type": "AzureBlobStorage",
+        "url": "https://e2elanding.blob.core.windows.net/",
+        "account_kind": "StorageV2"
+      }
+    },
+    {
+      "mrn": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_snowflake",
+      "type": "Linked Service",
+      "name": "ls_snowflake",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "linked_service_type": "SnowflakeV2",
+        "account_identifier": "xy12345.west-europe.azure",
+        "database": "ANALYTICS",
+        "warehouse": "TRANSFORM_WH",
+        "authentication_type": "Basic"
+      }
+    },
+    {
+      "mrn": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_pg",
+      "type": "Linked Service",
+      "name": "ls_pg",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "linked_service_type": "AzurePostgreSql",
+        "server": "pg-e2e.postgres.database.azure.com",
+        "port": "5432",
+        "database": "crm"
+      }
+    },
+    {
+      "mrn": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_dbx",
+      "type": "Linked Service",
+      "name": "ls_dbx",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "linked_service_type": "AzureDatabricksDeltaLake",
+        "domain": "https://adb-1234567890123456.7.azuredatabricks.net"
+      }
+    },
+    {
+      "mrn": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_rest",
+      "type": "Linked Service",
+      "name": "ls_rest",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "linked_service_type": "RestService",
+        "url": "https://api.example.com/v1",
+        "authentication_type": "Anonymous"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_orders_sql",
+      "type": "Dataset",
+      "name": "ds_orders_sql",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": "Orders in the sales database",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "dataset_type": "AzureSqlTable",
+        "linked_service": "ls_sql",
+        "linked_service_type": "AzureSqlDatabase",
+        "table": "dbo.orders",
+        "folder": "sales"
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "int",
+          "precision": 10
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal",
+          "precision": 18,
+          "scale": 2
+        },
+        {
+          "column_name": "placed_at",
+          "data_type": "datetime2",
+          "scale": 7
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_orders_csv",
+      "type": "Dataset",
+      "name": "ds_orders_csv",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "dataset_type": "DelimitedText",
+        "linked_service": "ls_blob",
+        "linked_service_type": "AzureBlobStorage",
+        "location": "landing/orders/orders.csv",
+        "annotations": [
+          "landing"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_orders_sf",
+      "type": "Dataset",
+      "name": "ds_orders_sf",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "dataset_type": "SnowflakeV2Table",
+        "linked_service": "ls_snowflake",
+        "linked_service_type": "SnowflakeV2",
+        "table": "RAW.ORDERS"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_customers_pg",
+      "type": "Dataset",
+      "name": "ds_customers_pg",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "dataset_type": "AzurePostgreSqlTable",
+        "linked_service": "ls_pg",
+        "linked_service_type": "AzurePostgreSql",
+        "table": "public.customers"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_customers_dbx",
+      "type": "Dataset",
+      "name": "ds_customers_dbx",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "dataset_type": "AzureDatabricksDeltaLakeDataset",
+        "linked_service": "ls_dbx",
+        "linked_service_type": "AzureDatabricksDeltaLake",
+        "table": "main.sales.customers"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_export",
+      "type": "Dataset",
+      "name": "ds_export",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "dataset_type": "Parquet",
+        "linked_service": "ls_blob",
+        "linked_service_type": "AzureBlobStorage",
+        "location": "exports",
+        "parameters": {
+          "container": "String",
+          "file": "String"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_api",
+      "type": "Dataset",
+      "name": "ds_api",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "dataset_type": "RestResource",
+        "linked_service": "ls_rest",
+        "linked_service_type": "RestService"
+      }
+    },
+    {
+      "mrn": "mrn://asset/data-flow/azure-data-factory@${ZONE}/e2e-sales-adf.df_customers",
+      "type": "Data Flow",
+      "name": "df_customers",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": "Deduplicates CRM customers into the lakehouse",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "data_flow_type": "MappingDataFlow",
+        "sources": [
+          "pgCustomers"
+        ],
+        "sinks": [
+          "dbxCustomers"
+        ],
+        "transformations": [
+          "dedupe"
+        ],
+        "folder": "crm"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_load_orders",
+      "type": "Pipeline",
+      "name": "pl_load_orders",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": "Loads orders from the sales database into Snowflake",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "folder": "ingest",
+        "activity_count": 6,
+        "activity_types": [
+          "Copy",
+          "ExecuteDataFlow",
+          "ExecutePipeline",
+          "ForEach",
+          "Lookup"
+        ],
+        "activities": [
+          "CopyToLanding",
+          "PerRegion",
+          "Dedupe",
+          "Export"
+        ],
+        "parameters": {
+          "run_date": "String",
+          "batch_size": "Int"
+        },
+        "concurrency": 1,
+        "annotations": [
+          "finance"
+        ],
+        "url": "https://adf.azure.com/en/authoring/pipeline/pl_load_orders?factory=%2Fsubscriptions%2F7c1e0f2a-0000-4000-8000-0000000000cc%2FresourceGroups%2Frg-e2e-data%2Fproviders%2FMicrosoft.DataFactory%2Ffactories%2Fe2e-sales-adf"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_export_orders",
+      "type": "Pipeline",
+      "name": "pl_export_orders",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "folder": "exports",
+        "activity_count": 1,
+        "activity_types": [
+          "Copy"
+        ],
+        "activities": [
+          "CopyOut"
+        ],
+        "url": "https://adf.azure.com/en/authoring/pipeline/pl_export_orders?factory=%2Fsubscriptions%2F7c1e0f2a-0000-4000-8000-0000000000cc%2FresourceGroups%2Frg-e2e-data%2Fproviders%2FMicrosoft.DataFactory%2Ffactories%2Fe2e-sales-adf"
+      }
+    },
+    {
+      "mrn": "mrn://asset/trigger/azure-data-factory@${ZONE}/e2e-sales-adf.tr_daily",
+      "type": "Trigger",
+      "name": "tr_daily",
+      "providers": [
+        "Azure Data Factory"
+      ],
+      "description": "Every morning at six",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "factory": "e2e-sales-adf",
+        "resource_group": "rg-e2e-data",
+        "trigger_type": "ScheduleTrigger",
+        "runtime_state": "Started",
+        "pipelines": [
+          "pl_load_orders"
+        ],
+        "frequency": "Day",
+        "interval": 1,
+        "time_zone": "UTC"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_sql",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_blob",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_snowflake",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_pg",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_dbx",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/linked-service/azure-data-factory@${ZONE}/e2e-sales-adf.ls_rest",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_orders_sql",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_orders_csv",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_orders_sf",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_customers_pg",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_customers_dbx",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_export",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_api",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/data-flow/azure-data-factory@${ZONE}/e2e-sales-adf.df_customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_load_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_export_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/factory/azure-data-factory@${ZONE}/e2e-sales-adf",
+      "target": "mrn://asset/trigger/azure-data-factory@${ZONE}/e2e-sales-adf.tr_daily",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dataset/azure-data-factory@${ZONE}/e2e-sales-adf.ds_api",
+      "target": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_load_orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_load_orders",
+      "target": "mrn://asset/data-flow/azure-data-factory@${ZONE}/e2e-sales-adf.df_customers",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_load_orders",
+      "target": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_export_orders",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/trigger/azure-data-factory@${ZONE}/e2e-sales-adf.tr_daily",
+      "target": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_load_orders",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/sql-server/sales.dbo.orders",
+      "target": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_load_orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_load_orders",
+      "target": "mrn://asset/container/azureblob/landing",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/container/azureblob/landing",
+      "target": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_load_orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_load_orders",
+      "target": "mrn://asset/table/snowflake/analytics.raw.orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/table/snowflake/analytics.raw.orders",
+      "target": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_export_orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/azure-data-factory@${ZONE}/e2e-sales-adf.pl_export_orders",
+      "target": "mrn://asset/container/azureblob/curated",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/crm.public.customers",
+      "target": "mrn://asset/data-flow/azure-data-factory@${ZONE}/e2e-sales-adf.df_customers",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/data-flow/azure-data-factory@${ZONE}/e2e-sales-adf.df_customers",
+      "target": "mrn://asset/table/unity-catalog/main.sales.customers",
+      "type": "PRODUCES"
+    }
+  ],
+  "run": {
+    "assets_created": 18,
+    "lineage_created": 21
+  }
+}
