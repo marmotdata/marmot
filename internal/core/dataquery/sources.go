@@ -86,6 +86,13 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		metadata:  queryDatabase("dev", true),
 		statement: postgresPreview,
 	},
+	// RisingWave names assets db.schema.object like CockroachDB and connects to one database, dev unless query_database says otherwise.
+	"risingwave": {
+		label:     "RisingWave",
+		required:  []string{"schema", "table_name"},
+		metadata:  queryDatabase("dev", false),
+		statement: postgresPreview,
+	},
 	"trino": {
 		label:    "Trino",
 		required: []string{"catalog", "schema", "table_name"},

@@ -1,0 +1,41 @@
+# RisingWave in single-node mode with in-memory state, the risingwave plugin test's fixture, with a PostgreSQL a sink writes into and a Redpanda broker a Kafka source reads and a Kafka sink writes. The seed runs through the PostgreSQL container's psql, since the RisingWave image ships none. Pinned by digest; the tag is a note.
+services:
+  risingwave:
+    image: risingwavelabs/risingwave@sha256:5f8f89dd1024cfaa98b19fddd3eacb6e4a70d497271cf25101ce251e4892d951 # risingwavelabs/risingwave:v3.1.2-nodwp
+    command: ["single_node", "--in-memory", "--total-memory-bytes", "1073741824", "--parallelism", "2"]
+    environment:
+      ENABLE_TELEMETRY: "false"
+      RW_TELEMETRY_ENABLED: "false"
+    ports:
+      - "127.0.0.1::4566"
+    mem_limit: 1280m
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/4566"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+  postgres:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
+    environment:
+      POSTGRES_USER: warehouse
+      POSTGRES_PASSWORD: warehouse
+      POSTGRES_DB: warehouse
+    volumes:
+      - ./fixture/warehouse.sql:/docker-entrypoint-initdb.d/warehouse.sql:ro
+    ports:
+      - "127.0.0.1::5432"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U warehouse -d warehouse -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  redpanda:
+    image: redpandadata/redpanda@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd # redpandadata/redpanda:v26.3.2
+    command: ["redpanda", "start", "--mode", "dev-container", "--smp", "1", "--memory", "256M", "--overprovisioned", "--kafka-addr", "PLAINTEXT://0.0.0.0:9092", "--advertise-kafka-addr", "PLAINTEXT://redpanda:9092"]
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "--exit-when-healthy"]
+      interval: 2s
+      timeout: 10s
+      retries: 60

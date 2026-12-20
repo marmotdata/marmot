@@ -1406,6 +1406,22 @@
       ],
       "notes": "Admin SDK Directory and Drive API fake from Google's discovery documents; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
       "proxy": true
+    },
+    "risingwave": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "risingwave",
+      "gate": true,
+      "needs_plugins": [
+        "postgresql"
+      ],
+      "mem_mb": 2048,
+      "images": [
+        "risingwavelabs/risingwave@sha256:5f8f89dd1024cfaa98b19fddd3eacb6e4a70d497271cf25101ce251e4892d951 # risingwavelabs/risingwave:v3.1.2-nodwp",
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0",
+        "redpandadata/redpanda@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd # redpandadata/redpanda:v26.3.2"
+      ],
+      "notes": "single node with in-memory state, 1.48 GB image; a Redpanda broker for the Kafka source and sink and the shared postgres image for the PostgreSQL sink; mem_mb is the sum of the limits, peak resident about 310 MB RisingWave, 90 MB Redpanda, 45 MB PostgreSQL; the postgresql plugin runs first so the sink edge resolves; also drives a query, tools and a preview against the cluster"
     }
   },
   "suites": {

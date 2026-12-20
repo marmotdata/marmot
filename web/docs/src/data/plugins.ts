@@ -666,6 +666,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Redpanda",
   },
   {
+    id: "risingwave",
+    name: "RisingWave",
+    description:
+      "Discover tables, materialized views, sources and sinks from RisingWave, with lineage between them and to the Kafka topics and tables they read and write",
+    icon: "material-symbols:waves",
+  },
+  {
     id: "s3",
     name: "S3",
     description: "Discover S3 buckets from AWS accounts",

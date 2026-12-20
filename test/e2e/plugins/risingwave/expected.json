@@ -1,0 +1,818 @@
+{
+  "plugin": "risingwave",
+  "trace": [
+    "fixture/seed.sql + seed_analytics.sql: databases dev and analytics; in dev, schema shop with tables customers (table and column comment) and orders, sources clicks (datagen) and events (kafka topic rw_events), a table events_table WITH a kafka connector on rw_events, materialized views order_totals (orders), big_spenders (order_totals), page_views (clicks) and event_kinds (events), view customer_names, index idx_orders_customer, function add_tax(numeric) and sinks order_totals_blackhole, order_totals_pg (postgres, warehouse.marts.order_totals on host postgres) and clicks_kafka (topic rw_clicks_out); in analytics, table public.daily",
+    "plugins/risingwave/risingwave/source.go Discover: listDatabases over rw_catalog.rw_databases, then one connection per database; Database assets carry host, port, database, owner (rw_users.name) and resource_group, plus barrier_interval_ms and checkpoint_frequency only when the database sets them (the seed sets neither); no description",
+    "discover.go readRelations: rw_relations of type table, materialized view, view, source, sink, index outside pg_catalog, information_schema and rw_catalog, leaving out streaming jobs not CREATED; the table's own source (rw_sources.associated_table_id) is folded into events_table, whose metadata then carries the connector, format, row_encode and connector_properties of that source",
+    "discover.go relationMetadata: host, port, database, schema, table_name, object_type, owner (root, the seeding superuser), comment when rw_description has one, definition for materialized views, views and indexes only, append_only from rw_tables and rw_materialized_views (none of the seed's are append only), connector lowercased, format and row_encode with FORMAT_TYPE_ and ENCODE_TYPE_ trimmed and lowercased, shared for sources, sink_type with SINK_TYPE_ trimmed and lowercased (blackhole and postgres FROM an aggregating view are upsert, clicks_kafka force_append_only is append_only), connector_properties as connectors.go publicView: only the allow-listed keys, so the postgres sink's user and password and the datagen fields.* settings are absent",
+    "2026-12-20: order_totals_pg's customer_id corrected to is_primary_key true after the first run: the expectation had every sink column false, missing that RisingWave keys an upsert sink by its primary_key option, which the seed sets on that sink alone",
+    "definitions are the seed's text: RisingWave stores CREATE statements re-rendered, and the seed is already in that form",
+    "discover.go readColumns: rw_columns not hidden, in position order (so _row_id and _rw_timestamp are absent), with column_name, data_type, is_nullable, is_primary_key and comment from rw_description; RisingWave reports is_nullable true for every column the seed declares without NOT NULL, primary key columns included; is_primary_key is the stream key: the declared primary key for tables, the GROUP BY key for aggregating views, carried through big_spenders from order_totals, false for views and sources, and for a sink the columns of its primary_key option (order_totals_pg declares customer_id; the blackhole and Kafka sinks declare none); indexes carry no columns",
+    "discover.go functions: rw_functions outside the system schemas, named name(argument types) joined by commas, metadata function_name, signature, language and kind lowercased, return_type from rw_types, owner",
+    "discover.go database: CONTAINS from each database to each of its objects and functions; DEPENDS_ON upstream -> dependent for each rw_depend row between two catalogued objects; FEEDS from the topic a kafka source or connector table reads; PRODUCES from a sink to what it writes",
+    "connectors.go connectorDataset + datasetMRN: kafka -> topic/kafka with the first broker as host, postgres -> table/postgresql database.schema.table with host:port; the test maps postgres:5432 and redpanda:9092 to ZONE with connector_zones, so the edges carry the zone",
+    "lineage: 16 CONTAINS, 9 DEPENDS_ON and the order_totals_pg -> warehouse.marts.order_totals PRODUCES edge, which lands on the table the postgresql pipeline catalogues in the same zone first: 26 edges created",
+    "unresolved_lineage: nothing catalogues the Redpanda topics rw_events and rw_clicks_out, so the two FEEDS edges and the clicks_kafka PRODUCES edge fail on every run",
+    "run: 18 assets (2 databases, 15 objects in dev, 1 in analytics) and 26 lineage edges created",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it"
+  ],
+  "run": {
+    "assets_created": 18,
+    "lineage_created": 26
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "type": "Database",
+      "name": "dev",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "owner": "root",
+        "resource_group": "default"
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/risingwave@${ZONE}/analytics",
+      "type": "Database",
+      "name": "analytics",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "analytics",
+        "owner": "root",
+        "resource_group": "default"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/risingwave@${ZONE}/analytics.public.daily",
+      "type": "Table",
+      "name": "daily",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave table public.daily in database analytics",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "analytics",
+        "schema": "public",
+        "table_name": "daily",
+        "object_type": "table",
+        "owner": "root",
+        "append_only": false
+      },
+      "columns": [
+        {
+          "column_name": "day",
+          "data_type": "date",
+          "is_nullable": true,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "revenue",
+          "data_type": "numeric",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/risingwave@${ZONE}/dev.shop.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave table shop.customers in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "customers",
+        "object_type": "table",
+        "owner": "root",
+        "append_only": false,
+        "comment": "Customers of the shop"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "character varying",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "country",
+          "data_type": "character varying",
+          "is_nullable": true,
+          "is_primary_key": false,
+          "comment": "ISO country code"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/risingwave@${ZONE}/dev.shop.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave table shop.orders in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "orders",
+        "object_type": "table",
+        "owner": "root",
+        "append_only": false
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "amount",
+          "data_type": "numeric",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "placed_at",
+          "data_type": "timestamp without time zone",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/source/risingwave@${ZONE}/dev.shop.clicks",
+      "type": "Source",
+      "name": "clicks",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave source shop.clicks in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "clicks",
+        "object_type": "source",
+        "owner": "root",
+        "connector": "datagen",
+        "format": "plain",
+        "row_encode": "json",
+        "shared": false,
+        "connector_properties": {
+          "connector": "datagen"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "user_id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "page",
+          "data_type": "character varying",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "ts",
+          "data_type": "timestamp without time zone",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/source/risingwave@${ZONE}/dev.shop.events",
+      "type": "Source",
+      "name": "events",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave source shop.events in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "events",
+        "object_type": "source",
+        "owner": "root",
+        "connector": "kafka",
+        "format": "plain",
+        "row_encode": "json",
+        "shared": true,
+        "connector_properties": {
+          "connector": "kafka",
+          "topic": "rw_events",
+          "properties.bootstrap.server": "redpanda:9092",
+          "scan.startup.mode": "earliest"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "kind",
+          "data_type": "character varying",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/risingwave@${ZONE}/dev.shop.events_table",
+      "type": "Table",
+      "name": "events_table",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave table shop.events_table in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "events_table",
+        "object_type": "table",
+        "owner": "root",
+        "append_only": false,
+        "connector": "kafka",
+        "format": "plain",
+        "row_encode": "json",
+        "connector_properties": {
+          "connector": "kafka",
+          "topic": "rw_events",
+          "properties.bootstrap.server": "redpanda:9092"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "kind",
+          "data_type": "character varying",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.order_totals",
+      "type": "Materialized View",
+      "name": "order_totals",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave materialized view shop.order_totals in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "order_totals",
+        "object_type": "materialized_view",
+        "owner": "root",
+        "append_only": false,
+        "definition": "CREATE MATERIALIZED VIEW shop.order_totals AS SELECT customer_id, SUM(amount) AS total, COUNT(*) AS orders FROM shop.orders GROUP BY customer_id"
+      },
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "total",
+          "data_type": "numeric",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "orders",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.big_spenders",
+      "type": "Materialized View",
+      "name": "big_spenders",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave materialized view shop.big_spenders in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "big_spenders",
+        "object_type": "materialized_view",
+        "owner": "root",
+        "append_only": false,
+        "definition": "CREATE MATERIALIZED VIEW shop.big_spenders AS SELECT customer_id, total FROM shop.order_totals WHERE total > 10"
+      },
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "total",
+          "data_type": "numeric",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.page_views",
+      "type": "Materialized View",
+      "name": "page_views",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave materialized view shop.page_views in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "page_views",
+        "object_type": "materialized_view",
+        "owner": "root",
+        "append_only": false,
+        "definition": "CREATE MATERIALIZED VIEW shop.page_views AS SELECT page, COUNT(*) AS views FROM shop.clicks GROUP BY page"
+      },
+      "columns": [
+        {
+          "column_name": "page",
+          "data_type": "character varying",
+          "is_nullable": true,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "views",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.event_kinds",
+      "type": "Materialized View",
+      "name": "event_kinds",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave materialized view shop.event_kinds in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "event_kinds",
+        "object_type": "materialized_view",
+        "owner": "root",
+        "append_only": false,
+        "definition": "CREATE MATERIALIZED VIEW shop.event_kinds AS SELECT kind, COUNT(*) AS n FROM shop.events GROUP BY kind"
+      },
+      "columns": [
+        {
+          "column_name": "kind",
+          "data_type": "character varying",
+          "is_nullable": true,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "n",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/risingwave@${ZONE}/dev.shop.customer_names",
+      "type": "View",
+      "name": "customer_names",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave view shop.customer_names in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "customer_names",
+        "object_type": "view",
+        "owner": "root",
+        "definition": "CREATE VIEW shop.customer_names AS SELECT id, name FROM shop.customers"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "name",
+          "data_type": "character varying",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/index/risingwave@${ZONE}/dev.shop.idx_orders_customer",
+      "type": "Index",
+      "name": "idx_orders_customer",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave index shop.idx_orders_customer in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "idx_orders_customer",
+        "object_type": "index",
+        "owner": "root",
+        "definition": "CREATE INDEX idx_orders_customer ON shop.orders(customer_id)"
+      }
+    },
+    {
+      "mrn": "mrn://asset/sink/risingwave@${ZONE}/dev.shop.order_totals_blackhole",
+      "type": "Sink",
+      "name": "order_totals_blackhole",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave sink shop.order_totals_blackhole in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "order_totals_blackhole",
+        "object_type": "sink",
+        "owner": "root",
+        "connector": "blackhole",
+        "sink_type": "upsert",
+        "connector_properties": {
+          "connector": "blackhole"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "total",
+          "data_type": "numeric",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "orders",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/sink/risingwave@${ZONE}/dev.shop.order_totals_pg",
+      "type": "Sink",
+      "name": "order_totals_pg",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave sink shop.order_totals_pg in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "order_totals_pg",
+        "object_type": "sink",
+        "owner": "root",
+        "connector": "postgres",
+        "sink_type": "upsert",
+        "connector_properties": {
+          "connector": "postgres",
+          "host": "postgres",
+          "port": "5432",
+          "database": "warehouse",
+          "schema": "marts",
+          "table": "order_totals",
+          "type": "upsert",
+          "primary_key": "customer_id"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "total",
+          "data_type": "numeric",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "orders",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/sink/risingwave@${ZONE}/dev.shop.clicks_kafka",
+      "type": "Sink",
+      "name": "clicks_kafka",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave sink shop.clicks_kafka in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "table_name": "clicks_kafka",
+        "object_type": "sink",
+        "owner": "root",
+        "connector": "kafka",
+        "sink_type": "append_only",
+        "connector_properties": {
+          "connector": "kafka",
+          "topic": "rw_clicks_out",
+          "properties.bootstrap.server": "redpanda:9092"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "user_id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "page",
+          "data_type": "character varying",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/function/risingwave@${ZONE}/dev.shop.add_tax(numeric)",
+      "type": "Function",
+      "name": "add_tax(numeric)",
+      "providers": [
+        "RisingWave"
+      ],
+      "description": "RisingWave function shop.add_tax(numeric) in database dev",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "dev",
+        "schema": "shop",
+        "function_name": "add_tax",
+        "signature": "add_tax(numeric)",
+        "language": "sql",
+        "kind": "scalar",
+        "return_type": "numeric",
+        "owner": "root"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/analytics",
+      "target": "mrn://asset/table/risingwave@${ZONE}/analytics.public.daily",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/table/risingwave@${ZONE}/dev.shop.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/table/risingwave@${ZONE}/dev.shop.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/source/risingwave@${ZONE}/dev.shop.clicks",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/source/risingwave@${ZONE}/dev.shop.events",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/table/risingwave@${ZONE}/dev.shop.events_table",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.order_totals",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.big_spenders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.page_views",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.event_kinds",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/view/risingwave@${ZONE}/dev.shop.customer_names",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/index/risingwave@${ZONE}/dev.shop.idx_orders_customer",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/sink/risingwave@${ZONE}/dev.shop.order_totals_blackhole",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/sink/risingwave@${ZONE}/dev.shop.order_totals_pg",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/sink/risingwave@${ZONE}/dev.shop.clicks_kafka",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/risingwave@${ZONE}/dev",
+      "target": "mrn://asset/function/risingwave@${ZONE}/dev.shop.add_tax(numeric)",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/risingwave@${ZONE}/dev.shop.orders",
+      "target": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.order_totals",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.order_totals",
+      "target": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.big_spenders",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/source/risingwave@${ZONE}/dev.shop.clicks",
+      "target": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.page_views",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/source/risingwave@${ZONE}/dev.shop.events",
+      "target": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.event_kinds",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/risingwave@${ZONE}/dev.shop.customers",
+      "target": "mrn://asset/view/risingwave@${ZONE}/dev.shop.customer_names",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/risingwave@${ZONE}/dev.shop.orders",
+      "target": "mrn://asset/index/risingwave@${ZONE}/dev.shop.idx_orders_customer",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.order_totals",
+      "target": "mrn://asset/sink/risingwave@${ZONE}/dev.shop.order_totals_blackhole",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/materialized-view/risingwave@${ZONE}/dev.shop.order_totals",
+      "target": "mrn://asset/sink/risingwave@${ZONE}/dev.shop.order_totals_pg",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/source/risingwave@${ZONE}/dev.shop.clicks",
+      "target": "mrn://asset/sink/risingwave@${ZONE}/dev.shop.clicks_kafka",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/sink/risingwave@${ZONE}/dev.shop.order_totals_pg",
+      "target": "mrn://asset/table/postgresql@${ZONE}/warehouse.marts.order_totals",
+      "type": "PRODUCES"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/topic/kafka@${ZONE}/rw_events",
+      "target": "mrn://asset/source/risingwave@${ZONE}/dev.shop.events",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/topic/kafka@${ZONE}/rw_events",
+      "target": "mrn://asset/table/risingwave@${ZONE}/dev.shop.events_table",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/sink/risingwave@${ZONE}/dev.shop.clicks_kafka",
+      "target": "mrn://asset/topic/kafka@${ZONE}/rw_clicks_out",
+      "type": "PRODUCES"
+    }
+  ]
+}
