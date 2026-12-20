@@ -1,0 +1,222 @@
+{
+  "mappings": [
+    {
+      "name": "GetStatementResult tables broken",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "url": "/",
+        "host": {
+          "equalTo": "redshift-data.us-east-1.amazonaws.com"
+        },
+        "headers": {
+          "X-Amz-Target": {
+            "equalTo": "RedshiftData.GetStatementResult"
+          },
+          "Content-Type": {
+            "equalTo": "application/x-amz-json-1.1"
+          },
+          "Authorization": {
+            "contains": "Credential=AKIAE2EREDSHIFT00001/"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.Id == 'e2e00001-0000-4000-8000-000000000002')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/x-amz-json-1.1"
+        },
+        "jsonBody": {
+          "ColumnMetadata": [
+            {
+              "name": "database_name",
+              "label": "database_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "schema_name",
+              "label": "schema_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "table_name",
+              "label": "table_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "table_type",
+              "label": "table_type",
+              "typeName": "varchar"
+            },
+            {
+              "name": "remarks",
+              "label": "remarks",
+              "typeName": "varchar"
+            }
+          ],
+          "Records": [
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "big_orders"
+              },
+              {
+                "stringValue": "VIEW"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "customers"
+              },
+              {
+                "stringValue": "TABLE"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "daily_sales"
+              },
+              {
+                "stringValue": "VIEW"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "mv_tbl__daily_sales__0"
+              },
+              {
+                "stringValue": "TABLE"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "orders"
+              },
+              {
+                "stringValue": "TABLE"
+              },
+              {
+                "stringValue": "Orders, rewritten by the break step"
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "orders_lb"
+              },
+              {
+                "stringValue": "VIEW"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "spectrum"
+              },
+              {
+                "stringValue": "events"
+              },
+              {
+                "stringValue": "EXTERNAL TABLE"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "dev"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "scratch"
+              },
+              {
+                "stringValue": "TABLE"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "sales_share"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "products"
+              },
+              {
+                "stringValue": "TABLE"
+              },
+              {
+                "stringValue": "Product catalogue shared by the merchandising team"
+              }
+            ]
+          ],
+          "TotalNumRows": 9
+        }
+      }
+    }
+  ]
+}

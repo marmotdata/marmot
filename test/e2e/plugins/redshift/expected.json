@@ -1,0 +1,479 @@
+{
+  "plugin": "redshift",
+  "trace": [
+    "plugins/redshift/redshift/source.go loadConfig: cluster_identifier e2e-analytics, database dev, databases [analytics, sales_share], table_lineage true (days default 7), include_columns/include_external_tables/discover_view_lineage absent so true, glue_zone and s3_zone empty; credentials id/secret with region us-east-1 and no endpoint, so the SDK calls redshift.us-east-1.amazonaws.com and redshift-data.us-east-1.amazonaws.com, reached through the stack's HTTPS proxy",
+    "dataapi.go runner: every statement is ExecuteStatement (ClusterIdentifier, Database, Sql starting /* marmot:<name> */, StatementName marmot), then DescribeStatement until FINISHED, then GetStatementResult following NextToken (the columns result comes in two pages); row.str trims trailing blanks (stv_mv_info pads schema and name)",
+    "discover.go discoverCluster: DescribeClusters(e2e-analytics) -> Cluster asset named by identifier, MRN AssetMRN(Cluster, Redshift, id); metadata cluster_identifier, node_type, cluster_version, db_name, vpc_id, availability_zone, namespace_arn, number_of_nodes, encrypted, publicly_accessible, enhanced_vpc_routing, created_at = ClusterCreateTime as RFC3339 UTC, endpoint, port, tag_<key> per tag because tags_to_metadata is true; status, availability and maintenance fields are left out; zone binding host:5439",
+    "discover.go discover: svv_redshift_databases keeps local and shared databases in the databases filter: analytics (local), sales_share (shared); dev is filtered out and awsdatacatalog is external. Database asset metadata database, database_type; Cluster CONTAINS each database",
+    "discover.go: svv_redshift_tables rows for kept databases; TABLE -> Table, VIEW -> View; mv_tbl__ storage tables and EXTERNAL TABLE rows are skipped; dev.public.scratch is outside the filter. Metadata database, schema, table_name, object_type, database_type, comment and description from remarks when non-empty (customers has none, so description null)",
+    "discover.go columns: svv_redshift_columns -> column_name, data_type, is_nullable (YES/NO), column_default when not null, encoding unless none, dist_key true when distkey (and table metadata dist_key), sort_key_position when non-zero, comment when non-empty; setSortKeys orders positive positions as sort_keys with sort_key_type compound",
+    "discover.go discoverLocal(analytics): pg_class_info releffectivediststyle 1 -> KEY (customers), 12 -> AUTO(KEY) (orders); stv_mv_info marks daily_sales materialized_view with auto_refresh t and auto_rewrite f; pg_views definitions: orders_lb contains with no schema binding -> late_binding_view; pg_get_late_binding_view_cols gives orders_lb its columns as column_name and data_type only; sales_share is shared so none of these run for it",
+    "discover.go discoverExternal(analytics): svv_external_schemas spectrum -> e2e_lake eskind 1 (Glue); svv_external_tables events -> Table with object_type external_table, database_type local, external_database, location, input_format, serialization_lib; svv_external_columns -> column_name, data_type, is_nullable from 'true'/'false', partition_key_position when part_key > 0 and metadata partition_keys",
+    "discover.go: Database CONTAINS each object; MRN AssetMRN(Table|View, Redshift, database, schema, name), lower-cased by the SDK",
+    "lineage.go viewLineage: definitions stripped of CREATE ... AS and WITH NO SCHEMA BINDING, parsed as redshift SQL against the analytics objects; each source gives DEPENDS_ON with column lineage: plain columns transform '', trunc() and sum() 'expression', confidence 1 (checked by TestViewColumnLineage against the same definitions)",
+    "lineage.go externalLineage: s3://e2e-lake-events/... -> FEEDS from mrn.Asset(Bucket, S3, e2e-lake-events) with no zone, and from mrn.Asset(Table, Glue, e2e_lake, events) with no zone; nothing catalogues them in this test, so both are unresolved lineage",
+    "lineage.go tableLineage: sys_query_detail pairs (108641 -> 108642) map through pg_class_info oids to customers FEEDS orders; 108700 is no catalogued table and is dropped",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them; dropping big_orders from tables, columns and view definitions removes it and its edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/cluster/redshift@${ZONE}/e2e-analytics",
+      "type": "Cluster",
+      "name": "e2e-analytics",
+      "providers": [
+        "Redshift"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "cluster_identifier": "e2e-analytics",
+        "node_type": "ra3.xlplus",
+        "cluster_version": "1.0",
+        "db_name": "dev",
+        "vpc_id": "vpc-0e2e0000000000001",
+        "availability_zone": "us-east-1a",
+        "namespace_arn": "arn:aws:redshift:us-east-1:123456789012:namespace:e2e00000-0000-4000-8000-00000000aaaa",
+        "number_of_nodes": 2,
+        "encrypted": true,
+        "publicly_accessible": false,
+        "enhanced_vpc_routing": false,
+        "created_at": "2025-03-04T10:00:00Z",
+        "endpoint": "e2e-analytics.c0e2e0example.us-east-1.redshift.amazonaws.com",
+        "port": 5439,
+        "tag_team": "data"
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/redshift@${ZONE}/analytics",
+      "type": "Database",
+      "name": "analytics",
+      "providers": [
+        "Redshift"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database": "analytics",
+        "database_type": "local"
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/redshift@${ZONE}/sales_share",
+      "type": "Database",
+      "name": "sales_share",
+      "providers": [
+        "Redshift"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database": "sales_share",
+        "database_type": "shared"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/redshift@${ZONE}/analytics.public.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Redshift"
+      ],
+      "description": "Customer orders, one row per checkout",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database": "analytics",
+        "schema": "public",
+        "table_name": "orders",
+        "object_type": "table",
+        "database_type": "local",
+        "comment": "Customer orders, one row per checkout",
+        "dist_style": "AUTO(KEY)",
+        "dist_key": "order_id",
+        "sort_keys": [
+          "order_id",
+          "ordered_at"
+        ],
+        "sort_key_type": "compound"
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "column_default": "\"identity\"(108642, 0, '1,1'::text)",
+          "encoding": "az64",
+          "dist_key": true,
+          "sort_key_position": 1,
+          "comment": "Order key"
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "integer",
+          "is_nullable": true,
+          "encoding": "az64"
+        },
+        {
+          "column_name": "amount",
+          "data_type": "numeric(12,2)",
+          "is_nullable": true,
+          "encoding": "az64"
+        },
+        {
+          "column_name": "ordered_at",
+          "data_type": "timestamp without time zone",
+          "is_nullable": true,
+          "encoding": "raw",
+          "sort_key_position": 2
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/redshift@${ZONE}/analytics.public.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "Redshift"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database": "analytics",
+        "schema": "public",
+        "table_name": "customers",
+        "object_type": "table",
+        "database_type": "local",
+        "dist_style": "KEY",
+        "dist_key": "customer_id"
+      },
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "integer",
+          "is_nullable": false,
+          "encoding": "az64",
+          "dist_key": true
+        },
+        {
+          "column_name": "email",
+          "data_type": "character varying(256)",
+          "is_nullable": true,
+          "encoding": "lzo",
+          "comment": "Contact address"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/redshift@${ZONE}/analytics.public.big_orders",
+      "type": "View",
+      "name": "big_orders",
+      "providers": [
+        "Redshift"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database": "analytics",
+        "schema": "public",
+        "table_name": "big_orders",
+        "object_type": "view",
+        "database_type": "local"
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "integer",
+          "is_nullable": true
+        },
+        {
+          "column_name": "amount",
+          "data_type": "numeric(12,2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/redshift@${ZONE}/analytics.public.daily_sales",
+      "type": "View",
+      "name": "daily_sales",
+      "providers": [
+        "Redshift"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database": "analytics",
+        "schema": "public",
+        "table_name": "daily_sales",
+        "object_type": "materialized_view",
+        "database_type": "local",
+        "auto_refresh": true,
+        "auto_rewrite": false
+      },
+      "columns": [
+        {
+          "column_name": "day",
+          "data_type": "date",
+          "is_nullable": true
+        },
+        {
+          "column_name": "total",
+          "data_type": "numeric(38,2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/redshift@${ZONE}/analytics.public.orders_lb",
+      "type": "View",
+      "name": "orders_lb",
+      "providers": [
+        "Redshift"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database": "analytics",
+        "schema": "public",
+        "table_name": "orders_lb",
+        "object_type": "late_binding_view",
+        "database_type": "local"
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "integer"
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "integer"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/redshift@${ZONE}/analytics.spectrum.events",
+      "type": "Table",
+      "name": "events",
+      "providers": [
+        "Redshift"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database": "analytics",
+        "schema": "spectrum",
+        "table_name": "events",
+        "object_type": "external_table",
+        "database_type": "local",
+        "external_database": "e2e_lake",
+        "location": "s3://e2e-lake-events/events/",
+        "input_format": "org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat",
+        "serialization_lib": "org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe",
+        "partition_keys": [
+          "dt"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "event_id",
+          "data_type": "bigint",
+          "is_nullable": false
+        },
+        {
+          "column_name": "dt",
+          "data_type": "date",
+          "is_nullable": true,
+          "partition_key_position": 1
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/redshift@${ZONE}/sales_share.public.products",
+      "type": "Table",
+      "name": "products",
+      "providers": [
+        "Redshift"
+      ],
+      "description": "Product catalogue shared by the merchandising team",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "database": "sales_share",
+        "schema": "public",
+        "table_name": "products",
+        "object_type": "table",
+        "database_type": "shared",
+        "comment": "Product catalogue shared by the merchandising team"
+      },
+      "columns": [
+        {
+          "column_name": "sku",
+          "data_type": "character varying(32)",
+          "is_nullable": false,
+          "encoding": "lzo"
+        },
+        {
+          "column_name": "title",
+          "data_type": "character varying(256)",
+          "is_nullable": true,
+          "encoding": "lzo"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/cluster/redshift@${ZONE}/e2e-analytics",
+      "target": "mrn://asset/database/redshift@${ZONE}/analytics",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/cluster/redshift@${ZONE}/e2e-analytics",
+      "target": "mrn://asset/database/redshift@${ZONE}/sales_share",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/redshift@${ZONE}/analytics",
+      "target": "mrn://asset/view/redshift@${ZONE}/analytics.public.big_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/redshift@${ZONE}/analytics",
+      "target": "mrn://asset/table/redshift@${ZONE}/analytics.public.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/redshift@${ZONE}/analytics",
+      "target": "mrn://asset/view/redshift@${ZONE}/analytics.public.daily_sales",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/redshift@${ZONE}/analytics",
+      "target": "mrn://asset/table/redshift@${ZONE}/analytics.public.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/redshift@${ZONE}/analytics",
+      "target": "mrn://asset/view/redshift@${ZONE}/analytics.public.orders_lb",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/redshift@${ZONE}/analytics",
+      "target": "mrn://asset/table/redshift@${ZONE}/analytics.spectrum.events",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/redshift@${ZONE}/sales_share",
+      "target": "mrn://asset/table/redshift@${ZONE}/sales_share.public.products",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/redshift@${ZONE}/analytics.public.orders",
+      "target": "mrn://asset/view/redshift@${ZONE}/analytics.public.big_orders",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "order_id"
+          ],
+          "to_column": "order_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "amount",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/redshift@${ZONE}/analytics.public.orders",
+      "target": "mrn://asset/view/redshift@${ZONE}/analytics.public.daily_sales",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "ordered_at"
+          ],
+          "to_column": "day",
+          "transform": "expression",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "total",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/redshift@${ZONE}/analytics.public.orders",
+      "target": "mrn://asset/view/redshift@${ZONE}/analytics.public.orders_lb",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "order_id"
+          ],
+          "to_column": "order_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/redshift@${ZONE}/analytics.public.customers",
+      "target": "mrn://asset/table/redshift@${ZONE}/analytics.public.orders",
+      "type": "FEEDS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/bucket/s3/e2e-lake-events",
+      "target": "mrn://asset/table/redshift@${ZONE}/analytics.spectrum.events",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/glue/e2e_lake.events",
+      "target": "mrn://asset/table/redshift@${ZONE}/analytics.spectrum.events",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 10,
+    "lineage_created": 13
+  }
+}

@@ -490,6 +490,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Redash",
   },
   {
+    id: "redshift",
+    name: "Amazon Redshift",
+    description:
+      "Discover databases, tables, views, materialised views and Spectrum external tables from Amazon Redshift clusters and Serverless workgroups, with view and Spectrum lineage",
+    icon: "logos:aws-redshift",
+  },
+  {
     id: "redis",
     name: "Redis",
     description: "Discover databases from Redis instances",

@@ -44,6 +44,7 @@ func TestPreviewStatementsPerDialect(t *testing.T) {
 	}{
 		{"timescale", map[string]any{"schema": "metrics", "table_name": "cpu"}, "SELECT *\nFROM metrics.cpu\nLIMIT 10"},
 		{"cockroachdb", map[string]any{"schema": "public", "table_name": "orders"}, "SELECT *\nFROM orders\nLIMIT 10"},
+		{"redshift", map[string]any{"database": "analytics", "schema": "Sales", "table_name": "orders"}, "SELECT *\nFROM \"Sales\".orders\nLIMIT 10"},
 		{"mysql", map[string]any{"database": "shop", "table_name": "order"}, "SELECT *\nFROM `shop`.`order`\nLIMIT 10"},
 		{"mariadb", map[string]any{"database": "shop", "table_name": "we`ird"}, "SELECT *\nFROM `shop`.`we``ird`\nLIMIT 10"},
 		{"clickhouse", map[string]any{"database": "analytics", "table_name": "Events"}, "SELECT *\nFROM analytics.\"Events\"\nLIMIT 10"},
@@ -74,6 +75,9 @@ func TestPreviewMetadataPins(t *testing.T) {
 		"postgresql does not")
 	assert.Equal(t, map[string]string{"database": "defaultdb"}, sourceTableLocators["cockroachdb"].metadata(map[string]any{}))
 	assert.Equal(t, map[string]string{"database": "reporting"}, sourceTableLocators["mariadb"].metadata(map[string]any{"database": "shop", "query_database": "reporting"}))
+	assert.Equal(t, map[string]string{"database": "analytics"}, sourceTableLocators["redshift"].metadata(map[string]any{"database": "analytics"}),
+		"redshift queries the database it connects to when no query database is set")
+	assert.Equal(t, map[string]string{"database": "dev"}, sourceTableLocators["redshift"].metadata(map[string]any{}))
 	assert.Equal(t, map[string]string{"project_id": "p-41j1"}, sourceTableLocators["bigquery"].metadata(map[string]any{"project_id": "p-41j1"}))
 }
 

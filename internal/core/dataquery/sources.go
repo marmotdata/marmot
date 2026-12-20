@@ -79,6 +79,13 @@ var sourceTableLocators = map[string]sourceTableLocator{
 		metadata:  queryDatabase("defaultdb", true),
 		statement: postgresPreview,
 	},
+	// Redshift queries run through the Data API on one database: query_database, else the database the plugin connects to, else dev.
+	"redshift": {
+		label:     "Redshift",
+		required:  []string{"database", "schema", "table_name"},
+		metadata:  queryDatabase("dev", true),
+		statement: postgresPreview,
+	},
 	"trino": {
 		label:    "Trino",
 		required: []string{"catalog", "schema", "table_name"},

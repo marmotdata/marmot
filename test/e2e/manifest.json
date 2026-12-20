@@ -988,6 +988,18 @@
       ],
       "notes": "Looker API 4.0 fake from its published OpenAPI definition; Looker has no free self-hosted image. base_url must be https, so the fake is served by the fail-closed proxy with its test CA",
       "proxy": true
+    },
+    "redshift": {
+      "group": "aws",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Redshift Data API (JSON 1.1, X-Amz-Target) and control plane (query protocol) fake written from AWS's API references, since no Redshift emulator exists; reached at AWS's own host names through the fail-closed HTTPS proxy, so the SDK's endpoint resolution is exercised; tools and the trigger are covered by unit tests against a stateful fake",
+      "proxy": true
     }
   },
   "suites": {

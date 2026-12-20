@@ -1,0 +1,904 @@
+{
+  "mappings": [
+    {
+      "name": "GetStatementResult tables without big_orders",
+      "priority": 2,
+      "request": {
+        "method": "POST",
+        "url": "/",
+        "host": {
+          "equalTo": "redshift-data.us-east-1.amazonaws.com"
+        },
+        "headers": {
+          "X-Amz-Target": {
+            "equalTo": "RedshiftData.GetStatementResult"
+          },
+          "Content-Type": {
+            "equalTo": "application/x-amz-json-1.1"
+          },
+          "Authorization": {
+            "contains": "Credential=AKIAE2EREDSHIFT00001/"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.Id == 'e2e00001-0000-4000-8000-000000000002')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/x-amz-json-1.1"
+        },
+        "jsonBody": {
+          "ColumnMetadata": [
+            {
+              "name": "database_name",
+              "label": "database_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "schema_name",
+              "label": "schema_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "table_name",
+              "label": "table_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "table_type",
+              "label": "table_type",
+              "typeName": "varchar"
+            },
+            {
+              "name": "remarks",
+              "label": "remarks",
+              "typeName": "varchar"
+            }
+          ],
+          "Records": [
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "customers"
+              },
+              {
+                "stringValue": "TABLE"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "daily_sales"
+              },
+              {
+                "stringValue": "VIEW"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "mv_tbl__daily_sales__0"
+              },
+              {
+                "stringValue": "TABLE"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "orders"
+              },
+              {
+                "stringValue": "TABLE"
+              },
+              {
+                "stringValue": "Customer orders, one row per checkout"
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "orders_lb"
+              },
+              {
+                "stringValue": "VIEW"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "spectrum"
+              },
+              {
+                "stringValue": "events"
+              },
+              {
+                "stringValue": "EXTERNAL TABLE"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "dev"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "scratch"
+              },
+              {
+                "stringValue": "TABLE"
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "sales_share"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "products"
+              },
+              {
+                "stringValue": "TABLE"
+              },
+              {
+                "stringValue": "Product catalogue shared by the merchandising team"
+              }
+            ]
+          ],
+          "TotalNumRows": 9
+        }
+      }
+    },
+    {
+      "name": "GetStatementResult columns page 1 without big_orders",
+      "priority": 2,
+      "request": {
+        "method": "POST",
+        "url": "/",
+        "host": {
+          "equalTo": "redshift-data.us-east-1.amazonaws.com"
+        },
+        "headers": {
+          "X-Amz-Target": {
+            "equalTo": "RedshiftData.GetStatementResult"
+          },
+          "Content-Type": {
+            "equalTo": "application/x-amz-json-1.1"
+          },
+          "Authorization": {
+            "contains": "Credential=AKIAE2EREDSHIFT00001/"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.Id == 'e2e00001-0000-4000-8000-000000000003')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/x-amz-json-1.1"
+        },
+        "jsonBody": {
+          "ColumnMetadata": [
+            {
+              "name": "database_name",
+              "label": "database_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "schema_name",
+              "label": "schema_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "table_name",
+              "label": "table_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "column_name",
+              "label": "column_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "ordinal_position",
+              "label": "ordinal_position",
+              "typeName": "int4"
+            },
+            {
+              "name": "data_type",
+              "label": "data_type",
+              "typeName": "varchar"
+            },
+            {
+              "name": "column_default",
+              "label": "column_default",
+              "typeName": "varchar"
+            },
+            {
+              "name": "is_nullable",
+              "label": "is_nullable",
+              "typeName": "varchar"
+            },
+            {
+              "name": "encoding",
+              "label": "encoding",
+              "typeName": "varchar"
+            },
+            {
+              "name": "distkey",
+              "label": "distkey",
+              "typeName": "bool"
+            },
+            {
+              "name": "sortkey",
+              "label": "sortkey",
+              "typeName": "int4"
+            },
+            {
+              "name": "remarks",
+              "label": "remarks",
+              "typeName": "varchar"
+            }
+          ],
+          "Records": [
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "customers"
+              },
+              {
+                "stringValue": "customer_id"
+              },
+              {
+                "longValue": 1
+              },
+              {
+                "stringValue": "integer"
+              },
+              {
+                "isNull": true
+              },
+              {
+                "stringValue": "NO"
+              },
+              {
+                "stringValue": "az64"
+              },
+              {
+                "booleanValue": true
+              },
+              {
+                "longValue": 0
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "customers"
+              },
+              {
+                "stringValue": "email"
+              },
+              {
+                "longValue": 2
+              },
+              {
+                "stringValue": "character varying(256)"
+              },
+              {
+                "isNull": true
+              },
+              {
+                "stringValue": "YES"
+              },
+              {
+                "stringValue": "lzo"
+              },
+              {
+                "booleanValue": false
+              },
+              {
+                "longValue": 0
+              },
+              {
+                "stringValue": "Contact address"
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "daily_sales"
+              },
+              {
+                "stringValue": "day"
+              },
+              {
+                "longValue": 1
+              },
+              {
+                "stringValue": "date"
+              },
+              {
+                "isNull": true
+              },
+              {
+                "stringValue": "YES"
+              },
+              {
+                "stringValue": "none"
+              },
+              {
+                "booleanValue": false
+              },
+              {
+                "longValue": 0
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "daily_sales"
+              },
+              {
+                "stringValue": "total"
+              },
+              {
+                "longValue": 2
+              },
+              {
+                "stringValue": "numeric(38,2)"
+              },
+              {
+                "isNull": true
+              },
+              {
+                "stringValue": "YES"
+              },
+              {
+                "stringValue": "none"
+              },
+              {
+                "booleanValue": false
+              },
+              {
+                "longValue": 0
+              },
+              {
+                "isNull": true
+              }
+            ]
+          ],
+          "TotalNumRows": 13,
+          "NextToken": "e2e-page-2"
+        }
+      }
+    },
+    {
+      "name": "GetStatementResult columns page 2 without big_orders",
+      "priority": 1,
+      "request": {
+        "method": "POST",
+        "url": "/",
+        "host": {
+          "equalTo": "redshift-data.us-east-1.amazonaws.com"
+        },
+        "headers": {
+          "X-Amz-Target": {
+            "equalTo": "RedshiftData.GetStatementResult"
+          },
+          "Content-Type": {
+            "equalTo": "application/x-amz-json-1.1"
+          },
+          "Authorization": {
+            "contains": "Credential=AKIAE2EREDSHIFT00001/"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.Id == 'e2e00001-0000-4000-8000-000000000003')]"
+          },
+          {
+            "matchesJsonPath": "$[?(@.NextToken == 'e2e-page-2')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/x-amz-json-1.1"
+        },
+        "jsonBody": {
+          "ColumnMetadata": [
+            {
+              "name": "database_name",
+              "label": "database_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "schema_name",
+              "label": "schema_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "table_name",
+              "label": "table_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "column_name",
+              "label": "column_name",
+              "typeName": "varchar"
+            },
+            {
+              "name": "ordinal_position",
+              "label": "ordinal_position",
+              "typeName": "int4"
+            },
+            {
+              "name": "data_type",
+              "label": "data_type",
+              "typeName": "varchar"
+            },
+            {
+              "name": "column_default",
+              "label": "column_default",
+              "typeName": "varchar"
+            },
+            {
+              "name": "is_nullable",
+              "label": "is_nullable",
+              "typeName": "varchar"
+            },
+            {
+              "name": "encoding",
+              "label": "encoding",
+              "typeName": "varchar"
+            },
+            {
+              "name": "distkey",
+              "label": "distkey",
+              "typeName": "bool"
+            },
+            {
+              "name": "sortkey",
+              "label": "sortkey",
+              "typeName": "int4"
+            },
+            {
+              "name": "remarks",
+              "label": "remarks",
+              "typeName": "varchar"
+            }
+          ],
+          "Records": [
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "orders"
+              },
+              {
+                "stringValue": "order_id"
+              },
+              {
+                "longValue": 1
+              },
+              {
+                "stringValue": "integer"
+              },
+              {
+                "stringValue": "\"identity\"(108642, 0, '1,1'::text)"
+              },
+              {
+                "stringValue": "NO"
+              },
+              {
+                "stringValue": "az64"
+              },
+              {
+                "booleanValue": true
+              },
+              {
+                "longValue": 1
+              },
+              {
+                "stringValue": "Order key"
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "orders"
+              },
+              {
+                "stringValue": "customer_id"
+              },
+              {
+                "longValue": 2
+              },
+              {
+                "stringValue": "integer"
+              },
+              {
+                "isNull": true
+              },
+              {
+                "stringValue": "YES"
+              },
+              {
+                "stringValue": "az64"
+              },
+              {
+                "booleanValue": false
+              },
+              {
+                "longValue": 0
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "orders"
+              },
+              {
+                "stringValue": "amount"
+              },
+              {
+                "longValue": 3
+              },
+              {
+                "stringValue": "numeric(12,2)"
+              },
+              {
+                "isNull": true
+              },
+              {
+                "stringValue": "YES"
+              },
+              {
+                "stringValue": "az64"
+              },
+              {
+                "booleanValue": false
+              },
+              {
+                "longValue": 0
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "analytics"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "orders"
+              },
+              {
+                "stringValue": "ordered_at"
+              },
+              {
+                "longValue": 4
+              },
+              {
+                "stringValue": "timestamp without time zone"
+              },
+              {
+                "isNull": true
+              },
+              {
+                "stringValue": "YES"
+              },
+              {
+                "stringValue": "raw"
+              },
+              {
+                "booleanValue": false
+              },
+              {
+                "longValue": 2
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "dev"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "scratch"
+              },
+              {
+                "stringValue": "id"
+              },
+              {
+                "longValue": 1
+              },
+              {
+                "stringValue": "integer"
+              },
+              {
+                "isNull": true
+              },
+              {
+                "stringValue": "YES"
+              },
+              {
+                "stringValue": "az64"
+              },
+              {
+                "booleanValue": false
+              },
+              {
+                "longValue": 0
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "sales_share"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "products"
+              },
+              {
+                "stringValue": "sku"
+              },
+              {
+                "longValue": 1
+              },
+              {
+                "stringValue": "character varying(32)"
+              },
+              {
+                "isNull": true
+              },
+              {
+                "stringValue": "NO"
+              },
+              {
+                "stringValue": "lzo"
+              },
+              {
+                "booleanValue": false
+              },
+              {
+                "longValue": 0
+              },
+              {
+                "isNull": true
+              }
+            ],
+            [
+              {
+                "stringValue": "sales_share"
+              },
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "products"
+              },
+              {
+                "stringValue": "title"
+              },
+              {
+                "longValue": 2
+              },
+              {
+                "stringValue": "character varying(256)"
+              },
+              {
+                "isNull": true
+              },
+              {
+                "stringValue": "YES"
+              },
+              {
+                "stringValue": "lzo"
+              },
+              {
+                "booleanValue": false
+              },
+              {
+                "longValue": 0
+              },
+              {
+                "isNull": true
+              }
+            ]
+          ],
+          "TotalNumRows": 13
+        }
+      }
+    },
+    {
+      "name": "GetStatementResult view_definitions without big_orders",
+      "priority": 2,
+      "request": {
+        "method": "POST",
+        "url": "/",
+        "host": {
+          "equalTo": "redshift-data.us-east-1.amazonaws.com"
+        },
+        "headers": {
+          "X-Amz-Target": {
+            "equalTo": "RedshiftData.GetStatementResult"
+          },
+          "Content-Type": {
+            "equalTo": "application/x-amz-json-1.1"
+          },
+          "Authorization": {
+            "contains": "Credential=AKIAE2EREDSHIFT00001/"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.Id == 'e2e00001-0000-4000-8000-000000000006')]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/x-amz-json-1.1"
+        },
+        "jsonBody": {
+          "ColumnMetadata": [
+            {
+              "name": "schemaname",
+              "label": "schemaname",
+              "typeName": "name"
+            },
+            {
+              "name": "viewname",
+              "label": "viewname",
+              "typeName": "name"
+            },
+            {
+              "name": "definition",
+              "label": "definition",
+              "typeName": "text"
+            }
+          ],
+          "Records": [
+            [
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "daily_sales"
+              },
+              {
+                "stringValue": "create materialized view daily_sales auto refresh yes as select trunc(ordered_at) as day, sum(amount) as total from public.orders group by 1;"
+              }
+            ],
+            [
+              {
+                "stringValue": "public"
+              },
+              {
+                "stringValue": "orders_lb"
+              },
+              {
+                "stringValue": "create view orders_lb as select order_id, customer_id from public.orders with no schema binding;"
+              }
+            ]
+          ],
+          "TotalNumRows": 3
+        }
+      }
+    }
+  ]
+}
