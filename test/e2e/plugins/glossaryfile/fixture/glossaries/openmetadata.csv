@@ -1,0 +1,4 @@
+parent,name*,displayName,description,synonyms,relatedTerms,references,tags,reviewers,owner,glossaryStatus,color,iconURL,extension
+,Revenue,Revenue,Income from sales of goods and services.,Sales;Turnover,,revenue;https://wiki.example.test/revenue,Finance.Core,alice,user;alice;team;Finance,Approved,,,
+Finance ${RUN}.Revenue,Net revenue,,Revenue after returns and discounts.,,relatedTo:Finance ${RUN}.Gross margin,,,,,Draft,,,
+,Gross margin,,"Revenue minus cost of goods sold, as a share of revenue.",,Finance ${RUN}.Revenue,,,,team;Finance,Approved,,,

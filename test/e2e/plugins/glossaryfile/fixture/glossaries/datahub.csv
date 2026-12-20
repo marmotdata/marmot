@@ -1,0 +1,3 @@
+urn,name,type,description,user owners,user owner emails,group owners,group owner emails,tags,terms,domain,platform,container,entity url
+urn:li:glossaryTerm:customer,Customer ${RUN},GLOSSARY_TERM,A person or company that buys from us.,"Alice Smith,Bob Jones",,Data Office,,"PII,Core",,Sales,,,https://datahub.example.test/glossaryTerm/urn:li:glossaryTerm:customer
+"urn:li:dataset:(urn:li:dataPlatform:hive,db.orders,PROD)",orders ${RUN},DATASET,Orders table,,,,,,,,hive,db,https://datahub.example.test/dataset/orders

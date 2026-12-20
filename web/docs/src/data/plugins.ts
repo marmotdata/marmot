@@ -315,6 +315,12 @@ export const plugins: Plugin[] = [
     icon: "logos:gitlab",
   },
   {
+    id: "glossaryfile",
+    name: "Glossary file",
+    description: "Import a business glossary from CSV or SKOS files, such as a glossary exported from another catalog",
+    icon: "material-symbols:dictionary-outline",
+  },
+  {
     id: "glue",
     name: "Glue",
     description: "Discover jobs, databases, tables and crawlers from AWS Glue",

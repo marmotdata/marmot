@@ -1434,6 +1434,15 @@
       ],
       "notes": "Entra ID sign-in and Microsoft Graph v1.0 fake from the Graph OpenAPI description and reference; fixed hosts, so the fake is the HTTPS proxy with a test CA, on the US Government cloud hosts to stay apart from the other Microsoft fakes",
       "proxy": true
+    },
+    "glossaryfile": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "file-glossary",
+      "gate": true,
+      "mem_mb": 0,
+      "images": [],
+      "notes": "no service: checked-in CSV and SKOS glossary files"
     }
   },
   "suites": {

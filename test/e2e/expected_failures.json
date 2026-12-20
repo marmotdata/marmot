@@ -12,5 +12,12 @@
     "summary": "Moto 5.2.7 answers GetWorkGroup with the request time as CreationTime, so both workgroups change on every run (emulator, not plugin)",
     "evidence": "probe against Moto: two GetWorkGroup calls 2 s apart returned CreationTime 1796747932.238 and 1796747934.248",
     "match": "(?s)^\\s+athena_test\\.go:\\d+: run \\S+ over an unchanged fixture (was not idempotent: assets created 0, updated 2, deleted 0, lineage created 0|recorded 2 entities that are not unchanged:(\\n\\s+updated asset mrn://asset/workgroup/athena@\\S+/(e2e-analytics|primary))+)\\s*$"
+  },
+  {
+    "id": "GLOSSARYFILE-TERM-REMOVAL",
+    "test": "plugins/glossaryfile/TestGlossaryFile/Removal",
+    "summary": "Marmot never withdraws a glossary term a run stops sending, so a term removed from a glossary file stays",
+    "evidence": "internal/core/runs/service.go syncGlossary only upserts (internal/core/glossary/sync.go SyncTerms); runs keep no glossary checkpoints, so nothing compares a run's terms with the last run's",
+    "match": "(?s)^\\s+glossaryfile_test\\.go:\\d+: term \"Churn rate gf-\\d+\" is still in the glossary after its row was removed\\s*$"
   }
 ]

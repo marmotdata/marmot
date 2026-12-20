@@ -1,0 +1,4 @@
+name,definition,parent,synonyms,related_terms,tags,owners,assets
+Metrics ${RUN},Numbers the business tracks.,,,,,,
+Customer lifetime value ${RUN},Expected revenue from a customer over the whole relationship.,Metrics ${RUN},CLV;LTV,Churn rate ${RUN},kpi,team:Growth,mrn://asset/table/snowflake/analytics.marts.fct_clv;analytics.marts.dim_customer
+Churn rate ${RUN},Share of customers lost in a period.,Metrics ${RUN},,,kpi,,

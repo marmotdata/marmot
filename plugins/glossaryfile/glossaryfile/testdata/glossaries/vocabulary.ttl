@@ -1,0 +1,28 @@
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix ex: <https://vocab.example.test/finance/> .
+@prefix dct: <http://purl.org/dc/terms/> .
+
+# The scheme becomes a term of its own.
+ex:scheme a skos:ConceptScheme ;
+    skos:prefLabel "Finance vocabulary"@en ;
+    dct:description "Terms the finance team uses." ;
+    skos:hasTopConcept ex:asset .
+
+ex:asset a skos:Concept ;
+    skos:prefLabel "Actif"@fr, "Asset"@en ;
+    skos:definition "Something of value the company owns."@en ;
+    skos:narrower ex:cash .
+
+ex:cash a skos:Concept ;
+    skos:prefLabel "Cash"@en ;
+    skos:altLabel "Cash and equivalents"@en, "Liquidités"@fr ;
+    skos:definition """Money on hand
+and in the bank."""@en ;
+    skos:inScheme ex:scheme ;
+    skos:related ex:liability ;
+    skos:notation "1000" .
+
+ex:liability a skos:Concept ;
+    skos:prefLabel "Liability"@en ;
+    skos:scopeNote "Includes deferred revenue." ;
+    skos:topConceptOf ex:scheme .

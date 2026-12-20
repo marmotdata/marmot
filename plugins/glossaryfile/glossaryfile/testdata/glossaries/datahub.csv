@@ -1,0 +1,4 @@
+urn,name,type,description,user owners,user owner emails,group owners,group owner emails,tags,terms,domain,platform,container,entity url
+urn:li:glossaryNode:finance,Finance,GLOSSARY_NODE,Finance terms,,,Finance Team,,,,,,,https://datahub.example.test/glossaryNode/urn:li:glossaryNode:finance
+urn:li:glossaryTerm:abc,Customer,GLOSSARY_TERM,A person or company that buys from us.,"Alice Smith,Bob Jones",,Data Office,,"PII,Core",,Sales,,,https://datahub.example.test/glossaryTerm/urn:li:glossaryTerm:abc
+"urn:li:dataset:(urn:li:dataPlatform:hive,db.orders,PROD)",orders,DATASET,Orders table,,,,,,,,hive,db,https://datahub.example.test/dataset/orders

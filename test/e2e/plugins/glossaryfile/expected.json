@@ -1,0 +1,158 @@
+{
+  "plugin": "glossaryfile",
+  "trace": [
+    "Written 2026-12-20 from fixture/glossaries and plugins/glossaryfile/glossaryfile before the first run (R-TEST-3). ${RUN} is the run's unique token, substituted into the fixture when it is copied.",
+    "files.go readFiles/listDir: the folder is walked, files sorted, include defaults to **/*.csv, **/*.tsv, **/*.ttl, **/*.nt; formatOf goes by extension",
+    "csv.go newDialect: openmetadata.csv has displayName/glossaryStatus/reviewers -> OpenMetadata; datahub.csv has urn and user owners -> DataHub; metrics.csv -> plain",
+    "csv.go openMetadataCSV.finish: the glossary is the first segment of the parent column (Finance ${RUN}); it becomes a root term defined by its name (glossary.go rootTerm) with source_path/source_format only; each term is named parent + '.' + name, a row without a parent sits under the glossary",
+    "csv.go openMetadataCSV.row: description -> definition, synonyms/tags split on ';', relatedTerms with a relation prefix stripped, owner pairs user;alice;team;Finance -> user:alice, team:Finance, references name;URL pairs -> [{name,url}], displayName -> display_name, glossaryStatus -> status, reviewers list; empty cells add nothing",
+    "csv.go dataHubCSV.row: the DATASET row is skipped; user owners -> user:<name>, group owners -> group:<name>, tags split on ',', domain, datahub {urn, url}; no parent column so the term is a root",
+    "csv.go plainCSV.row: definition, parent, synonyms/related_terms/tags/owners split on ';', assets: an mrn:// value through mrn.Canonical (unchanged here), anything else kept as written",
+    "skos.go parseSKOS: the ConceptScheme is a term defined by dct:description with skos.iri; Asset sits under the scheme through skos:hasTopConcept; Cash sits under Asset through Asset's skos:narrower, ahead of its skos:inScheme; Liability sits under the scheme through skos:topConceptOf; skos:related goes both ways; English labels win over French; altLabel in English only; notation kept under skos",
+    "glossary.go glossaryTerm: owners, related_terms and assets added to metadata as lists; a term with no definition is defined by its name; synonyms and tags sent as lists",
+    "internal/core/glossary/sync.go metadataOf: Marmot folds synonyms into metadata.synonyms; the parent is set by name in a second pass; the term's description is nil when empty",
+    "Removal: the plugin stops sending a term whose row is gone. internal/core/runs/service.go syncGlossary never withdraws a term, so the Removal subtest is recorded in expected_failures.json"
+  ],
+  "run": {
+    "glossary_terms_created": 12
+  },
+  "terms": [
+    {
+      "name": "Finance ${RUN}",
+      "definition": "Finance ${RUN}",
+      "metadata": {
+        "source_path": "openmetadata.csv",
+        "source_format": "openmetadata-csv"
+      }
+    },
+    {
+      "name": "Finance ${RUN}.Revenue",
+      "definition": "Income from sales of goods and services.",
+      "parent": "Finance ${RUN}",
+      "tags": ["Finance.Core"],
+      "metadata": {
+        "source_path": "openmetadata.csv",
+        "source_format": "openmetadata-csv",
+        "display_name": "Revenue",
+        "status": "Approved",
+        "reviewers": ["alice"],
+        "owners": ["user:alice", "team:Finance"],
+        "references": [{ "name": "revenue", "url": "https://wiki.example.test/revenue" }],
+        "synonyms": ["Sales", "Turnover"]
+      }
+    },
+    {
+      "name": "Finance ${RUN}.Revenue.Net revenue",
+      "definition": "Revenue after returns and discounts.",
+      "parent": "Finance ${RUN}.Revenue",
+      "metadata": {
+        "source_path": "openmetadata.csv",
+        "source_format": "openmetadata-csv",
+        "status": "Draft",
+        "related_terms": ["Finance ${RUN}.Gross margin"]
+      }
+    },
+    {
+      "name": "Finance ${RUN}.Gross margin",
+      "definition": "Revenue minus cost of goods sold, as a share of revenue.",
+      "parent": "Finance ${RUN}",
+      "metadata": {
+        "source_path": "openmetadata.csv",
+        "source_format": "openmetadata-csv",
+        "status": "Approved",
+        "owners": ["team:Finance"],
+        "related_terms": ["Finance ${RUN}.Revenue"]
+      }
+    },
+    {
+      "name": "Customer ${RUN}",
+      "definition": "A person or company that buys from us.",
+      "tags": ["PII", "Core"],
+      "metadata": {
+        "source_path": "datahub.csv",
+        "source_format": "datahub-csv",
+        "owners": ["user:Alice Smith", "user:Bob Jones", "group:Data Office"],
+        "domain": "Sales",
+        "datahub": {
+          "urn": "urn:li:glossaryTerm:customer",
+          "url": "https://datahub.example.test/glossaryTerm/urn:li:glossaryTerm:customer"
+        }
+      }
+    },
+    {
+      "name": "Metrics ${RUN}",
+      "definition": "Numbers the business tracks.",
+      "metadata": {
+        "source_path": "metrics.csv",
+        "source_format": "csv"
+      }
+    },
+    {
+      "name": "Customer lifetime value ${RUN}",
+      "definition": "Expected revenue from a customer over the whole relationship.",
+      "parent": "Metrics ${RUN}",
+      "tags": ["kpi"],
+      "metadata": {
+        "source_path": "metrics.csv",
+        "source_format": "csv",
+        "owners": ["team:Growth"],
+        "related_terms": ["Churn rate ${RUN}"],
+        "assets": ["mrn://asset/table/snowflake/analytics.marts.fct_clv", "analytics.marts.dim_customer"],
+        "synonyms": ["CLV", "LTV"]
+      }
+    },
+    {
+      "name": "Churn rate ${RUN}",
+      "definition": "Share of customers lost in a period.",
+      "parent": "Metrics ${RUN}",
+      "tags": ["kpi"],
+      "metadata": {
+        "source_path": "metrics.csv",
+        "source_format": "csv"
+      }
+    },
+    {
+      "name": "Finance vocabulary ${RUN}",
+      "definition": "Terms the finance team uses.",
+      "metadata": {
+        "source_path": "vocabulary.ttl",
+        "source_format": "skos-turtle",
+        "skos": { "iri": "https://vocab.example.test/finance/scheme" }
+      }
+    },
+    {
+      "name": "Asset ${RUN}",
+      "definition": "Something of value the company owns.",
+      "parent": "Finance vocabulary ${RUN}",
+      "metadata": {
+        "source_path": "vocabulary.ttl",
+        "source_format": "skos-turtle",
+        "skos": { "iri": "https://vocab.example.test/finance/asset" }
+      }
+    },
+    {
+      "name": "Cash ${RUN}",
+      "definition": "Money on hand\nand in the bank.",
+      "parent": "Asset ${RUN}",
+      "metadata": {
+        "source_path": "vocabulary.ttl",
+        "source_format": "skos-turtle",
+        "skos": { "iri": "https://vocab.example.test/finance/cash", "notation": "1000" },
+        "related_terms": ["Liability ${RUN}"],
+        "synonyms": ["Cash and equivalents"]
+      }
+    },
+    {
+      "name": "Liability ${RUN}",
+      "definition": "Liability ${RUN}",
+      "description": "Includes deferred revenue.",
+      "parent": "Finance vocabulary ${RUN}",
+      "metadata": {
+        "source_path": "vocabulary.ttl",
+        "source_format": "skos-turtle",
+        "skos": { "iri": "https://vocab.example.test/finance/liability" },
+        "related_terms": ["Cash ${RUN}"]
+      }
+    }
+  ]
+}
