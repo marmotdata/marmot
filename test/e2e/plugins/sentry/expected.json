@@ -1,0 +1,321 @@
+{
+  "plugin": "sentry",
+  "trace": [
+    "plugins/sentry/sentry/source.go loadConfig: url https://de.sentry.io (normaliseURL keeps it, strips nothing), organizations [e2e-shop], every include_* absent so true, no repository_zones; the test reaches de.sentry.io through the stack's HTTPS proxy",
+    "client.go: base url + /api/0; Authorization 'Bearer e2e-sentry-token'; list sends no query on the first page and cursor=<next> while the Link header's rel=next has results=\"true\" (teams: none, then 0:100:0; every other list says results=\"false\")",
+    "source.go Discover: GET /organizations/, keeps only e2e-shop (sandbox is never read); discoverOrg reads /teams/, /projects/, /repos/, /code-mappings/, /monitors/, /workflows/, and /detectors/ because workflow 7701 has detectorIds",
+    "discoverOrg: Organization named name, MRN AssetMRN(Organization, Sentry, slug), metadata organization_id, slug, url=links.organizationUrl, created_at=dateCreated; no description",
+    "Team: MRN AssetMRN(Team, Sentry, org, slug), named name, metadata team_id, slug, organization, created_at; memberCount, access and isMember are not read; organization CONTAINS each team",
+    "addProject: MRN AssetMRN(Project, Sentry, org, slug), metadata project_id, slug, organization, url=<organizationUrl>/projects/<slug>/, platform when non-empty, created_at, teams/owners sorted team slugs and owner when exactly one, environments sorted, repositories = distinct code mapping repoName, code_mappings = '<repoName>@<defaultBranch>: <stackRoot or /> -> <sourceRoot or />'; firstEvent, features, has*, latestRelease are not read; CONTAINS from each catalogued team, from the organization when none (batch)",
+    "mrn.go repositoryMRN: integrations:github https://github.com/e2e-shop/checkout -> mrn.Asset(Repository, GitHub, e2e-shop, checkout) with no zone (github.com, no repository_zones entry); integrations:gitlab https://gitlab.com/e2e-shop/web/storefront -> mrn.Asset(Repository, GitLab, gitlab.com, e2e-shop, web, storefront), whose dotted host is quoted; integrations:bitbucket -> no edge. Each becomes DEPENDS_ON repository -> project; nothing in the run catalogues them, so both are unresolved_lineage",
+    "addMonitor: MRN AssetMRN(Cron Monitor, Sentry, org, project slug, monitor slug), named name, metadata monitor_id, slug, organization, project, enabled = status != disabled, muted = isMuted, schedule_type, schedule (crontab string, or [1, hour] -> '1 hour'), timezone, checkin_margin/max_runtime/failure_issue_threshold/recovery_threshold only when not null, owner = owner.name when set, created_at; environments (check-in times) and isUpserting are not read; FEEDS its project",
+    "addAlert: MRN AssetMRN(Alert, Sentry, org, workflow id), named name, metadata alert_id, organization, enabled, environment, frequency=config.frequency, triggers = triggers.conditions types, conditions = actionFilters conditions types, actions = action types, projects = slugs of the projects of its detectors (8801 -> 4506101 checkout), owner team:4505001 -> payments, created_at; lastTriggered and dateUpdated are not read; FEEDS from checkout",
+    "tags: config tags [e2e] on every asset"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/organization/sentry@${ZONE}/e2e-shop",
+      "type": "Organization",
+      "name": "E2E Shop",
+      "providers": [
+        "Sentry"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization_id": "4504000",
+        "slug": "e2e-shop",
+        "url": "https://e2e-shop.sentry.io",
+        "created_at": "2024-01-10T09:00:00.000000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/sentry@${ZONE}/e2e-shop.payments",
+      "type": "Team",
+      "name": "Payments",
+      "providers": [
+        "Sentry"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "4505001",
+        "slug": "payments",
+        "organization": "e2e-shop",
+        "created_at": "2024-01-10T09:05:00.000000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/sentry@${ZONE}/e2e-shop.platform",
+      "type": "Team",
+      "name": "Platform",
+      "providers": [
+        "Sentry"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "4505002",
+        "slug": "platform",
+        "organization": "e2e-shop",
+        "created_at": "2024-02-11T14:20:00.000000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/sentry@${ZONE}/e2e-shop.checkout",
+      "type": "Project",
+      "name": "Checkout",
+      "providers": [
+        "Sentry"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "4506101",
+        "slug": "checkout",
+        "organization": "e2e-shop",
+        "url": "https://e2e-shop.sentry.io/projects/checkout/",
+        "platform": "python-django",
+        "created_at": "2024-01-15T10:00:00.000000Z",
+        "teams": [
+          "payments"
+        ],
+        "owners": [
+          "payments"
+        ],
+        "owner": "payments",
+        "environments": [
+          "production",
+          "staging"
+        ],
+        "repositories": [
+          "e2e-shop/checkout"
+        ],
+        "code_mappings": [
+          "e2e-shop/checkout@main: checkout/ -> src/checkout/"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/sentry@${ZONE}/e2e-shop.storefront",
+      "type": "Project",
+      "name": "Storefront",
+      "providers": [
+        "Sentry"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "4506102",
+        "slug": "storefront",
+        "organization": "e2e-shop",
+        "url": "https://e2e-shop.sentry.io/projects/storefront/",
+        "platform": "javascript-react",
+        "created_at": "2024-03-02T08:30:00.000000Z",
+        "teams": [
+          "payments",
+          "platform"
+        ],
+        "owners": [
+          "payments",
+          "platform"
+        ],
+        "environments": [
+          "production"
+        ],
+        "repositories": [
+          "e2e-shop / web / storefront"
+        ],
+        "code_mappings": [
+          "e2e-shop / web / storefront@main: / -> /"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/sentry@${ZONE}/e2e-shop.batch",
+      "type": "Project",
+      "name": "Batch jobs",
+      "providers": [
+        "Sentry"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "4506103",
+        "slug": "batch",
+        "organization": "e2e-shop",
+        "url": "https://e2e-shop.sentry.io/projects/batch/",
+        "created_at": "2024-06-20T16:45:00.000000Z",
+        "repositories": [
+          "e2e-shop/batch"
+        ],
+        "code_mappings": [
+          "e2e-shop/batch@trunk: jobs/ -> jobs/"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/cron-monitor/sentry@${ZONE}/e2e-shop.checkout.nightly-settlement",
+      "type": "Cron Monitor",
+      "name": "Nightly settlement",
+      "providers": [
+        "Sentry"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "monitor_id": "b1c2d3e4-0000-4000-8000-000000000001",
+        "slug": "nightly-settlement",
+        "organization": "e2e-shop",
+        "project": "checkout",
+        "enabled": true,
+        "muted": false,
+        "schedule_type": "crontab",
+        "schedule": "0 2 * * *",
+        "timezone": "Europe/Berlin",
+        "checkin_margin": 5,
+        "max_runtime": 30,
+        "failure_issue_threshold": 2,
+        "recovery_threshold": 1,
+        "owner": "payments",
+        "created_at": "2024-04-01T12:00:00.000000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/cron-monitor/sentry@${ZONE}/e2e-shop.batch.hourly-export",
+      "type": "Cron Monitor",
+      "name": "Hourly export",
+      "providers": [
+        "Sentry"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "monitor_id": "b1c2d3e4-0000-4000-8000-000000000002",
+        "slug": "hourly-export",
+        "organization": "e2e-shop",
+        "project": "batch",
+        "enabled": false,
+        "muted": true,
+        "schedule_type": "interval",
+        "schedule": "1 hour",
+        "timezone": "UTC",
+        "created_at": "2024-07-01T00:00:00.000000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/alert/sentry@${ZONE}/e2e-shop.7701",
+      "type": "Alert",
+      "name": "Page payments on high priority issues",
+      "providers": [
+        "Sentry"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "alert_id": "7701",
+        "organization": "e2e-shop",
+        "enabled": true,
+        "environment": "production",
+        "frequency": 30,
+        "triggers": [
+          "new_high_priority_issue",
+          "existing_high_priority_issue"
+        ],
+        "conditions": [
+          "event_frequency_count"
+        ],
+        "actions": [
+          "email",
+          "slack"
+        ],
+        "projects": [
+          "checkout"
+        ],
+        "owner": "payments",
+        "created_at": "2025-03-18T20:48:55.495059Z"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/organization/sentry@${ZONE}/e2e-shop",
+      "target": "mrn://asset/team/sentry@${ZONE}/e2e-shop.payments",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organization/sentry@${ZONE}/e2e-shop",
+      "target": "mrn://asset/team/sentry@${ZONE}/e2e-shop.platform",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organization/sentry@${ZONE}/e2e-shop",
+      "target": "mrn://asset/project/sentry@${ZONE}/e2e-shop.batch",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/sentry@${ZONE}/e2e-shop.payments",
+      "target": "mrn://asset/project/sentry@${ZONE}/e2e-shop.checkout",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/sentry@${ZONE}/e2e-shop.payments",
+      "target": "mrn://asset/project/sentry@${ZONE}/e2e-shop.storefront",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/sentry@${ZONE}/e2e-shop.platform",
+      "target": "mrn://asset/project/sentry@${ZONE}/e2e-shop.storefront",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/cron-monitor/sentry@${ZONE}/e2e-shop.checkout.nightly-settlement",
+      "target": "mrn://asset/project/sentry@${ZONE}/e2e-shop.checkout",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/cron-monitor/sentry@${ZONE}/e2e-shop.batch.hourly-export",
+      "target": "mrn://asset/project/sentry@${ZONE}/e2e-shop.batch",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/project/sentry@${ZONE}/e2e-shop.checkout",
+      "target": "mrn://asset/alert/sentry@${ZONE}/e2e-shop.7701",
+      "type": "FEEDS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/repository/github/e2e-shop.checkout",
+      "target": "mrn://asset/project/sentry@${ZONE}/e2e-shop.checkout",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/repository/gitlab/\"gitlab.com\".e2e-shop.web.storefront",
+      "target": "mrn://asset/project/sentry@${ZONE}/e2e-shop.storefront",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 9
+  }
+}

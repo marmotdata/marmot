@@ -1,0 +1,157 @@
+{
+  "mappings": [
+    {
+      "name": "projects without storefront",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "de.sentry.io"
+        },
+        "urlPath": "/api/0/organizations/e2e-shop/projects/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-sentry-token"
+          }
+        },
+        "queryParameters": {
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": "<https://de.sentry.io/api/0/organizations/e2e-shop/projects/?&cursor=0:0:1>; rel=\"previous\"; results=\"false\"; cursor=\"0:0:1\", <https://de.sentry.io/api/0/organizations/e2e-shop/projects/?&cursor=0:100:0>; rel=\"next\"; results=\"false\"; cursor=\"0:100:0\""
+        },
+        "jsonBody": [
+          {
+            "slug": "checkout",
+            "name": "Checkout",
+            "dateCreated": "2024-01-15T10:00:00.000000Z",
+            "firstEvent": "2024-02-01T09:12:44.000000Z",
+            "access": [
+              "member:read",
+              "alerts:read",
+              "org:read",
+              "event:read",
+              "project:read",
+              "project:releases",
+              "event:write",
+              "team:read"
+            ],
+            "hasAccess": true,
+            "id": "4506101",
+            "isBookmarked": false,
+            "isMember": true,
+            "platform": "python-django",
+            "platforms": [
+              "python-django"
+            ],
+            "team": {
+              "id": "4505001",
+              "slug": "payments",
+              "name": "Payments"
+            },
+            "teams": [
+              {
+                "id": "4505001",
+                "slug": "payments",
+                "name": "Payments"
+              }
+            ],
+            "environments": [
+              "staging",
+              "production"
+            ],
+            "features": [
+              "releases",
+              "minidump"
+            ],
+            "firstTransactionEvent": true,
+            "hasSessions": true,
+            "hasProfiles": false,
+            "hasReplays": false,
+            "hasFlags": false,
+            "hasMinifiedStackTrace": false,
+            "hasMonitors": true,
+            "hasFeedbacks": false,
+            "hasNewFeedbacks": false,
+            "hasUserReports": false,
+            "hasInsightsHttp": true,
+            "hasInsightsDb": true,
+            "hasInsightsAssets": false,
+            "hasInsightsAppStart": false,
+            "hasInsightsScreenLoad": false,
+            "hasInsightsVitals": false,
+            "hasInsightsCaches": false,
+            "hasInsightsQueues": false,
+            "hasInsightsAgentMonitoring": false,
+            "hasInsightsMCP": false,
+            "hasLogs": false,
+            "hasTraceMetrics": false,
+            "latestRelease": {
+              "version": "checkout@2.31.0"
+            }
+          },
+          {
+            "slug": "batch",
+            "name": "Batch jobs",
+            "dateCreated": "2024-06-20T16:45:00.000000Z",
+            "firstEvent": "2024-02-01T09:12:44.000000Z",
+            "access": [
+              "member:read",
+              "alerts:read",
+              "org:read",
+              "event:read",
+              "project:read",
+              "project:releases",
+              "event:write",
+              "team:read"
+            ],
+            "hasAccess": true,
+            "id": "4506103",
+            "isBookmarked": false,
+            "isMember": true,
+            "platform": "",
+            "platforms": [],
+            "team": null,
+            "teams": [],
+            "environments": [],
+            "features": [
+              "releases",
+              "minidump"
+            ],
+            "firstTransactionEvent": true,
+            "hasSessions": true,
+            "hasProfiles": false,
+            "hasReplays": false,
+            "hasFlags": false,
+            "hasMinifiedStackTrace": false,
+            "hasMonitors": true,
+            "hasFeedbacks": false,
+            "hasNewFeedbacks": false,
+            "hasUserReports": false,
+            "hasInsightsHttp": true,
+            "hasInsightsDb": true,
+            "hasInsightsAssets": false,
+            "hasInsightsAppStart": false,
+            "hasInsightsScreenLoad": false,
+            "hasInsightsVitals": false,
+            "hasInsightsCaches": false,
+            "hasInsightsQueues": false,
+            "hasInsightsAgentMonitoring": false,
+            "hasInsightsMCP": false,
+            "hasLogs": false,
+            "hasTraceMetrics": false,
+            "latestRelease": {
+              "version": "batch@2.31.0"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

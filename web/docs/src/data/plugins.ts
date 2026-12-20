@@ -576,6 +576,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/SageMaker",
   },
   {
+    id: "sentry",
+    name: "Sentry",
+    description:
+      "Discover organizations, teams, projects, cron monitors and alerts from Sentry, with code mappings to GitHub and GitLab repositories as lineage",
+    icon: "logos:sentry-icon",
+  },
+  {
     id: "sftp",
     name: "SFTP",
     description: "Discover directories and files from an SFTP server",

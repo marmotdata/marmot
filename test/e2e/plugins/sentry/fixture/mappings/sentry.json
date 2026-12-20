@@ -1,0 +1,877 @@
+{
+  "mappings": [
+    {
+      "name": "organizations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "de.sentry.io"
+        },
+        "urlPath": "/api/0/organizations/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-sentry-token"
+          }
+        },
+        "queryParameters": {
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": "<https://de.sentry.io/api/0/organizations/?&cursor=0:0:1>; rel=\"previous\"; results=\"false\"; cursor=\"0:0:1\", <https://de.sentry.io/api/0/organizations/?&cursor=0:100:0>; rel=\"next\"; results=\"false\"; cursor=\"0:100:0\""
+        },
+        "jsonBody": [
+          {
+            "avatar": {
+              "avatarType": "letter_avatar",
+              "avatarUuid": null
+            },
+            "dateCreated": "2024-01-10T09:00:00.000000Z",
+            "features": [
+              "session-replay-video",
+              "onboarding",
+              "advanced-search"
+            ],
+            "hasAuthProvider": false,
+            "id": "4504000",
+            "isEarlyAdopter": false,
+            "allowMemberInvite": true,
+            "allowMemberProjectCreation": true,
+            "allowSuperuserAccess": false,
+            "links": {
+              "organizationUrl": "https://e2e-shop.sentry.io",
+              "regionUrl": "https://de.sentry.io"
+            },
+            "name": "E2E Shop",
+            "require2FA": false,
+            "slug": "e2e-shop",
+            "status": {
+              "id": "active",
+              "name": "active"
+            }
+          },
+          {
+            "avatar": {
+              "avatarType": "letter_avatar",
+              "avatarUuid": null
+            },
+            "dateCreated": "2024-01-10T09:00:00.000000Z",
+            "features": [
+              "session-replay-video",
+              "onboarding",
+              "advanced-search"
+            ],
+            "hasAuthProvider": false,
+            "id": "4504999",
+            "isEarlyAdopter": false,
+            "allowMemberInvite": true,
+            "allowMemberProjectCreation": true,
+            "allowSuperuserAccess": false,
+            "links": {
+              "organizationUrl": "https://sandbox.sentry.io",
+              "regionUrl": "https://de.sentry.io"
+            },
+            "name": "Sandbox",
+            "require2FA": false,
+            "slug": "sandbox",
+            "status": {
+              "id": "active",
+              "name": "active"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "teams page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "de.sentry.io"
+        },
+        "urlPath": "/api/0/organizations/e2e-shop/teams/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-sentry-token"
+          }
+        },
+        "queryParameters": {
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": "<https://de.sentry.io/api/0/organizations/e2e-shop/teams/?&cursor=0:0:1>; rel=\"previous\"; results=\"false\"; cursor=\"0:0:1\", <https://de.sentry.io/api/0/organizations/e2e-shop/teams/?&cursor=0:100:0>; rel=\"next\"; results=\"true\"; cursor=\"0:100:0\""
+        },
+        "jsonBody": [
+          {
+            "id": "4505001",
+            "slug": "payments",
+            "name": "Payments",
+            "dateCreated": "2024-01-10T09:05:00.000000Z",
+            "isMember": false,
+            "teamRole": null,
+            "flags": {
+              "idp:provisioned": false
+            },
+            "access": [
+              "member:read",
+              "alerts:read",
+              "org:read",
+              "event:read",
+              "project:read",
+              "project:releases",
+              "event:write",
+              "team:read"
+            ],
+            "hasAccess": true,
+            "isPending": false,
+            "memberCount": 5,
+            "avatar": {
+              "avatarType": "letter_avatar",
+              "avatarUuid": null,
+              "avatarUrl": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "teams page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "de.sentry.io"
+        },
+        "urlPath": "/api/0/organizations/e2e-shop/teams/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-sentry-token"
+          }
+        },
+        "queryParameters": {
+          "cursor": {
+            "equalTo": "0:100:0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": "<https://de.sentry.io/api/0/organizations/e2e-shop/teams/?&cursor=0:0:1>; rel=\"previous\"; results=\"false\"; cursor=\"0:0:1\", <https://de.sentry.io/api/0/organizations/e2e-shop/teams/?&cursor=0:100:0>; rel=\"next\"; results=\"false\"; cursor=\"0:100:0\""
+        },
+        "jsonBody": [
+          {
+            "id": "4505002",
+            "slug": "platform",
+            "name": "Platform",
+            "dateCreated": "2024-02-11T14:20:00.000000Z",
+            "isMember": false,
+            "teamRole": null,
+            "flags": {
+              "idp:provisioned": false
+            },
+            "access": [
+              "member:read",
+              "alerts:read",
+              "org:read",
+              "event:read",
+              "project:read",
+              "project:releases",
+              "event:write",
+              "team:read"
+            ],
+            "hasAccess": true,
+            "isPending": false,
+            "memberCount": 9,
+            "avatar": {
+              "avatarType": "letter_avatar",
+              "avatarUuid": null,
+              "avatarUrl": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "projects",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "de.sentry.io"
+        },
+        "urlPath": "/api/0/organizations/e2e-shop/projects/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-sentry-token"
+          }
+        },
+        "queryParameters": {
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": "<https://de.sentry.io/api/0/organizations/e2e-shop/projects/?&cursor=0:0:1>; rel=\"previous\"; results=\"false\"; cursor=\"0:0:1\", <https://de.sentry.io/api/0/organizations/e2e-shop/projects/?&cursor=0:100:0>; rel=\"next\"; results=\"false\"; cursor=\"0:100:0\""
+        },
+        "jsonBody": [
+          {
+            "slug": "checkout",
+            "name": "Checkout",
+            "dateCreated": "2024-01-15T10:00:00.000000Z",
+            "firstEvent": "2024-02-01T09:12:44.000000Z",
+            "access": [
+              "member:read",
+              "alerts:read",
+              "org:read",
+              "event:read",
+              "project:read",
+              "project:releases",
+              "event:write",
+              "team:read"
+            ],
+            "hasAccess": true,
+            "id": "4506101",
+            "isBookmarked": false,
+            "isMember": true,
+            "platform": "python-django",
+            "platforms": [
+              "python-django"
+            ],
+            "team": {
+              "id": "4505001",
+              "slug": "payments",
+              "name": "Payments"
+            },
+            "teams": [
+              {
+                "id": "4505001",
+                "slug": "payments",
+                "name": "Payments"
+              }
+            ],
+            "environments": [
+              "staging",
+              "production"
+            ],
+            "features": [
+              "releases",
+              "minidump"
+            ],
+            "firstTransactionEvent": true,
+            "hasSessions": true,
+            "hasProfiles": false,
+            "hasReplays": false,
+            "hasFlags": false,
+            "hasMinifiedStackTrace": false,
+            "hasMonitors": true,
+            "hasFeedbacks": false,
+            "hasNewFeedbacks": false,
+            "hasUserReports": false,
+            "hasInsightsHttp": true,
+            "hasInsightsDb": true,
+            "hasInsightsAssets": false,
+            "hasInsightsAppStart": false,
+            "hasInsightsScreenLoad": false,
+            "hasInsightsVitals": false,
+            "hasInsightsCaches": false,
+            "hasInsightsQueues": false,
+            "hasInsightsAgentMonitoring": false,
+            "hasInsightsMCP": false,
+            "hasLogs": false,
+            "hasTraceMetrics": false,
+            "latestRelease": {
+              "version": "checkout@2.31.0"
+            }
+          },
+          {
+            "slug": "storefront",
+            "name": "Storefront",
+            "dateCreated": "2024-03-02T08:30:00.000000Z",
+            "firstEvent": "2024-02-01T09:12:44.000000Z",
+            "access": [
+              "member:read",
+              "alerts:read",
+              "org:read",
+              "event:read",
+              "project:read",
+              "project:releases",
+              "event:write",
+              "team:read"
+            ],
+            "hasAccess": true,
+            "id": "4506102",
+            "isBookmarked": false,
+            "isMember": true,
+            "platform": "javascript-react",
+            "platforms": [
+              "javascript-react"
+            ],
+            "team": {
+              "id": "4505001",
+              "slug": "payments",
+              "name": "Payments"
+            },
+            "teams": [
+              {
+                "id": "4505001",
+                "slug": "payments",
+                "name": "Payments"
+              },
+              {
+                "id": "4505002",
+                "slug": "platform",
+                "name": "Platform"
+              }
+            ],
+            "environments": [
+              "production"
+            ],
+            "features": [
+              "releases",
+              "minidump"
+            ],
+            "firstTransactionEvent": true,
+            "hasSessions": true,
+            "hasProfiles": false,
+            "hasReplays": false,
+            "hasFlags": false,
+            "hasMinifiedStackTrace": false,
+            "hasMonitors": true,
+            "hasFeedbacks": false,
+            "hasNewFeedbacks": false,
+            "hasUserReports": false,
+            "hasInsightsHttp": true,
+            "hasInsightsDb": true,
+            "hasInsightsAssets": false,
+            "hasInsightsAppStart": false,
+            "hasInsightsScreenLoad": false,
+            "hasInsightsVitals": false,
+            "hasInsightsCaches": false,
+            "hasInsightsQueues": false,
+            "hasInsightsAgentMonitoring": false,
+            "hasInsightsMCP": false,
+            "hasLogs": false,
+            "hasTraceMetrics": false,
+            "latestRelease": {
+              "version": "storefront@2.31.0"
+            }
+          },
+          {
+            "slug": "batch",
+            "name": "Batch jobs",
+            "dateCreated": "2024-06-20T16:45:00.000000Z",
+            "firstEvent": "2024-02-01T09:12:44.000000Z",
+            "access": [
+              "member:read",
+              "alerts:read",
+              "org:read",
+              "event:read",
+              "project:read",
+              "project:releases",
+              "event:write",
+              "team:read"
+            ],
+            "hasAccess": true,
+            "id": "4506103",
+            "isBookmarked": false,
+            "isMember": true,
+            "platform": "",
+            "platforms": [],
+            "team": null,
+            "teams": [],
+            "environments": [],
+            "features": [
+              "releases",
+              "minidump"
+            ],
+            "firstTransactionEvent": true,
+            "hasSessions": true,
+            "hasProfiles": false,
+            "hasReplays": false,
+            "hasFlags": false,
+            "hasMinifiedStackTrace": false,
+            "hasMonitors": true,
+            "hasFeedbacks": false,
+            "hasNewFeedbacks": false,
+            "hasUserReports": false,
+            "hasInsightsHttp": true,
+            "hasInsightsDb": true,
+            "hasInsightsAssets": false,
+            "hasInsightsAppStart": false,
+            "hasInsightsScreenLoad": false,
+            "hasInsightsVitals": false,
+            "hasInsightsCaches": false,
+            "hasInsightsQueues": false,
+            "hasInsightsAgentMonitoring": false,
+            "hasInsightsMCP": false,
+            "hasLogs": false,
+            "hasTraceMetrics": false,
+            "latestRelease": {
+              "version": "batch@2.31.0"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "repos",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "de.sentry.io"
+        },
+        "urlPath": "/api/0/organizations/e2e-shop/repos/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-sentry-token"
+          }
+        },
+        "queryParameters": {
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": "<https://de.sentry.io/api/0/organizations/e2e-shop/repos/?&cursor=0:0:1>; rel=\"previous\"; results=\"false\"; cursor=\"0:0:1\", <https://de.sentry.io/api/0/organizations/e2e-shop/repos/?&cursor=0:100:0>; rel=\"next\"; results=\"false\"; cursor=\"0:100:0\""
+        },
+        "jsonBody": [
+          {
+            "dateCreated": "2024-01-15T11:00:00.000000Z",
+            "id": "301",
+            "name": "e2e-shop/checkout",
+            "url": "https://github.com/e2e-shop/checkout",
+            "provider": {
+              "id": "integrations:github",
+              "name": "GitHub"
+            },
+            "status": "active",
+            "integrationId": "88",
+            "externalSlug": "e2e-shop/checkout",
+            "externalId": "700001"
+          },
+          {
+            "dateCreated": "2024-03-02T09:00:00.000000Z",
+            "id": "302",
+            "name": "e2e-shop / web / storefront",
+            "url": "https://gitlab.com/e2e-shop/web/storefront",
+            "provider": {
+              "id": "integrations:gitlab",
+              "name": "GitLab"
+            },
+            "status": "active",
+            "integrationId": "89",
+            "externalSlug": "e2e-shop/web/storefront",
+            "externalId": "gitlab.com:4100"
+          },
+          {
+            "dateCreated": "2024-06-20T17:00:00.000000Z",
+            "id": "303",
+            "name": "e2e-shop/batch",
+            "url": "https://bitbucket.org/e2e-shop/batch",
+            "provider": {
+              "id": "integrations:bitbucket",
+              "name": "Bitbucket"
+            },
+            "status": "active",
+            "integrationId": "90",
+            "externalSlug": "e2e-shop/batch",
+            "externalId": "{b0a1}"
+          }
+        ]
+      }
+    },
+    {
+      "name": "code mappings",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "de.sentry.io"
+        },
+        "urlPath": "/api/0/organizations/e2e-shop/code-mappings/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-sentry-token"
+          }
+        },
+        "queryParameters": {
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": "<https://de.sentry.io/api/0/organizations/e2e-shop/code-mappings/?&cursor=0:0:1>; rel=\"previous\"; results=\"false\"; cursor=\"0:0:1\", <https://de.sentry.io/api/0/organizations/e2e-shop/code-mappings/?&cursor=0:100:0>; rel=\"next\"; results=\"false\"; cursor=\"0:100:0\""
+        },
+        "jsonBody": [
+          {
+            "id": "501",
+            "projectId": "4506101",
+            "projectSlug": "checkout",
+            "repoId": "301",
+            "repoName": "e2e-shop/checkout",
+            "integrationId": "88",
+            "provider": {
+              "key": "github",
+              "slug": "github",
+              "name": "GitHub",
+              "canAdd": true,
+              "canDisable": false,
+              "features": [
+                "commits",
+                "stacktrace-link"
+              ],
+              "aspects": {}
+            },
+            "stackRoot": "checkout/",
+            "sourceRoot": "src/checkout/",
+            "defaultBranch": "main",
+            "automaticallyGenerated": false,
+            "hasCodeOwner": false
+          },
+          {
+            "id": "502",
+            "projectId": "4506102",
+            "projectSlug": "storefront",
+            "repoId": "302",
+            "repoName": "e2e-shop / web / storefront",
+            "integrationId": "89",
+            "provider": {
+              "key": "gitlab",
+              "slug": "gitlab",
+              "name": "GitLab",
+              "canAdd": true,
+              "canDisable": false,
+              "features": [
+                "commits",
+                "stacktrace-link"
+              ],
+              "aspects": {}
+            },
+            "stackRoot": "",
+            "sourceRoot": "",
+            "defaultBranch": "main",
+            "automaticallyGenerated": true,
+            "hasCodeOwner": false
+          },
+          {
+            "id": "503",
+            "projectId": "4506103",
+            "projectSlug": "batch",
+            "repoId": "303",
+            "repoName": "e2e-shop/batch",
+            "integrationId": "90",
+            "provider": {
+              "key": "bitbucket",
+              "slug": "bitbucket",
+              "name": "Bitbucket",
+              "canAdd": true,
+              "canDisable": false,
+              "features": [
+                "commits",
+                "stacktrace-link"
+              ],
+              "aspects": {}
+            },
+            "stackRoot": "jobs/",
+            "sourceRoot": "jobs/",
+            "defaultBranch": "trunk",
+            "automaticallyGenerated": false,
+            "hasCodeOwner": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "monitors",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "de.sentry.io"
+        },
+        "urlPath": "/api/0/organizations/e2e-shop/monitors/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-sentry-token"
+          }
+        },
+        "queryParameters": {
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": "<https://de.sentry.io/api/0/organizations/e2e-shop/monitors/?&cursor=0:0:1>; rel=\"previous\"; results=\"false\"; cursor=\"0:0:1\", <https://de.sentry.io/api/0/organizations/e2e-shop/monitors/?&cursor=0:100:0>; rel=\"next\"; results=\"false\"; cursor=\"0:100:0\""
+        },
+        "jsonBody": [
+          {
+            "id": "b1c2d3e4-0000-4000-8000-000000000001",
+            "name": "Nightly settlement",
+            "slug": "nightly-settlement",
+            "status": "active",
+            "isMuted": false,
+            "isUpserting": false,
+            "config": {
+              "schedule_type": "crontab",
+              "schedule": "0 2 * * *",
+              "checkin_margin": 5,
+              "max_runtime": 30,
+              "timezone": "Europe/Berlin",
+              "failure_issue_threshold": 2,
+              "recovery_threshold": 1,
+              "alert_rule_id": null
+            },
+            "dateCreated": "2024-04-01T12:00:00.000000Z",
+            "project": {
+              "id": "4506101",
+              "slug": "checkout",
+              "name": "Checkout",
+              "platform": "python-django"
+            },
+            "environments": [
+              {
+                "name": "production",
+                "status": "ok",
+                "isMuted": false,
+                "dateCreated": "2024-04-01T12:00:00Z",
+                "lastCheckIn": "2026-12-20T02:00:31Z",
+                "nextCheckIn": "2026-12-21T02:00:00Z",
+                "nextCheckInLatest": "2026-12-21T02:05:00Z",
+                "activeIncident": null
+              }
+            ],
+            "owner": {
+              "type": "team",
+              "id": "4505001",
+              "name": "payments"
+            }
+          },
+          {
+            "id": "b1c2d3e4-0000-4000-8000-000000000002",
+            "name": "Hourly export",
+            "slug": "hourly-export",
+            "status": "disabled",
+            "isMuted": true,
+            "isUpserting": true,
+            "config": {
+              "schedule_type": "interval",
+              "schedule": [
+                1,
+                "hour"
+              ],
+              "checkin_margin": null,
+              "max_runtime": null,
+              "timezone": "UTC",
+              "failure_issue_threshold": null,
+              "recovery_threshold": null,
+              "alert_rule_id": null
+            },
+            "dateCreated": "2024-07-01T00:00:00.000000Z",
+            "project": {
+              "id": "4506103",
+              "slug": "batch",
+              "name": "Batch jobs",
+              "platform": null
+            },
+            "environments": [],
+            "owner": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "workflows",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "de.sentry.io"
+        },
+        "urlPath": "/api/0/organizations/e2e-shop/workflows/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-sentry-token"
+          }
+        },
+        "queryParameters": {
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": "<https://de.sentry.io/api/0/organizations/e2e-shop/workflows/?&cursor=0:0:1>; rel=\"previous\"; results=\"false\"; cursor=\"0:0:1\", <https://de.sentry.io/api/0/organizations/e2e-shop/workflows/?&cursor=0:100:0>; rel=\"next\"; results=\"false\"; cursor=\"0:100:0\""
+        },
+        "jsonBody": [
+          {
+            "id": "7701",
+            "name": "Page payments on high priority issues",
+            "type": "alert",
+            "organizationId": "4504000",
+            "createdBy": "123456",
+            "dateCreated": "2025-03-18T20:48:55.495059Z",
+            "dateUpdated": "2026-12-01T10:00:00.000000Z",
+            "triggers": {
+              "id": "12345",
+              "organizationId": "4504000",
+              "logicType": "any-short",
+              "conditions": [
+                {
+                  "id": "2345",
+                  "type": "new_high_priority_issue",
+                  "comparison": true,
+                  "conditionResult": true
+                },
+                {
+                  "id": "3456",
+                  "type": "existing_high_priority_issue",
+                  "comparison": true,
+                  "conditionResult": true
+                }
+              ],
+              "actions": []
+            },
+            "actionFilters": [
+              {
+                "id": "5678",
+                "organizationId": "4504000",
+                "logicType": "all",
+                "conditions": [
+                  {
+                    "id": "5679",
+                    "type": "event_frequency_count",
+                    "comparison": {
+                      "value": 100,
+                      "interval": "1h"
+                    },
+                    "conditionResult": true
+                  }
+                ],
+                "actions": [
+                  {
+                    "id": "234",
+                    "type": "email",
+                    "integrationId": null,
+                    "data": {},
+                    "config": {
+                      "targetType": "team",
+                      "targetDisplay": null,
+                      "targetIdentifier": "4505001"
+                    },
+                    "status": "active"
+                  },
+                  {
+                    "id": "235",
+                    "type": "slack",
+                    "integrationId": "88",
+                    "data": {},
+                    "config": {
+                      "targetType": "specific",
+                      "targetDisplay": "#payments-alerts",
+                      "targetIdentifier": "C024BE91L"
+                    },
+                    "status": "active"
+                  }
+                ]
+              }
+            ],
+            "environment": "production",
+            "config": {
+              "frequency": 30
+            },
+            "detectorIds": [
+              "8801"
+            ],
+            "enabled": true,
+            "lastTriggered": "2026-12-19T22:14:03Z",
+            "owner": "team:4505001"
+          }
+        ]
+      }
+    },
+    {
+      "name": "detectors",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "de.sentry.io"
+        },
+        "urlPath": "/api/0/organizations/e2e-shop/detectors/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-sentry-token"
+          }
+        },
+        "queryParameters": {
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": "<https://de.sentry.io/api/0/organizations/e2e-shop/detectors/?&cursor=0:0:1>; rel=\"previous\"; results=\"false\"; cursor=\"0:0:1\", <https://de.sentry.io/api/0/organizations/e2e-shop/detectors/?&cursor=0:100:0>; rel=\"next\"; results=\"false\"; cursor=\"0:100:0\""
+        },
+        "jsonBody": [
+          {
+            "owner": null,
+            "createdBy": null,
+            "latestGroup": null,
+            "description": null,
+            "id": "8801",
+            "projectId": "4506101",
+            "name": "Error issues in checkout",
+            "type": "error",
+            "workflowIds": [
+              "7701"
+            ],
+            "dateCreated": "2024-01-15T10:00:00Z",
+            "dateUpdated": "2026-12-19T22:14:03Z",
+            "dataSources": [],
+            "conditionGroup": null,
+            "config": {},
+            "enabled": true
+          }
+        ]
+      }
+    }
+  ]
+}
