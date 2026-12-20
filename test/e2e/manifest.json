@@ -1085,6 +1085,17 @@
         "jenkins/jenkins@sha256:161ec15b027ea80911256552191034bf2aaede1aa39dd06ca1fef60d9b585be5 # jenkins/jenkins:lts (2.580.3)"
       ],
       "notes": "official image, 446 MB, no plugins installed and none downloaded; freestyle jobs, a list view and nodes seeded from fixture/ref. Folders, pipelines, multibranch and git need plugins the image lacks and are covered by unit tests"
+    },
+    "argo": {
+      "group": "orchestration-bi",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Argo Workflows v4.1.8 and Argo CD v3.6.7 REST fake from their published swagger; real servers need a Kubernetes cluster (k3s plus both controllers, well over 1 GB)"
     }
   },
   "suites": {

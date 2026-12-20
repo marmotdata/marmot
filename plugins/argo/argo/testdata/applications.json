@@ -1,0 +1,73 @@
+{
+  "metadata": {"resourceVersion": "91822"},
+  "items": [
+    {
+      "metadata": {"name": "monitoring", "namespace": "argocd", "uid": "2e8f2b9d-0000-4000-8000-000000000301", "resourceVersion": "91790", "generation": 12, "creationTimestamp": "2026-06-02T08:00:00Z"},
+      "spec": {
+        "project": "default",
+        "source": {"repoURL": "https://git.internal.example/ops/monitoring.git", "path": ".", "targetRevision": "HEAD"},
+        "destination": {"server": "https://10.0.0.5:6443", "namespace": "monitoring"}
+      },
+      "status": {
+        "resources": [
+          {"version": "v1", "kind": "ConfigMap", "namespace": "monitoring", "name": "grafana-dashboards", "status": "Synced"},
+          {"group": "apps", "version": "v1", "kind": "Deployment", "namespace": "monitoring", "name": "grafana", "status": "Synced", "health": {"status": "Healthy"}}
+        ],
+        "sync": {"status": "Synced", "comparedTo": {"source": {"repoURL": "https://git.internal.example/ops/monitoring.git", "path": ".", "targetRevision": "HEAD"}, "destination": {"server": "https://10.0.0.5:6443", "namespace": "monitoring"}}, "revision": "5f1c0e9b7a3d2c1b0a99887766554433221100ff"},
+        "health": {"status": "Healthy", "lastTransitionTime": "2026-12-18T09:00:00Z"},
+        "history": [{"revision": "5f1c0e9b7a3d2c1b0a99887766554433221100ff", "deployedAt": "2026-12-18T08:59:00Z", "id": 7, "source": {"repoURL": "https://git.internal.example/ops/monitoring.git", "path": ".", "targetRevision": "HEAD"}, "deployStartedAt": "2026-12-18T08:58:40Z", "initiatedBy": {"username": "admin"}}],
+        "reconciledAt": "2026-12-20T10:41:12Z",
+        "sourceType": "Directory",
+        "summary": {"images": ["grafana/grafana:12.3.0"]}
+      }
+    },
+    {
+      "metadata": {"name": "shop-api", "namespace": "argocd", "uid": "2e8f2b9d-0000-4000-8000-000000000302", "resourceVersion": "91801", "generation": 40, "creationTimestamp": "2026-07-15T09:10:00Z"},
+      "spec": {
+        "project": "shop",
+        "source": {"repoURL": "https://github.com/acme/shop-deploy.git", "path": "apps/api", "targetRevision": "main"},
+        "destination": {"server": "https://kubernetes.default.svc", "namespace": "shop"},
+        "syncPolicy": {"automated": {"prune": true, "selfHeal": true}, "syncOptions": ["CreateNamespace=true"]}
+      },
+      "status": {
+        "resources": [
+          {"version": "v1", "kind": "Namespace", "name": "shop", "status": "Synced"},
+          {"version": "v1", "kind": "Service", "namespace": "shop", "name": "shop-api", "status": "Synced", "health": {"status": "Healthy"}},
+          {"version": "v1", "kind": "ConfigMap", "namespace": "shop", "name": "shop-api-config", "status": "Synced"},
+          {"group": "apps", "version": "v1", "kind": "Deployment", "namespace": "shop", "name": "shop-api", "status": "Synced", "health": {"status": "Healthy"}}
+        ],
+        "sync": {"status": "Synced", "revision": "a3c9e1f0b2d4c6e8f0a1b3c5d7e9f1a3b5c7d9e1"},
+        "health": {"status": "Healthy", "lastTransitionTime": "2026-12-20T09:15:00Z"},
+        "history": [
+          {"revision": "0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c", "deployedAt": "2026-12-19T15:02:10Z", "id": 41, "deployStartedAt": "2026-12-19T15:01:55Z", "initiatedBy": {"automated": true}},
+          {"revision": "a3c9e1f0b2d4c6e8f0a1b3c5d7e9f1a3b5c7d9e1", "deployedAt": "2026-12-20T09:14:40Z", "id": 42, "deployStartedAt": "2026-12-20T09:14:21Z", "initiatedBy": {"automated": true}}
+        ],
+        "operationState": {"operation": {"sync": {"revision": "a3c9e1f0b2d4c6e8f0a1b3c5d7e9f1a3b5c7d9e1"}}, "phase": "Succeeded", "message": "successfully synced (all tasks run)", "startedAt": "2026-12-20T09:14:21Z", "finishedAt": "2026-12-20T09:14:40Z"},
+        "reconciledAt": "2026-12-20T10:40:55Z",
+        "sourceType": "Kustomize"
+      }
+    },
+    {
+      "metadata": {"name": "shop-worker", "namespace": "argocd", "uid": "2e8f2b9d-0000-4000-8000-000000000303", "resourceVersion": "91815", "generation": 9, "creationTimestamp": "2026-07-16T11:00:00Z"},
+      "spec": {
+        "project": "shop",
+        "sources": [
+          {"repoURL": "git@gitlab.com:acme/platform/charts.git", "path": "charts/worker", "targetRevision": "v1.4.0"},
+          {"repoURL": "https://charts.bitnami.com/bitnami", "chart": "redis", "targetRevision": "18.1.0", "helm": {"releaseName": "redis"}}
+        ],
+        "destination": {"name": "in-cluster", "namespace": "shop-jobs"}
+      },
+      "status": {
+        "resources": [
+          {"version": "v1", "kind": "Namespace", "name": "shop-jobs", "status": "Synced"},
+          {"group": "apps", "version": "v1", "kind": "StatefulSet", "namespace": "shop-jobs", "name": "redis", "status": "OutOfSync", "health": {"status": "Degraded", "message": "Back-off pulling image \"redis:7.9\""}},
+          {"group": "batch", "version": "v1", "kind": "CronJob", "namespace": "shop-jobs", "name": "cleanup", "status": "Synced", "health": {"status": "Healthy"}}
+        ],
+        "sync": {"status": "OutOfSync", "revisions": ["77aa88bb99cc00dd11ee22ff33aa44bb55cc66dd", "18.1.0"]},
+        "health": {"status": "Degraded", "lastTransitionTime": "2026-12-20T07:30:00Z"},
+        "reconciledAt": "2026-12-20T10:41:03Z",
+        "sourceTypes": ["Helm", "Helm"]
+      }
+    }
+  ]
+}

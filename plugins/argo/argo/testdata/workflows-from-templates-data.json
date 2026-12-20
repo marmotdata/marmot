@@ -1,0 +1,40 @@
+{
+  "metadata": {"resourceVersion": "48300"},
+  "items": [
+    {
+      "metadata": {
+        "name": "nightly-etl-cron-1766196000",
+        "namespace": "data",
+        "uid": "9a0f0e1c-0000-4000-8000-000000000101",
+        "resourceVersion": "48120",
+        "creationTimestamp": "2026-12-20T02:00:00Z",
+        "labels": {
+          "workflows.argoproj.io/completed": "true",
+          "workflows.argoproj.io/cron-workflow": "nightly-etl-cron",
+          "workflows.argoproj.io/phase": "Succeeded",
+          "workflows.argoproj.io/workflow-template": "nightly-etl"
+        },
+        "ownerReferences": [{"apiVersion": "argoproj.io/v1alpha1", "kind": "CronWorkflow", "name": "nightly-etl-cron", "uid": "6c1b7a52-1f0e-4d6b-9a52-0a7c1d3e0022", "controller": true, "blockOwnerDeletion": true}]
+      },
+      "spec": {"workflowTemplateRef": {"name": "nightly-etl"}, "arguments": {}},
+      "status": {"phase": "Succeeded", "startedAt": "2026-12-20T02:00:00Z", "finishedAt": "2026-12-20T02:14:09Z", "progress": "3/3"}
+    },
+    {
+      "metadata": {
+        "name": "child-report-q8x2v",
+        "namespace": "data",
+        "uid": "9a0f0e1c-0000-4000-8000-000000000102",
+        "resourceVersion": "48140",
+        "creationTimestamp": "2026-12-20T02:10:00Z",
+        "labels": {
+          "workflows.argoproj.io/completed": "true",
+          "workflows.argoproj.io/phase": "Failed",
+          "workflows.argoproj.io/workflow-template": "child-report"
+        },
+        "ownerReferences": [{"apiVersion": "argoproj.io/v1alpha1", "kind": "Workflow", "name": "nightly-etl-cron-1766196000", "uid": "9a0f0e1c-0000-4000-8000-000000000101"}]
+      },
+      "spec": {"workflowTemplateRef": {"name": "child-report"}, "arguments": {}},
+      "status": {"phase": "Failed", "startedAt": "2026-12-20T02:10:00Z", "finishedAt": "2026-12-20T02:11:30Z", "progress": "0/1", "message": "child 'child-report-q8x2v' failed"}
+    }
+  ]
+}

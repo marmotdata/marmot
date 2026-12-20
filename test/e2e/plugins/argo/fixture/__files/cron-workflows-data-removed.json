@@ -1,0 +1,40 @@
+{
+  "metadata": {
+    "resourceVersion": "48211"
+  },
+  "items": [
+    {
+      "metadata": {
+        "name": "nightly-etl-cron",
+        "namespace": "data",
+        "uid": "6c1b7a52-1f0e-4d6b-9a52-0a7c1d3e0022",
+        "resourceVersion": "48002",
+        "generation": 1,
+        "creationTimestamp": "2026-09-02T09:35:00Z",
+        "annotations": {
+          "workflows.argoproj.io/description": "Runs nightly-etl every night"
+        }
+      },
+      "spec": {
+        "schedules": [
+          "0 2 * * *"
+        ],
+        "timezone": "Europe/London",
+        "concurrencyPolicy": "Forbid",
+        "workflowSpec": {
+          "workflowTemplateRef": {
+            "name": "nightly-etl"
+          },
+          "arguments": {}
+        }
+      },
+      "status": {
+        "lastScheduledTime": "2026-12-20T02:00:00Z",
+        "active": null,
+        "succeeded": 101,
+        "failed": 2,
+        "phase": "Active"
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "metadata": {"resourceVersion": "91822"},
+  "items": [
+    {
+      "metadata": {"name": "default", "namespace": "argocd", "uid": "1d7e1a8c-0000-4000-8000-000000000201", "resourceVersion": "1201", "generation": 1, "creationTimestamp": "2026-06-01T07:00:00Z"},
+      "spec": {
+        "sourceRepos": ["*"],
+        "destinations": [{"server": "*", "namespace": "*"}],
+        "clusterResourceWhitelist": [{"group": "*", "kind": "*"}]
+      },
+      "status": {}
+    },
+    {
+      "metadata": {"name": "shop", "namespace": "argocd", "uid": "1d7e1a8c-0000-4000-8000-000000000202", "resourceVersion": "5310", "generation": 3, "creationTimestamp": "2026-07-15T09:00:00Z"},
+      "spec": {
+        "description": "Shop services",
+        "sourceRepos": ["https://github.com/acme/shop-deploy.git", "git@gitlab.com:acme/platform/charts.git", "https://charts.bitnami.com/bitnami"],
+        "destinations": [{"server": "https://kubernetes.default.svc", "namespace": "shop"}, {"name": "in-cluster", "namespace": "shop-jobs"}],
+        "roles": [{"name": "ci", "policies": ["p, proj:shop:ci, applications, sync, shop/*, allow"], "jwtTokens": [{"iat": 1752570000}]}]
+      },
+      "status": {"jwtTokensByRole": {"ci": {"items": [{"iat": 1752570000}]}}}
+    }
+  ]
+}

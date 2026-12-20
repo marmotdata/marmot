@@ -1,0 +1,22 @@
+{
+  "metadata": {"resourceVersion": "48211"},
+  "items": [
+    {
+      "metadata": {
+        "name": "slack-notify",
+        "uid": "6c1b7a52-1f0e-4d6b-9a52-0a7c1d3e0010",
+        "resourceVersion": "39001",
+        "generation": 1,
+        "creationTimestamp": "2026-08-20T12:00:00Z",
+        "annotations": {"workflows.argoproj.io/description": "Post a message to the team channel"}
+      },
+      "spec": {
+        "entrypoint": "send",
+        "arguments": {"parameters": [{"name": "message", "value": "done"}]},
+        "templates": [
+          {"name": "send", "inputs": {}, "outputs": {}, "metadata": {}, "http": {"url": "https://hooks.example.com/argo", "method": "POST", "body": "{{workflow.parameters.message}}"}}
+        ]
+      }
+    }
+  ]
+}

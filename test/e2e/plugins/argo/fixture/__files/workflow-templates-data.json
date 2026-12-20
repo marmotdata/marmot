@@ -1,0 +1,68 @@
+{
+  "metadata": {"resourceVersion": "48211"},
+  "items": [
+    {
+      "metadata": {
+        "name": "child-report",
+        "namespace": "data",
+        "uid": "6c1b7a52-1f0e-4d6b-9a52-0a7c1d3e0001",
+        "resourceVersion": "40112",
+        "generation": 1,
+        "creationTimestamp": "2026-09-01T08:00:00Z",
+        "labels": {"workflows.argoproj.io/controller-instanceid": ""}
+      },
+      "spec": {
+        "entrypoint": "report",
+        "templates": [
+          {"name": "report", "inputs": {}, "outputs": {}, "metadata": {}, "container": {"name": "", "image": "ghcr.io/acme/report:1.2.0", "command": ["python", "report.py"], "resources": {}}}
+        ],
+        "arguments": {}
+      }
+    },
+    {
+      "metadata": {
+        "name": "extract-orders",
+        "namespace": "data",
+        "uid": "6c1b7a52-1f0e-4d6b-9a52-0a7c1d3e0002",
+        "resourceVersion": "40113",
+        "generation": 2,
+        "creationTimestamp": "2026-09-01T08:05:00Z",
+        "annotations": {"workflows.argoproj.io/description": "Pull orders from the shop database"}
+      },
+      "spec": {
+        "entrypoint": "main",
+        "serviceAccountName": "argo-runner",
+        "arguments": {"parameters": [{"name": "date", "value": "today"}]},
+        "templates": [
+          {"name": "main", "inputs": {"parameters": [{"name": "date", "value": "{{workflow.parameters.date}}"}]}, "outputs": {}, "metadata": {}, "container": {"name": "", "image": "ghcr.io/acme/extract:3.0.1", "args": ["--date", "{{inputs.parameters.date}}"], "resources": {}}}
+        ]
+      }
+    },
+    {
+      "metadata": {
+        "name": "nightly-etl",
+        "namespace": "data",
+        "uid": "6c1b7a52-1f0e-4d6b-9a52-0a7c1d3e0003",
+        "resourceVersion": "40114",
+        "generation": 4,
+        "creationTimestamp": "2026-09-02T09:30:00Z",
+        "annotations": {"workflows.argoproj.io/description": "Nightly load of the orders warehouse"}
+      },
+      "spec": {
+        "entrypoint": "pipeline",
+        "arguments": {"parameters": [{"name": "date"}, {"name": "env", "value": "prod", "enum": ["prod", "staging"]}]},
+        "templates": [
+          {
+            "name": "pipeline", "inputs": {}, "outputs": {}, "metadata": {},
+            "dag": {"tasks": [
+              {"name": "extract", "templateRef": {"name": "extract-orders", "template": "main"}, "arguments": {}},
+              {"name": "load", "template": "load", "dependencies": ["extract"], "arguments": {}},
+              {"name": "notify", "templateRef": {"name": "slack-notify", "template": "send", "clusterScope": true}, "dependencies": ["load"], "arguments": {}}
+            ]}
+          },
+          {"name": "load", "inputs": {}, "outputs": {}, "metadata": {}, "script": {"name": "", "image": "python:3.13", "source": "print('load')", "resources": {}}}
+        ]
+      }
+    }
+  ]
+}

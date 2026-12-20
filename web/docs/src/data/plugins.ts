@@ -39,6 +39,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Amundsen",
   },
   {
+    id: "argo",
+    name: "Argo",
+    description: "Discover workflow templates and cron workflows from Argo Workflows and applications from Argo CD, with lineage to Git and Kubernetes",
+    icon: "devicon:argocd",
+  },
+  {
     id: "asyncapi",
     name: "AsyncAPI",
     description: "Discover metadata from AsyncAPI v3 specifications including services, channels, and message schemas",

@@ -1,0 +1,21 @@
+{
+  "metadata": {"resourceVersion": "48300"},
+  "items": [
+    {
+      "metadata": {
+        "name": "slack-notify-7hd9k",
+        "namespace": "data",
+        "uid": "9a0f0e1c-0000-4000-8000-000000000103",
+        "resourceVersion": "48150",
+        "creationTimestamp": "2026-12-19T16:00:00Z",
+        "labels": {
+          "workflows.argoproj.io/cluster-workflow-template": "slack-notify",
+          "workflows.argoproj.io/completed": "true",
+          "workflows.argoproj.io/phase": "Succeeded"
+        }
+      },
+      "spec": {"workflowTemplateRef": {"name": "slack-notify", "clusterScope": true}, "arguments": {}},
+      "status": {"phase": "Succeeded", "startedAt": "2026-12-19T16:00:00Z", "finishedAt": "2026-12-19T16:00:02Z", "progress": "1/1"}
+    }
+  ]
+}

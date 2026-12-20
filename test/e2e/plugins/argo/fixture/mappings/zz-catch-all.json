@@ -1,0 +1,12 @@
+{
+  "priority": 100,
+  "request": {
+    "method": "ANY",
+    "urlPattern": ".*"
+  },
+  "response": {
+    "status": 599,
+    "body": "unmatched request: this fake serves only the Argo Workflows and Argo CD calls in fixture/mappings"
+  },
+  "id": "5990cafe-0000-4000-8000-000000000599"
+}

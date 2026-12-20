@@ -1,0 +1,370 @@
+{
+  "plugin": "argo",
+  "trace": [
+    "plugins/argo/argo/client.go: every request carries Authorization: Bearer <token> of its server and Accept: application/json; workflows_url is the fake's root and argocd_url the fake's /argo-cd, so Argo CD paths start /argo-cd/api/v1",
+    "workflows.go discoverWorkflows: namespaces [data], so GET /api/v1/workflow-templates/data and /api/v1/cron-workflows/data with listOptions.limit=100 (page_size default) and no continue token; include_cluster_templates defaults to true, so GET /api/v1/cluster-workflow-templates; templates sorted by namespace/name, crons the same",
+    "workflows.go templateMetadata: namespace (not for a cluster template), entrypoint, templates as '<name> (<kind>)' in spec order (dag, steps, container, script, http...), parameters by name when any, service_account, created_at from creationTimestamp; description from annotation workflows.argoproj.io/description, else none; MRN AssetMRN(WorkflowTemplate, Argo Workflows, namespace, name) and AssetMRN(ClusterWorkflowTemplate, Argo Workflows, name)",
+    "workflows.go cronMetadata: suspended always; namespace, schedule = spec.schedules joined by '; ' or the older spec.schedule (hourly-report), timezone, concurrency_policy, entrypoint, workflow_template as namespace/name from workflowSpec.workflowTemplateRef, templates of an inline spec, created_at; status (lastScheduledTime, succeeded, failed) is never read; MRN AssetMRN(CronWorkflow, Argo Workflows, namespace, name)",
+    "workflows.go linkSpec: the referenced template DEPENDS_ON-links to the referrer, only when both are catalogued: nightly-etl dag tasks reference extract-orders and cluster slack-notify; hourly-report steps reference child-report; nightly-etl-cron workflowTemplateRef nightly-etl",
+    "workflows.go linkRecentWorkflows: workflow_lineage defaults to true; GET /api/v1/workflows/data with listOptions.labelSelector=workflows.argoproj.io/workflow-template then =workflows.argoproj.io/cluster-workflow-template, listOptions.limit=100 (recent_workflows default), one page each; child-report-q8x2v is owned by workflow nightly-etl-cron-1766196000 of template nightly-etl, so child-report DEPENDS_ON nightly-etl; nightly-etl-cron-1766196000's cron label repeats nightly-etl -> nightly-etl-cron (recorded once); slack-notify-7hd9k has no cron label or owner",
+    "argocd.go discoverArgoCD: projects unset, so GET /argo-cd/api/v1/applications with no projects query, then include_projects (default true) GET /argo-cd/api/v1/projects; projectMetadata: source_repos, destinations as '<server or name> <namespace>', created_at, description from spec.description; MRN AssetMRN(AppProject, Argo CD, name); CONTAINS project -> application",
+    "argocd.go applicationMetadata: auto_sync always (syncPolicy.automated present and not enabled=false), namespace, project; one source gives repo_url, path, chart, target_revision; several give repo_urls; destination_server, destination_name, destination_namespace; prune and self_heal only with auto_sync; created_at; sync, health, resources, history and operationState are left out (they drift); MRN AssetMRN(Application, Argo CD, namespace, name)",
+    "argocd.go linkApplication + mrn.go: Git sources (not chart sources) map github.com to AssetMRN(Repository, GitHub, owner, repo) and gitlab.com to AssetMRN(Repository, GitLab, host, path...) in git_zones[host] = GIT_ZONE; git.internal.example has no provider, so monitoring gets no repo edge; FEEDS repo -> application",
+    "mrn.go kubernetesMRN: AssetMRN(<type>, Kubernetes, '<namespace>/<name>' as one part, slash becomes dash) in cluster_zones[server or name] = K8S_ZONE for https://kubernetes.default.svc and in-cluster; https://10.0.0.5:6443 has no zone, so its MRNs carry host=10.0.0.5:6443, which nothing binds, so Marmot resolves them to no zone; DEPLOYS application -> destination namespace and each status.resources entry of kind Namespace, Deployment, StatefulSet, Service or CronJob (ConfigMaps skipped)",
+    "the test seeds Namespace shop and shop-jobs, Deployment and Service shop-shop-api, StatefulSet shop-jobs-redis in K8S_ZONE and Repository acme/shop-deploy in GIT_ZONE, so those edges resolve; monitoring's two hinted edges, the GitLab repository and CronJob shop-jobs-cleanup are not catalogued and stay unresolved",
+    "run counters: 11 assets created; 14 resolved lineage edges created (18 sent, 4 unresolved)",
+    "tags: config tags [e2e] on every asset",
+    "Removal (web/docs/docs/MRNs/index.md): fixture/remove drops hourly-report from the cron workflow list, so its asset goes"
+  ],
+  "run": {
+    "assets_created": 11,
+    "lineage_created": 14
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/workflowtemplate/argo-workflows@${ZONE}/data.child-report",
+      "type": "WorkflowTemplate",
+      "name": "child-report",
+      "providers": [
+        "Argo Workflows"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "namespace": "data",
+        "entrypoint": "report",
+        "templates": [
+          "report (container)"
+        ],
+        "created_at": "2026-09-01T08:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/workflowtemplate/argo-workflows@${ZONE}/data.extract-orders",
+      "type": "WorkflowTemplate",
+      "name": "extract-orders",
+      "providers": [
+        "Argo Workflows"
+      ],
+      "description": "Pull orders from the shop database",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "namespace": "data",
+        "entrypoint": "main",
+        "templates": [
+          "main (container)"
+        ],
+        "parameters": [
+          "date"
+        ],
+        "service_account": "argo-runner",
+        "created_at": "2026-09-01T08:05:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/workflowtemplate/argo-workflows@${ZONE}/data.nightly-etl",
+      "type": "WorkflowTemplate",
+      "name": "nightly-etl",
+      "providers": [
+        "Argo Workflows"
+      ],
+      "description": "Nightly load of the orders warehouse",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "namespace": "data",
+        "entrypoint": "pipeline",
+        "templates": [
+          "pipeline (dag)",
+          "load (script)"
+        ],
+        "parameters": [
+          "date",
+          "env"
+        ],
+        "created_at": "2026-09-02T09:30:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/clusterworkflowtemplate/argo-workflows@${ZONE}/slack-notify",
+      "type": "ClusterWorkflowTemplate",
+      "name": "slack-notify",
+      "providers": [
+        "Argo Workflows"
+      ],
+      "description": "Post a message to the team channel",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entrypoint": "send",
+        "templates": [
+          "send (http)"
+        ],
+        "parameters": [
+          "message"
+        ],
+        "created_at": "2026-08-20T12:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/cronworkflow/argo-workflows@${ZONE}/data.hourly-report",
+      "type": "CronWorkflow",
+      "name": "hourly-report",
+      "providers": [
+        "Argo Workflows"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "namespace": "data",
+        "schedule": "0 * * * *",
+        "suspended": true,
+        "entrypoint": "main",
+        "templates": [
+          "main (steps)"
+        ],
+        "created_at": "2026-09-03T10:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/cronworkflow/argo-workflows@${ZONE}/data.nightly-etl-cron",
+      "type": "CronWorkflow",
+      "name": "nightly-etl-cron",
+      "providers": [
+        "Argo Workflows"
+      ],
+      "description": "Runs nightly-etl every night",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "namespace": "data",
+        "schedule": "0 2 * * *",
+        "timezone": "Europe/London",
+        "concurrency_policy": "Forbid",
+        "suspended": false,
+        "workflow_template": "data/nightly-etl",
+        "created_at": "2026-09-02T09:35:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/appproject/argo-cd@${ZONE}/default",
+      "type": "AppProject",
+      "name": "default",
+      "providers": [
+        "Argo CD"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "source_repos": [
+          "*"
+        ],
+        "destinations": [
+          "* *"
+        ],
+        "created_at": "2026-06-01T07:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/appproject/argo-cd@${ZONE}/shop",
+      "type": "AppProject",
+      "name": "shop",
+      "providers": [
+        "Argo CD"
+      ],
+      "description": "Shop services",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "source_repos": [
+          "https://github.com/acme/shop-deploy.git",
+          "git@gitlab.com:acme/platform/charts.git",
+          "https://charts.bitnami.com/bitnami"
+        ],
+        "destinations": [
+          "https://kubernetes.default.svc shop",
+          "in-cluster shop-jobs"
+        ],
+        "created_at": "2026-07-15T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/application/argo-cd@${ZONE}/argocd.monitoring",
+      "type": "Application",
+      "name": "monitoring",
+      "providers": [
+        "Argo CD"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "namespace": "argocd",
+        "project": "default",
+        "repo_url": "https://git.internal.example/ops/monitoring.git",
+        "path": ".",
+        "target_revision": "HEAD",
+        "destination_server": "https://10.0.0.5:6443",
+        "destination_namespace": "monitoring",
+        "auto_sync": false,
+        "created_at": "2026-06-02T08:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-api",
+      "type": "Application",
+      "name": "shop-api",
+      "providers": [
+        "Argo CD"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "namespace": "argocd",
+        "project": "shop",
+        "repo_url": "https://github.com/acme/shop-deploy.git",
+        "path": "apps/api",
+        "target_revision": "main",
+        "destination_server": "https://kubernetes.default.svc",
+        "destination_namespace": "shop",
+        "auto_sync": true,
+        "prune": true,
+        "self_heal": true,
+        "created_at": "2026-07-15T09:10:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-worker",
+      "type": "Application",
+      "name": "shop-worker",
+      "providers": [
+        "Argo CD"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "namespace": "argocd",
+        "project": "shop",
+        "repo_urls": [
+          "git@gitlab.com:acme/platform/charts.git",
+          "https://charts.bitnami.com/bitnami"
+        ],
+        "destination_name": "in-cluster",
+        "destination_namespace": "shop-jobs",
+        "auto_sync": false,
+        "created_at": "2026-07-16T11:00:00Z"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workflowtemplate/argo-workflows@${ZONE}/data.extract-orders",
+      "target": "mrn://asset/workflowtemplate/argo-workflows@${ZONE}/data.nightly-etl",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/clusterworkflowtemplate/argo-workflows@${ZONE}/slack-notify",
+      "target": "mrn://asset/workflowtemplate/argo-workflows@${ZONE}/data.nightly-etl",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/workflowtemplate/argo-workflows@${ZONE}/data.child-report",
+      "target": "mrn://asset/cronworkflow/argo-workflows@${ZONE}/data.hourly-report",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/workflowtemplate/argo-workflows@${ZONE}/data.nightly-etl",
+      "target": "mrn://asset/cronworkflow/argo-workflows@${ZONE}/data.nightly-etl-cron",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/workflowtemplate/argo-workflows@${ZONE}/data.child-report",
+      "target": "mrn://asset/workflowtemplate/argo-workflows@${ZONE}/data.nightly-etl",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/appproject/argo-cd@${ZONE}/default",
+      "target": "mrn://asset/application/argo-cd@${ZONE}/argocd.monitoring",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/appproject/argo-cd@${ZONE}/shop",
+      "target": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-api",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/github@${GIT_ZONE}/acme.shop-deploy",
+      "target": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-api",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-api",
+      "target": "mrn://asset/namespace/kubernetes@${K8S_ZONE}/shop",
+      "type": "DEPLOYS"
+    },
+    {
+      "source": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-api",
+      "target": "mrn://asset/service/kubernetes@${K8S_ZONE}/shop-shop-api",
+      "type": "DEPLOYS"
+    },
+    {
+      "source": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-api",
+      "target": "mrn://asset/deployment/kubernetes@${K8S_ZONE}/shop-shop-api",
+      "type": "DEPLOYS"
+    },
+    {
+      "source": "mrn://asset/appproject/argo-cd@${ZONE}/shop",
+      "target": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-worker",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-worker",
+      "target": "mrn://asset/namespace/kubernetes@${K8S_ZONE}/shop-jobs",
+      "type": "DEPLOYS"
+    },
+    {
+      "source": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-worker",
+      "target": "mrn://asset/statefulset/kubernetes@${K8S_ZONE}/shop-jobs-redis",
+      "type": "DEPLOYS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/application/argo-cd@${ZONE}/argocd.monitoring",
+      "target": "mrn://asset/namespace/kubernetes/monitoring",
+      "type": "DEPLOYS"
+    },
+    {
+      "source": "mrn://asset/application/argo-cd@${ZONE}/argocd.monitoring",
+      "target": "mrn://asset/deployment/kubernetes/monitoring-grafana",
+      "type": "DEPLOYS"
+    },
+    {
+      "source": "mrn://asset/repository/gitlab@${GIT_ZONE}/\"gitlab.com\".acme.platform.charts",
+      "target": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-worker",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/application/argo-cd@${ZONE}/argocd.shop-worker",
+      "target": "mrn://asset/cronjob/kubernetes@${K8S_ZONE}/shop-jobs-cleanup",
+      "type": "DEPLOYS"
+    }
+  ]
+}

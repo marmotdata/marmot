@@ -1,0 +1,19 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/argo-cd/api/v1/projects",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer argo_e2e_argocd_token"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "bodyFileName": "projects.json"
+  }
+}

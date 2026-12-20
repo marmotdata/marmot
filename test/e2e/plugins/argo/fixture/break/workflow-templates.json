@@ -1,0 +1,27 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/v1/workflow-templates/data",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer argo_e2e_workflows_token"
+      }
+    },
+    "queryParameters": {
+      "listOptions.limit": {
+        "equalTo": "100"
+      },
+      "listOptions.continue": {
+        "absent": true
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "bodyFileName": "workflow-templates-data-break.json"
+  }
+}
