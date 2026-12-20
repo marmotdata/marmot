@@ -18,7 +18,9 @@ The REST API must accept the sign-in you choose. On Airflow 2, for a username an
 auth_backends = airflow.api.auth.backend.basic_auth
 ```
 
-With an API token, the plugin sends it as `Authorization: Bearer <token>`. The account reads DAGs, tasks, DAG runs, datasets and dataset events; Airflow's built-in Viewer role covers these.
+With an API token, the plugin sends it as `Authorization: Bearer <token>`. The account reads DAGs, tasks, DAG runs, datasets and dataset events; Airflow's built-in Viewer role covers these, and also the task instances and task logs that tools read.
+
+Tools that change Airflow act only on the DAGs listed under `tools.dags`, which is empty unless you set it. For those, the account also needs to edit DAGs, create DAG runs and edit task instances; Airflow's built-in User role covers all three.
 
 ## Naming
 

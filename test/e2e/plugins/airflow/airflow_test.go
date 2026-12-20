@@ -140,3 +140,9 @@ func TestAirflowDefaults(t *testing.T) {
 	harness.RequireSucceeded(t, run)
 	harness.AssertRunAssets(t, c, run, want)
 }
+
+// TestAirflowTools runs the tools and the dag_run_failed trigger against the Airflow 2 webserver, after the discovery tests so the run it triggers never reaches their expectations.
+func TestAirflowTools(t *testing.T) {
+	_, base := setup(t)
+	testTools(t, base, rest2(base), "/api/v1")
+}

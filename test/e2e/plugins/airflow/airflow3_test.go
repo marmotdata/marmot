@@ -52,7 +52,7 @@ func api3(t *testing.T, base, method, path, body string) int {
 	return resp.StatusCode
 }
 
-// TestAirflow3 runs the plugin against Airflow 3.4.1, which serves only /api/v2 and signs in with a JWT. With only the connection settings it must find the version itself and catalogue the same DAGs, tasks, assets and lineage as on Airflow 2 (expected_airflow3.json) plus the one recent DAG run the test triggers. A second run must change nothing and deleting DAG cleanup must remove its assets.
+// TestAirflow3 runs the plugin against Airflow 3.4.1, which serves only /api/v2 and signs in with a JWT. With only the connection settings it must find the version itself and catalogue the same DAGs, tasks, assets and lineage as on Airflow 2 (expected_airflow3.json) plus the one recent DAG run the test triggers. A second run must change nothing and deleting DAG cleanup must remove its assets. Then the tools and the dag_run_failed trigger run against it.
 func TestAirflow3(t *testing.T) {
 	c := harness.NewClient(t)
 	harness.RequireLocal(t, c.T)
@@ -124,6 +124,9 @@ func TestAirflow3(t *testing.T) {
 		t.Errorf("run after deleting a DAG deleted %d assets, want %d", third.AssetsDeleted, len(gone))
 	}
 	harness.AssertCatalog(t, c, want.Without(gone...), gone...)
+
+	// Tools and the trigger, after discovery is done so the run they trigger never reaches its expectations.
+	testTools(t, base, rest3(base), "/api/v2")
 }
 
 // assertRunHistory checks the DAG's run history holds exactly the recent run the test triggered, failed, as the trace in expected_airflow3.json derives.

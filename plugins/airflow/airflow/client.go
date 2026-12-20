@@ -1,6 +1,7 @@
 package airflow
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -242,12 +243,35 @@ func NewClient(config ClientConfig) *Client {
 
 // doRequest performs an HTTP request with authentication
 func (c *Client) doRequest(ctx context.Context, method, path string, query url.Values) ([]byte, error) {
+	return c.send(ctx, method, path, query, nil, "application/json", 0)
+}
+
+// httpError is a response Airflow answered with a status of 400 or above.
+type httpError struct {
+	Status int
+	Detail string
+}
+
+func (e *httpError) Error() string {
+	return fmt.Sprintf("API error (status %d): %s", e.Status, e.Detail)
+}
+
+// send performs an HTTP request with authentication, sending body as JSON when it is not nil and asking for accept. A limit above zero caps how much of the response is read.
+func (c *Client) send(ctx context.Context, method, path string, query url.Values, body any, accept string, limit int64) ([]byte, error) {
 	reqURL := fmt.Sprintf("%s%s", c.baseURL, path)
 	if len(query) > 0 {
 		reqURL = fmt.Sprintf("%s?%s", reqURL, query.Encode())
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, reqURL, nil)
+	var reqBody io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("encoding request: %w", err)
+		}
+		reqBody = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, reqURL, reqBody)
 	if err != nil {
 		return nil, fmt.Errorf("creating request: %w", err)
 	}
@@ -270,7 +294,7 @@ func (c *Client) doRequest(ctx context.Context, method, path string, query url.V
 		req.SetBasicAuth(c.username, c.password)
 	}
 
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := c.httpClient.Do(req)
@@ -279,20 +303,24 @@ func (c *Client) doRequest(ctx context.Context, method, path string, query url.V
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	var reader io.Reader = resp.Body
+	if limit > 0 {
+		reader = io.LimitReader(resp.Body, limit)
+	}
+	respBody, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, fmt.Errorf("reading response body: %w", err)
 	}
 
 	if resp.StatusCode >= 400 {
 		var apiErr APIError
-		if err := json.Unmarshal(body, &apiErr); err == nil && apiErr.Detail != "" {
-			return nil, fmt.Errorf("API error (status %d): %s", resp.StatusCode, apiErr.Detail)
+		if err := json.Unmarshal(respBody, &apiErr); err == nil && apiErr.Detail != "" {
+			return nil, &httpError{Status: resp.StatusCode, Detail: apiErr.Detail}
 		}
-		return nil, fmt.Errorf("API error (status %d): %s", resp.StatusCode, string(body))
+		return nil, &httpError{Status: resp.StatusCode, Detail: string(respBody)}
 	}
 
-	return body, nil
+	return respBody, nil
 }
 
 // ListDAGs returns all DAGs from Airflow

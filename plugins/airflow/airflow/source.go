@@ -1,5 +1,7 @@
 // Package airflow ingests metadata from Apache Airflow, including DAGs,
-// tasks, and dataset lineage.
+// tasks, and dataset lineage. It also offers tools to read DAG runs, task
+// instances and task logs, trigger a run, clear failed tasks and pause or
+// unpause a DAG, and a trigger that reports failed DAG runs.
 package airflow
 
 import (
@@ -32,6 +34,8 @@ type Config struct {
 	RunHistoryDays    int  `json:"run_history_days" group:"Advanced" description:"Number of days of run history to fetch" default:"7"`
 
 	OnlyActive bool `json:"only_active" group:"Discovery" description:"Only discover active (unpaused) DAGs" default:"true"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which DAGs tools may trigger, pause and unpause, and whose failed tasks they may clear. Tools run only in a runner that allows them"`
 }
 
 // Meta describes the plugin to the Marmot host.
@@ -76,6 +80,9 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	}
 
 	if err := pluginsdk.ValidateStruct(config); err != nil {
+		return nil, err
+	}
+	if err := config.Tools.Validate(); err != nil {
 		return nil, err
 	}
 
