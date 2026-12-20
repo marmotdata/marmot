@@ -1,0 +1,231 @@
+{
+  "mappings": [
+    {
+      "name": "describeGlobal without Invoice__c",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/sobjects/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "encoding": "UTF-8",
+          "maxBatchSize": 200,
+          "sobjects": [
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": false,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "001",
+              "label": "Account",
+              "labelPlural": "Accounts",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Account",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Account",
+                "describe": "/services/data/v62.0/sobjects/Account/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Account/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": false,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "500",
+              "label": "Case",
+              "labelPlural": "Cases",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Case",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Case",
+                "describe": "/services/data/v62.0/sobjects/Case/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Case/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": false,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "003",
+              "label": "Contact",
+              "labelPlural": "Contacts",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Contact",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Contact",
+                "describe": "/services/data/v62.0/sobjects/Contact/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Contact/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": true,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "ka0",
+              "label": "Knowledge",
+              "labelPlural": "Knowledges",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Knowledge__kav",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Knowledge__kav",
+                "describe": "/services/data/v62.0/sobjects/Knowledge__kav/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Knowledge__kav/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": false,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "00Q",
+              "label": "Lead",
+              "labelPlural": "Leads",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Lead",
+              "queryable": false,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Lead",
+                "describe": "/services/data/v62.0/sobjects/Lead/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Lead/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": true,
+              "customSetting": true,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "a02",
+              "label": "Region Settings",
+              "labelPlural": "Region Settingss",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Region_Settings__c",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Region_Settings__c",
+                "describe": "/services/data/v62.0/sobjects/Region_Settings__c/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Region_Settings__c/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": false,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "005",
+              "label": "User",
+              "labelPlural": "Users",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "User",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/User",
+                "describe": "/services/data/v62.0/sobjects/User/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/User/{ID}"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

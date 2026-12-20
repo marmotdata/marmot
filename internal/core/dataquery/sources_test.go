@@ -56,6 +56,7 @@ func TestPreviewStatementsPerDialect(t *testing.T) {
 		{"bigquery", map[string]any{"project_id": "p-41j1", "dataset_id": "telemetry", "table_id": "tenants_daily"}, "SELECT *\nFROM `p-41j1.telemetry.tenants_daily`\nLIMIT 10"},
 		{"bigquery", map[string]any{"project_id": "p", "dataset_id": "d", "table_id": "a`b"}, "SELECT *\nFROM `p.d.a\\`b`\nLIMIT 10"},
 		{"databricks", map[string]any{"catalog": "shop", "schema": "sales", "table_name": "or`ders"}, "SELECT *\nFROM `shop`.`sales`.`or``ders`\nLIMIT 10"},
+		{"salesforce", map[string]any{"object_name": "Invoice__c"}, "SELECT FIELDS(STANDARD)\nFROM Invoice__c\nLIMIT 10"},
 		{"snowflake", map[string]any{"database": "ANALYTICS", "schema": "RAW", "table_name": "ORDERS"}, "SELECT *\nFROM \"ANALYTICS\".\"RAW\".\"ORDERS\"\nLIMIT 10"},
 		{"snowflake", map[string]any{"database": "ANALYTICS", "schema": "raw", "table_name": "My \"T\""}, "SELECT *\nFROM \"ANALYTICS\".\"raw\".\"My \"\"T\"\"\"\nLIMIT 10"},
 		{"dremio", map[string]any{"qualified_name": `"shop_pg"."sales"."orders"`}, "SELECT *\nFROM \"shop_pg\".\"sales\".\"orders\"\nLIMIT 10"},

@@ -1,0 +1,263 @@
+{
+  "mappings": [
+    {
+      "name": "describe Account relabelled",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/sobjects/Account/describe/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "actionOverrides": [],
+          "activateable": false,
+          "childRelationships": [],
+          "compactLayoutable": true,
+          "createable": true,
+          "custom": false,
+          "customSetting": false,
+          "deletable": true,
+          "deprecatedAndHidden": false,
+          "fields": [
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": false,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": true,
+              "inlineHelpText": null,
+              "label": "Account ID",
+              "length": 18,
+              "name": "Id",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "id",
+              "unique": false,
+              "updateable": false
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 765,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Account Name",
+              "length": 255,
+              "name": "Name",
+              "nameField": true,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "string",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 765,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Industry",
+              "length": 255,
+              "name": "Industry",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "Agriculture",
+                  "validFor": null,
+                  "value": "Agriculture"
+                },
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "Banking",
+                  "validFor": null,
+                  "value": "Banking"
+                },
+                {
+                  "active": false,
+                  "defaultValue": false,
+                  "label": "Legacy",
+                  "validFor": null,
+                  "value": "Legacy"
+                },
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "Retail",
+                  "validFor": null,
+                  "value": "Retail"
+                }
+              ],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "picklist",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Owner ID",
+              "length": 18,
+              "name": "OwnerId",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [
+                "User"
+              ],
+              "relationshipName": "Owner",
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "reference",
+              "unique": false,
+              "updateable": true
+            }
+          ],
+          "keyPrefix": "001",
+          "label": "Customer",
+          "labelPlural": "Accounts",
+          "name": "Account",
+          "queryable": true,
+          "recordTypeInfos": [
+            {
+              "active": true,
+              "available": true,
+              "defaultRecordTypeMapping": false,
+              "developerName": "Enterprise",
+              "master": false,
+              "name": "Enterprise",
+              "recordTypeId": "0125e0000000002AAA",
+              "urls": {}
+            },
+            {
+              "active": false,
+              "available": false,
+              "defaultRecordTypeMapping": false,
+              "developerName": "Legacy",
+              "master": false,
+              "name": "Legacy",
+              "recordTypeId": "0125e0000000003AAA",
+              "urls": {}
+            },
+            {
+              "active": true,
+              "available": true,
+              "defaultRecordTypeMapping": true,
+              "developerName": "Master",
+              "master": true,
+              "name": "Master",
+              "recordTypeId": "012000000000000AAA",
+              "urls": {}
+            }
+          ],
+          "searchable": true,
+          "updateable": true,
+          "urls": {
+            "sobject": "/services/data/v62.0/sobjects/Account"
+          }
+        }
+      }
+    }
+  ]
+}

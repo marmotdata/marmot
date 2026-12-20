@@ -1,0 +1,435 @@
+{
+  "plugin": "salesforce",
+  "trace": [
+    "expected.json writes the literal dollar sign of CustomEntity$$Invoice__c as $$, which LoadExpected expands to one",
+    "plugins/salesforce/salesforce/source.go loadConfig: the test sets client_id, username and a private_key it generates, so the JWT bearer flow; login_url absent so https://login.salesforce.com; api_version 62.0; standard_objects Account, Contact, Case, Lead; include_custom_objects, include_relationships, include_record_types absent so true; include_knowledge and include_reports true; max_picklist_values 50",
+    "auth.go signIn: POST https://login.salesforce.com/services/oauth2/token, form grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer and assertion=<RS256 JWT>; the token response's instance_url https://e2e-shop.my.salesforce.com is under salesforce.com, so every data call goes there with Authorization: Bearer <access_token> and Accept: application/json",
+    "source.go selectObjects over describeGlobal (GET /services/data/v62.0/sobjects/) in its order: Account, Case and Contact are in standard_objects; Invoice__c is custom and ends __c; Knowledge__kav does not end __c; Lead is not queryable; Region_Settings__c is a custom setting; User is not in standard_objects. One GET /sobjects/<name>/describe/ each",
+    "discover.go addObject: Table, name = API name, MRN AssetMRN(Table, Salesforce, name) lower-cased by the mrn package, no description; metadata object_name, custom, url <instance>/lightning/setup/ObjectManager/<name>/Details/view, label, label_plural, key_prefix, and record_types = developer names of active non-master record types (Account: Enterprise; Legacy is inactive)",
+    "discover.go columns: column_name = field name, data_type = type, is_nullable = nillable, is_primary_key on type id, is_foreign_key on type reference, description = inlineHelpText, label; length only for string/textarea/url/email/phone/encryptedstring/combobox; picklist_values = active values in order (Account.Industry drops -Legacy); reference_to and relationship lookup (relationshipOrder null everywhere); formula = calculatedFormula; external_id and unique only when true",
+    "discover.go linkRelationships: edges from the referenced object to the object holding the field when both are catalogued and differ: Case.AccountId, Case.ContactId, Contact.AccountId, Invoice__c.Account__c; Account.OwnerId and Case.OwnerId point at User and Group, not catalogued, so no edge",
+    "discover.go readKnowledge: Knowledge__kav is in describeGlobal; its describe's first custom textarea with extraTypeInfo richtextarea is Answer__c; one query with the DataCategorySelections subquery, PublishStatus = 'Online' AND IsLatestVersion = true, no language filter, ORDER BY KnowledgeArticleId",
+    "discover.go addArticle: Document, MRN by KnowledgeArticleId lower-cased; name Title; description Summary, else the body as plain text (script element dropped, tags to spaces, &amp; unescaped, one line); metadata article_id, url <instance>/lightning/r/Knowledge__kav/<version Id>/view, article_number, url_name, owner = Owner.Name, data_categories group:category only when the subquery has records",
+    "discover.go readReports: Report query then GET /analytics/reports/<Id>/describe each; Report MRN by Id lower-cased, metadata report_id, url /lightning/r/Report/<Id>/view, developer_name, folder (null FolderName left out), format, report_type, report_type_label; mrn.go reportTypeObjects: AccountList is Account, CustomEntity$$Invoice__c is Invoice__c, so each object FEEDS its report",
+    "discover.go readReports dashboards: Dashboard query then GET /analytics/dashboards/<Id>/describe; components name 00O5e0000000002, the 15-character form of report 2, so it FEEDS the dashboard; 00O5e0000000777 is not catalogued and the null reportId is skipped",
+    "tags: the pipeline's tags [e2e] through InterpolateTags",
+    "run: 4 objects + 2 articles + 2 reports + 1 dashboard = 9 assets; 4 DEPENDS_ON + 3 FEEDS = 7 edges, all between catalogued assets, so no unresolved lineage",
+    "removal: fixture/remove drops Invoice__c from describeGlobal at a higher priority, so it is not described, it and its two edges go, and report 2 stays with no edge from it"
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 7
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/table/salesforce@${ZONE}/account",
+      "type": "Table",
+      "name": "Account",
+      "providers": [
+        "Salesforce"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_name": "Account",
+        "custom": false,
+        "url": "https://e2e-shop.my.salesforce.com/lightning/setup/ObjectManager/Account/Details/view",
+        "label": "Account",
+        "label_plural": "Accounts",
+        "key_prefix": "001",
+        "record_types": [
+          "Enterprise"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Id",
+          "data_type": "id",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "label": "Account ID"
+        },
+        {
+          "column_name": "Name",
+          "data_type": "string",
+          "is_nullable": false,
+          "label": "Account Name",
+          "length": 255
+        },
+        {
+          "column_name": "Industry",
+          "data_type": "picklist",
+          "is_nullable": true,
+          "label": "Industry",
+          "picklist_values": [
+            "Agriculture",
+            "Banking",
+            "Retail"
+          ]
+        },
+        {
+          "column_name": "OwnerId",
+          "data_type": "reference",
+          "is_nullable": false,
+          "is_foreign_key": true,
+          "label": "Owner ID",
+          "reference_to": [
+            "User"
+          ],
+          "relationship": "lookup"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/salesforce@${ZONE}/case",
+      "type": "Table",
+      "name": "Case",
+      "providers": [
+        "Salesforce"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_name": "Case",
+        "custom": false,
+        "url": "https://e2e-shop.my.salesforce.com/lightning/setup/ObjectManager/Case/Details/view",
+        "label": "Case",
+        "label_plural": "Cases",
+        "key_prefix": "500"
+      },
+      "columns": [
+        {
+          "column_name": "Id",
+          "data_type": "id",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "label": "Case ID"
+        },
+        {
+          "column_name": "CaseNumber",
+          "data_type": "string",
+          "is_nullable": false,
+          "label": "Case Number",
+          "length": 30
+        },
+        {
+          "column_name": "Status",
+          "data_type": "picklist",
+          "is_nullable": true,
+          "label": "Status",
+          "picklist_values": [
+            "New",
+            "Working",
+            "Escalated",
+            "Closed"
+          ]
+        },
+        {
+          "column_name": "Priority",
+          "data_type": "picklist",
+          "is_nullable": true,
+          "label": "Priority",
+          "picklist_values": [
+            "High",
+            "Medium",
+            "Low"
+          ]
+        },
+        {
+          "column_name": "AccountId",
+          "data_type": "reference",
+          "is_nullable": true,
+          "is_foreign_key": true,
+          "label": "Account ID",
+          "reference_to": [
+            "Account"
+          ],
+          "relationship": "lookup"
+        },
+        {
+          "column_name": "ContactId",
+          "data_type": "reference",
+          "is_nullable": true,
+          "is_foreign_key": true,
+          "label": "Contact ID",
+          "reference_to": [
+            "Contact"
+          ],
+          "relationship": "lookup"
+        },
+        {
+          "column_name": "OwnerId",
+          "data_type": "reference",
+          "is_nullable": false,
+          "is_foreign_key": true,
+          "label": "Owner ID",
+          "reference_to": [
+            "Group",
+            "User"
+          ],
+          "relationship": "lookup"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/salesforce@${ZONE}/contact",
+      "type": "Table",
+      "name": "Contact",
+      "providers": [
+        "Salesforce"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_name": "Contact",
+        "custom": false,
+        "url": "https://e2e-shop.my.salesforce.com/lightning/setup/ObjectManager/Contact/Details/view",
+        "label": "Contact",
+        "label_plural": "Contacts",
+        "key_prefix": "003"
+      },
+      "columns": [
+        {
+          "column_name": "Id",
+          "data_type": "id",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "label": "Contact ID"
+        },
+        {
+          "column_name": "LastName",
+          "data_type": "string",
+          "is_nullable": false,
+          "label": "Last Name",
+          "length": 80
+        },
+        {
+          "column_name": "Email",
+          "data_type": "email",
+          "is_nullable": true,
+          "label": "Email",
+          "length": 80
+        },
+        {
+          "column_name": "AccountId",
+          "data_type": "reference",
+          "is_nullable": true,
+          "is_foreign_key": true,
+          "label": "Account ID",
+          "reference_to": [
+            "Account"
+          ],
+          "relationship": "lookup"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/salesforce@${ZONE}/invoice__c",
+      "type": "Table",
+      "name": "Invoice__c",
+      "providers": [
+        "Salesforce"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_name": "Invoice__c",
+        "custom": true,
+        "url": "https://e2e-shop.my.salesforce.com/lightning/setup/ObjectManager/Invoice__c/Details/view",
+        "label": "Invoice",
+        "label_plural": "Invoices",
+        "key_prefix": "a01"
+      },
+      "columns": [
+        {
+          "column_name": "Id",
+          "data_type": "id",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "label": "Record ID"
+        },
+        {
+          "column_name": "Name",
+          "data_type": "string",
+          "is_nullable": false,
+          "label": "Invoice Number",
+          "length": 80
+        },
+        {
+          "column_name": "Account__c",
+          "data_type": "reference",
+          "is_nullable": true,
+          "is_foreign_key": true,
+          "description": "The customer billed",
+          "label": "Account",
+          "reference_to": [
+            "Account"
+          ],
+          "relationship": "lookup"
+        },
+        {
+          "column_name": "Total__c",
+          "data_type": "currency",
+          "is_nullable": true,
+          "label": "Total",
+          "formula": "Subtotal__c * (1 + Tax_Rate__c)"
+        },
+        {
+          "column_name": "External_Ref__c",
+          "data_type": "string",
+          "is_nullable": true,
+          "label": "External Ref",
+          "length": 40,
+          "external_id": true,
+          "unique": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/document/salesforce@${ZONE}/ka05e0000000001aaa",
+      "type": "Document",
+      "name": "Resetting a customer password",
+      "providers": [
+        "Salesforce"
+      ],
+      "description": "How support resets a portal password",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "article_id": "kA05e0000000001AAA",
+        "url": "https://e2e-shop.my.salesforce.com/lightning/r/Knowledge__kav/ka05e0000000001AAA/view",
+        "article_number": "000001001",
+        "url_name": "reset-password",
+        "owner": "Dana Support",
+        "data_categories": [
+          "Products:Portal"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/document/salesforce@${ZONE}/ka05e0000000002aaa",
+      "type": "Document",
+      "name": "Refund policy",
+      "providers": [
+        "Salesforce"
+      ],
+      "description": "Refunds & credits are issued within thirty days of the request.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "article_id": "kA05e0000000002AAA",
+        "url": "https://e2e-shop.my.salesforce.com/lightning/r/Knowledge__kav/ka05e0000000002AAA/view",
+        "article_number": "000001002",
+        "url_name": "refund-policy",
+        "owner": "Lee Billing"
+      }
+    },
+    {
+      "mrn": "mrn://asset/report/salesforce@${ZONE}/00o5e0000000001aaa",
+      "type": "Report",
+      "name": "Accounts by industry",
+      "providers": [
+        "Salesforce"
+      ],
+      "description": "Accounts in the pipeline by industry",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "report_id": "00O5e0000000001AAA",
+        "url": "https://e2e-shop.my.salesforce.com/lightning/r/Report/00O5e0000000001AAA/view",
+        "developer_name": "Accounts_by_industry",
+        "folder": "Sales",
+        "format": "Summary",
+        "report_type": "AccountList",
+        "report_type_label": "Accounts"
+      }
+    },
+    {
+      "mrn": "mrn://asset/report/salesforce@${ZONE}/00o5e0000000002aaa",
+      "type": "Report",
+      "name": "Open invoices",
+      "providers": [
+        "Salesforce"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "report_id": "00O5e0000000002AAA",
+        "url": "https://e2e-shop.my.salesforce.com/lightning/r/Report/00O5e0000000002AAA/view",
+        "developer_name": "Open_invoices",
+        "format": "Tabular",
+        "report_type": "CustomEntity$$Invoice__c",
+        "report_type_label": "Invoices"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dashboard/salesforce@${ZONE}/01z5e0000000001aaa",
+      "type": "Dashboard",
+      "name": "Revenue",
+      "providers": [
+        "Salesforce"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dashboard_id": "01Z5e0000000001AAA",
+        "url": "https://e2e-shop.my.salesforce.com/lightning/r/Dashboard/01Z5e0000000001AAA/view",
+        "developer_name": "Revenue",
+        "folder": "Finance"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/table/salesforce@${ZONE}/account",
+      "target": "mrn://asset/table/salesforce@${ZONE}/case",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/salesforce@${ZONE}/contact",
+      "target": "mrn://asset/table/salesforce@${ZONE}/case",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/salesforce@${ZONE}/account",
+      "target": "mrn://asset/table/salesforce@${ZONE}/contact",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/salesforce@${ZONE}/account",
+      "target": "mrn://asset/table/salesforce@${ZONE}/invoice__c",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/salesforce@${ZONE}/account",
+      "target": "mrn://asset/report/salesforce@${ZONE}/00o5e0000000001aaa",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/salesforce@${ZONE}/invoice__c",
+      "target": "mrn://asset/report/salesforce@${ZONE}/00o5e0000000002aaa",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/report/salesforce@${ZONE}/00o5e0000000002aaa",
+      "target": "mrn://asset/dashboard/salesforce@${ZONE}/01z5e0000000001aaa",
+      "type": "FEEDS"
+    }
+  ],
+  "unresolved_lineage": []
+}

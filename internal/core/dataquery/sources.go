@@ -185,6 +185,14 @@ var sourceTableLocators = map[string]sourceTableLocator{
 			return "USE " + backtickIdent(metaString(meta, "database")) + "\nMATCH (n:" + backtickIdent(metaString(meta, "label")) + ")\nRETURN n\nLIMIT 10"
 		},
 	},
+	// Salesforce queries are SOQL, which has no SELECT * but takes FIELDS(STANDARD) with a LIMIT, and names an object by its API name alone, since an org has no schemas.
+	"salesforce": {
+		label:    "Salesforce",
+		required: []string{"object_name"},
+		statement: func(meta map[string]any, _ string) string {
+			return "SELECT FIELDS(STANDARD)\nFROM " + metaString(meta, "object_name") + "\nLIMIT 10"
+		},
+	},
 	// Snowflake queries reach every database the role can read, so names are fully qualified and always quoted, as Snowflake folds unquoted names to upper case.
 	"snowflake": {
 		label:    "Snowflake",

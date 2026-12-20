@@ -1345,6 +1345,18 @@
         "apachepulsar/pulsar@sha256:4507075d8c11b34629f3a0b41f48e3c659951e601538562ee0c088cd2c737ec0 # apachepulsar/pulsar:5.0.1"
       ],
       "notes": "standalone with the functions worker running functions as threads; one JVM at about 1.3 GB (PULSAR_MEM 640 MB heap, 256 MB direct); IO connectors are not in this image, so sinks and sources are covered by unit tests"
+    },
+    "salesforce": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Salesforce OAuth token endpoint and REST API fake from Salesforce's REST API and Analytics REST API references (describeGlobal, sObject describe, query with nextRecordsUrl, report and dashboard describes); login.salesforce.com and the My Domain instance are HTTPS on the vendor's domain, so the plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
+      "proxy": true
     }
   },
   "suites": {

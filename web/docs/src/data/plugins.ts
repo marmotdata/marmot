@@ -655,6 +655,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/SageMaker",
   },
   {
+    id: "salesforce",
+    name: "Salesforce",
+    description: "Discover objects and fields, relationships, Knowledge articles, reports and dashboards from a Salesforce org",
+    icon: "logos:salesforce",
+  },
+  {
     id: "sentry",
     name: "Sentry",
     description:

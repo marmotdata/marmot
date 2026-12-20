@@ -1,0 +1,1895 @@
+{
+  "mappings": [
+    {
+      "name": "JWT bearer token",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "login.salesforce.com"
+        },
+        "urlPath": "/services/oauth2/token",
+        "headers": {
+          "Content-Type": {
+            "equalTo": "application/x-www-form-urlencoded"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "contains": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
+          },
+          {
+            "matches": ".*assertion=[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+.*"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "access_token": "00De2e0000000001!e2e-fake-session",
+          "scope": "api",
+          "instance_url": "https://e2e-shop.my.salesforce.com",
+          "id": "https://login.salesforce.com/id/00D5e0000000001AAA/0055e0000000009AAA",
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "name": "describeGlobal",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/sobjects/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "encoding": "UTF-8",
+          "maxBatchSize": 200,
+          "sobjects": [
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": false,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "001",
+              "label": "Account",
+              "labelPlural": "Accounts",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Account",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Account",
+                "describe": "/services/data/v62.0/sobjects/Account/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Account/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": false,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "500",
+              "label": "Case",
+              "labelPlural": "Cases",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Case",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Case",
+                "describe": "/services/data/v62.0/sobjects/Case/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Case/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": false,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "003",
+              "label": "Contact",
+              "labelPlural": "Contacts",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Contact",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Contact",
+                "describe": "/services/data/v62.0/sobjects/Contact/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Contact/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": true,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "a01",
+              "label": "Invoice",
+              "labelPlural": "Invoices",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Invoice__c",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Invoice__c",
+                "describe": "/services/data/v62.0/sobjects/Invoice__c/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Invoice__c/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": true,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "ka0",
+              "label": "Knowledge",
+              "labelPlural": "Knowledges",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Knowledge__kav",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Knowledge__kav",
+                "describe": "/services/data/v62.0/sobjects/Knowledge__kav/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Knowledge__kav/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": false,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "00Q",
+              "label": "Lead",
+              "labelPlural": "Leads",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Lead",
+              "queryable": false,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Lead",
+                "describe": "/services/data/v62.0/sobjects/Lead/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Lead/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": true,
+              "customSetting": true,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "a02",
+              "label": "Region Settings",
+              "labelPlural": "Region Settingss",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "Region_Settings__c",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/Region_Settings__c",
+                "describe": "/services/data/v62.0/sobjects/Region_Settings__c/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/Region_Settings__c/{ID}"
+              }
+            },
+            {
+              "activateable": false,
+              "createable": true,
+              "custom": false,
+              "customSetting": false,
+              "deletable": true,
+              "deprecatedAndHidden": false,
+              "feedEnabled": false,
+              "keyPrefix": "005",
+              "label": "User",
+              "labelPlural": "Users",
+              "layoutable": true,
+              "mergeable": false,
+              "mruEnabled": true,
+              "name": "User",
+              "queryable": true,
+              "replicateable": true,
+              "retrieveable": true,
+              "searchable": true,
+              "triggerable": true,
+              "undeletable": true,
+              "updateable": true,
+              "urls": {
+                "sobject": "/services/data/v62.0/sobjects/User",
+                "describe": "/services/data/v62.0/sobjects/User/describe",
+                "rowTemplate": "/services/data/v62.0/sobjects/User/{ID}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "describe Account",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/sobjects/Account/describe/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "actionOverrides": [],
+          "activateable": false,
+          "childRelationships": [],
+          "compactLayoutable": true,
+          "createable": true,
+          "custom": false,
+          "customSetting": false,
+          "deletable": true,
+          "deprecatedAndHidden": false,
+          "fields": [
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": false,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": true,
+              "inlineHelpText": null,
+              "label": "Account ID",
+              "length": 18,
+              "name": "Id",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "id",
+              "unique": false,
+              "updateable": false
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 765,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Account Name",
+              "length": 255,
+              "name": "Name",
+              "nameField": true,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "string",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 765,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Industry",
+              "length": 255,
+              "name": "Industry",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "Agriculture",
+                  "validFor": null,
+                  "value": "Agriculture"
+                },
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "Banking",
+                  "validFor": null,
+                  "value": "Banking"
+                },
+                {
+                  "active": false,
+                  "defaultValue": false,
+                  "label": "Legacy",
+                  "validFor": null,
+                  "value": "Legacy"
+                },
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "Retail",
+                  "validFor": null,
+                  "value": "Retail"
+                }
+              ],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "picklist",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Owner ID",
+              "length": 18,
+              "name": "OwnerId",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [
+                "User"
+              ],
+              "relationshipName": "Owner",
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "reference",
+              "unique": false,
+              "updateable": true
+            }
+          ],
+          "keyPrefix": "001",
+          "label": "Account",
+          "labelPlural": "Accounts",
+          "name": "Account",
+          "queryable": true,
+          "recordTypeInfos": [
+            {
+              "active": true,
+              "available": true,
+              "defaultRecordTypeMapping": false,
+              "developerName": "Enterprise",
+              "master": false,
+              "name": "Enterprise",
+              "recordTypeId": "0125e0000000002AAA",
+              "urls": {}
+            },
+            {
+              "active": false,
+              "available": false,
+              "defaultRecordTypeMapping": false,
+              "developerName": "Legacy",
+              "master": false,
+              "name": "Legacy",
+              "recordTypeId": "0125e0000000003AAA",
+              "urls": {}
+            },
+            {
+              "active": true,
+              "available": true,
+              "defaultRecordTypeMapping": true,
+              "developerName": "Master",
+              "master": true,
+              "name": "Master",
+              "recordTypeId": "012000000000000AAA",
+              "urls": {}
+            }
+          ],
+          "searchable": true,
+          "updateable": true,
+          "urls": {
+            "sobject": "/services/data/v62.0/sobjects/Account"
+          }
+        }
+      }
+    },
+    {
+      "name": "describe Case",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/sobjects/Case/describe/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "actionOverrides": [],
+          "activateable": false,
+          "childRelationships": [],
+          "compactLayoutable": true,
+          "createable": true,
+          "custom": false,
+          "customSetting": false,
+          "deletable": true,
+          "deprecatedAndHidden": false,
+          "fields": [
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": false,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": true,
+              "inlineHelpText": null,
+              "label": "Case ID",
+              "length": 18,
+              "name": "Id",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "id",
+              "unique": false,
+              "updateable": false
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": true,
+              "byteLength": 90,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Case Number",
+              "length": 30,
+              "name": "CaseNumber",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "string",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 765,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Status",
+              "length": 255,
+              "name": "Status",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "New",
+                  "validFor": null,
+                  "value": "New"
+                },
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "Working",
+                  "validFor": null,
+                  "value": "Working"
+                },
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "Escalated",
+                  "validFor": null,
+                  "value": "Escalated"
+                },
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "Closed",
+                  "validFor": null,
+                  "value": "Closed"
+                }
+              ],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "picklist",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 765,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Priority",
+              "length": 255,
+              "name": "Priority",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "High",
+                  "validFor": null,
+                  "value": "High"
+                },
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "Medium",
+                  "validFor": null,
+                  "value": "Medium"
+                },
+                {
+                  "active": true,
+                  "defaultValue": false,
+                  "label": "Low",
+                  "validFor": null,
+                  "value": "Low"
+                }
+              ],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "picklist",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Account ID",
+              "length": 18,
+              "name": "AccountId",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [
+                "Account"
+              ],
+              "relationshipName": "Account",
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "reference",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Contact ID",
+              "length": 18,
+              "name": "ContactId",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [
+                "Contact"
+              ],
+              "relationshipName": "Contact",
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "reference",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Owner ID",
+              "length": 18,
+              "name": "OwnerId",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [
+                "Group",
+                "User"
+              ],
+              "relationshipName": "Owner",
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "reference",
+              "unique": false,
+              "updateable": true
+            }
+          ],
+          "keyPrefix": "500",
+          "label": "Case",
+          "labelPlural": "Cases",
+          "name": "Case",
+          "queryable": true,
+          "recordTypeInfos": [
+            {
+              "active": true,
+              "available": true,
+              "defaultRecordTypeMapping": true,
+              "developerName": "Master",
+              "master": true,
+              "name": "Master",
+              "recordTypeId": "012000000000000AAA",
+              "urls": {}
+            }
+          ],
+          "searchable": true,
+          "updateable": true,
+          "urls": {
+            "sobject": "/services/data/v62.0/sobjects/Case"
+          }
+        }
+      }
+    },
+    {
+      "name": "describe Contact",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/sobjects/Contact/describe/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "actionOverrides": [],
+          "activateable": false,
+          "childRelationships": [],
+          "compactLayoutable": true,
+          "createable": true,
+          "custom": false,
+          "customSetting": false,
+          "deletable": true,
+          "deprecatedAndHidden": false,
+          "fields": [
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": false,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": true,
+              "inlineHelpText": null,
+              "label": "Contact ID",
+              "length": 18,
+              "name": "Id",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "id",
+              "unique": false,
+              "updateable": false
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 240,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Last Name",
+              "length": 80,
+              "name": "LastName",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "string",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 240,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Email",
+              "length": 80,
+              "name": "Email",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "email",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Account ID",
+              "length": 18,
+              "name": "AccountId",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [
+                "Account"
+              ],
+              "relationshipName": "Account",
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "reference",
+              "unique": false,
+              "updateable": true
+            }
+          ],
+          "keyPrefix": "003",
+          "label": "Contact",
+          "labelPlural": "Contacts",
+          "name": "Contact",
+          "queryable": true,
+          "recordTypeInfos": [
+            {
+              "active": true,
+              "available": true,
+              "defaultRecordTypeMapping": true,
+              "developerName": "Master",
+              "master": true,
+              "name": "Master",
+              "recordTypeId": "012000000000000AAA",
+              "urls": {}
+            }
+          ],
+          "searchable": true,
+          "updateable": true,
+          "urls": {
+            "sobject": "/services/data/v62.0/sobjects/Contact"
+          }
+        }
+      }
+    },
+    {
+      "name": "describe Invoice__c",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/sobjects/Invoice__c/describe/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "actionOverrides": [],
+          "activateable": false,
+          "childRelationships": [],
+          "compactLayoutable": true,
+          "createable": true,
+          "custom": true,
+          "customSetting": false,
+          "deletable": true,
+          "deprecatedAndHidden": false,
+          "fields": [
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": false,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": true,
+              "inlineHelpText": null,
+              "label": "Record ID",
+              "length": 18,
+              "name": "Id",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "id",
+              "unique": false,
+              "updateable": false
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 240,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Invoice Number",
+              "length": 80,
+              "name": "Name",
+              "nameField": true,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "string",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": true,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": "The customer billed",
+              "label": "Account",
+              "length": 18,
+              "name": "Account__c",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [
+                "Account"
+              ],
+              "relationshipName": "Account__r",
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "reference",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 0,
+              "calculated": true,
+              "calculatedFormula": "Subtotal__c * (1 + Tax_Rate__c)",
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": true,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Total",
+              "length": 0,
+              "name": "Total__c",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [],
+              "precision": 18,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 2,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "currency",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 120,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": true,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": true,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "External Ref",
+              "length": 40,
+              "name": "External_Ref__c",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "string",
+              "unique": true,
+              "updateable": true
+            }
+          ],
+          "keyPrefix": "a01",
+          "label": "Invoice",
+          "labelPlural": "Invoices",
+          "name": "Invoice__c",
+          "queryable": true,
+          "recordTypeInfos": [
+            {
+              "active": true,
+              "available": true,
+              "defaultRecordTypeMapping": true,
+              "developerName": "Master",
+              "master": true,
+              "name": "Master",
+              "recordTypeId": "012000000000000AAA",
+              "urls": {}
+            }
+          ],
+          "searchable": true,
+          "updateable": true,
+          "urls": {
+            "sobject": "/services/data/v62.0/sobjects/Invoice__c"
+          }
+        }
+      }
+    },
+    {
+      "name": "describe Knowledge__kav",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/sobjects/Knowledge__kav/describe/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "actionOverrides": [],
+          "activateable": false,
+          "childRelationships": [],
+          "compactLayoutable": true,
+          "createable": true,
+          "custom": true,
+          "customSetting": false,
+          "deletable": true,
+          "deprecatedAndHidden": false,
+          "fields": [
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 54,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": false,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": true,
+              "inlineHelpText": null,
+              "label": "Knowledge Article Version ID",
+              "length": 18,
+              "name": "Id",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "id",
+              "unique": false,
+              "updateable": false
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 765,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": false,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": null,
+              "filterable": true,
+              "groupable": true,
+              "htmlFormatted": false,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Title",
+              "length": 255,
+              "name": "Title",
+              "nameField": false,
+              "nillable": false,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "string",
+              "unique": false,
+              "updateable": true
+            },
+            {
+              "aggregatable": true,
+              "autoNumber": false,
+              "byteLength": 98304,
+              "calculated": false,
+              "calculatedFormula": null,
+              "cascadeDelete": false,
+              "caseSensitive": false,
+              "createable": true,
+              "custom": true,
+              "defaultValue": null,
+              "defaultedOnCreate": false,
+              "dependentPicklist": false,
+              "externalId": false,
+              "extraTypeInfo": "richtextarea",
+              "filterable": false,
+              "groupable": true,
+              "htmlFormatted": true,
+              "idLookup": false,
+              "inlineHelpText": null,
+              "label": "Answer",
+              "length": 32768,
+              "name": "Answer__c",
+              "nameField": false,
+              "nillable": true,
+              "picklistValues": [],
+              "precision": 0,
+              "referenceTo": [],
+              "relationshipName": null,
+              "relationshipOrder": null,
+              "scale": 0,
+              "soapType": "xsd:string",
+              "sortable": true,
+              "type": "textarea",
+              "unique": false,
+              "updateable": true
+            }
+          ],
+          "keyPrefix": "ka0",
+          "label": "Knowledge",
+          "labelPlural": "Knowledges",
+          "name": "Knowledge__kav",
+          "queryable": true,
+          "recordTypeInfos": [
+            {
+              "active": true,
+              "available": true,
+              "defaultRecordTypeMapping": true,
+              "developerName": "Master",
+              "master": true,
+              "name": "Master",
+              "recordTypeId": "012000000000000AAA",
+              "urls": {}
+            }
+          ],
+          "searchable": true,
+          "updateable": true,
+          "urls": {
+            "sobject": "/services/data/v62.0/sobjects/Knowledge__kav"
+          }
+        }
+      }
+    },
+    {
+      "name": "Knowledge articles",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/query/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "q": {
+            "equalTo": "SELECT Id, KnowledgeArticleId, ArticleNumber, Title, Summary, UrlName, Owner.Name, Answer__c, (SELECT DataCategoryGroupName, DataCategoryName FROM DataCategorySelections ORDER BY DataCategoryGroupName, DataCategoryName) FROM Knowledge__kav WHERE PublishStatus = 'Online' AND IsLatestVersion = true ORDER BY KnowledgeArticleId"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "totalSize": 2,
+          "done": true,
+          "records": [
+            {
+              "attributes": {
+                "type": "Knowledge__kav",
+                "url": "/services/data/v62.0/sobjects/Knowledge__kav/ka05e0000000001AAA"
+              },
+              "Id": "ka05e0000000001AAA",
+              "KnowledgeArticleId": "kA05e0000000001AAA",
+              "ArticleNumber": "000001001",
+              "Title": "Resetting a customer password",
+              "Summary": "How support resets a portal password",
+              "UrlName": "reset-password",
+              "Owner": {
+                "attributes": {
+                  "type": "User",
+                  "url": "/services/data/v62.0/sobjects/User/0055e0000000001AAA"
+                },
+                "Name": "Dana Support"
+              },
+              "Answer__c": "<p>Open the <b>Contact</b> record and choose <i>Reset password</i>.</p>",
+              "DataCategorySelections": {
+                "totalSize": 1,
+                "done": true,
+                "records": [
+                  {
+                    "attributes": {
+                      "type": "Knowledge__DataCategorySelection",
+                      "url": "/services/data/v62.0/sobjects/Knowledge__DataCategorySelection/02o5e0000000001AAA"
+                    },
+                    "DataCategoryGroupName": "Products",
+                    "DataCategoryName": "Portal"
+                  }
+                ]
+              }
+            },
+            {
+              "attributes": {
+                "type": "Knowledge__kav",
+                "url": "/services/data/v62.0/sobjects/Knowledge__kav/ka05e0000000002AAA"
+              },
+              "Id": "ka05e0000000002AAA",
+              "KnowledgeArticleId": "kA05e0000000002AAA",
+              "ArticleNumber": "000001002",
+              "Title": "Refund policy",
+              "Summary": null,
+              "UrlName": "refund-policy",
+              "Owner": {
+                "attributes": {
+                  "type": "User",
+                  "url": "/services/data/v62.0/sobjects/User/0055e0000000002AAA"
+                },
+                "Name": "Lee Billing"
+              },
+              "Answer__c": "<p>Refunds &amp; credits are issued within thirty days of the request.</p><script>track()</script>",
+              "DataCategorySelections": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "reports",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/query/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "q": {
+            "equalTo": "SELECT Id, Name, DeveloperName, FolderName, Format, Description FROM Report ORDER BY Id"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "totalSize": 2,
+          "done": true,
+          "records": [
+            {
+              "attributes": {
+                "type": "Report",
+                "url": "/services/data/v62.0/sobjects/Report/00O5e0000000001AAA"
+              },
+              "Id": "00O5e0000000001AAA",
+              "Name": "Accounts by industry",
+              "DeveloperName": "Accounts_by_industry",
+              "FolderName": "Sales",
+              "Format": "Summary",
+              "Description": "Accounts in the pipeline by industry"
+            },
+            {
+              "attributes": {
+                "type": "Report",
+                "url": "/services/data/v62.0/sobjects/Report/00O5e0000000002AAA"
+              },
+              "Id": "00O5e0000000002AAA",
+              "Name": "Open invoices",
+              "DeveloperName": "Open_invoices",
+              "FolderName": null,
+              "Format": "Tabular",
+              "Description": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "describe report 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/analytics/reports/00O5e0000000001AAA/describe",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "reportMetadata": {
+            "id": "00O5e0000000001AAA",
+            "name": "Accounts",
+            "reportFormat": "TABULAR",
+            "reportType": {
+              "type": "AccountList",
+              "label": "Accounts"
+            },
+            "detailColumns": [],
+            "aggregates": [
+              "RowCount"
+            ]
+          },
+          "reportExtendedMetadata": {},
+          "reportTypeMetadata": {
+            "categories": []
+          }
+        }
+      }
+    },
+    {
+      "name": "describe report 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/analytics/reports/00O5e0000000002AAA/describe",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "reportMetadata": {
+            "id": "00O5e0000000002AAA",
+            "name": "Invoices",
+            "reportFormat": "TABULAR",
+            "reportType": {
+              "type": "CustomEntity$Invoice__c",
+              "label": "Invoices"
+            },
+            "detailColumns": [],
+            "aggregates": [
+              "RowCount"
+            ]
+          },
+          "reportExtendedMetadata": {},
+          "reportTypeMetadata": {
+            "categories": []
+          }
+        }
+      }
+    },
+    {
+      "name": "dashboards",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/query/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "q": {
+            "equalTo": "SELECT Id, Title, DeveloperName, FolderName, Description FROM Dashboard ORDER BY Id"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "totalSize": 1,
+          "done": true,
+          "records": [
+            {
+              "attributes": {
+                "type": "Dashboard",
+                "url": "/services/data/v62.0/sobjects/Dashboard/01Z5e0000000001AAA"
+              },
+              "Id": "01Z5e0000000001AAA",
+              "Title": "Revenue",
+              "DeveloperName": "Revenue",
+              "FolderName": "Finance",
+              "Description": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "describe dashboard",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.my.salesforce.com"
+        },
+        "urlPath": "/services/data/v62.0/analytics/dashboards/01Z5e0000000001AAA/describe",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer 00De2e0000000001!e2e-fake-session"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json;charset=UTF-8"
+        },
+        "jsonBody": {
+          "id": "01Z5e0000000001AAA",
+          "name": "Revenue",
+          "components": [
+            {
+              "id": "01a5e0000000001AAA",
+              "reportId": "00O5e0000000002",
+              "header": "Open invoices",
+              "type": "Report"
+            },
+            {
+              "id": "01a5e0000000002AAA",
+              "reportId": "00O5e0000000777",
+              "header": "Someone else's report",
+              "type": "Report"
+            },
+            {
+              "id": "01a5e0000000003AAA",
+              "reportId": null,
+              "header": "Notes",
+              "type": "VisualforcePage"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
