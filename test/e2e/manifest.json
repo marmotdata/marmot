@@ -1477,6 +1477,31 @@
       ],
       "notes": "Figma REST API fake from its published OpenAPI description (figma/rest-api-spec, MIT); no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; privacy traps in user objects, comments and versions",
       "proxy": true
+    },
+    "eventhubs": {
+      "group": "gcp-azure",
+      "tier": "B",
+      "family": "azure-messaging",
+      "gate": true,
+      "mem_mb": 1088,
+      "images": [
+        "mcr.microsoft.com/azure-messaging/eventhubs-emulator@sha256:be413f0d59541621879e6d197d73f64f3b3ac5fa45861641fdc1430252b8b44b # mcr.microsoft.com/azure-messaging/eventhubs-emulator:2.2.1",
+        "mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec # mcr.microsoft.com/azure-storage/azurite:3.38.0"
+      ],
+      "notes": "Official Event Hubs emulator 2.2.1 (213 MB image, about 180 MB resident; free, ACCEPT_EULA) with Azurite; the plugin's connection string path over AMQP. The emulator serves no Azure Resource Manager API, so the Resource Manager path, consumer groups, Capture lineage and schemas are covered by unit tests against fakes of the published REST shapes"
+    },
+    "servicebus": {
+      "group": "gcp-azure",
+      "tier": "B",
+      "family": "azure-messaging",
+      "gate": false,
+      "mem_mb": 3136,
+      "images": [
+        "mcr.microsoft.com/azure-messaging/servicebus-emulator@sha256:5a96d893b245031740f7d46e0fe5ff282d24b78c4b7d761dd57590f3f010a9b3 # mcr.microsoft.com/azure-messaging/servicebus-emulator:2.0.1",
+        "mcr.microsoft.com/mssql/server@sha256:8b39805405ae65bd6342cc9e848ee8fe33f7af819b85899654610c368ebfb901 # mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04",
+        "mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec # mcr.microsoft.com/azure-storage/azurite:3.38.0"
+      ],
+      "notes": "heavy; periodic. Official Service Bus emulator 2.0.1 (215 MB image, about 130 MB resident; free, ACCEPT_EULA) needs SQL Server, here the image the mssql test already pulls (478 MB compressed), capped at 1.5 GB and about 900 MB resident, so about 3 GB of limits in all. The plugin's connection string path over the emulator's management endpoint, with a subscription deleted for the removal step. The emulator serves no Azure Resource Manager API and reports no per-kind message counts, so the Resource Manager path, the tools' Resource Manager writes and the dead-letter trigger are covered by unit tests against fakes of the published REST shapes; the disable and enable tools were also run against this emulator"
     }
   },
   "suites": {

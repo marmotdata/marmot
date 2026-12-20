@@ -1,0 +1,43 @@
+# The Service Bus emulator the servicebus plugin test discovers, with the SQL Server it keeps its entities in. The emulator reads its entities from fixture/Config.json at start; E2E_SERVICEBUS_CONFIG swaps in another file for the break step. The plugin reads the emulator's management endpoint on port 5300. The emulator image is distroless, so the ready service, on the Azurite image the eventhubs test already pulls, waits until that endpoint lists the queues. Pinned by digest; the tag is a note. Both images are free; both need ACCEPT_EULA, and SQL Server runs as the free Developer edition.
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server@sha256:8b39805405ae65bd6342cc9e848ee8fe33f7af819b85899654610c368ebfb901 # mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: "E2e-Fixture-Pass1"
+      # Without a limit SQL Server sizes itself to the host and is killed at mem_limit.
+      MSSQL_MEMORY_LIMIT_MB: "1536"
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "/opt/mssql-tools18/bin/sqlcmd", "-C", "-S", "localhost", "-U", "sa", "-P", "E2e-Fixture-Pass1", "-Q", "SELECT 1", "-b"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
+  emulator:
+    image: mcr.microsoft.com/azure-messaging/servicebus-emulator@sha256:5a96d893b245031740f7d46e0fe5ff282d24b78c4b7d761dd57590f3f010a9b3 # mcr.microsoft.com/azure-messaging/servicebus-emulator:2.0.1
+    volumes:
+      - "${E2E_SERVICEBUS_CONFIG:-./fixture/Config.json}:/ServiceBus_Emulator/ConfigFiles/Config.json:ro"
+    environment:
+      SQL_SERVER: mssql
+      MSSQL_SA_PASSWORD: "E2e-Fixture-Pass1"
+      ACCEPT_EULA: "Y"
+      SQL_WAIT_INTERVAL: "5"
+    ports:
+      - "127.0.0.1::5300"
+    mem_limit: 1g
+    depends_on:
+      mssql:
+        condition: service_healthy
+  ready:
+    image: mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec # mcr.microsoft.com/azure-storage/azurite:3.38.0
+    command: ["node", "-e", "setInterval(() => {}, 1 << 30)"]
+    mem_limit: 64m
+    depends_on:
+      - emulator
+    healthcheck:
+      # The emulator asks for a signature but does not check it, so any well-formed one does.
+      test: ["CMD", "node", "-e", "require('http').get('http://emulator:5300/$$Resources/Queues?api-version=2021-05', {headers: {Authorization: 'SharedAccessSignature sr=x&sig=x&se=9999999999&skn=RootManageSharedAccessKey'}}, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => process.exit(b.includes('<entry') ? 0 : 1)); }).on('error', () => process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 150

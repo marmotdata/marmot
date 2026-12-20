@@ -1,0 +1,205 @@
+{
+  "plugin": "servicebus",
+  "trace": [
+    "fixture/Config.json: namespace sbemulatorns with queues orders (MaxDeliveryCount 3, DeadLetteringOnMessageExpiration, ForwardDeadLetteredMessagesTo sb://sbemulatorns/orders-dlq) and orders-dlq (10), topic events with subscriptions billing (ForwardTo orders, SQL rule eu with an action) and audit (correlation rule json); the emulator rejects a relative ForwardDeadLetteredMessagesTo on a queue, so the fixture gives it as an absolute URI",
+    "servicebus/atom.go: the connection string with UseDevelopmentEmulator=true reads http://<host>:<port> (port 5300 published); the namespace info entry gives sku Standard and CreatedTime; queues, topics, subscriptions and rules come from the Atom feeds; probed against emulator 2.0.1 before the first run, which answered these values, with no MaxMessageSizeInKilobytes on a fresh emulator (it adds 256 only after an entity is written), and DeadLetteringOnFilterEvaluationExceptions true on both subscriptions as emulator defaults",
+    "servicebus/assets.go namespace(): a namespace with no resource ID carries sku, created_at (the emulator's start, volatile timestamp) and endpoint sb://<host>:<port>/ (published port, volatile nonempty); queues, topics and subscriptions carry their settings; created_at is the emulator's start (volatile timestamp); the unlimited AutoDeleteOnIdle (P10675199DT2H48M5.4775807S) is left out; counts and sizes are never metadata; forward destinations are the entity names forwardTarget reads from the absolute URLs the emulator returns",
+    "servicebus/model.go describeRule: rules render as 'name: sql <expr> | action <expr>' or 'name: correlation key=value, ...' with Label under subject",
+    "servicebus/mrn.go: mrn://asset/<type>/azure-service-bus@<zone>/<namespace lower case>.<entity>[.<subscription>]",
+    "lineage: namespace CONTAINS orders, orders-dlq and events (3); events FEEDS billing and audit (2); billing FEEDS orders by ForwardTo; orders DLQ orders-dlq by ForwardDeadLetteredMessagesTo; 7 edges",
+    "run counters: a first run into an empty zone creates 6 assets and 7 edges",
+    "removal: the test deletes events/Subscriptions/audit through the emulator's management endpoint, so the next run withdraws its asset and its FEEDS edge, as web/docs/docs/MRNs/index.md describes for a pipeline that stops seeing an asset",
+    "break: fixture/break.json gives orders MaxDeliveryCount 5, so max_delivery_count no longer matches"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/namespace/azure-service-bus@${ZONE}/sbemulatorns",
+      "type": "Namespace",
+      "name": "sbemulatorns",
+      "providers": [
+        "Azure Service Bus"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "sku": "Standard"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp",
+        "endpoint": "nonempty"
+      }
+    },
+    {
+      "mrn": "mrn://asset/queue/azure-service-bus@${ZONE}/sbemulatorns.orders",
+      "type": "Queue",
+      "name": "orders",
+      "providers": [
+        "Azure Service Bus"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "sbemulatorns",
+        "status": "Active",
+        "default_message_time_to_live": "PT1H",
+        "lock_duration": "PT1M",
+        "max_size_mb": 100,
+        "requires_session": false,
+        "requires_duplicate_detection": false,
+        "partitioned": false,
+        "express": false,
+        "max_delivery_count": 3,
+        "dead_lettering_on_expiration": true,
+        "forward_dead_lettered_messages_to": "orders-dlq"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/queue/azure-service-bus@${ZONE}/sbemulatorns.orders-dlq",
+      "type": "Queue",
+      "name": "orders-dlq",
+      "providers": [
+        "Azure Service Bus"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "sbemulatorns",
+        "status": "Active",
+        "default_message_time_to_live": "PT1H",
+        "lock_duration": "PT1M",
+        "max_size_mb": 100,
+        "requires_session": false,
+        "requires_duplicate_detection": false,
+        "partitioned": false,
+        "express": false,
+        "max_delivery_count": 10,
+        "dead_lettering_on_expiration": false
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/azure-service-bus@${ZONE}/sbemulatorns.events",
+      "type": "Topic",
+      "name": "events",
+      "providers": [
+        "Azure Service Bus"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "sbemulatorns",
+        "status": "Active",
+        "default_message_time_to_live": "PT1H",
+        "max_size_mb": 100,
+        "requires_duplicate_detection": false,
+        "support_ordering": true,
+        "partitioned": false,
+        "express": false
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/subscription/azure-service-bus@${ZONE}/sbemulatorns.events.billing",
+      "type": "Subscription",
+      "name": "billing",
+      "providers": [
+        "Azure Service Bus"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "sbemulatorns",
+        "topic": "events",
+        "status": "Active",
+        "default_message_time_to_live": "PT1H",
+        "lock_duration": "PT1M",
+        "max_delivery_count": 3,
+        "requires_session": false,
+        "dead_lettering_on_expiration": false,
+        "dead_lettering_on_filter_errors": true,
+        "forward_to": "orders",
+        "rules": [
+          "eu: sql region = 'eu' | action SET priority = 'high'"
+        ]
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/subscription/azure-service-bus@${ZONE}/sbemulatorns.events.audit",
+      "type": "Subscription",
+      "name": "audit",
+      "providers": [
+        "Azure Service Bus"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "sbemulatorns",
+        "topic": "events",
+        "status": "Active",
+        "default_message_time_to_live": "PT1H",
+        "lock_duration": "PT1M",
+        "max_delivery_count": 3,
+        "requires_session": false,
+        "dead_lettering_on_expiration": false,
+        "dead_lettering_on_filter_errors": true,
+        "rules": [
+          "json: correlation content_type=application/json, subject=audit"
+        ]
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/namespace/azure-service-bus@${ZONE}/sbemulatorns",
+      "target": "mrn://asset/queue/azure-service-bus@${ZONE}/sbemulatorns.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/azure-service-bus@${ZONE}/sbemulatorns",
+      "target": "mrn://asset/queue/azure-service-bus@${ZONE}/sbemulatorns.orders-dlq",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/azure-service-bus@${ZONE}/sbemulatorns",
+      "target": "mrn://asset/topic/azure-service-bus@${ZONE}/sbemulatorns.events",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/topic/azure-service-bus@${ZONE}/sbemulatorns.events",
+      "target": "mrn://asset/subscription/azure-service-bus@${ZONE}/sbemulatorns.events.billing",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/topic/azure-service-bus@${ZONE}/sbemulatorns.events",
+      "target": "mrn://asset/subscription/azure-service-bus@${ZONE}/sbemulatorns.events.audit",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/subscription/azure-service-bus@${ZONE}/sbemulatorns.events.billing",
+      "target": "mrn://asset/queue/azure-service-bus@${ZONE}/sbemulatorns.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/queue/azure-service-bus@${ZONE}/sbemulatorns.orders",
+      "target": "mrn://asset/queue/azure-service-bus@${ZONE}/sbemulatorns.orders-dlq",
+      "type": "DLQ"
+    }
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 7
+  }
+}

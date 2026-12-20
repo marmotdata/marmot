@@ -1,0 +1,114 @@
+{
+  "plugin": "eventhubs",
+  "trace": [
+    "fixture/Config.json: namespace emulatorNs1 with event hubs orders (4 partitions, consumer group billing), clicks.v1 (2) and audit (1); the test names all three in event_hubs",
+    "eventhubs/source.go readConnectionString: one Namespace asset named by the namespace setting and one Event Hub asset per listed hub, from GetEventHubProperties over AMQP (name, partition IDs, created on); consumer groups cannot be listed over AMQP, so none is sent; probed against emulator 2.2.1 before the first run: orders answered partition IDs 0-3 and a CreatedOn at emulator start",
+    "eventhubs/assets.go namespace(): a namespace with no resource ID carries only endpoint, sb://<host>/ from the connection string, which holds the published port (volatile nonempty); an event hub carries namespace, partition_count, partition_ids and created_at (RFC3339Nano of CreatedOn, the emulator's start, volatile timestamp); status, retention and capture are empty on this path and left out by putIf",
+    "eventhubs/mrn.go: mrn://asset/<type>/azure-event-hubs@<zone>/<namespace lower case>.<hub>; the SDK quotes clicks.v1 because it holds a dot and lowercases the MRN",
+    "lineage: namespace CONTAINS each event hub (assets.go b.link), 3 edges, no capture on the emulator",
+    "run counters: a first run into an empty zone creates 4 assets and 3 edges",
+    "removal: dropping audit from event_hubs withdraws its asset and edge, as web/docs/docs/MRNs/index.md describes for an asset a pipeline stops seeing",
+    "break: fixture/break.json gives orders 2 partitions, so its partition_count and partition_ids differ"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/namespace/azure-event-hubs@${ZONE}/emulatorns1",
+      "type": "Namespace",
+      "name": "emulatorNs1",
+      "providers": [
+        "Azure Event Hubs"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {},
+      "volatile_metadata": {
+        "endpoint": "nonempty"
+      }
+    },
+    {
+      "mrn": "mrn://asset/event-hub/azure-event-hubs@${ZONE}/emulatorns1.orders",
+      "type": "Event Hub",
+      "name": "orders",
+      "providers": [
+        "Azure Event Hubs"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "emulatorNs1",
+        "partition_count": 4,
+        "partition_ids": [
+          "0",
+          "1",
+          "2",
+          "3"
+        ]
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/event-hub/azure-event-hubs@${ZONE}/emulatorns1.\"clicks.v1\"",
+      "type": "Event Hub",
+      "name": "clicks.v1",
+      "providers": [
+        "Azure Event Hubs"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "emulatorNs1",
+        "partition_count": 2,
+        "partition_ids": [
+          "0",
+          "1"
+        ]
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/event-hub/azure-event-hubs@${ZONE}/emulatorns1.audit",
+      "type": "Event Hub",
+      "name": "audit",
+      "providers": [
+        "Azure Event Hubs"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "emulatorNs1",
+        "partition_count": 1,
+        "partition_ids": [
+          "0"
+        ]
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/namespace/azure-event-hubs@${ZONE}/emulatorns1",
+      "target": "mrn://asset/event-hub/azure-event-hubs@${ZONE}/emulatorns1.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/azure-event-hubs@${ZONE}/emulatorns1",
+      "target": "mrn://asset/event-hub/azure-event-hubs@${ZONE}/emulatorns1.\"clicks.v1\"",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/azure-event-hubs@${ZONE}/emulatorns1",
+      "target": "mrn://asset/event-hub/azure-event-hubs@${ZONE}/emulatorns1.audit",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 4,
+    "lineage_created": 3
+  }
+}

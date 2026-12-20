@@ -1,0 +1,36 @@
+# The Event Hubs emulator the eventhubs plugin test discovers, with the Azurite storage it needs for checkpoints and metadata. The emulator reads its entities from fixture/Config.json at start; E2E_EVENTHUBS_CONFIG swaps in fixture/break.json for the break step. The emulator image is distroless, so the ready service, on the Azurite image already pulled, polls its health endpoint. Pinned by digest; the tag is a note. Both images are free; the emulator needs ACCEPT_EULA.
+services:
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec # mcr.microsoft.com/azure-storage/azurite:3.38.0
+    command: ["azurite", "--blobHost", "0.0.0.0", "--queueHost", "0.0.0.0", "--tableHost", "0.0.0.0", "--inMemoryPersistence", "--skipApiVersionCheck", "--disableTelemetry"]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(10002, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  emulator:
+    image: mcr.microsoft.com/azure-messaging/eventhubs-emulator@sha256:be413f0d59541621879e6d197d73f64f3b3ac5fa45861641fdc1430252b8b44b # mcr.microsoft.com/azure-messaging/eventhubs-emulator:2.2.1
+    volumes:
+      - "${E2E_EVENTHUBS_CONFIG:-./fixture/Config.json}:/Eventhubs_Emulator/ConfigFiles/Config.json:ro"
+    environment:
+      BLOB_SERVER: azurite
+      METADATA_SERVER: azurite
+      ACCEPT_EULA: "Y"
+    ports:
+      - "127.0.0.1::5672"
+    mem_limit: 768m
+    depends_on:
+      azurite:
+        condition: service_healthy
+  ready:
+    image: mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec # mcr.microsoft.com/azure-storage/azurite:3.38.0
+    command: ["node", "-e", "setInterval(() => {}, 1 << 30)"]
+    mem_limit: 64m
+    depends_on:
+      - emulator
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://emulator:5300/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 120

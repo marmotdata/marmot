@@ -263,6 +263,12 @@ export const plugins: Plugin[] = [
     icon: "logos:microsoft-icon",
   },
   {
+    id: "eventhubs",
+    name: "Azure Event Hubs",
+    description: "Discover namespaces, event hubs, consumer groups and schema registry schemas from Azure Event Hubs, with lineage from Capture to the Blob containers it writes",
+    icon: "logos:azure-icon",
+  },
+  {
     id: "fabric",
     name: "Microsoft Fabric",
     description:
@@ -730,6 +736,12 @@ export const plugins: Plugin[] = [
     description:
       "Discover organizations, teams, projects, cron monitors and alerts from Sentry, with code mappings to GitHub and GitLab repositories as lineage",
     icon: "logos:sentry-icon",
+  },
+  {
+    id: "servicebus",
+    name: "Azure Service Bus",
+    description: "Discover namespaces, queues, topics and subscriptions from Azure Service Bus, with lineage from topics to subscriptions and along forwarding and dead-letter forwarding",
+    icon: "logos:azure-icon",
   },
   {
     id: "servicenow",
