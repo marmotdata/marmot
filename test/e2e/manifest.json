@@ -929,6 +929,17 @@
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Tableau REST and Metadata API fake from the documented shapes; Tableau Server needs a licence"
+    },
+    "dbtcloud": {
+      "group": "analytics",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "dbt Cloud Administrative API v2/v3 fake from the published OpenAPI documents, serving the dbt e2e artefacts; plugin has access_url"
     }
   },
   "suites": {

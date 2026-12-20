@@ -1,0 +1,472 @@
+{
+  "plugin": "dbtcloud",
+  "trace": [
+    "Fixture (fixture/mappings, README.md): account 1001, one project shop (2001, docs_job_id 4001), environments Production (3001, deployment) and Development (3002, development), jobs 4001 Nightly build (scheduled, generate_docs), 4002 Hourly orders (scheduled), 4003 CI check (ci); latest successful runs 5001 (job 4001, has_docs_generated) and 5002 (job 4002); run 5001 serves the dbt e2e artefacts (manifest, catalog, run_results), run 5002 a run_results.json holding only stg_orders and its test",
+    "plugins/dbtcloud/dbtcloud/source.go Discover: projects via v3 projects/ (limit 100, offset 0), environments via v3 projects/2001/environments/, jobs via v2 jobs/?project_id=2001; discoverProject drops environments whose type is not deployment, so Development gives no asset; buildsModels skips job_type ci, so the plugin asks runs/?job_definition_id=<id>&status=10&order_by=-id&limit=1 for 4001 and 4002 only (client.go latestRuns)",
+    "source.go pickArtifactRun: artifact_job_ids is empty, the project's docs_job_id 4001 has a successful run, so run 5001 supplies manifest.json; pickDocsRun takes 5001 (has_docs_generated) for catalog.json; include_run_results reads 5001's run_results.json",
+    "Models, sources, seeds and their lineage: artifacts.go is a copy of plugins/dbt/dbt/source.go (parity_test.go runs plugins/dbt over the same files and requires identical assets and lineage), so each such asset, its schema.dbt and the DEPENDS_ON and CREATES edges with their column lineage are those of test/e2e/plugins/dbt/expected.json for these same artefacts, with project_name the dbt Cloud project name shop and environment the dbt Cloud environment name Production (discoverEnvironment artifactConfig) instead of the dbt test's environment setting ci",
+    "source.go projectAsset: MRN config.AssetMRN(Project, dbt Cloud, account_id, project_id) -> mrn://asset/project/dbt-cloud@<zone>/1001.2001, name and description from the project, metadata project_id, account_id, dbt_project_subdirectory, docs_job_id; freshness_job_id is null so it is left out (objectAsset drops empty strings); tags are the config tags",
+    "source.go environmentAsset: mrn://asset/environment/dbt-cloud@<zone>/1001.3001, name Production, no description, metadata environment_id, project_id, account_id, environment_type deployment, deployment_type production, dbt_version latest; custom_branch only with use_custom_branch, which is false",
+    "source.go jobAsset: mrn://asset/job/dbt-cloud@<zone>/1001.<job_id>, name and description (empty description gives none) from the job, metadata job_id, environment_id, project_id, account_id, job_type, generate_docs, run_generate_sources, target_name, threads (settings), execute_steps; schedule_cron and schedule_timezone only when triggers.schedule is true, which it is not for the CI job; dbt_version is null so it is left out",
+    "source.go discoverProject: CONTAINS project -> Production and Production -> each of its three jobs; discoverEnvironment: PRODUCES from each non-CI job to each model its latest successful run_results.json records with status success and that this environment catalogued: 4001 (run 5001) -> stg_orders and customer_revenue models, 4002 (run 5002) -> stg_orders model; the seed's result is not a model and the ephemeral int_orders_dedup has no result",
+    "run counters (P2-13): a first run into an empty zone creates the 11 expected assets (6 from the artefacts, project, environment, 3 jobs) and the 11 edges (4 dbt, 4 CONTAINS, 3 PRODUCES), all between assets the run catalogues",
+    "Removal (web/docs/docs/MRNs/index.md): fixture/remove/jobs.json lists jobs without 4002, so the Hourly orders job asset is withdrawn and deleted, with its CONTAINS and PRODUCES edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.stg_orders",
+      "type": "Model",
+      "name": "stg_orders",
+      "providers": [
+        "DBT"
+      ],
+      "description": "Orders cleaned from the app database",
+      "tags": [
+        "staging",
+        "e2e"
+      ],
+      "metadata": {
+        "dbt_package": "shop",
+        "database": "warehouse",
+        "schema": "analytics",
+        "project_name": "shop",
+        "environment": "Production",
+        "adapter_type": "postgres",
+        "dbt_version": "1.9.4",
+        "owner": "transformer",
+        "last_run_status": "success",
+        "dbt_unique_id": "model.shop.stg_orders",
+        "dbt_path": "staging/stg_orders.sql",
+        "dbt_original_path": "models/staging/stg_orders.sql",
+        "dbt_materialized": "view",
+        "model_name": "stg_orders",
+        "table_name": "stg_orders",
+        "fully_qualified_name": "warehouse.analytics.stg_orders",
+        "alias": "stg_orders",
+        "meta_owner_team": "data",
+        "last_run_execution_time": 0.42,
+        "last_run_message": "CREATE VIEW"
+      }
+    },
+    {
+      "mrn": "mrn://asset/view/postgresql@${TZONE}/warehouse.analytics.stg_orders",
+      "type": "View",
+      "name": "stg_orders",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "Orders cleaned from the app database",
+      "tags": [
+        "staging",
+        "e2e"
+      ],
+      "metadata": {
+        "dbt_model": "stg_orders",
+        "database": "warehouse",
+        "schema": "analytics",
+        "table_name": "stg_orders",
+        "fully_qualified_name": "warehouse.analytics.stg_orders",
+        "materialized_by": "dbt",
+        "owner": "transformer"
+      },
+      "schema": {
+        "dbt": [
+          {
+            "name": "order_id",
+            "type": "integer",
+            "description": "Order key"
+          },
+          {
+            "name": "customer_id",
+            "type": "integer"
+          },
+          {
+            "name": "amount",
+            "type": "numeric",
+            "description": "Order total"
+          }
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.customer_revenue",
+      "type": "Model",
+      "name": "fct_customer_revenue",
+      "providers": [
+        "DBT"
+      ],
+      "description": "Revenue per customer",
+      "tags": [
+        "finance",
+        "e2e"
+      ],
+      "metadata": {
+        "dbt_package": "shop",
+        "database": "warehouse",
+        "schema": "analytics",
+        "project_name": "shop",
+        "environment": "Production",
+        "adapter_type": "postgres",
+        "dbt_version": "1.9.4",
+        "owner": "transformer",
+        "last_run_status": "success",
+        "dbt_unique_id": "model.shop.fct_customer_revenue",
+        "dbt_path": "marts/fct_customer_revenue.sql",
+        "dbt_original_path": "models/marts/fct_customer_revenue.sql",
+        "dbt_materialized": "table",
+        "model_name": "fct_customer_revenue",
+        "table_name": "customer_revenue",
+        "fully_qualified_name": "warehouse.analytics.customer_revenue",
+        "alias": "customer_revenue",
+        "last_run_execution_time": 0.88,
+        "last_run_message": "SELECT 3",
+        "catalog_comment": "Revenue per customer, rebuilt nightly"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.customer_revenue",
+      "type": "Table",
+      "name": "customer_revenue",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "Revenue per customer",
+      "tags": [
+        "finance",
+        "e2e"
+      ],
+      "metadata": {
+        "dbt_model": "fct_customer_revenue",
+        "database": "warehouse",
+        "schema": "analytics",
+        "table_name": "customer_revenue",
+        "fully_qualified_name": "warehouse.analytics.customer_revenue",
+        "materialized_by": "dbt",
+        "owner": "transformer",
+        "catalog_comment": "Revenue per customer, rebuilt nightly"
+      },
+      "schema": {
+        "dbt": [
+          {
+            "name": "customer_id",
+            "type": "integer",
+            "description": "Customer key"
+          },
+          {
+            "name": "revenue",
+            "type": "numeric",
+            "description": "Sum of order totals"
+          },
+          {
+            "name": "currency",
+            "type": "text",
+            "description": "Always GBP"
+          }
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${TZONE}/warehouse.raw.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "Orders as the app writes them",
+      "tags": [
+        "raw",
+        "e2e",
+        "dbt-source"
+      ],
+      "metadata": {
+        "dbt_unique_id": "source.shop.app.orders",
+        "dbt_package": "shop",
+        "database": "warehouse",
+        "schema": "raw",
+        "table_name": "orders",
+        "fully_qualified_name": "warehouse.raw.orders",
+        "project_name": "shop",
+        "environment": "Production",
+        "resource_type": "source",
+        "meta_contains_pii": true
+      },
+      "schema": {
+        "dbt": [
+          {
+            "name": "id",
+            "type": "integer",
+            "description": "Order key in the app"
+          },
+          {
+            "name": "customer_id",
+            "type": "integer"
+          },
+          {
+            "name": "amount",
+            "type": "numeric(10,2)"
+          }
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.country_codes",
+      "type": "Table",
+      "name": "country_codes",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "ISO 3166 country codes",
+      "tags": [
+        "e2e",
+        "dbt-seed"
+      ],
+      "metadata": {
+        "dbt_unique_id": "seed.shop.country_codes",
+        "dbt_package": "shop",
+        "database": "warehouse",
+        "schema": "analytics",
+        "table_name": "country_codes",
+        "fully_qualified_name": "warehouse.analytics.country_codes",
+        "project_name": "shop",
+        "environment": "Production",
+        "resource_type": "seed",
+        "seed_file_path": "country_codes.csv"
+      },
+      "schema": {
+        "dbt": [
+          {
+            "name": "code",
+            "type": "text",
+            "description": "Two-letter ISO code"
+          }
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/dbt-cloud@${ZONE}/1001.2001",
+      "type": "Project",
+      "name": "shop",
+      "providers": [
+        "dbt Cloud"
+      ],
+      "description": "Analytics for the shop",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "2001",
+        "account_id": "1001",
+        "dbt_project_subdirectory": "transform",
+        "docs_job_id": "4001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/environment/dbt-cloud@${ZONE}/1001.3001",
+      "type": "Environment",
+      "name": "Production",
+      "providers": [
+        "dbt Cloud"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "environment_id": "3001",
+        "project_id": "2001",
+        "account_id": "1001",
+        "environment_type": "deployment",
+        "deployment_type": "production",
+        "dbt_version": "latest"
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/dbt-cloud@${ZONE}/1001.4001",
+      "type": "Job",
+      "name": "Nightly build",
+      "providers": [
+        "dbt Cloud"
+      ],
+      "description": "Builds every model and the docs",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "job_id": "4001",
+        "environment_id": "3001",
+        "project_id": "2001",
+        "account_id": "1001",
+        "job_type": "scheduled",
+        "generate_docs": true,
+        "run_generate_sources": false,
+        "target_name": "prod",
+        "threads": 4,
+        "execute_steps": [
+          "dbt build",
+          "dbt docs generate"
+        ],
+        "schedule_cron": "0 2 * * *",
+        "schedule_timezone": "UTC"
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/dbt-cloud@${ZONE}/1001.4002",
+      "type": "Job",
+      "name": "Hourly orders",
+      "providers": [
+        "dbt Cloud"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "job_id": "4002",
+        "environment_id": "3001",
+        "project_id": "2001",
+        "account_id": "1001",
+        "job_type": "scheduled",
+        "generate_docs": false,
+        "run_generate_sources": false,
+        "target_name": "prod",
+        "threads": 4,
+        "execute_steps": [
+          "dbt build --select stg_orders"
+        ],
+        "schedule_cron": "0 * * * *",
+        "schedule_timezone": "UTC"
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/dbt-cloud@${ZONE}/1001.4003",
+      "type": "Job",
+      "name": "CI check",
+      "providers": [
+        "dbt Cloud"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "job_id": "4003",
+        "environment_id": "3001",
+        "project_id": "2001",
+        "account_id": "1001",
+        "job_type": "ci",
+        "generate_docs": false,
+        "run_generate_sources": false,
+        "target_name": "ci",
+        "threads": 4,
+        "execute_steps": [
+          "dbt build --select state:modified+"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/table/postgresql@${TZONE}/warehouse.raw.orders",
+      "target": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.stg_orders",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "amount",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "order_id",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.stg_orders",
+      "target": "mrn://asset/view/postgresql@${TZONE}/warehouse.analytics.stg_orders",
+      "type": "CREATES"
+    },
+    {
+      "source": "mrn://asset/view/postgresql@${TZONE}/warehouse.analytics.stg_orders",
+      "target": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.customer_revenue",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "revenue",
+          "transform": "expression",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.customer_revenue",
+      "target": "mrn://asset/table/postgresql@${TZONE}/warehouse.analytics.customer_revenue",
+      "type": "CREATES"
+    },
+    {
+      "source": "mrn://asset/project/dbt-cloud@${ZONE}/1001.2001",
+      "target": "mrn://asset/environment/dbt-cloud@${ZONE}/1001.3001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/environment/dbt-cloud@${ZONE}/1001.3001",
+      "target": "mrn://asset/job/dbt-cloud@${ZONE}/1001.4001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/environment/dbt-cloud@${ZONE}/1001.3001",
+      "target": "mrn://asset/job/dbt-cloud@${ZONE}/1001.4002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/environment/dbt-cloud@${ZONE}/1001.3001",
+      "target": "mrn://asset/job/dbt-cloud@${ZONE}/1001.4003",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/job/dbt-cloud@${ZONE}/1001.4001",
+      "target": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.stg_orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/job/dbt-cloud@${ZONE}/1001.4001",
+      "target": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.customer_revenue",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/job/dbt-cloud@${ZONE}/1001.4002",
+      "target": "mrn://asset/model/dbt@${ZONE}/warehouse.analytics.stg_orders",
+      "type": "PRODUCES"
+    }
+  ],
+  "run": {
+    "assets_created": 11,
+    "lineage_created": 11
+  }
+}

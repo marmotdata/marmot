@@ -1,0 +1,72 @@
+{
+  "args": {
+    "which": "build",
+    "select": [
+      "stg_orders"
+    ]
+  },
+  "elapsed_time": 0.6,
+  "metadata": {
+    "dbt_schema_version": "https://schemas.getdbt.com/dbt/run-results/v6.json",
+    "dbt_version": "1.9.4",
+    "env": {},
+    "generated_at": "2026-12-01T11:00:00.000000Z",
+    "invocation_id": "0d6f2a9e-5b3c-4e1a-8f7d-2c9b4a6e1f30"
+  },
+  "results": [
+    {
+      "adapter_response": {
+        "_message": "CREATE VIEW",
+        "code": "CREATE",
+        "rows_affected": -1
+      },
+      "batch_results": null,
+      "compiled": true,
+      "compiled_code": "",
+      "execution_time": 0.42,
+      "failures": null,
+      "message": "CREATE VIEW",
+      "relation_name": null,
+      "status": "success",
+      "thread_id": "Thread-1",
+      "timing": [
+        {
+          "completed_at": "2026-12-01T09:59:58.100000Z",
+          "name": "compile",
+          "started_at": "2026-12-01T09:59:58.000000Z"
+        },
+        {
+          "completed_at": "2026-12-01T09:59:59.000000Z",
+          "name": "execute",
+          "started_at": "2026-12-01T09:59:58.100000Z"
+        }
+      ],
+      "unique_id": "model.shop.stg_orders"
+    },
+    {
+      "adapter_response": {},
+      "batch_results": null,
+      "compiled": true,
+      "compiled_code": "",
+      "execution_time": 0.05,
+      "failures": 0,
+      "message": null,
+      "relation_name": null,
+      "status": "pass",
+      "thread_id": "Thread-1",
+      "timing": [
+        {
+          "completed_at": "2026-12-01T09:59:58.100000Z",
+          "name": "compile",
+          "started_at": "2026-12-01T09:59:58.000000Z"
+        },
+        {
+          "completed_at": "2026-12-01T09:59:59.000000Z",
+          "name": "execute",
+          "started_at": "2026-12-01T09:59:58.100000Z"
+        }
+      ],
+      "unique_id": "test.shop.not_null_stg_orders_order_id.5e1b2c3d4f"
+    }
+  ]
+}

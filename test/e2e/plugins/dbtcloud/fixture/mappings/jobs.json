@@ -1,0 +1,215 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/v2/accounts/1001/jobs/",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Token e2e-dbt-cloud-token"
+      }
+    },
+    "queryParameters": {
+      "limit": {
+        "equalTo": "100"
+      },
+      "offset": {
+        "equalTo": "0"
+      },
+      "project_id": {
+        "equalTo": "2001"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "status": {
+        "code": 200,
+        "is_success": true,
+        "user_message": "Success!",
+        "developer_message": ""
+      },
+      "data": [
+        {
+          "id": 4001,
+          "account_id": 1001,
+          "project_id": 2001,
+          "environment_id": 3001,
+          "name": "Nightly build",
+          "description": "Builds every model and the docs",
+          "dbt_version": null,
+          "raw_dbt_version": null,
+          "deferring_environment_id": null,
+          "deferring_job_definition_id": null,
+          "execute_steps": [
+            "dbt build",
+            "dbt docs generate"
+          ],
+          "execution": {
+            "timeout_seconds": 0
+          },
+          "generate_docs": true,
+          "job_type": "scheduled",
+          "lifecycle_webhooks": false,
+          "run_compare_changes": false,
+          "compare_changes_flags": "--select state:modified",
+          "run_generate_sources": false,
+          "run_lint": false,
+          "errors_on_lint_failure": true,
+          "cost_optimization_features": [],
+          "settings": {
+            "target_name": "prod",
+            "threads": 4
+          },
+          "state": 1,
+          "triggers_on_draft_pr": false,
+          "triggers": {
+            "github_webhook": false,
+            "git_provider_webhook": false,
+            "schedule": true,
+            "on_merge": false
+          },
+          "schedule": {
+            "cron": "0 2 * * *",
+            "date": {
+              "type": "every_day"
+            },
+            "time": {
+              "type": "every_hour",
+              "interval": 1
+            },
+            "timezone": "UTC"
+          },
+          "generate_sources": false,
+          "run_failure_count": 0,
+          "is_deferrable": false,
+          "created_at": "2026-01-10T09:10:00.000000+00:00",
+          "updated_at": "2026-11-30T09:00:00.000000+00:00"
+        },
+        {
+          "id": 4002,
+          "account_id": 1001,
+          "project_id": 2001,
+          "environment_id": 3001,
+          "name": "Hourly orders",
+          "description": "",
+          "dbt_version": null,
+          "raw_dbt_version": null,
+          "deferring_environment_id": null,
+          "deferring_job_definition_id": null,
+          "execute_steps": [
+            "dbt build --select stg_orders"
+          ],
+          "execution": {
+            "timeout_seconds": 0
+          },
+          "generate_docs": false,
+          "job_type": "scheduled",
+          "lifecycle_webhooks": false,
+          "run_compare_changes": false,
+          "compare_changes_flags": "--select state:modified",
+          "run_generate_sources": false,
+          "run_lint": false,
+          "errors_on_lint_failure": true,
+          "cost_optimization_features": [],
+          "settings": {
+            "target_name": "prod",
+            "threads": 4
+          },
+          "state": 1,
+          "triggers_on_draft_pr": false,
+          "triggers": {
+            "github_webhook": false,
+            "git_provider_webhook": false,
+            "schedule": true,
+            "on_merge": false
+          },
+          "schedule": {
+            "cron": "0 * * * *",
+            "date": {
+              "type": "every_day"
+            },
+            "time": {
+              "type": "every_hour",
+              "interval": 1
+            },
+            "timezone": "UTC"
+          },
+          "generate_sources": false,
+          "run_failure_count": 0,
+          "is_deferrable": false,
+          "created_at": "2026-01-10T09:10:00.000000+00:00",
+          "updated_at": "2026-11-30T09:00:00.000000+00:00"
+        },
+        {
+          "id": 4003,
+          "account_id": 1001,
+          "project_id": 2001,
+          "environment_id": 3001,
+          "name": "CI check",
+          "description": "",
+          "dbt_version": null,
+          "raw_dbt_version": null,
+          "deferring_environment_id": null,
+          "deferring_job_definition_id": null,
+          "execute_steps": [
+            "dbt build --select state:modified+"
+          ],
+          "execution": {
+            "timeout_seconds": 0
+          },
+          "generate_docs": false,
+          "job_type": "ci",
+          "lifecycle_webhooks": false,
+          "run_compare_changes": false,
+          "compare_changes_flags": "--select state:modified",
+          "run_generate_sources": false,
+          "run_lint": false,
+          "errors_on_lint_failure": true,
+          "cost_optimization_features": [],
+          "settings": {
+            "target_name": "ci",
+            "threads": 4
+          },
+          "state": 1,
+          "triggers_on_draft_pr": false,
+          "triggers": {
+            "github_webhook": true,
+            "git_provider_webhook": true,
+            "schedule": false,
+            "on_merge": false
+          },
+          "schedule": {
+            "cron": "0 * * * *",
+            "date": {
+              "type": "every_day"
+            },
+            "time": {
+              "type": "every_hour",
+              "interval": 1
+            },
+            "timezone": "UTC"
+          },
+          "generate_sources": false,
+          "run_failure_count": 0,
+          "is_deferrable": false,
+          "created_at": "2026-01-10T09:10:00.000000+00:00",
+          "updated_at": "2026-11-30T09:00:00.000000+00:00"
+        }
+      ],
+      "extra": {
+        "filters": {
+          "project_id": 2001
+        },
+        "order_by": "id",
+        "pagination": {
+          "count": 3,
+          "total_count": 3
+        }
+      }
+    }
+  }
+}

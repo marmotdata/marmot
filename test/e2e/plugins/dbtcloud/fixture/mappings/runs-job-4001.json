@@ -1,0 +1,108 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/v2/accounts/1001/runs/",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Token e2e-dbt-cloud-token"
+      }
+    },
+    "queryParameters": {
+      "job_definition_id": {
+        "equalTo": "4001"
+      },
+      "status": {
+        "equalTo": "10"
+      },
+      "order_by": {
+        "equalTo": "-id"
+      },
+      "limit": {
+        "equalTo": "1"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "status": {
+        "code": 200,
+        "is_success": true,
+        "user_message": "Success!",
+        "developer_message": ""
+      },
+      "data": [
+        {
+          "id": 5001,
+          "trigger_id": 5101,
+          "account_id": 1001,
+          "environment_id": 3001,
+          "project_id": 2001,
+          "job_definition_id": 4001,
+          "status": 10,
+          "dbt_version": "1.9.4",
+          "git_branch": "main",
+          "git_sha": "3f2a1c9d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39",
+          "status_message": null,
+          "owner_thread_id": null,
+          "executed_by_thread_id": "dbt-run-5001",
+          "deferring_run_id": null,
+          "artifacts_saved": true,
+          "artifact_s3_path": "cloud-prod/runs/5001/artifacts/target",
+          "has_docs_generated": true,
+          "has_sources_generated": false,
+          "notifications_sent": true,
+          "blocked_by": [],
+          "created_at": "2026-12-01 02:00:02.000000+00:00",
+          "updated_at": "2026-12-01 02:02:32.000000+00:00",
+          "dequeued_at": "2026-12-01 02:00:02.000000+00:00",
+          "started_at": "2026-12-01 02:00:02.000000+00:00",
+          "finished_at": "2026-12-01 02:02:32.000000+00:00",
+          "last_checked_at": "2026-12-01 02:02:32.000000+00:00",
+          "last_heartbeat_at": "2026-12-01 02:02:32.000000+00:00",
+          "should_start_at": null,
+          "trigger": null,
+          "job": null,
+          "environment": null,
+          "run_steps": [],
+          "status_humanized": "Success",
+          "in_progress": false,
+          "is_complete": true,
+          "is_success": true,
+          "is_error": false,
+          "is_cancelled": false,
+          "duration": "00:02:30",
+          "queued_duration": "00:00:05",
+          "run_duration": "00:02:25",
+          "duration_humanized": "2 minutes, 30 seconds",
+          "queued_duration_humanized": "5 seconds",
+          "run_duration_humanized": "2 minutes, 25 seconds",
+          "created_at_humanized": "1 day ago",
+          "finished_at_humanized": "1 day ago",
+          "retrying_run_id": null,
+          "can_retry": false,
+          "retry_not_supported_reason": "RETRY_NOT_FAILED_RUN",
+          "job_id": 4001,
+          "is_running": false,
+          "href": "https://cloud.getdbt.com/deploy/1001/projects/2001/runs/5001/",
+          "used_repo_cache": false
+        }
+      ],
+      "extra": {
+        "filters": {
+          "job_definition_id": 4001,
+          "status": 10
+        },
+        "order_by": "-id",
+        "pagination": {
+          "count": 1,
+          "total_count": 1
+        }
+      }
+    }
+  }
+}

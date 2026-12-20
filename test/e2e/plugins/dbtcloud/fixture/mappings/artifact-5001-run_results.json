@@ -1,0 +1,19 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/v2/accounts/1001/runs/5001/artifacts/run_results.json",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Token e2e-dbt-cloud-token"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "bodyFileName": "artifacts/run_results.json"
+  }
+}

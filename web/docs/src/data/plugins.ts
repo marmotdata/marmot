@@ -140,6 +140,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/DBT",
   },
   {
+    id: "dbtcloud",
+    name: "dbt Cloud",
+    description: "Discover dbt Cloud projects, environments and jobs, and the models, sources and lineage in each environment's latest run artifacts",
+    icon: "logos:dbt-icon",
+  },
+  {
     id: "deltalake",
     name: "Delta Lake",
     description: "Discover tables from Delta Lake transaction logs on local filesystems",
