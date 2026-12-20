@@ -1,0 +1,38 @@
+{
+  "id": "d3189458-ba1b-59b0-9952-03db94e715a3",
+  "priority": 4,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:warehouses \\*/ .*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 429,
+    "headers": {
+      "Content-Type": "application/json",
+      "Retry-After": "1"
+    },
+    "jsonBody": {
+      "code": "000429",
+      "message": "Too many requests"
+    }
+  },
+  "scenarioName": "throttle",
+  "requiredScenarioState": "Started",
+  "newScenarioState": "Served"
+}

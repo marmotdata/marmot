@@ -1,0 +1,819 @@
+{
+  "plugin": "snowflake",
+  "trace": [
+    "Fixture: fixture/seed.sql seeds fakesnow 0.14.2 (ANALYTICS, an empty PIPELINES so SHOW DATABASES lists it, and SNOWFLAKE.ACCOUNT_USAGE as plain tables); fixture/mappings answers every per-database statement for PIPELINES, the ANALYTICS statements fakesnow cannot run (no rows), SHOW WAREHOUSES and EXPLAIN, and passes the rest to fakesnow (zz-fakesnow.json)",
+    "plugins/snowflake/snowflake/discover.go databases: SHOW DATABASES, SNOWFLAKE left out by exclude_system_databases; metadata database, owner, kind, retention_time, created; comment and origin only when non-empty (fakesnow sends none)",
+    "fakesnow 0.14.2 measured over the SQL API on 2026-12-20: CREATED is 0 (1970-01-01T00:00:00Z) for databases, schemas, tables and views, SHOW STAGES created_on is the creation time (volatile), schema, view and inline column comments are not stored (COMMENT ON COLUMN is), INFORMATION_SCHEMA.TABLES lists no views, views lose the database in VIEW_DEFINITION, and view columns are all nullable",
+    "discover.go schemata/tables/views/columns: SELECTs on <db>.INFORMATION_SCHEMA without the INFORMATION_SCHEMA schema; Table metadata database, schema, table_name, object_type, owner, is_transient, retention_time, clustering_key when set, comment when set, created; View metadata the same without is_transient and retention_time and with is_secure; columns from COLUMNS with NUMBER(p,s) and VARCHAR(n), is_primary_key from SHOW PRIMARY KEYS IN SCHEMA; row counts and bytes are statistics, not metadata",
+    "discover.go dynamicTables: SHOW DYNAMIC TABLES adds object_type dynamic_table, target_lag, refresh_mode, warehouse, scheduling_state; a TABLE_TYPE MATERIALIZED VIEW is a View with object_type materialized_view",
+    "discover.go stages/pipes/streams/tasks/functions/procedures/warehouses: metadata keys as written there; empty strings and the literal resource_monitor 'null' are left out; a function or procedure is named with its argument signature, which the SDK's MRN keeps with spaces as dashes",
+    "discover.go tags: ACCOUNT_USAGE.TAG_REFERENCES with OBJECT_DELETED IS NULL; object tags under metadata.tags and column tags under the column's tags, keyed <db>.<schema>.<tag>; the deleted DATA_DOMAIN on CUSTOMERS is left out",
+    "discover.go lineage: CONTAINS database->schema->object; stream source FEEDS stream; stage FEEDS pipe PRODUCES table from the pipe's COPY INTO; predecessor task DEPENDS_ON task; OBJECT_DEPENDENCIES referenced DEPENDS_ON referencing; ACCESS_HISTORY over lineage_lookback_days (7): source FEEDS target with column lineage from directSources, or source FEEDS task PRODUCES target when TASK_HISTORY names the query's task; only edges whose ends are both catalogued",
+    "plugin-sdk mrn: mrn://asset/<type lowercased>/snowflake@<zone>/<db>.<schema>.<name>, lowercased, whitespace as a dash"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "type": "Database",
+      "name": "ANALYTICS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "ANALYTICS",
+        "owner": "SYSADMIN",
+        "kind": "STANDARD",
+        "retention_time": 1,
+        "created": "1970-01-01T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/database/snowflake@${ZONE}/pipelines",
+      "type": "Database",
+      "name": "PIPELINES",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "owner": "SYSADMIN",
+        "kind": "STANDARD",
+        "retention_time": 1,
+        "created": "1970-01-01T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/snowflake@${ZONE}/analytics.mart",
+      "type": "Schema",
+      "name": "MART",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "ANALYTICS",
+        "schema": "MART",
+        "owner": "SYSADMIN",
+        "is_transient": false,
+        "is_managed_access": false,
+        "created": "1970-01-01T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "type": "Schema",
+      "name": "RAW",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "ANALYTICS",
+        "schema": "RAW",
+        "owner": "SYSADMIN",
+        "is_transient": false,
+        "is_managed_access": false,
+        "created": "1970-01-01T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "type": "Schema",
+      "name": "ETL",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Pipelines that build the marts",
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "schema": "ETL",
+        "owner": "TRANSFORMER",
+        "is_transient": false,
+        "is_managed_access": true,
+        "comment": "Pipelines that build the marts",
+        "created": "2025-12-06T05:46:40Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.customers",
+      "type": "Table",
+      "name": "CUSTOMERS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "People who have ordered",
+      "tags": [],
+      "metadata": {
+        "database": "ANALYTICS",
+        "schema": "RAW",
+        "table_name": "CUSTOMERS",
+        "object_type": "table",
+        "owner": "SYSADMIN",
+        "is_transient": false,
+        "retention_time": 1,
+        "created": "1970-01-01T00:00:00Z",
+        "comment": "People who have ordered"
+      },
+      "columns": [
+        {
+          "column_name": "ID",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "EMAIL",
+          "data_type": "VARCHAR(320)",
+          "is_nullable": true,
+          "tags": {
+            "GOVERNANCE.TAGS.PII": "email"
+          }
+        },
+        {
+          "column_name": "COUNTRY",
+          "data_type": "VARCHAR(2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "type": "Table",
+      "name": "ORDERS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "One row per order",
+      "tags": [],
+      "metadata": {
+        "database": "ANALYTICS",
+        "schema": "RAW",
+        "table_name": "ORDERS",
+        "object_type": "table",
+        "owner": "SYSADMIN",
+        "is_transient": false,
+        "retention_time": 1,
+        "created": "1970-01-01T00:00:00Z",
+        "comment": "One row per order",
+        "tags": {
+          "GOVERNANCE.TAGS.DATA_DOMAIN": "sales"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "ID",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "CUSTOMER_ID",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "AMOUNT",
+          "data_type": "NUMBER(10,2)",
+          "is_nullable": true,
+          "description": "Order total in euros"
+        },
+        {
+          "column_name": "PLACED_AT",
+          "data_type": "TIMESTAMP_NTZ",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.events",
+      "type": "Table",
+      "name": "EVENTS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "ANALYTICS",
+        "schema": "RAW",
+        "table_name": "EVENTS",
+        "object_type": "table",
+        "owner": "SYSADMIN",
+        "is_transient": false,
+        "retention_time": 1,
+        "created": "1970-01-01T00:00:00Z"
+      },
+      "columns": [
+        {
+          "column_name": "N",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": false
+        },
+        {
+          "column_name": "KIND",
+          "data_type": "VARCHAR(16)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/analytics.mart.customer_totals",
+      "type": "Table",
+      "name": "CUSTOMER_TOTALS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "ANALYTICS",
+        "schema": "MART",
+        "table_name": "CUSTOMER_TOTALS",
+        "object_type": "table",
+        "owner": "SYSADMIN",
+        "is_transient": false,
+        "retention_time": 1,
+        "created": "1970-01-01T00:00:00Z"
+      },
+      "columns": [
+        {
+          "column_name": "CUSTOMER_ID",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": true
+        },
+        {
+          "column_name": "TOTAL",
+          "data_type": "NUMBER(12,2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/analytics.mart.daily_revenue",
+      "type": "Table",
+      "name": "DAILY_REVENUE",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "ANALYTICS",
+        "schema": "MART",
+        "table_name": "DAILY_REVENUE",
+        "object_type": "table",
+        "owner": "SYSADMIN",
+        "is_transient": false,
+        "retention_time": 1,
+        "created": "1970-01-01T00:00:00Z"
+      },
+      "columns": [
+        {
+          "column_name": "DAY",
+          "data_type": "DATE",
+          "is_nullable": true
+        },
+        {
+          "column_name": "REVENUE",
+          "data_type": "NUMBER(12,2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/snowflake@${ZONE}/analytics.mart.big_orders",
+      "type": "View",
+      "name": "BIG_ORDERS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "ANALYTICS",
+        "schema": "MART",
+        "table_name": "BIG_ORDERS",
+        "object_type": "view",
+        "owner": "SYSADMIN",
+        "created": "1970-01-01T00:00:00Z",
+        "is_secure": false
+      },
+      "columns": [
+        {
+          "column_name": "ID",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": true
+        },
+        {
+          "column_name": "AMOUNT",
+          "data_type": "NUMBER(10,2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/stage/snowflake@${ZONE}/analytics.raw.landing",
+      "type": "Stage",
+      "name": "LANDING",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "ANALYTICS",
+        "schema": "RAW",
+        "stage_name": "LANDING",
+        "stage_type": "EXTERNAL",
+        "url": "s3://e2e-landing/orders/",
+        "cloud": "AWS",
+        "owner": "SYSADMIN"
+      },
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/pipelines.etl.loaded_events",
+      "type": "Table",
+      "name": "LOADED_EVENTS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Raw events loaded by Snowpipe",
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "schema": "ETL",
+        "table_name": "LOADED_EVENTS",
+        "object_type": "table",
+        "owner": "LOADER",
+        "is_transient": true,
+        "clustering_key": "LINEAR(LOADED_AT)",
+        "retention_time": 0,
+        "comment": "Raw events loaded by Snowpipe",
+        "created": "2025-12-06T05:46:40Z"
+      },
+      "columns": [
+        {
+          "column_name": "PAYLOAD",
+          "data_type": "VARIANT",
+          "is_nullable": true,
+          "description": "Event JSON"
+        },
+        {
+          "column_name": "LOADED_AT",
+          "data_type": "TIMESTAMP_LTZ",
+          "is_nullable": false,
+          "default_expression": "CURRENT_TIMESTAMP()"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/pipelines.etl.orders_daily",
+      "type": "Table",
+      "name": "ORDERS_DAILY",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Daily order counts",
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "schema": "ETL",
+        "table_name": "ORDERS_DAILY",
+        "object_type": "dynamic_table",
+        "owner": "TRANSFORMER",
+        "is_transient": false,
+        "retention_time": 1,
+        "comment": "Daily order counts",
+        "created": "2025-12-06T05:46:40Z",
+        "target_lag": "1 hour",
+        "refresh_mode": "INCREMENTAL",
+        "warehouse": "TRANSFORM_WH",
+        "scheduling_state": "RUNNING"
+      },
+      "columns": [
+        {
+          "column_name": "DAY",
+          "data_type": "DATE",
+          "is_nullable": true
+        },
+        {
+          "column_name": "ORDER_COUNT",
+          "data_type": "NUMBER(18,0)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/snowflake@${ZONE}/pipelines.etl.order_totals_mv",
+      "type": "View",
+      "name": "ORDER_TOTALS_MV",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "schema": "ETL",
+        "table_name": "ORDER_TOTALS_MV",
+        "object_type": "materialized_view",
+        "owner": "TRANSFORMER",
+        "created": "2025-12-06T05:46:40Z",
+        "is_secure": false
+      },
+      "columns": [
+        {
+          "column_name": "CUSTOMER_ID",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": true
+        },
+        {
+          "column_name": "TOTAL",
+          "data_type": "NUMBER(38,2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/stage/snowflake@${ZONE}/pipelines.etl.events_stage",
+      "type": "Stage",
+      "name": "EVENTS_STAGE",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Event files",
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "schema": "ETL",
+        "stage_name": "EVENTS_STAGE",
+        "stage_type": "INTERNAL",
+        "owner": "LOADER",
+        "comment": "Event files",
+        "created": "2025-12-06T05:46:40Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipe/snowflake@${ZONE}/pipelines.etl.events_pipe",
+      "type": "Pipe",
+      "name": "EVENTS_PIPE",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Loads event files",
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "schema": "ETL",
+        "pipe_name": "EVENTS_PIPE",
+        "owner": "LOADER",
+        "auto_ingest": true,
+        "pattern": ".*[.]json",
+        "comment": "Loads event files",
+        "created": "2025-12-06T05:46:40Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/stream/snowflake@${ZONE}/pipelines.etl.orders_stream",
+      "type": "Stream",
+      "name": "ORDERS_STREAM",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "New orders",
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "schema": "ETL",
+        "stream_name": "ORDERS_STREAM",
+        "owner": "TRANSFORMER",
+        "source": "ANALYTICS.RAW.ORDERS",
+        "source_type": "Table",
+        "stream_type": "DELTA",
+        "mode": "APPEND_ONLY",
+        "comment": "New orders",
+        "created": "2025-12-06T05:46:40Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/snowflake@${ZONE}/pipelines.etl.build_daily",
+      "type": "Task",
+      "name": "BUILD_DAILY",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Builds daily revenue",
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "schema": "ETL",
+        "task_name": "BUILD_DAILY",
+        "owner": "TRANSFORMER",
+        "warehouse": "TRANSFORM_WH",
+        "schedule": "USING CRON 0 6 * * * UTC",
+        "state": "started",
+        "comment": "Builds daily revenue",
+        "created": "2025-12-06T05:46:40Z",
+        "tags": {
+          "GOVERNANCE.TAGS.OWNER_TEAM": "data-eng"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/snowflake@${ZONE}/pipelines.etl.notify_done",
+      "type": "Task",
+      "name": "NOTIFY_DONE",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "schema": "ETL",
+        "task_name": "NOTIFY_DONE",
+        "owner": "TRANSFORMER",
+        "warehouse": "TRANSFORM_WH",
+        "state": "suspended",
+        "created": "2025-12-06T05:46:40Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/function/snowflake@${ZONE}/pipelines.etl.to_cents(amount-number)",
+      "type": "Function",
+      "name": "TO_CENTS(AMOUNT NUMBER)",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Euros to cents",
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "schema": "ETL",
+        "routine_name": "TO_CENTS",
+        "signature": "(AMOUNT NUMBER)",
+        "return_type": "NUMBER(38,0)",
+        "language": "SQL",
+        "owner": "TRANSFORMER",
+        "is_secure": false,
+        "is_external": false,
+        "comment": "Euros to cents",
+        "created": "2025-12-06T05:46:40Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/procedure/snowflake@${ZONE}/pipelines.etl.refresh_all()",
+      "type": "Procedure",
+      "name": "REFRESH_ALL()",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "PIPELINES",
+        "schema": "ETL",
+        "routine_name": "REFRESH_ALL",
+        "signature": "()",
+        "return_type": "VARCHAR",
+        "language": "SQL",
+        "owner": "TRANSFORMER",
+        "created": "2025-12-06T05:46:40Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/warehouse/snowflake@${ZONE}/marmot_wh",
+      "type": "Warehouse",
+      "name": "MARMOT_WH",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Runs Marmot's statements",
+      "tags": [],
+      "metadata": {
+        "warehouse_name": "MARMOT_WH",
+        "warehouse_type": "STANDARD",
+        "size": "X-Small",
+        "min_cluster_count": 1,
+        "max_cluster_count": 1,
+        "auto_suspend": 60,
+        "auto_resume": true,
+        "scaling_policy": "STANDARD",
+        "owner": "SYSADMIN",
+        "comment": "Runs Marmot's statements",
+        "created": "2025-12-06T05:46:40Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/warehouse/snowflake@${ZONE}/transform_wh",
+      "type": "Warehouse",
+      "name": "TRANSFORM_WH",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "warehouse_name": "TRANSFORM_WH",
+        "warehouse_type": "STANDARD",
+        "size": "Small",
+        "min_cluster_count": 1,
+        "max_cluster_count": 2,
+        "auto_suspend": 300,
+        "auto_resume": true,
+        "resource_monitor": "MONTHLY_CAP",
+        "scaling_policy": "ECONOMY",
+        "owner": "SYSADMIN",
+        "created": "2025-12-06T05:46:40Z",
+        "tags": {
+          "GOVERNANCE.TAGS.COST_CENTRE": "data-platform"
+        }
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "target": "mrn://asset/schema/snowflake@${ZONE}/analytics.mart",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "target": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/snowflake@${ZONE}/pipelines",
+      "target": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.events",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.mart",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.mart.customer_totals",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.mart",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.mart.daily_revenue",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.mart",
+      "target": "mrn://asset/view/snowflake@${ZONE}/analytics.mart.big_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "target": "mrn://asset/stage/snowflake@${ZONE}/analytics.raw.landing",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "target": "mrn://asset/table/snowflake@${ZONE}/pipelines.etl.loaded_events",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "target": "mrn://asset/table/snowflake@${ZONE}/pipelines.etl.orders_daily",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "target": "mrn://asset/view/snowflake@${ZONE}/pipelines.etl.order_totals_mv",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "target": "mrn://asset/stage/snowflake@${ZONE}/pipelines.etl.events_stage",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "target": "mrn://asset/pipe/snowflake@${ZONE}/pipelines.etl.events_pipe",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "target": "mrn://asset/stream/snowflake@${ZONE}/pipelines.etl.orders_stream",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "target": "mrn://asset/task/snowflake@${ZONE}/pipelines.etl.build_daily",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "target": "mrn://asset/task/snowflake@${ZONE}/pipelines.etl.notify_done",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "target": "mrn://asset/function/snowflake@${ZONE}/pipelines.etl.to_cents(amount-number)",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/pipelines.etl",
+      "target": "mrn://asset/procedure/snowflake@${ZONE}/pipelines.etl.refresh_all()",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "target": "mrn://asset/stream/snowflake@${ZONE}/pipelines.etl.orders_stream",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/stage/snowflake@${ZONE}/pipelines.etl.events_stage",
+      "target": "mrn://asset/pipe/snowflake@${ZONE}/pipelines.etl.events_pipe",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipe/snowflake@${ZONE}/pipelines.etl.events_pipe",
+      "target": "mrn://asset/table/snowflake@${ZONE}/pipelines.etl.loaded_events",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/task/snowflake@${ZONE}/pipelines.etl.build_daily",
+      "target": "mrn://asset/task/snowflake@${ZONE}/pipelines.etl.notify_done",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "target": "mrn://asset/view/snowflake@${ZONE}/analytics.mart.big_orders",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "target": "mrn://asset/table/snowflake@${ZONE}/pipelines.etl.orders_daily",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "target": "mrn://asset/view/snowflake@${ZONE}/pipelines.etl.order_totals_mv",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.mart.customer_totals",
+      "type": "FEEDS",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "CUSTOMER_ID"
+          ],
+          "to_column": "CUSTOMER_ID"
+        },
+        {
+          "from_columns": [
+            "AMOUNT"
+          ],
+          "to_column": "TOTAL"
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.customers",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.mart.customer_totals",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "target": "mrn://asset/task/snowflake@${ZONE}/pipelines.etl.build_daily",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/task/snowflake@${ZONE}/pipelines.etl.build_daily",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.mart.daily_revenue",
+      "type": "PRODUCES"
+    }
+  ],
+  "run": {
+    "assets_created": 24,
+    "lineage_created": 31
+  }
+}

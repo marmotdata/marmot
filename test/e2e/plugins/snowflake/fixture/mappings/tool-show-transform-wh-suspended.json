@@ -1,0 +1,114 @@
+{
+  "id": "515cfc82-05f4-562f-a244-d5e7b78d9fab",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:show_warehouse \\*/ .*LIKE 'TRANSFORM_WH'.*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-tool-show-transform-wh-suspended",
+      "statementStatusUrl": "/api/v2/statements/e2e-tool-show-transform-wh-suspended",
+      "resultSetMetaData": {
+        "numRows": 1,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "state",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "type",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "size",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "running",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "queued",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "auto_suspend",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "auto_resume",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "scaling_policy",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 1
+          }
+        ]
+      },
+      "data": [
+        [
+          "TRANSFORM_WH",
+          "SUSPENDED",
+          "STANDARD",
+          "Small",
+          "0",
+          "0",
+          "300",
+          "true",
+          "ECONOMY"
+        ]
+      ]
+    }
+  },
+  "scenarioName": "transform_wh",
+  "requiredScenarioState": "Suspended"
+}

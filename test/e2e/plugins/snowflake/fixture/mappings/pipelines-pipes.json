@@ -1,0 +1,107 @@
+{
+  "id": "c8888ee7-0d92-560a-b5e1-58f6d7eb6974",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:pipes \\*/ .*\"PIPELINES\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-pipelines-pipes",
+      "statementStatusUrl": "/api/v2/statements/e2e-pipelines-pipes",
+      "resultSetMetaData": {
+        "numRows": 1,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "PIPE_SCHEMA",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "PIPE_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "PIPE_OWNER",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "DEFINITION",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "IS_AUTOINGEST_ENABLED",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "NOTIFICATION_CHANNEL_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "PATTERN",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "CREATED",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "COMMENT",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 1
+          }
+        ]
+      },
+      "data": [
+        [
+          "ETL",
+          "EVENTS_PIPE",
+          "LOADER",
+          "copy into ETL.LOADED_EVENTS (PAYLOAD) from (select $1 from @ETL.EVENTS_STAGE) file_format = (type = json)",
+          "YES",
+          "arn:aws:sqs:eu-west-1:000000000000:sf-snowpipe-e2e",
+          ".*[.]json",
+          "1765000000.000000000",
+          "Loads event files"
+        ]
+      ]
+    }
+  }
+}

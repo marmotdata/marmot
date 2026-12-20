@@ -1,0 +1,172 @@
+{
+  "id": "b46f53f1-6648-50da-809d-5a57b7862b5f",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:warehouses \\*/ .*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-warehouses",
+      "statementStatusUrl": "/api/v2/statements/e2e-warehouses",
+      "resultSetMetaData": {
+        "numRows": 2,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "created_on",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "state",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "type",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "size",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "min_cluster_count",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "max_cluster_count",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "running",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "queued",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "auto_suspend",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "auto_resume",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "resource_monitor",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "scaling_policy",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "comment",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 2
+          }
+        ]
+      },
+      "data": [
+        [
+          "1765000000.000000000",
+          "MARMOT_WH",
+          "STARTED",
+          "STANDARD",
+          "X-Small",
+          "1",
+          "1",
+          "1",
+          "0",
+          "60",
+          "true",
+          "null",
+          "STANDARD",
+          "SYSADMIN",
+          "Runs Marmot's statements"
+        ],
+        [
+          "1765000000.000000000",
+          "TRANSFORM_WH",
+          "STARTED",
+          "STANDARD",
+          "Small",
+          "1",
+          "2",
+          "0",
+          "0",
+          "300",
+          "true",
+          "MONTHLY_CAP",
+          "ECONOMY",
+          "SYSADMIN",
+          null
+        ]
+      ]
+    }
+  },
+  "scenarioName": "throttle",
+  "requiredScenarioState": "Served"
+}

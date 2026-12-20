@@ -1,0 +1,100 @@
+{
+  "id": "82cfbe7f-1be9-5ffa-9d19-4d9d44372b1d",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:functions \\*/ .*\"ANALYTICS\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-analytics-functions",
+      "statementStatusUrl": "/api/v2/statements/e2e-analytics-functions",
+      "resultSetMetaData": {
+        "numRows": 0,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "ROUTINE_SCHEMA",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ROUTINE_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ARGUMENT_SIGNATURE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "DATA_TYPE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ROUTINE_LANGUAGE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ROUTINE_OWNER",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "IS_SECURE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "IS_EXTERNAL",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "CREATED",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "COMMENT",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 0
+          }
+        ]
+      },
+      "data": []
+    }
+  }
+}

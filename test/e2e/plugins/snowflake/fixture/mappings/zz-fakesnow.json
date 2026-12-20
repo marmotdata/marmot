@@ -1,0 +1,10 @@
+{
+  "id": "e2e00000-0000-4000-8000-00000000fa4e",
+  "priority": 10,
+  "request": {
+    "urlPattern": "/api/v2/statements.*"
+  },
+  "response": {
+    "proxyBaseUrl": "http://fakesnow:64616"
+  }
+}

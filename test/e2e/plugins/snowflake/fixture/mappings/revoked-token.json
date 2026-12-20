@@ -1,0 +1,22 @@
+{
+  "id": "05d94d7f-3766-5a59-9081-bf5a727bb2b9",
+  "priority": 1,
+  "request": {
+    "urlPattern": "/api/v2/statements.*",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-revoked"
+      }
+    }
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "390303",
+      "message": "Invalid OAuth access token. [e2e]"
+    }
+  }
+}

@@ -170,6 +170,15 @@ var sourceTableLocators = map[string]sourceTableLocator{
 				backtickIdent(metaString(meta, "schema")) + "." + backtickIdent(metaString(meta, "table_name")))
 		},
 	},
+	// Snowflake queries reach every database the role can read, so names are fully qualified and always quoted, as Snowflake folds unquoted names to upper case.
+	"snowflake": {
+		label:    "Snowflake",
+		required: []string{"database", "schema", "table_name"},
+		statement: func(meta map[string]any, _ string) string {
+			return previewStatement(alwaysQuoteIdent(metaString(meta, "database")) + "." +
+				alwaysQuoteIdent(metaString(meta, "schema")) + "." + alwaysQuoteIdent(metaString(meta, "table_name")))
+		},
+	},
 }
 
 // queryDatabase pins a Postgres-wire source's tables to the database its

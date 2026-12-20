@@ -1,0 +1,36 @@
+{
+  "id": "0971fd54-641f-5fea-bbe5-4dce92e5454f",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:tasks \\*/ .*\"PIPELINES\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 202,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "333334",
+      "message": "Asynchronous execution in progress.",
+      "statementHandle": "e2e-pipelines-tasks-running",
+      "statementStatusUrl": "/api/v2/statements/e2e-pipelines-tasks-running"
+    }
+  }
+}

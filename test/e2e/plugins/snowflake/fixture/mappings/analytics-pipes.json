@@ -1,0 +1,95 @@
+{
+  "id": "14d5e9e6-c567-551b-bf92-43d4038f6d7d",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:pipes \\*/ .*\"ANALYTICS\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-analytics-pipes",
+      "statementStatusUrl": "/api/v2/statements/e2e-analytics-pipes",
+      "resultSetMetaData": {
+        "numRows": 0,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "PIPE_SCHEMA",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "PIPE_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "PIPE_OWNER",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "DEFINITION",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "IS_AUTOINGEST_ENABLED",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "NOTIFICATION_CHANNEL_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "PATTERN",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "CREATED",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "COMMENT",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 0
+          }
+        ]
+      },
+      "data": []
+    }
+  }
+}

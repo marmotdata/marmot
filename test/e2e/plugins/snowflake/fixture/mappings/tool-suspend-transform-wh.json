@@ -1,0 +1,61 @@
+{
+  "id": "d6e0f11d-72b2-5e3f-b8fe-04ec7b508ce6",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:suspend_warehouse \\*/ .*ALTER WAREHOUSE \"TRANSFORM_WH\" SUSPEND$.*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-tool-suspend-transform-wh",
+      "statementStatusUrl": "/api/v2/statements/e2e-tool-suspend-transform-wh",
+      "resultSetMetaData": {
+        "numRows": 1,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "status",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 1
+          }
+        ]
+      },
+      "data": [
+        [
+          "Statement executed successfully."
+        ]
+      ]
+    }
+  },
+  "scenarioName": "transform_wh",
+  "requiredScenarioState": "Started",
+  "newScenarioState": "Suspended"
+}

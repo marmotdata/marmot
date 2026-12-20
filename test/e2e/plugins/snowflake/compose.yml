@@ -1,0 +1,32 @@
+# The snowflake plugin test: fakesnow (an Apache-2.0 Snowflake emulator speaking the SQL API v2) holds the ANALYTICS database and the seeded SNOWFLAKE.ACCOUNT_USAGE views, and WireMock in front of it answers the statements fakesnow cannot run (tasks, streams, pipes, dynamic tables, warehouses, EXPLAIN and the tool statements) from fixture/mappings and passes everything else through (see README.md). Pinned by digest; the tag is a note.
+services:
+  fakesnow:
+    image: ghcr.io/tekumara/fakesnow@sha256:9b75f9c5ca2f133a9df887797d829caa524f6c0e83c773614e5adbc55e69bcff # ghcr.io/tekumara/fakesnow:0.14.2
+    command: ["fakesnow", "-s", "--host", "0.0.0.0", "--port", "64616"]
+    ports:
+      - "127.0.0.1::64616"
+    mem_limit: 512m
+    healthcheck:
+      # The image has no shell or curl; an unauthenticated statement answers 401 once the server is up.
+      test: ["CMD", "python", "-c", "import urllib.request,urllib.error\ntry: urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:64616/api/v2/statements', data=b'{}', method='POST'))\nexcept urllib.error.HTTPError as e: raise SystemExit(0 if e.code == 401 else 1)"]
+      interval: 1s
+      timeout: 3s
+      retries: 120
+  snowflake:
+    image: wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3
+    environment:
+      JAVA_OPTS: "-Xmx128m"
+    command: ["--port", "8080", "--disable-banner"]
+    volumes:
+      - ./fixture/mappings:/home/wiremock/mappings:ro
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 256m
+    depends_on:
+      fakesnow:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/__admin/health"]
+      interval: 1s
+      timeout: 3s
+      retries: 120

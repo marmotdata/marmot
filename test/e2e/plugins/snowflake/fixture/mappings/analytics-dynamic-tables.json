@@ -1,0 +1,89 @@
+{
+  "id": "f402d346-7706-5fc6-b4b4-cf2f90abf7e8",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:dynamic_tables \\*/ .*\"ANALYTICS\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-analytics-dynamic-tables",
+      "statementStatusUrl": "/api/v2/statements/e2e-analytics-dynamic-tables",
+      "resultSetMetaData": {
+        "numRows": 0,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "database_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "schema_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "target_lag",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "refresh_mode",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "warehouse",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "scheduling_state",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "text",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 0
+          }
+        ]
+      },
+      "data": []
+    }
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "id": "f8ab662f-6fdf-5662-a445-e1b4c454f710",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:streams \\*/ .*\"PIPELINES\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-pipelines-streams",
+      "statementStatusUrl": "/api/v2/statements/e2e-pipelines-streams",
+      "resultSetMetaData": {
+        "numRows": 1,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "created_on",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "database_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "schema_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "comment",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "table_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "source_type",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "type",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "mode",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 1
+          }
+        ]
+      },
+      "data": [
+        [
+          "1765000000.000000000",
+          "ORDERS_STREAM",
+          "PIPELINES",
+          "ETL",
+          "TRANSFORMER",
+          "New orders",
+          "ANALYTICS.RAW.ORDERS",
+          "Table",
+          "DELTA",
+          "APPEND_ONLY"
+        ]
+      ]
+    }
+  }
+}

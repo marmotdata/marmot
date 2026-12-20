@@ -1,0 +1,89 @@
+{
+  "id": "bf385266-e160-5b7a-bd01-ba51de5457cf",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:schemata \\*/ .*\"PIPELINES\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-pipelines-schemata",
+      "statementStatusUrl": "/api/v2/statements/e2e-pipelines-schemata",
+      "resultSetMetaData": {
+        "numRows": 1,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "SCHEMA_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "SCHEMA_OWNER",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "IS_TRANSIENT",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "IS_MANAGED_ACCESS",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "CREATED",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "COMMENT",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 1
+          }
+        ]
+      },
+      "data": [
+        [
+          "ETL",
+          "TRANSFORMER",
+          "NO",
+          "YES",
+          "1765000000.000000000",
+          "Pipelines that build the marts"
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "id": "4fd4752e-d491-5cb6-8ec7-4d2615dc7376",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:views \\*/ .*\"PIPELINES\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-pipelines-views",
+      "statementStatusUrl": "/api/v2/statements/e2e-pipelines-views",
+      "resultSetMetaData": {
+        "numRows": 1,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "TABLE_SCHEMA",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "TABLE_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "TABLE_OWNER",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "VIEW_DEFINITION",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "IS_SECURE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "CREATED",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "COMMENT",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 1
+          }
+        ]
+      },
+      "data": [
+        [
+          "ETL",
+          "ORDER_TOTALS_MV",
+          "TRANSFORMER",
+          "create materialized view ORDER_TOTALS_MV as select CUSTOMER_ID, sum(AMOUNT) as TOTAL from ANALYTICS.RAW.ORDERS group by CUSTOMER_ID",
+          "NO",
+          "1765000000.000000000",
+          null
+        ]
+      ]
+    }
+  }
+}

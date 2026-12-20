@@ -1,0 +1,100 @@
+{
+  "id": "5fbd8716-35e7-53df-9ee8-8ae12a841c6a",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:dynamic_tables \\*/ .*\"PIPELINES\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-pipelines-dynamic-tables",
+      "statementStatusUrl": "/api/v2/statements/e2e-pipelines-dynamic-tables",
+      "resultSetMetaData": {
+        "numRows": 1,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "database_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "schema_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "target_lag",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "refresh_mode",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "warehouse",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "scheduling_state",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "text",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 1
+          }
+        ]
+      },
+      "data": [
+        [
+          "ORDERS_DAILY",
+          "PIPELINES",
+          "ETL",
+          "1 hour",
+          "INCREMENTAL",
+          "TRANSFORM_WH",
+          "RUNNING",
+          "create dynamic table ORDERS_DAILY target_lag = '1 hour' warehouse = TRANSFORM_WH as select date_trunc(day, PLACED_AT) as DAY, count(*) as ORDER_COUNT from ANALYTICS.RAW.ORDERS group by 1"
+        ]
+      ]
+    }
+  }
+}

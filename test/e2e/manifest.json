@@ -964,6 +964,18 @@
       ],
       "notes": "Databricks workspace REST fake (Unity Catalog, Jobs, Pipelines, SQL Warehouses, Lakeview, lineage tracking); https host with test CA",
       "proxy": true
+    },
+    "snowflake": {
+      "group": "analytics",
+      "tier": "B",
+      "family": "fakesnow",
+      "gate": true,
+      "mem_mb": 768,
+      "images": [
+        "ghcr.io/tekumara/fakesnow@sha256:9b75f9c5ca2f133a9df887797d829caa524f6c0e83c773614e5adbc55e69bcff # ghcr.io/tekumara/fakesnow:0.14.2",
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "fakesnow (SQL API v2 emulator) for inventory, ACCOUNT_USAGE lineage, query and preview; WireMock in front (tier C) for tasks, streams, pipes, dynamic tables, warehouses, EXPLAIN and the tool statements fakesnow cannot run; tools driven over the plugin protocol by fixture/toolcall"
     }
   },
   "suites": {

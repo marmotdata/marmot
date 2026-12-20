@@ -1,0 +1,167 @@
+{
+  "id": "31e8ad60-d6fe-5af9-9557-6ddd913f3d6d",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:tables \\*/ .*\"PIPELINES\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-pipelines-tables",
+      "statementStatusUrl": "/api/v2/statements/e2e-pipelines-tables",
+      "resultSetMetaData": {
+        "numRows": 3,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "TABLE_SCHEMA",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "TABLE_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "TABLE_OWNER",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "TABLE_TYPE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "IS_TRANSIENT",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "IS_DYNAMIC",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "IS_ICEBERG",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "CLUSTERING_KEY",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ROW_COUNT",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "BYTES",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "RETENTION_TIME",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "CREATED",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "COMMENT",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 3
+          }
+        ]
+      },
+      "data": [
+        [
+          "ETL",
+          "LOADED_EVENTS",
+          "LOADER",
+          "BASE TABLE",
+          "YES",
+          "NO",
+          "NO",
+          "LINEAR(LOADED_AT)",
+          "100",
+          "8192",
+          "0",
+          "1765000000.000000000",
+          "Raw events loaded by Snowpipe"
+        ],
+        [
+          "ETL",
+          "ORDERS_DAILY",
+          "TRANSFORMER",
+          "BASE TABLE",
+          "NO",
+          "YES",
+          "NO",
+          null,
+          "30",
+          "2048",
+          "1",
+          "1765000000.000000000",
+          "Daily order counts"
+        ],
+        [
+          "ETL",
+          "ORDER_TOTALS_MV",
+          "TRANSFORMER",
+          "MATERIALIZED VIEW",
+          "NO",
+          "NO",
+          "NO",
+          null,
+          "5",
+          "512",
+          "1",
+          "1765000000.000000000",
+          null
+        ]
+      ]
+    }
+  }
+}

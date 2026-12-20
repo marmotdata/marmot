@@ -1,0 +1,119 @@
+{
+  "id": "1c4378ab-5a08-5d93-be66-57aa02f37b75",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:stages \\*/ .*\"PIPELINES\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-pipelines-stages",
+      "statementStatusUrl": "/api/v2/statements/e2e-pipelines-stages",
+      "resultSetMetaData": {
+        "numRows": 1,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "created_on",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "database_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "schema_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "url",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "type",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "cloud",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "region",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "storage_integration",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "comment",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 1
+          }
+        ]
+      },
+      "data": [
+        [
+          "1765000000.000000000",
+          "EVENTS_STAGE",
+          "PIPELINES",
+          "ETL",
+          "",
+          "INTERNAL",
+          null,
+          null,
+          null,
+          "LOADER",
+          "Event files"
+        ]
+      ]
+    }
+  }
+}

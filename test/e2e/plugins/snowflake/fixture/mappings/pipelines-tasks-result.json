@@ -1,0 +1,128 @@
+{
+  "id": "efabea69-7434-5002-8caf-cd013ab51dea",
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/v2/statements/e2e-pipelines-tasks-running",
+    "headers": {
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-pipelines-tasks-running",
+      "statementStatusUrl": "/api/v2/statements/e2e-pipelines-tasks-running",
+      "resultSetMetaData": {
+        "numRows": 2,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "created_on",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "database_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "schema_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "comment",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "warehouse",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "schedule",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "predecessors",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "state",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "definition",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "condition",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 2
+          }
+        ]
+      },
+      "data": [
+        [
+          "1765000000.000000000",
+          "BUILD_DAILY",
+          "PIPELINES",
+          "ETL",
+          "TRANSFORMER",
+          "Builds daily revenue",
+          "TRANSFORM_WH",
+          "USING CRON 0 6 * * * UTC",
+          "[]",
+          "started",
+          "insert into ANALYTICS.MART.DAILY_REVENUE select date_trunc(day, PLACED_AT), sum(AMOUNT) from ANALYTICS.RAW.ORDERS group by 1",
+          null
+        ],
+        [
+          "1765000000.000000000",
+          "NOTIFY_DONE",
+          "PIPELINES",
+          "ETL",
+          "TRANSFORMER",
+          null,
+          "TRANSFORM_WH",
+          null,
+          "[\n  \"PIPELINES.ETL.BUILD_DAILY\"\n]",
+          "suspended",
+          "select 1",
+          null
+        ]
+      ]
+    }
+  }
+}

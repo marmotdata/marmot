@@ -1,0 +1,101 @@
+{
+  "id": "0e3ae643-f560-5977-8e7f-72b657a78671",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:procedures \\*/ .*\"PIPELINES\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-pipelines-procedures",
+      "statementStatusUrl": "/api/v2/statements/e2e-pipelines-procedures",
+      "resultSetMetaData": {
+        "numRows": 1,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "ROUTINE_SCHEMA",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ROUTINE_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ARGUMENT_SIGNATURE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "DATA_TYPE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ROUTINE_LANGUAGE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ROUTINE_OWNER",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "CREATED",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "COMMENT",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 1
+          }
+        ]
+      },
+      "data": [
+        [
+          "ETL",
+          "REFRESH_ALL",
+          "()",
+          "VARCHAR",
+          "SQL",
+          "TRANSFORMER",
+          "1765000000.000000000",
+          null
+        ]
+      ]
+    }
+  }
+}

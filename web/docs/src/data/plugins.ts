@@ -526,6 +526,12 @@ export const plugins: Plugin[] = [
     icon: "logos:slack-icon",
   },
   {
+    id: "snowflake",
+    name: "Snowflake",
+    description: "Discover databases, tables, views, pipelines and warehouses from Snowflake, with lineage from its access history",
+    icon: "logos:snowflake-icon",
+  },
+  {
     id: "sns",
     name: "SNS",
     description: "Discover SNS topics from AWS accounts",

@@ -1,0 +1,110 @@
+{
+  "id": "f8b0b81a-a278-5347-8b27-2977083dc906",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:tasks \\*/ .*\"ANALYTICS\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-analytics-tasks",
+      "statementStatusUrl": "/api/v2/statements/e2e-analytics-tasks",
+      "resultSetMetaData": {
+        "numRows": 0,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "created_on",
+            "type": "timestamp_ltz",
+            "nullable": true,
+            "scale": 9
+          },
+          {
+            "name": "name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "database_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "schema_name",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "owner",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "comment",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "warehouse",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "schedule",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "predecessors",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "state",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "definition",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "condition",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 0
+          }
+        ]
+      },
+      "data": []
+    }
+  }
+}

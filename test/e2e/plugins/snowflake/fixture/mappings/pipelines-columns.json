@@ -1,0 +1,191 @@
+{
+  "id": "87b534e3-e02f-52cd-8ef5-e2f172db1fd6",
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/v2/statements",
+    "headers": {
+      "X-Snowflake-Authorization-Token-Type": {
+        "equalTo": "PROGRAMMATIC_ACCESS_TOKEN"
+      },
+      "Authorization": {
+        "equalTo": "Bearer e2e-pat"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": {
+          "expression": "$.statement",
+          "matches": "(?s)/\\* marmot:columns \\*/ .*\"PIPELINES\".*"
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "code": "090001",
+      "sqlState": "00000",
+      "message": "Statement executed successfully.",
+      "statementHandle": "e2e-pipelines-columns",
+      "statementStatusUrl": "/api/v2/statements/e2e-pipelines-columns",
+      "resultSetMetaData": {
+        "numRows": 6,
+        "format": "jsonv2",
+        "rowType": [
+          {
+            "name": "TABLE_SCHEMA",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "TABLE_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "COLUMN_NAME",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "ORDINAL_POSITION",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "DATA_TYPE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "CHARACTER_MAXIMUM_LENGTH",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "NUMERIC_PRECISION",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "NUMERIC_SCALE",
+            "type": "fixed",
+            "nullable": true,
+            "precision": 38,
+            "scale": 0
+          },
+          {
+            "name": "IS_NULLABLE",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "COLUMN_DEFAULT",
+            "type": "text",
+            "nullable": true
+          },
+          {
+            "name": "COMMENT",
+            "type": "text",
+            "nullable": true
+          }
+        ],
+        "partitionInfo": [
+          {
+            "rowCount": 6
+          }
+        ]
+      },
+      "data": [
+        [
+          "ETL",
+          "LOADED_EVENTS",
+          "PAYLOAD",
+          "1",
+          "VARIANT",
+          null,
+          null,
+          null,
+          "YES",
+          null,
+          "Event JSON"
+        ],
+        [
+          "ETL",
+          "LOADED_EVENTS",
+          "LOADED_AT",
+          "2",
+          "TIMESTAMP_LTZ",
+          null,
+          null,
+          null,
+          "NO",
+          "CURRENT_TIMESTAMP()",
+          null
+        ],
+        [
+          "ETL",
+          "ORDERS_DAILY",
+          "DAY",
+          "1",
+          "DATE",
+          null,
+          null,
+          null,
+          "YES",
+          null,
+          null
+        ],
+        [
+          "ETL",
+          "ORDERS_DAILY",
+          "ORDER_COUNT",
+          "2",
+          "NUMBER",
+          null,
+          "18",
+          "0",
+          "YES",
+          null,
+          null
+        ],
+        [
+          "ETL",
+          "ORDER_TOTALS_MV",
+          "CUSTOMER_ID",
+          "1",
+          "NUMBER",
+          null,
+          "38",
+          "0",
+          "YES",
+          null,
+          null
+        ],
+        [
+          "ETL",
+          "ORDER_TOTALS_MV",
+          "TOTAL",
+          "2",
+          "NUMBER",
+          null,
+          "38",
+          "2",
+          "YES",
+          null,
+          null
+        ]
+      ]
+    }
+  }
+}
