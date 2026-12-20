@@ -1,0 +1,618 @@
+{
+  "plugin": "databricks",
+  "trace": [
+    "expected.json was written from the fixture (plugins/databricks/databricks/testdata/workspace.json, which generates fixture/mappings/databricks.json) by the mapping below, before the first run (R-TEST-3)",
+    "databricks/source.go parseConfig/applyDefaults: the test sets host https://e2e-test.cloud.databricks.com, client_id/client_secret, include_column_lineage true and zone; every other switch takes its default (include_* true, lineage_source api, exclude_catalogs system, __databricks_internal, samples, page_size 100, run_history_limit 25)",
+    "databricks/client.go newClient: client_id + client_secret sign in with clientcredentials at <host>/oidc/v1/token (scope all-apis, Basic auth), one token for the run; every call carries Bearer e2e-oauth-token",
+    "databricks/uc.go: GET /api/2.1/unity-catalog/catalogs (system excluded), schemas (information_schema skipped, so schema_count 1), tables in two pages via next_page_token (table_count 4), volumes, functions, models and models/<name>/versions; every listing passes max_results=100",
+    "databricks/assets.go catalogAsset/tableAsset/volumeAsset/functionAsset/modelAsset: metadata keys as the Unity Catalog plugin gives them (catalog_type added), times from epoch ms as RFC 3339 UTC, columns ordered by position with type_name, partition_index and is_primary_key from the primary key constraint; VIEW and MATERIALIZED_VIEW are View assets; MRNs mrn://asset/<type>/unity-catalog@zone/<catalog.schema.name>",
+    "databricks/workspace.go jobAsset: GET /api/2.2/jobs/list expand_tasks=true limit=100; metadata job_id, creator, run_as, created_at, format, max_concurrent_runs, schedule*, job_tags, task_count, task_types (sorted task kinds), notebook_paths, warehouse_ids (sql_task); description settings.description; MRN mrn://asset/job/databricks@zone/<job_id>",
+    "databricks/workspace.go pipelineAsset: GET /api/2.0/pipelines max_results=100 then /api/2.0/pipelines/<id>; metadata pipeline_id, continuous, development, serverless, catalog, target_schema (spec.schema), channel, edition, creator, run_as, libraries; state and health are left out because they change between runs",
+    "databricks/workspace.go warehouseAsset: GET /api/2.0/sql/warehouses; metadata warehouse_id, serverless, photon, cluster_size, warehouse_type, creator, min/max_num_clusters, auto_stop_mins, channel.name, warehouse_tags; state, num_clusters and sessions left out",
+    "databricks/workspace.go dashboardAsset: GET /api/2.0/lakeview/dashboards page_size=100; metadata dashboard_id, path, parent_path, warehouse_id, lifecycle_state, created_at/updated_at as the API writes them",
+    "databricks/workspace.go run history: GET /api/2.2/jobs/runs/list job_id limit=25 for each job (not checked here; the unit tests cover it)",
+    "databricks/lineage.go buildReferenceLineage: CONTAINS from the catalog to each table, view, volume, function and model; VIEW_OF from view_dependencies (order_summary <- orders, customers; daily_revenue <- orders from its view_definition); FOREIGN_KEY orders -> customers from the foreign key constraint",
+    "databricks/lineage.go buildWorkspaceLineage: job 1002's pipeline_task gives job -RUNS-> pipeline; daily_revenue's pipelines.pipelineId property gives pipeline -PRODUCES-> daily_revenue",
+    "databricks/lineage.go addStorageEdge: s3://shop-lake/... on orders, customers and raw_files gives bucket FEEDS edges; no bucket is catalogued, so they are unresolved_lineage",
+    "databricks/lineage.go apiLineage: GET /api/2.0/lineage-tracking/table-lineage with body {table_name, include_entity_lineage: true} per table; orders' upstream customers (jobInfos 1001) gives customers -FEEDS-> orders, customers -FEEDS-> job 1001 and job 1001 -PRODUCES-> orders; the notebookInfos entry is not an asset; edges already given as VIEW_OF are not repeated as FEEDS; orders' downstream finance.reporting.ledger is not catalogued, so it is unresolved; daily_revenue's dashboardInfos gives daily_revenue -FEEDS-> dashboard; queryInfos are skipped",
+    "databricks/lineage.go apiColumnLineage: GET /api/2.0/lineage-tracking/column-lineage {table_name, column_name} for each column of each own table; upstream_cols attach to the edge between the two tables (VIEW_OF or FEEDS) as from_columns [upstream] -> to_column; transform and confidence are not set, so they read back empty and 0",
+    "run counts: 13 assets (catalog, 2 tables, 2 views, volume, function, model, 2 jobs, pipeline, warehouse, dashboard); 17 resolved lineage edges",
+    "removal (fixture/remove): jobs/list no longer returns job 1002, so its asset and its RUNS edge go",
+    "break (fixture/break): the catalog's comment changes, so its description and metadata no longer match"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "type": "Catalog",
+      "name": "shop",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "Shop catalog",
+      "tags": [],
+      "metadata": {
+        "catalog_name": "shop",
+        "schema_count": 1,
+        "table_count": 4,
+        "comment": "Shop catalog",
+        "owner": "data-platform",
+        "catalog_id": "a6f0c1d2-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
+        "catalog_type": "MANAGED_CATALOG",
+        "properties": {
+          "team": "data"
+        },
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "One row per order",
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "table_name": "orders",
+        "table_type": "MANAGED",
+        "data_source_format": "DELTA",
+        "storage_location": "s3://shop-lake/__unitystorage/catalogs/a6f0/tables/7d1e",
+        "owner": "data-platform",
+        "comment": "One row per order",
+        "table_id": "7d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+        "properties": {
+          "delta.enableChangeDataFeed": "true"
+        },
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z",
+        "partition_columns": [
+          "order_date"
+        ],
+        "primary_key": [
+          "id"
+        ],
+        "foreign_keys": [
+          {
+            "columns": [
+              "customer_id"
+            ],
+            "parent_table": "shop.sales.customers",
+            "parent_columns": [
+              "id"
+            ],
+            "name": "orders_customer_fk"
+          }
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "type_name": "LONG",
+          "is_primary_key": true,
+          "description": "Order key"
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "bigint",
+          "is_nullable": true,
+          "type_name": "LONG"
+        },
+        {
+          "column_name": "amount",
+          "data_type": "decimal(10,2)",
+          "is_nullable": true,
+          "type_name": "DECIMAL",
+          "description": "Order total"
+        },
+        {
+          "column_name": "order_date",
+          "data_type": "date",
+          "is_nullable": true,
+          "type_name": "DATE",
+          "partition_index": 0
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "One row per customer",
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "table_name": "customers",
+        "table_type": "EXTERNAL",
+        "data_source_format": "PARQUET",
+        "storage_location": "s3://shop-lake/raw/customers",
+        "owner": "data-platform",
+        "comment": "One row per customer",
+        "table_id": "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "bigint",
+          "is_nullable": false,
+          "type_name": "LONG"
+        },
+        {
+          "column_name": "email",
+          "data_type": "string",
+          "is_nullable": true,
+          "type_name": "STRING",
+          "description": "Contact email"
+        },
+        {
+          "column_name": "country",
+          "data_type": "string",
+          "is_nullable": true,
+          "type_name": "STRING"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.order_summary",
+      "type": "View",
+      "name": "order_summary",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "Revenue by day and country",
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "table_name": "order_summary",
+        "table_type": "VIEW",
+        "owner": "data-platform",
+        "comment": "Revenue by day and country",
+        "table_id": "3d4e5f6a-7b8c-4d9e-8f01-2b3c4d5e6f7a",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "columns": [
+        {
+          "column_name": "order_date",
+          "data_type": "date",
+          "is_nullable": true,
+          "type_name": "DATE"
+        },
+        {
+          "column_name": "country",
+          "data_type": "string",
+          "is_nullable": true,
+          "type_name": "STRING"
+        },
+        {
+          "column_name": "revenue",
+          "data_type": "decimal(20,2)",
+          "is_nullable": true,
+          "type_name": "DECIMAL"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.daily_revenue",
+      "type": "View",
+      "name": "daily_revenue",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "table_name": "daily_revenue",
+        "table_type": "MATERIALIZED_VIEW",
+        "data_source_format": "DELTA",
+        "owner": "data-platform",
+        "table_id": "4e5f6a7b-8c9d-4e0f-9a12-3c4d5e6f7a8b",
+        "properties": {
+          "pipelines.pipelineId": "8c1f2a3b-4d5e-4f60-9a7b-0c1d2e3f4a5b"
+        },
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      },
+      "columns": [
+        {
+          "column_name": "order_date",
+          "data_type": "date",
+          "is_nullable": true,
+          "type_name": "DATE"
+        },
+        {
+          "column_name": "revenue",
+          "data_type": "decimal(20,2)",
+          "is_nullable": true,
+          "type_name": "DECIMAL"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/volume/unity-catalog@${ZONE}/shop.sales.raw_files",
+      "type": "Volume",
+      "name": "raw_files",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "Landing zone for raw drops",
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "volume_name": "raw_files",
+        "volume_type": "EXTERNAL",
+        "storage_location": "s3://shop-lake/landing",
+        "comment": "Landing zone for raw drops",
+        "owner": "data-platform",
+        "volume_id": "5f6a7b8c-9d0e-4f1a-8b23-4d5e6f7a8b9c",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/function/unity-catalog@${ZONE}/shop.sales.mask_email",
+      "type": "Function",
+      "name": "mask_email",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "Masks the local part of an email address",
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "function_name": "mask_email",
+        "parameters": [
+          "email string"
+        ],
+        "return_type": "string",
+        "routine_body": "SQL",
+        "language": "SQL",
+        "is_deterministic": true,
+        "sql_data_access": "CONTAINS_SQL",
+        "comment": "Masks the local part of an email address",
+        "owner": "data-platform",
+        "function_id": "6a7b8c9d-0e1f-4a2b-9c34-5e6f7a8b9c0d",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/unity-catalog@${ZONE}/shop.sales.churn",
+      "type": "Model",
+      "name": "churn",
+      "providers": [
+        "Unity Catalog"
+      ],
+      "description": "Customer churn classifier",
+      "tags": [],
+      "metadata": {
+        "catalog": "shop",
+        "schema": "sales",
+        "model_name": "churn",
+        "version_count": 2,
+        "comment": "Customer churn classifier",
+        "owner": "ml-team",
+        "storage_location": "s3://shop-lake/__unitystorage/catalogs/a6f0/models/9e8d",
+        "model_id": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-02T00:00:00Z",
+        "latest_version": 2,
+        "versions": {
+          "1": "READY",
+          "2": "PENDING_REGISTRATION"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/databricks@${ZONE}/1001",
+      "type": "Job",
+      "name": "load_orders",
+      "providers": [
+        "Databricks"
+      ],
+      "description": "Loads orders from the landing zone",
+      "tags": [],
+      "metadata": {
+        "job_id": "1001",
+        "creator": "ada@example.com",
+        "run_as": "etl@example.com",
+        "created_at": "2026-01-01T00:00:00Z",
+        "format": "MULTI_TASK",
+        "max_concurrent_runs": 1,
+        "schedule": "0 0 2 * * ?",
+        "schedule_timezone": "UTC",
+        "schedule_pause_status": "UNPAUSED",
+        "job_tags": {
+          "team": "data"
+        },
+        "task_count": 1,
+        "task_types": [
+          "notebook_task"
+        ],
+        "notebook_paths": [
+          "/Repos/etl/load_orders"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/databricks@${ZONE}/1002",
+      "type": "Job",
+      "name": "refresh_revenue",
+      "providers": [
+        "Databricks"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "job_id": "1002",
+        "creator": "ada@example.com",
+        "run_as": "etl@example.com",
+        "created_at": "2026-01-02T00:00:00Z",
+        "format": "MULTI_TASK",
+        "max_concurrent_runs": 1,
+        "task_count": 2,
+        "task_types": [
+          "pipeline_task",
+          "sql_task"
+        ],
+        "warehouse_ids": [
+          "4b9b953939869799"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/databricks@${ZONE}/8c1f2a3b-4d5e-4f60-9a7b-0c1d2e3f4a5b",
+      "type": "Pipeline",
+      "name": "revenue_pipeline",
+      "providers": [
+        "Databricks"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "pipeline_id": "8c1f2a3b-4d5e-4f60-9a7b-0c1d2e3f4a5b",
+        "continuous": false,
+        "development": false,
+        "serverless": true,
+        "catalog": "shop",
+        "target_schema": "sales",
+        "channel": "CURRENT",
+        "edition": "ADVANCED",
+        "creator": "ada@example.com",
+        "run_as": "etl@example.com",
+        "libraries": [
+          "/Repos/etl/revenue_dlt"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/warehouse/databricks@${ZONE}/4b9b953939869799",
+      "type": "Warehouse",
+      "name": "Shop warehouse",
+      "providers": [
+        "Databricks"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "warehouse_id": "4b9b953939869799",
+        "serverless": true,
+        "photon": true,
+        "cluster_size": "Small",
+        "warehouse_type": "PRO",
+        "creator": "ada@example.com",
+        "min_num_clusters": 1,
+        "max_num_clusters": 2,
+        "auto_stop_mins": 10,
+        "channel": "CHANNEL_NAME_CURRENT",
+        "warehouse_tags": {
+          "team": "data"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/dashboard/databricks@${ZONE}/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+      "type": "Dashboard",
+      "name": "Revenue",
+      "providers": [
+        "Databricks"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "dashboard_id": "01f0a1b2c3d4e5f60718293a4b5c6d7e",
+        "path": "/Users/ada@example.com/Revenue.lvdash.json",
+        "parent_path": "/Users/ada@example.com",
+        "warehouse_id": "4b9b953939869799",
+        "lifecycle_state": "ACTIVE",
+        "created_at": "2026-01-02T10:00:00.000Z",
+        "updated_at": "2026-01-03T09:30:00.000Z"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.order_summary",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.daily_revenue",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/volume/unity-catalog@${ZONE}/shop.sales.raw_files",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/function/unity-catalog@${ZONE}/shop.sales.mask_email",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/catalog/unity-catalog@${ZONE}/shop",
+      "target": "mrn://asset/model/unity-catalog@${ZONE}/shop.sales.churn",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.customers",
+      "type": "FOREIGN_KEY"
+    },
+    {
+      "source": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.order_summary",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "order_date"
+          ],
+          "to_column": "order_date",
+          "transform": "",
+          "confidence": 0
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "revenue",
+          "transform": "",
+          "confidence": 0
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.customers",
+      "target": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.order_summary",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "country"
+          ],
+          "to_column": "country",
+          "transform": "",
+          "confidence": 0
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.daily_revenue",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "order_date"
+          ],
+          "to_column": "order_date",
+          "transform": "",
+          "confidence": 0
+        },
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "revenue",
+          "transform": "",
+          "confidence": 0
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/job/databricks@${ZONE}/1002",
+      "target": "mrn://asset/pipeline/databricks@${ZONE}/8c1f2a3b-4d5e-4f60-9a7b-0c1d2e3f4a5b",
+      "type": "RUNS"
+    },
+    {
+      "source": "mrn://asset/pipeline/databricks@${ZONE}/8c1f2a3b-4d5e-4f60-9a7b-0c1d2e3f4a5b",
+      "target": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.daily_revenue",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.customers",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "type": "FEEDS",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "customer_id",
+          "transform": "",
+          "confidence": 0
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.customers",
+      "target": "mrn://asset/job/databricks@${ZONE}/1001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/job/databricks@${ZONE}/1001",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/view/unity-catalog@${ZONE}/shop.sales.daily_revenue",
+      "target": "mrn://asset/dashboard/databricks@${ZONE}/01f0a1b2c3d4e5f60718293a4b5c6d7e",
+      "type": "FEEDS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/bucket/s3/shop-lake",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/bucket/s3/shop-lake",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.customers",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/bucket/s3/shop-lake",
+      "target": "mrn://asset/volume/unity-catalog@${ZONE}/shop.sales.raw_files",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/unity-catalog@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/table/unity-catalog@${ZONE}/finance.reporting.ledger",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 13,
+    "lineage_created": 17
+  }
+}

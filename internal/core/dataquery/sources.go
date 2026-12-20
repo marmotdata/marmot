@@ -161,6 +161,15 @@ var sourceTableLocators = map[string]sourceTableLocator{
 				bigqueryIdent(metaString(meta, "dataset_id")) + "." + bigqueryIdent(metaString(meta, "table_id")) + "`")
 		},
 	},
+	// Databricks reads every catalog the warehouse's principal may, so names are catalog.schema.table, each part in backticks.
+	"databricks": {
+		label:    "Databricks",
+		required: []string{"catalog", "schema", "table_name"},
+		statement: func(meta map[string]any, _ string) string {
+			return previewStatement(backtickIdent(metaString(meta, "catalog")) + "." +
+				backtickIdent(metaString(meta, "schema")) + "." + backtickIdent(metaString(meta, "table_name")))
+		},
+	},
 }
 
 // queryDatabase pins a Postgres-wire source's tables to the database its

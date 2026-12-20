@@ -54,6 +54,7 @@ func TestPreviewStatementsPerDialect(t *testing.T) {
 		{"duckdb", map[string]any{"schema": "sales", "table_name": "revenue_by_country"}, "SELECT *\nFROM sales.revenue_by_country\nLIMIT 10"},
 		{"bigquery", map[string]any{"project_id": "p-41j1", "dataset_id": "telemetry", "table_id": "tenants_daily"}, "SELECT *\nFROM `p-41j1.telemetry.tenants_daily`\nLIMIT 10"},
 		{"bigquery", map[string]any{"project_id": "p", "dataset_id": "d", "table_id": "a`b"}, "SELECT *\nFROM `p.d.a\\`b`\nLIMIT 10"},
+		{"databricks", map[string]any{"catalog": "shop", "schema": "sales", "table_name": "or`ders"}, "SELECT *\nFROM `shop`.`sales`.`or``ders`\nLIMIT 10"},
 	}
 	for _, c := range cases {
 		locator, ok := sourceTableLocators[c.plugin]

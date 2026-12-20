@@ -1,0 +1,78 @@
+{
+  "mappings": [
+    {
+      "name": "removed: jobs",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.2/jobs/list",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "expand_tasks": {
+            "equalTo": "true"
+          },
+          "limit": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "jobs": [
+            {
+              "job_id": 1001,
+              "creator_user_name": "ada@example.com",
+              "run_as_user_name": "etl@example.com",
+              "created_time": 1767225600000,
+              "settings": {
+                "name": "load_orders",
+                "description": "Loads orders from the landing zone",
+                "tags": {
+                  "team": "data"
+                },
+                "email_notifications": {},
+                "timeout_seconds": 0,
+                "schedule": {
+                  "quartz_cron_expression": "0 0 2 * * ?",
+                  "timezone_id": "UTC",
+                  "pause_status": "UNPAUSED"
+                },
+                "max_concurrent_runs": 1,
+                "tasks": [
+                  {
+                    "task_key": "load",
+                    "notebook_task": {
+                      "notebook_path": "/Repos/etl/load_orders",
+                      "source": "WORKSPACE"
+                    },
+                    "existing_cluster_id": "1218-120000-abcd1234",
+                    "timeout_seconds": 0
+                  }
+                ],
+                "format": "MULTI_TASK",
+                "queue": {
+                  "enabled": true
+                }
+              }
+            }
+          ],
+          "has_more": false
+        }
+      }
+    }
+  ]
+}

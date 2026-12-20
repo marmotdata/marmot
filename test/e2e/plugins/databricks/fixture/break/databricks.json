@@ -1,0 +1,74 @@
+{
+  "mappings": [
+    {
+      "name": "broken: catalogs",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.1/unity-catalog/catalogs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "max_results": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "catalogs": [
+            {
+              "name": "shop",
+              "owner": "data-platform",
+              "comment": "Renamed catalog",
+              "properties": {
+                "team": "data"
+              },
+              "storage_root": "s3://shop-lake/__unitystorage",
+              "catalog_type": "MANAGED_CATALOG",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "created_at": 1767225600000,
+              "created_by": "ada@example.com",
+              "updated_at": 1767312000000,
+              "updated_by": "ada@example.com",
+              "isolation_mode": "OPEN",
+              "full_name": "shop",
+              "securable_type": "CATALOG",
+              "securable_kind": "CATALOG_STANDARD",
+              "id": "a6f0c1d2-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
+              "browse_only": false
+            },
+            {
+              "name": "system",
+              "owner": "System user",
+              "comment": "System catalog (auto-created)",
+              "catalog_type": "SYSTEM_CATALOG",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "created_at": 1767225600000,
+              "updated_at": 1767225600000,
+              "isolation_mode": "OPEN",
+              "full_name": "system",
+              "securable_type": "CATALOG",
+              "securable_kind": "CATALOG_SYSTEM",
+              "id": "0b1c2d3e-4f5a-4b6c-8d7e-8f9a0b1c2d3e",
+              "browse_only": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

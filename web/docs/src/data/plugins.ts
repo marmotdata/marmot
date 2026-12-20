@@ -133,6 +133,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Dagster",
   },
   {
+    id: "databricks",
+    name: "Databricks",
+    description: "Discover Unity Catalog tables, jobs, pipelines, SQL warehouses and dashboards from a Databricks workspace, with their lineage",
+    icon: "simple-icons:databricks",
+  },
+  {
     id: "dbt",
     name: "DBT",
     description: "Ingest metadata from DBT (Data Build Tool) projects including models, tests, and lineage",

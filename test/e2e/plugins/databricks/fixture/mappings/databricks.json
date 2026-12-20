@@ -1,0 +1,1889 @@
+{
+  "mappings": [
+    {
+      "name": "oauth token",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/oidc/v1/token",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLWNsaWVudDplMmUtc2VjcmV0"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "contains": "grant_type=client_credentials"
+          },
+          {
+            "contains": "scope=all-apis"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "access_token": "e2e-oauth-token",
+          "token_type": "Bearer",
+          "expires_in": 3600,
+          "scope": "all-apis"
+        }
+      }
+    },
+    {
+      "name": "catalogs",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.1/unity-catalog/catalogs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "max_results": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "catalogs": [
+            {
+              "name": "shop",
+              "owner": "data-platform",
+              "comment": "Shop catalog",
+              "properties": {
+                "team": "data"
+              },
+              "storage_root": "s3://shop-lake/__unitystorage",
+              "catalog_type": "MANAGED_CATALOG",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "created_at": 1767225600000,
+              "created_by": "ada@example.com",
+              "updated_at": 1767312000000,
+              "updated_by": "ada@example.com",
+              "isolation_mode": "OPEN",
+              "full_name": "shop",
+              "securable_type": "CATALOG",
+              "securable_kind": "CATALOG_STANDARD",
+              "id": "a6f0c1d2-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
+              "browse_only": false
+            },
+            {
+              "name": "system",
+              "owner": "System user",
+              "comment": "System catalog (auto-created)",
+              "catalog_type": "SYSTEM_CATALOG",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "created_at": 1767225600000,
+              "updated_at": 1767225600000,
+              "isolation_mode": "OPEN",
+              "full_name": "system",
+              "securable_type": "CATALOG",
+              "securable_kind": "CATALOG_SYSTEM",
+              "id": "0b1c2d3e-4f5a-4b6c-8d7e-8f9a0b1c2d3e",
+              "browse_only": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "schemas of shop",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.1/unity-catalog/schemas",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "catalog_name": {
+            "equalTo": "shop"
+          },
+          "max_results": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "schemas": [
+            {
+              "name": "information_schema",
+              "catalog_name": "shop",
+              "owner": "System user",
+              "comment": "Information schema (auto-created)",
+              "full_name": "shop.information_schema",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "created_at": 1767225600000,
+              "updated_at": 1767225600000
+            },
+            {
+              "name": "sales",
+              "catalog_name": "shop",
+              "owner": "data-platform",
+              "comment": "Sales data",
+              "full_name": "shop.sales",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "created_at": 1767225600000,
+              "updated_at": 1767312000000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "tables page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.1/unity-catalog/tables",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "catalog_name": {
+            "equalTo": "shop"
+          },
+          "schema_name": {
+            "equalTo": "sales"
+          },
+          "max_results": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "tables": [
+            {
+              "name": "orders",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "full_name": "shop.sales.orders",
+              "table_type": "MANAGED",
+              "columns": [
+                {
+                  "name": "id",
+                  "type_text": "bigint",
+                  "type_name": "LONG",
+                  "position": 0,
+                  "nullable": false,
+                  "type_json": "{\"name\": \"id\", \"type\": \"bigint\", \"nullable\": false, \"metadata\": {}}",
+                  "comment": "Order key"
+                },
+                {
+                  "name": "customer_id",
+                  "type_text": "bigint",
+                  "type_name": "LONG",
+                  "position": 1,
+                  "nullable": true,
+                  "type_json": "{\"name\": \"customer_id\", \"type\": \"bigint\", \"nullable\": true, \"metadata\": {}}"
+                },
+                {
+                  "name": "amount",
+                  "type_text": "decimal(10,2)",
+                  "type_name": "DECIMAL",
+                  "position": 2,
+                  "nullable": true,
+                  "type_json": "{\"name\": \"amount\", \"type\": \"decimal(10,2)\", \"nullable\": true, \"metadata\": {}}",
+                  "comment": "Order total"
+                },
+                {
+                  "name": "order_date",
+                  "type_text": "date",
+                  "type_name": "DATE",
+                  "position": 3,
+                  "nullable": true,
+                  "type_json": "{\"name\": \"order_date\", \"type\": \"date\", \"nullable\": true, \"metadata\": {}}",
+                  "partition_index": 0
+                }
+              ],
+              "owner": "data-platform",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "created_at": 1767225600000,
+              "created_by": "ada@example.com",
+              "updated_at": 1767312000000,
+              "updated_by": "ada@example.com",
+              "table_id": "7d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+              "data_source_format": "DELTA",
+              "comment": "One row per order",
+              "storage_location": "s3://shop-lake/__unitystorage/catalogs/a6f0/tables/7d1e",
+              "properties": {
+                "delta.enableChangeDataFeed": "true"
+              },
+              "table_constraints": [
+                {
+                  "primary_key_constraint": {
+                    "name": "orders_pk",
+                    "child_columns": [
+                      "id"
+                    ]
+                  }
+                },
+                {
+                  "foreign_key_constraint": {
+                    "name": "orders_customer_fk",
+                    "child_columns": [
+                      "customer_id"
+                    ],
+                    "parent_table": "shop.sales.customers",
+                    "parent_columns": [
+                      "id"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "customers",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "full_name": "shop.sales.customers",
+              "table_type": "EXTERNAL",
+              "columns": [
+                {
+                  "name": "id",
+                  "type_text": "bigint",
+                  "type_name": "LONG",
+                  "position": 0,
+                  "nullable": false,
+                  "type_json": "{\"name\": \"id\", \"type\": \"bigint\", \"nullable\": false, \"metadata\": {}}"
+                },
+                {
+                  "name": "email",
+                  "type_text": "string",
+                  "type_name": "STRING",
+                  "position": 1,
+                  "nullable": true,
+                  "type_json": "{\"name\": \"email\", \"type\": \"string\", \"nullable\": true, \"metadata\": {}}",
+                  "comment": "Contact email"
+                },
+                {
+                  "name": "country",
+                  "type_text": "string",
+                  "type_name": "STRING",
+                  "position": 2,
+                  "nullable": true,
+                  "type_json": "{\"name\": \"country\", \"type\": \"string\", \"nullable\": true, \"metadata\": {}}"
+                }
+              ],
+              "owner": "data-platform",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "created_at": 1767225600000,
+              "created_by": "ada@example.com",
+              "updated_at": 1767312000000,
+              "updated_by": "ada@example.com",
+              "table_id": "2c3d4e5f-6a7b-4c8d-9e0f-1a2b3c4d5e6f",
+              "data_source_format": "PARQUET",
+              "comment": "One row per customer",
+              "storage_location": "s3://shop-lake/raw/customers"
+            }
+          ],
+          "next_page_token": "c2hvcC5zYWxlcy5jdXN0b21lcnM"
+        }
+      }
+    },
+    {
+      "name": "tables page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.1/unity-catalog/tables",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "catalog_name": {
+            "equalTo": "shop"
+          },
+          "schema_name": {
+            "equalTo": "sales"
+          },
+          "max_results": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "equalTo": "c2hvcC5zYWxlcy5jdXN0b21lcnM"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "tables": [
+            {
+              "name": "order_summary",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "full_name": "shop.sales.order_summary",
+              "table_type": "VIEW",
+              "columns": [
+                {
+                  "name": "order_date",
+                  "type_text": "date",
+                  "type_name": "DATE",
+                  "position": 0,
+                  "nullable": true,
+                  "type_json": "{\"name\": \"order_date\", \"type\": \"date\", \"nullable\": true, \"metadata\": {}}"
+                },
+                {
+                  "name": "country",
+                  "type_text": "string",
+                  "type_name": "STRING",
+                  "position": 1,
+                  "nullable": true,
+                  "type_json": "{\"name\": \"country\", \"type\": \"string\", \"nullable\": true, \"metadata\": {}}"
+                },
+                {
+                  "name": "revenue",
+                  "type_text": "decimal(20,2)",
+                  "type_name": "DECIMAL",
+                  "position": 2,
+                  "nullable": true,
+                  "type_json": "{\"name\": \"revenue\", \"type\": \"decimal(20,2)\", \"nullable\": true, \"metadata\": {}}"
+                }
+              ],
+              "owner": "data-platform",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "created_at": 1767225600000,
+              "created_by": "ada@example.com",
+              "updated_at": 1767312000000,
+              "updated_by": "ada@example.com",
+              "table_id": "3d4e5f6a-7b8c-4d9e-8f01-2b3c4d5e6f7a",
+              "comment": "Revenue by day and country",
+              "view_definition": "SELECT o.order_date, c.country, sum(o.amount) AS revenue FROM shop.sales.orders o JOIN customers c ON o.customer_id = c.id GROUP BY 1, 2",
+              "view_dependencies": {
+                "dependencies": [
+                  {
+                    "table": {
+                      "table_full_name": "shop.sales.orders"
+                    }
+                  },
+                  {
+                    "table": {
+                      "table_full_name": "shop.sales.customers"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "daily_revenue",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "full_name": "shop.sales.daily_revenue",
+              "table_type": "MATERIALIZED_VIEW",
+              "columns": [
+                {
+                  "name": "order_date",
+                  "type_text": "date",
+                  "type_name": "DATE",
+                  "position": 0,
+                  "nullable": true,
+                  "type_json": "{\"name\": \"order_date\", \"type\": \"date\", \"nullable\": true, \"metadata\": {}}"
+                },
+                {
+                  "name": "revenue",
+                  "type_text": "decimal(20,2)",
+                  "type_name": "DECIMAL",
+                  "position": 1,
+                  "nullable": true,
+                  "type_json": "{\"name\": \"revenue\", \"type\": \"decimal(20,2)\", \"nullable\": true, \"metadata\": {}}"
+                }
+              ],
+              "owner": "data-platform",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "created_at": 1767225600000,
+              "created_by": "ada@example.com",
+              "updated_at": 1767312000000,
+              "updated_by": "ada@example.com",
+              "table_id": "4e5f6a7b-8c9d-4e0f-9a12-3c4d5e6f7a8b",
+              "data_source_format": "DELTA",
+              "properties": {
+                "pipelines.pipelineId": "8c1f2a3b-4d5e-4f60-9a7b-0c1d2e3f4a5b"
+              },
+              "view_definition": "SELECT order_date, sum(amount) AS revenue FROM shop.sales.orders GROUP BY order_date"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "volumes",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.1/unity-catalog/volumes",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "catalog_name": {
+            "equalTo": "shop"
+          },
+          "schema_name": {
+            "equalTo": "sales"
+          },
+          "max_results": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "volumes": [
+            {
+              "name": "raw_files",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "full_name": "shop.sales.raw_files",
+              "volume_type": "EXTERNAL",
+              "storage_location": "s3://shop-lake/landing",
+              "comment": "Landing zone for raw drops",
+              "owner": "data-platform",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "volume_id": "5f6a7b8c-9d0e-4f1a-8b23-4d5e6f7a8b9c",
+              "created_at": 1767225600000,
+              "created_by": "ada@example.com",
+              "updated_at": 1767312000000,
+              "updated_by": "ada@example.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "functions",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.1/unity-catalog/functions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "catalog_name": {
+            "equalTo": "shop"
+          },
+          "schema_name": {
+            "equalTo": "sales"
+          },
+          "max_results": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "functions": [
+            {
+              "name": "mask_email",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "full_name": "shop.sales.mask_email",
+              "input_params": {
+                "parameters": [
+                  {
+                    "name": "email",
+                    "type_text": "string",
+                    "type_name": "STRING",
+                    "position": 0,
+                    "type_json": "{\"name\":\"email\",\"type\":\"string\",\"nullable\":true,\"metadata\":{}}"
+                  }
+                ]
+              },
+              "data_type": "STRING",
+              "full_data_type": "string",
+              "routine_body": "SQL",
+              "routine_definition": "concat('***@', split(email, '@')[1])",
+              "parameter_style": "S",
+              "is_deterministic": true,
+              "sql_data_access": "CONTAINS_SQL",
+              "is_null_call": false,
+              "security_type": "DEFINER",
+              "specific_name": "mask_email",
+              "comment": "Masks the local part of an email address",
+              "owner": "data-platform",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "function_id": "6a7b8c9d-0e1f-4a2b-9c34-5e6f7a8b9c0d",
+              "created_at": 1767225600000,
+              "created_by": "ada@example.com",
+              "updated_at": 1767312000000,
+              "updated_by": "ada@example.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "models",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.1/unity-catalog/models",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "catalog_name": {
+            "equalTo": "shop"
+          },
+          "schema_name": {
+            "equalTo": "sales"
+          },
+          "max_results": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "registered_models": [
+            {
+              "name": "churn",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "full_name": "shop.sales.churn",
+              "owner": "ml-team",
+              "comment": "Customer churn classifier",
+              "storage_location": "s3://shop-lake/__unitystorage/catalogs/a6f0/models/9e8d",
+              "metastore_id": "11111111-2222-4333-8444-555555555555",
+              "id": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
+              "created_at": 1767225600000,
+              "created_by": "ada@example.com",
+              "updated_at": 1767312000000,
+              "updated_by": "ada@example.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "model versions",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.1/unity-catalog/models/shop.sales.churn/versions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "max_results": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "model_versions": [
+            {
+              "model_name": "churn",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "version": 1,
+              "status": "READY",
+              "source": "dbfs:/databricks/mlflow-tracking/1/abc/artifacts/model",
+              "run_id": "abc",
+              "created_at": 1767225600000,
+              "updated_at": 1767225600000
+            },
+            {
+              "model_name": "churn",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "version": 2,
+              "status": "PENDING_REGISTRATION",
+              "source": "dbfs:/databricks/mlflow-tracking/1/def/artifacts/model",
+              "run_id": "def",
+              "created_at": 1767312000000,
+              "updated_at": 1767312000000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "jobs",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.2/jobs/list",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "expand_tasks": {
+            "equalTo": "true"
+          },
+          "limit": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "jobs": [
+            {
+              "job_id": 1001,
+              "creator_user_name": "ada@example.com",
+              "run_as_user_name": "etl@example.com",
+              "created_time": 1767225600000,
+              "settings": {
+                "name": "load_orders",
+                "description": "Loads orders from the landing zone",
+                "tags": {
+                  "team": "data"
+                },
+                "email_notifications": {},
+                "timeout_seconds": 0,
+                "schedule": {
+                  "quartz_cron_expression": "0 0 2 * * ?",
+                  "timezone_id": "UTC",
+                  "pause_status": "UNPAUSED"
+                },
+                "max_concurrent_runs": 1,
+                "tasks": [
+                  {
+                    "task_key": "load",
+                    "notebook_task": {
+                      "notebook_path": "/Repos/etl/load_orders",
+                      "source": "WORKSPACE"
+                    },
+                    "existing_cluster_id": "1218-120000-abcd1234",
+                    "timeout_seconds": 0
+                  }
+                ],
+                "format": "MULTI_TASK",
+                "queue": {
+                  "enabled": true
+                }
+              }
+            },
+            {
+              "job_id": 1002,
+              "creator_user_name": "ada@example.com",
+              "run_as_user_name": "etl@example.com",
+              "created_time": 1767312000000,
+              "settings": {
+                "name": "refresh_revenue",
+                "email_notifications": {},
+                "timeout_seconds": 0,
+                "max_concurrent_runs": 1,
+                "tasks": [
+                  {
+                    "task_key": "refresh",
+                    "pipeline_task": {
+                      "pipeline_id": "8c1f2a3b-4d5e-4f60-9a7b-0c1d2e3f4a5b",
+                      "full_refresh": false
+                    }
+                  },
+                  {
+                    "task_key": "report",
+                    "depends_on": [
+                      {
+                        "task_key": "refresh"
+                      }
+                    ],
+                    "sql_task": {
+                      "warehouse_id": "4b9b953939869799",
+                      "query": {
+                        "query_id": "7d3e5c1a-2b4f-4c6d-8e9f-0a1b2c3d4e5f"
+                      }
+                    }
+                  }
+                ],
+                "format": "MULTI_TASK",
+                "queue": {
+                  "enabled": true
+                }
+              }
+            }
+          ],
+          "has_more": false
+        }
+      }
+    },
+    {
+      "name": "runs of 1001",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.2/jobs/runs/list",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "job_id": {
+            "equalTo": "1001"
+          },
+          "limit": {
+            "equalTo": "25"
+          },
+          "active_only": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "runs": [
+            {
+              "job_id": 1001,
+              "run_id": 5002,
+              "number_in_job": 5002,
+              "creator_user_name": "ada@example.com",
+              "run_name": "load_orders",
+              "state": {
+                "life_cycle_state": "TERMINATED",
+                "result_state": "FAILED",
+                "state_message": "Task load failed with message: workload failed.",
+                "user_cancelled_or_timedout": false
+              },
+              "status": {
+                "state": "TERMINATED",
+                "termination_details": {
+                  "code": "RUN_EXECUTION_ERROR",
+                  "type": "CLIENT_ERROR",
+                  "message": "Task load failed with message: workload failed."
+                }
+              },
+              "start_time": 1766196000000,
+              "setup_duration": 0,
+              "execution_duration": 300000,
+              "cleanup_duration": 0,
+              "end_time": 1766196300000,
+              "run_duration": 300000,
+              "trigger": "PERIODIC",
+              "run_type": "JOB_RUN",
+              "run_page_url": "https://e2e-test.cloud.databricks.com/?o=1234567890123456#job/1001/run/5002",
+              "attempt_number": 0,
+              "format": "MULTI_TASK"
+            },
+            {
+              "job_id": 1001,
+              "run_id": 5001,
+              "number_in_job": 5001,
+              "creator_user_name": "ada@example.com",
+              "run_name": "load_orders",
+              "state": {
+                "life_cycle_state": "TERMINATED",
+                "result_state": "SUCCESS",
+                "state_message": "",
+                "user_cancelled_or_timedout": false
+              },
+              "status": {
+                "state": "TERMINATED",
+                "termination_details": {
+                  "code": "SUCCESS",
+                  "type": "SUCCESS",
+                  "message": ""
+                }
+              },
+              "start_time": 1766109600000,
+              "setup_duration": 0,
+              "execution_duration": 600000,
+              "cleanup_duration": 0,
+              "end_time": 1766110200000,
+              "run_duration": 600000,
+              "trigger": "PERIODIC",
+              "run_type": "JOB_RUN",
+              "run_page_url": "https://e2e-test.cloud.databricks.com/?o=1234567890123456#job/1001/run/5001",
+              "attempt_number": 0,
+              "format": "MULTI_TASK"
+            }
+          ],
+          "has_more": false
+        }
+      }
+    },
+    {
+      "name": "runs of 1002",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.2/jobs/runs/list",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "job_id": {
+            "equalTo": "1002"
+          },
+          "limit": {
+            "equalTo": "25"
+          },
+          "active_only": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "has_more": false
+        }
+      }
+    },
+    {
+      "name": "pipelines",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/pipelines",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "max_results": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "statuses": [
+            {
+              "pipeline_id": "8c1f2a3b-4d5e-4f60-9a7b-0c1d2e3f4a5b",
+              "state": "IDLE",
+              "name": "revenue_pipeline",
+              "health": "HEALTHY",
+              "creator_user_name": "ada@example.com",
+              "run_as_user_name": "etl@example.com",
+              "latest_updates": [
+                {
+                  "update_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+                  "state": "COMPLETED",
+                  "creation_time": "2026-12-18T02:00:00.000Z"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "pipeline",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/pipelines/8c1f2a3b-4d5e-4f60-9a7b-0c1d2e3f4a5b",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "pipeline_id": "8c1f2a3b-4d5e-4f60-9a7b-0c1d2e3f4a5b",
+          "spec": {
+            "id": "8c1f2a3b-4d5e-4f60-9a7b-0c1d2e3f4a5b",
+            "name": "revenue_pipeline",
+            "catalog": "shop",
+            "schema": "sales",
+            "continuous": false,
+            "development": false,
+            "photon": true,
+            "edition": "ADVANCED",
+            "channel": "CURRENT",
+            "serverless": true,
+            "libraries": [
+              {
+                "notebook": {
+                  "path": "/Repos/etl/revenue_dlt"
+                }
+              }
+            ]
+          },
+          "state": "IDLE",
+          "name": "revenue_pipeline",
+          "creator_user_name": "ada@example.com",
+          "run_as_user_name": "etl@example.com",
+          "last_modified": 1767312000000,
+          "health": "HEALTHY",
+          "latest_updates": [
+            {
+              "update_id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+              "state": "COMPLETED",
+              "creation_time": "2026-12-18T02:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "warehouses",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/sql/warehouses",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "warehouses": [
+            {
+              "id": "4b9b953939869799",
+              "name": "Shop warehouse",
+              "cluster_size": "Small",
+              "min_num_clusters": 1,
+              "max_num_clusters": 2,
+              "auto_stop_mins": 10,
+              "creator_name": "ada@example.com",
+              "state": "RUNNING",
+              "warehouse_type": "PRO",
+              "enable_serverless_compute": true,
+              "enable_photon": true,
+              "channel": {
+                "name": "CHANNEL_NAME_CURRENT"
+              },
+              "spot_instance_policy": "COST_OPTIMIZED",
+              "tags": {
+                "custom_tags": [
+                  {
+                    "key": "team",
+                    "value": "data"
+                  }
+                ]
+              },
+              "num_clusters": 1,
+              "num_active_sessions": 0,
+              "jdbc_url": "jdbc:databricks://e2e-test.cloud.databricks.com:443/default;transportMode=http;ssl=1;httpPath=/sql/1.0/warehouses/4b9b953939869799;",
+              "odbc_params": {
+                "hostname": "e2e-test.cloud.databricks.com",
+                "path": "/sql/1.0/warehouses/4b9b953939869799",
+                "protocol": "https",
+                "port": 443
+              },
+              "health": {
+                "status": "HEALTHY"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dashboards",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lakeview/dashboards",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "queryParameters": {
+          "page_size": {
+            "equalTo": "100"
+          },
+          "page_token": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "dashboards": [
+            {
+              "dashboard_id": "01f0a1b2c3d4e5f60718293a4b5c6d7e",
+              "display_name": "Revenue",
+              "path": "/Users/ada@example.com/Revenue.lvdash.json",
+              "parent_path": "/Users/ada@example.com",
+              "create_time": "2026-01-02T10:00:00.000Z",
+              "update_time": "2026-01-03T09:30:00.000Z",
+              "warehouse_id": "4b9b953939869799",
+              "lifecycle_state": "ACTIVE"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "table lineage shop.sales.customers",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/table-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.customers",
+              "include_entity_lineage": true
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstreams": [],
+          "downstreams": [
+            {
+              "tableInfo": {
+                "name": "orders",
+                "catalog_name": "shop",
+                "schema_name": "sales",
+                "table_type": "TABLE",
+                "lineage_timestamp": "2026-12-18 02:10:00.0"
+              },
+              "jobInfos": [
+                {
+                  "workspace_id": 1234567890123456,
+                  "job_id": 1001
+                }
+              ]
+            },
+            {
+              "tableInfo": {
+                "name": "order_summary",
+                "catalog_name": "shop",
+                "schema_name": "sales",
+                "table_type": "VIEW",
+                "lineage_timestamp": "2026-12-18 02:10:00.0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "table lineage shop.sales.orders",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/table-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.orders",
+              "include_entity_lineage": true
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstreams": [
+            {
+              "tableInfo": {
+                "name": "customers",
+                "catalog_name": "shop",
+                "schema_name": "sales",
+                "table_type": "TABLE",
+                "lineage_timestamp": "2026-12-18 02:10:00.0"
+              },
+              "jobInfos": [
+                {
+                  "workspace_id": 1234567890123456,
+                  "job_id": 1001
+                }
+              ],
+              "notebookInfos": [
+                {
+                  "workspace_id": 1234567890123456,
+                  "notebook_id": 1111169262439324
+                }
+              ]
+            }
+          ],
+          "downstreams": [
+            {
+              "tableInfo": {
+                "name": "order_summary",
+                "catalog_name": "shop",
+                "schema_name": "sales",
+                "table_type": "VIEW",
+                "lineage_timestamp": "2026-12-18 02:10:00.0"
+              }
+            },
+            {
+              "tableInfo": {
+                "name": "daily_revenue",
+                "catalog_name": "shop",
+                "schema_name": "sales",
+                "table_type": "MATERIALIZED_VIEW",
+                "lineage_timestamp": "2026-12-18 02:10:00.0"
+              }
+            },
+            {
+              "tableInfo": {
+                "name": "ledger",
+                "catalog_name": "finance",
+                "schema_name": "reporting",
+                "table_type": "TABLE",
+                "lineage_timestamp": "2026-12-18 02:10:00.0"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "table lineage shop.sales.order_summary",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/table-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.order_summary",
+              "include_entity_lineage": true
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstreams": [
+            {
+              "tableInfo": {
+                "name": "orders",
+                "catalog_name": "shop",
+                "schema_name": "sales",
+                "table_type": "TABLE",
+                "lineage_timestamp": "2026-12-18 02:10:00.0"
+              }
+            },
+            {
+              "tableInfo": {
+                "name": "customers",
+                "catalog_name": "shop",
+                "schema_name": "sales",
+                "table_type": "TABLE",
+                "lineage_timestamp": "2026-12-18 02:10:00.0"
+              }
+            }
+          ],
+          "downstreams": [
+            {
+              "queryInfos": [
+                {
+                  "workspace_id": 1234567890123456,
+                  "query_id": "7d3e5c1a-2b4f-4c6d-8e9f-0a1b2c3d4e5f"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "table lineage shop.sales.daily_revenue",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/table-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.daily_revenue",
+              "include_entity_lineage": true
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstreams": [
+            {
+              "tableInfo": {
+                "name": "orders",
+                "catalog_name": "shop",
+                "schema_name": "sales",
+                "table_type": "TABLE",
+                "lineage_timestamp": "2026-12-18 02:10:00.0"
+              }
+            }
+          ],
+          "downstreams": [
+            {
+              "dashboardInfos": [
+                {
+                  "workspace_id": 1234567890123456,
+                  "dashboard_id": "01f0a1b2c3d4e5f60718293a4b5c6d7e"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.orders.id",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.orders",
+              "column_name": "id"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [],
+          "downstream_cols": []
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.orders.customer_id",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.orders",
+              "column_name": "customer_id"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [
+            {
+              "name": "id",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "table_name": "customers",
+              "table_type": "TABLE"
+            }
+          ],
+          "downstream_cols": []
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.orders.amount",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.orders",
+              "column_name": "amount"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [],
+          "downstream_cols": []
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.orders.order_date",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.orders",
+              "column_name": "order_date"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [],
+          "downstream_cols": []
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.customers.id",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.customers",
+              "column_name": "id"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [],
+          "downstream_cols": []
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.customers.email",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.customers",
+              "column_name": "email"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [],
+          "downstream_cols": []
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.customers.country",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.customers",
+              "column_name": "country"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [],
+          "downstream_cols": []
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.order_summary.order_date",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.order_summary",
+              "column_name": "order_date"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [
+            {
+              "name": "order_date",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "table_name": "orders",
+              "table_type": "TABLE"
+            }
+          ],
+          "downstream_cols": []
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.order_summary.country",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.order_summary",
+              "column_name": "country"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [
+            {
+              "name": "country",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "table_name": "customers",
+              "table_type": "TABLE"
+            }
+          ],
+          "downstream_cols": []
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.order_summary.revenue",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.order_summary",
+              "column_name": "revenue"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [
+            {
+              "name": "amount",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "table_name": "orders",
+              "table_type": "TABLE"
+            }
+          ],
+          "downstream_cols": []
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.daily_revenue.order_date",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.daily_revenue",
+              "column_name": "order_date"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [
+            {
+              "name": "order_date",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "table_name": "orders",
+              "table_type": "TABLE"
+            }
+          ],
+          "downstream_cols": []
+        }
+      }
+    },
+    {
+      "name": "column lineage shop.sales.daily_revenue.revenue",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-test.cloud.databricks.com"
+        },
+        "urlPath": "/api/2.0/lineage-tracking/column-lineage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-oauth-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "table_name": "shop.sales.daily_revenue",
+              "column_name": "revenue"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "upstream_cols": [
+            {
+              "name": "amount",
+              "catalog_name": "shop",
+              "schema_name": "sales",
+              "table_name": "orders",
+              "table_type": "TABLE"
+            }
+          ],
+          "downstream_cols": []
+        }
+      }
+    }
+  ]
+}

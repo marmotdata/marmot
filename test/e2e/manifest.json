@@ -952,6 +952,18 @@
       ],
       "notes": "Entra ID token endpoint and Power BI admin scanner API fake from Microsoft's REST reference; fixed hosts, so the fake is the HTTPS proxy with a test CA",
       "proxy": true
+    },
+    "databricks": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Databricks workspace REST fake (Unity Catalog, Jobs, Pipelines, SQL Warehouses, Lakeview, lineage tracking); https host with test CA",
+      "proxy": true
     }
   },
   "suites": {
