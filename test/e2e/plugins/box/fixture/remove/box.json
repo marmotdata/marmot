@@ -1,0 +1,50 @@
+{
+  "mappings": [
+    {
+      "name": "Contracts folder items without acme-msa.pdf",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/folders/200/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        },
+        "queryParameters": {
+          "usemarker": {
+            "equalTo": "true"
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "fields": {
+            "equalTo": "id,type,name,etag,description,extension,owned_by,classification,shared_link,item_status,path_collection"
+          },
+          "marker": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "entries": [],
+          "order": [
+            {
+              "by": "type",
+              "direction": "ASC"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

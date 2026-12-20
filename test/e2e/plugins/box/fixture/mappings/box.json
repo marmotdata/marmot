@@ -1,0 +1,1035 @@
+{
+  "mappings": [
+    {
+      "name": "client credentials token",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/oauth2/token",
+        "headers": {
+          "Content-Type": {
+            "equalTo": "application/x-www-form-urlencoded"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "contains": "client_id=e2e-client-id"
+          },
+          {
+            "contains": "client_secret=e2e-client-secret"
+          },
+          {
+            "contains": "grant_type=client_credentials"
+          },
+          {
+            "contains": "box_subject_type=enterprise"
+          },
+          {
+            "contains": "box_subject_id=7654321"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "access_token": "e2e-box-token",
+          "expires_in": 3600,
+          "token_type": "bearer",
+          "restricted_to": []
+        }
+      }
+    },
+    {
+      "name": "enterprise templates, page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/metadata_templates/enterprise",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "1000"
+          },
+          "marker": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "next_marker": "m2",
+          "prev_marker": null,
+          "entries": [
+            {
+              "id": "58063d82-4128-7b43-bba9-92f706befcdf",
+              "type": "metadata_template",
+              "scope": "enterprise_7654321",
+              "templateKey": "contractInfo",
+              "displayName": "Contract Info",
+              "hidden": false,
+              "copyInstanceOnItemCopy": true,
+              "fields": [
+                {
+                  "id": "f1",
+                  "type": "enum",
+                  "key": "status",
+                  "displayName": "Status",
+                  "description": "Where the contract stands",
+                  "hidden": false,
+                  "options": [
+                    {
+                      "id": "o1",
+                      "key": "Draft"
+                    },
+                    {
+                      "id": "o2",
+                      "key": "Signed"
+                    }
+                  ]
+                },
+                {
+                  "id": "f2",
+                  "type": "float",
+                  "key": "amount",
+                  "displayName": "Amount",
+                  "hidden": false
+                },
+                {
+                  "id": "f3",
+                  "type": "date",
+                  "key": "signedOn",
+                  "displayName": "Signed on",
+                  "hidden": false
+                },
+                {
+                  "id": "f4",
+                  "type": "multiSelect",
+                  "key": "regions",
+                  "displayName": "Regions",
+                  "hidden": false,
+                  "options": [
+                    {
+                      "id": "o3",
+                      "key": "EMEA"
+                    },
+                    {
+                      "id": "o4",
+                      "key": "APAC"
+                    }
+                  ]
+                },
+                {
+                  "id": "f5",
+                  "type": "string",
+                  "key": "internalRef",
+                  "displayName": "internalRef",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "8120731a-41e4-11ea-b77f-2e728ce88125",
+              "type": "metadata_template",
+              "scope": "enterprise_7654321",
+              "templateKey": "securityClassification-6VMVochwUWo",
+              "displayName": "Classification",
+              "hidden": false,
+              "fields": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "enterprise templates, page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/metadata_templates/enterprise",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "1000"
+          },
+          "marker": {
+            "equalTo": "m2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "next_marker": null,
+          "entries": [
+            {
+              "id": "7c3e1f4a-0000-4000-8000-000000000002",
+              "type": "metadata_template",
+              "scope": "enterprise_7654321",
+              "templateKey": "retention",
+              "displayName": "Retention",
+              "hidden": true,
+              "fields": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "classification template",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/metadata_templates/enterprise/securityClassification-6VMVochwUWo/schema",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "8120731a-41e4-11ea-b77f-2e728ce88125",
+          "type": "metadata_template",
+          "scope": "enterprise_7654321",
+          "templateKey": "securityClassification-6VMVochwUWo",
+          "displayName": "Classification",
+          "hidden": false,
+          "copyInstanceOnItemCopy": true,
+          "fields": [
+            {
+              "id": "822227e0-47a5-921b-88a8-494760b2e6d2",
+              "type": "enum",
+              "key": "Box__Security__Classification__Key",
+              "displayName": "Classification",
+              "hidden": false,
+              "options": [
+                {
+                  "id": "46aea176-3483-4431-856c-6b5b13d1cc50",
+                  "key": "Public",
+                  "staticConfig": {
+                    "classification": {
+                      "classificationDefinition": "Anyone may see it",
+                      "colorID": 4
+                    }
+                  }
+                },
+                {
+                  "id": "5f3e9a4b-1111-4222-8333-444455556666",
+                  "key": "Confidential",
+                  "staticConfig": {
+                    "classification": {
+                      "classificationDefinition": "Finance and legal only",
+                      "colorID": 1
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Finance folder",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/folders/100",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,type,name,etag,description,extension,owned_by,classification,shared_link,item_status,path_collection"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "folder",
+          "id": "100",
+          "etag": "3",
+          "sequence_id": "3",
+          "name": "Finance",
+          "description": "Finance team files",
+          "path_collection": {
+            "total_count": 1,
+            "entries": [
+              {
+                "type": "folder",
+                "id": "0",
+                "etag": null,
+                "sequence_id": null,
+                "name": "All Files"
+              }
+            ]
+          },
+          "owned_by": {
+            "type": "user",
+            "id": "11",
+            "name": "Ana Lopez",
+            "login": "ana.lopez@example.com"
+          },
+          "shared_link": {
+            "url": "https://app.box.com/s/e2etrapsharedlink01",
+            "download_url": null,
+            "vanity_url": null,
+            "access": "company",
+            "effective_access": "company",
+            "effective_permission": "can_preview",
+            "is_password_enabled": false,
+            "download_count": 3,
+            "preview_count": 9
+          },
+          "classification": {
+            "name": "Public",
+            "definition": "Anyone may see it",
+            "color": "#00FF00"
+          },
+          "item_status": "active"
+        }
+      }
+    },
+    {
+      "name": "Finance folder items, page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/folders/100/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        },
+        "queryParameters": {
+          "usemarker": {
+            "equalTo": "true"
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "fields": {
+            "equalTo": "id,type,name,etag,description,extension,owned_by,classification,shared_link,item_status,path_collection"
+          },
+          "marker": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "next_marker": "p2",
+          "entries": [
+            {
+              "type": "folder",
+              "id": "200",
+              "etag": "1",
+              "sequence_id": "1",
+              "name": "Contracts",
+              "description": "",
+              "owned_by": {
+                "type": "user",
+                "id": "11",
+                "name": "Ana Lopez",
+                "login": "ana.lopez@example.com"
+              },
+              "shared_link": null,
+              "item_status": "active",
+              "path_collection": {
+                "total_count": 2,
+                "entries": [
+                  {
+                    "type": "folder",
+                    "id": "0",
+                    "name": "All Files"
+                  },
+                  {
+                    "type": "folder",
+                    "id": "100",
+                    "name": "Finance"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "file",
+              "id": "300",
+              "etag": "2",
+              "sequence_id": "2",
+              "name": "policy.docx",
+              "extension": "docx",
+              "description": "Expense policy",
+              "owned_by": {
+                "type": "user",
+                "id": "11",
+                "name": "Ana Lopez",
+                "login": "ana.lopez@example.com"
+              },
+              "shared_link": {
+                "url": "https://app.box.com/s/e2etrapsharedlink01",
+                "access": "open",
+                "effective_access": "open"
+              },
+              "classification": null,
+              "item_status": "active",
+              "comment_count": 4,
+              "path_collection": {
+                "total_count": 2,
+                "entries": [
+                  {
+                    "type": "folder",
+                    "id": "0",
+                    "name": "All Files"
+                  },
+                  {
+                    "type": "folder",
+                    "id": "100",
+                    "name": "Finance"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Finance folder items, page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/folders/100/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        },
+        "queryParameters": {
+          "usemarker": {
+            "equalTo": "true"
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "fields": {
+            "equalTo": "id,type,name,etag,description,extension,owned_by,classification,shared_link,item_status,path_collection"
+          },
+          "marker": {
+            "equalTo": "p2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "next_marker": null,
+          "entries": [
+            {
+              "type": "file",
+              "id": "301",
+              "etag": "1",
+              "sequence_id": "1",
+              "name": "ledger.csv",
+              "extension": "csv",
+              "description": "",
+              "owned_by": {
+                "type": "user",
+                "id": "12",
+                "name": "Ben Ode",
+                "login": "ben.ode@example.com"
+              },
+              "item_status": "active"
+            },
+            {
+              "type": "web_link",
+              "id": "302",
+              "etag": "1",
+              "name": "Wiki",
+              "url": "https://wiki.example.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Contracts folder items",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/folders/200/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        },
+        "queryParameters": {
+          "usemarker": {
+            "equalTo": "true"
+          },
+          "limit": {
+            "equalTo": "1000"
+          },
+          "fields": {
+            "equalTo": "id,type,name,etag,description,extension,owned_by,classification,shared_link,item_status,path_collection"
+          },
+          "marker": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "entries": [
+            {
+              "type": "file",
+              "id": "400",
+              "etag": "5",
+              "sequence_id": "5",
+              "name": "acme-msa.pdf",
+              "extension": "pdf",
+              "description": "",
+              "owned_by": {
+                "type": "user",
+                "id": "11",
+                "name": "Ana Lopez",
+                "login": "ana.lopez@example.com"
+              },
+              "classification": {
+                "name": "Confidential",
+                "definition": "Finance and legal only",
+                "color": "#FF0000"
+              },
+              "shared_link": null,
+              "item_status": "active",
+              "path_collection": {
+                "total_count": 3,
+                "entries": [
+                  {
+                    "type": "folder",
+                    "id": "0",
+                    "name": "All Files"
+                  },
+                  {
+                    "type": "folder",
+                    "id": "100",
+                    "name": "Finance"
+                  },
+                  {
+                    "type": "folder",
+                    "id": "200",
+                    "name": "Contracts"
+                  }
+                ]
+              }
+            }
+          ],
+          "order": [
+            {
+              "by": "type",
+              "direction": "ASC"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Finance folder metadata",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/folders/100/metadata",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [],
+          "limit": 100
+        }
+      }
+    },
+    {
+      "name": "Contracts folder metadata",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/folders/200/metadata",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [
+            {
+              "$parent": "folder_200",
+              "$template": "contractInfo",
+              "$scope": "enterprise_7654321",
+              "$version": 1,
+              "$id": "i1",
+              "$canEdit": true,
+              "$type": "contractInfo-1",
+              "$typeVersion": 2,
+              "status": "Draft"
+            }
+          ],
+          "limit": 100
+        }
+      }
+    },
+    {
+      "name": "policy.docx metadata",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/files/300/metadata",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [],
+          "limit": 100
+        }
+      }
+    },
+    {
+      "name": "ledger.csv metadata",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/files/301/metadata",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [],
+          "limit": 100
+        }
+      }
+    },
+    {
+      "name": "acme-msa.pdf metadata",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/files/400/metadata",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [
+            {
+              "$parent": "file_400",
+              "$template": "contractInfo",
+              "$scope": "enterprise_7654321",
+              "$version": 3,
+              "$id": "i2",
+              "$canEdit": true,
+              "$type": "contractInfo-1",
+              "$typeVersion": 2,
+              "status": "Signed",
+              "amount": 1200,
+              "signedOn": "2026-03-01T00:00:00.000Z",
+              "regions": [
+                "EMEA"
+              ]
+            },
+            {
+              "$parent": "file_400",
+              "$template": "securityClassification-6VMVochwUWo",
+              "$scope": "enterprise_7654321",
+              "$version": 0,
+              "Box__Security__Classification__Key": "Confidential"
+            },
+            {
+              "$parent": "file_400",
+              "$template": "properties",
+              "$scope": "global",
+              "$version": 0,
+              "reviewer": "dana.private@example.com"
+            }
+          ],
+          "limit": 100
+        }
+      }
+    },
+    {
+      "name": "Finance folder collaborations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/folders/100/collaborations",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "accessible_by,status"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": [
+            {
+              "type": "collaboration",
+              "id": "c1",
+              "role": "editor",
+              "status": "accepted",
+              "accessible_by": {
+                "type": "user",
+                "id": "13",
+                "name": "Dana Private",
+                "login": "dana.private@example.com"
+              }
+            },
+            {
+              "type": "collaboration",
+              "id": "c2",
+              "role": "viewer",
+              "status": "accepted",
+              "accessible_by": {
+                "type": "group",
+                "id": "g1",
+                "name": "Finance Team",
+                "group_type": "managed_group"
+              }
+            },
+            {
+              "type": "collaboration",
+              "id": "c3",
+              "role": "viewer",
+              "status": "pending",
+              "accessible_by": {
+                "type": "group",
+                "id": "g2",
+                "name": "Invited Group"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Contracts folder collaborations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/folders/200/collaborations",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "accessible_by,status"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "entries": []
+        }
+      }
+    },
+    {
+      "name": "policy.docx text representation",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/files/300",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          },
+          "X-Rep-Hints": {
+            "equalTo": "[extracted_text]"
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "representations"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "file",
+          "id": "300",
+          "etag": "2",
+          "representations": {
+            "entries": [
+              {
+                "representation": "extracted_text",
+                "properties": {},
+                "status": {
+                  "state": "success"
+                },
+                "info": {
+                  "url": "https://api.box.com/2.0/internal_files/300/versions/9/representations/extracted_text"
+                },
+                "content": {
+                  "url_template": "https://dl.boxcloud.com/api/2.0/internal_files/300/versions/9/representations/extracted_text/content/{+asset_path}"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "acme-msa.pdf text representation",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/files/400",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          },
+          "X-Rep-Hints": {
+            "equalTo": "[extracted_text]"
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "representations"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "type": "file",
+          "id": "400",
+          "etag": "5",
+          "representations": {
+            "entries": [
+              {
+                "representation": "extracted_text",
+                "properties": {},
+                "status": {
+                  "state": "pending"
+                },
+                "content": {
+                  "url_template": "https://dl.boxcloud.com/api/2.0/internal_files/400/versions/7/representations/extracted_text/content/{+asset_path}"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "policy.docx extracted text",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dl.boxcloud.com"
+        },
+        "urlPath": "/api/2.0/internal_files/300/versions/9/representations/extracted_text/content/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/plain; charset=utf-8"
+        },
+        "body": "Expense policy\n\n\n   Claims over 500 need approval from a manager.\n"
+      }
+    },
+    {
+      "name": "policy.docx comments (never read)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/files/300/comments",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "total_count": 1,
+          "entries": [
+            {
+              "type": "comment",
+              "id": "77",
+              "message": "Please do not catalogue this comment",
+              "created_by": {
+                "type": "user",
+                "id": "11",
+                "name": "Ana Lopez",
+                "login": "ana.lopez@example.com"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,292 @@
+{
+  "plugin": "box",
+  "trace": [
+    "Written 2026-12-20 from fixture/mappings/box.json and plugins/box/box before the first run (R-TEST-3).",
+    "client.go: client credentials grant POST https://api.box.com/oauth2/token with grant_type, client_id, client_secret, box_subject_type=enterprise and box_subject_id; the API base https://api.box.com has no setting, so the test reaches the fake through the stack's HTTPS proxy. Text is downloaded from the representation's url_template on dl.boxcloud.com, the only other host client.target allows",
+    "discovery.go run: addTemplates (include_templates and include_metadata default true) reads GET /2.0/metadata_templates/enterprise?limit=1000 and its next_marker page m2; the securityClassification-6VMVochwUWo template is skipped; contractInfo has metadata template_key, template_id, scope, field_count 5 (hidden false is left out by putIf) and columns column_name (field key), data_type (field type), ordinal_position, is_nullable true, display_name only when it differs from the key (internalRef does not), comment from description, options from option keys, hidden only when true; retention has no fields, so no columns and no field_count, and hidden true; MRN AssetMRN(MetadataTemplate, Box, templateKey), lowercased by the SDK",
+    "addClassifications (default true): GET .../securityClassification-6VMVochwUWo/schema, one Classification per option of Box__Security__Classification__Key, MRN by option id, name the key, description classificationDefinition, metadata classification_id and key; colorID is not read",
+    "walk folder 100: GET /2.0/folders/100?fields=<itemFields>; path from path_collection (All Files) and name; addFolder reads GET /2.0/folders/100/metadata (none) and include_groups (default true) GET /2.0/folders/100/collaborations?fields=accessible_by,status, keeping only accepted groups (Finance Team; the pending Invited Group and the user collaborator are dropped); owner and owners from owned_by.name, login never decoded; classification Public; shared_link_access company, the URL never decoded; url https://app.box.com/folder/100; description from the folder",
+    "listing GET /2.0/folders/100/items?usemarker=true&limit=1000&fields=<itemFields> then marker=p2: Contracts folder 200, policy.docx 300, ledger.csv 301, and a web_link that is skipped; max_depth default 10 so folder 200 is listed too and holds acme-msa.pdf 400",
+    "addFolder 200: metadata applies contractInfo, named by its display name Contract Info in metadata_templates; no groups; no classification; no shared link",
+    "addDocument: metadata file_id, extension, path, owner, owners, classification, metadata_templates and template_values (enterprise instances other than the classification one, without $ keys; the global properties instance with the reviewer is dropped), shared_link_access, url; size, comment_count and dates are not read. 400 gets DEPENDS_ON from the contractInfo template. include_text (default true) asks GET /2.0/files/<id>?fields=representations with X-Rep-Hints [extracted_text] for docx and pdf (csv is not in the default text_extensions): 300 is success and its text is downloaded and attached as documentation, which expected.json does not compare; the test checks the first run's documentation_added is 1; 400 is pending, so it has no documentation",
+    "tags: pipeline tags [e2e]; 9 assets and 5 edges on the first run"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/metadatatemplate/box@${ZONE}/contractinfo",
+      "type": "MetadataTemplate",
+      "name": "Contract Info",
+      "providers": [
+        "Box"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "template_key": "contractInfo",
+        "template_id": "58063d82-4128-7b43-bba9-92f706befcdf",
+        "scope": "enterprise_7654321",
+        "field_count": 5
+      },
+      "columns": [
+        {
+          "column_name": "status",
+          "display_name": "Status",
+          "data_type": "enum",
+          "ordinal_position": 1,
+          "is_nullable": true,
+          "comment": "Where the contract stands",
+          "options": [
+            "Draft",
+            "Signed"
+          ]
+        },
+        {
+          "column_name": "amount",
+          "display_name": "Amount",
+          "data_type": "float",
+          "ordinal_position": 2,
+          "is_nullable": true
+        },
+        {
+          "column_name": "signedOn",
+          "display_name": "Signed on",
+          "data_type": "date",
+          "ordinal_position": 3,
+          "is_nullable": true
+        },
+        {
+          "column_name": "regions",
+          "display_name": "Regions",
+          "data_type": "multiSelect",
+          "ordinal_position": 4,
+          "is_nullable": true,
+          "options": [
+            "EMEA",
+            "APAC"
+          ]
+        },
+        {
+          "column_name": "internalRef",
+          "data_type": "string",
+          "ordinal_position": 5,
+          "is_nullable": true,
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/metadatatemplate/box@${ZONE}/retention",
+      "type": "MetadataTemplate",
+      "name": "Retention",
+      "providers": [
+        "Box"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "template_key": "retention",
+        "template_id": "7c3e1f4a-0000-4000-8000-000000000002",
+        "scope": "enterprise_7654321",
+        "hidden": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/classification/box@${ZONE}/46aea176-3483-4431-856c-6b5b13d1cc50",
+      "type": "Classification",
+      "name": "Public",
+      "providers": [
+        "Box"
+      ],
+      "description": "Anyone may see it",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "classification_id": "46aea176-3483-4431-856c-6b5b13d1cc50",
+        "key": "Public"
+      }
+    },
+    {
+      "mrn": "mrn://asset/classification/box@${ZONE}/5f3e9a4b-1111-4222-8333-444455556666",
+      "type": "Classification",
+      "name": "Confidential",
+      "providers": [
+        "Box"
+      ],
+      "description": "Finance and legal only",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "classification_id": "5f3e9a4b-1111-4222-8333-444455556666",
+        "key": "Confidential"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/box@${ZONE}/100",
+      "type": "Folder",
+      "name": "Finance",
+      "providers": [
+        "Box"
+      ],
+      "description": "Finance team files",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "100",
+        "path": "/All Files/Finance",
+        "owner": "Ana Lopez",
+        "owners": [
+          "Ana Lopez"
+        ],
+        "classification": "Public",
+        "shared_link_access": "company",
+        "groups": [
+          "Finance Team"
+        ],
+        "url": "https://app.box.com/folder/100"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/box@${ZONE}/200",
+      "type": "Folder",
+      "name": "Contracts",
+      "providers": [
+        "Box"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "200",
+        "path": "/All Files/Finance/Contracts",
+        "owner": "Ana Lopez",
+        "owners": [
+          "Ana Lopez"
+        ],
+        "metadata_templates": [
+          "Contract Info"
+        ],
+        "url": "https://app.box.com/folder/200"
+      }
+    },
+    {
+      "mrn": "mrn://asset/document/box@${ZONE}/300",
+      "type": "Document",
+      "name": "policy.docx",
+      "providers": [
+        "Box"
+      ],
+      "description": "Expense policy",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_id": "300",
+        "extension": "docx",
+        "path": "/All Files/Finance/policy.docx",
+        "owner": "Ana Lopez",
+        "owners": [
+          "Ana Lopez"
+        ],
+        "shared_link_access": "open",
+        "url": "https://app.box.com/file/300"
+      }
+    },
+    {
+      "mrn": "mrn://asset/document/box@${ZONE}/301",
+      "type": "Document",
+      "name": "ledger.csv",
+      "providers": [
+        "Box"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_id": "301",
+        "extension": "csv",
+        "path": "/All Files/Finance/ledger.csv",
+        "owner": "Ben Ode",
+        "owners": [
+          "Ben Ode"
+        ],
+        "url": "https://app.box.com/file/301"
+      }
+    },
+    {
+      "mrn": "mrn://asset/document/box@${ZONE}/400",
+      "type": "Document",
+      "name": "acme-msa.pdf",
+      "providers": [
+        "Box"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_id": "400",
+        "extension": "pdf",
+        "path": "/All Files/Finance/Contracts/acme-msa.pdf",
+        "owner": "Ana Lopez",
+        "owners": [
+          "Ana Lopez"
+        ],
+        "classification": "Confidential",
+        "metadata_templates": [
+          "Contract Info"
+        ],
+        "template_values": {
+          "contractInfo": {
+            "status": "Signed",
+            "amount": 1200,
+            "signedOn": "2026-03-01T00:00:00.000Z",
+            "regions": [
+              "EMEA"
+            ]
+          }
+        },
+        "url": "https://app.box.com/file/400"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/folder/box@${ZONE}/100",
+      "target": "mrn://asset/folder/box@${ZONE}/200",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/box@${ZONE}/100",
+      "target": "mrn://asset/document/box@${ZONE}/300",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/box@${ZONE}/100",
+      "target": "mrn://asset/document/box@${ZONE}/301",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/box@${ZONE}/200",
+      "target": "mrn://asset/document/box@${ZONE}/400",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/metadatatemplate/box@${ZONE}/contractinfo",
+      "target": "mrn://asset/document/box@${ZONE}/400",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 5
+  }
+}

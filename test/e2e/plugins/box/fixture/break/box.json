@@ -1,0 +1,117 @@
+{
+  "mappings": [
+    {
+      "name": "enterprise templates with the status field renamed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.box.com"
+        },
+        "urlPath": "/2.0/metadata_templates/enterprise",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-box-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "1000"
+          },
+          "marker": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "limit": 1000,
+          "next_marker": "m2",
+          "prev_marker": null,
+          "entries": [
+            {
+              "id": "58063d82-4128-7b43-bba9-92f706befcdf",
+              "type": "metadata_template",
+              "scope": "enterprise_7654321",
+              "templateKey": "contractInfo",
+              "displayName": "Contract Info",
+              "hidden": false,
+              "copyInstanceOnItemCopy": true,
+              "fields": [
+                {
+                  "id": "f1",
+                  "type": "enum",
+                  "key": "state",
+                  "displayName": "Status",
+                  "description": "Where the contract stands",
+                  "hidden": false,
+                  "options": [
+                    {
+                      "id": "o1",
+                      "key": "Draft"
+                    },
+                    {
+                      "id": "o2",
+                      "key": "Signed"
+                    }
+                  ]
+                },
+                {
+                  "id": "f2",
+                  "type": "float",
+                  "key": "amount",
+                  "displayName": "Amount",
+                  "hidden": false
+                },
+                {
+                  "id": "f3",
+                  "type": "date",
+                  "key": "signedOn",
+                  "displayName": "Signed on",
+                  "hidden": false
+                },
+                {
+                  "id": "f4",
+                  "type": "multiSelect",
+                  "key": "regions",
+                  "displayName": "Regions",
+                  "hidden": false,
+                  "options": [
+                    {
+                      "id": "o3",
+                      "key": "EMEA"
+                    },
+                    {
+                      "id": "o4",
+                      "key": "APAC"
+                    }
+                  ]
+                },
+                {
+                  "id": "f5",
+                  "type": "string",
+                  "key": "internalRef",
+                  "displayName": "internalRef",
+                  "hidden": true
+                }
+              ]
+            },
+            {
+              "id": "8120731a-41e4-11ea-b77f-2e728ce88125",
+              "type": "metadata_template",
+              "scope": "enterprise_7654321",
+              "templateKey": "securityClassification-6VMVochwUWo",
+              "displayName": "Classification",
+              "hidden": false,
+              "fields": []
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

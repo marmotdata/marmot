@@ -106,6 +106,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Bigtable",
   },
   {
+    id: "box",
+    name: "Box",
+    description:
+      "Discover Box metadata templates, classification labels, folders and documents, with document text as documentation",
+    icon: "logos:box",
+  },
+  {
     id: "cassandra",
     name: "Cassandra",
     description: "Discover keyspaces, tables and materialized views from Apache Cassandra clusters",

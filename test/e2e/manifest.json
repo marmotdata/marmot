@@ -1514,6 +1514,18 @@
       ],
       "notes": "PostHog REST API fake from its published OpenAPI 3.1 schema (us.posthog.com/api/schema/); self-hosted PostHog is far too heavy for CI; the test uses the default host us.posthog.com, so the plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
       "proxy": true
+    },
+    "box": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Box Platform API and content host fake from Box's OpenAPI description (box/box-openapi, Apache-2.0); fixed hosts, so the fake is the HTTPS proxy with a test CA; carries privacy traps the catalog must not hold",
+      "proxy": true
     }
   },
   "suites": {
