@@ -1263,6 +1263,18 @@
         "cr.weaviate.io/semitechnologies/weaviate@sha256:e300d41faf1cff599b567b3120c658a5bb7edc7eef8334951316cafb2ae814c2 # cr.weaviate.io/semitechnologies/weaviate:1.41.3"
       ],
       "notes": "single node, no vectorizer, API-key sign-in, backup-filesystem module; seeded over REST with explicit vectors; also runs the plugin's live tool test (count, status, preview, backup, tenant and alias round trips)"
+    },
+    "census": {
+      "group": "orchestration-bi",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Census Activations API (v2) fake from its published API reference; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
+      "proxy": true
     }
   },
   "suites": {

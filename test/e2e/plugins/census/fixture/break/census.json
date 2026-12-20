@@ -1,0 +1,466 @@
+{
+  "mappings": [
+    {
+      "name": "syncs with Email mapped to EmailAddress",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.getcensus.com"
+        },
+        "urlPath": "/api/v2/syncs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer census_e2e_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "page": {
+            "equalTo": "1"
+          },
+          "per_page": {
+            "equalTo": "100"
+          },
+          "order": {
+            "equalTo": "asc"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "success",
+          "pagination": {
+            "total_records": 6,
+            "per_page": 100,
+            "prev_page": null,
+            "page": 1,
+            "next_page": null,
+            "last_page": 1
+          },
+          "data": [
+            {
+              "status": "up to date",
+              "id": 30,
+              "created_at": "2025-05-01T00:00:00.000Z",
+              "updated_at": "2026-01-01T00:00:00.000Z",
+              "match_rate_details": {
+                "match_rate": null,
+                "match_rate_last_calculated_at": null
+              },
+              "activation_id": "salesforce_prod",
+              "label": "Contacts to Salesforce",
+              "operation": "upsert",
+              "source_attributes": {
+                "object": {
+                  "type": "table",
+                  "table_catalog": "ANALYTICS",
+                  "table_schema": "CRM",
+                  "table_name": "CONTACTS"
+                }
+              },
+              "destination_attributes": {
+                "object": "Contact"
+              },
+              "alert_attributes": [
+                {
+                  "type": "FailureAlertConfiguration",
+                  "send_for": "first_time",
+                  "should_send_recovery": true,
+                  "options": null
+                }
+              ],
+              "mappings": [
+                {
+                  "from": {
+                    "type": "column",
+                    "data": "ID"
+                  },
+                  "to": "External_Id__c",
+                  "is_primary_identifier": true
+                },
+                {
+                  "from": {
+                    "type": "column",
+                    "data": "EMAIL"
+                  },
+                  "to": "EmailAddress",
+                  "is_primary_identifier": false
+                },
+                {
+                  "from": {
+                    "type": "column",
+                    "data": "FIRST_NAME"
+                  },
+                  "to": "FirstName",
+                  "is_primary_identifier": false
+                },
+                {
+                  "from": {
+                    "type": "constant_value",
+                    "data": {
+                      "basic_type": "text",
+                      "value": "Census"
+                    }
+                  },
+                  "to": "LeadSource",
+                  "is_primary_identifier": false
+                }
+              ],
+              "advanced_configuration": {},
+              "mode": {
+                "type": "triggered",
+                "triggers": {
+                  "schedule": {
+                    "frequency": "daily",
+                    "hour": 10,
+                    "minute": 30
+                  }
+                }
+              },
+              "paused": false,
+              "field_behavior": "specific_properties",
+              "field_order": "alphabetical_column_name",
+              "sync_behavior_family": "mapRecords",
+              "failed_run_notifications_enabled": true,
+              "failed_record_notifications_enabled": true,
+              "failed_record_notifications_threshold_percent": 75
+            },
+            {
+              "status": "up to date",
+              "id": 31,
+              "created_at": "2025-05-01T00:00:00.000Z",
+              "updated_at": "2026-01-01T00:00:00.000Z",
+              "match_rate_details": {
+                "match_rate": null,
+                "match_rate_last_calculated_at": null
+              },
+              "activation_id": "salesforce_prod",
+              "label": "Contacts to leads",
+              "operation": "update",
+              "source_attributes": {
+                "object": {
+                  "type": "business_object_source",
+                  "dataset_id": 10,
+                  "query": "select id, email, first_name from crm.contacts",
+                  "name": "Contacts",
+                  "description": "Every CRM contact",
+                  "created_at": "2025-03-01T00:00:00.000Z",
+                  "updated_at": "2026-01-01T00:00:00.000Z"
+                }
+              },
+              "destination_attributes": {
+                "object": "Lead"
+              },
+              "alert_attributes": [
+                {
+                  "type": "FailureAlertConfiguration",
+                  "send_for": "first_time",
+                  "should_send_recovery": true,
+                  "options": null
+                }
+              ],
+              "mappings": [
+                {
+                  "from": {
+                    "type": "column",
+                    "data": "EMAIL"
+                  },
+                  "to": "Email",
+                  "is_primary_identifier": true
+                }
+              ],
+              "advanced_configuration": {},
+              "mode": {
+                "type": "triggered",
+                "triggers": {
+                  "schedule": {
+                    "frequency": "expression",
+                    "cron_expression": "0 6 * * *"
+                  }
+                }
+              },
+              "paused": false,
+              "field_behavior": "specific_properties",
+              "field_order": "alphabetical_column_name",
+              "sync_behavior_family": "mapRecords",
+              "failed_run_notifications_enabled": true,
+              "failed_record_notifications_enabled": true,
+              "failed_record_notifications_threshold_percent": 75
+            },
+            {
+              "status": "failing",
+              "id": 32,
+              "created_at": "2025-05-01T00:00:00.000Z",
+              "updated_at": "2026-01-01T00:00:00.000Z",
+              "match_rate_details": {
+                "match_rate": null,
+                "match_rate_last_calculated_at": null
+              },
+              "activation_id": "salesforce_prod",
+              "label": "Accounts to Salesforce",
+              "operation": "upsert",
+              "source_attributes": {
+                "object": {
+                  "type": "model",
+                  "id": 18,
+                  "name": "dim_accounts",
+                  "dataset_id": 15,
+                  "description": "Accounts from dbt",
+                  "query": "select * from {{ ref('dim_accounts') }}",
+                  "created_at": "2025-03-05T00:00:00.000Z",
+                  "updated_at": "2026-01-01T00:00:00.000Z",
+                  "compiled_query": "select * from analytics.marts.dim_accounts",
+                  "columns": [
+                    {
+                      "name": "ACCOUNT_ID",
+                      "type": "VARCHAR(256)"
+                    },
+                    {
+                      "name": "NAME",
+                      "type": "VARCHAR(256)"
+                    }
+                  ]
+                }
+              },
+              "destination_attributes": {
+                "object": "Account"
+              },
+              "alert_attributes": [
+                {
+                  "type": "FailureAlertConfiguration",
+                  "send_for": "first_time",
+                  "should_send_recovery": true,
+                  "options": null
+                }
+              ],
+              "mappings": [
+                {
+                  "from": {
+                    "type": "column",
+                    "data": "ACCOUNT_ID"
+                  },
+                  "to": "External_Id__c",
+                  "is_primary_identifier": true
+                },
+                {
+                  "from": {
+                    "type": "column",
+                    "data": "NAME"
+                  },
+                  "to": "Name",
+                  "is_primary_identifier": false
+                }
+              ],
+              "advanced_configuration": {},
+              "mode": {
+                "type": "triggered",
+                "triggers": {
+                  "dbt_cloud": {
+                    "project_id": "12345",
+                    "job_id": "678"
+                  }
+                }
+              },
+              "paused": true,
+              "field_behavior": "specific_properties",
+              "field_order": "alphabetical_column_name",
+              "sync_behavior_family": "mapRecords",
+              "failed_run_notifications_enabled": true,
+              "failed_record_notifications_enabled": true,
+              "failed_record_notifications_threshold_percent": 75
+            },
+            {
+              "status": "up to date",
+              "id": 33,
+              "created_at": "2025-05-01T00:00:00.000Z",
+              "updated_at": "2026-01-01T00:00:00.000Z",
+              "match_rate_details": {
+                "match_rate": null,
+                "match_rate_last_calculated_at": null
+              },
+              "activation_id": "meta_ads",
+              "label": "Priority audience",
+              "operation": "mirror",
+              "source_attributes": {
+                "object": {
+                  "type": "filter_segment_source",
+                  "filter_segment_id": 40,
+                  "filter_segment_name": "Priority contacts",
+                  "dataset_id": 10
+                }
+              },
+              "destination_attributes": {},
+              "alert_attributes": [
+                {
+                  "type": "FailureAlertConfiguration",
+                  "send_for": "first_time",
+                  "should_send_recovery": true,
+                  "options": null
+                }
+              ],
+              "mappings": [
+                {
+                  "from": {
+                    "type": "column",
+                    "data": "EMAIL"
+                  },
+                  "to": "email",
+                  "is_primary_identifier": true
+                }
+              ],
+              "advanced_configuration": {},
+              "mode": {
+                "type": "triggered",
+                "triggers": {}
+              },
+              "paused": false,
+              "field_behavior": "specific_properties",
+              "field_order": "alphabetical_column_name",
+              "sync_behavior_family": "mapRecords",
+              "failed_run_notifications_enabled": true,
+              "failed_record_notifications_enabled": true,
+              "failed_record_notifications_threshold_percent": 75
+            },
+            {
+              "status": "up to date",
+              "id": 34,
+              "created_at": "2025-05-01T00:00:00.000Z",
+              "updated_at": "2026-01-01T00:00:00.000Z",
+              "match_rate_details": {
+                "match_rate": null,
+                "match_rate_last_calculated_at": null
+              },
+              "activation_id": "hubspot_shop",
+              "label": "Order emails to HubSpot",
+              "operation": "upsert",
+              "source_attributes": {
+                "object": {
+                  "type": "business_object_source",
+                  "dataset_id": 11,
+                  "query": "select order_id, email from public.orders",
+                  "name": "Orders",
+                  "created_at": "2025-03-02T00:00:00.000Z",
+                  "updated_at": "2026-01-01T00:00:00.000Z"
+                }
+              },
+              "destination_attributes": {
+                "object": "contacts"
+              },
+              "alert_attributes": [
+                {
+                  "type": "FailureAlertConfiguration",
+                  "send_for": "first_time",
+                  "should_send_recovery": true,
+                  "options": null
+                }
+              ],
+              "mappings": [
+                {
+                  "from": {
+                    "type": "column",
+                    "data": "EMAIL"
+                  },
+                  "to": "email",
+                  "is_primary_identifier": true
+                }
+              ],
+              "advanced_configuration": {},
+              "mode": {
+                "type": "triggered",
+                "triggers": {
+                  "schedule": {
+                    "frequency": "hourly",
+                    "minute": 15
+                  }
+                }
+              },
+              "paused": false,
+              "field_behavior": "specific_properties",
+              "field_order": "alphabetical_column_name",
+              "sync_behavior_family": "mapRecords",
+              "failed_run_notifications_enabled": true,
+              "failed_record_notifications_enabled": true,
+              "failed_record_notifications_threshold_percent": 75
+            },
+            {
+              "status": "up to date",
+              "id": 35,
+              "created_at": "2025-05-01T00:00:00.000Z",
+              "updated_at": "2026-01-01T00:00:00.000Z",
+              "match_rate_details": {
+                "match_rate": null,
+                "match_rate_last_calculated_at": null
+              },
+              "activation_id": "hubspot_shop",
+              "label": "Orders to HubSpot deals",
+              "operation": "upsert",
+              "source_attributes": {
+                "object": {
+                  "type": "table",
+                  "table_catalog": "shop",
+                  "table_schema": "public",
+                  "table_name": "orders"
+                }
+              },
+              "destination_attributes": {
+                "object": "deals"
+              },
+              "alert_attributes": [
+                {
+                  "type": "FailureAlertConfiguration",
+                  "send_for": "first_time",
+                  "should_send_recovery": true,
+                  "options": null
+                }
+              ],
+              "mappings": [
+                {
+                  "from": {
+                    "type": "column",
+                    "data": "ORDER_ID"
+                  },
+                  "to": "order_id",
+                  "is_primary_identifier": true
+                },
+                {
+                  "from": {
+                    "type": "column",
+                    "data": "EMAIL"
+                  },
+                  "to": "contact_email",
+                  "is_primary_identifier": false
+                }
+              ],
+              "advanced_configuration": {},
+              "mode": {
+                "type": "triggered",
+                "triggers": {
+                  "schedule": {
+                    "frequency": "weekly",
+                    "day": "Monday",
+                    "hour": 6,
+                    "minute": 0
+                  }
+                }
+              },
+              "paused": false,
+              "field_behavior": "specific_properties",
+              "field_order": "alphabetical_column_name",
+              "sync_behavior_family": "mapRecords",
+              "failed_run_notifications_enabled": true,
+              "failed_record_notifications_enabled": true,
+              "failed_record_notifications_threshold_percent": 75
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

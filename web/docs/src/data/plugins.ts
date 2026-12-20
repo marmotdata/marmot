@@ -107,6 +107,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Cassandra",
   },
   {
+    id: "census",
+    name: "Census",
+    description: "Discover sources, datasets, segments, destinations and syncs from Census, with lineage from warehouse tables to the objects syncs write in each destination",
+    icon: "mdi:database-arrow-right",
+  },
+  {
     id: "clickhouse",
     name: "ClickHouse",
     description: "Discover databases, tables, and views from ClickHouse instances",
