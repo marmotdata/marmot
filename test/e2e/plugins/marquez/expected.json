@@ -1,0 +1,362 @@
+{
+  "plugin": "marquez",
+  "trace": [
+    "fixture/events.json: three OpenLineage events posted to Marquez 0.51.1's /api/v1/lineage (an Airflow task reading shop.public.orders and customers and writing analytics.public.order_summary with a columnLineage facet; a Flink stream job reading orders and writing kafka orders.events, ending FAIL; a Spark child job nightly_app.compact_orders whose run names nightly_app as parent), then SENSITIVE on orders and PII on customers.region through Marquez's tag API",
+    "Marquez creates a namespace per job and dataset namespace plus its built-in default namespace (description and owner anonymous from Marquez's own migration); plugins/marquez/marquez/source.go addNamespace: Namespace/Marquez, MRN Asset(Namespace, Marquez, name).WithZone(zone), metadata namespace and owner_name",
+    "naming.go identifyDataset mirrors internal/core/lineage/openlineage_naming.go: postgres:// is PostgreSQL Table with database.schema.table levels, kafka:// is Kafka Topic with one level; assets.go withZone replaces the host hint with the pipeline's zone; name is the last level",
+    "assets.go datasetAsset: description from the documentation facet else Marquez's description (null for all but orders); metadata namespace, openlineage_name, marquez_type, source_name unless Marquez's 'default', owner/owners from the ownership facet, data_source from cleanURI(dataSource.uri); the dataSource facet's name holds :// so data_source_name is left out; tags are Marquez dataset tags; columns from Marquez fields in order with type, description and Marquez field tags",
+    "naming.go identifyJob: jobType integration AIRFLOW and jobType TASK give Task/Airflow, FLINK and JOB give Job/Flink; compact_orders has no job facets so the producer comes from its latest run's parent facet (assets.go producerOf), spark gives Job/Spark; nightly_app has no facets anywhere so OpenLineage/Job; MRN openLineageMRN(type, provider, namespace, name) and name extractSimpleJobName (last dotted part)",
+    "assets.go jobAsset: metadata namespace, job_name, job_type, marquez_type (Marquez BATCH/STREAM), parent_job from parentJobName, location, source_code_* from sourceCodeLocation, processing_type and integration from jobType; description from the documentation facet; no latest run state",
+    "source.go addJobs: namespace CONTAINS each job, parent job CONTAINS child, input FEEDS job, job PRODUCES output; addColumnLineage: order_summary's columnLineage facet gives DEPENDS_ON from customers (region <- region, IDENTITY so no transform) and orders (total <- amount, 'AGGREGATION SUM' from subtype and description) per columns.go transformationLabels; job_mrn is the single writer but is not compared",
+    "Every edge's endpoints are assets of this run, so lineage_created is 12 and there is no unresolved lineage; 13 assets are created",
+    "Removal: DELETE /api/v1/namespaces/shop-etl/jobs/orders_stream hides the job from Marquez's job list; web/docs/docs/MRNs/index.md: the asset the pipeline stops seeing is deleted, with its edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/namespace/marquez@${ZONE}/default",
+      "type": "Namespace",
+      "name": "default",
+      "providers": [
+        "Marquez"
+      ],
+      "description": "The default global namespace for dataset, job, and run metadata not belonging to a user-specified namespace.",
+      "tags": [],
+      "metadata": {
+        "namespace": "default",
+        "owner_name": "anonymous"
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/marquez@${ZONE}/kafka:--broker:9092",
+      "type": "Namespace",
+      "name": "kafka://broker:9092",
+      "providers": [
+        "Marquez"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "kafka://broker:9092",
+        "owner_name": "anonymous"
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/marquez@${ZONE}/postgres:--shop-db:5432",
+      "type": "Namespace",
+      "name": "postgres://shop-db:5432",
+      "providers": [
+        "Marquez"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "postgres://shop-db:5432",
+        "owner_name": "anonymous"
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/marquez@${ZONE}/postgres:--warehouse:5432",
+      "type": "Namespace",
+      "name": "postgres://warehouse:5432",
+      "providers": [
+        "Marquez"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "postgres://warehouse:5432",
+        "owner_name": "anonymous"
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/marquez@${ZONE}/shop-etl",
+      "type": "Namespace",
+      "name": "shop-etl",
+      "providers": [
+        "Marquez"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "shop-etl",
+        "owner_name": "anonymous"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": "Customer orders",
+      "tags": [
+        "SENSITIVE"
+      ],
+      "metadata": {
+        "namespace": "postgres://shop-db:5432",
+        "openlineage_name": "shop.public.orders",
+        "marquez_type": "DB_TABLE",
+        "source_name": "postgres://shop-db:5432",
+        "owner": "team:orders",
+        "owners": [
+          "team:orders"
+        ],
+        "data_source": "postgres://shop-db:5432/shop"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "description": "Order id"
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "integer"
+        },
+        {
+          "column_name": "amount",
+          "data_type": "numeric(10,2)",
+          "description": "Order total"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/shop.public.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "postgres://shop-db:5432",
+        "openlineage_name": "shop.public.customers",
+        "marquez_type": "DB_TABLE"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer"
+        },
+        {
+          "column_name": "region",
+          "data_type": "text",
+          "tags": [
+            "PII"
+          ]
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/analytics.public.order_summary",
+      "type": "Table",
+      "name": "order_summary",
+      "providers": [
+        "PostgreSQL"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "postgres://warehouse:5432",
+        "openlineage_name": "analytics.public.order_summary",
+        "marquez_type": "DB_TABLE"
+      },
+      "columns": [
+        {
+          "column_name": "region",
+          "data_type": "text"
+        },
+        {
+          "column_name": "total",
+          "data_type": "numeric",
+          "description": "Sum of order amounts"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka@${ZONE}/orders.events",
+      "type": "Topic",
+      "name": "orders.events",
+      "providers": [
+        "Kafka"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "kafka://broker:9092",
+        "openlineage_name": "orders.events",
+        "marquez_type": "DB_TABLE"
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "long"
+        },
+        {
+          "column_name": "amount",
+          "data_type": "double"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/task/airflow@${ZONE}/shop-etl.orders_dag.build_order_summary",
+      "type": "Task",
+      "name": "build_order_summary",
+      "providers": [
+        "Airflow"
+      ],
+      "description": "Builds the daily order summary",
+      "tags": [],
+      "metadata": {
+        "namespace": "shop-etl",
+        "job_name": "orders_dag.build_order_summary",
+        "job_type": "Task",
+        "marquez_type": "BATCH",
+        "location": "https://git.example.com/shop/etl/blob/main/dags/orders.py",
+        "source_code_url": "https://git.example.com/shop/etl/blob/main/dags/orders.py",
+        "source_code_repo_url": "https://git.example.com/shop/etl.git",
+        "source_code_path": "dags/orders.py",
+        "source_code_version": "4f2a9c1",
+        "source_code_branch": "main",
+        "processing_type": "BATCH",
+        "integration": "AIRFLOW"
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/flink@${ZONE}/shop-etl.orders_stream",
+      "type": "Job",
+      "name": "orders_stream",
+      "providers": [
+        "Flink"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "shop-etl",
+        "job_name": "orders_stream",
+        "job_type": "Job",
+        "marquez_type": "STREAM",
+        "processing_type": "STREAMING",
+        "integration": "FLINK"
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/spark@${ZONE}/shop-etl.nightly_app.compact_orders",
+      "type": "Job",
+      "name": "compact_orders",
+      "providers": [
+        "Spark"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "shop-etl",
+        "job_name": "nightly_app.compact_orders",
+        "job_type": "Job",
+        "marquez_type": "BATCH",
+        "parent_job": "nightly_app"
+      }
+    },
+    {
+      "mrn": "mrn://asset/job/openlineage@${ZONE}/shop-etl.nightly_app",
+      "type": "Job",
+      "name": "nightly_app",
+      "providers": [
+        "OpenLineage"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "shop-etl",
+        "job_name": "nightly_app",
+        "job_type": "Job",
+        "marquez_type": "BATCH"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/namespace/marquez@${ZONE}/shop-etl",
+      "target": "mrn://asset/task/airflow@${ZONE}/shop-etl.orders_dag.build_order_summary",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/marquez@${ZONE}/shop-etl",
+      "target": "mrn://asset/job/spark@${ZONE}/shop-etl.nightly_app.compact_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/marquez@${ZONE}/shop-etl",
+      "target": "mrn://asset/job/openlineage@${ZONE}/shop-etl.nightly_app",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/marquez@${ZONE}/shop-etl",
+      "target": "mrn://asset/job/flink@${ZONE}/shop-etl.orders_stream",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/job/openlineage@${ZONE}/shop-etl.nightly_app",
+      "target": "mrn://asset/job/spark@${ZONE}/shop-etl.nightly_app.compact_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.customers",
+      "target": "mrn://asset/task/airflow@${ZONE}/shop-etl.orders_dag.build_order_summary",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.orders",
+      "target": "mrn://asset/task/airflow@${ZONE}/shop-etl.orders_dag.build_order_summary",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/task/airflow@${ZONE}/shop-etl.orders_dag.build_order_summary",
+      "target": "mrn://asset/table/postgresql@${ZONE}/analytics.public.order_summary",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.orders",
+      "target": "mrn://asset/job/flink@${ZONE}/shop-etl.orders_stream",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/job/flink@${ZONE}/shop-etl.orders_stream",
+      "target": "mrn://asset/topic/kafka@${ZONE}/orders.events",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.customers",
+      "target": "mrn://asset/table/postgresql@${ZONE}/analytics.public.order_summary",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "region"
+          ],
+          "to_column": "region"
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/postgresql@${ZONE}/shop.public.orders",
+      "target": "mrn://asset/table/postgresql@${ZONE}/analytics.public.order_summary",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "total",
+          "transform": "AGGREGATION SUM"
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 13,
+    "lineage_created": 12
+  }
+}

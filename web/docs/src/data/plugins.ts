@@ -450,6 +450,12 @@ export const plugins: Plugin[] = [
     icon: "mdi:language-markdown",
   },
   {
+    id: "marquez",
+    name: "Marquez",
+    description: "Import the namespaces, datasets, jobs and lineage a Marquez server recorded from OpenLineage events",
+    icon: "mdi:graph-outline",
+  },
+  {
     id: "metabase",
     name: "Metabase",
     description: "Discover dashboards, charts and models from Metabase, with lineage from the tables they read",

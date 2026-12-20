@@ -1299,6 +1299,18 @@
       ],
       "notes": "Okta Management API fake from its published OpenAPI description; the official Go SDK only calls https://<org> on port 443: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
       "proxy": true
+    },
+    "marquez": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "marquez",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "marquezproject/marquez@sha256:0721c976cff17d8b14f7949d85d6dac9c7ea37cb9fe857caa19833730fcb1a50 # marquezproject/marquez:0.51.1",
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
+      ],
+      "notes": "Marquez API (search off) + Postgres, seeded with OpenLineage events; image 291 MB compressed (578 MB unpacked), measured idle ~395 MB API + ~60 MB Postgres"
     }
   },
   "suites": {

@@ -1,0 +1,980 @@
+{
+ "/namespaces": {
+  "namespaces": [
+   {
+    "createdAt": "2026-12-20T18:05:33.054528Z",
+    "description": "The default global namespace for dataset, job, and run metadata not belonging to a user-specified namespace.",
+    "isHidden": false,
+    "name": "default",
+    "ownerName": "anonymous",
+    "updatedAt": "2026-12-20T18:05:33.054528Z"
+   },
+   {
+    "createdAt": "2026-12-01T11:00:00Z",
+    "description": null,
+    "isHidden": false,
+    "name": "kafka://broker:9092",
+    "ownerName": "anonymous",
+    "updatedAt": "2026-12-01T11:00:00Z"
+   },
+   {
+    "createdAt": "2026-12-01T10:05:00Z",
+    "description": null,
+    "isHidden": false,
+    "name": "postgres://shop-db:5432",
+    "ownerName": "anonymous",
+    "updatedAt": "2026-12-01T10:05:00Z"
+   },
+   {
+    "createdAt": "2026-12-01T10:05:00Z",
+    "description": null,
+    "isHidden": false,
+    "name": "postgres://warehouse:5432",
+    "ownerName": "anonymous",
+    "updatedAt": "2026-12-01T10:05:00Z"
+   },
+   {
+    "createdAt": "2026-12-01T10:05:00Z",
+    "description": null,
+    "isHidden": false,
+    "name": "shop-etl",
+    "ownerName": "anonymous",
+    "updatedAt": "2026-12-01T10:05:00Z"
+   }
+  ]
+ },
+ "/namespaces/default/datasets": {
+  "datasets": [],
+  "totalCount": 0
+ },
+ "/namespaces/default/jobs": {
+  "jobs": [],
+  "totalCount": 0
+ },
+ "/namespaces/kafka%3A%2F%2Fbroker%3A9092/datasets": {
+  "datasets": [
+   {
+    "columnLineage": null,
+    "createdAt": "2026-12-01T11:00:00Z",
+    "currentVersion": "16de790b-c380-48d6-a0bf-79d3abd654ed",
+    "deleted": false,
+    "description": null,
+    "facets": {
+     "schema": {
+      "_producer": "https://github.com/apache/flink/tree/release-2.1",
+      "_schemaURL": "https://openlineage.io/spec/facets/2-0-3/JobTypeJobFacet.json",
+      "fields": [
+       {
+        "name": "order_id",
+        "type": "long"
+       },
+       {
+        "name": "amount",
+        "type": "double"
+       }
+      ]
+     }
+    },
+    "fields": [
+     {
+      "description": null,
+      "name": "order_id",
+      "tags": [],
+      "type": "long"
+     },
+     {
+      "description": null,
+      "name": "amount",
+      "tags": [],
+      "type": "double"
+     }
+    ],
+    "id": {
+     "name": "orders.events",
+     "namespace": "kafka://broker:9092"
+    },
+    "lastLifecycleState": "",
+    "lastModifiedAt": null,
+    "name": "orders.events",
+    "namespace": "kafka://broker:9092",
+    "physicalName": "orders.events",
+    "sourceName": "default",
+    "tags": [],
+    "type": "DB_TABLE",
+    "updatedAt": "2026-12-20T18:05:34.769994Z"
+   }
+  ],
+  "totalCount": 1
+ },
+ "/namespaces/kafka%3A%2F%2Fbroker%3A9092/jobs": {
+  "jobs": [],
+  "totalCount": 0
+ },
+ "/namespaces/postgres%3A%2F%2Fshop-db%3A5432/datasets": {
+  "datasets": [
+   {
+    "columnLineage": null,
+    "createdAt": "2026-12-01T10:05:00Z",
+    "currentVersion": "0f00ca9c-8329-407c-b084-d27389d42e00",
+    "deleted": false,
+    "description": null,
+    "facets": {
+     "schema": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-1-1/SchemaDatasetFacet.json",
+      "fields": [
+       {
+        "name": "id",
+        "type": "integer"
+       },
+       {
+        "name": "region",
+        "type": "text"
+       }
+      ]
+     }
+    },
+    "fields": [
+     {
+      "description": null,
+      "name": "id",
+      "tags": [],
+      "type": "integer"
+     },
+     {
+      "description": null,
+      "name": "region",
+      "tags": [
+       "PII"
+      ],
+      "type": "text"
+     }
+    ],
+    "id": {
+     "name": "shop.public.customers",
+     "namespace": "postgres://shop-db:5432"
+    },
+    "lastLifecycleState": "",
+    "lastModifiedAt": null,
+    "name": "shop.public.customers",
+    "namespace": "postgres://shop-db:5432",
+    "physicalName": "shop.public.customers",
+    "sourceName": "default",
+    "tags": [],
+    "type": "DB_TABLE",
+    "updatedAt": "2026-12-01T10:05:00Z"
+   },
+   {
+    "columnLineage": null,
+    "createdAt": "2026-12-01T10:05:00Z",
+    "currentVersion": "820bc531-4071-4f9b-a2c1-6e0adf62ad5c",
+    "deleted": false,
+    "description": null,
+    "facets": {
+     "dataSource": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/DatasourceDatasetFacet.json",
+      "name": "postgres://shop-db:5432",
+      "uri": "postgres://shop-db:5432/shop"
+     },
+     "documentation": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/DocumentationDatasetFacet.json",
+      "description": "Customer orders"
+     },
+     "ownership": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/OwnershipDatasetFacet.json",
+      "owners": [
+       {
+        "name": "team:orders",
+        "type": "TEAM"
+       }
+      ]
+     },
+     "schema": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-1-1/SchemaDatasetFacet.json",
+      "fields": [
+       {
+        "description": "Order id",
+        "name": "id",
+        "type": "integer"
+       },
+       {
+        "name": "customer_id",
+        "type": "integer"
+       },
+       {
+        "description": "Order total",
+        "name": "amount",
+        "type": "numeric(10,2)"
+       }
+      ]
+     }
+    },
+    "fields": [
+     {
+      "description": "Order id",
+      "name": "id",
+      "tags": [],
+      "type": "integer"
+     },
+     {
+      "description": null,
+      "name": "customer_id",
+      "tags": [],
+      "type": "integer"
+     },
+     {
+      "description": "Order total",
+      "name": "amount",
+      "tags": [],
+      "type": "numeric(10,2)"
+     }
+    ],
+    "id": {
+     "name": "shop.public.orders",
+     "namespace": "postgres://shop-db:5432"
+    },
+    "lastLifecycleState": "",
+    "lastModifiedAt": null,
+    "name": "shop.public.orders",
+    "namespace": "postgres://shop-db:5432",
+    "physicalName": "shop.public.orders",
+    "sourceName": "postgres://shop-db:5432",
+    "tags": [
+     "SENSITIVE"
+    ],
+    "type": "DB_TABLE",
+    "updatedAt": "2026-12-01T11:00:00Z"
+   }
+  ],
+  "totalCount": 2
+ },
+ "/namespaces/postgres%3A%2F%2Fshop-db%3A5432/datasets/shop.public.orders/versions": {
+  "totalCount": 1,
+  "versions": [
+   {
+    "createdAt": "2026-12-01T10:05:00Z",
+    "createdByRun": null,
+    "currentSchemaVersion": "f374e807-b0c3-3000-9dcd-b9a5b9a9d0c6",
+    "description": null,
+    "facets": {
+     "dataSource": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/DatasourceDatasetFacet.json",
+      "name": "postgres://shop-db:5432",
+      "uri": "postgres://shop-db:5432/shop"
+     },
+     "documentation": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/DocumentationDatasetFacet.json",
+      "description": "Customer orders"
+     },
+     "ownership": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/OwnershipDatasetFacet.json",
+      "owners": [
+       {
+        "name": "team:orders",
+        "type": "TEAM"
+       }
+      ]
+     },
+     "schema": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-1-1/SchemaDatasetFacet.json",
+      "fields": [
+       {
+        "description": "Order id",
+        "name": "id",
+        "type": "integer"
+       },
+       {
+        "name": "customer_id",
+        "type": "integer"
+       },
+       {
+        "description": "Order total",
+        "name": "amount",
+        "type": "numeric(10,2)"
+       }
+      ]
+     }
+    },
+    "fields": [
+     {
+      "description": "Order id",
+      "name": "id",
+      "tags": [],
+      "type": "integer"
+     },
+     {
+      "description": null,
+      "name": "customer_id",
+      "tags": [],
+      "type": "integer"
+     },
+     {
+      "description": "Order total",
+      "name": "amount",
+      "tags": [],
+      "type": "numeric(10,2)"
+     }
+    ],
+    "id": {
+     "name": "shop.public.orders",
+     "namespace": "postgres://shop-db:5432"
+    },
+    "lifecycleState": "",
+    "name": "shop.public.orders",
+    "namespace": "postgres://shop-db:5432",
+    "physicalName": "shop.public.orders",
+    "sourceName": "postgres://shop-db:5432",
+    "tags": [
+     "SENSITIVE"
+    ],
+    "type": "DB_TABLE",
+    "version": "820bc531-4071-4f9b-a2c1-6e0adf62ad5c"
+   }
+  ]
+ },
+ "/namespaces/postgres%3A%2F%2Fshop-db%3A5432/jobs": {
+  "jobs": [],
+  "totalCount": 0
+ },
+ "/namespaces/postgres%3A%2F%2Fwarehouse%3A5432/datasets": {
+  "datasets": [
+   {
+    "columnLineage": [
+     {
+      "inputFields": [
+       {
+        "dataset": "shop.public.customers",
+        "field": "region",
+        "namespace": "postgres://shop-db:5432",
+        "transformationDescription": null,
+        "transformationType": null
+       }
+      ],
+      "name": "region",
+      "transformationDescription": null,
+      "transformationType": null
+     },
+     {
+      "inputFields": [
+       {
+        "dataset": "shop.public.orders",
+        "field": "amount",
+        "namespace": "postgres://shop-db:5432",
+        "transformationDescription": null,
+        "transformationType": null
+       }
+      ],
+      "name": "total",
+      "transformationDescription": null,
+      "transformationType": null
+     }
+    ],
+    "createdAt": "2026-12-01T10:05:00Z",
+    "currentVersion": "d9bafd7a-9eb1-406e-a454-2c09695a8dc0",
+    "deleted": false,
+    "description": null,
+    "facets": {
+     "columnLineage": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-2-0/ColumnLineageDatasetFacet.json",
+      "fields": {
+       "region": {
+        "inputFields": [
+         {
+          "field": "region",
+          "name": "shop.public.customers",
+          "namespace": "postgres://shop-db:5432",
+          "transformations": [
+           {
+            "subtype": "IDENTITY",
+            "type": "DIRECT"
+           }
+          ]
+         }
+        ]
+       },
+       "total": {
+        "inputFields": [
+         {
+          "field": "amount",
+          "name": "shop.public.orders",
+          "namespace": "postgres://shop-db:5432",
+          "transformations": [
+           {
+            "description": "SUM",
+            "subtype": "AGGREGATION",
+            "type": "DIRECT"
+           }
+          ]
+         }
+        ]
+       }
+      }
+     },
+     "schema": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-1-1/SchemaDatasetFacet.json",
+      "fields": [
+       {
+        "name": "region",
+        "type": "text"
+       },
+       {
+        "description": "Sum of order amounts",
+        "name": "total",
+        "type": "numeric"
+       }
+      ]
+     }
+    },
+    "fields": [
+     {
+      "description": null,
+      "name": "region",
+      "tags": [],
+      "type": "text"
+     },
+     {
+      "description": "Sum of order amounts",
+      "name": "total",
+      "tags": [],
+      "type": "numeric"
+     }
+    ],
+    "id": {
+     "name": "analytics.public.order_summary",
+     "namespace": "postgres://warehouse:5432"
+    },
+    "lastLifecycleState": "",
+    "lastModifiedAt": null,
+    "name": "analytics.public.order_summary",
+    "namespace": "postgres://warehouse:5432",
+    "physicalName": "analytics.public.order_summary",
+    "sourceName": "default",
+    "tags": [],
+    "type": "DB_TABLE",
+    "updatedAt": "2026-12-20T18:05:34.662724Z"
+   }
+  ],
+  "totalCount": 1
+ },
+ "/namespaces/postgres%3A%2F%2Fwarehouse%3A5432/jobs": {
+  "jobs": [],
+  "totalCount": 0
+ },
+ "/namespaces/shop-etl/datasets": {
+  "datasets": [],
+  "totalCount": 0
+ },
+ "/namespaces/shop-etl/jobs": {
+  "jobs": [
+   {
+    "createdAt": "2026-12-01T12:00:00Z",
+    "currentVersion": "35c4b14d-86bf-4f75-b381-cb4efba30b83",
+    "description": null,
+    "facets": {},
+    "id": {
+     "name": "nightly_app.compact_orders",
+     "namespace": "shop-etl"
+    },
+    "inputs": [],
+    "labels": [],
+    "latestRun": {
+     "args": {
+      "name": "nightly_app",
+      "namespace": "shop-etl",
+      "run_id": "0193a1b2-0000-7000-8000-000000000004"
+     },
+     "createdAt": "2026-12-01T12:00:00Z",
+     "durationMs": null,
+     "endedAt": "2026-12-01T12:00:00Z",
+     "facets": {
+      "parent": {
+       "_producer": "https://github.com/OpenLineage/OpenLineage/tree/1.40.0/integration/spark",
+       "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/ParentRunFacet.json",
+       "job": {
+        "name": "nightly_app",
+        "namespace": "shop-etl"
+       },
+       "run": {
+        "runId": "0193a1b2-0000-7000-8000-000000000004"
+       }
+      }
+     },
+     "id": "0193a1b2-0000-7000-8000-000000000003",
+     "inputDatasetVersions": [],
+     "jobVersion": {
+      "name": "nightly_app.compact_orders",
+      "namespace": "shop-etl",
+      "version": "c9a9177c-1d17-3aad-823b-17935bfd829f"
+     },
+     "nominalEndTime": null,
+     "nominalStartTime": null,
+     "outputDatasetVersions": [],
+     "startedAt": null,
+     "state": "COMPLETED",
+     "updatedAt": "2026-12-01T12:00:00Z"
+    },
+    "latestRuns": [
+     {
+      "args": {
+       "name": "nightly_app",
+       "namespace": "shop-etl",
+       "run_id": "0193a1b2-0000-7000-8000-000000000004"
+      },
+      "createdAt": "2026-12-01T12:00:00Z",
+      "durationMs": null,
+      "endedAt": "2026-12-01T12:00:00Z",
+      "facets": {
+       "parent": {
+        "_producer": "https://github.com/OpenLineage/OpenLineage/tree/1.40.0/integration/spark",
+        "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/ParentRunFacet.json",
+        "job": {
+         "name": "nightly_app",
+         "namespace": "shop-etl"
+        },
+        "run": {
+         "runId": "0193a1b2-0000-7000-8000-000000000004"
+        }
+       }
+      },
+      "id": "0193a1b2-0000-7000-8000-000000000003",
+      "inputDatasetVersions": [],
+      "jobVersion": {
+       "name": "nightly_app.compact_orders",
+       "namespace": "shop-etl",
+       "version": "c9a9177c-1d17-3aad-823b-17935bfd829f"
+      },
+      "nominalEndTime": null,
+      "nominalStartTime": null,
+      "outputDatasetVersions": [],
+      "startedAt": null,
+      "state": "COMPLETED",
+      "updatedAt": "2026-12-01T12:00:00Z"
+     }
+    ],
+    "location": null,
+    "name": "nightly_app.compact_orders",
+    "namespace": "shop-etl",
+    "outputs": [],
+    "parentJobName": "nightly_app",
+    "parentJobUuid": "8846aea3-9c39-4a92-acc0-97cdca5664bb",
+    "simpleName": "compact_orders",
+    "tags": [],
+    "type": "BATCH",
+    "updatedAt": "2026-12-01T12:00:00Z"
+   },
+   {
+    "createdAt": "2026-12-01T12:00:00Z",
+    "currentVersion": null,
+    "description": null,
+    "facets": {},
+    "id": {
+     "name": "nightly_app",
+     "namespace": "shop-etl"
+    },
+    "inputs": [],
+    "labels": [],
+    "latestRun": {
+     "args": {},
+     "createdAt": "2026-12-01T12:00:00Z",
+     "durationMs": null,
+     "endedAt": "2026-12-01T12:00:00Z",
+     "facets": {},
+     "id": "0193a1b2-0000-7000-8000-000000000004",
+     "inputDatasetVersions": [],
+     "jobVersion": null,
+     "nominalEndTime": null,
+     "nominalStartTime": null,
+     "outputDatasetVersions": [],
+     "startedAt": null,
+     "state": "COMPLETED",
+     "updatedAt": "2026-12-01T12:00:00Z"
+    },
+    "latestRuns": [
+     {
+      "args": {},
+      "createdAt": "2026-12-01T12:00:00Z",
+      "durationMs": null,
+      "endedAt": "2026-12-01T12:00:00Z",
+      "facets": {},
+      "id": "0193a1b2-0000-7000-8000-000000000004",
+      "inputDatasetVersions": [],
+      "jobVersion": null,
+      "nominalEndTime": null,
+      "nominalStartTime": null,
+      "outputDatasetVersions": [],
+      "startedAt": null,
+      "state": "COMPLETED",
+      "updatedAt": "2026-12-01T12:00:00Z"
+     }
+    ],
+    "location": null,
+    "name": "nightly_app",
+    "namespace": "shop-etl",
+    "outputs": [],
+    "parentJobName": null,
+    "parentJobUuid": null,
+    "simpleName": "nightly_app",
+    "tags": [],
+    "type": "BATCH",
+    "updatedAt": "2026-12-01T12:00:00Z"
+   },
+   {
+    "createdAt": "2026-12-01T11:00:00Z",
+    "currentVersion": "d5cd6da5-d31a-438e-abb1-a355f89dfb61",
+    "description": null,
+    "facets": {
+     "jobType": {
+      "_producer": "https://github.com/apache/flink/tree/release-2.1",
+      "_schemaURL": "https://openlineage.io/spec/facets/2-0-3/JobTypeJobFacet.json",
+      "integration": "FLINK",
+      "jobType": "JOB",
+      "processingType": "STREAMING"
+     }
+    },
+    "id": {
+     "name": "orders_stream",
+     "namespace": "shop-etl"
+    },
+    "inputs": [
+     {
+      "name": "shop.public.orders",
+      "namespace": "postgres://shop-db:5432"
+     }
+    ],
+    "labels": [
+     "JOB",
+     "FLINK"
+    ],
+    "latestRun": {
+     "args": {},
+     "createdAt": "2026-12-01T11:00:00Z",
+     "durationMs": null,
+     "endedAt": "2026-12-01T11:00:00Z",
+     "facets": {
+      "errorMessage": {
+       "_producer": "https://github.com/apache/flink/tree/release-2.1",
+       "_schemaURL": "https://openlineage.io/spec/facets/2-0-3/JobTypeJobFacet.json",
+       "message": "Kafka broker unreachable",
+       "programmingLanguage": "JAVA"
+      }
+     },
+     "id": "0193a1b2-0000-7000-8000-000000000002",
+     "inputDatasetVersions": [
+      {
+       "datasetVersionId": {
+        "name": "shop.public.orders",
+        "namespace": "postgres://shop-db:5432",
+        "version": "df110c02-9947-3454-b50d-b3f078917619"
+       },
+       "facets": {}
+      }
+     ],
+     "jobVersion": {
+      "name": "orders_stream",
+      "namespace": "shop-etl",
+      "version": "67b70fcf-f15c-3de3-aa3a-89fab3db6d25"
+     },
+     "nominalEndTime": null,
+     "nominalStartTime": null,
+     "outputDatasetVersions": [
+      {
+       "datasetVersionId": {
+        "name": "orders.events",
+        "namespace": "kafka://broker:9092",
+        "version": "d95743d0-ba3f-3302-9c52-ef4078870e1c"
+       },
+       "facets": {}
+      }
+     ],
+     "startedAt": null,
+     "state": "FAILED",
+     "updatedAt": "2026-12-01T11:00:00Z"
+    },
+    "latestRuns": [
+     {
+      "args": {},
+      "createdAt": "2026-12-01T11:00:00Z",
+      "durationMs": null,
+      "endedAt": "2026-12-01T11:00:00Z",
+      "facets": {
+       "errorMessage": {
+        "_producer": "https://github.com/apache/flink/tree/release-2.1",
+        "_schemaURL": "https://openlineage.io/spec/facets/2-0-3/JobTypeJobFacet.json",
+        "message": "Kafka broker unreachable",
+        "programmingLanguage": "JAVA"
+       }
+      },
+      "id": "0193a1b2-0000-7000-8000-000000000002",
+      "inputDatasetVersions": [
+       {
+        "datasetVersionId": {
+         "name": "shop.public.orders",
+         "namespace": "postgres://shop-db:5432",
+         "version": "df110c02-9947-3454-b50d-b3f078917619"
+        },
+        "facets": {}
+       }
+      ],
+      "jobVersion": {
+       "name": "orders_stream",
+       "namespace": "shop-etl",
+       "version": "67b70fcf-f15c-3de3-aa3a-89fab3db6d25"
+      },
+      "nominalEndTime": null,
+      "nominalStartTime": null,
+      "outputDatasetVersions": [
+       {
+        "datasetVersionId": {
+         "name": "orders.events",
+         "namespace": "kafka://broker:9092",
+         "version": "d95743d0-ba3f-3302-9c52-ef4078870e1c"
+        },
+        "facets": {}
+       }
+      ],
+      "startedAt": null,
+      "state": "FAILED",
+      "updatedAt": "2026-12-01T11:00:00Z"
+     }
+    ],
+    "location": null,
+    "name": "orders_stream",
+    "namespace": "shop-etl",
+    "outputs": [
+     {
+      "name": "orders.events",
+      "namespace": "kafka://broker:9092"
+     }
+    ],
+    "parentJobName": null,
+    "parentJobUuid": null,
+    "simpleName": "orders_stream",
+    "tags": [],
+    "type": "STREAM",
+    "updatedAt": "2026-12-01T11:00:00Z"
+   },
+   {
+    "createdAt": "2026-12-01T10:05:00Z",
+    "currentVersion": "23061092-36f3-4905-9bf0-0b2e077de0ca",
+    "description": "Builds the daily order summary",
+    "facets": {
+     "documentation": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/DocumentationJobFacet.json",
+      "description": "Builds the daily order summary"
+     },
+     "jobType": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/2-0-3/JobTypeJobFacet.json",
+      "integration": "AIRFLOW",
+      "jobType": "TASK",
+      "processingType": "BATCH"
+     },
+     "sourceCodeLocation": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/SourceCodeLocationJobFacet.json",
+      "branch": "main",
+      "path": "dags/orders.py",
+      "repoUrl": "https://git.example.com/shop/etl.git",
+      "type": "git",
+      "url": "https://git.example.com/shop/etl/blob/main/dags/orders.py",
+      "version": "4f2a9c1"
+     },
+     "sql": {
+      "_producer": "https://github.com/apache/airflow/tree/providers-openlineage/2.3.0",
+      "_schemaURL": "https://openlineage.io/spec/facets/1-1-0/SQLJobFacet.json",
+      "query": "INSERT INTO analytics.public.order_summary SELECT ..."
+     }
+    },
+    "id": {
+     "name": "orders_dag.build_order_summary",
+     "namespace": "shop-etl"
+    },
+    "inputs": [
+     {
+      "name": "shop.public.customers",
+      "namespace": "postgres://shop-db:5432"
+     },
+     {
+      "name": "shop.public.orders",
+      "namespace": "postgres://shop-db:5432"
+     }
+    ],
+    "labels": [
+     "TASK",
+     "AIRFLOW"
+    ],
+    "latestRun": {
+     "args": {},
+     "createdAt": "2026-12-01T10:05:00Z",
+     "durationMs": null,
+     "endedAt": "2026-12-01T10:05:00Z",
+     "facets": {},
+     "id": "0193a1b2-0000-7000-8000-000000000001",
+     "inputDatasetVersions": [
+      {
+       "datasetVersionId": {
+        "name": "shop.public.orders",
+        "namespace": "postgres://shop-db:5432",
+        "version": "df110c02-9947-3454-b50d-b3f078917619"
+       },
+       "facets": {}
+      },
+      {
+       "datasetVersionId": {
+        "name": "shop.public.customers",
+        "namespace": "postgres://shop-db:5432",
+        "version": "a0308364-818d-3be3-bc29-2703c4d0ba7f"
+       },
+       "facets": {}
+      }
+     ],
+     "jobVersion": {
+      "name": "orders_dag.build_order_summary",
+      "namespace": "shop-etl",
+      "version": "b8e30053-61d4-3380-80e7-829ef25f1959"
+     },
+     "nominalEndTime": null,
+     "nominalStartTime": null,
+     "outputDatasetVersions": [
+      {
+       "datasetVersionId": {
+        "name": "analytics.public.order_summary",
+        "namespace": "postgres://warehouse:5432",
+        "version": "3b0468e2-cde0-3056-a3f3-106c22f6c0e4"
+       },
+       "facets": {}
+      }
+     ],
+     "startedAt": null,
+     "state": "COMPLETED",
+     "updatedAt": "2026-12-01T10:05:00Z"
+    },
+    "latestRuns": [
+     {
+      "args": {},
+      "createdAt": "2026-12-01T10:05:00Z",
+      "durationMs": null,
+      "endedAt": "2026-12-01T10:05:00Z",
+      "facets": {},
+      "id": "0193a1b2-0000-7000-8000-000000000001",
+      "inputDatasetVersions": [
+       {
+        "datasetVersionId": {
+         "name": "shop.public.orders",
+         "namespace": "postgres://shop-db:5432",
+         "version": "df110c02-9947-3454-b50d-b3f078917619"
+        },
+        "facets": {}
+       },
+       {
+        "datasetVersionId": {
+         "name": "shop.public.customers",
+         "namespace": "postgres://shop-db:5432",
+         "version": "a0308364-818d-3be3-bc29-2703c4d0ba7f"
+        },
+        "facets": {}
+       }
+      ],
+      "jobVersion": {
+       "name": "orders_dag.build_order_summary",
+       "namespace": "shop-etl",
+       "version": "b8e30053-61d4-3380-80e7-829ef25f1959"
+      },
+      "nominalEndTime": null,
+      "nominalStartTime": null,
+      "outputDatasetVersions": [
+       {
+        "datasetVersionId": {
+         "name": "analytics.public.order_summary",
+         "namespace": "postgres://warehouse:5432",
+         "version": "3b0468e2-cde0-3056-a3f3-106c22f6c0e4"
+        },
+        "facets": {}
+       }
+      ],
+      "startedAt": null,
+      "state": "COMPLETED",
+      "updatedAt": "2026-12-01T10:05:00Z"
+     }
+    ],
+    "location": "https://git.example.com/shop/etl/blob/main/dags/orders.py",
+    "name": "orders_dag.build_order_summary",
+    "namespace": "shop-etl",
+    "outputs": [
+     {
+      "name": "analytics.public.order_summary",
+      "namespace": "postgres://warehouse:5432"
+     }
+    ],
+    "parentJobName": null,
+    "parentJobUuid": null,
+    "simpleName": "orders_dag.build_order_summary",
+    "tags": [],
+    "type": "BATCH",
+    "updatedAt": "2026-12-01T10:05:00Z"
+   }
+  ],
+  "totalCount": 4
+ },
+ "/namespaces/shop-etl/jobs/orders_stream/runs": {
+  "runs": [
+   {
+    "args": {},
+    "createdAt": "2026-12-01T11:00:00Z",
+    "durationMs": null,
+    "endedAt": "2026-12-01T11:00:00Z",
+    "facets": {
+     "errorMessage": {
+      "_producer": "https://github.com/apache/flink/tree/release-2.1",
+      "_schemaURL": "https://openlineage.io/spec/facets/2-0-3/JobTypeJobFacet.json",
+      "message": "Kafka broker unreachable",
+      "programmingLanguage": "JAVA"
+     }
+    },
+    "id": "0193a1b2-0000-7000-8000-000000000002",
+    "inputDatasetVersions": [
+     {
+      "datasetVersionId": {
+       "name": "shop.public.orders",
+       "namespace": "postgres://shop-db:5432",
+       "version": "df110c02-9947-3454-b50d-b3f078917619"
+      },
+      "facets": {}
+     }
+    ],
+    "jobVersion": {
+     "name": "orders_stream",
+     "namespace": "shop-etl",
+     "version": "67b70fcf-f15c-3de3-aa3a-89fab3db6d25"
+    },
+    "nominalEndTime": null,
+    "nominalStartTime": null,
+    "outputDatasetVersions": [
+     {
+      "datasetVersionId": {
+       "name": "orders.events",
+       "namespace": "kafka://broker:9092",
+       "version": "d95743d0-ba3f-3302-9c52-ef4078870e1c"
+      },
+      "facets": {}
+     }
+    ],
+    "startedAt": null,
+    "state": "FAILED",
+    "updatedAt": "2026-12-01T11:00:00Z"
+   }
+  ],
+  "totalCount": 1
+ }
+}

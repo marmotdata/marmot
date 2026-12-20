@@ -1,0 +1,7 @@
+{"eventType":"COMPLETE","eventTime":"2026-12-02T10:05:00Z","producer":"https://github.com/apache/airflow/tree/providers-openlineage/2.3.0","schemaURL":"https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent",
+ "run":{"runId":"0193a1b2-0000-7000-8000-0000000000b1"},
+ "job":{"namespace":"shop-etl","name":"orders_dag.build_order_summary"},
+ "inputs":[],
+ "outputs":[{"namespace":"postgres://warehouse:5432","name":"analytics.public.order_summary","facets":{
+   "schema":{"_producer":"https://github.com/apache/airflow/tree/providers-openlineage/2.3.0","_schemaURL":"https://openlineage.io/spec/facets/1-1-1/SchemaDatasetFacet.json","fields":[{"name":"region","type":"text"},{"name":"total","type":"numeric"},{"name":"order_count","type":"bigint"}]}
+ }}]}

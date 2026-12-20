@@ -1,0 +1,32 @@
+# The Marquez API server and the PostgreSQL database it stores lineage in. The marquez plugin test seeds Marquez by posting OpenLineage events to its /api/v1/lineage endpoint. Search is turned off, so no OpenSearch is needed. Pinned by digest; tags are notes.
+services:
+  postgres:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
+    environment:
+      POSTGRES_USER: marquez
+      POSTGRES_PASSWORD: marquez
+      POSTGRES_DB: marquez
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U marquez -d marquez -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  marquez:
+    image: marquezproject/marquez@sha256:0721c976cff17d8b14f7949d85d6dac9c7ea37cb9fe857caa19833730fcb1a50 # marquezproject/marquez:0.51.1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MARQUEZ_CONFIG: marquez.dev.yml
+      POSTGRES_HOST: postgres
+      SEARCH_ENABLED: "false"
+      JAVA_OPTS: "-Xmx384m"
+    ports:
+      - "127.0.0.1::5000"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5001/healthcheck >/dev/null"]
+      interval: 2s
+      timeout: 5s
+      retries: 90
