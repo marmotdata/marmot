@@ -25,6 +25,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Airflow",
   },
   {
+    id: "airtable",
+    name: "Airtable",
+    description:
+      "Discover Airtable bases, tables, fields and views, with lineage from linked records, lookups and rollups",
+    icon: "logos:airtable",
+  },
+  {
     id: "eks",
     name: "Amazon EKS",
     description: "Discover namespaces, services, workloads, and cron jobs from Amazon EKS clusters",

@@ -1,0 +1,39 @@
+{
+  "mappings": [
+    {
+      "name": "update the description of Projects.Name",
+      "priority": 5,
+      "request": {
+        "method": "PATCH",
+        "host": {
+          "equalTo": "api.airtable.com"
+        },
+        "urlPath": "/v0/meta/bases/appE2eOps00000000/tables/tblE2eProjects000/fields/fldE2ePName000000",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-airtable-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "description": "The client-facing project name."
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "fldE2ePName000000",
+          "name": "Name",
+          "type": "singleLineText",
+          "description": "The client-facing project name."
+        }
+      }
+    }
+  ]
+}

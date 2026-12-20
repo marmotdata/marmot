@@ -1,0 +1,68 @@
+{
+  "mappings": [
+    {
+      "name": "ten records of Projects",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.airtable.com"
+        },
+        "urlPath": "/v0/appE2eOps00000000/tblE2eProjects000",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-airtable-token"
+          }
+        },
+        "queryParameters": {
+          "maxRecords": {
+            "equalTo": "10"
+          },
+          "pageSize": {
+            "equalTo": "10"
+          },
+          "returnFieldsByFieldId": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "records": [
+            {
+              "id": "recE2eP1000000000",
+              "createdTime": "2026-01-05T09:00:00.000Z",
+              "fields": {
+                "fldE2ePName000000": "Website rebuild",
+                "fldE2ePStatus0000": "Active",
+                "fldE2ePTasks00000": [
+                  "recE2eT1000000000"
+                ],
+                "fldE2ePHours00000": 12,
+                "fldE2ePOwner00000": {
+                  "id": "usrE2eAda000001",
+                  "email": "e2e-trap@private.example",
+                  "name": "Ada Lovelace"
+                },
+                "fldE2ePDone000000": 0
+              }
+            },
+            {
+              "id": "recE2eP2000000000",
+              "createdTime": "2026-01-06T09:00:00.000Z",
+              "fields": {
+                "fldE2ePName000000": "E2E-TRAP-RECORD call +44 7700 900999",
+                "fldE2ePStatus0000": "Planned",
+                "fldE2ePDone000000": 0
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

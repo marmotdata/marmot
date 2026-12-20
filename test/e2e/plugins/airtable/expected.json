@@ -1,0 +1,472 @@
+{
+  "plugin": "airtable",
+  "trace": [
+    "plugins/airtable/airtable/client.go: base https://api.airtable.com with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; the token goes as Authorization: Bearer; requests spaced 200 ms apart",
+    "source.go loadConfig: no bases filter, include_views absent so true, enable_preview absent so false, tags [e2e]",
+    "discover.go listBases: GET /v0/meta/bases with no offset, then offset=itrE2ePage2 from the first page; Operations (create) then Sales CRM (read)",
+    "discover.go Discover: GET /v0/meta/bases/<id>/tables per base; never a records URL (the fixture maps none, so a records read would hit the proxy's catch-all and fail RequireAllMatched)",
+    "discover.go base: Base AssetMRN(Base, Airtable, baseID), lowercased by the MRN; name; metadata base_id, permission_level, url https://airtable.com/<base>; no description",
+    "discover.go table: Table AssetMRN(Table, Airtable, baseID, tableID); description = description on one line (Projects: 'Every client project. One row per engagement.', Clients: 'Companies we work for', others none -> null); metadata table_id, base_id, base (base name), primary_field (name of primaryFieldId's field), url https://airtable.com/<base>/<table>, synced true only for Vendors (an externalSyncSource field); CONTAINS base -> table",
+    "discover.go columns: every field in order; column_name, data_type = field type, is_nullable true, description when set, field_id; singleSelect choices names; multipleRecordLinks linked_table = linked table name; rollup/lookup link_field = name of recordLinkFieldId's field, linked_table = that field's linked table, source_field = fieldIdInLinkedTable's name there, result_type = result.type; formula = formula text with {fld...} replaced by {Name}, result_type; externalSyncSource choices are not kept; colours and precision are not decoded",
+    "discover.go table views: View AssetMRN(View, Airtable, baseID, tableID, viewID), named name, metadata view_id, view_type, table_id, table, base_id, url .../<view>; CONTAINS table -> view",
+    "discover.go lineage: multipleRecordLinks -> REFERENCES this table -> linked table (Projects -> Tasks, Tasks -> Projects, Projects -> Clients, Clients -> Projects); rollup Projects.Hours via Tasks link -> DEPENDS_ON Tasks -> Projects with column Estimate -> Hours (rollup); lookup Tasks.Project status via Project link -> DEPENDS_ON Projects -> Tasks with column Status -> Project status (lookup)",
+    "discover.go dropShadowedReferences: a REFERENCES edge whose source and target also have a DEPENDS_ON edge is dropped (Marmot keeps one edge per pair), so Projects -> Tasks and Tasks -> Projects stay DEPENDS_ON only and the Clients links stay REFERENCES",
+    "documentation: only Projects' description spans two lines (not compared here)",
+    "counts: 12 assets (2 bases, 5 tables, 5 views); 14 edges (5 base->table, 5 table->view, 2 REFERENCES, 2 DEPENDS_ON), all resolved",
+    "privacy: the records with e2e-trap@private.example and E2E-TRAP-RECORD exist only in fixture/preview, loaded for the preview call alone; no asset may carry them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/base/airtable@${ZONE}/appe2eops00000000",
+      "type": "Base",
+      "name": "Operations",
+      "providers": [
+        "Airtable"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "base_id": "appE2eOps00000000",
+        "permission_level": "create",
+        "url": "https://airtable.com/appE2eOps00000000"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eprojects000",
+      "type": "Table",
+      "name": "Projects",
+      "providers": [
+        "Airtable"
+      ],
+      "description": "Every client project. One row per engagement.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "table_id": "tblE2eProjects000",
+        "base_id": "appE2eOps00000000",
+        "base": "Operations",
+        "primary_field": "Name",
+        "url": "https://airtable.com/appE2eOps00000000/tblE2eProjects000"
+      },
+      "columns": [
+        {
+          "column_name": "Name",
+          "data_type": "singleLineText",
+          "is_nullable": true,
+          "description": "Project name",
+          "field_id": "fldE2ePName000000"
+        },
+        {
+          "column_name": "Status",
+          "data_type": "singleSelect",
+          "is_nullable": true,
+          "field_id": "fldE2ePStatus0000",
+          "choices": [
+            "Planned",
+            "Active",
+            "Done"
+          ]
+        },
+        {
+          "column_name": "Tasks",
+          "data_type": "multipleRecordLinks",
+          "is_nullable": true,
+          "field_id": "fldE2ePTasks00000",
+          "linked_table": "Tasks"
+        },
+        {
+          "column_name": "Hours",
+          "data_type": "rollup",
+          "is_nullable": true,
+          "description": "Sum of task estimates",
+          "field_id": "fldE2ePHours00000",
+          "linked_table": "Tasks",
+          "link_field": "Tasks",
+          "source_field": "Estimate",
+          "result_type": "number"
+        },
+        {
+          "column_name": "Owner",
+          "data_type": "singleCollaborator",
+          "is_nullable": true,
+          "field_id": "fldE2ePOwner00000"
+        },
+        {
+          "column_name": "Is done",
+          "data_type": "formula",
+          "is_nullable": true,
+          "field_id": "fldE2ePDone000000",
+          "formula": "IF({Status}='Done', 1, 0)",
+          "result_type": "number"
+        },
+        {
+          "column_name": "Client",
+          "data_type": "multipleRecordLinks",
+          "is_nullable": true,
+          "field_id": "fldE2ePClient0000",
+          "linked_table": "Clients"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/airtable@${ZONE}/appe2eops00000000.tble2eprojects000.viwe2epgrid000000",
+      "type": "View",
+      "name": "Grid view",
+      "providers": [
+        "Airtable"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "view_id": "viwE2ePGrid000000",
+        "view_type": "grid",
+        "table_id": "tblE2eProjects000",
+        "table": "Projects",
+        "base_id": "appE2eOps00000000",
+        "url": "https://airtable.com/appE2eOps00000000/tblE2eProjects000/viwE2ePGrid000000"
+      }
+    },
+    {
+      "mrn": "mrn://asset/view/airtable@${ZONE}/appe2eops00000000.tble2eprojects000.viwe2epform000000",
+      "type": "View",
+      "name": "Intake form",
+      "providers": [
+        "Airtable"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "view_id": "viwE2ePForm000000",
+        "view_type": "form",
+        "table_id": "tblE2eProjects000",
+        "table": "Projects",
+        "base_id": "appE2eOps00000000",
+        "url": "https://airtable.com/appE2eOps00000000/tblE2eProjects000/viwE2ePForm000000"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2etasks000000",
+      "type": "Table",
+      "name": "Tasks",
+      "providers": [
+        "Airtable"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "table_id": "tblE2eTasks000000",
+        "base_id": "appE2eOps00000000",
+        "base": "Operations",
+        "primary_field": "Title",
+        "url": "https://airtable.com/appE2eOps00000000/tblE2eTasks000000"
+      },
+      "columns": [
+        {
+          "column_name": "Title",
+          "data_type": "singleLineText",
+          "is_nullable": true,
+          "field_id": "fldE2eTTitle00000"
+        },
+        {
+          "column_name": "Estimate",
+          "data_type": "number",
+          "is_nullable": true,
+          "description": "Hours",
+          "field_id": "fldE2eTEst0000000"
+        },
+        {
+          "column_name": "Project",
+          "data_type": "multipleRecordLinks",
+          "is_nullable": true,
+          "field_id": "fldE2eTProj000000",
+          "linked_table": "Projects"
+        },
+        {
+          "column_name": "Project status",
+          "data_type": "multipleLookupValues",
+          "is_nullable": true,
+          "field_id": "fldE2eTPStat00000",
+          "linked_table": "Projects",
+          "link_field": "Project",
+          "source_field": "Status",
+          "result_type": "singleSelect"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/airtable@${ZONE}/appe2eops00000000.tble2etasks000000.viwe2etgrid000000",
+      "type": "View",
+      "name": "All tasks",
+      "providers": [
+        "Airtable"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "view_id": "viwE2eTGrid000000",
+        "view_type": "grid",
+        "table_id": "tblE2eTasks000000",
+        "table": "Tasks",
+        "base_id": "appE2eOps00000000",
+        "url": "https://airtable.com/appE2eOps00000000/tblE2eTasks000000/viwE2eTGrid000000"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eclients0000",
+      "type": "Table",
+      "name": "Clients",
+      "providers": [
+        "Airtable"
+      ],
+      "description": "Companies we work for",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "table_id": "tblE2eClients0000",
+        "base_id": "appE2eOps00000000",
+        "base": "Operations",
+        "primary_field": "Name",
+        "url": "https://airtable.com/appE2eOps00000000/tblE2eClients0000"
+      },
+      "columns": [
+        {
+          "column_name": "Name",
+          "data_type": "singleLineText",
+          "is_nullable": true,
+          "field_id": "fldE2eCName000000"
+        },
+        {
+          "column_name": "Projects",
+          "data_type": "multipleRecordLinks",
+          "is_nullable": true,
+          "field_id": "fldE2eCProj000000",
+          "linked_table": "Projects"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2evendors0000",
+      "type": "Table",
+      "name": "Vendors",
+      "providers": [
+        "Airtable"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "table_id": "tblE2eVendors0000",
+        "base_id": "appE2eOps00000000",
+        "base": "Operations",
+        "primary_field": "Name",
+        "url": "https://airtable.com/appE2eOps00000000/tblE2eVendors0000",
+        "synced": true
+      },
+      "columns": [
+        {
+          "column_name": "Name",
+          "data_type": "singleLineText",
+          "is_nullable": true,
+          "field_id": "fldE2eVName000000"
+        },
+        {
+          "column_name": "Sync source",
+          "data_type": "externalSyncSource",
+          "is_nullable": true,
+          "field_id": "fldE2eVSync000000"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/airtable@${ZONE}/appe2eops00000000.tble2evendors0000.viwe2evgrid000000",
+      "type": "View",
+      "name": "Synced view",
+      "providers": [
+        "Airtable"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "view_id": "viwE2eVGrid000000",
+        "view_type": "grid",
+        "table_id": "tblE2eVendors0000",
+        "table": "Vendors",
+        "base_id": "appE2eOps00000000",
+        "url": "https://airtable.com/appE2eOps00000000/tblE2eVendors0000/viwE2eVGrid000000"
+      }
+    },
+    {
+      "mrn": "mrn://asset/base/airtable@${ZONE}/appe2esales000000",
+      "type": "Base",
+      "name": "Sales CRM",
+      "providers": [
+        "Airtable"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "base_id": "appE2eSales000000",
+        "permission_level": "read",
+        "url": "https://airtable.com/appE2eSales000000"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/airtable@${ZONE}/appe2esales000000.tble2eaccounts000",
+      "type": "Table",
+      "name": "Accounts",
+      "providers": [
+        "Airtable"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "table_id": "tblE2eAccounts000",
+        "base_id": "appE2eSales000000",
+        "base": "Sales CRM",
+        "primary_field": "Account",
+        "url": "https://airtable.com/appE2eSales000000/tblE2eAccounts000"
+      },
+      "columns": [
+        {
+          "column_name": "Account",
+          "data_type": "singleLineText",
+          "is_nullable": true,
+          "field_id": "fldE2eAName000000"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/airtable@${ZONE}/appe2esales000000.tble2eaccounts000.viwe2eakanban0000",
+      "type": "View",
+      "name": "Pipeline",
+      "providers": [
+        "Airtable"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "view_id": "viwE2eAKanban0000",
+        "view_type": "kanban",
+        "table_id": "tblE2eAccounts000",
+        "table": "Accounts",
+        "base_id": "appE2eSales000000",
+        "url": "https://airtable.com/appE2eSales000000/tblE2eAccounts000/viwE2eAKanban0000"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/base/airtable@${ZONE}/appe2eops00000000",
+      "target": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eprojects000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eprojects000",
+      "target": "mrn://asset/view/airtable@${ZONE}/appe2eops00000000.tble2eprojects000.viwe2epgrid000000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eprojects000",
+      "target": "mrn://asset/view/airtable@${ZONE}/appe2eops00000000.tble2eprojects000.viwe2epform000000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/base/airtable@${ZONE}/appe2eops00000000",
+      "target": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2etasks000000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2etasks000000",
+      "target": "mrn://asset/view/airtable@${ZONE}/appe2eops00000000.tble2etasks000000.viwe2etgrid000000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/base/airtable@${ZONE}/appe2eops00000000",
+      "target": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eclients0000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/base/airtable@${ZONE}/appe2eops00000000",
+      "target": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2evendors0000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2evendors0000",
+      "target": "mrn://asset/view/airtable@${ZONE}/appe2eops00000000.tble2evendors0000.viwe2evgrid000000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/base/airtable@${ZONE}/appe2esales000000",
+      "target": "mrn://asset/table/airtable@${ZONE}/appe2esales000000.tble2eaccounts000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/airtable@${ZONE}/appe2esales000000.tble2eaccounts000",
+      "target": "mrn://asset/view/airtable@${ZONE}/appe2esales000000.tble2eaccounts000.viwe2eakanban0000",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eprojects000",
+      "target": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eclients0000",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eclients0000",
+      "target": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eprojects000",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2etasks000000",
+      "target": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eprojects000",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "Estimate"
+          ],
+          "to_column": "Hours",
+          "transform": "rollup"
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2eprojects000",
+      "target": "mrn://asset/table/airtable@${ZONE}/appe2eops00000000.tble2etasks000000",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "Status"
+          ],
+          "to_column": "Project status",
+          "transform": "lookup"
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 12,
+    "lineage_created": 14
+  }
+}

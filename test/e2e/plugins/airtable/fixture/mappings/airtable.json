@@ -1,0 +1,392 @@
+{
+  "mappings": [
+    {
+      "name": "list bases, first page",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.airtable.com"
+        },
+        "urlPath": "/v0/meta/bases",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-airtable-token"
+          }
+        },
+        "queryParameters": {
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "bases": [
+            {
+              "id": "appE2eOps00000000",
+              "name": "Operations",
+              "permissionLevel": "create"
+            }
+          ],
+          "offset": "itrE2ePage2"
+        }
+      }
+    },
+    {
+      "name": "list bases, second page",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.airtable.com"
+        },
+        "urlPath": "/v0/meta/bases",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-airtable-token"
+          }
+        },
+        "queryParameters": {
+          "offset": {
+            "equalTo": "itrE2ePage2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "bases": [
+            {
+              "id": "appE2eSales000000",
+              "name": "Sales CRM",
+              "permissionLevel": "read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "schema of Operations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.airtable.com"
+        },
+        "urlPath": "/v0/meta/bases/appE2eOps00000000/tables",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-airtable-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "tables": [
+            {
+              "id": "tblE2eProjects000",
+              "name": "Projects",
+              "description": "Every client project.\nOne row per engagement.",
+              "primaryFieldId": "fldE2ePName000000",
+              "fields": [
+                {
+                  "id": "fldE2ePName000000",
+                  "name": "Name",
+                  "type": "singleLineText",
+                  "description": "Project name"
+                },
+                {
+                  "id": "fldE2ePStatus0000",
+                  "name": "Status",
+                  "type": "singleSelect",
+                  "options": {
+                    "choices": [
+                      {
+                        "id": "selE2ePlanned",
+                        "name": "Planned",
+                        "color": "blueLight2"
+                      },
+                      {
+                        "id": "selE2eActive",
+                        "name": "Active",
+                        "color": "greenLight2"
+                      },
+                      {
+                        "id": "selE2eDone",
+                        "name": "Done",
+                        "color": "grayLight2"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "id": "fldE2ePTasks00000",
+                  "name": "Tasks",
+                  "type": "multipleRecordLinks",
+                  "options": {
+                    "isReversed": false,
+                    "linkedTableId": "tblE2eTasks000000",
+                    "prefersSingleRecordLink": false,
+                    "inverseLinkFieldId": "fldE2eTProj000000"
+                  }
+                },
+                {
+                  "id": "fldE2ePHours00000",
+                  "name": "Hours",
+                  "type": "rollup",
+                  "description": "Sum of task estimates",
+                  "options": {
+                    "fieldIdInLinkedTable": "fldE2eTEst0000000",
+                    "recordLinkFieldId": "fldE2ePTasks00000",
+                    "result": {
+                      "type": "number",
+                      "options": {
+                        "precision": 0
+                      }
+                    },
+                    "isValid": true,
+                    "referencedFieldIds": [
+                      "fldE2eTEst0000000"
+                    ]
+                  }
+                },
+                {
+                  "id": "fldE2ePOwner00000",
+                  "name": "Owner",
+                  "type": "singleCollaborator",
+                  "options": {}
+                },
+                {
+                  "id": "fldE2ePDone000000",
+                  "name": "Is done",
+                  "type": "formula",
+                  "options": {
+                    "formula": "IF({fldE2ePStatus0000}='Done', 1, 0)",
+                    "isValid": true,
+                    "referencedFieldIds": [
+                      "fldE2ePStatus0000"
+                    ],
+                    "result": {
+                      "type": "number",
+                      "options": {
+                        "precision": 0
+                      }
+                    }
+                  }
+                },
+                {
+                  "id": "fldE2ePClient0000",
+                  "name": "Client",
+                  "type": "multipleRecordLinks",
+                  "options": {
+                    "isReversed": false,
+                    "linkedTableId": "tblE2eClients0000",
+                    "prefersSingleRecordLink": true,
+                    "inverseLinkFieldId": "fldE2eCProj000000"
+                  }
+                }
+              ],
+              "views": [
+                {
+                  "id": "viwE2ePGrid000000",
+                  "name": "Grid view",
+                  "type": "grid"
+                },
+                {
+                  "id": "viwE2ePForm000000",
+                  "name": "Intake form",
+                  "type": "form"
+                }
+              ]
+            },
+            {
+              "id": "tblE2eTasks000000",
+              "name": "Tasks",
+              "primaryFieldId": "fldE2eTTitle00000",
+              "fields": [
+                {
+                  "id": "fldE2eTTitle00000",
+                  "name": "Title",
+                  "type": "singleLineText"
+                },
+                {
+                  "id": "fldE2eTEst0000000",
+                  "name": "Estimate",
+                  "type": "number",
+                  "description": "Hours",
+                  "options": {
+                    "precision": 1
+                  }
+                },
+                {
+                  "id": "fldE2eTProj000000",
+                  "name": "Project",
+                  "type": "multipleRecordLinks",
+                  "options": {
+                    "isReversed": false,
+                    "linkedTableId": "tblE2eProjects000",
+                    "prefersSingleRecordLink": true,
+                    "inverseLinkFieldId": "fldE2ePTasks00000"
+                  }
+                },
+                {
+                  "id": "fldE2eTPStat00000",
+                  "name": "Project status",
+                  "type": "multipleLookupValues",
+                  "options": {
+                    "fieldIdInLinkedTable": "fldE2ePStatus0000",
+                    "isValid": true,
+                    "recordLinkFieldId": "fldE2eTProj000000",
+                    "result": {
+                      "type": "singleSelect",
+                      "options": {
+                        "choices": [
+                          {
+                            "id": "selE2ePlanned",
+                            "name": "Planned",
+                            "color": "blueLight2"
+                          },
+                          {
+                            "id": "selE2eActive",
+                            "name": "Active",
+                            "color": "greenLight2"
+                          },
+                          {
+                            "id": "selE2eDone",
+                            "name": "Done",
+                            "color": "grayLight2"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ],
+              "views": [
+                {
+                  "id": "viwE2eTGrid000000",
+                  "name": "All tasks",
+                  "type": "grid"
+                }
+              ]
+            },
+            {
+              "id": "tblE2eClients0000",
+              "name": "Clients",
+              "description": "Companies we work for",
+              "primaryFieldId": "fldE2eCName000000",
+              "fields": [
+                {
+                  "id": "fldE2eCName000000",
+                  "name": "Name",
+                  "type": "singleLineText"
+                },
+                {
+                  "id": "fldE2eCProj000000",
+                  "name": "Projects",
+                  "type": "multipleRecordLinks",
+                  "options": {
+                    "isReversed": false,
+                    "linkedTableId": "tblE2eProjects000",
+                    "prefersSingleRecordLink": false,
+                    "inverseLinkFieldId": "fldE2ePClient0000"
+                  }
+                }
+              ],
+              "views": []
+            },
+            {
+              "id": "tblE2eVendors0000",
+              "name": "Vendors",
+              "primaryFieldId": "fldE2eVName000000",
+              "fields": [
+                {
+                  "id": "fldE2eVName000000",
+                  "name": "Name",
+                  "type": "singleLineText"
+                },
+                {
+                  "id": "fldE2eVSync000000",
+                  "name": "Sync source",
+                  "type": "externalSyncSource",
+                  "options": {
+                    "choices": [
+                      {
+                        "id": "selE2eSrc",
+                        "name": "Procurement base"
+                      }
+                    ]
+                  }
+                }
+              ],
+              "views": [
+                {
+                  "id": "viwE2eVGrid000000",
+                  "name": "Synced view",
+                  "type": "grid"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "schema of Sales CRM",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.airtable.com"
+        },
+        "urlPath": "/v0/meta/bases/appE2eSales000000/tables",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-airtable-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "tables": [
+            {
+              "id": "tblE2eAccounts000",
+              "name": "Accounts",
+              "primaryFieldId": "fldE2eAName000000",
+              "fields": [
+                {
+                  "id": "fldE2eAName000000",
+                  "name": "Account",
+                  "type": "singleLineText"
+                }
+              ],
+              "views": [
+                {
+                  "id": "viwE2eAKanban0000",
+                  "name": "Pipeline",
+                  "type": "kanban"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1537,6 +1537,18 @@
         "mediawiki@sha256:e2e3e9db737b3a24720bd381ebcca2952b211a1637f32a546e426ff4af40efae # mediawiki:1.47.1"
       ],
       "notes": "Real MediaWiki on SQLite, installed by the fixture entrypoint and seeded with maintenance scripts; about 100 MB at peak"
+    },
+    "airtable": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Airtable Web API fake hand-written from its published API reference (no downloadable spec; Medium fidelity); no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; records are mapped only for the preview call, so discovery reading one fails the test",
+      "proxy": true
     }
   },
   "suites": {
