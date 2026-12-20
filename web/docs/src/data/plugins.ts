@@ -403,6 +403,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Oracle",
   },
   {
+    id: "pagerduty",
+    name: "PagerDuty",
+    description: "Discover services, business services, teams, escalation policies, schedules and integrations from PagerDuty, with service dependencies as lineage",
+    icon: "logos:pagerduty-icon",
+  },
+  {
     id: "pinot",
     name: "Pinot",
     description: "Discover tables, schemas and stream lineage from Apache Pinot clusters",

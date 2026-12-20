@@ -1,0 +1,165 @@
+{
+  "mappings": [
+    {
+      "name": "services without Legacy batch",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.pagerduty.com"
+        },
+        "urlPath": "/services",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Token token=e2e-pagerduty-key"
+          },
+          "Accept": {
+            "equalTo": "application/vnd.pagerduty+json;version=2"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          },
+          "include[]": {
+            "equalTo": "integrations"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "services": [
+            {
+              "id": "PSVC001",
+              "type": "service",
+              "summary": "Checkout API",
+              "name": "Checkout API",
+              "description": "Public checkout endpoints",
+              "status": "critical",
+              "created_at": "2025-03-01T10:00:00Z",
+              "last_incident_timestamp": "2026-12-20T09:00:00Z",
+              "self": "https://api.pagerduty.com/services/PSVC001",
+              "html_url": "https://e2e-shop.pagerduty.com/service-directory/PSVC001",
+              "alert_creation": "create_alerts_and_incidents",
+              "acknowledgement_timeout": 1800,
+              "auto_resolve_timeout": null,
+              "escalation_policy": {
+                "id": "PEP0001",
+                "type": "escalation_policy_reference",
+                "summary": "Payments on-call",
+                "self": "https://api.pagerduty.com/escalation_policies/PEP0001",
+                "html_url": "https://e2e-shop.pagerduty.com/escalation_policies/PEP0001"
+              },
+              "teams": [
+                {
+                  "id": "PTEAM01",
+                  "type": "team_reference",
+                  "summary": "Payments",
+                  "self": "https://api.pagerduty.com/teams/PTEAM01",
+                  "html_url": "https://e2e-shop.pagerduty.com/teams/PTEAM01"
+                }
+              ],
+              "incident_urgency_rule": {
+                "type": "constant",
+                "urgency": "high"
+              },
+              "integrations": [
+                {
+                  "id": "PINT001",
+                  "type": "events_api_v2_inbound_integration",
+                  "summary": "Datadog",
+                  "name": "Datadog",
+                  "self": "https://api.pagerduty.com/services/PSVC001/integrations/PINT001",
+                  "html_url": "https://e2e-shop.pagerduty.com/services/PSVC001/integrations/PINT001",
+                  "created_at": "2025-03-02T10:00:00Z",
+                  "service": {
+                    "id": "PSVC001",
+                    "type": "service_reference",
+                    "summary": "Checkout API",
+                    "self": "https://api.pagerduty.com/services/PSVC001",
+                    "html_url": "https://e2e-shop.pagerduty.com/services/PSVC001"
+                  },
+                  "vendor": {
+                    "id": "PVEND01",
+                    "type": "vendor_reference",
+                    "summary": "Datadog",
+                    "self": "https://api.pagerduty.com/vendors/PVEND01",
+                    "html_url": "https://e2e-shop.pagerduty.com/vendors/PVEND01"
+                  },
+                  "integration_key": "e2e0000routingkey00000000000001"
+                }
+              ],
+              "addons": [],
+              "scheduled_actions": [],
+              "support_hours": null
+            },
+            {
+              "id": "PSVC002",
+              "type": "service",
+              "summary": "Payments DB",
+              "name": "Payments DB",
+              "description": "",
+              "status": "active",
+              "created_at": "2025-03-05T10:00:00Z",
+              "last_incident_timestamp": "2026-11-02T03:00:00Z",
+              "self": "https://api.pagerduty.com/services/PSVC002",
+              "html_url": "https://e2e-shop.pagerduty.com/service-directory/PSVC002",
+              "alert_creation": "create_incidents",
+              "acknowledgement_timeout": null,
+              "auto_resolve_timeout": 14400,
+              "escalation_policy": {
+                "id": "PEP0001",
+                "type": "escalation_policy_reference",
+                "summary": "Payments on-call",
+                "self": "https://api.pagerduty.com/escalation_policies/PEP0001",
+                "html_url": "https://e2e-shop.pagerduty.com/escalation_policies/PEP0001"
+              },
+              "teams": [
+                {
+                  "id": "PTEAM01",
+                  "type": "team_reference",
+                  "summary": "Payments",
+                  "self": "https://api.pagerduty.com/teams/PTEAM01",
+                  "html_url": "https://e2e-shop.pagerduty.com/teams/PTEAM01"
+                },
+                {
+                  "id": "PTEAM02",
+                  "type": "team_reference",
+                  "summary": "Platform",
+                  "self": "https://api.pagerduty.com/teams/PTEAM02",
+                  "html_url": "https://e2e-shop.pagerduty.com/teams/PTEAM02"
+                }
+              ],
+              "incident_urgency_rule": {
+                "type": "use_support_hours",
+                "during_support_hours": {
+                  "type": "constant",
+                  "urgency": "high"
+                },
+                "outside_support_hours": {
+                  "type": "constant",
+                  "urgency": "low"
+                }
+              },
+              "integrations": [],
+              "addons": [],
+              "scheduled_actions": [],
+              "support_hours": null
+            }
+          ],
+          "limit": 100,
+          "offset": 0,
+          "more": false,
+          "total": null
+        }
+      }
+    }
+  ]
+}

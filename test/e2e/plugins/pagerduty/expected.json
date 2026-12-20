@@ -1,0 +1,312 @@
+{
+  "plugin": "pagerduty",
+  "trace": [
+    "plugins/pagerduty/pagerduty/source.go apiBase: https://api.pagerduty.com for the default region us, with no setting to change it; the test reaches the fake through the stack's HTTPS proxy",
+    "client.go send: Authorization 'Token token=<key>' for an API key (no connection), Accept application/vnd.pagerduty+json;version=2; list sends limit=100 and offset, follows more, and moves offset on by the items received (teams: offset 0 then 1)",
+    "source.go loadConfig: every include_* is absent so true; Discover lists /teams, /escalation_policies, /schedules, /services with include[]=integrations, /business_services, then GET /service_dependencies/technical_services/<id> per service and /service_dependencies/business_services/<id> per business service",
+    "source.go addTeam: Team named name, description (null when empty), metadata team_id, url=html_url; MRN AssetMRN(Team, PagerDuty, id)",
+    "source.go addPolicy: Escalation Policy, metadata escalation_policy_id, num_loops, levels=len(escalation_rules), url, targets = distinct target summaries in rule order, teams/owners from team refs and owner when there is one team; CONTAINS from each catalogued team",
+    "source.go addSchedule: Schedule, metadata schedule_id, url, time_zone, members=user summaries, escalation_policies=summaries, teams/owners/owner; final_schedule (the current on-call) is never decoded; CONTAINS from each team",
+    "source.go addService: Service, metadata service_id, enabled = status != disabled (status itself and last_incident_timestamp are left out), url, created_at, alert_creation, escalation_policy (summary) and escalation_policy_id, urgency = rule urgency when the rule type is constant else the rule type, acknowledgement_timeout and auto_resolve_timeout only when set and above 0, teams/owners and owner for exactly one team; CONTAINS from each team",
+    "source.go addIntegration: Integration named name, no description, metadata integration_id, service_id, service, integration_type=type, vendor=vendor summary when a vendor is set, url, created_at; integration_key and integration_email are not decoded; MRN AssetMRN(Integration, PagerDuty, service id, integration id); FEEDS its service",
+    "source.go addBusinessService: Business Service, metadata business_service_id, url, point_of_contact, team=team ref summary, owner/owners; CONTAINS from the team",
+    "source.go readDependencies: DEPENDS_ON from supporting_service to dependent_service, only when both are catalogued (PEXT999 is not, so its edge is dropped), deduplicated across the two ends",
+    "add: tags = config tags interpolated (e2e); Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/team/pagerduty@${ZONE}/pteam01",
+      "type": "Team",
+      "name": "Payments",
+      "providers": [
+        "PagerDuty"
+      ],
+      "description": "Runs checkout and card payments",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "PTEAM01",
+        "url": "https://e2e-shop.pagerduty.com/teams/PTEAM01"
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/pagerduty@${ZONE}/pteam02",
+      "type": "Team",
+      "name": "Platform",
+      "providers": [
+        "PagerDuty"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "PTEAM02",
+        "url": "https://e2e-shop.pagerduty.com/teams/PTEAM02"
+      }
+    },
+    {
+      "mrn": "mrn://asset/escalation-policy/pagerduty@${ZONE}/pep0001",
+      "type": "Escalation Policy",
+      "name": "Payments on-call",
+      "providers": [
+        "PagerDuty"
+      ],
+      "description": "Pages the payments rota, then its lead",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "escalation_policy_id": "PEP0001",
+        "url": "https://e2e-shop.pagerduty.com/escalation_policies/PEP0001",
+        "num_loops": 2,
+        "levels": 2,
+        "targets": [
+          "Payments primary",
+          "Ada Lovelace"
+        ],
+        "teams": [
+          "Payments"
+        ],
+        "owners": [
+          "Payments"
+        ],
+        "owner": "Payments"
+      }
+    },
+    {
+      "mrn": "mrn://asset/schedule/pagerduty@${ZONE}/psched1",
+      "type": "Schedule",
+      "name": "Payments primary",
+      "providers": [
+        "PagerDuty"
+      ],
+      "description": "Weekly rotation",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "schedule_id": "PSCHED1",
+        "url": "https://e2e-shop.pagerduty.com/schedules/PSCHED1",
+        "time_zone": "Europe/London",
+        "members": [
+          "Ada Lovelace",
+          "Grace Hopper"
+        ],
+        "escalation_policies": [
+          "Payments on-call"
+        ],
+        "teams": [
+          "Payments"
+        ],
+        "owners": [
+          "Payments"
+        ],
+        "owner": "Payments"
+      }
+    },
+    {
+      "mrn": "mrn://asset/service/pagerduty@${ZONE}/psvc001",
+      "type": "Service",
+      "name": "Checkout API",
+      "providers": [
+        "PagerDuty"
+      ],
+      "description": "Public checkout endpoints",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "service_id": "PSVC001",
+        "enabled": true,
+        "url": "https://e2e-shop.pagerduty.com/service-directory/PSVC001",
+        "created_at": "2025-03-01T10:00:00Z",
+        "alert_creation": "create_alerts_and_incidents",
+        "escalation_policy": "Payments on-call",
+        "escalation_policy_id": "PEP0001",
+        "urgency": "high",
+        "acknowledgement_timeout": 1800,
+        "teams": [
+          "Payments"
+        ],
+        "owners": [
+          "Payments"
+        ],
+        "owner": "Payments"
+      }
+    },
+    {
+      "mrn": "mrn://asset/integration/pagerduty@${ZONE}/psvc001.pint001",
+      "type": "Integration",
+      "name": "Datadog",
+      "providers": [
+        "PagerDuty"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "integration_id": "PINT001",
+        "service_id": "PSVC001",
+        "service": "Checkout API",
+        "integration_type": "events_api_v2_inbound_integration",
+        "vendor": "Datadog",
+        "url": "https://e2e-shop.pagerduty.com/services/PSVC001/integrations/PINT001",
+        "created_at": "2025-03-02T10:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/service/pagerduty@${ZONE}/psvc002",
+      "type": "Service",
+      "name": "Payments DB",
+      "providers": [
+        "PagerDuty"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "service_id": "PSVC002",
+        "enabled": true,
+        "url": "https://e2e-shop.pagerduty.com/service-directory/PSVC002",
+        "created_at": "2025-03-05T10:00:00Z",
+        "alert_creation": "create_incidents",
+        "escalation_policy": "Payments on-call",
+        "escalation_policy_id": "PEP0001",
+        "urgency": "use_support_hours",
+        "auto_resolve_timeout": 14400,
+        "teams": [
+          "Payments",
+          "Platform"
+        ],
+        "owners": [
+          "Payments",
+          "Platform"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/service/pagerduty@${ZONE}/psvc003",
+      "type": "Service",
+      "name": "Legacy batch",
+      "providers": [
+        "PagerDuty"
+      ],
+      "description": "Nightly batch jobs",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "service_id": "PSVC003",
+        "enabled": false,
+        "url": "https://e2e-shop.pagerduty.com/service-directory/PSVC003",
+        "created_at": "2024-06-01T08:00:00Z",
+        "alert_creation": "create_incidents",
+        "escalation_policy": "Payments on-call",
+        "escalation_policy_id": "PEP0001",
+        "urgency": "low"
+      }
+    },
+    {
+      "mrn": "mrn://asset/integration/pagerduty@${ZONE}/psvc003.pint003",
+      "type": "Integration",
+      "name": "Batch mail",
+      "providers": [
+        "PagerDuty"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "integration_id": "PINT003",
+        "service_id": "PSVC003",
+        "service": "Legacy batch",
+        "integration_type": "generic_email_inbound_integration",
+        "url": "https://e2e-shop.pagerduty.com/services/PSVC003/integrations/PINT003",
+        "created_at": "2024-06-01T08:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/business-service/pagerduty@${ZONE}/pbiz001",
+      "type": "Business Service",
+      "name": "Online store",
+      "providers": [
+        "PagerDuty"
+      ],
+      "description": "Shop front customers buy through",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "business_service_id": "PBIZ001",
+        "url": "https://e2e-shop.pagerduty.com/business-services/PBIZ001",
+        "point_of_contact": "#store-ops",
+        "team": "Payments",
+        "owner": "Payments",
+        "owners": [
+          "Payments"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/team/pagerduty@${ZONE}/pteam01",
+      "target": "mrn://asset/escalation-policy/pagerduty@${ZONE}/pep0001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/pagerduty@${ZONE}/pteam01",
+      "target": "mrn://asset/schedule/pagerduty@${ZONE}/psched1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/pagerduty@${ZONE}/pteam01",
+      "target": "mrn://asset/service/pagerduty@${ZONE}/psvc001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/pagerduty@${ZONE}/pteam01",
+      "target": "mrn://asset/service/pagerduty@${ZONE}/psvc002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/pagerduty@${ZONE}/pteam02",
+      "target": "mrn://asset/service/pagerduty@${ZONE}/psvc002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/pagerduty@${ZONE}/pteam01",
+      "target": "mrn://asset/business-service/pagerduty@${ZONE}/pbiz001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/integration/pagerduty@${ZONE}/psvc001.pint001",
+      "target": "mrn://asset/service/pagerduty@${ZONE}/psvc001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/integration/pagerduty@${ZONE}/psvc003.pint003",
+      "target": "mrn://asset/service/pagerduty@${ZONE}/psvc003",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/service/pagerduty@${ZONE}/psvc002",
+      "target": "mrn://asset/service/pagerduty@${ZONE}/psvc001",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/service/pagerduty@${ZONE}/psvc001",
+      "target": "mrn://asset/business-service/pagerduty@${ZONE}/pbiz001",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 10,
+    "lineage_created": 10
+  }
+}
