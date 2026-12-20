@@ -1,0 +1,208 @@
+package neo4j
+
+import (
+	"context"
+	"fmt"
+	"testing"
+	"time"
+
+	pluginsdk "github.com/marmotdata/plugin-sdk"
+	"github.com/neo4j/neo4j-go-driver/v5/neo4j/dbtype"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestCheckStatement(t *testing.T) {
+	allowed := map[string]string{
+		"MATCH (n:Person) RETURN n":                                          "",
+		"MATCH (n:Person) RETURN n;":                                         "",
+		"match (n) where n.name = 'CREATE (x)' return n":                     "",
+		"MATCH (n:`DELETE`) RETURN n.set, n.remove, $merge":                  "",
+		"// DROP everything\nMATCH (n) RETURN count(n)":                      "",
+		"MATCH (c:Company) CALL { WITH c MATCH (c)--(p) RETURN p } RETURN p": "",
+		"MATCH (c:Company) CALL (c) { MATCH (c)--(p) RETURN p } RETURN p":    "",
+		"CALL db.labels() YIELD label RETURN label":                          "",
+		"CALL db.schema.visualization()":                                     "",
+		"USE movies MATCH (n) RETURN n":                                      "movies",
+		"use `my-db` MATCH (n) RETURN n":                                     "my-db",
+	}
+	for stmt, db := range allowed {
+		c, err := checkStatement(stmt)
+		if assert.NoError(t, err, stmt) {
+			assert.Equal(t, db, c.database, stmt)
+		}
+	}
+	c, err := checkStatement("MATCH (n) RETURN n;  ")
+	require.NoError(t, err)
+	assert.Equal(t, "MATCH (n) RETURN n", c.cypher)
+
+	refused := []string{
+		"CREATE (n:Person)",
+		"MATCH (n) DETACH DELETE n",
+		"MATCH (n) SET n.x = 1",
+		"MATCH (n) REMOVE n:Person",
+		"MERGE (n:Person {name: 'a'})",
+		"LOAD CSV FROM 'file:///x.csv' AS row RETURN row",
+		"MATCH (n) FOREACH (x IN [1] | SET n.y = x)",
+		"CALL apoc.create.node(['X'], {})",
+		"CALL dbms.killQueries(['1'])",
+		"CALL db.createLabel('X')",
+		"MATCH (n) CALL { CREATE (m) } RETURN n",
+		"MATCH (n) CALL { WITH n DELETE n } IN TRANSACTIONS",
+		"SHOW USERS",
+		"DROP INDEX x",
+		"MATCH (n) RETURN n; MATCH (m) DELETE m",
+		"MATCH (n) RETURN n /* unclosed",
+		"MATCH (n) WHERE n.x = 'unclosed RETURN n",
+		"USE graph.byName('x') MATCH (n) RETURN n",
+		"MATCH (n) USE other RETURN n",
+		"",
+		"  ;",
+	}
+	for _, stmt := range refused {
+		_, err := checkStatement(stmt)
+		assert.ErrorIs(t, err, errReadOnly, stmt)
+	}
+}
+
+func op(name, details string, children ...*planNode) *planNode {
+	return &planNode{Operator: name + "@neo4j", Details: details, Children: children}
+}
+
+func TestReadsOf(t *testing.T) {
+	cases := []struct {
+		name     string
+		plan     *planNode
+		labels   []string
+		types    []string
+		complete bool
+	}{
+		{"label scan", op("ProduceResults", "n", op("NodeByLabelScan", "n:Person")), []string{"Person"}, nil, true},
+		{"index seek", op("ProduceResults", "n", op("NodeIndexSeek", "RANGE INDEX n:Person(name) WHERE name = $autostring_0, cache[n.name]")), []string{"Person"}, nil, true},
+		{"typed expand with both ends labelled", op("ProduceResults", "a",
+			op("Filter", "b.name = $autostring_0 AND b:Person AND a:Person", op("DirectedRelationshipTypeScan", "(a)-[r:KNOWS]->(b)"))),
+			[]string{"Person"}, []string{"KNOWS"}, true},
+		{"unlabelled end", op("ProduceResults", "c, p",
+			op("Expand(All)", "(c)-[anon_0:MAKES]->(p)", op("NodeByLabelScan", "c:Company"))),
+			[]string{"Company"}, []string{"MAKES"}, false},
+		{"type union", op("ProduceResults", "p",
+			op("Filter", "p:Product AND x:Person", op("DirectedUnionRelationshipTypesScan", "(x)-[r:BOUGHT|MAKES]->(p)"))),
+			[]string{"Person", "Product"}, []string{"BOUGHT", "MAKES"}, true},
+		{"label intersection, quoted", op("ProduceResults", "n", op("IntersectionNodeByLabelsScan", "n:Person&`Weird Label`")), []string{"Person", "Weird Label"}, nil, true},
+		{"all nodes", op("ProduceResults", "n", op("AllNodesScan", "n")), nil, nil, false},
+		{"count of every node", op("ProduceResults", "c", op("NodeCountFromCountStore", "count( () ) AS c")), nil, nil, false},
+		{"untyped variable length", op("ProduceResults", "p",
+			op("ShortestPath", "p = (a)-[anon_0*]-(b)", op("NodeByLabelScan", "a:Person"), op("NodeByLabelScan", "b:Company"))),
+			[]string{"Company", "Person"}, nil, false},
+		{"node by id", op("ProduceResults", "n", op("NodeByIdSeek", "n WHERE id(n) = $autoint_0")), nil, nil, false},
+		{"schema procedure", op("ProduceResults", "label", op("ProcedureCall", "db.labels() :: (label :: STRING)")), nil, nil, true},
+		{"no plan", nil, nil, nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			labels, types, complete := readsOf(c.plan)
+			assert.Equal(t, fmt.Sprint(c.labels), fmt.Sprint(labels))
+			assert.Equal(t, fmt.Sprint(c.types), fmt.Sprint(types))
+			assert.Equal(t, c.complete, complete)
+		})
+	}
+}
+
+func TestPlanQueryNamesWhatThePlanReads(t *testing.T) {
+	f := newFake()
+	f.plan = &explained{readOnly: true, plan: op("ProduceResults", "a",
+		op("Filter", "a:Person AND b:Company", op("DirectedRelationshipTypeScan", "(a)-[r:WORKS_AT]->(b)")))}
+	raw := baseConfig()
+	plan, err := sourceWith(f).PlanQuery(context.Background(), raw, pluginsdk.QueryRequest{Statement: "MATCH (a:Person)-[r:WORKS_AT]->(b:Company) RETURN a"})
+	require.NoError(t, err)
+	assert.False(t, plan.Incomplete)
+	assert.Equal(t, []string{
+		"mrn://asset/node-label/neo4j@prod/neo4j.company",
+		"mrn://asset/node-label/neo4j@prod/neo4j.person",
+		"mrn://asset/relationship-type/neo4j@prod/neo4j.works_at",
+	}, plan.ReferencedMRNs)
+
+	plan, err = sourceWith(f).PlanQuery(context.Background(), raw, pluginsdk.QueryRequest{Statement: "USE movies MATCH (a:Person) RETURN a"})
+	require.NoError(t, err)
+	assert.Contains(t, plan.ReferencedMRNs, "mrn://asset/node-label/neo4j@prod/movies.person", "USE decides the database in the MRN")
+}
+
+func TestQueriesRefuseWhatIsNotARead(t *testing.T) {
+	f := newFake()
+	f.plan = &explained{readOnly: false, plan: op("ProduceResults", "n")}
+	s := sourceWith(f)
+	_, err := s.PlanQuery(context.Background(), baseConfig(), pluginsdk.QueryRequest{Statement: "MATCH (n) RETURN n"})
+	assert.ErrorContains(t, err, "plans it as a write")
+	err = s.ExecuteQuery(context.Background(), baseConfig(), pluginsdk.QueryRequest{Statement: "MATCH (n) RETURN n"}, func(pluginsdk.QueryResultChunk) error { return nil })
+	assert.ErrorContains(t, err, "plans it as a write")
+	assert.Empty(t, f.streams, "nothing ran")
+
+	raw := baseConfig()
+	raw["databases"] = []any{"neo4j"}
+	_, err = sourceWith(newFake()).PlanQuery(context.Background(), raw, pluginsdk.QueryRequest{Statement: "USE system SHOW USERS"})
+	assert.ErrorIs(t, err, errReadOnly)
+	_, err = sourceWith(newFake()).PlanQuery(context.Background(), raw, pluginsdk.QueryRequest{Statement: "USE other MATCH (n) RETURN n"})
+	assert.ErrorContains(t, err, "outside the databases")
+}
+
+func TestExecuteQueryStreamsCappedRows(t *testing.T) {
+	f := newFake()
+	var rows []map[string]any
+	for i := range 1200 {
+		rows = append(rows, row("n", int64(i)))
+	}
+	f.rows[key("neo4j", "MATCH (n:Item) RETURN n.i AS n")] = rows
+	var got []pluginsdk.QueryResultChunk
+	err := sourceWith(f).ExecuteQuery(context.Background(), baseConfig(), pluginsdk.QueryRequest{Statement: "MATCH (n:Item) RETURN n.i AS n", MaxRows: 1001, Identity: "user:ada@example.com"},
+		func(c pluginsdk.QueryResultChunk) error { got = append(got, c); return nil })
+	require.NoError(t, err)
+	total := 0
+	for _, c := range got {
+		total += len(c.Rows)
+	}
+	assert.Equal(t, 1001, total)
+	assert.Equal(t, []pluginsdk.QueryColumn{{Name: "n"}}, got[0].Columns)
+	assert.Equal(t, "user:ada@example.com", f.metas[0]["marmot_identity"])
+
+	got = nil
+	f.rows[key("neo4j", "MATCH (n:Empty) RETURN n")] = nil
+	err = sourceWith(f).ExecuteQuery(context.Background(), baseConfig(), pluginsdk.QueryRequest{Statement: "MATCH (n:Empty) RETURN n"},
+		func(c pluginsdk.QueryResultChunk) error { got = append(got, c); return nil })
+	require.NoError(t, err)
+	require.Len(t, got, 1, "an empty result still sends its columns")
+}
+
+func TestFetchSampleData(t *testing.T) {
+	f := newFake()
+	f.rows[key("db1", "MATCH (n:`Person`) RETURN properties(n) AS properties LIMIT 10")] = []map[string]any{
+		row("properties", map[string]any{"name": "Ada", "born": int64(1815)}),
+		row("properties", map[string]any{"name": "Bob", "employee_id": "E1"}),
+	}
+	asset := &pluginsdk.Asset{Type: typeLabel, Metadata: map[string]any{"database": "db1", "label": "Person"}}
+	cols, rows, err := sourceWith(f).FetchSampleData(context.Background(), baseConfig(), asset)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"born", "employee_id", "name"}, cols)
+	assert.Equal(t, [][]any{{int64(1815), nil, "Ada"}, {nil, "E1", "Bob"}}, rows)
+
+	_, _, err = sourceWith(f).FetchSampleData(context.Background(), baseConfig(), &pluginsdk.Asset{Type: typeRelationship})
+	assert.Error(t, err)
+	raw := baseConfig()
+	raw["databases"] = []any{"neo4j"}
+	_, _, err = sourceWith(f).FetchSampleData(context.Background(), raw, asset)
+	assert.ErrorContains(t, err, "outside the databases")
+	_, _, err = sourceWith(f).FetchSampleData(context.Background(), baseConfig(), &pluginsdk.Asset{Type: typeLabel, Metadata: map[string]any{"database": "neo4j", "label": "A`B"}})
+	require.NoError(t, err)
+	assert.Contains(t, f.streams[len(f.streams)-1], "MATCH (n:`A``B`)", "a backtick in a label cannot leave the quoted name")
+}
+
+func TestPlain(t *testing.T) {
+	ts := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	assert.Equal(t, "2026-01-02T03:04:05Z", plain(ts))
+	assert.Equal(t, "2026-01-02", plain(dbtype.Date(ts)))
+	assert.Equal(t, map[string]any{"labels": []string{"Person"}, "properties": map[string]any{"name": "Ada"}},
+		plain(dbtype.Node{Labels: []string{"Person"}, Props: map[string]any{"name": "Ada"}}))
+	assert.Equal(t, map[string]any{"type": "KNOWS", "properties": map[string]any{}}, plain(dbtype.Relationship{Type: "KNOWS"}))
+	assert.Equal(t, map[string]any{"srid": int64(4326), "x": 1.5, "y": 2.5}, plain(dbtype.Point2D{X: 1.5, Y: 2.5, SpatialRefId: 4326}))
+	assert.Equal(t, []any{int64(1), "a", nil}, plain([]any{int64(1), "a", nil}))
+	assert.Equal(t, "AQI=", plain([]byte{1, 2}))
+}

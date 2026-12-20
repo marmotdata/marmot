@@ -1311,6 +1311,17 @@
         "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
       ],
       "notes": "Marquez API (search off) + Postgres, seeded with OpenLineage events; image 291 MB compressed (578 MB unpacked), measured idle ~395 MB API + ~60 MB Postgres"
+    },
+    "neo4j": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "neo4j",
+      "gate": true,
+      "mem_mb": 1024,
+      "images": [
+        "neo4j@sha256:1d8d184679210c332c1ce719bc6b4d17dbed03ee80c419d0c10296fe6ecf3fd5 # neo4j:5.26.35-community"
+      ],
+      "notes": "Neo4j 5 Community, JVM heap capped at 512 MB and page cache at 64 MB under a 1 GB limit; query, preview and the index tools run against the real server"
     }
   },
   "suites": {

@@ -492,6 +492,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/NATS",
   },
   {
+    id: "neo4j",
+    name: "Neo4j",
+    description: "Discover databases, node labels and relationship types from Neo4j, with their properties, constraints and indexes",
+    icon: "logos:neo4j",
+  },
+  {
     id: "nifi",
     name: "NiFi",
     description: "Discover process groups, processors and data flow lineage from Apache NiFi",

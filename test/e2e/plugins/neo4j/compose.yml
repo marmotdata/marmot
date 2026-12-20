@@ -1,0 +1,18 @@
+# Neo4j 5 Community, the plugin's only dependency. Pinned by digest; the tag is a note. The JVM heap and page cache are capped so the container stays inside its memory limit.
+services:
+  neo4j:
+    image: neo4j@sha256:1d8d184679210c332c1ce719bc6b4d17dbed03ee80c419d0c10296fe6ecf3fd5 # neo4j:5.26.35-community
+    environment:
+      NEO4J_AUTH: neo4j/e2e-password
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 64m
+      NEO4J_dbms_usage__report_enabled: "false"
+    ports:
+      - "127.0.0.1::7687"
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p e2e-password 'RETURN 1' >/dev/null 2>&1"]
+      interval: 3s
+      timeout: 10s
+      retries: 60

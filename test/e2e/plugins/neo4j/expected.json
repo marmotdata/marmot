@@ -1,0 +1,472 @@
+{
+  "plugin": "neo4j",
+  "trace": [
+    "plugins/neo4j/neo4j/discover.go discover: SHOW DATABASES on system, deduplicated by name; system and composite skipped; Community has neo4j and system, so one Database asset neo4j with database, database_type, access and default from the row; MRN config.assetMRN(\"Database\", db) in source.go",
+    "discover.go readSchema: db.schema.nodeTypeProperties rows per label combination; graph.cypher makes the combinations {Person} (name, born), {Employee, Person} (name, employee_id), {Company} (name, founded), {Product} (sku, title, price) and {Tag} (name); a label's property is required (is_nullable false) only when present and mandatory in every combination with the label, so Person.born and Person.employee_id are nullable; data_type is the sorted property types joined by ' | ' (Long, String, Date, Double, DateTime are Neo4j 5's names); columns in name order; is_primary_key only for NODE_KEY, which Community lacks",
+    "discover.go: other_labels are the other labels of each combination (Person <-> Employee)",
+    "discover.go: db.schema.relTypeProperties gives KNOWS.since, WORKS_AT.role, BOUGHT.at and BOUGHT.quantity, all on every relationship; MAKES has none, so its columns are []",
+    "discover.go: SHOW CONSTRAINTS puts company_name (UNIQUENESS, [name]) on Company; SHOW INDEXES skips LOOKUP indexes and company_name, which the constraint owns, and puts person_name (RANGE) on Person, product_title (TEXT) on Product and bought_at (RANGE, a relationship index) on BOUGHT",
+    "discover.go graphQuery: db.schema.visualization() pairs a type's start labels with its end labels from the counts store, so KNOWS (Ada:Person -> Bob:Person:Employee) gives Person->Person and Person->Employee and WORKS_AT (Bob -> Acme) gives Employee->Company and Person->Company; patterns, start_labels, end_labels on the type and outgoing/incoming_relationship_types on each label come from these pairs, all sorted",
+    "discover.go build: Database CONTAINS each label and relationship type; each relationship type REFERENCES every label at either end, once per label",
+    "Asset names are the label or type exactly as stored; MRNs database.name, lower case, zone from config; description unset and no config tags",
+    "Removal: remove.cypher deletes the only Tag node, so nodeTypeProperties no longer reports Tag and its asset and CONTAINS edge go; nothing else references Tag"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/neo4j@${ZONE}/neo4j",
+      "type": "Database",
+      "name": "neo4j",
+      "providers": [
+        "Neo4j"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "neo4j",
+        "database_type": "standard",
+        "access": "read-write",
+        "default": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.company",
+      "type": "Node Label",
+      "name": "Company",
+      "providers": [
+        "Neo4j"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "neo4j",
+        "label": "Company",
+        "other_labels": [],
+        "outgoing_relationship_types": [
+          "MAKES"
+        ],
+        "incoming_relationship_types": [
+          "WORKS_AT"
+        ],
+        "constraints": [
+          {
+            "name": "company_name",
+            "type": "UNIQUENESS",
+            "properties": [
+              "name"
+            ]
+          }
+        ],
+        "indexes": []
+      },
+      "columns": [
+        {
+          "column_name": "founded",
+          "data_type": "Date",
+          "is_nullable": false
+        },
+        {
+          "column_name": "name",
+          "data_type": "String",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.employee",
+      "type": "Node Label",
+      "name": "Employee",
+      "providers": [
+        "Neo4j"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "neo4j",
+        "label": "Employee",
+        "other_labels": [
+          "Person"
+        ],
+        "outgoing_relationship_types": [
+          "WORKS_AT"
+        ],
+        "incoming_relationship_types": [
+          "KNOWS"
+        ],
+        "constraints": [],
+        "indexes": []
+      },
+      "columns": [
+        {
+          "column_name": "employee_id",
+          "data_type": "String",
+          "is_nullable": false
+        },
+        {
+          "column_name": "name",
+          "data_type": "String",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.person",
+      "type": "Node Label",
+      "name": "Person",
+      "providers": [
+        "Neo4j"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "neo4j",
+        "label": "Person",
+        "other_labels": [
+          "Employee"
+        ],
+        "outgoing_relationship_types": [
+          "BOUGHT",
+          "KNOWS",
+          "WORKS_AT"
+        ],
+        "incoming_relationship_types": [
+          "KNOWS"
+        ],
+        "constraints": [],
+        "indexes": [
+          {
+            "name": "person_name",
+            "type": "RANGE",
+            "properties": [
+              "name"
+            ]
+          }
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "born",
+          "data_type": "Long",
+          "is_nullable": true
+        },
+        {
+          "column_name": "employee_id",
+          "data_type": "String",
+          "is_nullable": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "String",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.product",
+      "type": "Node Label",
+      "name": "Product",
+      "providers": [
+        "Neo4j"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "neo4j",
+        "label": "Product",
+        "other_labels": [],
+        "outgoing_relationship_types": [],
+        "incoming_relationship_types": [
+          "BOUGHT",
+          "MAKES"
+        ],
+        "constraints": [],
+        "indexes": [
+          {
+            "name": "product_title",
+            "type": "TEXT",
+            "properties": [
+              "title"
+            ]
+          }
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "price",
+          "data_type": "Double",
+          "is_nullable": false
+        },
+        {
+          "column_name": "sku",
+          "data_type": "String",
+          "is_nullable": false
+        },
+        {
+          "column_name": "title",
+          "data_type": "String",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.tag",
+      "type": "Node Label",
+      "name": "Tag",
+      "providers": [
+        "Neo4j"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "neo4j",
+        "label": "Tag",
+        "other_labels": [],
+        "outgoing_relationship_types": [],
+        "incoming_relationship_types": [],
+        "constraints": [],
+        "indexes": []
+      },
+      "columns": [
+        {
+          "column_name": "name",
+          "data_type": "String",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.bought",
+      "type": "Relationship Type",
+      "name": "BOUGHT",
+      "providers": [
+        "Neo4j"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "neo4j",
+        "relationship_type": "BOUGHT",
+        "patterns": [
+          "(:Person)-[:BOUGHT]->(:Product)"
+        ],
+        "start_labels": [
+          "Person"
+        ],
+        "end_labels": [
+          "Product"
+        ],
+        "constraints": [],
+        "indexes": [
+          {
+            "name": "bought_at",
+            "type": "RANGE",
+            "properties": [
+              "at"
+            ]
+          }
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "at",
+          "data_type": "DateTime",
+          "is_nullable": false
+        },
+        {
+          "column_name": "quantity",
+          "data_type": "Long",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.knows",
+      "type": "Relationship Type",
+      "name": "KNOWS",
+      "providers": [
+        "Neo4j"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "neo4j",
+        "relationship_type": "KNOWS",
+        "patterns": [
+          "(:Person)-[:KNOWS]->(:Employee)",
+          "(:Person)-[:KNOWS]->(:Person)"
+        ],
+        "start_labels": [
+          "Person"
+        ],
+        "end_labels": [
+          "Employee",
+          "Person"
+        ],
+        "constraints": [],
+        "indexes": []
+      },
+      "columns": [
+        {
+          "column_name": "since",
+          "data_type": "Long",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.makes",
+      "type": "Relationship Type",
+      "name": "MAKES",
+      "providers": [
+        "Neo4j"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "neo4j",
+        "relationship_type": "MAKES",
+        "patterns": [
+          "(:Company)-[:MAKES]->(:Product)"
+        ],
+        "start_labels": [
+          "Company"
+        ],
+        "end_labels": [
+          "Product"
+        ],
+        "constraints": [],
+        "indexes": []
+      },
+      "columns": []
+    },
+    {
+      "mrn": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.works_at",
+      "type": "Relationship Type",
+      "name": "WORKS_AT",
+      "providers": [
+        "Neo4j"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "database": "neo4j",
+        "relationship_type": "WORKS_AT",
+        "patterns": [
+          "(:Employee)-[:WORKS_AT]->(:Company)",
+          "(:Person)-[:WORKS_AT]->(:Company)"
+        ],
+        "start_labels": [
+          "Employee",
+          "Person"
+        ],
+        "end_labels": [
+          "Company"
+        ],
+        "constraints": [],
+        "indexes": []
+      },
+      "columns": [
+        {
+          "column_name": "role",
+          "data_type": "String",
+          "is_nullable": false
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/neo4j@${ZONE}/neo4j",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.company",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/neo4j@${ZONE}/neo4j",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.employee",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/neo4j@${ZONE}/neo4j",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.person",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/neo4j@${ZONE}/neo4j",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.product",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/neo4j@${ZONE}/neo4j",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.tag",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/neo4j@${ZONE}/neo4j",
+      "target": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.bought",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.bought",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.person",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.bought",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.product",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/database/neo4j@${ZONE}/neo4j",
+      "target": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.knows",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.knows",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.employee",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.knows",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.person",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/database/neo4j@${ZONE}/neo4j",
+      "target": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.makes",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.makes",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.company",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.makes",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.product",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/database/neo4j@${ZONE}/neo4j",
+      "target": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.works_at",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.works_at",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.company",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.works_at",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.employee",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/relationship-type/neo4j@${ZONE}/neo4j.works_at",
+      "target": "mrn://asset/node-label/neo4j@${ZONE}/neo4j.person",
+      "type": "REFERENCES"
+    }
+  ],
+  "run": {
+    "assets_created": 10,
+    "lineage_created": 18
+  }
+}

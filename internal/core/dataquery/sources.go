@@ -177,6 +177,14 @@ var sourceTableLocators = map[string]sourceTableLocator{
 				backtickIdent(metaString(meta, "schema")) + "." + backtickIdent(metaString(meta, "table_name")))
 		},
 	},
+	// Neo4j queries are Cypher, and a label is read by matching its nodes. USE names the database, as a session's own database is the user's home database unless the pipeline sets query_database.
+	"neo4j": {
+		label:    "Neo4j",
+		required: []string{"database", "label"},
+		statement: func(meta map[string]any, _ string) string {
+			return "USE " + backtickIdent(metaString(meta, "database")) + "\nMATCH (n:" + backtickIdent(metaString(meta, "label")) + ")\nRETURN n\nLIMIT 10"
+		},
+	},
 	// Snowflake queries reach every database the role can read, so names are fully qualified and always quoted, as Snowflake folds unquoted names to upper case.
 	"snowflake": {
 		label:    "Snowflake",

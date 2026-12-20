@@ -65,6 +65,8 @@ func TestPreviewStatementsPerDialect(t *testing.T) {
 		{"spanner", map[string]any{"table_name": "Orders", "dialect": "GOOGLE_STANDARD_SQL"}, "SELECT *\nFROM `Orders`\nLIMIT 10"},
 		{"spanner", map[string]any{"schema": "billing", "table_name": "a`b", "dialect": "GOOGLE_STANDARD_SQL"}, "SELECT *\nFROM `billing`.`a\\`b`\nLIMIT 10"},
 		{"spanner", map[string]any{"schema": "billing", "table_name": "entries", "dialect": "POSTGRESQL"}, "SELECT *\nFROM \"billing\".\"entries\"\nLIMIT 10"},
+		{"neo4j", map[string]any{"database": "movies", "label": "Person"}, "USE `movies`\nMATCH (n:`Person`)\nRETURN n\nLIMIT 10"},
+		{"neo4j", map[string]any{"database": "neo4j", "label": "Odd`Label"}, "USE `neo4j`\nMATCH (n:`Odd``Label`)\nRETURN n\nLIMIT 10"},
 	}
 	for _, c := range cases {
 		locator, ok := sourceTableLocators[c.plugin]
