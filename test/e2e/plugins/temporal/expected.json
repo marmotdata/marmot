@@ -1,0 +1,299 @@
+{
+  "plugin": "temporal",
+  "trace": [
+    "fixture/seed.sh: namespace orders created with --retention 72h, --description 'Order processing', --email orders-team@example.com, not --global and no archival flags; two schedules, four workflow executions with no worker (OrdersETL x2 on etl, one with a 2s execution timeout; InvoiceSync on billing; RefundCleanup on maintenance, terminated), one Nexus endpoint payments-endpoint -> orders/payments with nexus-description.md as its description",
+    "pipeline config: namespaces [orders], include_nexus_endpoints true; include_schedules, include_workflow_types, include_task_queues default true (source.go loadConfig rawConfig check); lookback 30 days covers everything the seed starts",
+    "discover.go addNamespace: MRN AssetMRN(Namespace, Temporal, orders); description NamespaceInfo.Description; metadata namespace_id (server-assigned UUID, volatile nonempty), state lower-cased NamespaceState (registered), retention formatDuration(72h) = 3d (spec.go: multiple of 24h -> Nd), owner_email, history_archival and visibility_archival 'disabled' (archival() maps anything but ENABLED; the seed enables none), global IsGlobalNamespace false",
+    "discover.go readSchedules/addSchedule: MRN AssetMRN(Schedule, Temporal, namespace, id) = orders.<id>; name = schedule id; no description; metadata namespace, schedule_id, paused (State.Paused: nightly-orders --paused, hourly-invoices not), overlap_policy snake(enum String()) (BufferOne -> buffer_one, Skip -> skip), pause_on_failure false (flag not set), spec from scheduleSpec: the server stores --cron as a structured calendar and renderCalendar writes it back as minute hour dom month dow, dropping second 0 (spec_test.go TestRenderCalendar), so '0 6 * * *' and '15 4 1 * *'; notes only when non-empty (only nightly-orders has --notes); catchup_window formatDuration (10m, 1h); jitter, time_zone, start/end time, exclude, remaining_actions absent as the seed sets none (a zero jitter is left out by durationIf); created_at Info.CreateTime RFC3339 (volatile timestamp); workflow_type, workflow_id, task_queue from the StartWorkflow action",
+    "discover.go readWorkflowTypes/distinct + finish: one Workflow per distinct WorkflowType among executions started in the lookback or running, plus every schedule's action type; MRN AssetMRN(Workflow, Temporal, namespace, type) lower-cased; name = type; metadata namespace, workflow_type, task_queues = sorted union of the executions' TaskQueue and the schedules' task queue (OrdersETL: etl from both; InvoiceSync: billing from both; RefundCleanup: maintenance)",
+    "discover.go finish: one Task Queue per queue the workflows, schedules or a Nexus endpoint's worker target in a catalogued namespace use (billing, etl, maintenance, payments); MRN AssetMRN(Task Queue, Temporal, namespace, queue) -> type segment task-queue (plugin-sdk mrn replaces whitespace with -); metadata namespace, task_queue",
+    "discover.go addNexusEndpoint: MRN AssetMRN(Nexus Endpoint, Temporal, name) -> nexus-endpoint/payments-endpoint; description payloadText (the CLI writes the file as a json/plain string) trimmed of the file's trailing newline; metadata endpoint_id (server UUID, volatile nonempty), target_namespace, target_task_queue",
+    "lineage: CONTAINS namespace -> every schedule, workflow and task queue (contains()); TRIGGERS schedule -> its action's workflow type; DEPENDS_ON task queue -> each workflow type that uses it and -> the Nexus endpoint that targets it; no edge leaves the catalogued set, so no unresolved lineage",
+    "tags: no tags config, so InterpolateTags gives none",
+    "Removal: seed.sh remove deletes the hourly-invoices schedule and the refund-cleanup-1 execution; InvoiceSync stays (its running execution and billing queue remain), RefundCleanup and the maintenance queue are no longer seen; web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted with their edges",
+    "Break: seed.sh break creates hourly-invoices paused, so its metadata.paused differs from this file"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/namespace/temporal@${ZONE}/orders",
+      "type": "Namespace",
+      "name": "orders",
+      "providers": [
+        "Temporal"
+      ],
+      "description": "Order processing",
+      "tags": [],
+      "metadata": {
+        "state": "registered",
+        "retention": "3d",
+        "owner_email": "orders-team@example.com",
+        "history_archival": "disabled",
+        "visibility_archival": "disabled",
+        "global": false
+      },
+      "volatile_metadata": {
+        "namespace_id": "nonempty"
+      }
+    },
+    {
+      "mrn": "mrn://asset/schedule/temporal@${ZONE}/orders.hourly-invoices",
+      "type": "Schedule",
+      "name": "hourly-invoices",
+      "providers": [
+        "Temporal"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "orders",
+        "schedule_id": "hourly-invoices",
+        "workflow_type": "InvoiceSync",
+        "workflow_id": "invoice-sync-monthly",
+        "task_queue": "billing",
+        "spec": [
+          "15 4 1 * *"
+        ],
+        "paused": false,
+        "overlap_policy": "skip",
+        "catchup_window": "1h",
+        "pause_on_failure": false
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/schedule/temporal@${ZONE}/orders.nightly-orders",
+      "type": "Schedule",
+      "name": "nightly-orders",
+      "providers": [
+        "Temporal"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "orders",
+        "schedule_id": "nightly-orders",
+        "workflow_type": "OrdersETL",
+        "workflow_id": "orders-etl-nightly",
+        "task_queue": "etl",
+        "spec": [
+          "0 6 * * *"
+        ],
+        "paused": true,
+        "notes": "Paused until the warehouse migration ends",
+        "overlap_policy": "buffer_one",
+        "catchup_window": "10m",
+        "pause_on_failure": false
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/workflow/temporal@${ZONE}/orders.invoicesync",
+      "type": "Workflow",
+      "name": "InvoiceSync",
+      "providers": [
+        "Temporal"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "orders",
+        "workflow_type": "InvoiceSync",
+        "task_queues": [
+          "billing"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/workflow/temporal@${ZONE}/orders.ordersetl",
+      "type": "Workflow",
+      "name": "OrdersETL",
+      "providers": [
+        "Temporal"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "orders",
+        "workflow_type": "OrdersETL",
+        "task_queues": [
+          "etl"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/workflow/temporal@${ZONE}/orders.refundcleanup",
+      "type": "Workflow",
+      "name": "RefundCleanup",
+      "providers": [
+        "Temporal"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "orders",
+        "workflow_type": "RefundCleanup",
+        "task_queues": [
+          "maintenance"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/task-queue/temporal@${ZONE}/orders.billing",
+      "type": "Task Queue",
+      "name": "billing",
+      "providers": [
+        "Temporal"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "orders",
+        "task_queue": "billing"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task-queue/temporal@${ZONE}/orders.etl",
+      "type": "Task Queue",
+      "name": "etl",
+      "providers": [
+        "Temporal"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "orders",
+        "task_queue": "etl"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task-queue/temporal@${ZONE}/orders.maintenance",
+      "type": "Task Queue",
+      "name": "maintenance",
+      "providers": [
+        "Temporal"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "orders",
+        "task_queue": "maintenance"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task-queue/temporal@${ZONE}/orders.payments",
+      "type": "Task Queue",
+      "name": "payments",
+      "providers": [
+        "Temporal"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "namespace": "orders",
+        "task_queue": "payments"
+      }
+    },
+    {
+      "mrn": "mrn://asset/nexus-endpoint/temporal@${ZONE}/payments-endpoint",
+      "type": "Nexus Endpoint",
+      "name": "payments-endpoint",
+      "providers": [
+        "Temporal"
+      ],
+      "description": "Takes card payments",
+      "tags": [],
+      "metadata": {
+        "target_namespace": "orders",
+        "target_task_queue": "payments"
+      },
+      "volatile_metadata": {
+        "endpoint_id": "nonempty"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/namespace/temporal@${ZONE}/orders",
+      "target": "mrn://asset/schedule/temporal@${ZONE}/orders.hourly-invoices",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/temporal@${ZONE}/orders",
+      "target": "mrn://asset/schedule/temporal@${ZONE}/orders.nightly-orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/temporal@${ZONE}/orders",
+      "target": "mrn://asset/workflow/temporal@${ZONE}/orders.invoicesync",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/temporal@${ZONE}/orders",
+      "target": "mrn://asset/workflow/temporal@${ZONE}/orders.ordersetl",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/temporal@${ZONE}/orders",
+      "target": "mrn://asset/workflow/temporal@${ZONE}/orders.refundcleanup",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/temporal@${ZONE}/orders",
+      "target": "mrn://asset/task-queue/temporal@${ZONE}/orders.billing",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/temporal@${ZONE}/orders",
+      "target": "mrn://asset/task-queue/temporal@${ZONE}/orders.etl",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/temporal@${ZONE}/orders",
+      "target": "mrn://asset/task-queue/temporal@${ZONE}/orders.maintenance",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/temporal@${ZONE}/orders",
+      "target": "mrn://asset/task-queue/temporal@${ZONE}/orders.payments",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schedule/temporal@${ZONE}/orders.nightly-orders",
+      "target": "mrn://asset/workflow/temporal@${ZONE}/orders.ordersetl",
+      "type": "TRIGGERS"
+    },
+    {
+      "source": "mrn://asset/schedule/temporal@${ZONE}/orders.hourly-invoices",
+      "target": "mrn://asset/workflow/temporal@${ZONE}/orders.invoicesync",
+      "type": "TRIGGERS"
+    },
+    {
+      "source": "mrn://asset/task-queue/temporal@${ZONE}/orders.etl",
+      "target": "mrn://asset/workflow/temporal@${ZONE}/orders.ordersetl",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/task-queue/temporal@${ZONE}/orders.billing",
+      "target": "mrn://asset/workflow/temporal@${ZONE}/orders.invoicesync",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/task-queue/temporal@${ZONE}/orders.maintenance",
+      "target": "mrn://asset/workflow/temporal@${ZONE}/orders.refundcleanup",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/task-queue/temporal@${ZONE}/orders.payments",
+      "target": "mrn://asset/nexus-endpoint/temporal@${ZONE}/payments-endpoint",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 11,
+    "lineage_created": 15
+  }
+}

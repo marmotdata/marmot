@@ -602,6 +602,13 @@ export const plugins: Plugin[] = [
     icon: "logos:tableau-icon",
   },
   {
+    id: "temporal",
+    name: "Temporal",
+    description:
+      "Discover namespaces, schedules, workflow types, task queues and Nexus endpoints from Temporal, with the lineage between them",
+    icon: "simple-icons:temporal",
+  },
+  {
     id: "timescale",
     name: "TimescaleDB",
     description: "Discover databases, tables, hypertables and continuous aggregates from TimescaleDB instances",

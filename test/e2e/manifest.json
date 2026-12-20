@@ -1000,6 +1000,17 @@
       ],
       "notes": "Redshift Data API (JSON 1.1, X-Amz-Target) and control plane (query protocol) fake written from AWS's API references, since no Redshift emulator exists; reached at AWS's own host names through the fail-closed HTTPS proxy, so the SDK's endpoint resolution is exercised; tools and the trigger are covered by unit tests against a stateful fake",
       "proxy": true
+    },
+    "temporal": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "temporal",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [
+        "temporalio/temporal@sha256:6a61f3ebaed5f315cec908d140fc2837d2f81ff8bacd006cbbcb9ad7285ed1fa # temporalio/temporal:1.11.0"
+      ],
+      "notes": "temporal server start-dev (in-memory SQLite), seeded with the temporal CLI in the image; no worker. Image 139 MB, about 125 MiB resident"
     }
   },
   "suites": {
