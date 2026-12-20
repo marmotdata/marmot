@@ -1,0 +1,255 @@
+{
+  "mappings": [
+    {
+      "name": "explore orders with a changed label and field type",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v1/projects/3675b69e-8324-4110-bdca-059031aa8da3/explores/orders",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": {
+            "name": "orders",
+            "label": "Orders (renamed)",
+            "tags": [
+              "core"
+            ],
+            "type": "default",
+            "baseTable": "orders",
+            "joinedTables": [
+              {
+                "table": "customers",
+                "sqlOn": "orders.customer_id = customers.customer_id",
+                "type": "left",
+                "relationship": "many-to-one",
+                "compiledSqlOn": "(\"orders\".customer_id) = (\"customers\".customer_id)"
+              }
+            ],
+            "tables": {
+              "orders": {
+                "name": "orders",
+                "label": "Orders",
+                "database": "jaffle",
+                "schema": "marts",
+                "sqlTable": "\"jaffle\".\"marts\".\"fct_orders\"",
+                "description": "One row per order",
+                "dbtModelUniqueId": "model.jaffle_shop.orders",
+                "primaryKey": [
+                  "order_id"
+                ],
+                "sqlPath": "models/marts/orders.sql",
+                "ymlPath": "models/marts/orders.yml",
+                "dimensions": {
+                  "order_id": {
+                    "fieldType": "dimension",
+                    "name": "order_id",
+                    "label": "Order ID",
+                    "type": "number",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".order_id",
+                    "hidden": false,
+                    "compiledSql": "\"orders\".order_id",
+                    "tablesReferences": [
+                      "orders"
+                    ]
+                  },
+                  "status": {
+                    "fieldType": "dimension",
+                    "name": "status",
+                    "label": "Status",
+                    "type": "number",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".status",
+                    "hidden": false,
+                    "compiledSql": "\"orders\".status",
+                    "tablesReferences": [
+                      "orders"
+                    ],
+                    "description": "Order status"
+                  },
+                  "ordered_at": {
+                    "fieldType": "dimension",
+                    "name": "ordered_at",
+                    "label": "Ordered at",
+                    "type": "timestamp",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".ordered_at",
+                    "hidden": false,
+                    "compiledSql": "\"orders\".ordered_at",
+                    "tablesReferences": [
+                      "orders"
+                    ],
+                    "isIntervalBase": true
+                  },
+                  "ordered_at_day": {
+                    "fieldType": "dimension",
+                    "name": "ordered_at_day",
+                    "label": "Ordered at day",
+                    "type": "date",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".ordered_at_day",
+                    "hidden": false,
+                    "compiledSql": "\"orders\".ordered_at_day",
+                    "tablesReferences": [
+                      "orders"
+                    ],
+                    "timeInterval": "DAY",
+                    "timeIntervalBaseDimensionName": "ordered_at",
+                    "timeIntervalBaseDimensionType": "timestamp"
+                  },
+                  "ordered_at_month": {
+                    "fieldType": "dimension",
+                    "name": "ordered_at_month",
+                    "label": "Ordered at month",
+                    "type": "date",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".ordered_at_month",
+                    "hidden": false,
+                    "compiledSql": "\"orders\".ordered_at_month",
+                    "tablesReferences": [
+                      "orders"
+                    ],
+                    "timeInterval": "MONTH",
+                    "timeIntervalBaseDimensionName": "ordered_at",
+                    "timeIntervalBaseDimensionType": "timestamp"
+                  }
+                },
+                "metrics": {
+                  "total_revenue": {
+                    "fieldType": "metric",
+                    "name": "total_revenue",
+                    "label": "Total revenue",
+                    "type": "sum",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".amount",
+                    "hidden": false,
+                    "compiledSql": "SUM(\"orders\".amount)",
+                    "tablesReferences": [
+                      "orders"
+                    ],
+                    "description": "Sum of order amounts"
+                  }
+                },
+                "lineageGraph": {}
+              },
+              "customers": {
+                "name": "customers",
+                "label": "Customers",
+                "database": "jaffle",
+                "schema": "marts",
+                "sqlTable": "\"jaffle\".\"marts\".\"customers\"",
+                "description": "One row per customer",
+                "dbtModelUniqueId": "model.jaffle_shop.customers",
+                "primaryKey": [
+                  "customer_id"
+                ],
+                "sqlPath": "models/marts/customers.sql",
+                "ymlPath": "models/marts/customers.yml",
+                "dimensions": {
+                  "customer_id": {
+                    "fieldType": "dimension",
+                    "name": "customer_id",
+                    "label": "Customer ID",
+                    "type": "number",
+                    "table": "customers",
+                    "tableLabel": "Customers",
+                    "sql": "\"customers\".customer_id",
+                    "hidden": true,
+                    "compiledSql": "\"customers\".customer_id",
+                    "tablesReferences": [
+                      "customers"
+                    ]
+                  },
+                  "customer_name": {
+                    "fieldType": "dimension",
+                    "name": "customer_name",
+                    "label": "Customer name",
+                    "type": "string",
+                    "table": "customers",
+                    "tableLabel": "Customers",
+                    "sql": "\"customers\".customer_name",
+                    "hidden": false,
+                    "compiledSql": "\"customers\".customer_name",
+                    "tablesReferences": [
+                      "customers"
+                    ],
+                    "description": "Full name"
+                  }
+                },
+                "metrics": {
+                  "customer_count": {
+                    "fieldType": "metric",
+                    "name": "customer_count",
+                    "label": "Customer count",
+                    "type": "count_distinct",
+                    "table": "customers",
+                    "tableLabel": "Customers",
+                    "sql": "\"customers\".amount",
+                    "hidden": false,
+                    "compiledSql": "SUM(\"customers\".amount)",
+                    "tablesReferences": [
+                      "customers"
+                    ]
+                  }
+                },
+                "lineageGraph": {},
+                "source": {
+                  "path": "models/marts/customers.yml",
+                  "content": "",
+                  "range": {
+                    "start": {
+                      "line": 1,
+                      "character": 0
+                    },
+                    "end": {
+                      "line": 1,
+                      "character": 0
+                    }
+                  }
+                }
+              }
+            },
+            "targetDatabase": "postgres",
+            "warehouseConnectionUuid": null,
+            "warehouseConnection": null,
+            "ymlPath": "models/marts/orders.yml",
+            "sqlPath": "models/marts/orders.sql",
+            "dbtModelIdentity": {
+              "modelName": "orders",
+              "uniqueId": "model.jaffle_shop.orders",
+              "packageName": "jaffle_shop",
+              "sourceName": null,
+              "sourceUuid": null,
+              "version": null,
+              "latestVersion": null
+            },
+            "groupLabel": "Sales"
+          }
+        }
+      }
+    }
+  ]
+}

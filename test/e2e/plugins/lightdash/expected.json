@@ -1,0 +1,467 @@
+{
+  "plugin": "lightdash",
+  "trace": [
+    "plugins/lightdash/lightdash/client.go: every call goes to base_url (https://lightdash.example.com, reached through the stack's HTTPS proxy) with Authorization: ApiKey <api_token> (token_type defaults to personal_access_token) and Accept: application/json; answers are unwrapped from {status: ok, results}",
+    "source.go Discover: GET /api/v1/org -> Organization AssetMRN(Organization, Lightdash, organizationUuid), named Jaffle Co, metadata organization_uuid",
+    "Discover: GET /api/v1/org/projects; the PREVIEW project is skipped (include_preview_projects defaults to false); no projects filter",
+    "discoverProject: GET /api/v1/projects/<uuid> -> Project AssetMRN(Project, Lightdash, projectUuid), metadata project_uuid, project_type, created_by (createdByUserName from the list), warehouse_type, warehouse_host, warehouse_port (5432 as text), warehouse_database (dbname for postgres), warehouse_schema, dbt_connection_type, dbt_repository, dbt_branch, dbt_project_sub_path, dbt_target, dbt_version; no upstream, account, host domain or environment id in the fixture; CONTAINS from the organization",
+    "discoverExplores: GET /explores, sorted by name: customers, orders, payments; payments has errors so it is recorded without a GET, metadata explore_name, project_uuid, explore_type, errors (messages), no columns or description; the others GET /explores/<name>; CONTAINS from the project",
+    "addExplore: Explore AssetMRN(Explore, Lightdash, projectUuid, name), named by label, description from the base table; metadata explore_name, project_uuid, explore_type, base_table, joined_tables (join table names, sorted), database, schema, sql_table, dbt_model (dbtModelUniqueId) of the base table, target_database, group_label, yml_path, sql_path when set",
+    "columns: base table then joined tables; per table dimensions sorted by key then metrics sorted by key; time-interval dimensions (timeIntervalBaseDimensionName set: ordered_at_day, ordered_at_month) are skipped; column_name = <table>_<name>, data_type = type, description when set, is_primary_key when the name is in the table's primaryKey, field_kind, label, table, hidden when true",
+    "lineage: for each table of the explore tableRelation takes the last level of sqlTable as the name (fct_orders for the orders model) with the table's database and schema; a dbt model (dbtModelUniqueId model.*) gives Model DBT database.schema.name in dbt_zone FEEDS the explore; warehouseTableFor(postgres) gives Table PostgreSQL database.schema.name with host pg.e2e.internal:5432 (no warehouse_zone) FEEDS the explore; neither is catalogued, so each edge is unresolved lineage and Marmot drops the host hint from the stub",
+    "discoverSpaces: GET /spaces sorted by uuid: Shared (..001) then Finance (..002); Space AssetMRN(Space, Lightdash, uuid), metadata space_uuid, project_uuid, parent_space_uuid when set, path; chartCount/dashboardCount are not read; CONTAINS project -> root space, parent -> child",
+    "charts: GET /charts sorted by uuid; the sql source chart (..003) is skipped; GET /api/v2/projects/<p>/saved/<uuid> each; Chart AssetMRN(Chart, Lightdash, uuid), description when set; metadata chart_uuid, project_uuid, space_uuid, dashboard_uuid when set, slug, explore (metricQuery.exploreName), dimensions and metrics when non-empty, chart_kind from the list, chart_type (chartConfig.type), created_at, updated_at, updated_by (first and last name); views are not read; CONTAINS from the space unless the chart belongs to a dashboard; FEEDS from its explore",
+    "discoverDashboards: GET /dashboards; GET /api/v2/projects/<p>/dashboards/<uuid>; Dashboard AssetMRN(Dashboard, Lightdash, uuid), metadata dashboard_uuid, project_uuid, space_uuid, slug, tile_count (saved_chart tiles with a chart: 2; the markdown tile is not counted), created_at, updated_at, updated_by, owner (owner email); CONTAINS from the space; the Revenue tile chart (..004) is not in the chart list, so it is read from its tile (GET saved/<uuid>, chart_kind unknown) and added with FEEDS from orders and no space CONTAINS; each tile chart FEEDS the dashboard",
+    "tags: config tags [e2e] on every asset; zone from the test"
+  ],
+  "run": {
+    "assets_created": 11,
+    "lineage_created": 14
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/organization/lightdash@${ZONE}/0f1a2b3c-0000-4000-8000-000000000001",
+      "type": "Organization",
+      "name": "Jaffle Co",
+      "providers": [
+        "Lightdash"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization_uuid": "0f1a2b3c-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3",
+      "type": "Project",
+      "name": "Jaffle shop",
+      "providers": [
+        "Lightdash"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_uuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+        "project_type": "DEFAULT",
+        "created_by": "Ada Lovelace",
+        "warehouse_type": "postgres",
+        "warehouse_host": "pg.e2e.internal",
+        "warehouse_port": "5432",
+        "warehouse_database": "jaffle",
+        "warehouse_schema": "public",
+        "dbt_connection_type": "github",
+        "dbt_repository": "jaffle-co/analytics",
+        "dbt_branch": "main",
+        "dbt_project_sub_path": "/dbt",
+        "dbt_target": "prod",
+        "dbt_version": "v1.9"
+      }
+    },
+    {
+      "mrn": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.customers",
+      "type": "Explore",
+      "name": "Customers",
+      "providers": [
+        "Lightdash"
+      ],
+      "description": "One row per customer",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "explore_name": "customers",
+        "project_uuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+        "explore_type": "default",
+        "base_table": "customers",
+        "database": "jaffle",
+        "schema": "marts",
+        "sql_table": "\"jaffle\".\"marts\".\"customers\"",
+        "dbt_model": "model.jaffle_shop.customers",
+        "target_database": "postgres",
+        "yml_path": "models/marts/customers.yml",
+        "sql_path": "models/marts/customers.sql"
+      },
+      "columns": [
+        {
+          "column_name": "customers_customer_id",
+          "data_type": "number",
+          "is_primary_key": true,
+          "field_kind": "dimension",
+          "label": "Customer ID",
+          "table": "customers",
+          "hidden": true
+        },
+        {
+          "column_name": "customers_customer_name",
+          "data_type": "string",
+          "description": "Full name",
+          "field_kind": "dimension",
+          "label": "Customer name",
+          "table": "customers"
+        },
+        {
+          "column_name": "customers_customer_count",
+          "data_type": "count_distinct",
+          "field_kind": "metric",
+          "label": "Customer count",
+          "table": "customers"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.orders",
+      "type": "Explore",
+      "name": "Orders",
+      "providers": [
+        "Lightdash"
+      ],
+      "description": "One row per order",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "explore_name": "orders",
+        "project_uuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+        "explore_type": "default",
+        "base_table": "orders",
+        "joined_tables": [
+          "customers"
+        ],
+        "database": "jaffle",
+        "schema": "marts",
+        "sql_table": "\"jaffle\".\"marts\".\"fct_orders\"",
+        "dbt_model": "model.jaffle_shop.orders",
+        "target_database": "postgres",
+        "group_label": "Sales",
+        "yml_path": "models/marts/orders.yml",
+        "sql_path": "models/marts/orders.sql"
+      },
+      "columns": [
+        {
+          "column_name": "orders_order_id",
+          "data_type": "number",
+          "is_primary_key": true,
+          "field_kind": "dimension",
+          "label": "Order ID",
+          "table": "orders"
+        },
+        {
+          "column_name": "orders_ordered_at",
+          "data_type": "timestamp",
+          "field_kind": "dimension",
+          "label": "Ordered at",
+          "table": "orders"
+        },
+        {
+          "column_name": "orders_status",
+          "data_type": "string",
+          "description": "Order status",
+          "field_kind": "dimension",
+          "label": "Status",
+          "table": "orders"
+        },
+        {
+          "column_name": "orders_total_revenue",
+          "data_type": "sum",
+          "description": "Sum of order amounts",
+          "field_kind": "metric",
+          "label": "Total revenue",
+          "table": "orders"
+        },
+        {
+          "column_name": "customers_customer_id",
+          "data_type": "number",
+          "is_primary_key": true,
+          "field_kind": "dimension",
+          "label": "Customer ID",
+          "table": "customers",
+          "hidden": true
+        },
+        {
+          "column_name": "customers_customer_name",
+          "data_type": "string",
+          "description": "Full name",
+          "field_kind": "dimension",
+          "label": "Customer name",
+          "table": "customers"
+        },
+        {
+          "column_name": "customers_customer_count",
+          "data_type": "count_distinct",
+          "field_kind": "metric",
+          "label": "Customer count",
+          "table": "customers"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.payments",
+      "type": "Explore",
+      "name": "Payments",
+      "providers": [
+        "Lightdash"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "explore_name": "payments",
+        "project_uuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+        "explore_type": "default",
+        "errors": [
+          "Model \"payments\" has a dimension \"amount\" that references a missing column"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/space/lightdash@${ZONE}/5a000000-0000-4000-8000-000000000002",
+      "type": "Space",
+      "name": "Finance",
+      "providers": [
+        "Lightdash"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "space_uuid": "5a000000-0000-4000-8000-000000000002",
+        "project_uuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+        "parent_space_uuid": "5a000000-0000-4000-8000-000000000001",
+        "path": "shared.finance"
+      }
+    },
+    {
+      "mrn": "mrn://asset/space/lightdash@${ZONE}/5a000000-0000-4000-8000-000000000001",
+      "type": "Space",
+      "name": "Shared",
+      "providers": [
+        "Lightdash"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "space_uuid": "5a000000-0000-4000-8000-000000000001",
+        "project_uuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+        "path": "shared"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/lightdash@${ZONE}/c0000000-0000-4000-8000-000000000001",
+      "type": "Chart",
+      "name": "Orders by status",
+      "providers": [
+        "Lightdash"
+      ],
+      "description": "Revenue by order status",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "chart_uuid": "c0000000-0000-4000-8000-000000000001",
+        "project_uuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+        "space_uuid": "5a000000-0000-4000-8000-000000000002",
+        "slug": "orders-by-status",
+        "explore": "orders",
+        "dimensions": [
+          "orders_status"
+        ],
+        "metrics": [
+          "orders_total_revenue"
+        ],
+        "chart_kind": "vertical_bar",
+        "chart_type": "cartesian",
+        "created_at": "2026-02-01T10:00:00.000Z",
+        "updated_at": "2026-03-01T10:00:00.000Z",
+        "updated_by": "Ada Lovelace"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/lightdash@${ZONE}/c0000000-0000-4000-8000-000000000002",
+      "type": "Chart",
+      "name": "Customer count",
+      "providers": [
+        "Lightdash"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "chart_uuid": "c0000000-0000-4000-8000-000000000002",
+        "project_uuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+        "space_uuid": "5a000000-0000-4000-8000-000000000001",
+        "slug": "customer-count",
+        "explore": "customers",
+        "metrics": [
+          "customers_customer_count"
+        ],
+        "chart_kind": "big_number",
+        "chart_type": "big_number",
+        "updated_at": "2026-03-02T10:00:00.000Z",
+        "updated_by": "Grace Hopper"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/lightdash@${ZONE}/c0000000-0000-4000-8000-000000000004",
+      "type": "Chart",
+      "name": "Revenue tile",
+      "providers": [
+        "Lightdash"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "chart_uuid": "c0000000-0000-4000-8000-000000000004",
+        "project_uuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+        "space_uuid": "5a000000-0000-4000-8000-000000000001",
+        "dashboard_uuid": "d0000000-0000-4000-8000-000000000001",
+        "slug": "revenue-tile",
+        "explore": "orders",
+        "metrics": [
+          "orders_total_revenue"
+        ],
+        "chart_type": "big_number",
+        "updated_at": "2026-03-03T10:00:00.000Z",
+        "updated_by": "Grace Hopper"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dashboard/lightdash@${ZONE}/d0000000-0000-4000-8000-000000000001",
+      "type": "Dashboard",
+      "name": "Overview",
+      "providers": [
+        "Lightdash"
+      ],
+      "description": "Company overview",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dashboard_uuid": "d0000000-0000-4000-8000-000000000001",
+        "project_uuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+        "space_uuid": "5a000000-0000-4000-8000-000000000001",
+        "slug": "overview",
+        "tile_count": 2,
+        "created_at": "2026-02-02T10:00:00.000Z",
+        "updated_at": "2026-03-04T10:00:00.000Z",
+        "updated_by": "Grace Hopper",
+        "owner": "grace@jaffle.example"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/organization/lightdash@${ZONE}/0f1a2b3c-0000-4000-8000-000000000001",
+      "target": "mrn://asset/project/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3",
+      "target": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3",
+      "target": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3",
+      "target": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.payments",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3",
+      "target": "mrn://asset/space/lightdash@${ZONE}/5a000000-0000-4000-8000-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/lightdash@${ZONE}/5a000000-0000-4000-8000-000000000001",
+      "target": "mrn://asset/space/lightdash@${ZONE}/5a000000-0000-4000-8000-000000000002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/lightdash@${ZONE}/5a000000-0000-4000-8000-000000000002",
+      "target": "mrn://asset/chart/lightdash@${ZONE}/c0000000-0000-4000-8000-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.orders",
+      "target": "mrn://asset/chart/lightdash@${ZONE}/c0000000-0000-4000-8000-000000000001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/space/lightdash@${ZONE}/5a000000-0000-4000-8000-000000000001",
+      "target": "mrn://asset/chart/lightdash@${ZONE}/c0000000-0000-4000-8000-000000000002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.customers",
+      "target": "mrn://asset/chart/lightdash@${ZONE}/c0000000-0000-4000-8000-000000000002",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/space/lightdash@${ZONE}/5a000000-0000-4000-8000-000000000001",
+      "target": "mrn://asset/dashboard/lightdash@${ZONE}/d0000000-0000-4000-8000-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/chart/lightdash@${ZONE}/c0000000-0000-4000-8000-000000000001",
+      "target": "mrn://asset/dashboard/lightdash@${ZONE}/d0000000-0000-4000-8000-000000000001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.orders",
+      "target": "mrn://asset/chart/lightdash@${ZONE}/c0000000-0000-4000-8000-000000000004",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/chart/lightdash@${ZONE}/c0000000-0000-4000-8000-000000000004",
+      "target": "mrn://asset/dashboard/lightdash@${ZONE}/d0000000-0000-4000-8000-000000000001",
+      "type": "FEEDS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/model/dbt@${DBT_ZONE}/jaffle.marts.customers",
+      "target": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.customers",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/jaffle.marts.customers",
+      "target": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.customers",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/model/dbt@${DBT_ZONE}/jaffle.marts.fct_orders",
+      "target": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/jaffle.marts.fct_orders",
+      "target": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/model/dbt@${DBT_ZONE}/jaffle.marts.customers",
+      "target": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/jaffle.marts.customers",
+      "target": "mrn://asset/explore/lightdash@${ZONE}/3675b69e-8324-4110-bdca-059031aa8da3.orders",
+      "type": "FEEDS"
+    }
+  ]
+}

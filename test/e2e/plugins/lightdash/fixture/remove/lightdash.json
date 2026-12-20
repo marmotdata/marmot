@@ -1,0 +1,80 @@
+{
+  "mappings": [
+    {
+      "name": "charts without Customer count",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v1/projects/3675b69e-8324-4110-bdca-059031aa8da3/charts",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": [
+            {
+              "uuid": "c0000000-0000-4000-8000-000000000001",
+              "name": "Orders by status",
+              "slug": "orders-by-status",
+              "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+              "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+              "spaceUuid": "5a000000-0000-4000-8000-000000000002",
+              "spaceName": "Finance",
+              "dashboardUuid": null,
+              "dashboardName": null,
+              "pinnedListUuid": null,
+              "pinnedListOrder": null,
+              "source": "dbt_explore",
+              "chartKind": "vertical_bar",
+              "updatedAt": "2026-03-01T10:00:00.000Z",
+              "updatedByUser": {
+                "userUuid": "a1a1a1a1-0000-4000-8000-000000000001",
+                "firstName": "Ada",
+                "lastName": "Lovelace"
+              },
+              "views": 12,
+              "firstViewedAt": "2026-02-03T09:00:00.000Z",
+              "chartTypeIcon": null,
+              "verification": null,
+              "validationErrors": []
+            },
+            {
+              "uuid": "c0000000-0000-4000-8000-000000000003",
+              "name": "Raw order export",
+              "slug": "raw-order-export",
+              "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+              "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+              "spaceUuid": "5a000000-0000-4000-8000-000000000001",
+              "spaceName": "Shared",
+              "dashboardUuid": null,
+              "dashboardName": null,
+              "pinnedListUuid": null,
+              "pinnedListOrder": null,
+              "source": "sql",
+              "chartKind": "table",
+              "updatedAt": "2026-03-02T11:00:00.000Z",
+              "views": 2,
+              "firstViewedAt": null,
+              "chartTypeIcon": null,
+              "verification": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -394,6 +394,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Lambda",
   },
   {
+    id: "lightdash",
+    name: "Lightdash",
+    description: "Discover projects, spaces, explores, charts and dashboards from Lightdash, with lineage from dbt models and warehouse tables to dashboards",
+    icon: "mdi:chart-box-outline",
+  },
+  {
     id: "linear",
     name: "Linear",
     description: "Discover teams, projects, issues and cycles from a Linear workspace",

@@ -1,0 +1,1180 @@
+{
+  "mappings": [
+    {
+      "name": "organization",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v1/org",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": {
+            "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+            "name": "Jaffle Co",
+            "chartColors": [
+              "#7262ff"
+            ],
+            "needsProject": false,
+            "defaultProjectUuid": "3675b69e-8324-4110-bdca-059031aa8da3"
+          }
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v1/org/projects",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": [
+            {
+              "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+              "name": "Jaffle shop",
+              "slug": "jaffle-shop",
+              "type": "DEFAULT",
+              "warehouseType": "postgres",
+              "createdByUserName": "Ada Lovelace",
+              "createdByUserUuid": "a1a1a1a1-0000-4000-8000-000000000001",
+              "createdAt": "2026-01-01T00:00:00.000Z",
+              "upstreamProjectUuid": null,
+              "expiresAt": null
+            },
+            {
+              "projectUuid": "3675b69e-8324-4110-bdca-0590310000ff",
+              "name": "Jaffle shop (feature-x)",
+              "slug": "jaffle-shop-feature-x",
+              "type": "PREVIEW",
+              "warehouseType": "postgres",
+              "createdByUserName": "Ada Lovelace",
+              "createdByUserUuid": "a1a1a1a1-0000-4000-8000-000000000001",
+              "createdAt": "2026-03-10T00:00:00.000Z",
+              "upstreamProjectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+              "expiresAt": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "project",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v1/projects/3675b69e-8324-4110-bdca-059031aa8da3",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": {
+            "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+            "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+            "name": "Jaffle shop",
+            "slug": "jaffle-shop",
+            "type": "DEFAULT",
+            "dbtVersion": "v1.9",
+            "warehouseConnection": {
+              "type": "postgres",
+              "host": "pg.e2e.internal",
+              "port": 5432,
+              "dbname": "jaffle",
+              "schema": "public",
+              "threads": 4,
+              "keepalivesIdle": 0,
+              "sslmode": "disable",
+              "requireUserCredentials": false
+            },
+            "dbtConnection": {
+              "type": "github",
+              "authorization_method": "installation_id",
+              "repository": "jaffle-co/analytics",
+              "branch": "main",
+              "project_sub_path": "/dbt",
+              "target": "prod"
+            },
+            "schedulerTimezone": "UTC",
+            "queryTimezone": null,
+            "useProjectTimezoneInFilters": false,
+            "schedulerFailureNotifyRecipients": false,
+            "schedulerFailureIncludeContact": false,
+            "schedulerFailureContactOverride": null,
+            "createdByUserUuid": "a1a1a1a1-0000-4000-8000-000000000001",
+            "hasDefaultUserSpaces": false,
+            "colorPaletteUuid": null,
+            "expiresAt": null,
+            "agentSqlScope": null
+          }
+        }
+      }
+    },
+    {
+      "name": "explores",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v1/projects/3675b69e-8324-4110-bdca-059031aa8da3/explores",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": [
+            {
+              "name": "customers",
+              "label": "Customers",
+              "tags": [
+                "core"
+              ],
+              "type": "default",
+              "databaseName": "jaffle",
+              "schemaName": "marts",
+              "sqlTable": "\"jaffle\".\"marts\".\"customers\"",
+              "description": "One row per customer",
+              "warehouseConnectionUuid": null
+            },
+            {
+              "name": "orders",
+              "label": "Orders",
+              "tags": [
+                "core"
+              ],
+              "type": "default",
+              "groupLabel": "Sales",
+              "databaseName": "jaffle",
+              "schemaName": "marts",
+              "sqlTable": "\"jaffle\".\"marts\".\"fct_orders\"",
+              "description": "One row per order",
+              "warehouseConnectionUuid": null
+            },
+            {
+              "name": "payments",
+              "label": "Payments",
+              "tags": [],
+              "type": "default",
+              "warehouseConnectionUuid": null,
+              "errors": [
+                {
+                  "type": "FIELD_ERROR",
+                  "message": "Model \"payments\" has a dimension \"amount\" that references a missing column"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "explore orders",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v1/projects/3675b69e-8324-4110-bdca-059031aa8da3/explores/orders",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": {
+            "name": "orders",
+            "label": "Orders",
+            "tags": [
+              "core"
+            ],
+            "type": "default",
+            "baseTable": "orders",
+            "joinedTables": [
+              {
+                "table": "customers",
+                "sqlOn": "orders.customer_id = customers.customer_id",
+                "type": "left",
+                "relationship": "many-to-one",
+                "compiledSqlOn": "(\"orders\".customer_id) = (\"customers\".customer_id)"
+              }
+            ],
+            "tables": {
+              "orders": {
+                "name": "orders",
+                "label": "Orders",
+                "database": "jaffle",
+                "schema": "marts",
+                "sqlTable": "\"jaffle\".\"marts\".\"fct_orders\"",
+                "description": "One row per order",
+                "dbtModelUniqueId": "model.jaffle_shop.orders",
+                "primaryKey": [
+                  "order_id"
+                ],
+                "sqlPath": "models/marts/orders.sql",
+                "ymlPath": "models/marts/orders.yml",
+                "dimensions": {
+                  "order_id": {
+                    "fieldType": "dimension",
+                    "name": "order_id",
+                    "label": "Order ID",
+                    "type": "number",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".order_id",
+                    "hidden": false,
+                    "compiledSql": "\"orders\".order_id",
+                    "tablesReferences": [
+                      "orders"
+                    ]
+                  },
+                  "status": {
+                    "fieldType": "dimension",
+                    "name": "status",
+                    "label": "Status",
+                    "type": "string",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".status",
+                    "hidden": false,
+                    "compiledSql": "\"orders\".status",
+                    "tablesReferences": [
+                      "orders"
+                    ],
+                    "description": "Order status"
+                  },
+                  "ordered_at": {
+                    "fieldType": "dimension",
+                    "name": "ordered_at",
+                    "label": "Ordered at",
+                    "type": "timestamp",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".ordered_at",
+                    "hidden": false,
+                    "compiledSql": "\"orders\".ordered_at",
+                    "tablesReferences": [
+                      "orders"
+                    ],
+                    "isIntervalBase": true
+                  },
+                  "ordered_at_day": {
+                    "fieldType": "dimension",
+                    "name": "ordered_at_day",
+                    "label": "Ordered at day",
+                    "type": "date",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".ordered_at_day",
+                    "hidden": false,
+                    "compiledSql": "\"orders\".ordered_at_day",
+                    "tablesReferences": [
+                      "orders"
+                    ],
+                    "timeInterval": "DAY",
+                    "timeIntervalBaseDimensionName": "ordered_at",
+                    "timeIntervalBaseDimensionType": "timestamp"
+                  },
+                  "ordered_at_month": {
+                    "fieldType": "dimension",
+                    "name": "ordered_at_month",
+                    "label": "Ordered at month",
+                    "type": "date",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".ordered_at_month",
+                    "hidden": false,
+                    "compiledSql": "\"orders\".ordered_at_month",
+                    "tablesReferences": [
+                      "orders"
+                    ],
+                    "timeInterval": "MONTH",
+                    "timeIntervalBaseDimensionName": "ordered_at",
+                    "timeIntervalBaseDimensionType": "timestamp"
+                  }
+                },
+                "metrics": {
+                  "total_revenue": {
+                    "fieldType": "metric",
+                    "name": "total_revenue",
+                    "label": "Total revenue",
+                    "type": "sum",
+                    "table": "orders",
+                    "tableLabel": "Orders",
+                    "sql": "\"orders\".amount",
+                    "hidden": false,
+                    "compiledSql": "SUM(\"orders\".amount)",
+                    "tablesReferences": [
+                      "orders"
+                    ],
+                    "description": "Sum of order amounts"
+                  }
+                },
+                "lineageGraph": {}
+              },
+              "customers": {
+                "name": "customers",
+                "label": "Customers",
+                "database": "jaffle",
+                "schema": "marts",
+                "sqlTable": "\"jaffle\".\"marts\".\"customers\"",
+                "description": "One row per customer",
+                "dbtModelUniqueId": "model.jaffle_shop.customers",
+                "primaryKey": [
+                  "customer_id"
+                ],
+                "sqlPath": "models/marts/customers.sql",
+                "ymlPath": "models/marts/customers.yml",
+                "dimensions": {
+                  "customer_id": {
+                    "fieldType": "dimension",
+                    "name": "customer_id",
+                    "label": "Customer ID",
+                    "type": "number",
+                    "table": "customers",
+                    "tableLabel": "Customers",
+                    "sql": "\"customers\".customer_id",
+                    "hidden": true,
+                    "compiledSql": "\"customers\".customer_id",
+                    "tablesReferences": [
+                      "customers"
+                    ]
+                  },
+                  "customer_name": {
+                    "fieldType": "dimension",
+                    "name": "customer_name",
+                    "label": "Customer name",
+                    "type": "string",
+                    "table": "customers",
+                    "tableLabel": "Customers",
+                    "sql": "\"customers\".customer_name",
+                    "hidden": false,
+                    "compiledSql": "\"customers\".customer_name",
+                    "tablesReferences": [
+                      "customers"
+                    ],
+                    "description": "Full name"
+                  }
+                },
+                "metrics": {
+                  "customer_count": {
+                    "fieldType": "metric",
+                    "name": "customer_count",
+                    "label": "Customer count",
+                    "type": "count_distinct",
+                    "table": "customers",
+                    "tableLabel": "Customers",
+                    "sql": "\"customers\".amount",
+                    "hidden": false,
+                    "compiledSql": "SUM(\"customers\".amount)",
+                    "tablesReferences": [
+                      "customers"
+                    ]
+                  }
+                },
+                "lineageGraph": {},
+                "source": {
+                  "path": "models/marts/customers.yml",
+                  "content": "",
+                  "range": {
+                    "start": {
+                      "line": 1,
+                      "character": 0
+                    },
+                    "end": {
+                      "line": 1,
+                      "character": 0
+                    }
+                  }
+                }
+              }
+            },
+            "targetDatabase": "postgres",
+            "warehouseConnectionUuid": null,
+            "warehouseConnection": null,
+            "ymlPath": "models/marts/orders.yml",
+            "sqlPath": "models/marts/orders.sql",
+            "dbtModelIdentity": {
+              "modelName": "orders",
+              "uniqueId": "model.jaffle_shop.orders",
+              "packageName": "jaffle_shop",
+              "sourceName": null,
+              "sourceUuid": null,
+              "version": null,
+              "latestVersion": null
+            },
+            "groupLabel": "Sales"
+          }
+        }
+      }
+    },
+    {
+      "name": "explore customers",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v1/projects/3675b69e-8324-4110-bdca-059031aa8da3/explores/customers",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": {
+            "name": "customers",
+            "label": "Customers",
+            "tags": [
+              "core"
+            ],
+            "type": "default",
+            "baseTable": "customers",
+            "joinedTables": [],
+            "tables": {
+              "customers": {
+                "name": "customers",
+                "label": "Customers",
+                "database": "jaffle",
+                "schema": "marts",
+                "sqlTable": "\"jaffle\".\"marts\".\"customers\"",
+                "description": "One row per customer",
+                "dbtModelUniqueId": "model.jaffle_shop.customers",
+                "primaryKey": [
+                  "customer_id"
+                ],
+                "sqlPath": "models/marts/customers.sql",
+                "ymlPath": "models/marts/customers.yml",
+                "dimensions": {
+                  "customer_id": {
+                    "fieldType": "dimension",
+                    "name": "customer_id",
+                    "label": "Customer ID",
+                    "type": "number",
+                    "table": "customers",
+                    "tableLabel": "Customers",
+                    "sql": "\"customers\".customer_id",
+                    "hidden": true,
+                    "compiledSql": "\"customers\".customer_id",
+                    "tablesReferences": [
+                      "customers"
+                    ]
+                  },
+                  "customer_name": {
+                    "fieldType": "dimension",
+                    "name": "customer_name",
+                    "label": "Customer name",
+                    "type": "string",
+                    "table": "customers",
+                    "tableLabel": "Customers",
+                    "sql": "\"customers\".customer_name",
+                    "hidden": false,
+                    "compiledSql": "\"customers\".customer_name",
+                    "tablesReferences": [
+                      "customers"
+                    ],
+                    "description": "Full name"
+                  }
+                },
+                "metrics": {
+                  "customer_count": {
+                    "fieldType": "metric",
+                    "name": "customer_count",
+                    "label": "Customer count",
+                    "type": "count_distinct",
+                    "table": "customers",
+                    "tableLabel": "Customers",
+                    "sql": "\"customers\".amount",
+                    "hidden": false,
+                    "compiledSql": "SUM(\"customers\".amount)",
+                    "tablesReferences": [
+                      "customers"
+                    ]
+                  }
+                },
+                "lineageGraph": {},
+                "source": {
+                  "path": "models/marts/customers.yml",
+                  "content": "",
+                  "range": {
+                    "start": {
+                      "line": 1,
+                      "character": 0
+                    },
+                    "end": {
+                      "line": 1,
+                      "character": 0
+                    }
+                  }
+                }
+              }
+            },
+            "targetDatabase": "postgres",
+            "warehouseConnectionUuid": null,
+            "warehouseConnection": null,
+            "ymlPath": "models/marts/customers.yml",
+            "sqlPath": "models/marts/customers.sql",
+            "dbtModelIdentity": {
+              "modelName": "customers",
+              "uniqueId": "model.jaffle_shop.customers",
+              "packageName": "jaffle_shop",
+              "sourceName": null,
+              "sourceUuid": null,
+              "version": null,
+              "latestVersion": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "spaces",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v1/projects/3675b69e-8324-4110-bdca-059031aa8da3/spaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": [
+            {
+              "uuid": "5a000000-0000-4000-8000-000000000002",
+              "name": "Finance",
+              "slug": "finance",
+              "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+              "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+              "parentSpaceUuid": "5a000000-0000-4000-8000-000000000001",
+              "path": "shared.finance",
+              "inheritParentPermissions": true,
+              "projectMemberAccessRole": "viewer",
+              "pinnedListUuid": null,
+              "pinnedListOrder": null,
+              "chartCount": 1,
+              "dashboardCount": 0,
+              "childSpaceCount": 0,
+              "documentCount": 0,
+              "appCount": 0,
+              "access": [],
+              "inheritsFromOrgOrProject": true
+            },
+            {
+              "uuid": "5a000000-0000-4000-8000-000000000001",
+              "name": "Shared",
+              "slug": "shared",
+              "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+              "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+              "parentSpaceUuid": null,
+              "path": "shared",
+              "inheritParentPermissions": true,
+              "projectMemberAccessRole": "viewer",
+              "pinnedListUuid": null,
+              "pinnedListOrder": null,
+              "chartCount": 2,
+              "dashboardCount": 1,
+              "childSpaceCount": 1,
+              "documentCount": 0,
+              "appCount": 0,
+              "access": [],
+              "inheritsFromOrgOrProject": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "charts",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v1/projects/3675b69e-8324-4110-bdca-059031aa8da3/charts",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": [
+            {
+              "uuid": "c0000000-0000-4000-8000-000000000001",
+              "name": "Orders by status",
+              "slug": "orders-by-status",
+              "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+              "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+              "spaceUuid": "5a000000-0000-4000-8000-000000000002",
+              "spaceName": "Finance",
+              "dashboardUuid": null,
+              "dashboardName": null,
+              "pinnedListUuid": null,
+              "pinnedListOrder": null,
+              "source": "dbt_explore",
+              "chartKind": "vertical_bar",
+              "updatedAt": "2026-03-01T10:00:00.000Z",
+              "updatedByUser": {
+                "userUuid": "a1a1a1a1-0000-4000-8000-000000000001",
+                "firstName": "Ada",
+                "lastName": "Lovelace"
+              },
+              "views": 12,
+              "firstViewedAt": "2026-02-03T09:00:00.000Z",
+              "chartTypeIcon": null,
+              "verification": null,
+              "validationErrors": []
+            },
+            {
+              "uuid": "c0000000-0000-4000-8000-000000000002",
+              "name": "Customer count",
+              "slug": "customer-count",
+              "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+              "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+              "spaceUuid": "5a000000-0000-4000-8000-000000000001",
+              "spaceName": "Shared",
+              "dashboardUuid": null,
+              "dashboardName": null,
+              "pinnedListUuid": null,
+              "pinnedListOrder": null,
+              "source": "dbt_explore",
+              "chartKind": "big_number",
+              "updatedAt": "2026-03-02T10:00:00.000Z",
+              "updatedByUser": {
+                "userUuid": "a1a1a1a1-0000-4000-8000-000000000002",
+                "firstName": "Grace",
+                "lastName": "Hopper"
+              },
+              "views": 3,
+              "firstViewedAt": "2026-02-03T09:00:00.000Z",
+              "chartTypeIcon": null,
+              "verification": null,
+              "validationErrors": []
+            },
+            {
+              "uuid": "c0000000-0000-4000-8000-000000000003",
+              "name": "Raw order export",
+              "slug": "raw-order-export",
+              "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+              "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+              "spaceUuid": "5a000000-0000-4000-8000-000000000001",
+              "spaceName": "Shared",
+              "dashboardUuid": null,
+              "dashboardName": null,
+              "pinnedListUuid": null,
+              "pinnedListOrder": null,
+              "source": "sql",
+              "chartKind": "table",
+              "updatedAt": "2026-03-02T11:00:00.000Z",
+              "views": 2,
+              "firstViewedAt": null,
+              "chartTypeIcon": null,
+              "verification": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "chart orders by status",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v2/projects/3675b69e-8324-4110-bdca-059031aa8da3/saved/c0000000-0000-4000-8000-000000000001",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": {
+            "uuid": "c0000000-0000-4000-8000-000000000001",
+            "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+            "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+            "name": "Orders by status",
+            "slug": "orders-by-status",
+            "spaceUuid": "5a000000-0000-4000-8000-000000000002",
+            "spaceName": "Finance",
+            "dashboardUuid": null,
+            "dashboardName": null,
+            "pinnedListUuid": null,
+            "pinnedListOrder": null,
+            "tableName": "orders",
+            "metricQuery": {
+              "exploreName": "orders",
+              "dimensions": [
+                "orders_status"
+              ],
+              "metrics": [
+                "orders_total_revenue"
+              ],
+              "filters": {},
+              "sorts": [],
+              "limit": 500,
+              "tableCalculations": []
+            },
+            "chartConfig": {
+              "type": "cartesian",
+              "config": {}
+            },
+            "tableConfig": {
+              "columnOrder": [
+                "orders_status",
+                "orders_total_revenue"
+              ]
+            },
+            "updatedAt": "2026-03-01T10:00:00.000Z",
+            "updatedByUser": {
+              "userUuid": "a1a1a1a1-0000-4000-8000-000000000001",
+              "firstName": "Ada",
+              "lastName": "Lovelace"
+            },
+            "colorPalette": [],
+            "colorPaletteUuid": null,
+            "access": [],
+            "inheritsFromOrgOrProject": true,
+            "verification": null,
+            "createdAt": "2026-02-01T10:00:00.000Z",
+            "description": "Revenue by order status"
+          }
+        }
+      }
+    },
+    {
+      "name": "chart customer count",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v2/projects/3675b69e-8324-4110-bdca-059031aa8da3/saved/c0000000-0000-4000-8000-000000000002",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": {
+            "uuid": "c0000000-0000-4000-8000-000000000002",
+            "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+            "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+            "name": "Customer count",
+            "slug": "customer-count",
+            "spaceUuid": "5a000000-0000-4000-8000-000000000001",
+            "spaceName": "Shared",
+            "dashboardUuid": null,
+            "dashboardName": null,
+            "pinnedListUuid": null,
+            "pinnedListOrder": null,
+            "tableName": "customers",
+            "metricQuery": {
+              "exploreName": "customers",
+              "dimensions": [],
+              "metrics": [
+                "customers_customer_count"
+              ],
+              "filters": {},
+              "sorts": [],
+              "limit": 500,
+              "tableCalculations": []
+            },
+            "chartConfig": {
+              "type": "big_number",
+              "config": {}
+            },
+            "tableConfig": {
+              "columnOrder": [
+                "customers_customer_count"
+              ]
+            },
+            "updatedAt": "2026-03-02T10:00:00.000Z",
+            "updatedByUser": {
+              "userUuid": "a1a1a1a1-0000-4000-8000-000000000002",
+              "firstName": "Grace",
+              "lastName": "Hopper"
+            },
+            "colorPalette": [],
+            "colorPaletteUuid": null,
+            "access": [],
+            "inheritsFromOrgOrProject": true,
+            "verification": null
+          }
+        }
+      }
+    },
+    {
+      "name": "chart revenue tile, saved in the dashboard",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v2/projects/3675b69e-8324-4110-bdca-059031aa8da3/saved/c0000000-0000-4000-8000-000000000004",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": {
+            "uuid": "c0000000-0000-4000-8000-000000000004",
+            "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+            "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+            "name": "Revenue tile",
+            "slug": "revenue-tile",
+            "spaceUuid": "5a000000-0000-4000-8000-000000000001",
+            "spaceName": "Shared",
+            "dashboardUuid": "d0000000-0000-4000-8000-000000000001",
+            "dashboardName": "Overview",
+            "pinnedListUuid": null,
+            "pinnedListOrder": null,
+            "tableName": "orders",
+            "metricQuery": {
+              "exploreName": "orders",
+              "dimensions": [],
+              "metrics": [
+                "orders_total_revenue"
+              ],
+              "filters": {},
+              "sorts": [],
+              "limit": 500,
+              "tableCalculations": []
+            },
+            "chartConfig": {
+              "type": "big_number",
+              "config": {}
+            },
+            "tableConfig": {
+              "columnOrder": [
+                "orders_total_revenue"
+              ]
+            },
+            "updatedAt": "2026-03-03T10:00:00.000Z",
+            "updatedByUser": {
+              "userUuid": "a1a1a1a1-0000-4000-8000-000000000002",
+              "firstName": "Grace",
+              "lastName": "Hopper"
+            },
+            "colorPalette": [],
+            "colorPaletteUuid": null,
+            "access": [],
+            "inheritsFromOrgOrProject": true,
+            "verification": null
+          }
+        }
+      }
+    },
+    {
+      "name": "dashboards",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v1/projects/3675b69e-8324-4110-bdca-059031aa8da3/dashboards",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": [
+            {
+              "uuid": "d0000000-0000-4000-8000-000000000001",
+              "name": "Overview",
+              "slug": "overview",
+              "description": "Company overview",
+              "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+              "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+              "spaceUuid": "5a000000-0000-4000-8000-000000000001",
+              "updatedAt": "2026-03-04T10:00:00.000Z",
+              "updatedByUser": {
+                "userUuid": "a1a1a1a1-0000-4000-8000-000000000002",
+                "firstName": "Grace",
+                "lastName": "Hopper"
+              },
+              "views": 40,
+              "firstViewedAt": "2026-02-05T09:00:00.000Z",
+              "pinnedListUuid": null,
+              "pinnedListOrder": null,
+              "owner": {
+                "userUuid": "a1a1a1a1-0000-4000-8000-000000000002",
+                "firstName": "Grace",
+                "lastName": "Hopper",
+                "email": "grace@jaffle.example"
+              },
+              "verification": null,
+              "validationErrors": [],
+              "tileTypes": [
+                "saved_chart",
+                "markdown"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dashboard overview",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "lightdash.example.com"
+        },
+        "urlPath": "/api/v2/projects/3675b69e-8324-4110-bdca-059031aa8da3/dashboards/d0000000-0000-4000-8000-000000000001",
+        "headers": {
+          "Authorization": {
+            "equalTo": "ApiKey ldpat_e2e_lightdash_token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "ok",
+          "results": {
+            "uuid": "d0000000-0000-4000-8000-000000000001",
+            "name": "Overview",
+            "description": "Company overview",
+            "slug": "overview",
+            "projectUuid": "3675b69e-8324-4110-bdca-059031aa8da3",
+            "organizationUuid": "0f1a2b3c-0000-4000-8000-000000000001",
+            "spaceUuid": "5a000000-0000-4000-8000-000000000001",
+            "spaceName": "Shared",
+            "views": 40,
+            "firstViewedAt": "2026-02-05T09:00:00.000Z",
+            "pinnedListUuid": null,
+            "pinnedListOrder": null,
+            "versionUuid": "0e000000-0000-4000-8000-000000000001",
+            "dashboardVersionId": 7,
+            "filters": {
+              "dimensions": [],
+              "metrics": [],
+              "tableCalculations": []
+            },
+            "tabs": [],
+            "tiles": [
+              {
+                "uuid": "71000000-0000-4000-8000-000000000001",
+                "type": "saved_chart",
+                "x": 0,
+                "y": 0,
+                "h": 3,
+                "w": 6,
+                "tabUuid": null,
+                "properties": {
+                  "savedChartUuid": "c0000000-0000-4000-8000-000000000001",
+                  "title": "Orders",
+                  "chartName": "Orders by status",
+                  "belongsToDashboard": false
+                }
+              },
+              {
+                "uuid": "71000000-0000-4000-8000-000000000002",
+                "type": "saved_chart",
+                "x": 6,
+                "y": 0,
+                "h": 3,
+                "w": 6,
+                "tabUuid": null,
+                "properties": {
+                  "savedChartUuid": "c0000000-0000-4000-8000-000000000004",
+                  "chartName": "Revenue tile",
+                  "belongsToDashboard": true
+                }
+              },
+              {
+                "uuid": "71000000-0000-4000-8000-000000000003",
+                "type": "markdown",
+                "x": 0,
+                "y": 3,
+                "h": 1,
+                "w": 12,
+                "tabUuid": null,
+                "properties": {
+                  "title": "Notes",
+                  "content": "Figures refresh hourly."
+                }
+              }
+            ],
+            "createdAt": "2026-02-02T10:00:00.000Z",
+            "updatedAt": "2026-03-04T10:00:00.000Z",
+            "updatedByUser": {
+              "userUuid": "a1a1a1a1-0000-4000-8000-000000000002",
+              "firstName": "Grace",
+              "lastName": "Hopper"
+            },
+            "owner": {
+              "userUuid": "a1a1a1a1-0000-4000-8000-000000000002",
+              "firstName": "Grace",
+              "lastName": "Hopper",
+              "email": "grace@jaffle.example"
+            },
+            "access": [],
+            "inheritsFromOrgOrProject": true,
+            "verification": null,
+            "colorPaletteUuid": null
+          }
+        }
+      }
+    }
+  ]
+}
