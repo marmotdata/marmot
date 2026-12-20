@@ -443,6 +443,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/PostgreSQL",
   },
   {
+    id: "powerbi",
+    name: "Power BI",
+    description: "Discover workspaces, semantic models, reports, dashboards and dataflows from Power BI, with lineage from the tables they read",
+    icon: "logos:microsoft-power-bi",
+  },
+  {
     id: "prefect",
     name: "Prefect",
     description: "Discover flows, tasks and run history from Prefect Cloud or a self-hosted Prefect server",

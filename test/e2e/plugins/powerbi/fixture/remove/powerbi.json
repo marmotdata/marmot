@@ -1,0 +1,269 @@
+{
+  "mappings": [
+    {
+      "name": "scan result without the Sales overview dashboard",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.powerbi.com"
+        },
+        "urlPath": "/v1.0/myorg/admin/workspaces/scanResult/5f0d0a1e-9999-4999-8999-000000000001",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "workspaces": [
+            {
+              "id": "5f0d0a1e-1111-4111-8111-000000000001",
+              "name": "Finance",
+              "description": "Finance reporting",
+              "type": "Workspace",
+              "state": "Active",
+              "isOnDedicatedCapacity": true,
+              "capacityId": "5f0d0a1e-0000-4000-8000-0000000000cc",
+              "defaultDatasetStorageFormat": "Small",
+              "reports": [
+                {
+                  "id": "5f0d0a1e-3333-4333-8333-000000000001",
+                  "name": "Sales report",
+                  "description": "Monthly sales",
+                  "datasetId": "5f0d0a1e-2222-4222-8222-000000000001",
+                  "createdDateTime": "2026-01-05T09:00:00.12",
+                  "modifiedDateTime": "2026-02-01T10:30:00.5",
+                  "createdBy": "ana@example.com",
+                  "modifiedBy": "ben@example.com",
+                  "reportType": "PowerBIReport",
+                  "endorsementDetails": {
+                    "endorsement": "Certified",
+                    "certifiedBy": "ana@example.com"
+                  },
+                  "sensitivityLabel": {
+                    "labelId": "5f0d0a1e-0000-4000-8000-0000000000dd"
+                  },
+                  "users": [],
+                  "tags": []
+                },
+                {
+                  "id": "5f0d0a1e-3333-4333-8333-000000000002",
+                  "name": "Invoice print",
+                  "createdDateTime": "2026-01-06T09:00:00",
+                  "modifiedDateTime": "2026-01-06T09:00:00",
+                  "modifiedBy": "ana@example.com",
+                  "reportType": "PaginatedReport",
+                  "users": []
+                }
+              ],
+              "dashboards": [],
+              "datasets": [
+                {
+                  "id": "5f0d0a1e-2222-4222-8222-000000000001",
+                  "name": "Sales model",
+                  "description": "Sales star schema",
+                  "configuredBy": "ana@example.com",
+                  "createdDate": "2026-01-04T08:00:00.000Z",
+                  "targetStorageMode": "Abf",
+                  "contentProviderType": "PbixInImportMode",
+                  "endorsementDetails": {
+                    "endorsement": "Promoted"
+                  },
+                  "tables": [
+                    {
+                      "name": "Orders",
+                      "isHidden": false,
+                      "description": "One row per order line",
+                      "columns": [
+                        {
+                          "name": "order_id",
+                          "dataType": "Int64",
+                          "isHidden": false,
+                          "summarizeBy": "none"
+                        },
+                        {
+                          "name": "amount",
+                          "dataType": "Decimal",
+                          "isHidden": false,
+                          "formatString": "#,0.00",
+                          "summarizeBy": "sum"
+                        },
+                        {
+                          "name": "order_date",
+                          "dataType": "DateTime",
+                          "isHidden": false
+                        }
+                      ],
+                      "measures": [
+                        {
+                          "name": "Total sales",
+                          "expression": "SUM(Orders[amount])",
+                          "description": "Sum of order amounts",
+                          "formatString": "#,0",
+                          "isHidden": false
+                        }
+                      ],
+                      "source": [
+                        {
+                          "expression": "let\n    Source = OrdersSource\nin\n    Source"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Customers",
+                      "isHidden": false,
+                      "columns": [
+                        {
+                          "name": "CUSTOMER_ID",
+                          "dataType": "String",
+                          "isHidden": false
+                        },
+                        {
+                          "name": "REGION",
+                          "dataType": "String",
+                          "isHidden": false,
+                          "dataCategory": "StateOrProvince"
+                        }
+                      ],
+                      "measures": [],
+                      "source": [
+                        {
+                          "expression": "let\n    Source = Snowflake.Databases(\"xy12345.snowflakecomputing.com\",\"COMPUTE_WH\"),\n    ANALYTICS_Database = Source{[Name=\"ANALYTICS\",Kind=\"Database\"]}[Data],\n    MARTS_Schema = ANALYTICS_Database{[Name=\"MARTS\",Kind=\"Schema\"]}[Data],\n    DIM_CUSTOMERS_Table = MARTS_Schema{[Name=\"DIM_CUSTOMERS\",Kind=\"Table\"]}[Data]\nin\n    DIM_CUSTOMERS_Table"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Products",
+                      "isHidden": true,
+                      "columns": [
+                        {
+                          "name": "product_id",
+                          "dataType": "Int64",
+                          "isHidden": true
+                        }
+                      ],
+                      "source": [
+                        {
+                          "expression": "let\n    Source = Databricks.Catalogs(\"adb-1234567890123456.7.azuredatabricks.net\", \"/sql/1.0/warehouses/abc123\", [Catalog=null, Database=null, EnableAutomaticProxyDiscovery=null]),\n    main_Database = Source{[Name=\"main\",Kind=\"Database\"]}[Data],\n    sales_Schema = main_Database{[Name=\"sales\",Kind=\"Schema\"]}[Data],\n    products_Table = sales_Schema{[Name=\"products\",Kind=\"Table\"]}[Data]\nin\n    products_Table"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "LocalDateTable_6d7c2a1e",
+                      "isHidden": true,
+                      "columns": [
+                        {
+                          "name": "Date",
+                          "dataType": "DateTime",
+                          "isHidden": true
+                        }
+                      ],
+                      "source": [
+                        {
+                          "expression": "Calendar(Date(Year(MIN('Orders'[order_date])), 1, 1), Date(Year(MAX('Orders'[order_date])), 12, 31))"
+                        }
+                      ]
+                    }
+                  ],
+                  "expressions": [
+                    {
+                      "name": "OrdersSource",
+                      "description": "Orders from the warehouse",
+                      "expression": "let\n    Source = Sql.Database(\"sql.e2e.example.net\", \"Sales\"),\n    dbo_Orders = Source{[Schema=\"dbo\",Item=\"Orders\"]}[Data]\nin\n    dbo_Orders"
+                    }
+                  ],
+                  "relationships": [],
+                  "upstreamDataflows": [
+                    {
+                      "targetDataflowId": "5f0d0a1e-5555-4555-8555-000000000001",
+                      "groupId": "5f0d0a1e-1111-4111-8111-000000000001"
+                    }
+                  ],
+                  "datasourceUsages": [
+                    {
+                      "datasourceInstanceId": "5f0d0a1e-8888-4888-8888-000000000001"
+                    }
+                  ],
+                  "users": [],
+                  "tags": []
+                }
+              ],
+              "dataflows": [
+                {
+                  "objectId": "5f0d0a1e-5555-4555-8555-000000000001",
+                  "name": "Orders prep",
+                  "description": "Cleans raw orders",
+                  "configuredBy": "ben@example.com",
+                  "modifiedBy": "ben@example.com",
+                  "modifiedDateTime": "2026-01-10T12:00:00.000Z",
+                  "datasourceUsages": [
+                    {
+                      "datasourceInstanceId": "5f0d0a1e-8888-4888-8888-000000000001"
+                    }
+                  ],
+                  "users": [],
+                  "tags": []
+                }
+              ],
+              "datamarts": [
+                {
+                  "id": "5f0d0a1e-6666-4666-8666-000000000001",
+                  "name": "Sales mart",
+                  "description": "Self-service mart",
+                  "type": "Sql",
+                  "state": "Active",
+                  "configuredBy": "ben@example.com",
+                  "modifiedBy": "ben@example.com",
+                  "modifiedDateTime": "2026-01-11T12:00:00.000Z",
+                  "UpstreamDataflows": [
+                    {
+                      "targetDataflowId": "5f0d0a1e-5555-4555-8555-000000000001",
+                      "groupId": "5f0d0a1e-1111-4111-8111-000000000001"
+                    }
+                  ],
+                  "Users": [],
+                  "tags": []
+                }
+              ],
+              "Lakehouse": [
+                {
+                  "id": "5f0d0a1e-7777-4777-8777-000000000001",
+                  "name": "landing",
+                  "description": "Raw landing files",
+                  "state": "Active"
+                }
+              ],
+              "users": [
+                {
+                  "displayName": "Ana",
+                  "emailAddress": "ana@example.com",
+                  "groupUserAccessRight": "Admin",
+                  "identifier": "ana@example.com",
+                  "principalType": "User"
+                }
+              ],
+              "tags": []
+            }
+          ],
+          "datasourceInstances": [
+            {
+              "datasourceType": "Sql",
+              "connectionDetails": {
+                "server": "sql.e2e.example.net",
+                "database": "Sales"
+              },
+              "datasourceId": "5f0d0a1e-8888-4888-8888-000000000001",
+              "gatewayId": "5f0d0a1e-0000-4000-8000-0000000000ee"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

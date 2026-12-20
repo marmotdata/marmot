@@ -1,0 +1,414 @@
+{
+  "plugin": "powerbi",
+  "trace": [
+    "Written 2026-12-20 from fixture/mappings/powerbi.json and plugins/powerbi/powerbi before the first run (R-TEST-3).",
+    "client.go: client credentials grant POST https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token with client_id, client_secret, grant_type and scope https://analysis.windows.net/powerbi/api/.default; API base https://api.powerbi.com/v1.0/myorg with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy",
+    "source.go Discover: no workspaces set, so scan.go listWorkspaces GET /admin/workspaces/modified?excludeInActiveWorkspaces=true&excludePersonalWorkspaces=true (include_personal_workspaces defaults to false), then scan: POST /admin/workspaces/getInfo?lineage=true&datasourceDetails=true&datasetSchema=true&datasetExpressions=true with the one id, poll GET scanStatus/<id> (Running, then Succeeded after the 2 s poll interval) and GET scanResult/<id>",
+    "assets.go: every MRN is AssetMRN(type, Power BI, id) with the pipeline zone (provider power-bi), a table's AssetMRN(Table, Power BI, dataset id, table name); names are the item's name (displayName for a dashboard); descriptions where the scan has one; putIf leaves out empty strings and lists; tags e2e from the pipeline",
+    "assets.go workspace: metadata workspace_id, type, state, is_on_dedicated_capacity, capacity_id, url https://app.powerbi.com/groups/<id>",
+    "assets.go dataset: metadata dataset_id, workspace_id, workspace, configured_by, created_at (createdDate as given), target_storage_mode, content_provider_type, endorsement (no certifiedBy for Promoted), datasource_types from datasourceUsages through datasourceInstances (Sql), table_count 3 because LocalDateTable_6d7c2a1e is an auto date table and is skipped, url .../datasets/<id>/details",
+    "assets.go table (include_tables defaults to true): metadata dataset_id, dataset, workspace_id, workspace, is_hidden, column_count, measure_count; schema.columns from tableColumn (column_name, data_type, is_hidden/data_category/format_string/summarize_by only when set); schema.measures from tableMeasure only when the table has measures; CONTAINS model->table",
+    "assets.go report: metadata report_id, workspace_id, workspace, report_type, dataset_id, created_at, modified_at, created_by, modified_by, endorsement, certified_by, sensitivity_label_id, url .../reports/<id>, or .../rdlreports/<id> for a PaginatedReport; FEEDS model->report when datasetId is set",
+    "assets.go dashboard: metadata dashboard_id, workspace_id, workspace, is_read_only, tile_count, url .../dashboards/<id>; FEEDS report->dashboard for a tile with a reportId, model->dashboard for a tile with only a datasetId",
+    "assets.go dataflow: metadata dataflow_id, workspace_id, workspace, configured_by, modified_by, modified_at, datasource_types, url .../dataflows/<objectId>; FEEDS dataflow->model from the model's upstreamDataflows; databaseMRN(Sql, sql.e2e.example.net/Sales) FEEDS dataflow",
+    "assets.go datamart: metadata datamart_id, workspace_id, workspace, datamart_type, state, configured_by, modified_by, modified_at, no url; FEEDS dataflow->datamart from UpstreamDataflows (capitalised as in Microsoft's sample, matched case-insensitively)",
+    "scan.go workspace.UnmarshalJSON: the Lakehouse array is a Fabric item array (every element has id and name); itemType keeps Lakehouse; metadata item_id, item_type, workspace_id, workspace, state",
+    "Lineage: CONTAINS from the workspace to the model, both reports, the dashboard, the dataflow, the datamart and the lakehouse, and from the model to its 3 tables: 15 edges written on the first run with the 5 FEEDS edges",
+    "unresolved_lineage: upstream.go tableMRN for Orders (Sql.Database through the OrdersSource shared expression, resolveTable) gives table/sql-server@host=sql.e2e.example.net:1433/sales.dbo.orders; Customers (Snowflake.Databases) table/snowflake/analytics.marts.dim_customers; Products (Databricks.Catalogs) table/unity-catalog/main.sales.products; databaseMRN for the dataflow's datasource database/sql-server@host=sql.e2e.example.net:1433/sales. Nothing binds that host, so marmot_resolve_asset_mrn (migration 000083) gives the default zone, and nothing catalogues these, so each run records them as failed",
+    "Removal: fixture/remove serves the scan result without the Sales overview dashboard; web/docs/docs/MRNs/index.md says an asset a pipeline stops seeing is withdrawn and deleted when nothing else describes it, with its edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/workspace/power-bi@${ZONE}/5f0d0a1e-1111-4111-8111-000000000001",
+      "type": "Workspace",
+      "name": "Finance",
+      "providers": [
+        "Power BI"
+      ],
+      "description": "Finance reporting",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "5f0d0a1e-1111-4111-8111-000000000001",
+        "type": "Workspace",
+        "state": "Active",
+        "is_on_dedicated_capacity": true,
+        "capacity_id": "5f0d0a1e-0000-4000-8000-0000000000cc",
+        "url": "https://app.powerbi.com/groups/5f0d0a1e-1111-4111-8111-000000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/semantic-model/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001",
+      "type": "Semantic Model",
+      "name": "Sales model",
+      "providers": [
+        "Power BI"
+      ],
+      "description": "Sales star schema",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dataset_id": "5f0d0a1e-2222-4222-8222-000000000001",
+        "workspace_id": "5f0d0a1e-1111-4111-8111-000000000001",
+        "workspace": "Finance",
+        "configured_by": "ana@example.com",
+        "created_at": "2026-01-04T08:00:00.000Z",
+        "target_storage_mode": "Abf",
+        "content_provider_type": "PbixInImportMode",
+        "endorsement": "Promoted",
+        "datasource_types": [
+          "Sql"
+        ],
+        "table_count": 3,
+        "url": "https://app.powerbi.com/groups/5f0d0a1e-1111-4111-8111-000000000001/datasets/5f0d0a1e-2222-4222-8222-000000000001/details"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001.orders",
+      "type": "Table",
+      "name": "Orders",
+      "providers": [
+        "Power BI"
+      ],
+      "description": "One row per order line",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dataset_id": "5f0d0a1e-2222-4222-8222-000000000001",
+        "dataset": "Sales model",
+        "workspace_id": "5f0d0a1e-1111-4111-8111-000000000001",
+        "workspace": "Finance",
+        "is_hidden": false,
+        "column_count": 3,
+        "measure_count": 1
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "Int64",
+          "summarize_by": "none"
+        },
+        {
+          "column_name": "amount",
+          "data_type": "Decimal",
+          "format_string": "#,0.00",
+          "summarize_by": "sum"
+        },
+        {
+          "column_name": "order_date",
+          "data_type": "DateTime"
+        }
+      ],
+      "schema": {
+        "measures": [
+          {
+            "name": "Total sales",
+            "expression": "SUM(Orders[amount])",
+            "description": "Sum of order amounts",
+            "format_string": "#,0"
+          }
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001.customers",
+      "type": "Table",
+      "name": "Customers",
+      "providers": [
+        "Power BI"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dataset_id": "5f0d0a1e-2222-4222-8222-000000000001",
+        "dataset": "Sales model",
+        "workspace_id": "5f0d0a1e-1111-4111-8111-000000000001",
+        "workspace": "Finance",
+        "is_hidden": false,
+        "column_count": 2,
+        "measure_count": 0
+      },
+      "columns": [
+        {
+          "column_name": "CUSTOMER_ID",
+          "data_type": "String"
+        },
+        {
+          "column_name": "REGION",
+          "data_type": "String",
+          "data_category": "StateOrProvince"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001.products",
+      "type": "Table",
+      "name": "Products",
+      "providers": [
+        "Power BI"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dataset_id": "5f0d0a1e-2222-4222-8222-000000000001",
+        "dataset": "Sales model",
+        "workspace_id": "5f0d0a1e-1111-4111-8111-000000000001",
+        "workspace": "Finance",
+        "is_hidden": true,
+        "column_count": 1,
+        "measure_count": 0
+      },
+      "columns": [
+        {
+          "column_name": "product_id",
+          "data_type": "Int64",
+          "is_hidden": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/report/power-bi@${ZONE}/5f0d0a1e-3333-4333-8333-000000000001",
+      "type": "Report",
+      "name": "Sales report",
+      "providers": [
+        "Power BI"
+      ],
+      "description": "Monthly sales",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "report_id": "5f0d0a1e-3333-4333-8333-000000000001",
+        "workspace_id": "5f0d0a1e-1111-4111-8111-000000000001",
+        "workspace": "Finance",
+        "report_type": "PowerBIReport",
+        "dataset_id": "5f0d0a1e-2222-4222-8222-000000000001",
+        "created_at": "2026-01-05T09:00:00.12",
+        "modified_at": "2026-02-01T10:30:00.5",
+        "created_by": "ana@example.com",
+        "modified_by": "ben@example.com",
+        "endorsement": "Certified",
+        "certified_by": "ana@example.com",
+        "sensitivity_label_id": "5f0d0a1e-0000-4000-8000-0000000000dd",
+        "url": "https://app.powerbi.com/groups/5f0d0a1e-1111-4111-8111-000000000001/reports/5f0d0a1e-3333-4333-8333-000000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/report/power-bi@${ZONE}/5f0d0a1e-3333-4333-8333-000000000002",
+      "type": "Report",
+      "name": "Invoice print",
+      "providers": [
+        "Power BI"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "report_id": "5f0d0a1e-3333-4333-8333-000000000002",
+        "workspace_id": "5f0d0a1e-1111-4111-8111-000000000001",
+        "workspace": "Finance",
+        "report_type": "PaginatedReport",
+        "created_at": "2026-01-06T09:00:00",
+        "modified_at": "2026-01-06T09:00:00",
+        "modified_by": "ana@example.com",
+        "url": "https://app.powerbi.com/groups/5f0d0a1e-1111-4111-8111-000000000001/rdlreports/5f0d0a1e-3333-4333-8333-000000000002"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dashboard/power-bi@${ZONE}/5f0d0a1e-4444-4444-8444-000000000001",
+      "type": "Dashboard",
+      "name": "Sales overview",
+      "providers": [
+        "Power BI"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dashboard_id": "5f0d0a1e-4444-4444-8444-000000000001",
+        "workspace_id": "5f0d0a1e-1111-4111-8111-000000000001",
+        "workspace": "Finance",
+        "is_read_only": false,
+        "tile_count": 2,
+        "url": "https://app.powerbi.com/groups/5f0d0a1e-1111-4111-8111-000000000001/dashboards/5f0d0a1e-4444-4444-8444-000000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dataflow/power-bi@${ZONE}/5f0d0a1e-5555-4555-8555-000000000001",
+      "type": "Dataflow",
+      "name": "Orders prep",
+      "providers": [
+        "Power BI"
+      ],
+      "description": "Cleans raw orders",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dataflow_id": "5f0d0a1e-5555-4555-8555-000000000001",
+        "workspace_id": "5f0d0a1e-1111-4111-8111-000000000001",
+        "workspace": "Finance",
+        "configured_by": "ben@example.com",
+        "modified_by": "ben@example.com",
+        "modified_at": "2026-01-10T12:00:00.000Z",
+        "datasource_types": [
+          "Sql"
+        ],
+        "url": "https://app.powerbi.com/groups/5f0d0a1e-1111-4111-8111-000000000001/dataflows/5f0d0a1e-5555-4555-8555-000000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/datamart/power-bi@${ZONE}/5f0d0a1e-6666-4666-8666-000000000001",
+      "type": "Datamart",
+      "name": "Sales mart",
+      "providers": [
+        "Power BI"
+      ],
+      "description": "Self-service mart",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "datamart_id": "5f0d0a1e-6666-4666-8666-000000000001",
+        "workspace_id": "5f0d0a1e-1111-4111-8111-000000000001",
+        "workspace": "Finance",
+        "datamart_type": "Sql",
+        "state": "Active",
+        "configured_by": "ben@example.com",
+        "modified_by": "ben@example.com",
+        "modified_at": "2026-01-11T12:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/lakehouse/power-bi@${ZONE}/5f0d0a1e-7777-4777-8777-000000000001",
+      "type": "Lakehouse",
+      "name": "landing",
+      "providers": [
+        "Power BI"
+      ],
+      "description": "Raw landing files",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "5f0d0a1e-7777-4777-8777-000000000001",
+        "item_type": "Lakehouse",
+        "workspace_id": "5f0d0a1e-1111-4111-8111-000000000001",
+        "workspace": "Finance",
+        "state": "Active"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/5f0d0a1e-1111-4111-8111-000000000001",
+      "target": "mrn://asset/semantic-model/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/5f0d0a1e-1111-4111-8111-000000000001",
+      "target": "mrn://asset/report/power-bi@${ZONE}/5f0d0a1e-3333-4333-8333-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/5f0d0a1e-1111-4111-8111-000000000001",
+      "target": "mrn://asset/report/power-bi@${ZONE}/5f0d0a1e-3333-4333-8333-000000000002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/5f0d0a1e-1111-4111-8111-000000000001",
+      "target": "mrn://asset/dashboard/power-bi@${ZONE}/5f0d0a1e-4444-4444-8444-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/5f0d0a1e-1111-4111-8111-000000000001",
+      "target": "mrn://asset/dataflow/power-bi@${ZONE}/5f0d0a1e-5555-4555-8555-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/5f0d0a1e-1111-4111-8111-000000000001",
+      "target": "mrn://asset/datamart/power-bi@${ZONE}/5f0d0a1e-6666-4666-8666-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/5f0d0a1e-1111-4111-8111-000000000001",
+      "target": "mrn://asset/lakehouse/power-bi@${ZONE}/5f0d0a1e-7777-4777-8777-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/semantic-model/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001",
+      "target": "mrn://asset/table/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/semantic-model/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001",
+      "target": "mrn://asset/table/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/semantic-model/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001",
+      "target": "mrn://asset/table/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001.products",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dataflow/power-bi@${ZONE}/5f0d0a1e-5555-4555-8555-000000000001",
+      "target": "mrn://asset/semantic-model/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/semantic-model/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001",
+      "target": "mrn://asset/report/power-bi@${ZONE}/5f0d0a1e-3333-4333-8333-000000000001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/report/power-bi@${ZONE}/5f0d0a1e-3333-4333-8333-000000000001",
+      "target": "mrn://asset/dashboard/power-bi@${ZONE}/5f0d0a1e-4444-4444-8444-000000000001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/semantic-model/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001",
+      "target": "mrn://asset/dashboard/power-bi@${ZONE}/5f0d0a1e-4444-4444-8444-000000000001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/dataflow/power-bi@${ZONE}/5f0d0a1e-5555-4555-8555-000000000001",
+      "target": "mrn://asset/datamart/power-bi@${ZONE}/5f0d0a1e-6666-4666-8666-000000000001",
+      "type": "FEEDS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/sql-server/sales.dbo.orders",
+      "target": "mrn://asset/table/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001.orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/snowflake/analytics.marts.dim_customers",
+      "target": "mrn://asset/table/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001.customers",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/unity-catalog/main.sales.products",
+      "target": "mrn://asset/table/power-bi@${ZONE}/5f0d0a1e-2222-4222-8222-000000000001.products",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/database/sql-server/sales",
+      "target": "mrn://asset/dataflow/power-bi@${ZONE}/5f0d0a1e-5555-4555-8555-000000000001",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 11,
+    "lineage_created": 15
+  }
+}
