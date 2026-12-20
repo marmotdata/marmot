@@ -1,0 +1,88 @@
+# The directory the test catalogues: three organisational units, five groups of four kinds (groupOfNames, groupOfUniqueNames and posixGroup, nested two deep) and three people. The people carry a phone number, a title, an employee number, a manager and a password hash, none of which may reach the catalogue.
+
+dn: ou=People,dc=e2e,dc=example
+objectClass: organizationalUnit
+ou: People
+description: Everyone who works here
+
+dn: ou=Groups,dc=e2e,dc=example
+objectClass: organizationalUnit
+ou: Groups
+description: Access and team groups
+
+dn: ou=Engineering,ou=Groups,dc=e2e,dc=example
+objectClass: organizationalUnit
+ou: Engineering
+description: Engineering groups
+
+dn: uid=ada,ou=People,dc=e2e,dc=example
+objectClass: inetOrgPerson
+uid: ada
+cn: Ada Lovelace
+sn: Lovelace
+displayName: Ada Lovelace
+mail: ada@e2e.example
+telephoneNumber: +44 20 7946 0001
+title: Principal engineer
+employeeNumber: 1001
+manager: uid=grace,ou=People,dc=e2e,dc=example
+userPassword: {SSHA}rOa7GAcE7l4i7+TF6Qe4PO1mNs50cmFwc2FsdA==
+
+dn: uid=grace,ou=People,dc=e2e,dc=example
+objectClass: inetOrgPerson
+uid: grace
+cn: Grace Hopper
+sn: Hopper
+displayName: Rear Admiral Hopper
+mail: grace@e2e.example
+telephoneNumber: +44 20 7946 0002
+title: Director of engineering
+employeeNumber: 1002
+userPassword: {SSHA}rOa7GAcE7l4i7+TF6Qe4PO1mNs50cmFwc2FsdA==
+
+dn: uid=linus,ou=People,dc=e2e,dc=example
+objectClass: inetOrgPerson
+uid: linus
+cn: Linus Torvalds
+sn: Torvalds
+telephoneNumber: +44 20 7946 0003
+title: Finance analyst
+employeeNumber: 1003
+userPassword: {SSHA}rOa7GAcE7l4i7+TF6Qe4PO1mNs50cmFwc2FsdA==
+
+dn: cn=SRE,ou=Engineering,ou=Groups,dc=e2e,dc=example
+objectClass: groupOfNames
+cn: SRE
+description: Site reliability engineers
+member: uid=grace,ou=People,dc=e2e,dc=example
+
+dn: cn=Platform,ou=Engineering,ou=Groups,dc=e2e,dc=example
+objectClass: groupOfNames
+objectClass: extensibleObject
+cn: Platform
+description: Platform team
+mail: platform@e2e.example
+owner: uid=grace,ou=People,dc=e2e,dc=example
+member: uid=ada,ou=People,dc=e2e,dc=example
+member: cn=SRE,ou=Engineering,ou=Groups,dc=e2e,dc=example
+
+dn: cn=Data Platform,ou=Groups,dc=e2e,dc=example
+objectClass: groupOfUniqueNames
+cn: Data Platform
+uniqueMember: uid=ada,ou=People,dc=e2e,dc=example
+uniqueMember: cn=Platform,ou=Engineering,ou=Groups,dc=e2e,dc=example
+
+dn: cn=developers,ou=Groups,dc=e2e,dc=example
+objectClass: posixGroup
+cn: developers
+description: Shell access on build hosts
+gidNumber: 5000
+memberUid: ada
+memberUid: grace
+memberUid: ghost
+
+dn: cn=Finance,ou=Groups,dc=e2e,dc=example
+objectClass: groupOfNames
+cn: Finance
+description: Finance team
+member: uid=linus,ou=People,dc=e2e,dc=example

@@ -1,0 +1,19 @@
+# OpenLDAP 2.6 from osixia/openldap (Alpine, about 16 MB), the plugin's only dependency. Pinned by digest; the tag is a note. The nis schema gives a structural posixGroup. The admin password is e2e-password, stored as a salted SHA-1 hash because bootstrap needs a hash.
+services:
+  openldap:
+    image: osixia/openldap@sha256:b804ae8b3f3e50be7315916e929ad7b21897a2f7eb3a482096967f509c61d264 # osixia/openldap:2.6.15
+    environment:
+      OPENLDAP_BOOTSTRAP_ORGANIZATION: E2E Example
+      OPENLDAP_BOOTSTRAP_SUFFIX: dc=e2e,dc=example
+      OPENLDAP_BOOTSTRAP_SCHEMAS: core.ldif cosine.ldif inetorgperson.ldif nis.ldif
+      OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED: "{SSHA}1rvKfHT3e+4SSfKoxkxds70/1dJlMmVzYWx0MQ=="
+      OPENLDAP_BOOTSTRAP_CONFIG_ROOT_PASSWORD_HASHED: "{SSHA}1rvKfHT3e+4SSfKoxkxds70/1dJlMmVzYWx0MQ=="
+      OPENLDAP_BOOTSTRAP_DATA_DATABASE_MAX_SIZE: "104857600"
+    ports:
+      - "127.0.0.1::3890"
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "ldapsearch -x -H ldap://127.0.0.1:3890 -D cn=admin,dc=e2e,dc=example -w e2e-password -b dc=e2e,dc=example -s base >/dev/null 2>&1"]
+      interval: 2s
+      timeout: 5s
+      retries: 60

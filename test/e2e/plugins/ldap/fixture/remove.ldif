@@ -1,0 +1,3 @@
+# The removal step: Finance leaves the directory.
+dn: cn=Finance,ou=Groups,dc=e2e,dc=example
+changetype: delete

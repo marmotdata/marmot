@@ -1443,6 +1443,17 @@
       "mem_mb": 0,
       "images": [],
       "notes": "no service: checked-in CSV and SKOS glossary files"
+    },
+    "ldap": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "openldap",
+      "gate": true,
+      "mem_mb": 128,
+      "images": [
+        "osixia/openldap@sha256:b804ae8b3f3e50be7315916e929ad7b21897a2f7eb3a482096967f509c61d264 # osixia/openldap:2.6.15"
+      ],
+      "notes": "real OpenLDAP 2.6 seeded from LDIF; the member tools run against it over the plugin protocol"
     }
   },
   "suites": {

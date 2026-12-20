@@ -1,0 +1,204 @@
+{
+  "plugin": "ldap",
+  "trace": [
+    "plugins/ldap/ldap/source.go loadConfig: url ldap://127.0.0.1:<port> with start_tls false, allowed because the host is loopback; base_dn dc=e2e,dc=example; group_base_dn, ou_base_dn and user_base_dn default to it; include_ous absent so true; include_members true from the test; max_members defaults to 200; directory_type empty so detected",
+    "client.go detect: the root DSE of OpenLDAP lists no 1.2.840.113556.1.4.800 in supportedCapabilities, so the openldap flavour: groups are groupOfNames, groupOfUniqueNames or posixGroup, members in member, uniqueMember and memberUid, owner in owner, sign-in name in uid; every search goes through SearchWithPaging (paged results control, page size 500)",
+    "source.go searchOUs: (objectClass=organizationalUnit) under dc=e2e,dc=example finds People, Groups and Engineering; each is an OrganizationalUnit named by its ou RDN value, description from description, metadata dn as the server sends it; MRN AssetMRN(OrganizationalUnit, LDAP, canonical DN), lower-cased by the MRN package",
+    "source.go searchGroups: (|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup)) finds SRE, Platform, Data Platform, developers and Finance; Group named by the cn RDN value; MRN AssetMRN(Group, LDAP, canonical DN) where the space in 'Data Platform' becomes '-'; metadata dn, object_class (first of the flavour's classes the entry has: Platform is groupOfNames even with extensibleObject), gid_number from gidNumber (developers 5000), mail (Platform), managed_by = owner uid=grace resolved to displayName 'Rear Admiral Hopper'; Data Platform has no description, so null",
+    "source.go addGroup + memberLines: member/uniqueMember DNs that are catalogued groups become FEEDS child -> parent (SRE -> Platform, Platform -> Data Platform) and are not members; other DNs and memberUid values are read with displayName, cn, mail and objectClass only and recorded as 'displayName <mail>' (displayName, else cn; Linus has neither displayName nor mail, so 'Linus Torvalds'), sorted; memberUid ghost has no entry and is left out; telephoneNumber, title, employeeNumber, manager and userPassword are never requested",
+    "source.go containedBy: CONTAINS from the organisational unit a group or unit sits directly in: Groups -> Engineering, Engineering -> SRE and Platform, Groups -> Data Platform, developers and Finance; People holds only people, so no edge; dc=e2e,dc=example is not a unit",
+    "add: tags = config tags (e2e); providers [LDAP]. Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/organizationalunit/ldap@${ZONE}/ou=people,dc=e2e,dc=example",
+      "type": "OrganizationalUnit",
+      "name": "People",
+      "providers": [
+        "LDAP"
+      ],
+      "description": "Everyone who works here",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dn": "ou=People,dc=e2e,dc=example"
+      }
+    },
+    {
+      "mrn": "mrn://asset/organizationalunit/ldap@${ZONE}/ou=groups,dc=e2e,dc=example",
+      "type": "OrganizationalUnit",
+      "name": "Groups",
+      "providers": [
+        "LDAP"
+      ],
+      "description": "Access and team groups",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dn": "ou=Groups,dc=e2e,dc=example"
+      }
+    },
+    {
+      "mrn": "mrn://asset/organizationalunit/ldap@${ZONE}/ou=engineering,ou=groups,dc=e2e,dc=example",
+      "type": "OrganizationalUnit",
+      "name": "Engineering",
+      "providers": [
+        "LDAP"
+      ],
+      "description": "Engineering groups",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dn": "ou=Engineering,ou=Groups,dc=e2e,dc=example"
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/ldap@${ZONE}/cn=sre,ou=engineering,ou=groups,dc=e2e,dc=example",
+      "type": "Group",
+      "name": "SRE",
+      "providers": [
+        "LDAP"
+      ],
+      "description": "Site reliability engineers",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dn": "cn=SRE,ou=Engineering,ou=Groups,dc=e2e,dc=example",
+        "object_class": "groupOfNames",
+        "members": [
+          "Rear Admiral Hopper <grace@e2e.example>"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/ldap@${ZONE}/cn=platform,ou=engineering,ou=groups,dc=e2e,dc=example",
+      "type": "Group",
+      "name": "Platform",
+      "providers": [
+        "LDAP"
+      ],
+      "description": "Platform team",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dn": "cn=Platform,ou=Engineering,ou=Groups,dc=e2e,dc=example",
+        "object_class": "groupOfNames",
+        "mail": "platform@e2e.example",
+        "managed_by": "Rear Admiral Hopper",
+        "members": [
+          "Ada Lovelace <ada@e2e.example>"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/ldap@${ZONE}/cn=data-platform,ou=groups,dc=e2e,dc=example",
+      "type": "Group",
+      "name": "Data Platform",
+      "providers": [
+        "LDAP"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dn": "cn=Data Platform,ou=Groups,dc=e2e,dc=example",
+        "object_class": "groupOfUniqueNames",
+        "members": [
+          "Ada Lovelace <ada@e2e.example>"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/ldap@${ZONE}/cn=developers,ou=groups,dc=e2e,dc=example",
+      "type": "Group",
+      "name": "developers",
+      "providers": [
+        "LDAP"
+      ],
+      "description": "Shell access on build hosts",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dn": "cn=developers,ou=Groups,dc=e2e,dc=example",
+        "object_class": "posixGroup",
+        "gid_number": "5000",
+        "members": [
+          "Ada Lovelace <ada@e2e.example>",
+          "Rear Admiral Hopper <grace@e2e.example>"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/ldap@${ZONE}/cn=finance,ou=groups,dc=e2e,dc=example",
+      "type": "Group",
+      "name": "Finance",
+      "providers": [
+        "LDAP"
+      ],
+      "description": "Finance team",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dn": "cn=Finance,ou=Groups,dc=e2e,dc=example",
+        "object_class": "groupOfNames",
+        "members": [
+          "Linus Torvalds"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/organizationalunit/ldap@${ZONE}/ou=groups,dc=e2e,dc=example",
+      "target": "mrn://asset/organizationalunit/ldap@${ZONE}/ou=engineering,ou=groups,dc=e2e,dc=example",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organizationalunit/ldap@${ZONE}/ou=engineering,ou=groups,dc=e2e,dc=example",
+      "target": "mrn://asset/group/ldap@${ZONE}/cn=sre,ou=engineering,ou=groups,dc=e2e,dc=example",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organizationalunit/ldap@${ZONE}/ou=engineering,ou=groups,dc=e2e,dc=example",
+      "target": "mrn://asset/group/ldap@${ZONE}/cn=platform,ou=engineering,ou=groups,dc=e2e,dc=example",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organizationalunit/ldap@${ZONE}/ou=groups,dc=e2e,dc=example",
+      "target": "mrn://asset/group/ldap@${ZONE}/cn=data-platform,ou=groups,dc=e2e,dc=example",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organizationalunit/ldap@${ZONE}/ou=groups,dc=e2e,dc=example",
+      "target": "mrn://asset/group/ldap@${ZONE}/cn=developers,ou=groups,dc=e2e,dc=example",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/organizationalunit/ldap@${ZONE}/ou=groups,dc=e2e,dc=example",
+      "target": "mrn://asset/group/ldap@${ZONE}/cn=finance,ou=groups,dc=e2e,dc=example",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/group/ldap@${ZONE}/cn=sre,ou=engineering,ou=groups,dc=e2e,dc=example",
+      "target": "mrn://asset/group/ldap@${ZONE}/cn=platform,ou=engineering,ou=groups,dc=e2e,dc=example",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/group/ldap@${ZONE}/cn=platform,ou=engineering,ou=groups,dc=e2e,dc=example",
+      "target": "mrn://asset/group/ldap@${ZONE}/cn=data-platform,ou=groups,dc=e2e,dc=example",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 8
+  }
+}

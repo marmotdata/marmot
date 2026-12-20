@@ -1,0 +1,9 @@
+# The break step: SRE gets a new description and Platform loses its email address, so the catalog no longer matches expected.json.
+dn: cn=SRE,ou=Engineering,ou=Groups,dc=e2e,dc=example
+changetype: modify
+replace: description
+description: Broken on purpose
+
+dn: cn=Platform,ou=Engineering,ou=Groups,dc=e2e,dc=example
+changetype: modify
+delete: mail

@@ -457,6 +457,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Lambda",
   },
   {
+    id: "ldap",
+    name: "LDAP",
+    description: "Discover groups and organisational units from OpenLDAP and Active Directory, with nested groups and containment as lineage",
+    icon: "mdi:account-group",
+  },
+  {
     id: "lightdash",
     name: "Lightdash",
     description: "Discover projects, spaces, explores, charts and dashboards from Lightdash, with lineage from dbt models and warehouse tables to dashboards",
