@@ -1422,6 +1422,18 @@
         "redpandadata/redpanda@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd # redpandadata/redpanda:v26.3.2"
       ],
       "notes": "single node with in-memory state, 1.48 GB image; a Redpanda broker for the Kafka source and sink and the shared postgres image for the PostgreSQL sink; mem_mb is the sum of the limits, peak resident about 310 MB RisingWave, 90 MB Redpanda, 45 MB PostgreSQL; the postgresql plugin runs first so the sink edge resolves; also drives a query, tools and a preview against the cluster"
+    },
+    "entraid": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Entra ID sign-in and Microsoft Graph v1.0 fake from the Graph OpenAPI description and reference; fixed hosts, so the fake is the HTTPS proxy with a test CA, on the US Government cloud hosts to stay apart from the other Microsoft fakes",
+      "proxy": true
     }
   },
   "suites": {

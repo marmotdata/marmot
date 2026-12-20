@@ -1,0 +1,108 @@
+{
+  "mappings": [
+    {
+      "name": "groups page 1 with Engineering renamed and Data Platform gone",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.us"
+        },
+        "urlPath": "/v1.0/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "$select": {
+            "equalTo": "id,displayName,description,groupTypes,securityEnabled,mailEnabled,mail,membershipRule,membershipRuleProcessingState,onPremisesSyncEnabled,onPremisesSamAccountName,visibility,createdDateTime"
+          },
+          "$top": {
+            "equalTo": "999"
+          },
+          "$skiptoken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "@odata.context": "https://graph.microsoft.us/v1.0/$metadata#groups",
+          "value": [
+            {
+              "id": "e2e00000-0000-4000-8000-000000000e01",
+              "deletedDateTime": null,
+              "classification": null,
+              "createdDateTime": "2025-02-03T10:00:00Z",
+              "creationOptions": [],
+              "description": "Everyone who builds the product",
+              "displayName": "Engineering (renamed)",
+              "expirationDateTime": null,
+              "groupTypes": [],
+              "isAssignableToRole": null,
+              "mail": null,
+              "mailEnabled": false,
+              "mailNickname": "engineering",
+              "membershipRule": null,
+              "membershipRuleProcessingState": null,
+              "onPremisesDomainName": null,
+              "onPremisesLastSyncDateTime": null,
+              "onPremisesSamAccountName": null,
+              "onPremisesSyncEnabled": null,
+              "preferredDataLocation": null,
+              "proxyAddresses": [],
+              "renewedDateTime": "2026-12-19T08:30:00Z",
+              "resourceBehaviorOptions": [],
+              "resourceProvisioningOptions": [],
+              "securityEnabled": true,
+              "securityIdentifier": "S-1-12-1-1111111111-2222222222-3333333333-4444444444",
+              "theme": null,
+              "visibility": null
+            },
+            {
+              "id": "e2e00000-0000-4000-8000-000000000e03",
+              "deletedDateTime": null,
+              "classification": null,
+              "createdDateTime": "2025-02-03T10:00:00Z",
+              "creationOptions": [],
+              "description": "Everyone in IT",
+              "displayName": "Tenant Admins",
+              "expirationDateTime": null,
+              "groupTypes": [
+                "DynamicMembership"
+              ],
+              "isAssignableToRole": null,
+              "mail": null,
+              "mailEnabled": false,
+              "mailNickname": "tenant-admins",
+              "membershipRule": "(user.department -eq \"IT\")",
+              "membershipRuleProcessingState": "On",
+              "onPremisesDomainName": null,
+              "onPremisesLastSyncDateTime": null,
+              "onPremisesSamAccountName": null,
+              "onPremisesSyncEnabled": null,
+              "preferredDataLocation": null,
+              "proxyAddresses": [],
+              "renewedDateTime": "2026-12-19T08:30:00Z",
+              "resourceBehaviorOptions": [],
+              "resourceProvisioningOptions": [],
+              "securityEnabled": true,
+              "securityIdentifier": "S-1-12-1-1111111111-2222222222-3333333333-4444444444",
+              "theme": null,
+              "visibility": null
+            }
+          ],
+          "@odata.nextLink": "https://graph.microsoft.us/v1.0/groups?$select=id,displayName,description,groupTypes,securityEnabled,mailEnabled,mail,membershipRule,membershipRuleProcessingState,onPremisesSyncEnabled,onPremisesSamAccountName,visibility,createdDateTime&$top=999&$skiptoken=RFNwdAIAAQAAABlFMmVQYWdlMg"
+        }
+      }
+    }
+  ]
+}

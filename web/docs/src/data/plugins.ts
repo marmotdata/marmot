@@ -256,6 +256,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Elasticsearch",
   },
   {
+    id: "entraid",
+    name: "Microsoft Entra ID",
+    description:
+      "Discover groups and enterprise applications from Microsoft Entra ID, with nested groups and application assignments as lineage",
+    icon: "logos:microsoft-icon",
+  },
+  {
     id: "fabric",
     name: "Microsoft Fabric",
     description:

@@ -1,0 +1,228 @@
+{
+  "plugin": "entraid",
+  "trace": [
+    "plugins/entraid/entraid/source.go loadConfig: tenant_id, client_id and client_secret from the test, so the client secret sign-in; authority_host login.microsoftonline.us and graph_host graph.microsoft.us (the US Government cloud, portal.azure.us) from the test; include_applications absent so true; include_members and include_administrative_units true from the test; max_members defaults to 200",
+    "client.go credential/newGraph: azidentity ClientSecretCredential against https://login.microsoftonline.us/ (instance discovery, the tenant's OpenID configuration, then the client credentials grant with scope https://graph.microsoft.us/.default); the msgraph-sdk-go client sends Bearer e2e-access-token to https://graph.microsoft.us/v1.0; listAll follows @odata.nextLink (groups: page 1, then the $$skiptoken page)",
+    "source.go Discover: lists /groups with groupSelect and $$top=999; kindOf(...).label() is empty for All staff (mailEnabled, not securityEnabled), which is left out; the other five are kept; listNestedGroups (/members/graph.group, ConsistencyLevel eventual, $$count=true) for every kept group but Data Team, which is Unified; listMemberUsers (/members/graph.user, $$top=max_members+1=201) for each kept group",
+    "source.go addGroup: Group named displayName, description from description (null and empty become null), metadata object_id, group_type (Security; Microsoft 365 for Unified), membership Assigned or Dynamic with membership_rule (Tenant Admins, state On so no membership_rule_paused), mail_enabled, on_premises_sync, mail when set, on_premises_sam_account_name only for a synced group, visibility when set, created as RFC 3339 UTC, members as 'displayName <mail, else userPrincipalName>' sorted and omitted when empty, url to the portal.azure.us group blade; renewedDateTime, onPremisesLastSyncDateTime and every other property are not copied; user phone numbers, jobTitle, employeeId, officeLocation, department and manager are not copied; FEEDS from each catalogued member group (Engineering -> Data Platform)",
+    "source.go Discover/addApp: lists /servicePrincipals with appSelect; keeps those tagged WindowsAzureActiveDirectoryIntegratedApp of type Application (Snowflake, Expense tool; Microsoft Graph has no tag and vm-identity is a ManagedIdentity); reads /appRoleAssignedTo for each kept one; Application named displayName, description, metadata object_id, app_id, sign_in_audience, assignment_required, assigned_groups = names of catalogued Group principals sorted (Ada is a User and All staff is not catalogued), url to the ManagedAppMenuBlade with objectId and appId; passwordCredentials, keyCredentials and the token signing thumbprint are not copied; DEPENDS_ON from each catalogued assigned group",
+    "source.go addAdminUnit: lists /directory/administrativeUnits and each unit's /members/graph.group; AdministrativeUnit named displayName with description, metadata object_id, membership Assigned (membershipType null), visibility omitted (null); CONTAINS to each catalogued group (EMEA -> Engineering)",
+    "AssetMRN(Group|Application|AdministrativeUnit, Entra ID, object ID): provider entra-id, MRN segments lower-cased; add: tags = config tags (e2e). Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/group/entra-id@${ZONE}/e2e00000-0000-4000-8000-000000000e01",
+      "type": "Group",
+      "name": "Engineering",
+      "providers": [
+        "Entra ID"
+      ],
+      "description": "Everyone who builds the product",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_id": "e2e00000-0000-4000-8000-000000000e01",
+        "membership": "Assigned",
+        "mail_enabled": false,
+        "on_premises_sync": false,
+        "created": "2025-02-03T10:00:00Z",
+        "url": "https://portal.azure.us/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Overview/groupId/e2e00000-0000-4000-8000-000000000e01",
+        "group_type": "Security",
+        "members": [
+          "Ada Lovelace <ada@e2e-contoso.com>",
+          "Grace Hopper <grace@e2e-contoso.onmicrosoft.com>"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/entra-id@${ZONE}/e2e00000-0000-4000-8000-000000000e02",
+      "type": "Group",
+      "name": "Data Platform",
+      "providers": [
+        "Entra ID"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_id": "e2e00000-0000-4000-8000-000000000e02",
+        "membership": "Assigned",
+        "mail_enabled": false,
+        "on_premises_sync": false,
+        "created": "2025-02-03T10:00:00Z",
+        "url": "https://portal.azure.us/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Overview/groupId/e2e00000-0000-4000-8000-000000000e02",
+        "group_type": "Security",
+        "members": [
+          "Linus Torvalds <linus.t@e2e-contoso.com>"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/entra-id@${ZONE}/e2e00000-0000-4000-8000-000000000e03",
+      "type": "Group",
+      "name": "Tenant Admins",
+      "providers": [
+        "Entra ID"
+      ],
+      "description": "Everyone in IT",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_id": "e2e00000-0000-4000-8000-000000000e03",
+        "membership": "Dynamic",
+        "mail_enabled": false,
+        "on_premises_sync": false,
+        "created": "2025-02-03T10:00:00Z",
+        "url": "https://portal.azure.us/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Overview/groupId/e2e00000-0000-4000-8000-000000000e03",
+        "group_type": "Security",
+        "membership_rule": "(user.department -eq \"IT\")",
+        "members": [
+          "Ada Lovelace <ada@e2e-contoso.com>"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/entra-id@${ZONE}/e2e00000-0000-4000-8000-000000000e04",
+      "type": "Group",
+      "name": "Data Team",
+      "providers": [
+        "Entra ID"
+      ],
+      "description": "The data team's Microsoft 365 group",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_id": "e2e00000-0000-4000-8000-000000000e04",
+        "membership": "Assigned",
+        "mail_enabled": true,
+        "on_premises_sync": false,
+        "created": "2025-02-03T10:00:00Z",
+        "url": "https://portal.azure.us/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Overview/groupId/e2e00000-0000-4000-8000-000000000e04",
+        "group_type": "Microsoft 365",
+        "mail": "data-team@e2e-contoso.com",
+        "visibility": "Private",
+        "members": [
+          "Grace Hopper <grace@e2e-contoso.onmicrosoft.com>"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/entra-id@${ZONE}/e2e00000-0000-4000-8000-000000000e05",
+      "type": "Group",
+      "name": "AD Finance",
+      "providers": [
+        "Entra ID"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_id": "e2e00000-0000-4000-8000-000000000e05",
+        "membership": "Assigned",
+        "mail_enabled": false,
+        "on_premises_sync": true,
+        "created": "2025-02-03T10:00:00Z",
+        "url": "https://portal.azure.us/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Overview/groupId/e2e00000-0000-4000-8000-000000000e05",
+        "group_type": "Security",
+        "on_premises_sam_account_name": "FinanceGrp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/application/entra-id@${ZONE}/e2e00000-0000-4000-8000-0000000005a1",
+      "type": "Application",
+      "name": "Snowflake",
+      "providers": [
+        "Entra ID"
+      ],
+      "description": "Data warehouse",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_id": "e2e00000-0000-4000-8000-0000000005a1",
+        "app_id": "e2e00000-0000-4000-8000-0000000a0001",
+        "sign_in_audience": "AzureADMyOrg",
+        "assignment_required": true,
+        "assigned_groups": [
+          "AD Finance",
+          "Engineering"
+        ],
+        "url": "https://portal.azure.us/#view/Microsoft_AAD_IAM/ManagedAppMenuBlade/~/Overview/objectId/e2e00000-0000-4000-8000-0000000005a1/appId/e2e00000-0000-4000-8000-0000000a0001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/application/entra-id@${ZONE}/e2e00000-0000-4000-8000-0000000005a2",
+      "type": "Application",
+      "name": "Expense tool",
+      "providers": [
+        "Entra ID"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_id": "e2e00000-0000-4000-8000-0000000005a2",
+        "app_id": "e2e00000-0000-4000-8000-0000000a0002",
+        "sign_in_audience": "AzureADMultipleOrgs",
+        "assignment_required": false,
+        "assigned_groups": [
+          "Data Platform"
+        ],
+        "url": "https://portal.azure.us/#view/Microsoft_AAD_IAM/ManagedAppMenuBlade/~/Overview/objectId/e2e00000-0000-4000-8000-0000000005a2/appId/e2e00000-0000-4000-8000-0000000a0002"
+      }
+    },
+    {
+      "mrn": "mrn://asset/administrativeunit/entra-id@${ZONE}/e2e00000-0000-4000-8000-0000000000a1",
+      "type": "AdministrativeUnit",
+      "name": "EMEA",
+      "providers": [
+        "Entra ID"
+      ],
+      "description": "Europe, the Middle East and Africa",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "object_id": "e2e00000-0000-4000-8000-0000000000a1",
+        "membership": "Assigned"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/group/entra-id@${ZONE}/e2e00000-0000-4000-8000-000000000e01",
+      "target": "mrn://asset/group/entra-id@${ZONE}/e2e00000-0000-4000-8000-000000000e02",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/group/entra-id@${ZONE}/e2e00000-0000-4000-8000-000000000e01",
+      "target": "mrn://asset/application/entra-id@${ZONE}/e2e00000-0000-4000-8000-0000000005a1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/group/entra-id@${ZONE}/e2e00000-0000-4000-8000-000000000e05",
+      "target": "mrn://asset/application/entra-id@${ZONE}/e2e00000-0000-4000-8000-0000000005a1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/group/entra-id@${ZONE}/e2e00000-0000-4000-8000-000000000e02",
+      "target": "mrn://asset/application/entra-id@${ZONE}/e2e00000-0000-4000-8000-0000000005a2",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/administrativeunit/entra-id@${ZONE}/e2e00000-0000-4000-8000-0000000000a1",
+      "target": "mrn://asset/group/entra-id@${ZONE}/e2e00000-0000-4000-8000-000000000e01",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 5
+  }
+}

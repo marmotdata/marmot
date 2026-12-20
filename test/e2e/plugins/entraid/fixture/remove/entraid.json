@@ -1,0 +1,151 @@
+{
+  "mappings": [
+    {
+      "name": "service principals without Expense tool",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.us"
+        },
+        "urlPath": "/v1.0/servicePrincipals",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "$select": {
+            "equalTo": "id,appId,displayName,description,appRoleAssignmentRequired,signInAudience,servicePrincipalType,tags"
+          },
+          "$top": {
+            "equalTo": "999"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "@odata.context": "https://graph.microsoft.us/v1.0/$metadata#servicePrincipals",
+          "value": [
+            {
+              "id": "e2e00000-0000-4000-8000-0000000005a1",
+              "deletedDateTime": null,
+              "accountEnabled": true,
+              "appDisplayName": "Snowflake",
+              "appId": "e2e00000-0000-4000-8000-0000000a0001",
+              "appOwnerOrganizationId": "e17a0000-0000-4000-8000-0000000000aa",
+              "appRoleAssignmentRequired": true,
+              "description": "Data warehouse",
+              "displayName": "Snowflake",
+              "homepage": null,
+              "loginUrl": null,
+              "logoutUrl": null,
+              "notes": null,
+              "notificationEmailAddresses": [],
+              "preferredSingleSignOnMode": "saml",
+              "preferredTokenSigningKeyThumbprint": "E2E0FEEDFACE0123456789",
+              "replyUrls": [],
+              "servicePrincipalNames": [
+                "e2e00000-0000-4000-8000-0000000a0001"
+              ],
+              "servicePrincipalType": "Application",
+              "signInAudience": "AzureADMyOrg",
+              "tags": [
+                "WindowsAzureActiveDirectoryIntegratedApp"
+              ],
+              "tokenEncryptionKeyId": null,
+              "keyCredentials": [
+                {
+                  "customKeyIdentifier": "RTJFVEhVTUI=",
+                  "displayName": "CN=e2e",
+                  "endDateTime": "2027-12-20T00:00:00Z",
+                  "key": "ZTJlLW5ldmVyLXJlYWQta2V5",
+                  "keyId": "e2e00000-0000-4000-8000-0000000000f2",
+                  "startDateTime": "2025-12-20T00:00:00Z",
+                  "type": "AsymmetricX509Cert",
+                  "usage": "Verify"
+                }
+              ],
+              "passwordCredentials": [
+                {
+                  "customKeyIdentifier": null,
+                  "displayName": "prod",
+                  "endDateTime": "2027-12-20T00:00:00Z",
+                  "hint": "e2e",
+                  "keyId": "e2e00000-0000-4000-8000-0000000000f1",
+                  "secretText": "e2e-never-read-secret",
+                  "startDateTime": "2025-12-20T00:00:00Z"
+                }
+              ]
+            },
+            {
+              "id": "e2e00000-0000-4000-8000-0000000005a3",
+              "deletedDateTime": null,
+              "accountEnabled": true,
+              "appDisplayName": "Microsoft Graph",
+              "appId": "00000003-0000-0000-c000-000000000000",
+              "appOwnerOrganizationId": "f8cdef31-a31e-4b4a-93e4-5f571e91255a",
+              "appRoleAssignmentRequired": false,
+              "description": null,
+              "displayName": "Microsoft Graph",
+              "homepage": null,
+              "loginUrl": null,
+              "logoutUrl": null,
+              "notes": null,
+              "notificationEmailAddresses": [],
+              "preferredSingleSignOnMode": null,
+              "preferredTokenSigningKeyThumbprint": null,
+              "replyUrls": [],
+              "servicePrincipalNames": [
+                "00000003-0000-0000-c000-000000000000"
+              ],
+              "servicePrincipalType": "Application",
+              "signInAudience": "AzureADMultipleOrgs",
+              "tags": [],
+              "tokenEncryptionKeyId": null,
+              "keyCredentials": [],
+              "passwordCredentials": []
+            },
+            {
+              "id": "e2e00000-0000-4000-8000-0000000005a4",
+              "deletedDateTime": null,
+              "accountEnabled": true,
+              "appDisplayName": "vm-identity",
+              "appId": "e2e00000-0000-4000-8000-0000000a0004",
+              "appOwnerOrganizationId": "e17a0000-0000-4000-8000-0000000000aa",
+              "appRoleAssignmentRequired": false,
+              "description": null,
+              "displayName": "vm-identity",
+              "homepage": null,
+              "loginUrl": null,
+              "logoutUrl": null,
+              "notes": null,
+              "notificationEmailAddresses": [],
+              "preferredSingleSignOnMode": null,
+              "preferredTokenSigningKeyThumbprint": null,
+              "replyUrls": [],
+              "servicePrincipalNames": [
+                "e2e00000-0000-4000-8000-0000000a0004"
+              ],
+              "servicePrincipalType": "ManagedIdentity",
+              "signInAudience": null,
+              "tags": [
+                "WindowsAzureActiveDirectoryIntegratedApp"
+              ],
+              "tokenEncryptionKeyId": null,
+              "keyCredentials": [],
+              "passwordCredentials": []
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
