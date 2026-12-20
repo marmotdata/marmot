@@ -1,0 +1,57 @@
+{
+  "mappings": [
+    {
+      "name": "component sets of Core library, renamed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LIBCORE1/component_sets",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "component_sets": [
+              {
+                "key": "c0ffee11223344556677889900aabbccddeeff00",
+                "file_key": "LIBCORE1",
+                "node_id": "1:10",
+                "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/c0ffee11223344556677889900aabbccddeeff00",
+                "name": "Button (broken)",
+                "description": "Changed by the break step.",
+                "created_at": "2026-03-01T09:00:00Z",
+                "updated_at": "2026-11-02T09:00:00Z",
+                "user": {
+                  "id": "880001",
+                  "handle": "e2e-trap-handle",
+                  "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+                  "email": "e2e-trap@private.example"
+                },
+                "containing_frame": {
+                  "nodeId": "1:9",
+                  "name": "Actions",
+                  "backgroundColor": "#FFFFFF",
+                  "pageId": "0:1",
+                  "pageName": "Components"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

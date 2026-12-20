@@ -1,0 +1,374 @@
+{
+  "plugin": "figma",
+  "trace": [
+    "plugins/figma/figma/client.go: base https://api.figma.com with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; a token without a connection is a personal access token and goes in X-Figma-Token; no list is paged",
+    "source.go loadConfig: teams [1001]; include_components, include_styles and include_dev_resources absent so true; include_variables set true by the test; no projects filter",
+    "discover.go team: GET /v1/teams/1001/projects; Team MRN AssetMRN(Team, Figma, 1001) named the response's name Design, metadata team_id; each project Project AssetMRN(Project, Figma, id) named name, metadata project_id and team (team name); CONTAINS team -> project",
+    "discover.go team: GET /v1/projects/<id>/files per project; 2001 -> LIBCORE1; 2002 -> SITEMKT2, LEGACY3; thumbnail_url and last_modified are not decoded",
+    "discover.go file: per file GET /meta, /components, /component_sets, /styles, /variables/published; File AssetMRN(File, Figma, key) (key lowercased by the MRN) named meta file.name, metadata file_key, project, team, published_library = any component, set, style or variable collection, editor_type = editorType, url = url; external link url; no description; creator, last_touched_by, version, last_touched_at, link_access, role and thumbnail are not decoded; CONTAINS project -> file",
+    "published_library: LIBCORE1 true (components, sets, styles, variables); SITEMKT2 false (all empty); LEGACY3 true (one style)",
+    "discover.go file: GET /dev_resources only for a file with components or sets: LIBCORE1 only; resources grouped by node_id",
+    "discover.go component: sets first. Component Set AssetMRN(Component Set, Figma, key), named name, description = description on one line (Button: 'Buttons start an action. Use one primary button per screen.'), metadata component_key, file_key, file (file name), node_id, created_at, updated_at, page = containing_frame.pageName, frame = containing_frame.name, dev_resources = sorted distinct URLs on its node (1:10: Button.tsx GitHub URL and Storybook URL); user and thumbnail_url not decoded; CONTAINS file -> set",
+    "discover.go component: Variant=Primary has containingComponentSet nodeId 1:10 = the Button set's node, so CONTAINS set -> component and component_set = 'Button'; empty description -> null; no dev resource on 1:11 so no dev_resources key. Avatar: no set, CONTAINS file -> component, description 'Shows who is in a document.', dev_resources [linear URL] (no edge: not a repository host)",
+    "dr-104 is on node 0:1 (a page), which no published component has, so it is dropped",
+    "mrn.go repositoryMRN: https://github.com/e2e-acme/web-ui/blob/main/src/Button.tsx -> mrn.Asset(Repository, GitHub, e2e-acme, web-ui), no zone (github.com, no repository_zones entry) -> REFERENCES Button set -> repository; nothing in the run catalogues it, so it is unresolved_lineage. storybook and linear URLs map to nothing",
+    "discover.go file styles: Style AssetMRN(Style, Figma, key), named name, description one line (null when empty), metadata style_key, file_key, file, style_type, node_id, created_at, updated_at; sort_position, user and thumbnail not read; CONTAINS file -> style",
+    "discover.go collections: one Variable Collection AssetMRN(Variable Collection, Figma, key), named name, metadata collection_key, file_key, file; columns = its variables sorted by name, column_name = name, data_type = resolvedDataType, is_nullable false; subscribed_id and updatedAt not kept; CONTAINS file -> collection",
+    "documentation: only the Button set's description spans two lines (not compared here); tags: config tags [e2e] on every asset",
+    "counts: 13 assets (1 team, 2 projects, 3 files, 1 set, 2 components, 3 styles, 1 collection); 12 CONTAINS edges resolved; 1 REFERENCES unresolved",
+    "privacy: the fixture's user objects carry handle e2e-trap-handle and email e2e-trap@private.example, and the comments and versions endpoints carry E2E-TRAP-COMMENT; the plugin never decodes users nor calls those endpoints, so none of them may appear in any asset"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/team/figma@${ZONE}/1001",
+      "type": "Team",
+      "name": "Design",
+      "providers": [
+        "Figma"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "1001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/figma@${ZONE}/2001",
+      "type": "Project",
+      "name": "Design system",
+      "providers": [
+        "Figma"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "2001",
+        "team": "Design"
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/figma@${ZONE}/2002",
+      "type": "Project",
+      "name": "Marketing site",
+      "providers": [
+        "Figma"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "2002",
+        "team": "Design"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/figma@${ZONE}/libcore1",
+      "type": "File",
+      "name": "Core library",
+      "providers": [
+        "Figma"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_key": "LIBCORE1",
+        "project": "Design system",
+        "team": "Design",
+        "published_library": true,
+        "editor_type": "figma",
+        "url": "https://www.figma.com/design/LIBCORE1/Core-library"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/figma@${ZONE}/sitemkt2",
+      "type": "File",
+      "name": "Landing",
+      "providers": [
+        "Figma"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_key": "SITEMKT2",
+        "project": "Marketing site",
+        "team": "Design",
+        "published_library": false,
+        "editor_type": "figjam",
+        "url": "https://www.figma.com/board/SITEMKT2/Landing"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/figma@${ZONE}/legacy3",
+      "type": "File",
+      "name": "Old icons",
+      "providers": [
+        "Figma"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "file_key": "LEGACY3",
+        "project": "Marketing site",
+        "team": "Design",
+        "published_library": true,
+        "editor_type": "figma",
+        "url": "https://www.figma.com/design/LEGACY3/Old-icons"
+      }
+    },
+    {
+      "mrn": "mrn://asset/component-set/figma@${ZONE}/c0ffee11223344556677889900aabbccddeeff00",
+      "type": "Component Set",
+      "name": "Button",
+      "providers": [
+        "Figma"
+      ],
+      "description": "Buttons start an action. Use one primary button per screen.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "component_key": "c0ffee11223344556677889900aabbccddeeff00",
+        "file_key": "LIBCORE1",
+        "file": "Core library",
+        "node_id": "1:10",
+        "page": "Components",
+        "frame": "Actions",
+        "created_at": "2026-03-01T09:00:00Z",
+        "updated_at": "2026-11-02T09:00:00Z",
+        "dev_resources": [
+          "https://github.com/e2e-acme/web-ui/blob/main/src/Button.tsx",
+          "https://storybook.e2e-acme.example/?path=/docs/button"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/component/figma@${ZONE}/4f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+      "type": "Component",
+      "name": "Variant=Primary",
+      "providers": [
+        "Figma"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "component_key": "4f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+        "file_key": "LIBCORE1",
+        "file": "Core library",
+        "node_id": "1:11",
+        "page": "Components",
+        "frame": "Actions",
+        "component_set": "Button",
+        "created_at": "2026-03-01T09:00:00Z",
+        "updated_at": "2026-11-02T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/component/figma@${ZONE}/a0b1c2d3e4f5061728394a5b6c7d8e9f00112233",
+      "type": "Component",
+      "name": "Avatar",
+      "providers": [
+        "Figma"
+      ],
+      "description": "Shows who is in a document.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "component_key": "a0b1c2d3e4f5061728394a5b6c7d8e9f00112233",
+        "file_key": "LIBCORE1",
+        "file": "Core library",
+        "node_id": "1:20",
+        "page": "Components",
+        "frame": "People",
+        "created_at": "2026-03-05T09:00:00Z",
+        "updated_at": "2026-09-10T09:00:00Z",
+        "dev_resources": [
+          "https://linear.app/e2e-acme/issue/DS-7"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/style/figma@${ZONE}/5e1f00aa11bb22cc33dd44ee55ff66778899aabb",
+      "type": "Style",
+      "name": "Brand/Primary",
+      "providers": [
+        "Figma"
+      ],
+      "description": "Main brand colour",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "style_key": "5e1f00aa11bb22cc33dd44ee55ff66778899aabb",
+        "style_type": "FILL",
+        "file_key": "LIBCORE1",
+        "file": "Core library",
+        "node_id": "2:1",
+        "created_at": "2026-02-01T09:00:00Z",
+        "updated_at": "2026-10-01T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/style/figma@${ZONE}/5e2f00aa11bb22cc33dd44ee55ff66778899aabb",
+      "type": "Style",
+      "name": "Body/Regular",
+      "providers": [
+        "Figma"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "style_key": "5e2f00aa11bb22cc33dd44ee55ff66778899aabb",
+        "style_type": "TEXT",
+        "file_key": "LIBCORE1",
+        "file": "Core library",
+        "node_id": "2:2",
+        "created_at": "2026-02-01T09:00:00Z",
+        "updated_at": "2026-10-01T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/style/figma@${ZONE}/5e3f00aa11bb22cc33dd44ee55ff66778899aabb",
+      "type": "Style",
+      "name": "Shadow/Old",
+      "providers": [
+        "Figma"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "style_key": "5e3f00aa11bb22cc33dd44ee55ff66778899aabb",
+        "style_type": "EFFECT",
+        "file_key": "LEGACY3",
+        "file": "Old icons",
+        "node_id": "4:1",
+        "created_at": "2026-02-01T09:00:00Z",
+        "updated_at": "2026-10-01T09:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/variable-collection/figma@${ZONE}/vc9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0",
+      "type": "Variable Collection",
+      "name": "Colour tokens",
+      "providers": [
+        "Figma"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "collection_key": "vc9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0",
+        "file_key": "LIBCORE1",
+        "file": "Core library"
+      },
+      "columns": [
+        {
+          "column_name": "motion/enabled",
+          "data_type": "BOOLEAN",
+          "is_nullable": false
+        },
+        {
+          "column_name": "spacing/md",
+          "data_type": "FLOAT",
+          "is_nullable": false
+        },
+        {
+          "column_name": "surface/background",
+          "data_type": "COLOR",
+          "is_nullable": false
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/team/figma@${ZONE}/1001",
+      "target": "mrn://asset/project/figma@${ZONE}/2001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/figma@${ZONE}/1001",
+      "target": "mrn://asset/project/figma@${ZONE}/2002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/figma@${ZONE}/2001",
+      "target": "mrn://asset/file/figma@${ZONE}/libcore1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/figma@${ZONE}/2002",
+      "target": "mrn://asset/file/figma@${ZONE}/sitemkt2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/figma@${ZONE}/2002",
+      "target": "mrn://asset/file/figma@${ZONE}/legacy3",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/file/figma@${ZONE}/libcore1",
+      "target": "mrn://asset/component-set/figma@${ZONE}/c0ffee11223344556677889900aabbccddeeff00",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/component-set/figma@${ZONE}/c0ffee11223344556677889900aabbccddeeff00",
+      "target": "mrn://asset/component/figma@${ZONE}/4f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/file/figma@${ZONE}/libcore1",
+      "target": "mrn://asset/component/figma@${ZONE}/a0b1c2d3e4f5061728394a5b6c7d8e9f00112233",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/file/figma@${ZONE}/libcore1",
+      "target": "mrn://asset/style/figma@${ZONE}/5e1f00aa11bb22cc33dd44ee55ff66778899aabb",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/file/figma@${ZONE}/libcore1",
+      "target": "mrn://asset/style/figma@${ZONE}/5e2f00aa11bb22cc33dd44ee55ff66778899aabb",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/file/figma@${ZONE}/legacy3",
+      "target": "mrn://asset/style/figma@${ZONE}/5e3f00aa11bb22cc33dd44ee55ff66778899aabb",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/file/figma@${ZONE}/libcore1",
+      "target": "mrn://asset/variable-collection/figma@${ZONE}/vc9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0",
+      "type": "CONTAINS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/component-set/figma@${ZONE}/c0ffee11223344556677889900aabbccddeeff00",
+      "target": "mrn://asset/repository/github/e2e-acme.web-ui",
+      "type": "REFERENCES"
+    }
+  ],
+  "run": {
+    "assets_created": 13,
+    "lineage_created": 12
+  }
+}

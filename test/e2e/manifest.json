@@ -1465,6 +1465,18 @@
         "quay.io/keycloak/keycloak@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222 # quay.io/keycloak/keycloak:26.8.3"
       ],
       "notes": "Real Keycloak in start-dev with H2, seeded by realm import; about 740 MB with a 320 MB heap"
+    },
+    "figma": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Figma REST API fake from its published OpenAPI description (figma/rest-api-spec, MIT); no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; privacy traps in user objects, comments and versions",
+      "proxy": true
     }
   },
   "suites": {

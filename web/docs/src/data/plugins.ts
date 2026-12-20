@@ -270,6 +270,13 @@ export const plugins: Plugin[] = [
     icon: "logos:microsoft-icon",
   },
   {
+    id: "figma",
+    name: "Figma",
+    description:
+      "Discover teams, projects, files and the published components, styles and variables of a Figma design system, with links from components to their code",
+    icon: "logos:figma",
+  },
+  {
     id: "firebase",
     name: "Firebase",
     description: "Discover Firestore collections and Realtime Database instances from Firebase projects",

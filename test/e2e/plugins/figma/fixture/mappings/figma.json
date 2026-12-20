@@ -1,0 +1,910 @@
+{
+  "mappings": [
+    {
+      "name": "projects of team Design",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/teams/1001/projects",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "name": "Design",
+          "projects": [
+            {
+              "id": "2001",
+              "name": "Design system"
+            },
+            {
+              "id": "2002",
+              "name": "Marketing site"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "files of Design system",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/projects/2001/files",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "name": "Design system",
+          "files": [
+            {
+              "key": "LIBCORE1",
+              "name": "Core library",
+              "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/LIBCORE1",
+              "last_modified": "2026-12-19T16:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "files of Marketing site",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/projects/2002/files",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "name": "Marketing site",
+          "files": [
+            {
+              "key": "SITEMKT2",
+              "name": "Landing",
+              "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/SITEMKT2",
+              "last_modified": "2026-12-19T16:00:00Z"
+            },
+            {
+              "key": "LEGACY3",
+              "name": "Old icons",
+              "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/LEGACY3",
+              "last_modified": "2026-12-19T16:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "meta of Core library",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LIBCORE1/meta",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "file": {
+            "name": "Core library",
+            "folder_name": "Design system",
+            "last_touched_at": "2026-12-19T16:00:00Z",
+            "creator": {
+              "id": "880001",
+              "handle": "e2e-trap-handle",
+              "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+              "email": "e2e-trap@private.example"
+            },
+            "last_touched_by": {
+              "id": "880001",
+              "handle": "e2e-trap-handle",
+              "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+              "email": "e2e-trap@private.example"
+            },
+            "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/file",
+            "editorType": "figma",
+            "role": "owner",
+            "link_access": "org_view",
+            "url": "https://www.figma.com/design/LIBCORE1/Core-library",
+            "version": "4242"
+          }
+        }
+      }
+    },
+    {
+      "name": "meta of Landing",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/SITEMKT2/meta",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "file": {
+            "name": "Landing",
+            "folder_name": "Marketing site",
+            "last_touched_at": "2026-12-19T16:00:00Z",
+            "creator": {
+              "id": "880001",
+              "handle": "e2e-trap-handle",
+              "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+              "email": "e2e-trap@private.example"
+            },
+            "last_touched_by": {
+              "id": "880001",
+              "handle": "e2e-trap-handle",
+              "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+              "email": "e2e-trap@private.example"
+            },
+            "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/file",
+            "editorType": "figjam",
+            "role": "owner",
+            "link_access": "org_view",
+            "url": "https://www.figma.com/board/SITEMKT2/Landing",
+            "version": "77"
+          }
+        }
+      }
+    },
+    {
+      "name": "meta of Old icons",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LEGACY3/meta",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "file": {
+            "name": "Old icons",
+            "folder_name": "Marketing site",
+            "last_touched_at": "2026-12-19T16:00:00Z",
+            "creator": {
+              "id": "880001",
+              "handle": "e2e-trap-handle",
+              "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+              "email": "e2e-trap@private.example"
+            },
+            "last_touched_by": {
+              "id": "880001",
+              "handle": "e2e-trap-handle",
+              "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+              "email": "e2e-trap@private.example"
+            },
+            "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/file",
+            "editorType": "figma",
+            "role": "owner",
+            "link_access": "org_view",
+            "url": "https://www.figma.com/design/LEGACY3/Old-icons",
+            "version": "12"
+          }
+        }
+      }
+    },
+    {
+      "name": "components of Core library",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LIBCORE1/components",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "components": [
+              {
+                "key": "4f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+                "file_key": "LIBCORE1",
+                "node_id": "1:11",
+                "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/4f1e2d3c4b5a69788796a5b4c3d2e1f0a9b8c7d6",
+                "name": "Variant=Primary",
+                "description": "",
+                "created_at": "2026-03-01T09:00:00Z",
+                "updated_at": "2026-11-02T09:00:00Z",
+                "user": {
+                  "id": "880001",
+                  "handle": "e2e-trap-handle",
+                  "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+                  "email": "e2e-trap@private.example"
+                },
+                "containing_frame": {
+                  "nodeId": "1:9",
+                  "name": "Actions",
+                  "backgroundColor": "#FFFFFF",
+                  "pageId": "0:1",
+                  "pageName": "Components",
+                  "containingComponentSet": {
+                    "nodeId": "1:10",
+                    "name": "Button"
+                  },
+                  "containingStateGroup": {
+                    "nodeId": "1:10",
+                    "name": "Button"
+                  }
+                }
+              },
+              {
+                "key": "a0b1c2d3e4f5061728394a5b6c7d8e9f00112233",
+                "file_key": "LIBCORE1",
+                "node_id": "1:20",
+                "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/a0b1c2d3e4f5061728394a5b6c7d8e9f00112233",
+                "name": "Avatar",
+                "description": "Shows who is in a document.",
+                "created_at": "2026-03-05T09:00:00Z",
+                "updated_at": "2026-09-10T09:00:00Z",
+                "user": {
+                  "id": "880001",
+                  "handle": "e2e-trap-handle",
+                  "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+                  "email": "e2e-trap@private.example"
+                },
+                "containing_frame": {
+                  "nodeId": "1:19",
+                  "name": "People",
+                  "backgroundColor": "#FFFFFF",
+                  "pageId": "0:1",
+                  "pageName": "Components"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "component sets of Core library",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LIBCORE1/component_sets",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "component_sets": [
+              {
+                "key": "c0ffee11223344556677889900aabbccddeeff00",
+                "file_key": "LIBCORE1",
+                "node_id": "1:10",
+                "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/c0ffee11223344556677889900aabbccddeeff00",
+                "name": "Button",
+                "description": "Buttons start an action.\nUse one primary button per screen.",
+                "created_at": "2026-03-01T09:00:00Z",
+                "updated_at": "2026-11-02T09:00:00Z",
+                "user": {
+                  "id": "880001",
+                  "handle": "e2e-trap-handle",
+                  "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+                  "email": "e2e-trap@private.example"
+                },
+                "containing_frame": {
+                  "nodeId": "1:9",
+                  "name": "Actions",
+                  "backgroundColor": "#FFFFFF",
+                  "pageId": "0:1",
+                  "pageName": "Components"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "styles of Core library",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LIBCORE1/styles",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "styles": [
+              {
+                "key": "5e1f00aa11bb22cc33dd44ee55ff66778899aabb",
+                "file_key": "LIBCORE1",
+                "node_id": "2:1",
+                "style_type": "FILL",
+                "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/5e1f00aa11bb22cc33dd44ee55ff66778899aabb",
+                "name": "Brand/Primary",
+                "description": "Main brand colour",
+                "created_at": "2026-02-01T09:00:00Z",
+                "updated_at": "2026-10-01T09:00:00Z",
+                "user": {
+                  "id": "880001",
+                  "handle": "e2e-trap-handle",
+                  "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+                  "email": "e2e-trap@private.example"
+                },
+                "sort_position": "a0"
+              },
+              {
+                "key": "5e2f00aa11bb22cc33dd44ee55ff66778899aabb",
+                "file_key": "LIBCORE1",
+                "node_id": "2:2",
+                "style_type": "TEXT",
+                "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/5e2f00aa11bb22cc33dd44ee55ff66778899aabb",
+                "name": "Body/Regular",
+                "description": "",
+                "created_at": "2026-02-01T09:00:00Z",
+                "updated_at": "2026-10-01T09:00:00Z",
+                "user": {
+                  "id": "880001",
+                  "handle": "e2e-trap-handle",
+                  "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+                  "email": "e2e-trap@private.example"
+                },
+                "sort_position": "a1"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "dev resources of Core library",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LIBCORE1/dev_resources",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "dev_resources": [
+            {
+              "id": "dr-101",
+              "name": "Button.tsx",
+              "url": "https://github.com/e2e-acme/web-ui/blob/main/src/Button.tsx",
+              "file_key": "LIBCORE1",
+              "node_id": "1:10"
+            },
+            {
+              "id": "dr-102",
+              "name": "Storybook",
+              "url": "https://storybook.e2e-acme.example/?path=/docs/button",
+              "file_key": "LIBCORE1",
+              "node_id": "1:10"
+            },
+            {
+              "id": "dr-103",
+              "name": "Avatar spec",
+              "url": "https://linear.app/e2e-acme/issue/DS-7",
+              "file_key": "LIBCORE1",
+              "node_id": "1:20"
+            },
+            {
+              "id": "dr-104",
+              "name": "Page notes",
+              "url": "https://github.com/e2e-acme/marketing",
+              "file_key": "LIBCORE1",
+              "node_id": "0:1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "published variables of Core library",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LIBCORE1/variables/published",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "variableCollections": {
+              "VariableCollectionId:3:1": {
+                "id": "VariableCollectionId:3:1",
+                "subscribed_id": "VariableCollectionId:aa11/3:1",
+                "name": "Colour tokens",
+                "key": "vc9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0",
+                "updatedAt": "2026-11-20T09:00:00Z"
+              }
+            },
+            "variables": {
+              "VariableID:3:2": {
+                "id": "VariableID:3:2",
+                "subscribed_id": "VariableID:bb22/3:2",
+                "name": "surface/background",
+                "key": "v32",
+                "variableCollectionId": "VariableCollectionId:3:1",
+                "resolvedDataType": "COLOR",
+                "updatedAt": "2026-11-20T09:00:00Z"
+              },
+              "VariableID:3:3": {
+                "id": "VariableID:3:3",
+                "subscribed_id": "VariableID:bb22/3:3",
+                "name": "spacing/md",
+                "key": "v33",
+                "variableCollectionId": "VariableCollectionId:3:1",
+                "resolvedDataType": "FLOAT",
+                "updatedAt": "2026-11-20T09:00:00Z"
+              },
+              "VariableID:3:4": {
+                "id": "VariableID:3:4",
+                "subscribed_id": "VariableID:bb22/3:4",
+                "name": "motion/enabled",
+                "key": "v34",
+                "variableCollectionId": "VariableCollectionId:3:1",
+                "resolvedDataType": "BOOLEAN",
+                "updatedAt": "2026-11-20T09:00:00Z"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "components of Landing",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/SITEMKT2/components",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "components": []
+          }
+        }
+      }
+    },
+    {
+      "name": "component sets of Landing",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/SITEMKT2/component_sets",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "component_sets": []
+          }
+        }
+      }
+    },
+    {
+      "name": "styles of Landing",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/SITEMKT2/styles",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "styles": []
+          }
+        }
+      }
+    },
+    {
+      "name": "published variables of Landing",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/SITEMKT2/variables/published",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "variables": {},
+            "variableCollections": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "components of Old icons",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LEGACY3/components",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "components": []
+          }
+        }
+      }
+    },
+    {
+      "name": "component sets of Old icons",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LEGACY3/component_sets",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "component_sets": []
+          }
+        }
+      }
+    },
+    {
+      "name": "styles of Old icons",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LEGACY3/styles",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "styles": [
+              {
+                "key": "5e3f00aa11bb22cc33dd44ee55ff66778899aabb",
+                "file_key": "LEGACY3",
+                "node_id": "4:1",
+                "style_type": "EFFECT",
+                "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/5e3f00aa11bb22cc33dd44ee55ff66778899aabb",
+                "name": "Shadow/Old",
+                "description": "",
+                "created_at": "2026-02-01T09:00:00Z",
+                "updated_at": "2026-10-01T09:00:00Z",
+                "user": {
+                  "id": "880001",
+                  "handle": "e2e-trap-handle",
+                  "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+                  "email": "e2e-trap@private.example"
+                },
+                "sort_position": "a0"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "published variables of Old icons",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LEGACY3/variables/published",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": 200,
+          "error": false,
+          "meta": {
+            "variables": {},
+            "variableCollections": {}
+          }
+        }
+      }
+    },
+    {
+      "name": "comments of Core library (trap)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LIBCORE1/comments",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "comments": [
+            {
+              "id": "c-1",
+              "file_key": "LIBCORE1",
+              "parent_id": "",
+              "user": {
+                "id": "880001",
+                "handle": "e2e-trap-handle",
+                "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+                "email": "e2e-trap@private.example"
+              },
+              "created_at": "2026-12-01T09:00:00Z",
+              "resolved_at": null,
+              "message": "E2E-TRAP-COMMENT the launch date is 3 March",
+              "order_id": "1",
+              "reactions": [],
+              "client_meta": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "versions of Core library (trap)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/files/LIBCORE1/versions",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "versions": [
+            {
+              "id": "9001",
+              "created_at": "2026-12-01T09:00:00Z",
+              "label": "v2",
+              "description": "E2E-TRAP-COMMENT the launch date is 3 March",
+              "user": {
+                "id": "880001",
+                "handle": "e2e-trap-handle",
+                "img_url": "https://s3-alpha.figma.com/profile/e2e-trap@private.example",
+                "email": "e2e-trap@private.example"
+              }
+            }
+          ],
+          "pagination": {}
+        }
+      }
+    }
+  ]
+}

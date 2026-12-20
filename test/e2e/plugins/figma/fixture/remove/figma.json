@@ -1,0 +1,37 @@
+{
+  "mappings": [
+    {
+      "name": "files of Marketing site without Old icons",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.figma.com"
+        },
+        "urlPath": "/v1/projects/2002/files",
+        "headers": {
+          "X-Figma-Token": {
+            "equalTo": "e2e-figma-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "name": "Marketing site",
+          "files": [
+            {
+              "key": "SITEMKT2",
+              "name": "Landing",
+              "thumbnail_url": "https://figma-alpha-api.s3.us-west-2.amazonaws.com/thumbnails/SITEMKT2",
+              "last_modified": "2026-12-19T16:00:00Z"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
