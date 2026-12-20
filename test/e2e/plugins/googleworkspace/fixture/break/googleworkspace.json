@@ -1,0 +1,63 @@
+{
+  "mappings": [
+    {
+      "name": "groups page 1, Engineering redescribed and Data gone",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "admin.googleapis.com"
+        },
+        "urlPath": "/admin/directory/v1/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "customer": {
+            "equalTo": "my_customer"
+          },
+          "maxResults": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,groups(id,email,name,description,aliases,adminCreated)"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "admin#directory#groups",
+          "etag": "\"e2e\"",
+          "groups": [
+            {
+              "kind": "admin#directory#group",
+              "id": "01e2eeng000001",
+              "etag": "\"e2e\"",
+              "email": "eng@e2e-example.com",
+              "name": "Engineering",
+              "directMembersCount": "4",
+              "description": "Changed by the break step",
+              "adminCreated": true,
+              "nonEditableAliases": [
+                "eng@e2e-example.com.test-google-a.com"
+              ],
+              "aliases": [
+                "engineering@e2e-example.com"
+              ]
+            }
+          ],
+          "nextPageToken": "groups-page-2"
+        }
+      }
+    }
+  ]
+}

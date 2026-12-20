@@ -1,0 +1,1030 @@
+{
+  "mappings": [
+    {
+      "name": "service account token",
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "oauth2.googleapis.com"
+        },
+        "urlPath": "/token",
+        "bodyPatterns": [
+          {
+            "contains": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
+          },
+          {
+            "contains": "assertion="
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "access_token": "ya29.e2e-access-token",
+          "expires_in": 3599,
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "name": "groups page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "admin.googleapis.com"
+        },
+        "urlPath": "/admin/directory/v1/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "customer": {
+            "equalTo": "my_customer"
+          },
+          "maxResults": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,groups(id,email,name,description,aliases,adminCreated)"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "admin#directory#groups",
+          "etag": "\"e2e\"",
+          "groups": [
+            {
+              "kind": "admin#directory#group",
+              "id": "01e2eeng000001",
+              "etag": "\"e2e\"",
+              "email": "eng@e2e-example.com",
+              "name": "Engineering",
+              "directMembersCount": "4",
+              "description": "Everyone who builds the product",
+              "adminCreated": true,
+              "nonEditableAliases": [
+                "eng@e2e-example.com.test-google-a.com"
+              ],
+              "aliases": [
+                "engineering@e2e-example.com"
+              ]
+            },
+            {
+              "kind": "admin#directory#group",
+              "id": "01e2edata00001",
+              "etag": "\"e2e\"",
+              "email": "data@e2e-example.com",
+              "name": "Data",
+              "directMembersCount": "4",
+              "description": "Data platform team",
+              "adminCreated": false,
+              "nonEditableAliases": [
+                "data@e2e-example.com.test-google-a.com"
+              ]
+            }
+          ],
+          "nextPageToken": "groups-page-2"
+        }
+      }
+    },
+    {
+      "name": "groups page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "admin.googleapis.com"
+        },
+        "urlPath": "/admin/directory/v1/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "customer": {
+            "equalTo": "my_customer"
+          },
+          "maxResults": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,groups(id,email,name,description,aliases,adminCreated)"
+          },
+          "pageToken": {
+            "equalTo": "groups-page-2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "admin#directory#groups",
+          "etag": "\"e2e\"",
+          "groups": [
+            {
+              "kind": "admin#directory#group",
+              "id": "01e2eadmins001",
+              "etag": "\"e2e\"",
+              "email": "admins@e2e-example.com",
+              "name": "Admins",
+              "directMembersCount": "4",
+              "description": "",
+              "adminCreated": true,
+              "nonEditableAliases": [
+                "admins@e2e-example.com.test-google-a.com"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "members of 01e2eeng000001",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "admin.googleapis.com"
+        },
+        "urlPath": "/admin/directory/v1/groups/01e2eeng000001/members",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "maxResults": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,members(id,email,type,status,role)"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "admin#directory#members",
+          "etag": "\"e2e\"",
+          "members": [
+            {
+              "kind": "admin#directory#member",
+              "etag": "\"e2e\"",
+              "id": "110000000000000000001",
+              "email": "ada@e2e-example.com",
+              "role": "OWNER",
+              "type": "USER",
+              "delivery_settings": "ALL_MAIL",
+              "status": "ACTIVE"
+            },
+            {
+              "kind": "admin#directory#member",
+              "etag": "\"e2e\"",
+              "id": "110000000000000000002",
+              "email": "old@e2e-example.com",
+              "role": "MEMBER",
+              "type": "USER",
+              "delivery_settings": "ALL_MAIL",
+              "status": "SUSPENDED"
+            },
+            {
+              "kind": "admin#directory#member",
+              "etag": "\"e2e\"",
+              "id": "01e2edata00001",
+              "email": "data@e2e-example.com",
+              "role": "MEMBER",
+              "type": "GROUP",
+              "delivery_settings": "ALL_MAIL"
+            },
+            {
+              "kind": "admin#directory#member",
+              "etag": "\"e2e\"",
+              "id": "110000000000000000009",
+              "email": "friend@gmail.test",
+              "role": "MEMBER",
+              "type": "USER",
+              "delivery_settings": "ALL_MAIL",
+              "status": "ACTIVE"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "members of 01e2edata00001",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "admin.googleapis.com"
+        },
+        "urlPath": "/admin/directory/v1/groups/01e2edata00001/members",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "maxResults": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,members(id,email,type,status,role)"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "admin#directory#members",
+          "etag": "\"e2e\"",
+          "members": [
+            {
+              "kind": "admin#directory#member",
+              "etag": "\"e2e\"",
+              "id": "110000000000000000003",
+              "email": "grace@e2e-example.com",
+              "role": "MEMBER",
+              "type": "USER",
+              "delivery_settings": "ALL_MAIL",
+              "status": "ACTIVE"
+            },
+            {
+              "kind": "admin#directory#member",
+              "etag": "\"e2e\"",
+              "id": "110000000000000000004",
+              "email": "linus@e2e-example.com",
+              "role": "MANAGER",
+              "type": "USER",
+              "delivery_settings": "ALL_MAIL",
+              "status": "ACTIVE"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "members of 01e2eadmins001",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "admin.googleapis.com"
+        },
+        "urlPath": "/admin/directory/v1/groups/01e2eadmins001/members",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "maxResults": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,members(id,email,type,status,role)"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "admin#directory#members",
+          "etag": "\"e2e\""
+        }
+      }
+    },
+    {
+      "name": "user ada",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "admin.googleapis.com"
+        },
+        "urlPathPattern": "/admin/directory/v1/users/ada(@|%40)e2e-example\\.com",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "viewType": {
+            "equalTo": "domain_public"
+          },
+          "fields": {
+            "equalTo": "primaryEmail,name/fullName"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "admin#directory#user",
+          "id": "110000000000000000001",
+          "etag": "\"e2e\"",
+          "primaryEmail": "ada@e2e-example.com",
+          "name": {
+            "givenName": "Ada",
+            "familyName": "Lovelace",
+            "fullName": "Ada Lovelace"
+          },
+          "isAdmin": false,
+          "orgUnitPath": "/Engineering",
+          "phones": [
+            {
+              "value": "+44 20 7946 0123",
+              "type": "work"
+            },
+            {
+              "value": "+44 7700 900456",
+              "type": "mobile"
+            }
+          ],
+          "addresses": [
+            {
+              "type": "home",
+              "formatted": "12 Hidden Road, Leeds LS1 4AP",
+              "streetAddress": "12 Hidden Road"
+            }
+          ],
+          "relations": [
+            {
+              "value": "manager-trap@e2e-example.com",
+              "type": "manager"
+            }
+          ],
+          "organizations": [
+            {
+              "title": "Principal Engineer",
+              "department": "Platform",
+              "costCenter": "CC-9911",
+              "primary": true
+            }
+          ],
+          "externalIds": [
+            {
+              "value": "EMP-77881",
+              "type": "organization"
+            }
+          ],
+          "customSchemas": {
+            "HR": {
+              "salary_band": "BAND-SECRET-9"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "user grace",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "admin.googleapis.com"
+        },
+        "urlPathPattern": "/admin/directory/v1/users/grace(@|%40)e2e-example\\.com",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "viewType": {
+            "equalTo": "domain_public"
+          },
+          "fields": {
+            "equalTo": "primaryEmail,name/fullName"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "admin#directory#user",
+          "id": "110000000000000000003",
+          "etag": "\"e2e\"",
+          "primaryEmail": "grace@e2e-example.com",
+          "name": {
+            "givenName": "Grace",
+            "familyName": "Hopper",
+            "fullName": "Grace Hopper"
+          },
+          "isAdmin": false,
+          "orgUnitPath": "/Engineering",
+          "phones": [
+            {
+              "value": "+44 20 7946 0123",
+              "type": "work"
+            },
+            {
+              "value": "+44 7700 900456",
+              "type": "mobile"
+            }
+          ],
+          "addresses": [
+            {
+              "type": "home",
+              "formatted": "12 Hidden Road, Leeds LS1 4AP",
+              "streetAddress": "12 Hidden Road"
+            }
+          ],
+          "relations": [
+            {
+              "value": "manager-trap@e2e-example.com",
+              "type": "manager"
+            }
+          ],
+          "organizations": [
+            {
+              "title": "Principal Engineer",
+              "department": "Platform",
+              "costCenter": "CC-9911",
+              "primary": true
+            }
+          ],
+          "externalIds": [
+            {
+              "value": "EMP-77881",
+              "type": "organization"
+            }
+          ],
+          "customSchemas": {
+            "HR": {
+              "salary_band": "BAND-SECRET-9"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "user linus",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "admin.googleapis.com"
+        },
+        "urlPathPattern": "/admin/directory/v1/users/linus(@|%40)e2e-example\\.com",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "viewType": {
+            "equalTo": "domain_public"
+          },
+          "fields": {
+            "equalTo": "primaryEmail,name/fullName"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "admin#directory#user",
+          "id": "110000000000000000004",
+          "etag": "\"e2e\"",
+          "primaryEmail": "linus@e2e-example.com",
+          "name": {
+            "givenName": "Linus",
+            "familyName": "Torvalds",
+            "fullName": "Linus Torvalds"
+          },
+          "isAdmin": false,
+          "orgUnitPath": "/Engineering",
+          "phones": [
+            {
+              "value": "+44 20 7946 0123",
+              "type": "work"
+            },
+            {
+              "value": "+44 7700 900456",
+              "type": "mobile"
+            }
+          ],
+          "addresses": [
+            {
+              "type": "home",
+              "formatted": "12 Hidden Road, Leeds LS1 4AP",
+              "streetAddress": "12 Hidden Road"
+            }
+          ],
+          "relations": [
+            {
+              "value": "manager-trap@e2e-example.com",
+              "type": "manager"
+            }
+          ],
+          "organizations": [
+            {
+              "title": "Principal Engineer",
+              "department": "Platform",
+              "costCenter": "CC-9911",
+              "primary": true
+            }
+          ],
+          "externalIds": [
+            {
+              "value": "EMP-77881",
+              "type": "organization"
+            }
+          ],
+          "customSchemas": {
+            "HR": {
+              "salary_band": "BAND-SECRET-9"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "external member is not a user of the account",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "admin.googleapis.com"
+        },
+        "urlPathPattern": "/admin/directory/v1/users/friend(@|%40)gmail\\.test",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "viewType": {
+            "equalTo": "domain_public"
+          },
+          "fields": {
+            "equalTo": "primaryEmail,name/fullName"
+          }
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "error": {
+            "code": 404,
+            "message": "Resource Not Found: userKey",
+            "errors": [
+              {
+                "message": "Resource Not Found: userKey",
+                "domain": "global",
+                "reason": "notFound"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "org units",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "admin.googleapis.com"
+        },
+        "urlPath": "/admin/directory/v1/customer/my_customer/orgunits",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "type": {
+            "equalTo": "all"
+          },
+          "fields": {
+            "equalTo": "organizationUnits(orgUnitId,orgUnitPath,description,parentOrgUnitId,parentOrgUnitPath)"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "admin#directory#org_units",
+          "etag": "\"e2e\"",
+          "organizationUnits": [
+            {
+              "kind": "admin#directory#orgUnit",
+              "etag": "\"e2e\"",
+              "name": "Sales",
+              "description": "Sales and partnerships",
+              "orgUnitPath": "/Sales",
+              "orgUnitId": "id:03e2esales0001",
+              "parentOrgUnitPath": "/",
+              "parentOrgUnitId": "id:03e2eroot00001"
+            },
+            {
+              "kind": "admin#directory#orgUnit",
+              "etag": "\"e2e\"",
+              "name": "Data",
+              "orgUnitPath": "/Engineering/Data",
+              "orgUnitId": "id:03e2edata00001",
+              "parentOrgUnitPath": "/Engineering",
+              "parentOrgUnitId": "id:03e2eeng000001"
+            },
+            {
+              "kind": "admin#directory#orgUnit",
+              "etag": "\"e2e\"",
+              "name": "Engineering",
+              "description": "Engineering staff",
+              "orgUnitPath": "/Engineering",
+              "orgUnitId": "id:03e2eeng000001",
+              "parentOrgUnitPath": "/",
+              "parentOrgUnitId": "id:03e2eroot00001",
+              "blockInheritance": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "shared drives",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "www.googleapis.com"
+        },
+        "urlPath": "/drive/v3/drives",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "useDomainAdminAccess": {
+            "equalTo": "true"
+          },
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,drives(id,name,createdTime,hidden,restrictions)"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "drive#driveList",
+          "drives": [
+            {
+              "kind": "drive#drive",
+              "id": "0AE2EEngDrive01",
+              "name": "Engineering",
+              "createdTime": "2024-03-01T10:00:00.000Z",
+              "hidden": false,
+              "colorRgb": "#4986e7",
+              "restrictions": {
+                "adminManagedRestrictions": true,
+                "copyRequiresWriterPermission": false,
+                "domainUsersOnly": true,
+                "driveMembersOnly": false,
+                "sharingFoldersRequiresOrganizerPermission": false,
+                "downloadRestriction": {
+                  "restrictedForReaders": true,
+                  "restrictedForWriters": false
+                }
+              }
+            },
+            {
+              "kind": "drive#drive",
+              "id": "0AE2EFinDrive01",
+              "name": "Finance",
+              "createdTime": "2024-04-15T09:30:00.000Z",
+              "hidden": true,
+              "restrictions": {
+                "adminManagedRestrictions": false,
+                "copyRequiresWriterPermission": false,
+                "domainUsersOnly": false,
+                "driveMembersOnly": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "permissions of 0AE2EEngDrive01",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "www.googleapis.com"
+        },
+        "urlPath": "/drive/v3/files/0AE2EEngDrive01/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "supportsAllDrives": {
+            "equalTo": "true"
+          },
+          "useDomainAdminAccess": {
+            "equalTo": "true"
+          },
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,permissions(id,type,emailAddress,role,deleted)"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "drive#permissionList",
+          "permissions": [
+            {
+              "kind": "drive#permission",
+              "id": "02e2eperm0001",
+              "type": "group",
+              "emailAddress": "eng@e2e-example.com",
+              "role": "organizer",
+              "displayName": "Engineering"
+            },
+            {
+              "kind": "drive#permission",
+              "id": "02e2eperm0002",
+              "type": "group",
+              "emailAddress": "data@e2e-example.com",
+              "role": "writer",
+              "displayName": "Data"
+            },
+            {
+              "kind": "drive#permission",
+              "id": "110000000000000000001",
+              "type": "user",
+              "emailAddress": "ada@e2e-example.com",
+              "role": "organizer",
+              "displayName": "Ada Lovelace"
+            },
+            {
+              "kind": "drive#permission",
+              "id": "02e2eperm0004",
+              "type": "domain",
+              "domain": "e2e-example.com",
+              "role": "reader",
+              "displayName": "e2e example"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "permissions of 0AE2EFinDrive01",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "www.googleapis.com"
+        },
+        "urlPath": "/drive/v3/files/0AE2EFinDrive01/permissions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "supportsAllDrives": {
+            "equalTo": "true"
+          },
+          "useDomainAdminAccess": {
+            "equalTo": "true"
+          },
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,permissions(id,type,emailAddress,role,deleted)"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "drive#permissionList",
+          "permissions": [
+            {
+              "kind": "drive#permission",
+              "id": "110000000000000000005",
+              "type": "user",
+              "emailAddress": "cfo-trap@e2e-example.com",
+              "role": "organizer",
+              "displayName": "Chief Finance Trap"
+            },
+            {
+              "kind": "drive#permission",
+              "id": "02e2eperm0006",
+              "type": "group",
+              "emailAddress": "finance@e2e-example.com",
+              "role": "reader",
+              "displayName": "Finance"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "top-level folders of the Engineering drive",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "www.googleapis.com"
+        },
+        "urlPath": "/drive/v3/files",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "corpora": {
+            "equalTo": "drive"
+          },
+          "driveId": {
+            "equalTo": "0AE2EEngDrive01"
+          },
+          "includeItemsFromAllDrives": {
+            "equalTo": "true"
+          },
+          "supportsAllDrives": {
+            "equalTo": "true"
+          },
+          "q": {
+            "equalTo": "'0AE2EEngDrive01' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+          },
+          "pageSize": {
+            "equalTo": "1000"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,files(id,name)"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "drive#fileList",
+          "incompleteSearch": false,
+          "files": [
+            {
+              "kind": "drive#file",
+              "id": "1E2ERFCsFolder01",
+              "name": "RFCs",
+              "mimeType": "application/vnd.google-apps.folder"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "the admin is not a member of the Finance drive",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "www.googleapis.com"
+        },
+        "urlPath": "/drive/v3/files",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "corpora": {
+            "equalTo": "drive"
+          },
+          "driveId": {
+            "equalTo": "0AE2EFinDrive01"
+          },
+          "includeItemsFromAllDrives": {
+            "equalTo": "true"
+          },
+          "supportsAllDrives": {
+            "equalTo": "true"
+          },
+          "q": {
+            "equalTo": "'0AE2EFinDrive01' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+          },
+          "pageSize": {
+            "equalTo": "1000"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,files(id,name)"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "error": {
+            "code": 404,
+            "message": "Shared drive not found: 0AE2EFinDrive01",
+            "errors": [
+              {
+                "message": "Shared drive not found: 0AE2EFinDrive01",
+                "domain": "global",
+                "reason": "notFound",
+                "location": "driveId",
+                "locationType": "parameter"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

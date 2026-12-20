@@ -343,6 +343,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/GKE",
   },
   {
+    id: "googleworkspace",
+    name: "Google Workspace",
+    description:
+      "Discover groups, organisational units and shared drives from Google Workspace, with nested groups and the groups that can open each shared drive as lineage",
+    icon: "logos:google-icon",
+  },
+  {
     id: "pubsub",
     name: "Google Pub/Sub",
     description: "Discover topics and subscriptions from Google Cloud Pub/Sub",

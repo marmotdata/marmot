@@ -1394,6 +1394,18 @@
         "redis@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a # redis:8.12.2"
       ],
       "notes": "heavy: real Outline (0.9 GB image) on Postgres and Redis; workspace, people and API keys written to Postgres after migration, the rest seeded through the API; periodic"
+    },
+    "googleworkspace": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Admin SDK Directory and Drive API fake from Google's discovery documents; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
+      "proxy": true
     }
   },
   "suites": {

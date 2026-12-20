@@ -1,0 +1,257 @@
+{
+  "plugin": "googleworkspace",
+  "trace": [
+    "plugins/googleworkspace/googleworkspace/source.go loadConfig: admin_email it-admin@e2e-example.com, credentials_json a throwaway key whose token_uri is oauth2.googleapis.com/token; customer defaults to my_customer; include_org_units and include_shared_drives absent so true; include_members and include_drive_folders true from the test; max_members defaults to 200; Meta provider GoogleWorkspace, so MRNs are AssetMRN(type, GoogleWorkspace, Google ID), lowercased",
+    "client.go connect/tokenSource: google.JWTConfigFromJSON with Subject admin_email posts a jwt-bearer grant to the key's token_uri; google.golang.org/api admin/directory/v1, drive/v3 with default endpoints (admin.googleapis.com, www.googleapis.com), reached through the stack's HTTPS proxy",
+    "discover.go listGroups: groups.list customer=my_customer maxResults=200 fields=groupFields, following nextPageToken (groups-page-2); Filter unset so all three kept; addGroup: name = email, description (empty becomes null), metadata group_id, email, display_name (name), admin_created (always), aliases sorted when any (nonEditableAliases and directMembersCount are not read), url https://admin.google.com/ac/groups/<id>",
+    "discover.go Discover: members.list per group (maxResults 200, memberFields); memberLines keeps type USER not SUSPENDED/ARCHIVED, lowercased and sorted, looks each up with users.get viewType=domain_public fields=primaryEmail,name/fullName and drops a 404 (external member): Engineering keeps Ada only (old@ suspended, data@ is a GROUP, friend@gmail.test answers 404); Data keeps Grace and Linus (MANAGER role still a member user); Admins has no members so no members key; members_truncated only past max_members. Phones, addresses, relations, organizations, externalIds and customSchemas in the user records are never copied",
+    "discover.go addGroup nesting: a member of type GROUP whose id is a catalogued group gives FEEDS child -> parent: Data FEEDS Engineering",
+    "discover.go addOrgUnits: orgunits.list customer my_customer type=all fields=orgUnitFields; IDs drop the id: prefix; sorted by path; the first unit whose parentOrgUnitPath is / adds the top-level unit as an OrgUnit named / with metadata org_unit_id and path /; each unit named by orgUnitPath with metadata org_unit_id, path, parent_path, description (empty becomes null); parent CONTAINS child",
+    "discover.go listDrives: drives.list useDomainAdminAccess=true pageSize=100 fields=driveListFields; restrictionNames lists the true restrictions sorted (Engineering: admin_managed_restrictions, domain_users_only, download_restricted_for_readers; Finance: none, so no key); addDrive metadata drive_id, hidden (always), created, url https://drive.google.com/drive/folders/<id>",
+    "discover.go listDriveGroups: permissions.list supportsAllDrives useDomainAdminAccess pageSize=100 fields=permissionFields keeps type group only (users and domain dropped); group_access 'email (role)' lowercased and sorted; DEPENDS_ON from each catalogued group with access (Engineering drive: eng and data; Finance: finance@ is not a catalogued group, so no edge)",
+    "discover.go listTopFolders: files.list corpora=drive driveId includeItemsFromAllDrives supportsAllDrives q \"'<drive>' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false\" pageSize=1000 fields=folderFields; a 404 (Finance: the admin is not a member) means no folders; addFolder names '<drive>/<folder>', metadata folder_id, drive_id, url; drive CONTAINS folder",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/group/googleworkspace@${ZONE}/01e2eeng000001",
+      "type": "Group",
+      "name": "eng@e2e-example.com",
+      "providers": [
+        "GoogleWorkspace"
+      ],
+      "description": "Everyone who builds the product",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "01e2eeng000001",
+        "email": "eng@e2e-example.com",
+        "display_name": "Engineering",
+        "admin_created": true,
+        "aliases": [
+          "engineering@e2e-example.com"
+        ],
+        "members": [
+          "Ada Lovelace <ada@e2e-example.com>"
+        ],
+        "url": "https://admin.google.com/ac/groups/01e2eeng000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/googleworkspace@${ZONE}/01e2edata00001",
+      "type": "Group",
+      "name": "data@e2e-example.com",
+      "providers": [
+        "GoogleWorkspace"
+      ],
+      "description": "Data platform team",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "01e2edata00001",
+        "email": "data@e2e-example.com",
+        "display_name": "Data",
+        "admin_created": false,
+        "members": [
+          "Grace Hopper <grace@e2e-example.com>",
+          "Linus Torvalds <linus@e2e-example.com>"
+        ],
+        "url": "https://admin.google.com/ac/groups/01e2edata00001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/googleworkspace@${ZONE}/01e2eadmins001",
+      "type": "Group",
+      "name": "admins@e2e-example.com",
+      "providers": [
+        "GoogleWorkspace"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "01e2eadmins001",
+        "email": "admins@e2e-example.com",
+        "display_name": "Admins",
+        "admin_created": true,
+        "url": "https://admin.google.com/ac/groups/01e2eadmins001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/orgunit/googleworkspace@${ZONE}/03e2eroot00001",
+      "type": "OrgUnit",
+      "name": "/",
+      "providers": [
+        "GoogleWorkspace"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "org_unit_id": "03e2eroot00001",
+        "path": "/"
+      }
+    },
+    {
+      "mrn": "mrn://asset/orgunit/googleworkspace@${ZONE}/03e2eeng000001",
+      "type": "OrgUnit",
+      "name": "/Engineering",
+      "providers": [
+        "GoogleWorkspace"
+      ],
+      "description": "Engineering staff",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "org_unit_id": "03e2eeng000001",
+        "path": "/Engineering",
+        "parent_path": "/"
+      }
+    },
+    {
+      "mrn": "mrn://asset/orgunit/googleworkspace@${ZONE}/03e2edata00001",
+      "type": "OrgUnit",
+      "name": "/Engineering/Data",
+      "providers": [
+        "GoogleWorkspace"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "org_unit_id": "03e2edata00001",
+        "path": "/Engineering/Data",
+        "parent_path": "/Engineering"
+      }
+    },
+    {
+      "mrn": "mrn://asset/orgunit/googleworkspace@${ZONE}/03e2esales0001",
+      "type": "OrgUnit",
+      "name": "/Sales",
+      "providers": [
+        "GoogleWorkspace"
+      ],
+      "description": "Sales and partnerships",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "org_unit_id": "03e2esales0001",
+        "path": "/Sales",
+        "parent_path": "/"
+      }
+    },
+    {
+      "mrn": "mrn://asset/shareddrive/googleworkspace@${ZONE}/0ae2eengdrive01",
+      "type": "SharedDrive",
+      "name": "Engineering",
+      "providers": [
+        "GoogleWorkspace"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "drive_id": "0AE2EEngDrive01",
+        "hidden": false,
+        "created": "2024-03-01T10:00:00.000Z",
+        "restrictions": [
+          "admin_managed_restrictions",
+          "domain_users_only",
+          "download_restricted_for_readers"
+        ],
+        "group_access": [
+          "data@e2e-example.com (writer)",
+          "eng@e2e-example.com (organizer)"
+        ],
+        "url": "https://drive.google.com/drive/folders/0AE2EEngDrive01"
+      }
+    },
+    {
+      "mrn": "mrn://asset/shareddrive/googleworkspace@${ZONE}/0ae2efindrive01",
+      "type": "SharedDrive",
+      "name": "Finance",
+      "providers": [
+        "GoogleWorkspace"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "drive_id": "0AE2EFinDrive01",
+        "hidden": true,
+        "created": "2024-04-15T09:30:00.000Z",
+        "group_access": [
+          "finance@e2e-example.com (reader)"
+        ],
+        "url": "https://drive.google.com/drive/folders/0AE2EFinDrive01"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/googleworkspace@${ZONE}/1e2erfcsfolder01",
+      "type": "Folder",
+      "name": "Engineering/RFCs",
+      "providers": [
+        "GoogleWorkspace"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "1E2ERFCsFolder01",
+        "drive_id": "0AE2EEngDrive01",
+        "url": "https://drive.google.com/drive/folders/1E2ERFCsFolder01"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/group/googleworkspace@${ZONE}/01e2edata00001",
+      "target": "mrn://asset/group/googleworkspace@${ZONE}/01e2eeng000001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/orgunit/googleworkspace@${ZONE}/03e2eroot00001",
+      "target": "mrn://asset/orgunit/googleworkspace@${ZONE}/03e2eeng000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/orgunit/googleworkspace@${ZONE}/03e2eeng000001",
+      "target": "mrn://asset/orgunit/googleworkspace@${ZONE}/03e2edata00001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/orgunit/googleworkspace@${ZONE}/03e2eroot00001",
+      "target": "mrn://asset/orgunit/googleworkspace@${ZONE}/03e2esales0001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/group/googleworkspace@${ZONE}/01e2edata00001",
+      "target": "mrn://asset/shareddrive/googleworkspace@${ZONE}/0ae2eengdrive01",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/group/googleworkspace@${ZONE}/01e2eeng000001",
+      "target": "mrn://asset/shareddrive/googleworkspace@${ZONE}/0ae2eengdrive01",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/shareddrive/googleworkspace@${ZONE}/0ae2eengdrive01",
+      "target": "mrn://asset/folder/googleworkspace@${ZONE}/1e2erfcsfolder01",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 10,
+    "lineage_created": 7
+  }
+}

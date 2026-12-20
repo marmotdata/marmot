@@ -1,0 +1,64 @@
+{
+  "mappings": [
+    {
+      "name": "shared drives without Finance",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "www.googleapis.com"
+        },
+        "urlPath": "/drive/v3/drives",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "useDomainAdminAccess": {
+            "equalTo": "true"
+          },
+          "pageSize": {
+            "equalTo": "100"
+          },
+          "fields": {
+            "equalTo": "nextPageToken,drives(id,name,createdTime,hidden,restrictions)"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "kind": "drive#driveList",
+          "drives": [
+            {
+              "kind": "drive#drive",
+              "id": "0AE2EEngDrive01",
+              "name": "Engineering",
+              "createdTime": "2024-03-01T10:00:00.000Z",
+              "hidden": false,
+              "colorRgb": "#4986e7",
+              "restrictions": {
+                "adminManagedRestrictions": true,
+                "copyRequiresWriterPermission": false,
+                "domainUsersOnly": true,
+                "driveMembersOnly": false,
+                "sharingFoldersRequiresOrganizerPermission": false,
+                "downloadRestriction": {
+                  "restrictedForReaders": true,
+                  "restrictedForWriters": false
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
