@@ -320,6 +320,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Grafana",
   },
   {
+    id: "hightouch",
+    name: "Hightouch",
+    description: "Discover sources, models, destinations and syncs from Hightouch, with lineage from warehouse tables to the objects syncs write in each destination",
+    icon: "mdi:database-arrow-right",
+  },
+  {
     id: "hive",
     name: "Hive",
     description: "Discover databases, tables and views from Apache Hive through HiveServer2",

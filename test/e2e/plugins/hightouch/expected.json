@@ -1,0 +1,543 @@
+{
+  "plugin": "hightouch",
+  "trace": [
+    "plugins/hightouch/hightouch/client.go: every request goes to https://api.hightouch.com/api/v1 with no setting to change it, Authorization: Bearer <api_key>, Accept: application/json; lists send limit=<page_size, default 100>, offset and orderBy=id, and follow hasMore, or a full page when hasMore is absent (/sources documents none); the test reaches the fake through the stack's HTTPS proxy",
+    "source.go Discover: lists /sources, /models (two pages: offset 0 says hasMore true, offset 2 ends), /destinations and /syncs in full before building anything; each is sorted by id",
+    "source.go build: Source asset AssetMRN(Source, Hightouch, id), name = source name, metadata sourceMetadata: source_id, slug, source_type, created_at and only host/hostname/server, account, project, catalog, database, schema from configuration (warehouse, user, role, port never read)",
+    "source.go build: Model asset AssetMRN(Model, Hightouch, id), description = model description when non-empty (null and empty skipped), metadata modelMetadata: model_id, source_id, is_schema, slug, query_type, primary_key, created_at, source, source_type, table_name (table models), sql (raw_sql), dbt_unique_id (dbt), hightouch_tags when non-empty; lastRunSize drifts and is never sent; Source CONTAINS Model",
+    "source.go modelUpstreams + mrn.go sourceTable: model 10 table CRM.CONTACTS on snowflake source database ANALYTICS -> mrn.Asset(Table, Snowflake, ANALYTICS, CRM, CONTACTS), zone WH_ZONE from source_zones[warehouse]; model 13 table orders on postgres -> PostgreSQL shop.public.orders with host hint pg.e2e.internal:5432, which no zone owns, so it resolves to no zone; model 11 dbt -> dbtModelMRN mrn.Asset(Model, DBT, ANALYTICS, MARTS, dim_accounts) in DBT_ZONE; model 12 raw_sql gets no upstream; nothing catalogues these, so each FEEDS edge is unresolved lineage",
+    "source.go build: Destination asset AssetMRN(Destination, Hightouch, id), metadata destination_id, slug, destination_type, created_at; configuration and redactedFields never read",
+    "source.go discoverSync: Pipeline asset AssetMRN(Pipeline, Hightouch, id), name = slug, metadata syncMetadata: sync_id, slug, model_id, model, destination_id, destination, destination_type, object (destinationObject: configuration.object), mode, schedule_type + schedule from scheduleOf (interval -> 'every <quantity> <unit>', cron -> expression, null -> manual with no schedule), disabled, primary_key, created_at, hightouch_tags when non-empty; status and lastRunAt drift and are left out; Model FEEDS Pipeline",
+    "source.go discoverSync: with an object, Object asset AssetMRN(Object, Hightouch, destination id, object), name = object, metadata destination_id, destination, destination_type, object; Destination CONTAINS Object, Pipeline PRODUCES Object, Model DEPENDS_ON Object (job = sync, column lineage from fieldMappings: externalIdMapping first, then standard mappings; static LeadSource skipped); columns = sorted destination fields with data_type unknown; sync 32 has no object (audienceName is not an object key), so Pipeline PRODUCES Destination 21",
+    "tags: config tags [e2e] on every asset",
+    "removal: fixture/remove drops sync 33 from /syncs, so Pipeline 33 and Object 20.lead (written by no other sync) are withdrawn; model 13 stays"
+  ],
+  "run": {
+    "assets_created": 15,
+    "lineage_created": 18
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/source/hightouch@${ZONE}/1",
+      "type": "Source",
+      "name": "warehouse",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "source_id": "1",
+        "slug": "warehouse",
+        "source_type": "snowflake",
+        "created_at": "2025-01-01T00:00:00.000Z",
+        "account": "kelp",
+        "database": "ANALYTICS"
+      }
+    },
+    {
+      "mrn": "mrn://asset/source/hightouch@${ZONE}/2",
+      "type": "Source",
+      "name": "shop-pg",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "source_id": "2",
+        "slug": "shop-pg",
+        "source_type": "postgres",
+        "created_at": "2025-02-01T00:00:00.000Z",
+        "host": "pg.e2e.internal",
+        "database": "shop"
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/hightouch@${ZONE}/10",
+      "type": "Model",
+      "name": "Contacts",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": "Every CRM contact",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "model_id": "10",
+        "source_id": "1",
+        "is_schema": false,
+        "slug": "contacts",
+        "query_type": "table",
+        "primary_key": "ID",
+        "created_at": "2025-03-01T00:00:00.000Z",
+        "source": "warehouse",
+        "source_type": "snowflake",
+        "table_name": "CRM.CONTACTS",
+        "hightouch_tags": {
+          "team": "growth"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/hightouch@${ZONE}/11",
+      "type": "Model",
+      "name": "Accounts",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "model_id": "11",
+        "source_id": "1",
+        "is_schema": false,
+        "slug": "accounts",
+        "query_type": "dbt",
+        "primary_key": "ACCOUNT_ID",
+        "created_at": "2025-03-02T00:00:00.000Z",
+        "source": "warehouse",
+        "source_type": "snowflake",
+        "dbt_unique_id": "model.shop.dim_accounts"
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/hightouch@${ZONE}/12",
+      "type": "Model",
+      "name": "Big spenders",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "model_id": "12",
+        "source_id": "2",
+        "is_schema": false,
+        "slug": "big-spenders",
+        "query_type": "raw_sql",
+        "primary_key": "user_id",
+        "created_at": "2025-03-03T00:00:00.000Z",
+        "source": "shop-pg",
+        "source_type": "postgres",
+        "sql": "select user_id, email from users where spend > 100"
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/hightouch@${ZONE}/13",
+      "type": "Model",
+      "name": "Orders",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": "Orders placed in the shop",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "model_id": "13",
+        "source_id": "2",
+        "is_schema": false,
+        "slug": "orders",
+        "query_type": "table",
+        "primary_key": "order_id",
+        "created_at": "2025-03-04T00:00:00.000Z",
+        "source": "shop-pg",
+        "source_type": "postgres",
+        "table_name": "orders"
+      }
+    },
+    {
+      "mrn": "mrn://asset/destination/hightouch@${ZONE}/20",
+      "type": "Destination",
+      "name": "Salesforce prod",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "destination_id": "20",
+        "slug": "salesforce-prod",
+        "destination_type": "salesforce",
+        "created_at": "2025-04-01T00:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/destination/hightouch@${ZONE}/21",
+      "type": "Destination",
+      "name": "Meta ads",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "destination_id": "21",
+        "slug": "meta-ads",
+        "destination_type": "facebook",
+        "created_at": "2025-04-02T00:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/hightouch@${ZONE}/30",
+      "type": "Pipeline",
+      "name": "contacts-to-salesforce",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sync_id": "30",
+        "slug": "contacts-to-salesforce",
+        "model_id": "10",
+        "model": "Contacts",
+        "destination_id": "20",
+        "destination": "Salesforce prod",
+        "destination_type": "salesforce",
+        "object": "Contact",
+        "mode": "upsert",
+        "schedule_type": "interval",
+        "schedule": "every 1 day",
+        "disabled": false,
+        "primary_key": "ID",
+        "created_at": "2025-05-01T00:00:00.000Z",
+        "hightouch_tags": {
+          "team": "growth"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/hightouch@${ZONE}/31",
+      "type": "Pipeline",
+      "name": "accounts-to-salesforce",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sync_id": "31",
+        "slug": "accounts-to-salesforce",
+        "model_id": "11",
+        "model": "Accounts",
+        "destination_id": "20",
+        "destination": "Salesforce prod",
+        "destination_type": "salesforce",
+        "object": "Account",
+        "mode": "update",
+        "schedule_type": "cron",
+        "schedule": "0 6 * * *",
+        "disabled": false,
+        "primary_key": "ACCOUNT_ID",
+        "created_at": "2025-05-02T00:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/hightouch@${ZONE}/32",
+      "type": "Pipeline",
+      "name": "spenders-audience",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sync_id": "32",
+        "slug": "spenders-audience",
+        "model_id": "12",
+        "model": "Big spenders",
+        "destination_id": "21",
+        "destination": "Meta ads",
+        "destination_type": "facebook",
+        "schedule_type": "manual",
+        "disabled": true,
+        "primary_key": "user_id",
+        "created_at": "2025-05-03T00:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/hightouch@${ZONE}/33",
+      "type": "Pipeline",
+      "name": "orders-to-salesforce",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sync_id": "33",
+        "slug": "orders-to-salesforce",
+        "model_id": "13",
+        "model": "Orders",
+        "destination_id": "20",
+        "destination": "Salesforce prod",
+        "destination_type": "salesforce",
+        "object": "Lead",
+        "mode": "insert",
+        "schedule_type": "interval",
+        "schedule": "every 6 hour",
+        "disabled": false,
+        "primary_key": "order_id",
+        "created_at": "2025-05-04T00:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/object/hightouch@${ZONE}/20.account",
+      "type": "Object",
+      "name": "Account",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "destination_id": "20",
+        "destination": "Salesforce prod",
+        "destination_type": "salesforce",
+        "object": "Account"
+      },
+      "columns": [
+        {
+          "column_name": "Name",
+          "data_type": "unknown"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/object/hightouch@${ZONE}/20.contact",
+      "type": "Object",
+      "name": "Contact",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "destination_id": "20",
+        "destination": "Salesforce prod",
+        "destination_type": "salesforce",
+        "object": "Contact"
+      },
+      "columns": [
+        {
+          "column_name": "Email",
+          "data_type": "unknown"
+        },
+        {
+          "column_name": "External_Id__c",
+          "data_type": "unknown"
+        },
+        {
+          "column_name": "FirstName",
+          "data_type": "unknown"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/object/hightouch@${ZONE}/20.lead",
+      "type": "Object",
+      "name": "Lead",
+      "providers": [
+        "Hightouch"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "destination_id": "20",
+        "destination": "Salesforce prod",
+        "destination_type": "salesforce",
+        "object": "Lead"
+      },
+      "columns": [
+        {
+          "column_name": "Email",
+          "data_type": "unknown"
+        },
+        {
+          "column_name": "Order_Total__c",
+          "data_type": "unknown"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/source/hightouch@${ZONE}/1",
+      "target": "mrn://asset/model/hightouch@${ZONE}/10",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/source/hightouch@${ZONE}/1",
+      "target": "mrn://asset/model/hightouch@${ZONE}/11",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/source/hightouch@${ZONE}/2",
+      "target": "mrn://asset/model/hightouch@${ZONE}/12",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/source/hightouch@${ZONE}/2",
+      "target": "mrn://asset/model/hightouch@${ZONE}/13",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/model/hightouch@${ZONE}/10",
+      "target": "mrn://asset/pipeline/hightouch@${ZONE}/30",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/model/hightouch@${ZONE}/11",
+      "target": "mrn://asset/pipeline/hightouch@${ZONE}/31",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/model/hightouch@${ZONE}/12",
+      "target": "mrn://asset/pipeline/hightouch@${ZONE}/32",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/model/hightouch@${ZONE}/13",
+      "target": "mrn://asset/pipeline/hightouch@${ZONE}/33",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/destination/hightouch@${ZONE}/20",
+      "target": "mrn://asset/object/hightouch@${ZONE}/20.contact",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/destination/hightouch@${ZONE}/20",
+      "target": "mrn://asset/object/hightouch@${ZONE}/20.account",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/destination/hightouch@${ZONE}/20",
+      "target": "mrn://asset/object/hightouch@${ZONE}/20.lead",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/hightouch@${ZONE}/30",
+      "target": "mrn://asset/object/hightouch@${ZONE}/20.contact",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/pipeline/hightouch@${ZONE}/31",
+      "target": "mrn://asset/object/hightouch@${ZONE}/20.account",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/pipeline/hightouch@${ZONE}/33",
+      "target": "mrn://asset/object/hightouch@${ZONE}/20.lead",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/pipeline/hightouch@${ZONE}/32",
+      "target": "mrn://asset/destination/hightouch@${ZONE}/21",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/model/hightouch@${ZONE}/10",
+      "target": "mrn://asset/object/hightouch@${ZONE}/20.contact",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "ID"
+          ],
+          "to_column": "External_Id__c"
+        },
+        {
+          "from_columns": [
+            "EMAIL"
+          ],
+          "to_column": "Email"
+        },
+        {
+          "from_columns": [
+            "FIRST_NAME"
+          ],
+          "to_column": "FirstName"
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/model/hightouch@${ZONE}/11",
+      "target": "mrn://asset/object/hightouch@${ZONE}/20.account",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "NAME"
+          ],
+          "to_column": "Name"
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/model/hightouch@${ZONE}/13",
+      "target": "mrn://asset/object/hightouch@${ZONE}/20.lead",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "customer_email"
+          ],
+          "to_column": "Email"
+        },
+        {
+          "from_columns": [
+            "total"
+          ],
+          "to_column": "Order_Total__c"
+        }
+      ]
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/snowflake@${WH_ZONE}/analytics.crm.contacts",
+      "target": "mrn://asset/model/hightouch@${ZONE}/10",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/model/dbt@${DBT_ZONE}/analytics.marts.dim_accounts",
+      "target": "mrn://asset/model/hightouch@${ZONE}/11",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/shop.public.orders",
+      "target": "mrn://asset/model/hightouch@${ZONE}/13",
+      "type": "FEEDS"
+    }
+  ]
+}

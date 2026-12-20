@@ -1,0 +1,614 @@
+{
+  "mappings": [
+    {
+      "name": "sources",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.hightouch.com"
+        },
+        "urlPath": "/api/v1/sources",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer hightouch_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          },
+          "orderBy": {
+            "equalTo": "id"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": 1,
+              "name": "warehouse",
+              "slug": "warehouse",
+              "workspaceId": 1,
+              "createdAt": "2025-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "type": "snowflake",
+              "configuration": {
+                "account": "kelp",
+                "warehouse": "HT_WH",
+                "database": "ANALYTICS",
+                "user": "HIGHTOUCH",
+                "role": "HIGHTOUCH_ROLE"
+              }
+            },
+            {
+              "id": 2,
+              "name": "shop-pg",
+              "slug": "shop-pg",
+              "workspaceId": 1,
+              "createdAt": "2025-02-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "type": "postgres",
+              "configuration": {
+                "host": "pg.e2e.internal",
+                "port": "5432",
+                "user": "hightouch",
+                "database": "shop"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "models page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.hightouch.com"
+        },
+        "urlPath": "/api/v1/models",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer hightouch_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          },
+          "orderBy": {
+            "equalTo": "id"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": 10,
+              "name": "Contacts",
+              "slug": "contacts",
+              "description": "Every CRM contact",
+              "workspaceId": 1,
+              "primaryKey": "ID",
+              "createdAt": "2025-03-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "createdBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "updatedBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "sourceId": 1,
+              "queryType": "table",
+              "tags": {
+                "team": "growth"
+              },
+              "isSchema": false,
+              "isGeneralModel": false,
+              "syncs": [
+                30
+              ],
+              "lastRunSize": 1234,
+              "folderId": null,
+              "table": {
+                "name": "CRM.CONTACTS"
+              }
+            },
+            {
+              "id": 11,
+              "name": "Accounts",
+              "slug": "accounts",
+              "description": null,
+              "workspaceId": 1,
+              "primaryKey": "ACCOUNT_ID",
+              "createdAt": "2025-03-02T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "createdBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "updatedBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "sourceId": 1,
+              "queryType": "dbt",
+              "tags": {},
+              "isSchema": false,
+              "isGeneralModel": false,
+              "syncs": [
+                31
+              ],
+              "lastRunSize": 1234,
+              "folderId": null,
+              "dbt": {
+                "dbtUniqueId": "model.shop.dim_accounts",
+                "compiledSql": "select * from analytics.marts.dim_accounts",
+                "rawSql": "select * from {{ ref('dim_accounts') }}",
+                "database": "ANALYTICS",
+                "schema": "MARTS",
+                "name": "dim_accounts",
+                "modelId": 4
+              }
+            }
+          ],
+          "hasMore": true
+        }
+      }
+    },
+    {
+      "name": "models page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.hightouch.com"
+        },
+        "urlPath": "/api/v1/models",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer hightouch_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "2"
+          },
+          "orderBy": {
+            "equalTo": "id"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": 12,
+              "name": "Big spenders",
+              "slug": "big-spenders",
+              "description": "",
+              "workspaceId": 1,
+              "primaryKey": "user_id",
+              "createdAt": "2025-03-03T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "createdBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "updatedBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "sourceId": 2,
+              "queryType": "raw_sql",
+              "tags": {},
+              "isSchema": false,
+              "isGeneralModel": false,
+              "syncs": [
+                32
+              ],
+              "lastRunSize": null,
+              "folderId": null,
+              "raw": {
+                "sql": "select user_id, email from users where spend > 100"
+              }
+            },
+            {
+              "id": 13,
+              "name": "Orders",
+              "slug": "orders",
+              "description": "Orders placed in the shop",
+              "workspaceId": 1,
+              "primaryKey": "order_id",
+              "createdAt": "2025-03-04T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "createdBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "updatedBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "sourceId": 2,
+              "queryType": "table",
+              "tags": {},
+              "isSchema": false,
+              "isGeneralModel": false,
+              "syncs": [
+                33
+              ],
+              "lastRunSize": 1234,
+              "folderId": null,
+              "table": {
+                "name": "orders"
+              }
+            }
+          ],
+          "hasMore": false
+        }
+      }
+    },
+    {
+      "name": "destinations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.hightouch.com"
+        },
+        "urlPath": "/api/v1/destinations",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer hightouch_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          },
+          "orderBy": {
+            "equalTo": "id"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": 20,
+              "name": "Salesforce prod",
+              "slug": "salesforce-prod",
+              "workspaceId": 1,
+              "createdAt": "2025-04-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "type": "salesforce",
+              "configuration": {
+                "instanceUrl": "https://kelp.my.salesforce.com",
+                "sandbox": false
+              },
+              "redactedFields": [
+                "refreshToken"
+              ],
+              "syncs": [
+                30,
+                31,
+                33
+              ]
+            },
+            {
+              "id": 21,
+              "name": "Meta ads",
+              "slug": "meta-ads",
+              "workspaceId": 1,
+              "createdAt": "2025-04-02T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "type": "facebook",
+              "configuration": {
+                "adAccountId": "act_123"
+              },
+              "redactedFields": [
+                "accessToken"
+              ],
+              "syncs": [
+                32
+              ]
+            }
+          ],
+          "hasMore": false
+        }
+      }
+    },
+    {
+      "name": "syncs",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.hightouch.com"
+        },
+        "urlPath": "/api/v1/syncs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer hightouch_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          },
+          "orderBy": {
+            "equalTo": "id"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "hasMore": false,
+          "data": [
+            {
+              "id": 30,
+              "slug": "contacts-to-salesforce",
+              "workspaceId": 1,
+              "createdAt": "2025-05-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "createdBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "updatedBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "destinationId": 20,
+              "modelId": 10,
+              "configuration": {
+                "mode": "upsert",
+                "object": "Contact",
+                "mappings": [
+                  {
+                    "from": "EMAIL",
+                    "to": "Email",
+                    "type": "standard"
+                  },
+                  {
+                    "from": "FIRST_NAME",
+                    "to": "FirstName",
+                    "type": "standard"
+                  },
+                  {
+                    "from": "Hightouch",
+                    "to": "LeadSource",
+                    "type": "static"
+                  }
+                ],
+                "externalIdMapping": {
+                  "from": "ID",
+                  "to": "External_Id__c",
+                  "type": "standard"
+                },
+                "associationMappings": []
+              },
+              "schedule": {
+                "type": "interval",
+                "schedule": {
+                  "interval": {
+                    "unit": "day",
+                    "quantity": 1
+                  }
+                }
+              },
+              "status": "success",
+              "disabled": false,
+              "lastRunAt": "2026-12-01T10:00:00.000Z",
+              "referencedColumns": [],
+              "primaryKey": "ID",
+              "externalSegment": {},
+              "tags": {
+                "team": "growth"
+              },
+              "syncTemplateId": null,
+              "syncTemplateOverrides": null
+            },
+            {
+              "id": 31,
+              "slug": "accounts-to-salesforce",
+              "workspaceId": 1,
+              "createdAt": "2025-05-02T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "createdBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "updatedBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "destinationId": 20,
+              "modelId": 11,
+              "configuration": {
+                "mode": "update",
+                "object": "Account",
+                "mappings": [
+                  {
+                    "from": "NAME",
+                    "to": "Name",
+                    "type": "standard"
+                  }
+                ]
+              },
+              "schedule": {
+                "type": "cron",
+                "schedule": {
+                  "expression": "0 6 * * *"
+                }
+              },
+              "status": "warning",
+              "disabled": false,
+              "lastRunAt": "2026-12-01T06:00:00.000Z",
+              "referencedColumns": [],
+              "primaryKey": "ACCOUNT_ID",
+              "externalSegment": {},
+              "tags": {},
+              "syncTemplateId": null,
+              "syncTemplateOverrides": null
+            },
+            {
+              "id": 32,
+              "slug": "spenders-audience",
+              "workspaceId": 1,
+              "createdAt": "2025-05-03T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "createdBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "updatedBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "destinationId": 21,
+              "modelId": 12,
+              "configuration": {
+                "audienceName": "Big spenders"
+              },
+              "schedule": null,
+              "status": "failed",
+              "disabled": true,
+              "lastRunAt": "2026-11-30T10:00:00.000Z",
+              "referencedColumns": [],
+              "primaryKey": "user_id",
+              "externalSegment": {},
+              "tags": {},
+              "syncTemplateId": null,
+              "syncTemplateOverrides": null
+            },
+            {
+              "id": 33,
+              "slug": "orders-to-salesforce",
+              "workspaceId": 1,
+              "createdAt": "2025-05-04T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "createdBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "updatedBy": {
+                "id": 7,
+                "name": "Jane Doe",
+                "email": "jane.doe@example.com"
+              },
+              "destinationId": 20,
+              "modelId": 13,
+              "configuration": {
+                "mode": "insert",
+                "object": "Lead",
+                "mappings": [
+                  {
+                    "from": "customer_email",
+                    "to": "Email",
+                    "type": "standard"
+                  },
+                  {
+                    "from": "total",
+                    "to": "Order_Total__c",
+                    "type": "standard"
+                  }
+                ]
+              },
+              "schedule": {
+                "type": "interval",
+                "schedule": {
+                  "interval": {
+                    "unit": "hour",
+                    "quantity": 6
+                  }
+                }
+              },
+              "status": "success",
+              "disabled": false,
+              "lastRunAt": "2026-12-01T12:00:00.000Z",
+              "referencedColumns": [],
+              "primaryKey": "order_id",
+              "externalSegment": {},
+              "tags": {},
+              "syncTemplateId": null,
+              "syncTemplateOverrides": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
