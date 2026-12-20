@@ -31,7 +31,7 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	URL    string `json:"url" label:"URL" description:"Base URL of the Qdrant REST API, such as https://qdrant.example.com:6333 or a Qdrant Cloud cluster URL." validate:"required"`
-	APIKey string `json:"api_key,omitempty" group:"Authentication" label:"API key" description:"API key sent in the api-key header. A read-only key is enough for discovery, previews and the read tools." sensitive:"true"`
+	APIKey string `json:"api_key,omitempty" group:"Authentication" label:"API key" description:"API key sent in the api-key header. A read-only key is enough for discovery, previews, the read tools and the trigger; the write tools need a key that can manage collections." sensitive:"true"`
 
 	Collections      []string `json:"collections,omitempty" group:"Discovery" label:"Collections" description:"Only catalog these collections. Leave empty for every collection."`
 	IncludeAliases   bool     `json:"include_aliases" group:"Discovery" label:"Aliases" description:"Catalog aliases as assets linked to the collection each points at." default:"true"`

@@ -34,7 +34,7 @@ func TriggerSpecs() []pluginsdk.TriggerSpec {
 			Name:        triggerQueueUnhealthy,
 			Version:     1,
 			Title:       "Queue unhealthy",
-			Description: "Polls RabbitMQ and fires once when a watched queue's depth goes above a threshold, or once when it is left with no consumers. It fires again only after the queue has recovered and the condition returns.",
+			Description: "Polls RabbitMQ and fires once when a watched queue's depth goes above a threshold, or once when it is left with no consumers; a stream is watched only for consumers. It fires again only after the queue has recovered and the condition returns.",
 			Targets:     []pluginsdk.TargetKind{kindQueue},
 			Conditions:  unhealthyConditions,
 			Params: []pluginsdk.ToolParam{

@@ -52,13 +52,13 @@ func Meta() pluginsdk.Meta {
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
 
-	AccessURL string `json:"access_url,omitempty" label:"Access URL" description:"Your account's access URL from dbt Cloud account settings, such as https://cloud.getdbt.com or https://emea.dbt.com." default:"https://cloud.getdbt.com"`
+	AccessURL string `json:"access_url,omitempty" label:"Access URL" description:"Your account's access URL from dbt Cloud account settings, such as https://cloud.getdbt.com or https://emea.dbt.com. It must use https, except for an address on the machine that runs the plugin." default:"https://cloud.getdbt.com"`
 	AccountID int64  `json:"account_id" label:"Account ID" description:"The dbt Cloud account ID, the number after /accounts/ in dbt Cloud URLs." validate:"required,gt=0"`
 	APIToken  string `json:"api_token" label:"Service token" group:"Authentication" description:"A dbt Cloud service token. Discovery needs the Job Viewer permission set; the job tools need Job Runner." sensitive:"true" validate:"required"`
 
 	ProjectIDs     []string `json:"project_ids,omitempty" label:"Project IDs" group:"Discovery" description:"Only discover these projects, by ID. Leave empty to discover every project the token can read."`
 	EnvironmentIDs []string `json:"environment_ids,omitempty" label:"Environment IDs" group:"Discovery" description:"Only discover these deployment environments, by ID. Leave empty to discover every deployment environment."`
-	ArtifactJobIDs []string `json:"artifact_job_ids,omitempty" label:"Artifact job IDs" group:"Discovery" description:"Jobs, by ID, whose latest successful run supplies an environment's artifacts. Leave empty to use the project's documentation job, or else the job with the newest successful run."`
+	ArtifactJobIDs []string `json:"artifact_job_ids,omitempty" label:"Artifact job IDs" group:"Discovery" description:"Jobs, by ID, whose latest successful run supplies an environment's artifacts. Set it to your production build job when several jobs run in one environment; left empty, the project's documentation job is used, or else the non-CI job with the newest successful run."`
 
 	IncludeCatalog    bool `json:"include_catalog" group:"Discovery" description:"Read catalog.json for column types and statistics, from a run that generated docs." default:"true"`
 	IncludeRunResults bool `json:"include_run_results" group:"Discovery" description:"Read run_results.json for each model's last run status." default:"false"`
@@ -66,7 +66,7 @@ type Config struct {
 	DiscoverSources   bool `json:"discover_sources" group:"Discovery" description:"Discover dbt sources." default:"true"`
 	DiscoverJobs      bool `json:"discover_jobs" group:"Discovery" description:"Discover projects, environments and jobs, with lineage from each job to the models it builds." default:"true"`
 
-	TargetZone string `json:"target_zone,omitempty" group:"Advanced" description:"Zone of the warehouse dbt builds into"`
+	TargetZone string `json:"target_zone,omitempty" group:"Advanced" description:"Marmot zone of the warehouse pipeline dbt builds into, such as prod-snowflake, so the tables merge with the ones that pipeline catalogs"`
 
 	// Tools bounds what the job tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the jobs tools may act on. Tools run only in a runner that allows them." hidden:"true"`

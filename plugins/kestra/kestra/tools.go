@@ -154,7 +154,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Targets:     []pluginsdk.TargetKind{kindFlow},
 			Params: []pluginsdk.ToolParam{
 				namespaceParam, flowIDParam,
-				{Name: "inputs", Description: "Inputs as a JSON object of input ID to value, such as {\"limit\": 10}. Inputs left out take their defaults", Type: pluginsdk.ParamString, MaxLength: maxInputsLength},
+				{Name: "inputs", Description: "Inputs as a JSON object of input ID to value, such as {\"limit\": 10}. Inputs left out take their defaults. FILE, SECRET, YAML, ION and FORM inputs cannot be set", Type: pluginsdk.ParamString, MaxLength: maxInputsLength},
 			},
 			// The execution runs whatever the flow does, which nothing can take back.
 			Reversibility: pluginsdk.ReversibilityIrreversible,

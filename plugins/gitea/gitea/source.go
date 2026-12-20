@@ -56,7 +56,7 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
 	// URL and Token are asked for only without a connection: connected, Marmot sets both from the connection before every run.
-	URL   string `json:"url,omitempty" label:"Server URL" description:"Address of the Gitea or Forgejo server, such as https://git.example.com. Plain http is accepted only for a server on this machine." show_when:"connection:unset"`
+	URL   string `json:"url,omitempty" label:"Server URL" description:"Address of the Gitea or Forgejo server, such as https://git.example.com, or its API address ending in /api/v1. Plain http is accepted only for a server on this machine." show_when:"connection:unset"`
 	Owner string `json:"owner" label:"Organisation or user" description:"The organisation or user whose repositories to discover, such as analytics." validate:"required"`
 	Token string `json:"token,omitempty" label:"Access token" description:"A Gitea or Forgejo access token. Discovery needs the read:repository, read:issue, read:organization and read:user scopes, and read:package for packages." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to Gitea" stores. It is not a credential: Marmot trades it for an OAuth access token and sets Token before each run. The plugin never sends it to Gitea, and refuses to run with a Connection but no Token.

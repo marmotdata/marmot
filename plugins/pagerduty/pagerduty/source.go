@@ -39,14 +39,14 @@ type Config struct {
 	Token string `json:"token,omitempty" label:"API key" description:"A PagerDuty REST API key. A read-only key is enough to catalog the account; tools that change incidents need a key with write access." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to PagerDuty" stores. It is not a credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"PagerDuty connection" description:"Set by Marmot when the pipeline is connected to PagerDuty." hidden:"true" sensitive:"true"`
-	Region string `json:"region,omitempty" label:"Region" description:"The PagerDuty service region your account is hosted in." validate:"omitempty,oneof=us eu" default:"us"`
+	Region     string `json:"region,omitempty" label:"Region" description:"The PagerDuty service region your account is hosted in: us for api.pagerduty.com, eu for api.eu.pagerduty.com." validate:"omitempty,oneof=us eu" default:"us"`
 
 	IncludeBusinessServices   bool `json:"include_business_services" group:"Discovery" label:"Business services" description:"Catalog business services." default:"true"`
 	IncludeTeams              bool `json:"include_teams" group:"Discovery" label:"Teams" description:"Catalog teams, with what each one holds." default:"true"`
 	IncludeEscalationPolicies bool `json:"include_escalation_policies" group:"Discovery" label:"Escalation policies" description:"Catalog escalation policies." default:"true"`
 	IncludeSchedules          bool `json:"include_schedules" group:"Discovery" label:"Schedules" description:"Catalog on-call schedules, without who is on call now." default:"true"`
 	IncludeIntegrations       bool `json:"include_integrations" group:"Discovery" label:"Integrations" description:"Catalog the integrations that send events to each service." default:"true"`
-	IncludeDependencies       bool `json:"include_dependencies" group:"Discovery" label:"Service dependencies" description:"Read service dependencies as lineage between services." default:"true"`
+	IncludeDependencies       bool `json:"include_dependencies" group:"Discovery" label:"Service dependencies" description:"Read service dependencies as lineage between services. This costs one request per service and business service." default:"true"`
 
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them."`
 }

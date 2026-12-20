@@ -101,11 +101,11 @@ type Config struct {
 	IncludeFiles       bool `json:"include_files" group:"Discovery" label:"Folders and files" description:"Catalog the folders and files in each document library." default:"true"`
 	IncludeLists       bool `json:"include_lists" group:"Discovery" label:"Lists" description:"Catalog each site's lists, with their columns." default:"true"`
 	IncludePages       bool `json:"include_pages" group:"Discovery" label:"Site pages" description:"Catalog each site's pages." default:"true"`
-	IncludePageContent bool `json:"include_page_content" group:"Discovery" label:"Page content as documentation" description:"Attach the text of each site page to it as documentation." default:"true"`
+	IncludePageContent bool `json:"include_page_content" group:"Discovery" label:"Page content as documentation" description:"Attach the text of each site page to it as documentation, up to 128 KiB per page." default:"true"`
 	IncludeTeamSites   bool `json:"include_team_sites" group:"Discovery" label:"Team sites" description:"Catalog the SharePoint site of each team, where its channel files are kept." default:"true"`
 	IncludeOwners      bool `json:"include_owners" group:"Discovery" label:"Owners" description:"Set the owners of teams and group sites from the Microsoft 365 group's owners, and of files, pages and lists from their author." default:"true"`
 
-	MaxFiles int `json:"max_files,omitempty" group:"Advanced" label:"Most files" description:"Stop listing folders and files after this many in one run." default:"10000" validate:"omitempty,min=1,max=200000"`
+	MaxFiles int `json:"max_files,omitempty" group:"Advanced" label:"Most files" description:"Stop listing folders and files after this many in one run. A run that reaches it logs a warning, and what lies beyond is not catalogued." default:"10000" validate:"omitempty,min=1,max=200000"`
 
 	// Tools bounds what tools may change. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`

@@ -25,7 +25,7 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
 
 	Host      string `json:"host" description:"Grafana URL, for example https://grafana.company.com" validate:"required,url"`
-	APIKey    string `json:"api_key,omitempty" label:"Service account token" description:"Token of a Grafana service account" sensitive:"true"`
+	APIKey    string `json:"api_key,omitempty" label:"Service account token" description:"Token of a Grafana service account with the Viewer role, starting glsa_" sensitive:"true"`
 	TokenFile string `json:"token_file,omitempty" file:"true" label:"Token file" description:"Path to a file holding a token, read on every request, such as a runner's own Kubernetes service account token that Grafana's JWT sign-in trusts"`
 	// Audience signs in with Marmot's own identity: the host mints a
 	// token on every call, which Grafana's JWT sign-in verifies against
@@ -122,7 +122,7 @@ func Meta() pluginsdk.Meta {
 // grafanaTrust is what a Grafana admin sets so Grafana's JWT sign-in
 // accepts this pipeline's tokens: Marmot's keys and issuer, this Grafana as
 // the audience, and this pipeline as the only subject, signing in as a
-// Viewer. The host fills in the placeholders. The role is join('', ['Viewer'])
+// Viewer. The host fills in the placeholders. The role is join(”, ['Viewer'])
 // rather than the literal 'Viewer': grafana.ini strips a value's outer quotes,
 // which leaves Viewer as a claim name that never matches, so strict sign-in fails.
 var grafanaTrust = []pluginsdk.TrustStep{

@@ -300,7 +300,7 @@ func TestSiteRef(t *testing.T) {
 		"https://user@contoso.sharepoint.com/sites/x":         "",
 		"https://contoso.sharepoint.com/sites/x?a=b":          "",
 		"https://contoso.sharepoint.com:8443/sites/x":         "",
-		"contoso":                                             "",
+		"contoso": "",
 	} {
 		got, err := siteRef(in)
 		if want == "" {
@@ -314,17 +314,17 @@ func TestSiteRef(t *testing.T) {
 
 func TestHTMLToText(t *testing.T) {
 	for in, want := range map[string]string{
-		"<p>Hello <b>world</b></p><p>Second</p>":                       "Hello world\n\nSecond",
-		"<h1>Title</h1>text<br>more":                                   "# Title\n\ntext\nmore",
-		"<ol><li>a</li><li>b</li></ol>":                                "- a\n- b",
-		`<a href="javascript:alert(1)">click</a>`:                       "click",
-		`<a href="https://x.example/a">https://x.example/a</a>`:         "https://x.example/a",
-		"<script>steal()</script><style>p{}</style>kept":               "kept",
-		"&lt;at&gt;everyone&lt;/at&gt; &amp; more":                     "<at>everyone</at> & more",
-		"<div>  spaced\n\n   out  </div>":                              "spaced out",
-		"<p>a</p><p></p><p></p><p>b</p>":                               "a\n\nb",
-		"<table><tr><td>x</td><td>y</td></tr></table>":                 "x y",
-		"line\u0007bell":                                               "linebell",
+		"<p>Hello <b>world</b></p><p>Second</p>":                "Hello world\n\nSecond",
+		"<h1>Title</h1>text<br>more":                            "# Title\n\ntext\nmore",
+		"<ol><li>a</li><li>b</li></ol>":                         "- a\n- b",
+		`<a href="javascript:alert(1)">click</a>`:               "click",
+		`<a href="https://x.example/a">https://x.example/a</a>`: "https://x.example/a",
+		"<script>steal()</script><style>p{}</style>kept":        "kept",
+		"&lt;at&gt;everyone&lt;/at&gt; &amp; more":              "<at>everyone</at> & more",
+		"<div>  spaced\n\n   out  </div>":                       "spaced out",
+		"<p>a</p><p></p><p></p><p>b</p>":                        "a\n\nb",
+		"<table><tr><td>x</td><td>y</td></tr></table>":          "x y",
+		"line\u0007bell":                                        "linebell",
 	} {
 		assert.Equal(t, want, htmlToText(in), in)
 	}

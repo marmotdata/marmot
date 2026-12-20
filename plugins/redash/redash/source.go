@@ -43,10 +43,10 @@ type Config struct {
 
 	IncludeQueries     bool `json:"include_queries" group:"Discovery" description:"Whether to catalog saved queries" default:"true"`
 	IncludeDataSources bool `json:"include_data_sources" group:"Discovery" description:"Whether to catalog data sources" default:"true"`
-	IncludeArchived    bool `json:"include_archived" group:"Discovery" description:"Whether to include archived dashboards and queries" default:"false"`
+	IncludeArchived    bool `json:"include_archived" group:"Discovery" description:"Whether to include archived queries. The Redash API never returns archived dashboards." default:"false"`
 	IncludeDrafts      bool `json:"include_drafts" group:"Discovery" description:"Whether to include unpublished dashboards and queries" default:"true"`
 
-	DiscoverLineage bool `json:"discover_lineage" group:"Discovery" description:"Whether to link dashboards, charts, queries and the tables they read" default:"true"`
+	DiscoverLineage bool `json:"discover_lineage" group:"Discovery" description:"Whether to link dashboards, charts, queries and the tables they read. Table lineage rides on the queries, so it needs include_queries." default:"true"`
 
 	PageSize int `json:"page_size" group:"Advanced" description:"Results to request per API page" default:"100" validate:"omitempty,min=1,max=250"`
 }

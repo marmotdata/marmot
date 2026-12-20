@@ -146,7 +146,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolCountObjects, Version: 1,
 			Title:       "Count objects",
-			Description: "Counts a collection's objects, optionally only those where one property compares to a value. The value is read as the property's own type.",
+			Description: "Counts a collection's objects, optionally only those where one text, UUID, int, number, boolean or date property compares to a value read as that type. Other properties, such as cross-references, are refused, and IsNull needs the collection to index null values.",
 			Targets:     []pluginsdk.TargetKind{kindCollection},
 			Params: []pluginsdk.ToolParam{
 				collectionParam,
@@ -161,7 +161,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolCreateBackup, Version: 1,
 			Title:       "Back up a collection",
-			Description: "Starts a backup of one collection to the instance's backup module and waits briefly for it to finish. Refused when no backup module is enabled or another backup is running.",
+			Description: "Starts a backup of one collection, named after it and the task run, to the instance's backup module and waits up to 30 seconds for it to finish. Refused when no backup module is enabled or another backup is running.",
 			Targets:     []pluginsdk.TargetKind{kindCollection},
 			Params:      []pluginsdk.ToolParam{collectionParam},
 			// The collection is untouched; the backup only adds a copy in the backup store.
@@ -171,7 +171,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolShardReadOnly, Version: 1,
 			Title:       "Mark a shard read-only",
-			Description: "Marks a READY shard of a collection READONLY, so writes to it fail until it is marked ready. Undone by set_shard_ready.",
+			Description: "Marks a READY shard of a collection without multi-tenancy READONLY, so writes to it fail until it is marked ready. Undone by set_shard_ready.",
 			Targets:     []pluginsdk.TargetKind{kindShard},
 			Params:      []pluginsdk.ToolParam{collectionParam, shardParam},
 			// Reversible, but writes to the shard fail meanwhile.
@@ -182,7 +182,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolShardReady, Version: 1,
 			Title:         "Mark a shard ready",
-			Description:   "Marks a READONLY shard of a collection READY, so it takes writes again, such as after Weaviate made it read-only when the disk filled. Undone by set_shard_readonly.",
+			Description:   "Marks a READONLY shard of a collection without multi-tenancy READY, so it takes writes again, such as after Weaviate made it read-only when the disk filled. Undone by set_shard_readonly.",
 			Targets:       []pluginsdk.TargetKind{kindShard},
 			Params:        []pluginsdk.ToolParam{collectionParam, shardParam},
 			Reversibility: pluginsdk.ReversibilityReversible,

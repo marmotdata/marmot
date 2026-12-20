@@ -36,7 +36,7 @@ func TriggerSpecs() []pluginsdk.TriggerSpec {
 			Name:        triggerDeliveryFailed,
 			Version:     1,
 			Title:       "Scheduled delivery failed",
-			Description: "Polls Lightdash and fires once for each failed or partly failed run of a scheduled delivery that happens while the trigger runs.",
+			Description: "Polls Lightdash and fires once for each failed or partly failed run of a scheduled delivery that happens while the trigger runs, read from the latest 100 runs of each project.",
 			Targets:     []pluginsdk.TargetKind{kindScheduler},
 			Conditions:  []string{conditionRunFailed},
 			Params:      []pluginsdk.ToolParam{intervalParam},

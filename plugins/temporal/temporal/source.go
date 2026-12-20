@@ -44,7 +44,7 @@ type Config struct {
 	ServerName        string `json:"server_name,omitempty" group:"Authentication" label:"TLS server name" description:"Name to check the server's certificate against, when it differs from the host in the address."`
 
 	IncludeSchedules      bool `json:"include_schedules" group:"Discovery" label:"Schedules" description:"Catalog schedules, with the workflow type each one starts." default:"true"`
-	IncludeWorkflowTypes  bool `json:"include_workflow_types" group:"Discovery" label:"Workflow types" description:"Catalog the workflow types that ran recently or are still running." default:"true"`
+	IncludeWorkflowTypes  bool `json:"include_workflow_types" group:"Discovery" label:"Workflow types" description:"Catalog the workflow types that ran within the lookback, are still running or that a schedule starts." default:"true"`
 	IncludeTaskQueues     bool `json:"include_task_queues" group:"Discovery" label:"Task queues" description:"Catalog the task queues that workflows, schedules and Nexus endpoints use." default:"true"`
 	IncludeNexusEndpoints bool `json:"include_nexus_endpoints" group:"Discovery" label:"Nexus endpoints" description:"Catalog the server's Nexus endpoints. Temporal Cloud manages endpoints in its own API, so leave this off there." default:"false"`
 	LookbackDays          int  `json:"workflow_lookback_days,omitempty" group:"Discovery" label:"Workflow lookback (days)" description:"How far back to look for workflow executions when finding workflow types. Running executions count whenever they started." default:"30" validate:"omitempty,min=1,max=365"`

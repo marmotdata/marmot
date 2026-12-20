@@ -42,7 +42,7 @@ const (
 const channelPattern = `#[^\s#<>@:,]{1,100}`
 
 var channelParam = pluginsdk.ToolParam{
-	Name: "channel", Description: "Channel to post in, by name with its #, such as #sales",
+	Name: "channel", Description: "Text or announcement channel to post in, by name with its #, such as #sales. It must be one the pipeline catalogs, and a name two channels share is refused",
 	Type: pluginsdk.ParamString, Required: true, MaxLength: 101, Pattern: channelPattern,
 }
 

@@ -56,7 +56,7 @@ type Config struct {
 	User     string `json:"user" description:"Username for authentication; with a client certificate, the user whose ssl_certificates match the certificate's common name" validate:"required"`
 	Password string `json:"password" description:"Password for authentication; leave empty to sign in with a client certificate" sensitive:"true"`
 	Database string `json:"database" description:"Default database to connect to" default:"default"`
-	Secure   bool   `json:"secure" group:"Authentication" description:"Use TLS/SSL connection" default:"true"`
+	Secure   bool   `json:"secure" group:"Authentication" description:"Connect over TLS. On unless set to false, so a server that only speaks plaintext needs secure: false" default:"true"`
 
 	CAFile     string `json:"ca_file,omitempty" file:"true" group:"Authentication" label:"CA file" description:"Path to a PEM file of the CA certificates that signed the server certificate; the system's CAs when empty" show_when:"secure:true"`
 	CertFile   string `json:"cert_file,omitempty" file:"true" group:"Authentication" label:"Client certificate file" description:"Path to the PEM client certificate to sign in with, read again on every new connection so renewals need no restart" show_when:"secure:true"`

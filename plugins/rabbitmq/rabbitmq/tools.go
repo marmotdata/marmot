@@ -96,7 +96,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolUnbindQueue, Version: 1,
 			Title:       "Unbind a queue from an exchange",
-			Description: "Removes the binding with this routing key and no arguments between an exchange and a queue. Undone by binding it again.",
+			Description: "Removes the binding with this routing key and no arguments between an exchange and a queue; messages the exchange receives meanwhile are not routed to the queue. Undone by binding it again.",
 			Targets:     []pluginsdk.TargetKind{kindBinding},
 			Params:      bindingParams,
 			// The binding comes back exactly, but messages published while it is gone are not routed to the queue.
@@ -107,7 +107,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolPurgeQueue, Version: 1,
 			Title:         "Purge a queue",
-			Description:   "Deletes every ready message in a classic or quorum queue. Messages delivered and not yet acknowledged stay. Refused for streams.",
+			Description:   "Deletes every ready message in a classic or quorum queue, including messages that arrive after the plan; messages delivered and not yet acknowledged stay. Needs allow_purge in the tools settings and is refused for streams.",
 			Targets:       []pluginsdk.TargetKind{kindQueue},
 			Params:        []pluginsdk.ToolParam{vhostParam, queueParam},
 			Reversibility: pluginsdk.ReversibilityIrreversible,

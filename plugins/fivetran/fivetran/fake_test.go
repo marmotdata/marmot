@@ -161,4 +161,3 @@ func baseConfig(extra map[string]any) pluginsdk.RawConfig {
 	}
 	return c
 }
-

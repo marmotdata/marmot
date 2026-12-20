@@ -82,7 +82,7 @@ type Config struct {
 
 	Workspaces                []string `json:"workspaces,omitempty" group:"Discovery" description:"IDs of the workspaces to scan. Leave empty to scan every active workspace in the tenant."`
 	IncludePersonalWorkspaces bool     `json:"include_personal_workspaces" group:"Discovery" label:"Personal workspaces" description:"Also scan the personal workspaces of users. Used only when workspaces is empty." default:"false"`
-	IncludeTables             bool     `json:"include_tables" group:"Discovery" label:"Semantic model tables" description:"Catalog the tables of each semantic model, with their columns and measures, and lineage from the tables they read." default:"true"`
+	IncludeTables             bool     `json:"include_tables" group:"Discovery" label:"Semantic model tables" description:"Catalog the tables of each semantic model, with their columns, measures and Power Query expression. When off, the warehouse tables they read feed the semantic model directly." default:"true"`
 
 	ScanTimeoutSeconds int `json:"scan_timeout_seconds,omitempty" group:"Advanced" label:"Scan timeout (seconds)" description:"How long to wait for Power BI to finish scanning each batch of up to 100 workspaces." default:"600" validate:"omitempty,min=30,max=3600"`
 

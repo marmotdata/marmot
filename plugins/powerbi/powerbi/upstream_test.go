@@ -62,10 +62,10 @@ func TestDatabaseMRNPerType(t *testing.T) {
 
 func TestParseExpression(t *testing.T) {
 	cases := map[string]tableRef{
-		"let\n Source = Sql.Database(\"srv\", \"Sales\"),\n dbo_Orders = Source{[Schema=\"dbo\",Item=\"Orders\"]}[Data]\nin\n dbo_Orders": {Kind: kindSQLServer, Server: "srv", Database: "Sales", Schema: "dbo", Name: "Orders"},
-		"let Source = PostgreSQL.Database(\"pg:5432\", \"shop\"), t = Source{[Schema=\"public\", Item=\"order \"\"lines\"\"\"]}[Data] in t":   {Kind: kindPostgreSQL, Server: "pg:5432", Database: "shop", Schema: "public", Name: `order "lines"`},
-		"let Source = MySQL.Database(\"mysql\", \"shop\", [ReturnSingleDatabase=true]), t = Source{[Schema=\"shop\",Item=\"orders\"]}[Data] in t": {Kind: kindMySQL, Server: "mysql", Database: "shop", Schema: "shop", Name: "orders"},
-		"let Source = GoogleBigQuery.Database(), #\"kelp-prod\" = Source{[Name=\"kelp-prod\"]}[Data], s = #\"kelp-prod\"{[Name=\"sales\",Kind=\"Schema\"]}[Data], t = s{[Name=\"orders\",Kind=\"Table\"]}[Data] in t": {Kind: kindBigQuery, Database: "kelp-prod", Schema: "sales", Name: "orders"},
+		"let\n Source = Sql.Database(\"srv\", \"Sales\"),\n dbo_Orders = Source{[Schema=\"dbo\",Item=\"Orders\"]}[Data]\nin\n dbo_Orders":                                                                                                             {Kind: kindSQLServer, Server: "srv", Database: "Sales", Schema: "dbo", Name: "Orders"},
+		"let Source = PostgreSQL.Database(\"pg:5432\", \"shop\"), t = Source{[Schema=\"public\", Item=\"order \"\"lines\"\"\"]}[Data] in t":                                                                                                           {Kind: kindPostgreSQL, Server: "pg:5432", Database: "shop", Schema: "public", Name: `order "lines"`},
+		"let Source = MySQL.Database(\"mysql\", \"shop\", [ReturnSingleDatabase=true]), t = Source{[Schema=\"shop\",Item=\"orders\"]}[Data] in t":                                                                                                     {Kind: kindMySQL, Server: "mysql", Database: "shop", Schema: "shop", Name: "orders"},
+		"let Source = GoogleBigQuery.Database(), #\"kelp-prod\" = Source{[Name=\"kelp-prod\"]}[Data], s = #\"kelp-prod\"{[Name=\"sales\",Kind=\"Schema\"]}[Data], t = s{[Name=\"orders\",Kind=\"Table\"]}[Data] in t":                                 {Kind: kindBigQuery, Database: "kelp-prod", Schema: "sales", Name: "orders"},
 		"let Source = DatabricksMultiCloud.Catalogs(\"host\", \"/sql/1.0/warehouses/a\", []), c = Source{[Name=\"main\",Kind=\"Database\"]}[Data], s = c{[Name=\"sales\",Kind=\"Schema\"]}[Data], t = s{[Name=\"orders\",Kind=\"Table\"]}[Data] in t": {Kind: kindDatabricks, Server: "host", Database: "main", Schema: "sales", Name: "orders"},
 	}
 	for expr, want := range cases {
@@ -85,8 +85,8 @@ func TestParseExpression(t *testing.T) {
 
 func TestResolveTableThroughASharedExpression(t *testing.T) {
 	shared := map[string]string{
-		"Revenues":       "let\n    Source = Sql.Database(\"sqlserver.database.windows.net\", \"DB\"),\n    RevenuesTable = Source{[Schema=\"DB_SCHEMA\",Item=\"DB_SCHEMA_ITEM\"]}[Data]\nin\n    RevenuesTable",
-		"Quoted name":    "let Source = Snowflake.Databases(\"a\",\"w\"), d = Source{[Name=\"D\",Kind=\"Database\"]}[Data], s = d{[Name=\"S\",Kind=\"Schema\"]}[Data], t = s{[Name=\"T\",Kind=\"Table\"]}[Data] in t",
+		"Revenues":      "let\n    Source = Sql.Database(\"sqlserver.database.windows.net\", \"DB\"),\n    RevenuesTable = Source{[Schema=\"DB_SCHEMA\",Item=\"DB_SCHEMA_ITEM\"]}[Data]\nin\n    RevenuesTable",
+		"Quoted name":   "let Source = Snowflake.Databases(\"a\",\"w\"), d = Source{[Name=\"D\",Kind=\"Database\"]}[Data], s = d{[Name=\"S\",Kind=\"Schema\"]}[Data], t = s{[Name=\"T\",Kind=\"Table\"]}[Data] in t",
 		"RevenuesParam": "\"value\" meta [IsParameterQuery=true]",
 	}
 	ref, ok := resolveTable("let\n    Source = Revenues,\n    Param = RevenuesParam\nin\n    Source", shared)

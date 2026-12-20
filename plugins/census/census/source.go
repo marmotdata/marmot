@@ -34,7 +34,7 @@ type Config struct {
 
 	DiscoverLineage      bool `json:"discover_lineage" group:"Discovery" label:"Lineage" description:"Link warehouse tables, datasets, segments, syncs and destination objects." default:"true"`
 	IncludeColumnLineage bool `json:"include_column_lineage" group:"Discovery" label:"Column lineage" description:"Link source columns to the destination fields each sync maps them to." default:"true"`
-	IncludeSegments      bool `json:"include_segments" group:"Discovery" label:"Segments" description:"Catalogue the segments of each source." default:"true"`
+	IncludeSegments      bool `json:"include_segments" group:"Discovery" label:"Segments" description:"Catalogue the segments of each source. Turn it off if your Census plan has no segments." default:"true"`
 
 	SourceZones map[string]string `json:"source_zones,omitempty" group:"Advanced" label:"Source zones" description:"Marmot zone of each source's warehouse, as source ID or name to zone. Without it, warehouses reached by host carry the host as a hint."`
 	PageSize    int               `json:"page_size,omitempty" group:"Advanced" label:"Page size" description:"Items asked for per page when listing from Census." default:"100" validate:"omitempty,min=1,max=100"`

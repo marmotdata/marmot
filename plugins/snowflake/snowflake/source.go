@@ -46,7 +46,7 @@ type Config struct {
 
 	// User, PrivateKey, Token and TokenType are asked for only without a connection: connected, Marmot sets Token to an OAuth access token from the Snowflake connection before every run.
 	User       string `json:"user,omitempty" label:"User" description:"The Snowflake user to sign in as with a key pair." show_when:"connection:unset"`
-	PrivateKey string `json:"private_key,omitempty" group:"Authentication" label:"Private key" description:"The user's unencrypted RSA private key in PEM form, for key-pair authentication." sensitive:"true" show_when:"connection:unset"`
+	PrivateKey string `json:"private_key,omitempty" group:"Authentication" label:"Private key" description:"The user's unencrypted RSA private key in PEM form, whose public key is set with ALTER USER ... SET RSA_PUBLIC_KEY. Encrypted keys are refused." sensitive:"true" show_when:"connection:unset"`
 	Token      string `json:"token,omitempty" group:"Authentication" label:"Token" description:"A programmatic access token or an OAuth access token, to sign in without a key pair." sensitive:"true" show_when:"connection:unset"`
 	TokenType  string `json:"token_type,omitempty" group:"Authentication" label:"Token type" description:"Whether the token is a programmatic access token or an OAuth access token." default:"programmatic_access_token" validate:"omitempty,oneof=programmatic_access_token oauth" show_when:"token:set"`
 	// Connection is what "Connect to Snowflake" stores. It is not a credential: Marmot trades it for an OAuth access token and sets Token.
@@ -66,8 +66,8 @@ type Config struct {
 	IncludeDynamicTables bool `json:"include_dynamic_tables" group:"Discovery" label:"Dynamic table settings" description:"Read each dynamic table's target lag, refresh mode and warehouse." default:"true"`
 	IncludeFunctions     bool `json:"include_functions" group:"Discovery" label:"Functions and procedures" description:"Catalogue user-defined functions and stored procedures." default:"true"`
 	IncludeWarehouses    bool `json:"include_warehouses" group:"Discovery" label:"Warehouses" description:"Catalogue warehouses." default:"true"`
-	IncludeTags          bool `json:"include_tags" group:"Discovery" label:"Object tags" description:"Read object and column tags from the account usage views." default:"true"`
-	IncludeLineage       bool `json:"include_lineage" group:"Discovery" label:"Lineage" description:"Read lineage from object dependencies and access history in the account usage views." default:"true"`
+	IncludeTags          bool `json:"include_tags" group:"Discovery" label:"Object tags" description:"Read object and column tags from the account usage views. Without IMPORTED PRIVILEGES ON DATABASE SNOWFLAKE, turn this off or the run fails." default:"true"`
+	IncludeLineage       bool `json:"include_lineage" group:"Discovery" label:"Lineage" description:"Read lineage from object dependencies and access history in the account usage views. Without IMPORTED PRIVILEGES ON DATABASE SNOWFLAKE, turn this off or the run fails." default:"true"`
 
 	URL              string `json:"url,omitempty" group:"Advanced" label:"Account URL" description:"The address to reach Snowflake at, such as a private connectivity address. Leave empty for the account's own address."`
 	StatementTimeout int    `json:"statement_timeout_seconds,omitempty" group:"Advanced" label:"Statement timeout in seconds" description:"How long Snowflake may run one statement before cancelling it." default:"300" validate:"omitempty,min=1,max=3600"`

@@ -69,7 +69,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolSendMessage,
 			Version: 1,
 			Title:   "Send a message",
-			Description: "Posts a message to a Slack channel as the app. A title adds a header, and url a link under it. Mentions in the text never ping anyone. " +
+			Description: "Posts a message as the app to an unarchived channel the pipeline keeps, never a direct message, with a footer naming the task run. A title adds a header and url a link under it, and mentions in the text never ping anyone. " +
 				"Undone by deleting the message, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -86,7 +86,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolPostReport,
 			Version: 1,
 			Title:   "Post a report",
-			Description: "Posts a report to a Slack channel: a header, a markdown body and an optional table of fields, such as today's figures. Mentions never ping anyone. " +
+			Description: "Posts a report to an unarchived channel the pipeline keeps, never a direct message, with a footer naming the task run: a header, a markdown body and an optional table of fields, such as today's figures. Mentions never ping anyone. " +
 				"Undone by deleting the report, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -107,7 +107,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolDeleteMessage,
 			Version:     1,
 			Title:       "Delete a posted message",
-			Description: "Deletes a message send_message or post_report posted, named by the channel, message and receipt they returned. Undone by posting a plain message's text again, when the app can read the channel's history.",
+			Description: "Deletes a message send_message or post_report posted, named by the channel, message and receipt they returned, so it cannot delete anyone else's message. A post made before the app's token rotated must be deleted in Slack. Undone by posting a plain message's text again, when the app can read the channel's history.",
 			Targets:     []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
 				// C and G ids only: a direct message's id starts with D.

@@ -34,11 +34,11 @@ type Config struct {
 
 	OIDCClientID     string   `json:"oidc_client_id,omitempty" group:"Authentication" label:"OIDC client ID" description:"Client ID of an OIDC client allowed to sign in to Weaviate with the client credentials flow."`
 	OIDCClientSecret string   `json:"oidc_client_secret,omitempty" group:"Authentication" label:"OIDC client secret" description:"Secret of the OIDC client." sensitive:"true"`
-	OIDCScopes       []string `json:"oidc_scopes,omitempty" group:"Authentication" label:"OIDC scopes" description:"Scopes to ask the identity provider for. Leave empty for the scopes Weaviate advertises."`
+	OIDCScopes       []string `json:"oidc_scopes,omitempty" group:"Authentication" label:"OIDC scopes" description:"Scopes to ask the identity provider for, such as <client-id>/.default on Microsoft Entra ID. Leave empty for the scopes Weaviate advertises."`
 	OIDCTokenURL     string   `json:"oidc_token_url,omitempty" group:"Authentication" label:"OIDC token URL" description:"Token endpoint of the identity provider. Leave empty to find it from Weaviate's OIDC settings."`
 
 	IncludeAliases bool `json:"include_aliases" group:"Discovery" label:"Aliases" description:"Catalog aliases, each linked to the collection it points at." default:"true"`
-	IncludeTenants bool `json:"include_tenants" group:"Discovery" label:"Tenants" description:"List the tenants of multi-tenant collections in their metadata." default:"true"`
+	IncludeTenants bool `json:"include_tenants" group:"Discovery" label:"Tenants" description:"List the tenants of multi-tenant collections in their metadata, with each one's activity status unless the collection activates tenants automatically, since a read would change it." default:"true"`
 	MaxTenants     int  `json:"max_tenants,omitempty" group:"Discovery" label:"Tenants listed" description:"Most tenants listed per collection, in name order." default:"100" validate:"omitempty,min=1,max=10000"`
 
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Which collections and aliases tools may change. Tools run only in a runner that allows them."`

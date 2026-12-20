@@ -32,7 +32,7 @@ func TriggerSpecs() []pluginsdk.TriggerSpec {
 			Name:        triggerClusterUnhealthy,
 			Version:     1,
 			Title:       "Shard read-only or node unhealthy",
-			Description: "Polls Weaviate and fires once when a shard becomes READONLY, as Weaviate does when a disk fills, or when a node stops reporting HEALTHY. It clears when the shard is READY or the node HEALTHY again, so a later change fires again.",
+			Description: "Polls Weaviate and fires once when a shard becomes READONLY, as Weaviate does when a disk fills, or when a node stops reporting HEALTHY. It clears when the shard is READY or the node HEALTHY again, so a later change fires again; a COLD tenant's shard never fires.",
 			Targets:     []pluginsdk.TargetKind{kindShard, kindNode},
 			Conditions:  unhealthyConditions,
 			Params: []pluginsdk.ToolParam{

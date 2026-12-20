@@ -42,13 +42,13 @@ type fake struct {
 	fail map[string]int
 
 	teams, policies, schedules, services, business []map[string]any
-	dependencies                                     map[string][]map[string]any
-	incidents                                        map[string]map[string]any
-	notes                                            map[string][]map[string]any
-	logEntries                                       map[string][]map[string]any
-	accountLog                                       []map[string]any
-	windows                                          map[string]map[string]any
-	nextID                                           int
+	dependencies                                   map[string][]map[string]any
+	incidents                                      map[string]map[string]any
+	notes                                          map[string][]map[string]any
+	logEntries                                     map[string][]map[string]any
+	accountLog                                     []map[string]any
+	windows                                        map[string]map[string]any
+	nextID                                         int
 }
 
 func pdRef(id, typ, summary string) map[string]any {

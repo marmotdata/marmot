@@ -219,11 +219,11 @@ func TestValidate(t *testing.T) {
 	require.NoError(t, err, "a connected pipeline needs no app registration")
 
 	for name, cfg := range map[string]pluginsdk.RawConfig{
-		"nothing":       {},
-		"bad client":    secretConfig(map[string]any{"client_id": "not-a-uuid"}),
-		"bad workspace": secretConfig(map[string]any{"workspaces": []any{"sales"}}),
-		"bad tools":     secretConfig(map[string]any{"tools": map[string]any{"workspaces": []any{"x"}}}),
-		"timeout":       secretConfig(map[string]any{"scan_timeout_seconds": 5}),
+		"nothing":                 {},
+		"bad client":              secretConfig(map[string]any{"client_id": "not-a-uuid"}),
+		"bad workspace":           secretConfig(map[string]any{"workspaces": []any{"sales"}}),
+		"bad tools":               secretConfig(map[string]any{"tools": map[string]any{"workspaces": []any{"x"}}}),
+		"timeout":                 secretConfig(map[string]any{"scan_timeout_seconds": 5}),
 		"federated domain tenant": {"tenant_id": "contoso.onmicrosoft.com", "client_id": testClient},
 	} {
 		_, err := s.Validate(cfg)

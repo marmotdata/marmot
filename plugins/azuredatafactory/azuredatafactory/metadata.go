@@ -61,21 +61,21 @@ type DatasetFields struct {
 // LinkedServiceFields represents Azure Data Factory linked service metadata fields
 // +marmot:metadata
 type LinkedServiceFields struct {
-	Factory             string `json:"factory" metadata:"factory" description:"Factory holding the linked service"`
-	ResourceGroup       string `json:"resource_group" metadata:"resource_group" description:"Resource group of the factory"`
-	LinkedServiceType   string `json:"linked_service_type" metadata:"linked_service_type" description:"Linked service type, such as AzureSqlDatabase or Snowflake"`
-	IntegrationRuntime  string `json:"integration_runtime" metadata:"integration_runtime" description:"Integration runtime it connects through"`
-	Server              string `json:"server" metadata:"server" description:"Server or host it connects to"`
-	Port                string `json:"port" metadata:"port" description:"Port it connects to"`
-	Database            string `json:"database" metadata:"database" description:"Database it connects to"`
-	URL                 string `json:"url" metadata:"url" description:"Endpoint URL it connects to"`
-	AccountIdentifier   string `json:"account_identifier" metadata:"account_identifier" description:"Snowflake account identifier"`
-	Warehouse           string `json:"warehouse" metadata:"warehouse" description:"Snowflake warehouse"`
-	Domain              string `json:"domain" metadata:"domain" description:"Databricks workspace URL"`
-	WorkspaceResourceID string `json:"workspace_resource_id" metadata:"workspace_resource_id" description:"Databricks workspace resource ID"`
-	ProjectID           string `json:"project_id" metadata:"project_id" description:"Google Cloud project"`
-	AccountKind         string `json:"account_kind" metadata:"account_kind" description:"Storage account kind"`
-	AuthenticationType  string `json:"authentication_type" metadata:"authentication_type" description:"How it authenticates, never with the credential itself"`
+	Factory             string   `json:"factory" metadata:"factory" description:"Factory holding the linked service"`
+	ResourceGroup       string   `json:"resource_group" metadata:"resource_group" description:"Resource group of the factory"`
+	LinkedServiceType   string   `json:"linked_service_type" metadata:"linked_service_type" description:"Linked service type, such as AzureSqlDatabase or Snowflake"`
+	IntegrationRuntime  string   `json:"integration_runtime" metadata:"integration_runtime" description:"Integration runtime it connects through"`
+	Server              string   `json:"server" metadata:"server" description:"Server or host it connects to"`
+	Port                string   `json:"port" metadata:"port" description:"Port it connects to"`
+	Database            string   `json:"database" metadata:"database" description:"Database it connects to"`
+	URL                 string   `json:"url" metadata:"url" description:"Endpoint URL it connects to"`
+	AccountIdentifier   string   `json:"account_identifier" metadata:"account_identifier" description:"Snowflake account identifier"`
+	Warehouse           string   `json:"warehouse" metadata:"warehouse" description:"Snowflake warehouse"`
+	Domain              string   `json:"domain" metadata:"domain" description:"Databricks workspace URL"`
+	WorkspaceResourceID string   `json:"workspace_resource_id" metadata:"workspace_resource_id" description:"Databricks workspace resource ID"`
+	ProjectID           string   `json:"project_id" metadata:"project_id" description:"Google Cloud project"`
+	AccountKind         string   `json:"account_kind" metadata:"account_kind" description:"Storage account kind"`
+	AuthenticationType  string   `json:"authentication_type" metadata:"authentication_type" description:"How it authenticates, never with the credential itself"`
 	Annotations         []string `json:"annotations" metadata:"annotations" description:"Annotations on the linked service"`
 }
 

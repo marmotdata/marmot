@@ -33,7 +33,7 @@ type Config struct {
 
 	UseDataLineageAPI bool   `json:"use_data_lineage_api" group:"Discovery" label:"Data Lineage API" description:"Also read the table lineage Google Cloud's Data Lineage API recorded for the tables Dataform builds and reads, including jobs Dataform did not run. Needs the Data Lineage API enabled." default:"false"`
 	LineageLocation   string `json:"lineage_location,omitempty" group:"Advanced" label:"Data Lineage location" description:"Location the Data Lineage API keeps BigQuery lineage in, such as us or eu, which is the location of the datasets. Defaults to the Dataform location."`
-	MaxLineageLinks   int    `json:"max_lineage_links,omitempty" group:"Advanced" label:"Most Data Lineage links" description:"Stop reading Data Lineage links after this many in one run." default:"1000" validate:"omitempty,min=1,max=10000"`
+	MaxLineageLinks   int    `json:"max_lineage_links,omitempty" group:"Advanced" label:"Most Data Lineage links" description:"Stop reading Data Lineage links after this many in one run, with a warning in the log." default:"1000" validate:"omitempty,min=1,max=10000"`
 	BigQueryZone      string `json:"bigquery_zone,omitempty" group:"Advanced" label:"BigQuery zone" description:"Zone of the BigQuery pipeline that catalogs the same tables, so both describe one asset. Leave empty when that pipeline has no zone."`
 
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"Which workflow configs tools may run and cancel. Tools run only in a runner that allows them."`

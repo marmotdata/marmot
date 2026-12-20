@@ -47,7 +47,7 @@ type Config struct {
 	AppID             string `json:"app_id,omitempty" label:"GitHub App ID" description:"The ID or client ID of a GitHub App to sign in as, instead of an access token." show_when:"token:unset" hidden:"true"`
 	AppPrivateKeyFile string `json:"app_private_key_file,omitempty" file:"true" label:"GitHub App private key file" description:"Path to the App's private key (PEM) where the pipeline runs, read again whenever the file changes." show_when:"token:unset" hidden:"true"`
 	InstallationID    int64  `json:"installation_id,omitempty" label:"Installation ID" description:"The App installation to use; leave empty to use the App's installation on the organisation." show_when:"token:unset" hidden:"true"`
-	LimitPermissions  bool   `json:"limit_permissions" label:"Request only needed permissions" description:"Ask for installation tokens that hold only the permissions the enabled features need." default:"true" show_when:"app_id:set" hidden:"true"`
+	LimitPermissions  bool   `json:"limit_permissions" label:"Request only needed permissions" description:"Ask for installation tokens that hold only the permissions the enabled features need, failing the run with the name of any permission the App lacks." default:"true" show_when:"app_id:set" hidden:"true"`
 	// Connection is what "Connect to GitHub" stores. It is not a
 	// credential: before each run Marmot trades it for a token through the
 	// GitHub App that issued it and sets Token. The plugin never sends it
@@ -68,7 +68,7 @@ type Config struct {
 	IncludePrivate  bool     `json:"include_private" group:"What to include" label:"Private repositories" description:"Include private and internal repositories the token can read." default:"false"`
 	IncludeArchived bool     `json:"include_archived" group:"What to include" label:"Archived repositories" description:"Include archived repositories." default:"false" show_when:"connection:unset"`
 	IncludeReadme   bool     `json:"include_readme" group:"What to include" label:"README as documentation" description:"Attach each repository's README to it as documentation." default:"true"`
-	IncludeOwners   bool     `json:"include_codeowners" group:"What to include" label:"Owners from CODEOWNERS" description:"Set each repository's owners from its CODEOWNERS file." default:"false"`
+	IncludeOwners   bool     `json:"include_codeowners" group:"What to include" label:"Owners from CODEOWNERS" description:"Set each repository's owners to the owners of the catch-all * rule in its CODEOWNERS file." default:"false"`
 
 	IncludeBranches     bool   `json:"include_branches" group:"What to include" label:"Branches" description:"Discover the branches of each repository." default:"true"`
 	Branches            string `json:"branches,omitempty" group:"What to include" label:"Which branches" description:"Active covers the default branch, branches with an open pull request and branches with a recent commit. All covers every branch." default:"active" validate:"omitempty,oneof=active all" show_when:"include_branches:true"`

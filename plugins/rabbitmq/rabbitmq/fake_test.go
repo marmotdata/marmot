@@ -156,7 +156,7 @@ func fixture() map[string]any {
 			{"vhost":"/","component":"federation-upstream","name":"partner-eu","value":{"uri":"amqp://fed:pw@eu.partner.example.com:5673/shared","exchange":"partner.events"}}
 		]`),
 		"GET /api/parameters/federation-upstream-set/%2F": decode(`[]`),
-		"GET /api/exchanges/billing": decode(`[{"name":"","vhost":"billing","type":"direct","durable":true,"auto_delete":false,"internal":false,"arguments":{}}]`),
+		"GET /api/exchanges/billing":                      decode(`[{"name":"","vhost":"billing","type":"direct","durable":true,"auto_delete":false,"internal":false,"arguments":{}}]`),
 		"GET /api/queues/billing": decode(`[
 			{"name":"invoices","vhost":"billing","type":"quorum","durable":true,"auto_delete":false,"exclusive":false,"internal":false,"arguments":{"x-queue-type":"quorum"},"policy":null,"operator_policy":"cap","effective_policy_definition":{"max-length":100000}}
 		]`),

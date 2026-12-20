@@ -64,7 +64,7 @@ type Config struct {
 
 	// Token is asked for only without a connection: connected, Marmot sets
 	// it, and GuildID, from the Discord chat connection before every run.
-	Token string `json:"token,omitempty" label:"Bot token" description:"The bot token of your Discord application, from its Bot page. The bot needs the View Channels and Send Messages permissions in the server." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"Bot token" description:"The bot token of your Discord application, from its Bot page. The bot needs the View Channels, Send Messages and Embed Links permissions in the server, and Read Message History so a delete can be undone." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what signing in with Discord stores. It is not a
 	// credential: Marmot trades it for the bot token and the server id.
 	Connection string `json:"connection,omitempty" label:"Discord connection" description:"Set by Marmot when the pipeline uses a Discord connection." hidden:"true" sensitive:"true"`

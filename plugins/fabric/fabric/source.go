@@ -74,7 +74,7 @@ type Config struct {
 
 	// The app registration fields are asked for only without a connection: connected, Marmot signs in for the pipeline and sets AccessToken before every call.
 	TenantID     string `json:"tenant_id,omitempty" label:"Tenant ID" description:"The Entra tenant ID, or a verified domain of the tenant such as contoso.onmicrosoft.com." show_when:"connection:unset"`
-	ClientID     string `json:"client_id,omitempty" label:"Client ID" description:"The application (client) ID of the app registration Marmot signs in as. Give it the Viewer role on each workspace to catalog." show_when:"connection:unset"`
+	ClientID     string `json:"client_id,omitempty" label:"Client ID" description:"The application (client) ID of the app registration Marmot signs in as. Give it the Viewer role on each workspace to catalog, or Contributor to read item definitions and run tools." show_when:"connection:unset"`
 	ClientSecret string `json:"client_secret,omitempty" label:"Client secret" description:"A client secret of the app registration. Leave it empty to sign in with Marmot's identity through a federated credential instead." sensitive:"true" show_when:"connection:unset"`
 	AccessToken  string `json:"access_token,omitempty" group:"Authentication" label:"Access token" description:"An Entra access token for the Fabric API, used in place of the app registration. Marmot sets it before each run when the pipeline is connected to Fabric." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to Fabric" stores. It is not a credential: Marmot trades it for an access token and sets AccessToken. The plugin never sends it anywhere, and refuses to run with a Connection but no AccessToken.

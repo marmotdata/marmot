@@ -1,12 +1,8 @@
-The Linear plugin catalogues a Linear workspace's teams, projects and issues, and optionally its current and upcoming cycles, so the project behind a pipeline and the issues open against it sit next to it in the catalogue. Each team CONTAINS its projects and cycles; an issue sits under its project when the project is catalogued, and under its team otherwise. Assignees and project leads become owners, labels become tags, and project content and issue descriptions become documentation.
+The Linear plugin catalogues a Linear workspace's teams, projects and issues, and optionally its current and upcoming cycles, so the project behind a pipeline and the issues open against it sit next to it in the catalog. Each team contains its projects and cycles; an issue sits under its project when the project is catalogued, and under its team otherwise. Assignees and project leads become owners, labels become tags, and project content and issue descriptions become documentation. The plugin draws no other lineage.
 
-Only open issues are read by default, most recently updated first, up to `max_issues_per_team` per team.
+## Required permissions
 
-## Signing in
-
-On a Marmot with a Linear connection, select **Connect to Linear**: Marmot asks for the `read` scope only.
-
-Otherwise, create a personal API key under **Settings > Security & access** in Linear, limit it to reading, and set it as `token`. The plugin needs only read access.
+The plugin needs read access only. Create a personal API key under **Settings > Security & access** in Linear and limit it to reading. **Connect to Linear** asks for the `read` scope only.
 
 ## Limits
 

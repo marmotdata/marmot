@@ -136,7 +136,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolSwitchAlias, Version: 1,
 			Title:       "Switch an alias to another collection",
-			Description: "Points an existing alias at another collection in one atomic step, as in a blue-green reindex. Refused when the two collections' vectors differ. Undone by switching it back.",
+			Description: "Points an existing alias at another collection in one atomic step, as in a blue-green reindex. Needs the alias and both collections in the tools settings, and is refused when the two collections' vectors differ or the new one's status is red. Undone by switching it back.",
 			Targets:     []pluginsdk.TargetKind{kindAlias},
 			Params: []pluginsdk.ToolParam{
 				{Name: "alias", Description: "Alias name, as the alias's alias_name metadata shows", Type: pluginsdk.ParamString, Required: true, MaxLength: maxNameLength, Pattern: namePattern},
@@ -160,7 +160,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolDeletePayloadIndex, Version: 1,
 			Title:       "Delete a payload index",
-			Description: "Deletes the index on a payload field of a Qdrant collection. Undone by creating it again with the same type.",
+			Description: "Deletes the index on a payload field of a Qdrant collection, so filters on the field slow down and a collection in strict mode refuses them. Undone by creating it again with the same type and Qdrant's default settings.",
 			Targets:     []pluginsdk.TargetKind{kindCollection},
 			Params:      []pluginsdk.ToolParam{collectionParam, fieldParam},
 			// Reversible, but filters on the field slow down, and a collection in strict mode refuses them, until the index is back.

@@ -38,7 +38,7 @@ type Config struct {
 	DiscoverLineage          bool `json:"discover_lineage" group:"Discovery" label:"Lineage" description:"Link source tables, connections and destination tables." default:"true"`
 
 	DestinationMap map[string]string            `json:"destination_map,omitempty" group:"Advanced" label:"Destination zones" description:"Marmot zone of each destination's warehouse, as destination name or ID to zone. Without it, warehouses reached by host carry the host as a hint."`
-	ConnectionMap  map[string]map[string]string `json:"connection_map,omitempty" group:"Advanced" label:"Connection zones" description:"Marmot zone of the systems a connection reads or writes, as connection schema or ID to provider to zone, for example orders_db: {PostgreSQL: prod-eu}."`
+	ConnectionMap  map[string]map[string]string `json:"connection_map,omitempty" group:"Advanced" label:"Connection zones" description:"Marmot zone of the systems a connection reads or writes, as connection schema or ID to provider to zone, for example orders_db: {PostgreSQL: prod-eu}. An entry here wins over the destination zones."`
 	PageSize       int                          `json:"page_size,omitempty" group:"Advanced" label:"Page size" description:"Items asked for per page when listing groups and connections." default:"100" validate:"omitempty,min=1,max=1000"`
 }
 
@@ -453,4 +453,3 @@ func jsonOutput(v any) (json.RawMessage, error) {
 
 // errStale is returned when a connection has moved on since its tool was planned.
 var errStale = errors.New("the connection has changed since the tool was planned; plan it again")
-

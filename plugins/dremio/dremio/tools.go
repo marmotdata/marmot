@@ -139,7 +139,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolCancelJob, Version: 1, Title: "Cancel job",
-			Description:   "Cancels a running job. Only a job whose every queried dataset is one tools may change can be cancelled.",
+			Description:   "Cancels a running job, which cannot then be resumed. Only a job whose every queried dataset is one tools may change can be cancelled.",
 			Targets:       []pluginsdk.TargetKind{kindJob},
 			Params:        []pluginsdk.ToolParam{paramJob},
 			Reversibility: pluginsdk.ReversibilityIrreversible, Risk: pluginsdk.RiskCostly,

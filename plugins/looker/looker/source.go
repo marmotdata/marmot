@@ -33,7 +33,7 @@ const (
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
-	BaseURL      string `json:"base_url" label:"Looker URL" description:"Your Looker instance, such as https://analytics.looker.com. Include the API port if your instance uses one, such as :19999." validate:"required"`
+	BaseURL      string `json:"base_url" label:"Looker URL" description:"Your Looker instance over https, such as https://analytics.looker.com. Include the API port if your instance uses one, such as :19999." validate:"required"`
 	ClientID     string `json:"client_id" label:"Client ID" description:"The client ID of a Looker API key, created under Admin > Users > Edit keys." validate:"required" sensitive:"true"`
 	ClientSecret string `json:"client_secret" label:"Client secret" description:"The client secret shown with that API key." validate:"required" sensitive:"true"`
 

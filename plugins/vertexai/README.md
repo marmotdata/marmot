@@ -2,14 +2,7 @@ The Vertex AI plugin catalogues the models, prediction endpoints, managed datase
 
 Vertex AI has no wildcard location and serves regional resources from each location's own host, so `locations` is required and each one is scanned separately.
 
-| Edge | Meaning |
-|------|---------|
-| GCS bucket FEEDS model | The bucket holding the model artifact |
-| Model FEEDS endpoint | The endpoint serves the model |
-| Pipeline job PRODUCES model | The job the model was produced by |
-| BigQuery table FEEDS dataset | The table a tabular or time series dataset reads |
-| GCS bucket FEEDS dataset | The bucket a dataset reads its files or blobs from |
-| BigQuery table FEEDS feature group | The table the feature group reads its features from |
+The GCS bucket holding a model's artifact feeds the model, a model feeds the endpoint that serves it, and a pipeline job produces the models it made. A tabular or time series dataset is fed by the BigQuery table it reads, other datasets by the GCS bucket holding their files, and a feature group by the BigQuery table it reads its features from.
 
 Tables and buckets belong to the BigQuery and GCS plugins, and BigQuery tables are named `<project>.<dataset>.<table>` as that plugin names them. Marmot drops an edge whose other end is not catalogued.
 

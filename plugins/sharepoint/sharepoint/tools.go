@@ -101,7 +101,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolPostMessage, Version: 1, Title: "Post a channel message",
-			Description: "Posts a plain text message to a Teams channel, as the signed-in person, with a line naming the task run that sent it. Mentions never ping anyone. Cannot be undone through Microsoft Graph, and people may read it at once.",
+			Description: "Posts a plain text message to a Teams channel in an allowed team, as the signed-in person, so it needs a pipeline connected to Microsoft 365 or a delegated access token. A line names the task run that sent it, and mentions never ping anyone. Cannot be undone through Microsoft Graph, and people may read it at once.",
 			Targets:     []pluginsdk.TargetKind{kindChannel},
 			Params: []pluginsdk.ToolParam{teamParam, channelParam, textParam,
 				{Name: "subject", Description: "An optional subject shown above the message", Type: pluginsdk.ParamString, MaxLength: 150},
@@ -110,7 +110,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolReplyMessage, Version: 1, Title: "Reply to a channel message",
-			Description: "Replies in the thread of a channel message, as the signed-in person, with a line naming the task run that sent it. Refused when the message changed after the plan. Cannot be undone through Microsoft Graph.",
+			Description: "Replies in the thread of a channel message in an allowed team, as the signed-in person, so it needs a pipeline connected to Microsoft 365 or a delegated access token. A line names the task run that sent it. Refused when the message changed after the plan. Cannot be undone through Microsoft Graph.",
 			Targets:     []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{teamParam, channelParam,
 				{Name: "message_id", Description: "ID of the message to reply to", Type: pluginsdk.ParamString, Required: true, MaxLength: 20, Pattern: `[0-9]{1,20}`},

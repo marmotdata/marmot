@@ -49,16 +49,16 @@ type Config struct {
 	ClientID     string `json:"client_id,omitempty" group:"Authentication" label:"OAuth client ID" description:"Client ID of an OAuth application registered in the instance with the client credentials grant, used in place of a username and password."`
 	ClientSecret string `json:"client_secret,omitempty" group:"Authentication" label:"OAuth client secret" description:"Client secret of the OAuth application." sensitive:"true"`
 
-	IncludeBusinessApplications bool     `json:"include_business_applications" group:"Discovery" label:"Business applications" description:"Catalog business applications." default:"true"`
-	IncludeApplicationServices  bool     `json:"include_application_services" group:"Discovery" label:"Application services" description:"Catalog application services." default:"true"`
-	IncludeServiceOfferings     bool     `json:"include_service_offerings" group:"Discovery" label:"Service offerings" description:"Catalog service offerings." default:"true"`
-	IncludeDatabases            bool     `json:"include_databases" group:"Discovery" label:"Databases" description:"Catalog database instances and the databases they contain." default:"true"`
-	IncludeServers              bool     `json:"include_servers" group:"Discovery" label:"Servers" description:"Catalog servers." default:"true"`
-	IncludeClusters             bool     `json:"include_clusters" group:"Discovery" label:"Clusters" description:"Catalog clusters." default:"true"`
-	IncludeRelationships        bool     `json:"include_relationships" group:"Discovery" label:"Relationships" description:"Read CMDB relationships between catalogued CIs as lineage." default:"true"`
+	IncludeBusinessApplications bool     `json:"include_business_applications" group:"Discovery" label:"Business applications" description:"Catalog business applications, from cmdb_ci_business_app." default:"true"`
+	IncludeApplicationServices  bool     `json:"include_application_services" group:"Discovery" label:"Application services" description:"Catalog application services, from cmdb_ci_service_auto and the classes under it." default:"true"`
+	IncludeServiceOfferings     bool     `json:"include_service_offerings" group:"Discovery" label:"Service offerings" description:"Catalog service offerings, from service_offering, each under the service it offers." default:"true"`
+	IncludeDatabases            bool     `json:"include_databases" group:"Discovery" label:"Databases" description:"Catalog database instances and the databases they contain, from cmdb_ci_db_instance and cmdb_ci_db_catalog." default:"true"`
+	IncludeServers              bool     `json:"include_servers" group:"Discovery" label:"Servers" description:"Catalog servers, from cmdb_ci_server." default:"true"`
+	IncludeClusters             bool     `json:"include_clusters" group:"Discovery" label:"Clusters" description:"Catalog clusters, from cmdb_ci_cluster." default:"true"`
+	IncludeRelationships        bool     `json:"include_relationships" group:"Discovery" label:"Relationships" description:"Read CMDB relationships from cmdb_rel_ci as lineage. A relationship is sent only when both CIs are in the run." default:"true"`
 	IncludeDatabaseLineage      bool     `json:"include_database_lineage" group:"Discovery" label:"Database lineage" description:"Link database CIs to the databases other pipelines catalog, when the CMDB names the server and the database." default:"true"`
 	IncludeRetired              bool     `json:"include_retired" group:"Discovery" label:"Retired CIs" description:"Catalog CIs whose install status is Retired." default:"false"`
-	IncludeKnowledge            bool     `json:"include_knowledge" group:"Discovery" label:"Knowledge articles" description:"Catalog published knowledge articles as documents." default:"true"`
+	IncludeKnowledge            bool     `json:"include_knowledge" group:"Discovery" label:"Knowledge articles" description:"Catalog published, active knowledge articles as documents, each described by the first 500 bytes of its body as plain text." default:"true"`
 	KnowledgeBases              []string `json:"knowledge_bases,omitempty" group:"Discovery" label:"Knowledge bases" description:"sys_ids of the knowledge bases to read articles from. Empty reads every knowledge base the user can see."`
 	CIQuery                     string   `json:"ci_query,omitempty" group:"Advanced" label:"CI filter" description:"Encoded query added to every CI read, such as operational_status=1, to narrow what is catalogued."`
 

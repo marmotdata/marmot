@@ -120,7 +120,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:        toolClearConnection,
 			Version:     1,
 			Title:       "Clear a connection",
-			Description: "Starts a clear job, which deletes the data the connection wrote to its destination for every stream and resets its sync state, so the next sync starts again from the beginning. Refused unless the runner allows clearing.",
+			Description: "Starts a clear job, which deletes the data the connection wrote to its destination for every stream and resets its sync state, so the next sync starts again from the beginning. Refused unless the runner allows clearing, and while a job of the connection is unfinished.",
 			Targets:     []pluginsdk.TargetKind{kindConnection},
 			Params:      []pluginsdk.ToolParam{connectionParam},
 			// Deleted destination data comes back only by syncing everything again, if the source still has it.

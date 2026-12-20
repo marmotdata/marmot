@@ -30,7 +30,7 @@ type Config struct {
 
 	TLSSkipVerify bool `json:"tls_skip_verify,omitempty" group:"Authentication" label:"Skip TLS verification" description:"Accept the management API's certificate without checking it."`
 
-	VHosts                  []string `json:"vhosts,omitempty" group:"Discovery" label:"Virtual hosts" description:"Only catalog these virtual hosts. Leave empty for every virtual host the user can see."`
+	VHosts                  []string `json:"vhosts,omitempty" group:"Discovery" label:"Virtual hosts" description:"Only catalog these virtual hosts. Leave empty for every virtual host the user can see; a listed one the user cannot see fails the run."`
 	IncludeBuiltinExchanges bool     `json:"include_builtin_exchanges,omitempty" group:"Discovery" label:"Built-in exchanges" description:"Catalog the amq.* exchanges every virtual host has." default:"false"`
 	IncludeExclusiveQueues  bool     `json:"include_exclusive_queues,omitempty" group:"Discovery" label:"Exclusive queues" description:"Catalog exclusive queues, which belong to one connection and go when it closes." default:"false"`
 	DiscoverLineage         bool     `json:"discover_lineage" group:"Discovery" label:"Lineage" description:"Link exchanges to the queues and exchanges they are bound to, queues to their dead letter exchange, and the ends of shovels and federation links." default:"true"`

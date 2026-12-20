@@ -35,7 +35,7 @@ type Config struct {
 
 	Folders         []string `json:"folders,omitempty" group:"Discovery" label:"Folders and jobs" description:"Only catalog these folders and jobs, by full name such as data/orders. Leave empty for the whole controller."`
 	IncludeConfig   bool     `json:"include_config" group:"Discovery" label:"Job configuration" description:"Read each job's config.xml for its repositories, branches, schedules, upstream triggers and pipeline build steps. The user needs the Extended Read permission." default:"true"`
-	IncludeViews    bool     `json:"include_views" group:"Discovery" label:"Views" description:"Catalog the controller's list views." default:"true"`
+	IncludeViews    bool     `json:"include_views" group:"Discovery" label:"Views" description:"Catalog the controller's list views that list a job in scope. The All view and personal views are left out." default:"true"`
 	IncludeNodes    bool     `json:"include_nodes" group:"Discovery" label:"Nodes" description:"Catalog the built-in node and the agents." default:"true"`
 	DiscoverLineage bool     `json:"discover_lineage" group:"Discovery" label:"Lineage" description:"Link folders to their jobs, jobs to the jobs they trigger and repositories to the jobs that build them." default:"true"`
 

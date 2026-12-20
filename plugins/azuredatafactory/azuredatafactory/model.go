@@ -236,13 +236,13 @@ type pipelineRun struct {
 
 // activityRun is one activity run. The plugin keeps its error and leaves out its input and output, which can carry connection details.
 type activityRun struct {
-	ActivityName     string `json:"activityName"`
-	ActivityType     string `json:"activityType"`
-	ActivityRunID    string `json:"activityRunId"`
-	Status           string `json:"status"`
-	ActivityRunStart string `json:"activityRunStart,omitempty"`
-	ActivityRunEnd   string `json:"activityRunEnd,omitempty"`
-	DurationInMs     *int64 `json:"durationInMs,omitempty"`
+	ActivityName     string         `json:"activityName"`
+	ActivityType     string         `json:"activityType"`
+	ActivityRunID    string         `json:"activityRunId"`
+	Status           string         `json:"status"`
+	ActivityRunStart string         `json:"activityRunStart,omitempty"`
+	ActivityRunEnd   string         `json:"activityRunEnd,omitempty"`
+	DurationInMs     *int64         `json:"durationInMs,omitempty"`
 	Error            *activityError `json:"error,omitempty"`
 }
 

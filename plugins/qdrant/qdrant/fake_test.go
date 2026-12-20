@@ -41,10 +41,10 @@ func collectionResult(params map[string]any, schema map[string]any) map[string]a
 	return map[string]any{
 		"status": "green", "optimizer_status": "ok", "indexed_vectors_count": 0, "points_count": 3, "segments_count": 8,
 		"config": map[string]any{
-			"params":           params,
-			"hnsw_config":      map[string]any{"m": 16, "ef_construct": 100, "full_scan_threshold": 10000, "max_indexing_threads": 0, "on_disk": false},
-			"optimizer_config": map[string]any{"deleted_threshold": 0.2, "indexing_threshold": 10000, "max_segment_size": nil},
-			"wal_config":       map[string]any{"wal_capacity_mb": 32},
+			"params":              params,
+			"hnsw_config":         map[string]any{"m": 16, "ef_construct": 100, "full_scan_threshold": 10000, "max_indexing_threads": 0, "on_disk": false},
+			"optimizer_config":    map[string]any{"deleted_threshold": 0.2, "indexing_threshold": 10000, "max_segment_size": nil},
+			"wal_config":          map[string]any{"wal_capacity_mb": 32},
 			"quantization_config": nil,
 		},
 		"payload_schema": schema,
@@ -136,7 +136,9 @@ func (f *fakeQdrant) serve(w http.ResponseWriter, r *http.Request) {
 		f.bodies[key] = body
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
-	notFound := func(name string) { fail(w, http.StatusNotFound, fmt.Sprintf("Not found: Collection `%s` doesn't exist!", name)) }
+	notFound := func(name string) {
+		fail(w, http.StatusNotFound, fmt.Sprintf("Not found: Collection `%s` doesn't exist!", name))
+	}
 
 	switch {
 	case key == "GET /collections":

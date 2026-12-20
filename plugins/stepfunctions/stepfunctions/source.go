@@ -50,7 +50,7 @@ type Config struct {
 
 	IncludeActivities    bool     `json:"include_activities" group:"Discovery" label:"Activities" description:"Catalog activities, the tasks that workers outside AWS poll for." default:"true"`
 	IncludeRules         bool     `json:"include_rules" group:"Discovery" label:"EventBridge rules" description:"Catalog the EventBridge rules that start a state machine." default:"true"`
-	IncludeSchedules     bool     `json:"include_schedules" group:"Discovery" label:"EventBridge schedules" description:"Catalog the EventBridge Scheduler schedules that start a state machine." default:"true"`
+	IncludeSchedules     bool     `json:"include_schedules" group:"Discovery" label:"EventBridge schedules" description:"Catalog the EventBridge Scheduler schedules that start a state machine. Scheduler tags groups rather than schedules, so schedules carry no tags, and one using the universal target is not recognised." default:"true"`
 	IncludeLambdaTargets bool     `json:"include_lambda_targets,omitempty" group:"Discovery" label:"Lambda targets" description:"Also catalog rules and schedules that invoke a Lambda function, linked to the function." default:"false"`
 	EventBuses           []string `json:"event_buses,omitempty" group:"Discovery" label:"Event buses" description:"Only read rules on these event buses. Leave empty for every bus in the region."`
 

@@ -35,7 +35,7 @@ const listPageSize = 500
 type DiscoveryConfig struct {
 	pluginsdk.BaseConfig `json:",inline"`
 
-	ClusterName string `json:"cluster_name,omitempty" description:"Cluster name to prefix asset names with"`
+	ClusterName string `json:"cluster_name,omitempty" description:"Cluster name to prefix asset names with. When set, a cluster asset is the root of the tree"`
 
 	Namespaces        []string `json:"namespaces,omitempty" group:"Discovery" description:"Namespaces to discover. Empty or [\"*\"] means all namespaces"`
 	ExcludeNamespaces []string `json:"exclude_namespaces,omitempty" group:"Discovery" description:"Namespaces to skip when discovering all namespaces" default:"[\"kube-system\",\"kube-public\",\"kube-node-lease\"]"`

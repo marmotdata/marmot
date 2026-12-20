@@ -55,7 +55,7 @@ type Config struct {
 	IncludeDashboards bool `json:"include_dashboards" group:"Discovery" description:"Whether to discover AI/BI dashboards" default:"true"`
 	IncludeRunHistory bool `json:"include_run_history" group:"Discovery" description:"Whether to record each job's recent runs" default:"true"`
 
-	LineageSource        string `json:"lineage_source,omitempty" group:"Discovery" description:"Where table lineage comes from: the lineage API, one table at a time, or the lineage system tables through the SQL warehouse" default:"api" validate:"omitempty,oneof=api system_tables none"`
+	LineageSource        string `json:"lineage_source,omitempty" group:"Discovery" description:"Where table lineage comes from: api reads the lineage API one table at a time, system_tables queries system.access.table_lineage and system.access.column_lineage through the SQL warehouse, and none skips lineage" default:"api" validate:"omitempty,oneof=api system_tables none"`
 	IncludeColumnLineage bool   `json:"include_column_lineage" group:"Discovery" description:"Whether to record which columns each column is derived from. Through the lineage API this makes one request per column"`
 
 	LineageDays     int `json:"lineage_days,omitempty" group:"Advanced" description:"Days of history the lineage system tables are read over" default:"90" validate:"omitempty,min=1,max=395"`

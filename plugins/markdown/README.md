@@ -1,4 +1,4 @@
-The Markdown plugin turns each Markdown file in a folder into a [knowledge entry](https://marmotdata.io/docs/knowledge) of its kind (policy, decision, runbook, incident, guide, reference, fact, brand voice, writing style or design system), with the title, summary, tags, owners, status, details and asset links its frontmatter declares and the body as its write-up. The folder can be local, a single file such as `AGENTS.md`, a folder in a Git repository or an S3 prefix. Files stay the source of truth: each run updates changed entries and removes those whose files are gone.
+The Markdown plugin turns each Markdown file in a folder into a [knowledge entry](https://marmotdata.io/docs/knowledge) of its kind (policy, decision, runbook, incident, guide, reference, fact, brand voice, writing style or design system), with the title, summary, tags, owners, status, details and asset links its frontmatter declares and the body as its write-up. The folder can be local, a single file such as `AGENTS.md`, a folder in a Git repository or an S3 prefix. Files stay the source of truth: each run updates changed entries and removes those whose files are gone. The plugin never writes to a file; propose a change to a file in Git with the GitHub plugin's `open_pull_request`, using the path in the entry's `repo_path` metadata.
 
 Marmot's plugin interface does not yet carry a knowledge entry's status, details, owners, asset links, dates or write-up. Until it does, the plugin validates them as Marmot would and records them in the entry's metadata (owners under `owners`, the rest under `knowledge`), and sends the write-up as documentation. A value Marmot would refuse is left out and listed under `knowledge.problems` and in the run's log; the rest of the entry is still catalogued.
 
@@ -54,11 +54,3 @@ supersedes: adr/0001-count-mrr-from-subscriptions.md
 ## What is never read
 
 Hidden files and folders (such as `.git/` or `.obsidian/`), files named like credentials (`.env`, `*.pem`, `*.key`, SSH keys, Terraform state, kubeconfigs and similar) whatever `include` says, encrypted files (SOPS, PGP, age), symbolic links, and files that are not UTF-8 or are larger than `max_file_bytes`. Credentials with a recognisable shape are replaced with `REDACTED` before parsing, and the entry's metadata counts them under `redactions`. Redaction is a safety net, not a scanner: keep secrets out of the folder.
-
-## Tools
-
-Tools run on a runner (`marmot ingest --serve --allow-tools`) whose policy names each one.
-
-- `read_entry_source`: returns up to 64 KiB of the file behind an entry, with its revision and link. It changes nothing and needs no approval, and its output is marked untrusted.
-
-The plugin never creates, renames or deletes a file, and never writes to Git, S3 or a local folder. Propose a change to a file in Git with the GitHub plugin's `open_pull_request`: each Git entry's metadata holds `repo_path`, the file's path in the repository.

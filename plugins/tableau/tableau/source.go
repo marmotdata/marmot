@@ -23,7 +23,7 @@ type Config struct {
 	ServerURL string `json:"server_url" label:"Server URL" description:"Tableau Server or Tableau Cloud address, such as https://prod-uk-a.online.tableau.com" validate:"required,url"`
 	Site      string `json:"site,omitempty" description:"Site content URL, the part after /site/ in the browser address. Leave it empty for the default site of Tableau Server"`
 
-	TokenName   string `json:"token_name,omitempty" group:"Authentication" label:"Personal access token name" description:"Name of a personal access token"`
+	TokenName   string `json:"token_name,omitempty" group:"Authentication" label:"Personal access token name" description:"Name of a personal access token. Give the pipeline its own token: Tableau allows one session per token, so signing in with it elsewhere ends the pipeline's session"`
 	TokenSecret string `json:"token_secret,omitempty" group:"Authentication" label:"Personal access token secret" description:"Secret of the personal access token" sensitive:"true"`
 	ClientID    string `json:"client_id,omitempty" group:"Authentication" label:"Connected app client ID" description:"Client ID of a direct trust connected app"`
 	SecretID    string `json:"secret_id,omitempty" group:"Authentication" label:"Connected app secret ID" description:"ID of the connected app's secret"`
@@ -35,7 +35,7 @@ type Config struct {
 
 	VerifySSL  bool   `json:"verify_ssl" group:"Advanced" label:"Verify SSL" description:"Verify the server's TLS certificate" default:"true"`
 	APIVersion string `json:"api_version" group:"Advanced" label:"REST API version" description:"REST API version to call, such as 3.24 for Tableau Server 2024.2" default:"3.24"`
-	PageSize   int    `json:"page_size" group:"Advanced" description:"Objects per page of the REST and Metadata APIs" default:"100" validate:"min=1,max=1000"`
+	PageSize   int    `json:"page_size" group:"Advanced" description:"Objects per page of the REST and Metadata APIs. Lower it when a run fails because the Metadata API returned partial results over its node limit" default:"100" validate:"min=1,max=1000"`
 
 	// Tools bounds what tools may change. A runner sets it in its own config, so a caller choosing a tool cannot widen it.
 	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them" hidden:"true"`

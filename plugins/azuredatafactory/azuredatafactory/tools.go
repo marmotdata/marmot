@@ -75,7 +75,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name: toolRunPipeline, Version: 1, Title: "Run a pipeline",
-			Description: "Starts a run of a pipeline with the parameters given, each checked against the type the pipeline declares for it. Parameters left out take the pipeline's defaults; one with no default must be given. A run moves data and is billed, and cannot be undone, only cancelled.",
+			Description: "Starts a run of a pipeline with the parameters given, each checked against the type the pipeline declares, and refuses one it does not declare, one with no default left out or a pipeline published again since the plan. A run moves data and is billed, and cannot be undone, only cancelled.",
 			Targets:     []pluginsdk.TargetKind{kindPipeline},
 			Params: params(pipelineParam, pluginsdk.ToolParam{
 				Name: "parameters", Description: "The run's parameters as a JSON object of name to value, such as {\"run_date\": \"2026-01-31\", \"batch_size\": 500}. Leave it out to use every default", Type: pluginsdk.ParamString, MaxLength: maxParamsLength,

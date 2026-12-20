@@ -3,7 +3,7 @@ package sharepoint
 import (
 	"bytes"
 	"encoding/json"
-		"strings"
+	"strings"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"

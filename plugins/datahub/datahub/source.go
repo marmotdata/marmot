@@ -47,8 +47,8 @@ type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
 
 	// Connection
-	URL                string `json:"url" label:"URL" description:"DataHub GraphQL address, for example https://datahub.company.com/api/v2/graphql through the frontend or http://datahub-gms:8080 for GMS" validate:"required,url"`
-	Token              string `json:"token" description:"DataHub personal access token" sensitive:"true" validate:"required"`
+	URL                string `json:"url" label:"URL" description:"DataHub GraphQL address, for example https://datahub.company.com/api/v2/graphql through the frontend. For GMS give its address, such as http://datahub-gms:8080, and the plugin adds /api/graphql" validate:"required,url"`
+	Token              string `json:"token" description:"DataHub personal access token, from Settings > Access Tokens, that can read the entities to import" sensitive:"true" validate:"required"`
 	UIURL              string `json:"ui_url,omitempty" group:"Advanced" label:"UI URL" description:"DataHub web address for links back to DataHub, when it differs from the GraphQL address" validate:"omitempty,url"`
 	TimeoutSeconds     int    `json:"timeout_seconds" group:"Advanced" description:"Per-request timeout in seconds" default:"60" validate:"min=1"`
 	InsecureSkipVerify bool   `json:"insecure_skip_verify" group:"Authentication" description:"Skip TLS certificate verification" default:"false"`
@@ -65,7 +65,7 @@ type Config struct {
 	IncludePipelines   bool `json:"include_pipelines" group:"Discovery" description:"Import data flows and their data jobs" default:"true"`
 	IncludeMLModels    bool `json:"include_mlmodels" group:"Discovery" label:"Include ML models" description:"Import machine learning models" default:"true"`
 	IncludeLineage     bool `json:"include_lineage" group:"Discovery" description:"Import lineage between imported assets, with column lineage" default:"true"`
-	IncludeGlossary    bool `json:"include_glossary" group:"Discovery" description:"Import the business glossary as Marmot glossary terms, and assign them to the assets they are curated onto" default:"true"`
+	IncludeGlossary    bool `json:"include_glossary" group:"Discovery" description:"Import the business glossary as Marmot glossary terms, and assign them to the assets they are curated onto. The glossary is imported in full, whatever the platform, domain and container filters" default:"true"`
 	IncludeObjectPaths bool `json:"include_object_paths" group:"Discovery" description:"Import S3 and GCS datasets below the bucket as assets of their own. Marmot's object storage plugins catalog only the bucket" default:"false"`
 
 	// How to import

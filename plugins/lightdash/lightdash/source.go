@@ -36,7 +36,7 @@ const (
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
-	BaseURL   string `json:"base_url" label:"Lightdash URL" description:"Your Lightdash instance, such as https://app.lightdash.cloud or your self-hosted address." validate:"required"`
+	BaseURL   string `json:"base_url" label:"Lightdash URL" description:"Your Lightdash instance, such as https://app.lightdash.cloud or your self-hosted address. Plain http is accepted only on localhost or a loopback address." validate:"required"`
 	APIToken  string `json:"api_token" label:"API token" description:"A personal access token, created under Settings > Personal access tokens, or a service account token." validate:"required" sensitive:"true"`
 	TokenType string `json:"token_type,omitempty" group:"Authentication" label:"Token type" description:"Whether the API token is a personal access token or a service account token." default:"personal_access_token" validate:"omitempty,oneof=personal_access_token service_account"`
 

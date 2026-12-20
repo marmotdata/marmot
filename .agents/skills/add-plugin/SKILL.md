@@ -36,11 +36,24 @@ description: Use when adding a new Marmot plugin under plugins/<name>, including
 
 ## 4. README
 
-`plugins/<name>/README.md` is the plugin's documentation, published with each release (R-DOC-2). Follow
-`plugins/postgresql/README.md`: what it discovers, the MRN form, required permissions and anything a user must
-know about removal or metrics. `make verify-prose` checks the README and the plugin's `label`, `description` and
-`Meta` text against R-WRITE-*: labels in sentence case, descriptions one or two plain sentences. Do not add pages under
-`web/docs/docs/Plugins/`, and do not edit `internal/plugin/install/core_plugins.json`: it is pinned after the plugin's first release (D-5).
+`plugins/<name>/README.md` is the plugin's documentation, published with each release (R-DOC-2). The registry and the
+console already render the plugin's metadata, so the README holds only what the metadata cannot (R-DOC-12). Follow
+`plugins/airflow/README.md`, `plugins/eks/README.md` or `plugins/sns/README.md`, usually 20 to 40 lines:
+
+- a short intro: what the plugin catalogues and what lineage it draws, in prose;
+- `## Supported versions`, when versions behave differently;
+- `## Required permissions` or `## Before you start`: scopes, roles, policies and any setup on the vendor's side,
+  including what a sign-in method needs there (registering an app, a trust policy);
+- `## Naming`, only when an MRN is not obvious or links to another plugin's assets;
+- a few sentences on limits a user would otherwise hit, and for people or customer data what is and is not read.
+
+Leave out what the metadata shows: config fields, asset types and their fields, MRN tables, tools, triggers,
+sign-in methods and preview. Document those where they are defined instead: every config field's `description`,
+every asset field, tool, parameter and trigger has a description that stands alone, because that text is what
+users read in the registry and the pipeline form. `make verify-prose` checks the README and the plugin's `label`,
+`description` and `Meta` text against R-WRITE-*: labels in sentence case, descriptions one or two plain sentences.
+Do not add pages under `web/docs/docs/Plugins/`, and do not edit `internal/plugin/install/core_plugins.json`: it is
+pinned after the plugin's first release (D-5).
 
 Add an entry for the plugin to `web/docs/src/data/plugins.ts` (its id, a short display name, its
 `Meta.Description` and an icon), without a `docId`; `make verify-prose` fails until it is there.

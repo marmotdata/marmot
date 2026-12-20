@@ -97,7 +97,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolBuildPreAgg, Version: 1,
 			Title:       "Build a pre-aggregation now",
-			Description: "Asks Cube to build one pre-aggregation now, as its refresh schedule would, and reports the build job's state. It queries the warehouse. Refused unless the pipeline allows pre-aggregation builds.",
+			Description: "Asks Cube to build one pre-aggregation now, as its refresh schedule would, which queries the warehouse, and reports the build job's state. Refused unless the pipeline allows pre-aggregation builds, and when the pre-aggregation's definition changed since the plan.",
 			Targets:     []pluginsdk.TargetKind{kindPreAggregation},
 			Params: []pluginsdk.ToolParam{
 				{Name: "pre_aggregation", Description: "The pre-aggregation as cube.name, such as orders.daily_by_status", Type: pluginsdk.ParamString, Required: true, MaxLength: 255, Pattern: memberPattern},

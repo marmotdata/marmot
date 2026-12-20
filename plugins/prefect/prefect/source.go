@@ -24,9 +24,9 @@ const provider = "Prefect"
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline"`
 
-	Host       string `json:"host" description:"Prefect API URL, for example http://localhost:4200/api" validate:"required,url"`
+	Host       string `json:"host" description:"Prefect API URL, for example http://localhost:4200/api; /api is added when it is left off. For Prefect Cloud, use the workspace URL, https://api.prefect.cloud/api/accounts/<account>/workspaces/<workspace>." validate:"required,url"`
 	APIKey     string `json:"api_key" label:"API Key" description:"Prefect Cloud API key" sensitive:"true"`
-	AuthString string `json:"auth_string" group:"Authentication" description:"Self-hosted server credentials, as user:password" sensitive:"true"`
+	AuthString string `json:"auth_string" group:"Authentication" description:"Credentials for a self-hosted server with authentication enabled, as user:password. Leave empty for a server without authentication." sensitive:"true"`
 
 	VerifySSL bool `json:"verify_ssl" group:"Authentication" label:"Verify SSL" description:"Check the server's TLS certificate" default:"true"`
 

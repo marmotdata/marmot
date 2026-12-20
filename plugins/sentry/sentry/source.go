@@ -36,18 +36,18 @@ var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,49}$`)
 type Config struct {
 	pluginsdk.BaseConfig `json:",inline" group:"Advanced"`
 
-	URL string `json:"url,omitempty" label:"Sentry address" description:"Address of Sentry: https://sentry.io, https://de.sentry.io for an organization in the EU region, or your self-hosted Sentry." default:"https://sentry.io"`
+	URL string `json:"url,omitempty" label:"Sentry address" description:"Address of Sentry: https://sentry.io, https://de.sentry.io for an organization in the EU region, or your self-hosted Sentry. It must use https." default:"https://sentry.io"`
 	// Token is asked for only without a connection: connected, Marmot sets it to an OAuth access token from the Sentry connection before every run.
 	Token string `json:"token,omitempty" label:"Auth token" description:"A Sentry auth token: an organization token, or a personal token with org:read, project:read, team:read and alerts:read. Tools that change issues also need event:write." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what "Connect to Sentry" stores. It is not a credential: Marmot trades it for an access token and sets Token.
 	Connection string `json:"connection,omitempty" label:"Sentry connection" description:"Set by Marmot when the pipeline is connected to Sentry." hidden:"true" sensitive:"true"`
 
-	Organizations []string `json:"organizations,omitempty" group:"Discovery" label:"Organizations" description:"Slugs of the organizations to catalog. Empty catalogs every organization the token can see."`
+	Organizations []string `json:"organizations,omitempty" group:"Discovery" label:"Organizations" description:"Slugs of the organizations to catalog. Empty catalogs every organization the token can see; a listed one the token cannot see fails the run."`
 	Projects      []string `json:"projects,omitempty" group:"Discovery" label:"Projects" description:"Slugs of the projects to catalog. Empty catalogs every project."`
 
 	IncludeTeams        bool `json:"include_teams" group:"Discovery" label:"Teams" description:"Catalog teams, with the projects each one owns." default:"true"`
 	IncludeMonitors     bool `json:"include_monitors" group:"Discovery" label:"Cron monitors" description:"Catalog cron monitors with their schedules." default:"true"`
-	IncludeAlerts       bool `json:"include_alerts" group:"Discovery" label:"Alerts" description:"Catalog alerts, linked to the projects they listen to." default:"true"`
+	IncludeAlerts       bool `json:"include_alerts" group:"Discovery" label:"Alerts" description:"Catalog alerts, linked to the projects they listen to. Needs the workflows API, so turn it off for an older self-hosted Sentry." default:"true"`
 	IncludeCodeMappings bool `json:"include_code_mappings" group:"Discovery" label:"Code mappings" description:"Read code mappings as lineage from GitHub and GitLab repositories to projects." default:"true"`
 
 	RepositoryZones map[string]string `json:"repository_zones,omitempty" group:"Advanced" label:"Repository zones" description:"Marmot zone of the GitHub or GitLab plugin for each repository host, such as github.example.com: corp."`

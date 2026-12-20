@@ -59,7 +59,7 @@ type Config struct {
 	IncludeColumns        bool `json:"include_columns" group:"Discovery" description:"Whether to read the columns of tables and views" default:"true"`
 	IncludeExternalTables bool `json:"include_external_tables" group:"Discovery" label:"Spectrum external tables" description:"Whether to catalog Spectrum external tables, with lineage from their S3 buckets and Glue tables" default:"true"`
 	DiscoverViewLineage   bool `json:"discover_view_lineage" group:"Discovery" description:"Whether to read view and materialised view definitions as lineage from the tables they read" default:"true"`
-	TableLineage          bool `json:"table_lineage" group:"Discovery" description:"Whether to read recent query history as lineage between tables that one statement read from and wrote to" default:"false"`
+	TableLineage          bool `json:"table_lineage" group:"Discovery" description:"Whether to read recent query history as lineage between tables that one statement read from and wrote to. An edge leaves once no such statement is left in the window, and only tables in local databases are covered." default:"false"`
 	TableLineageDays      int  `json:"table_lineage_days,omitempty" group:"Discovery" description:"How many days of query history table lineage reads" default:"7" validate:"omitempty,min=1,max=30"`
 
 	GlueZone string `json:"glue_zone,omitempty" group:"Advanced" description:"Zone of the Glue pipeline that catalogs the tables behind Spectrum external schemas, so lineage lands on them. Empty for no zone"`

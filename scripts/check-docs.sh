@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Structural checks on the user docs in web/docs/docs that Vale cannot make, plus the site's plugin list: R-DOC-7 (warning boxes only for data loss or security, cards only on landing pages, no collapsed content) and R-DOC-9 (no shell prompts in code blocks). Existing cases are listed in KNOWN below, which may only shrink.
+# Structural checks on the user docs in web/docs/docs that Vale cannot make, plus the site's plugin list: R-DOC-7 (warning boxes only for data loss or security, cards only on landing pages, no collapsed content), R-DOC-9 (no shell prompts in code blocks) and R-DOC-12 (plugin READMEs leave out what the plugin metadata shows). Existing cases are listed in KNOWN below, which may only shrink.
 set -euo pipefail
 
 cd "$(git rev-parse --show-toplevel)"
@@ -56,6 +56,16 @@ done
 while IFS= read -r id; do
   [ -f "plugins/$id/go.mod" ] || { echo "check-docs: $data lists $id, which is not a plugin" >&2; fail=1; }
 done < <(sed -nE 's/^    id: "([^"]+)",$/\1/p' "$data")
+
+# R-DOC-12: a plugin README leaves out what the plugin's metadata already shows in the registry and the console.
+for f in plugins/*/README.md; do
+  if grep -qiE '^##+ (tools|triggers?|configuration|config|settings|data preview|preview|signing in|sign-in methods|removal and failures|assets)\s*$' "$f"; then
+    report "$f" "R-DOC-12 section" 'tools, triggers, config, sign-in methods and preview are shown from the plugin metadata; document them in their descriptions'
+  fi
+  if grep -qiE '^\|\s*(tool|trigger|field|setting|config|option|asset|mrn|type)\s*\|' "$f"; then
+    report "$f" "R-DOC-12 table" 'drop the field, tool, asset or MRN table; the registry renders these from the plugin metadata'
+  fi
+done
 
 # A known case that is fixed must leave the list, so it can only shrink.
 for k in "${KNOWN[@]}"; do

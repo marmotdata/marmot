@@ -136,14 +136,14 @@ func (s *Source) Tools() []pluginsdk.ToolSpec {
 		},
 		{
 			Name: toolGrantSelect, Version: 1, Title: "Grant read on a table",
-			Description:   "Grants SELECT on a table or view to a role. Undone by revoking it.",
+			Description:   "Grants SELECT on a table or view to a role; the role Marmot uses needs the grant option or ownership of the table. Undone by revoking it.",
 			Targets:       []pluginsdk.TargetKind{targetTable},
 			Params:        []pluginsdk.ToolParam{paramDatabase, paramSchema, paramTable, paramRole},
 			Reversibility: pluginsdk.ReversibilityReversible, Risk: pluginsdk.RiskCostly, Inverse: toolRevokeSelect,
 		},
 		{
 			Name: toolRevokeSelect, Version: 1, Title: "Revoke read on a table",
-			Description:   "Revokes SELECT on a table or view from a role. Undone by granting it again.",
+			Description:   "Revokes SELECT on a table or view from a role; the role Marmot uses needs the grant option or ownership of the table. Undone by granting it again.",
 			Targets:       []pluginsdk.TargetKind{targetTable},
 			Params:        []pluginsdk.ToolParam{paramDatabase, paramSchema, paramTable, paramRole},
 			Reversibility: pluginsdk.ReversibilityReversible, Risk: pluginsdk.RiskCostly, Inverse: toolGrantSelect,

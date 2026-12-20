@@ -190,7 +190,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolEnableRule, Version: 1,
 			Title:         "Enable a rule",
-			Description:   "Enables a disabled EventBridge rule that starts a state machine or Lambda function, so it starts them again. Undone by disabling it.",
+			Description:   "Enables a disabled EventBridge rule that starts a state machine or Lambda function, so it starts them again; a rule managed by another AWS service is refused. Undone by disabling it.",
 			Targets:       []pluginsdk.TargetKind{kindRule},
 			Params:        []pluginsdk.ToolParam{eventBusParam, ruleNameParam},
 			Reversibility: pluginsdk.ReversibilityReversible,
@@ -200,7 +200,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 		{
 			Name: toolDisableRule, Version: 1,
 			Title:         "Disable a rule",
-			Description:   "Disables an EventBridge rule that starts a state machine or Lambda function, so it starts nothing until enabled. Undone by enabling it.",
+			Description:   "Disables an EventBridge rule that starts a state machine or Lambda function, so it starts nothing until enabled; a rule managed by another AWS service is refused. Undone by enabling it.",
 			Targets:       []pluginsdk.TargetKind{kindRule},
 			Params:        []pluginsdk.ToolParam{eventBusParam, ruleNameParam},
 			Reversibility: pluginsdk.ReversibilityReversible,
