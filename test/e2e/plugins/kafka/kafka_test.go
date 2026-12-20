@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/test/e2e/harness"
+	"github.com/marmotdata/marmot/test/e2e/plugins/kafka/tooltest"
 )
 
 // zone is unique per test run, so runs against a reused Marmot never see each other's assets.
@@ -162,4 +163,50 @@ func TestKafkaIncludeFlagsOff(t *testing.T) {
 	run := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, run)
 	harness.AssertCatalog(t, c, want)
+}
+
+// TestKafkaTools runs last: it changes the retention and partition count of orders, which the discovery tests expect as seeded. See package tooltest for what it checks.
+func TestKafkaTools(t *testing.T) {
+	harness.RequireLocal(t, harness.NewClient(t).T)
+	fx.Up(t)
+	script(t, "fixture/seed.sh")
+	script(t, "fixture/tools.sh")
+	kafkaCLI := func(t *testing.T, tool string, args ...string) string {
+		return fx.Exec(t, "kafka", nil, append([]string{"/opt/kafka/bin/" + tool, "--bootstrap-server", "127.0.0.1:9092"}, args...)...)
+	}
+	tooltest.Run(t, tooltest.Env{
+		PluginDir:   fx.Path("../../../../plugins/kafka"),
+		ToolcallDir: fx.Path("fixture/toolcall"),
+		Config:      map[string]any{"bootstrap_servers": broker(t), "tls": map[string]any{"enabled": false}},
+		Topic:       "orders",
+		Partitions:  3,
+		Group:       "e2e-billing",
+		Lag:         30,
+		Retention: func(t *testing.T) string {
+			out := kafkaCLI(t, "kafka-configs.sh", "--describe", "--entity-type", "topics", "--entity-name", "orders")
+			return field(t, out, "retention.ms=", " ")
+		},
+		PartitionCount: func(t *testing.T) int {
+			out := kafkaCLI(t, "kafka-topics.sh", "--describe", "--topic", "orders")
+			n, err := strconv.Atoi(field(t, out, "PartitionCount: ", "\t"))
+			if err != nil {
+				t.Fatalf("reading the partition count of orders: %v\n%s", err, out)
+			}
+			return n
+		},
+	})
+}
+
+// field returns the text after the first prefix in out, up to the next sep or line end.
+func field(t *testing.T, out, prefix, sep string) string {
+	t.Helper()
+	i := strings.Index(out, prefix)
+	if i < 0 {
+		t.Fatalf("no %q in:\n%s", prefix, out)
+	}
+	rest := out[i+len(prefix):]
+	if j := strings.IndexAny(rest, sep+"\n"); j >= 0 {
+		rest = rest[:j]
+	}
+	return strings.TrimSpace(rest)
 }

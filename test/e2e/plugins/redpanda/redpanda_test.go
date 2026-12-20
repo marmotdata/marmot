@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/test/e2e/harness"
+	"github.com/marmotdata/marmot/test/e2e/plugins/kafka/tooltest"
 )
 
 // zone is unique per test run, so runs against a reused Marmot never see each other's assets.
@@ -165,4 +166,55 @@ func TestRedpanda(t *testing.T) {
 		t.Errorf("run after deleting a topic deleted %d assets, want 1", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
+}
+
+// TestRedpandaTools runs after TestRedpanda, whose expectations it would break: it changes the retention and partition count of orders and the compatibility of orders-value, through the Kafka API and Redpanda's built-in Schema Registry. See package tooltest for what it checks.
+func TestRedpandaTools(t *testing.T) {
+	harness.RequireLocal(t, harness.NewClient(t).T)
+	fx.Up(t)
+	rpk := func(t *testing.T, args ...string) string {
+		return fx.Exec(t, "redpanda", nil, append([]string{"rpk", "-X", "brokers=127.0.0.1:9092"}, args...)...)
+	}
+	if !strings.Contains(rpk(t, "topic", "list"), "orders") {
+		script(t, "fixture/seed.sh")
+	}
+	registry := "http://127.0.0.1:" + fx.Port(t, "redpanda", 8081)
+	registerSchemas(t, registry)
+	script(t, "fixture/tools.sh")
+	tooltest.Run(t, tooltest.Env{
+		PluginDir:   fx.Path("../../../../plugins/redpanda"),
+		ToolcallDir: fx.Path("../kafka/fixture/toolcall"),
+		Config: map[string]any{
+			"bootstrap_servers": "127.0.0.1:" + fx.Port(t, "redpanda", 9094),
+			"tls":               map[string]any{"enabled": false},
+			"schema_registry":   map[string]any{"enabled": true, "url": registry},
+		},
+		Topic:      "orders",
+		Partitions: 3,
+		Group:      "e2e-billing",
+		Lag:        30,
+		Retention: func(t *testing.T) string {
+			for _, line := range strings.Split(rpk(t, "topic", "describe", "orders", "-c"), "\n") {
+				if f := strings.Fields(line); len(f) >= 2 && f[0] == "retention.ms" {
+					return f[1]
+				}
+			}
+			t.Fatalf("rpk reported no retention.ms for orders")
+			return ""
+		},
+		PartitionCount: func(t *testing.T) int {
+			for _, line := range strings.Split(rpk(t, "topic", "describe", "orders", "-s"), "\n") {
+				if f := strings.Fields(line); len(f) == 2 && f[0] == "PARTITIONS" {
+					n, err := strconv.Atoi(f[1])
+					if err == nil {
+						return n
+					}
+				}
+			}
+			t.Fatalf("rpk reported no partition count for orders")
+			return 0
+		},
+		Registry: registry,
+		Subject:  "orders-value",
+	})
 }

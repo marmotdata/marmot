@@ -5,10 +5,13 @@ go 1.27.5
 require (
 	github.com/marmotdata/plugin-sdk v0.1.2
 	github.com/rs/zerolog v1.35.1
+	github.com/stretchr/testify v1.12.1
 	github.com/twmb/franz-go v1.22.4
 	github.com/twmb/franz-go/pkg/kadm v1.20.1
+	github.com/twmb/franz-go/pkg/kfake v0.0.0-20261217003941-4c0e0b0782a0
 	github.com/twmb/franz-go/pkg/kmsg v1.15.3
 	github.com/twmb/franz-go/pkg/sr v1.9.0
+	google.golang.org/grpc v1.86.0
 )
 
 require (
@@ -52,6 +55,7 @@ require (
 	github.com/pierrec/lz4/v4 v4.1.35 // indirect
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect
 	go.yaml.in/yaml/v2 v2.4.5 // indirect
+	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261216131220-24b868333c62 // indirect
 	golang.org/x/net v0.65.0 // indirect
@@ -60,7 +64,6 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261214173527-5f09e1c32006 // indirect
-	google.golang.org/grpc v1.86.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )

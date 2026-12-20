@@ -11,4 +11,6 @@ rpk security acl create --allow-principal User:marmot \
   --operation describe,describe_configs --topic '*'
 ```
 
+Tools need more on what they act on: `alter_configs` on a topic to change its retention, `alter` to add partitions, `describe` on a consumer group to read its lag and `read` on the group and topic to reset its offsets. The write tools change nothing until the pipeline's `tools` settings list the topics, consumer groups or subjects they may touch.
+
 Redpanda Cloud uses SASL over TLS, usually with `SCRAM-SHA-256`.

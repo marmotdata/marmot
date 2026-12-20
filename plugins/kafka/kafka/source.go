@@ -29,6 +29,8 @@ type Config struct {
 
 	IncludePartitionInfo bool `json:"include_partition_info" group:"Discovery" description:"Whether to include partition information in metadata" default:"true"`
 	IncludeTopicConfig   bool `json:"include_topic_config" group:"Discovery" description:"Whether to include topic configuration in metadata" default:"true"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which topics, consumer groups and Schema Registry subjects tools may change. Tools run only in a runner that allows them, and reads need no entry"`
 }
 
 // AuthConfig defines Kafka client authentication.
@@ -75,6 +77,11 @@ func Meta() pluginsdk.Meta {
 	}
 }
 
+var (
+	_ pluginsdk.Toolset = (*Source)(nil)
+	_ pluginsdk.Watcher = (*Source)(nil)
+)
+
 // Source is the Kafka discovery source. It is exported so alias plugins
 // (Confluent Cloud, Redpanda) can reuse it verbatim.
 type Source struct {
@@ -101,9 +108,23 @@ func (c *Config) ApplyDefaults(rawConfig pluginsdk.RawConfig) {
 			Enabled: true,
 		}
 	}
+
+	if c.Tools.MaxPartitions == 0 {
+		c.Tools.MaxPartitions = defaultMaxPartitions
+	}
 }
 
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	config, err := loadConfig(rawConfig)
+	if err != nil {
+		return nil, err
+	}
+	s.config = config
+	return rawConfig, nil
+}
+
+// loadConfig parses and checks a config with its defaults applied, without touching the Source, so tools and triggers can run beside a discovery.
+func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
@@ -130,8 +151,10 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 		}
 	}
 
-	s.config = config
-	return rawConfig, nil
+	if err := config.Tools.validate(); err != nil {
+		return nil, err
+	}
+	return config, nil
 }
 
 func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {

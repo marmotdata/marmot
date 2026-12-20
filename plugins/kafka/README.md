@@ -9,6 +9,8 @@ kafka-acls --bootstrap-server <broker> --add --allow-principal User:marmot \
   --operation Describe --operation DescribeConfigs --topic '*'
 ```
 
+Tools need more, and only for what they act on. Reading a group's lag needs `Describe` on the group. Changing a topic's retention needs `AlterConfigs` on the topic, and adding partitions needs `Alter`. Resetting a group's offsets needs `Read` on the group and the topic. Changing a subject's compatibility level needs a Schema Registry user that may change its configuration. The write tools change nothing until the pipeline's `tools` settings list the topics, consumer groups or subjects they may touch.
+
 ## Schema Registry
 
 With Schema Registry enabled, the latest schema of every subject named `<topic>-value`, `<topic>-key` or `<topic>-<anything else>` is attached to the topic. Subjects named any other way, such as with the record name strategy, are not matched.

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/marmotdata/marmot/test/e2e/harness"
+	"github.com/marmotdata/marmot/test/e2e/plugins/kafka/tooltest"
 )
 
 // tlsDir is where the test writes the broker's certificate and the CA that signs it; compose.yml mounts it into the broker and stack.env points Marmot's SSL_CERT_DIR at it.
@@ -201,4 +202,46 @@ func TestConfluent(t *testing.T) {
 		t.Errorf("run after deleting a topic deleted %d assets, want 1", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
+}
+
+// TestConfluentTools runs last, since it changes the retention and partition count of orders, which the other tests expect as seeded. It gives the plugin only what its form offers, so the tools and the trigger connect over TLS with SASL/PLAIN as discovery does; the plugin process trusts the test CA through SSL_CERT_DIR. See package tooltest for what it checks.
+func TestConfluentTools(t *testing.T) {
+	setup(t)
+	script(t, "fixture/tools.sh")
+	rpk := func(t *testing.T, args ...string) string {
+		return fx.Exec(t, "redpanda", nil, append([]string{"rpk"}, args...)...)
+	}
+	tooltest.Run(t, tooltest.Env{
+		PluginDir:   fx.Path("../../../../plugins/confluent"),
+		ToolcallDir: fx.Path("../kafka/fixture/toolcall"),
+		ProcessEnv:  []string{"SSL_CERT_DIR=" + tlsDir},
+		Config: map[string]any{
+			"bootstrap_servers": "127.0.0.1:" + fx.Port(t, "redpanda", 18224),
+			"authentication":    map[string]any{"username": "marmot", "password": "marmot-secret"},
+		},
+		Topic:      "orders",
+		Partitions: 3,
+		Group:      "e2e-billing",
+		Lag:        30,
+		Retention: func(t *testing.T) string {
+			for _, line := range strings.Split(rpk(t, "topic", "describe", "orders", "-c"), "\n") {
+				if f := strings.Fields(line); len(f) >= 2 && f[0] == "retention.ms" {
+					return f[1]
+				}
+			}
+			t.Fatalf("rpk reported no retention.ms for orders")
+			return ""
+		},
+		PartitionCount: func(t *testing.T) int {
+			for _, line := range strings.Split(rpk(t, "topic", "describe", "orders", "-s"), "\n") {
+				if f := strings.Fields(line); len(f) == 2 && f[0] == "PARTITIONS" {
+					if n, err := strconv.Atoi(f[1]); err == nil {
+						return n
+					}
+				}
+			}
+			t.Fatalf("rpk reported no partition count for orders")
+			return 0
+		},
+	})
 }

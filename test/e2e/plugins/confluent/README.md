@@ -7,4 +7,5 @@
 - **Tests**: `TestConfluent` spells out `authentication.type: sasl_ssl` and `mechanism: PLAIN` and runs the full contract. `TestConfluentFormConfig` sends only what the plugin's form offers (bootstrap servers, API key and secret) and expects the same topics.
 - **Removal**: `fixture/remove.sh` deletes `customers`; its asset is withdrawn and deleted (web/docs/docs/MRNs/index.md).
 - **Break**: `fixture/break.sh` changes the retention of `orders`.
+- **Tools**: `TestConfluentTools` runs last. It seeds `fixture/tools.sh` and runs the shared `kafka/tooltest` scenario through `kafka/fixture/toolcall` with only the form's settings, so the tools and the trigger connect over TLS with SASL/PLAIN. `SSL_CERT_DIR` on the plugin process trusts the test CA. No Schema Registry here; the redpanda test covers the compatibility tools.
 - **Limits**: Redpanda, not Confluent Server; no Confluent Schema Registry or Cloud API keys scoped to a cluster.

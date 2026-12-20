@@ -5,3 +5,5 @@ Because it is the same engine, topics are catalogued under the Kafka provider an
 ## Before you start
 
 In the Confluent Cloud Console, create an API key for the Kafka cluster. The key's service account needs `DESCRIBE` and `DESCRIBE_CONFIGS` on the topics to discover. Schema Registry has its own API key, created under the environment's Schema Registry.
+
+Tools need more on what they act on: `ALTER_CONFIGS` on a topic to change its retention, `ALTER` to add partitions, `DESCRIBE` on a consumer group to read its lag and `READ` on the group and topic to reset its offsets. Changing a subject's compatibility level needs a Schema Registry API key that may change the subject's configuration. The write tools change nothing until the pipeline's `tools` settings list the topics, consumer groups or subjects they may touch.

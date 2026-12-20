@@ -12,6 +12,11 @@ import (
 	"github.com/marmotdata/marmot/plugins/kafka/kafka"
 )
 
+var (
+	_ pluginsdk.Toolset = (*Source)(nil)
+	_ pluginsdk.Watcher = (*Source)(nil)
+)
+
 // Source discovers topics from a Confluent Cloud cluster: the kafka source with the authentication Confluent Cloud requires filled in.
 type Source struct {
 	kafka.Source
@@ -19,13 +24,9 @@ type Source struct {
 
 // Validate checks the config with Confluent Cloud's authentication set, and returns that config.
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
-	pinned := withConfluentAuth(rawConfig)
-	auth, _ := pinned["authentication"].(map[string]any)
-	if key, _ := auth["username"].(string); key == "" {
-		return nil, fmt.Errorf("an API key is required: set authentication.username to the cluster's API key")
-	}
-	if secret, _ := auth["password"].(string); secret == "" {
-		return nil, fmt.Errorf("an API secret is required: set authentication.password to the API key's secret")
+	pinned, err := pinned(rawConfig)
+	if err != nil {
+		return nil, err
 	}
 	return s.Source.Validate(pinned)
 }
@@ -36,6 +37,46 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		return nil, err
 	}
 	return s.Source.Discover(ctx, withConfluentAuth(rawConfig))
+}
+
+// PlanTool plans a kafka tool with Confluent Cloud's authentication set.
+func (s *Source) PlanTool(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolPlan, error) {
+	pinned, err := pinned(rawConfig)
+	if err != nil {
+		return nil, err
+	}
+	return s.Source.PlanTool(ctx, pinned, req)
+}
+
+// ExecuteTool runs a kafka tool with Confluent Cloud's authentication set.
+func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig, req pluginsdk.ToolRequest) (*pluginsdk.ToolResult, error) {
+	pinned, err := pinned(rawConfig)
+	if err != nil {
+		return nil, err
+	}
+	return s.Source.ExecuteTool(ctx, pinned, req)
+}
+
+// Watch runs a kafka trigger with Confluent Cloud's authentication set.
+func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigger string, params map[string]any, emit func(pluginsdk.TriggerEvent) error) error {
+	pinned, err := pinned(rawConfig)
+	if err != nil {
+		return err
+	}
+	return s.Source.Watch(ctx, pinned, trigger, params, emit)
+}
+
+// pinned returns the config with Confluent Cloud's authentication set, refusing one without an API key and secret.
+func pinned(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	out := withConfluentAuth(rawConfig)
+	auth, _ := out["authentication"].(map[string]any)
+	if key, _ := auth["username"].(string); key == "" {
+		return nil, fmt.Errorf("an API key is required: set authentication.username to the cluster's API key")
+	}
+	if secret, _ := auth["password"].(string); secret == "" {
+		return nil, fmt.Errorf("an API secret is required: set authentication.password to the API key's secret")
+	}
+	return out, nil
 }
 
 // withConfluentAuth returns a copy of the config with the settings the form hides set to the only ones Confluent Cloud accepts: SASL with PLAIN and an API key as username and secret, keeping the key and secret given, over TLS, which stays on even if the config turns it off so the key is never sent unencrypted.

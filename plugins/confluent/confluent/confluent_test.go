@@ -1,6 +1,7 @@
 package confluent
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -46,5 +47,24 @@ func TestValidatePinsTLS(t *testing.T) {
 	tls, _ := out["tls"].(map[string]any)
 	if tls["enabled"] != true || tls["ca_cert_path"] != "/etc/ssl/ca.pem" {
 		t.Errorf("tls = %v, want enabled true and the given ca_cert_path kept", tls)
+	}
+}
+
+// TestToolsRefuseWithoutAPIKey checks that the tool entry points refuse a config without an API key before reaching the kafka source.
+func TestToolsRefuseWithoutAPIKey(t *testing.T) {
+	s := &Source{}
+	cfg := pluginsdk.RawConfig{"bootstrap_servers": "pkc-1.example.test:9092"}
+	req := pluginsdk.ToolRequest{Tool: "get_topic_config", Params: map[string]any{"topic": "orders"}}
+	if _, err := s.ExecuteTool(context.Background(), cfg, req); err == nil || !strings.Contains(err.Error(), "API key") {
+		t.Errorf("ExecuteTool without an API key: err = %v, want an error asking for the API key", err)
+	}
+	if _, err := s.PlanTool(context.Background(), cfg, req); err == nil || !strings.Contains(err.Error(), "API key") {
+		t.Errorf("PlanTool without an API key: err = %v, want an error asking for the API key", err)
+	}
+	if err := s.Watch(context.Background(), cfg, "consumer_lag_high", nil, nil); err == nil || !strings.Contains(err.Error(), "API key") {
+		t.Errorf("Watch without an API key: err = %v, want an error asking for the API key", err)
+	}
+	if len(s.Tools()) == 0 || len(s.Triggers()) == 0 {
+		t.Errorf("the confluent plugin has no tools or triggers; it should carry the kafka ones")
 	}
 }
