@@ -918,6 +918,17 @@
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Airbyte public API fake from the published OpenAPI description, served under /api/public/v1; api_url setting. Real Airbyte needs abctl, a kind cluster and about 8 GB"
+    },
+    "tableau": {
+      "group": "orchestration-bi",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Tableau REST and Metadata API fake from the documented shapes; Tableau Server needs a licence"
     }
   },
   "suites": {

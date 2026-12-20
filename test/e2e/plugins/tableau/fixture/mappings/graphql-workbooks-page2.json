@@ -1,0 +1,103 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/metadata/graphql",
+    "headers": {
+      "X-Tableau-Auth": {
+        "equalTo": "e2e-session-token"
+      },
+      "Accept": {
+        "equalTo": "application/json"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "operationName": "MarmotWorkbooks",
+          "variables": {
+            "first": 2,
+            "after": "wb-page-2"
+          }
+        },
+        "ignoreExtraElements": true
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": {
+        "workbooksConnection": {
+          "nodes": [
+            {
+              "id": "md-wb-events",
+              "luid": "a0000002-0000-4000-8000-000000000002",
+              "name": "Events Explorer",
+              "description": null,
+              "projectName": "Finance",
+              "projectLuid": "33333333-3333-4333-8333-333333333333",
+              "vizportalUrlId": "202",
+              "createdAt": "2026-11-06T10:00:00Z",
+              "updatedAt": "2026-11-21T10:00:00Z",
+              "owner": {
+                "username": "bob",
+                "name": "Bob Jones"
+              },
+              "tags": [],
+              "upstreamDatasources": [
+                {
+                  "id": "md-pds-events"
+                }
+              ],
+              "embeddedDatasources": [
+                {
+                  "id": "md-eds-events-proxy",
+                  "name": "Events",
+                  "hasExtracts": false,
+                  "createdAt": null,
+                  "updatedAt": null,
+                  "fields": [],
+                  "upstreamTables": [],
+                  "upstreamDatasources": [
+                    {
+                      "id": "md-pds-events"
+                    }
+                  ]
+                }
+              ],
+              "sheets": [
+                {
+                  "id": "md-sh-events",
+                  "luid": "b0000003-0000-4000-8000-000000000003",
+                  "name": "Events by Type",
+                  "path": "EventsExplorer/EventsbyType",
+                  "createdAt": "2026-11-06T10:00:00Z",
+                  "updatedAt": "2026-11-21T10:00:00Z",
+                  "upstreamDatasources": [
+                    {
+                      "id": "md-pds-events"
+                    }
+                  ],
+                  "parentEmbeddedDatasources": [
+                    {
+                      "id": "md-eds-events-proxy"
+                    }
+                  ]
+                }
+              ],
+              "dashboards": []
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "wb-end"
+          }
+        }
+      }
+    }
+  }
+}

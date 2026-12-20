@@ -1,0 +1,77 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/3.24/sites/5ee1f0c0-0000-4000-8000-000000000001/tasks/extractRefreshes",
+    "headers": {
+      "X-Tableau-Auth": {
+        "equalTo": "e2e-session-token"
+      },
+      "Accept": {
+        "equalTo": "application/json"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "tasks": {
+        "task": [
+          {
+            "extractRefresh": {
+              "id": "e7000001-0000-4000-8000-000000000001",
+              "priority": 50,
+              "consecutiveFailedCount": 0,
+              "type": "FullRefresh",
+              "schedule": {
+                "frequency": "Daily",
+                "nextRunAt": "2026-12-20T02:00:00Z",
+                "frequencyDetails": {
+                  "start": "02:00:00",
+                  "intervals": {
+                    "interval": [
+                      {
+                        "hours": "24"
+                      }
+                    ]
+                  }
+                }
+              },
+              "datasource": {
+                "id": "d5000001-0000-4000-8000-000000000001"
+              }
+            }
+          },
+          {
+            "extractRefresh": {
+              "id": "e7000002-0000-4000-8000-000000000002",
+              "priority": 50,
+              "consecutiveFailedCount": 2,
+              "type": "IncrementalRefresh",
+              "schedule": {
+                "frequency": "Weekly",
+                "nextRunAt": "2026-12-21T03:00:00Z",
+                "frequencyDetails": {
+                  "start": "03:00:00",
+                  "intervals": {
+                    "interval": [
+                      {
+                        "weekDay": "Monday"
+                      }
+                    ]
+                  }
+                }
+              },
+              "workbook": {
+                "id": "a0000001-0000-4000-8000-000000000001"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

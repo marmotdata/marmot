@@ -1,0 +1,51 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/api/3.24/sites/5ee1f0c0-0000-4000-8000-000000000001/projects",
+    "headers": {
+      "X-Tableau-Auth": {
+        "equalTo": "e2e-session-token"
+      },
+      "Accept": {
+        "equalTo": "application/json"
+      }
+    },
+    "queryParameters": {
+      "pageSize": {
+        "equalTo": "2"
+      },
+      "pageNumber": {
+        "equalTo": "2"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "pagination": {
+        "pageNumber": "2",
+        "pageSize": "2",
+        "totalAvailable": "3"
+      },
+      "projects": {
+        "project": [
+          {
+            "id": "33333333-3333-4333-8333-333333333333",
+            "name": "Finance",
+            "description": "",
+            "contentPermissions": "LockedToProject",
+            "createdAt": "2026-01-06T09:00:00Z",
+            "updatedAt": "2026-01-06T09:00:00Z",
+            "owner": {
+              "id": "9a000000-0000-4000-8000-000000000002"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,271 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/metadata/graphql",
+    "headers": {
+      "X-Tableau-Auth": {
+        "equalTo": "e2e-session-token"
+      },
+      "Accept": {
+        "equalTo": "application/json"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "operationName": "MarmotPublishedDatasources",
+          "variables": {
+            "first": 2,
+            "after": null
+          }
+        },
+        "ignoreExtraElements": true
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": {
+        "publishedDatasourcesConnection": {
+          "nodes": [
+            {
+              "id": "md-pds-orders",
+              "luid": "d5000001-0000-4000-8000-000000000001",
+              "name": "Orders",
+              "description": "Shop orders with customer names",
+              "projectName": "Sales",
+              "vizportalUrlId": "101",
+              "hasExtracts": true,
+              "isCertified": true,
+              "createdAt": "2026-11-02T09:00:00Z",
+              "updatedAt": "2026-12-01T09:00:00Z",
+              "owner": {
+                "username": "alice",
+                "name": "Alice Smith"
+              },
+              "tags": [
+                {
+                  "name": "finance"
+                }
+              ],
+              "fields": [
+                {
+                  "__typename": "ColumnField",
+                  "id": "md-f-order-id",
+                  "name": "Order ID",
+                  "description": "Order number from the shop",
+                  "dataType": "INTEGER",
+                  "role": "DIMENSION",
+                  "columns": [
+                    {
+                      "name": "order_id",
+                      "table": {
+                        "__typename": "DatabaseTable",
+                        "id": "md-tbl-orders"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "__typename": "ColumnField",
+                  "id": "md-f-amount",
+                  "name": "Amount",
+                  "description": null,
+                  "dataType": "STRING",
+                  "role": "MEASURE",
+                  "columns": [
+                    {
+                      "name": "amount",
+                      "table": {
+                        "__typename": "DatabaseTable",
+                        "id": "md-tbl-orders"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "__typename": "ColumnField",
+                  "id": "md-f-customer",
+                  "name": "Customer Name",
+                  "description": null,
+                  "dataType": "STRING",
+                  "role": "DIMENSION",
+                  "columns": [
+                    {
+                      "name": "name",
+                      "table": {
+                        "__typename": "DatabaseTable",
+                        "id": "md-tbl-customers"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "__typename": "CalculatedField",
+                  "id": "md-f-revenue",
+                  "name": "Revenue",
+                  "description": null,
+                  "dataType": "REAL",
+                  "role": "MEASURE",
+                  "formula": "SUM([Amount])"
+                },
+                {
+                  "__typename": "GroupField",
+                  "id": "md-f-customer-group",
+                  "name": "Customer Name (group)",
+                  "description": null
+                }
+              ],
+              "upstreamTables": [
+                {
+                  "id": "md-tbl-orders",
+                  "name": "orders",
+                  "schema": "public",
+                  "fullName": "[public].[orders]",
+                  "connectionType": "postgres",
+                  "database": {
+                    "id": "md-db-shop",
+                    "name": "shop",
+                    "connectionType": "postgres",
+                    "hostName": "warehouse.example.com",
+                    "port": 5432
+                  }
+                },
+                {
+                  "id": "md-tbl-customers",
+                  "name": "customers",
+                  "schema": "public",
+                  "fullName": "[public].[customers]",
+                  "connectionType": "postgres",
+                  "database": {
+                    "id": "md-db-shop",
+                    "name": "shop",
+                    "connectionType": "postgres",
+                    "hostName": "warehouse.example.com",
+                    "port": 5432
+                  }
+                }
+              ],
+              "upstreamDatasources": []
+            },
+            {
+              "id": "md-pds-events",
+              "luid": "d5000002-0000-4000-8000-000000000002",
+              "name": "Events",
+              "description": "Product events from Snowflake",
+              "projectName": "Finance",
+              "vizportalUrlId": "102",
+              "hasExtracts": false,
+              "isCertified": false,
+              "createdAt": "2026-11-03T09:00:00Z",
+              "updatedAt": "2026-11-20T09:00:00Z",
+              "owner": {
+                "username": "bob",
+                "name": "Bob Jones"
+              },
+              "tags": [],
+              "fields": [
+                {
+                  "__typename": "ColumnField",
+                  "id": "md-f-event-type",
+                  "name": "Event Type",
+                  "description": null,
+                  "dataType": "STRING",
+                  "role": "DIMENSION",
+                  "columns": [
+                    {
+                      "name": "event_type",
+                      "table": {
+                        "__typename": "CustomSQLTable",
+                        "id": "md-csql-events",
+                        "name": "Custom SQL Query",
+                        "query": "SELECT event_type, occurred_at FROM ANALYTICS.PUBLIC.EVENTS WHERE occurred_at > DATEADD(day, -90, CURRENT_DATE)",
+                        "tables": [
+                          {
+                            "id": "md-tbl-events",
+                            "name": "EVENTS",
+                            "schema": "PUBLIC",
+                            "fullName": "ANALYTICS.PUBLIC.EVENTS",
+                            "connectionType": "snowflake",
+                            "database": {
+                              "id": "md-db-analytics",
+                              "name": "ANALYTICS",
+                              "connectionType": "snowflake",
+                              "hostName": "xy12345.snowflakecomputing.com",
+                              "port": 443
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                },
+                {
+                  "__typename": "ColumnField",
+                  "id": "md-f-occurred",
+                  "name": "Occurred At",
+                  "description": null,
+                  "dataType": "DATETIME",
+                  "role": "DIMENSION",
+                  "columns": [
+                    {
+                      "name": "occurred_at",
+                      "table": {
+                        "__typename": "CustomSQLTable",
+                        "id": "md-csql-events",
+                        "name": "Custom SQL Query",
+                        "query": "SELECT event_type, occurred_at FROM ANALYTICS.PUBLIC.EVENTS WHERE occurred_at > DATEADD(day, -90, CURRENT_DATE)",
+                        "tables": [
+                          {
+                            "id": "md-tbl-events",
+                            "name": "EVENTS",
+                            "schema": "PUBLIC",
+                            "fullName": "ANALYTICS.PUBLIC.EVENTS",
+                            "connectionType": "snowflake",
+                            "database": {
+                              "id": "md-db-analytics",
+                              "name": "ANALYTICS",
+                              "connectionType": "snowflake",
+                              "hostName": "xy12345.snowflakecomputing.com",
+                              "port": 443
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ],
+              "upstreamTables": [
+                {
+                  "id": "md-tbl-events",
+                  "name": "EVENTS",
+                  "schema": "PUBLIC",
+                  "fullName": "ANALYTICS.PUBLIC.EVENTS",
+                  "connectionType": "snowflake",
+                  "database": {
+                    "id": "md-db-analytics",
+                    "name": "ANALYTICS",
+                    "connectionType": "snowflake",
+                    "hostName": "xy12345.snowflakecomputing.com",
+                    "port": 443
+                  }
+                }
+              ],
+              "upstreamDatasources": []
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "pds-end"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/3.24/auth/signin",
+    "headers": {
+      "Accept": {
+        "equalTo": "application/json"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "credentials": {
+            "personalAccessTokenName": "marmot-e2e",
+            "personalAccessTokenSecret": "e2e-pat-secret",
+            "site": {
+              "contentUrl": "e2e"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "credentials": {
+        "site": {
+          "id": "5ee1f0c0-0000-4000-8000-000000000001",
+          "contentUrl": "e2e"
+        },
+        "user": {
+          "id": "9a000000-0000-4000-8000-000000000001"
+        },
+        "token": "e2e-session-token",
+        "estimatedTimeToExpiration": "365:22:01"
+      }
+    }
+  }
+}

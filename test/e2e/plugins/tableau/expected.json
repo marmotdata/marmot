@@ -1,0 +1,419 @@
+{
+  "plugin": "tableau",
+  "trace": [
+    "fixture (README.md, fixture/mappings): sign-in with personal access token marmot-e2e on site e2e returns site 5ee1f0c0-...0001 and token e2e-session-token, which every other mapping requires in X-Tableau-Auth; the test sets page_size 2, so projects come over two REST pages (Sales, Reporting under Sales; then Finance) and workbooks over two Metadata API pages (Sales Overview with endCursor wb-page-2; then Events Explorer)",
+    "plugins/tableau/tableau/source.go parseConfig: discover_lineage and column_lineage default true, verify_ssl true, api_version 3.24, so every REST call is /api/3.24/...; Discover signs in, reads (discover.go read) projects, REST data sources (for their project ids), extract refresh tasks, then the MarmotPublishedDatasources and MarmotWorkbooks queries (graphql.go), and signs out",
+    "discover.go projectPath: a project's levels from the REST project list, following parentProjectId, so Reporting is Sales/Reporting; MRNs are AssetMRN(type, Tableau, project levels..., name), lower case with spaces as hyphens (plugin-sdk mrn sanitize), types Workbook, Chart (worksheet), Dashboard, Data Source",
+    "discover.go addPublished: metadata kind published, luid, project (last level), project_path (levels joined by /), has_extracts, certified, owner (username), owner_name, url server/#/site/<site>/datasources/<vizportalUrlId>, created_at, updated_at, tableau_tags (sorted Tableau tag names, also appended to the asset's tags), extract_refresh_schedules ('<type> <frequency>' from tasks/extractRefreshes: FullRefresh Daily for Orders, IncrementalRefresh Weekly for Sales Overview); finishDataSource adds upstream_tables (fullName, sorted) and connection_types (sorted)",
+    "discover.go fieldColumns: ColumnField and CalculatedField only, so the GroupField Customer Name (group) is left out; sorted by name; data_type and role lower-cased, is_nullable always true, description when set, expression from a calculated field's formula",
+    "discover.go finishDataSource: FEEDS from each upstream table (upstream.go upstreamTableMRN) with column lineage from ColumnField.columns whose table is a DatabaseTable; the Events fields read a CustomSQLTable, whose query becomes the asset's query and whose tables add the Snowflake table, with no column lineage",
+    "upstream.go: postgres -> PostgreSQL shop.public.<table> with host hint warehouse.example.com:5432, which no zone claims, so Marmot stores the no-zone MRN that the test seeds; databricks -> Unity Catalog main.sales.targets (the plugins/unitycatalog form), seeded; snowflake -> Snowflake analytics.public.events with no host hint, not seeded, so that edge is the run's one unresolved lineage entity",
+    "discover.go addWorkbook: metadata luid, project, project_path, sheet_count, dashboard_count, owner, owner_name, url .../workbooks/<vizportalUrlId>, created_at, updated_at, tableau_tags, extract_refresh_schedules; embedded data sources with upstreamDatasources (the Orders and Events proxies) are not catalogued and resolve to the published data source; Targets is embedded with kind embedded, project, project_path, workbook, has_extracts, created_at, updated_at; sheets and dashboards carry luid, workbook, project, path, url server/#/site/<site>/views/<path>, created_at, updated_at, dashboards also sheet_count",
+    "discover.go addWorkbook lineage: FEEDS published data source -> workbook (workbook.upstreamDatasources), embedded data source -> workbook, CONTAINS workbook -> sheet and workbook -> dashboard, FEEDS data source -> sheet (sheet.upstreamDatasources and parentEmbeddedDatasources, the proxy resolving to Orders, deduplicated), CONTAINS dashboard -> sheet",
+    "run counters: 9 assets (2 published and 1 embedded data source, 2 workbooks, 3 sheets, 1 dashboard) and 15 stored edges, the Snowflake edge failing as unresolved",
+    "Removal (web/docs/docs/MRNs/index.md): fixture/remove answers the first workbook page with hasNextPage false, so Events Explorer and its sheet Events by Type are no longer seen and their assets go"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/data-source/tableau@${ZONE}/sales.orders",
+      "type": "Data Source",
+      "name": "Orders",
+      "providers": [
+        "Tableau"
+      ],
+      "description": "Shop orders with customer names",
+      "tags": [
+        "finance"
+      ],
+      "metadata": {
+        "kind": "published",
+        "luid": "d5000001-0000-4000-8000-000000000001",
+        "project": "Sales",
+        "project_path": "Sales",
+        "has_extracts": true,
+        "certified": true,
+        "owner": "alice",
+        "owner_name": "Alice Smith",
+        "url": "${BASE}/#/site/e2e/datasources/101",
+        "created_at": "2026-11-02T09:00:00Z",
+        "updated_at": "2026-12-01T09:00:00Z",
+        "tableau_tags": [
+          "finance"
+        ],
+        "extract_refresh_schedules": [
+          "FullRefresh Daily"
+        ],
+        "upstream_tables": [
+          "[public].[customers]",
+          "[public].[orders]"
+        ],
+        "connection_types": [
+          "postgres"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Amount",
+          "data_type": "real",
+          "is_nullable": true,
+          "role": "measure"
+        },
+        {
+          "column_name": "Customer Name",
+          "data_type": "string",
+          "is_nullable": true,
+          "role": "dimension"
+        },
+        {
+          "column_name": "Order ID",
+          "data_type": "integer",
+          "is_nullable": true,
+          "role": "dimension",
+          "description": "Order number from the shop"
+        },
+        {
+          "column_name": "Revenue",
+          "data_type": "real",
+          "is_nullable": true,
+          "role": "measure",
+          "expression": "SUM([Amount])"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/data-source/tableau@${ZONE}/finance.events",
+      "type": "Data Source",
+      "name": "Events",
+      "providers": [
+        "Tableau"
+      ],
+      "description": "Product events from Snowflake",
+      "tags": [],
+      "metadata": {
+        "kind": "published",
+        "luid": "d5000002-0000-4000-8000-000000000002",
+        "project": "Finance",
+        "project_path": "Finance",
+        "has_extracts": false,
+        "certified": false,
+        "owner": "bob",
+        "owner_name": "Bob Jones",
+        "url": "${BASE}/#/site/e2e/datasources/102",
+        "created_at": "2026-11-03T09:00:00Z",
+        "updated_at": "2026-11-20T09:00:00Z",
+        "upstream_tables": [
+          "ANALYTICS.PUBLIC.EVENTS"
+        ],
+        "connection_types": [
+          "snowflake"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Event Type",
+          "data_type": "string",
+          "is_nullable": true,
+          "role": "dimension"
+        },
+        {
+          "column_name": "Occurred At",
+          "data_type": "datetime",
+          "is_nullable": true,
+          "role": "dimension"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/workbook/tableau@${ZONE}/sales.reporting.sales-overview",
+      "type": "Workbook",
+      "name": "Sales Overview",
+      "providers": [
+        "Tableau"
+      ],
+      "description": "Monthly revenue against targets",
+      "tags": [
+        "kpi"
+      ],
+      "metadata": {
+        "luid": "a0000001-0000-4000-8000-000000000001",
+        "project": "Reporting",
+        "project_path": "Sales/Reporting",
+        "sheet_count": 2,
+        "dashboard_count": 1,
+        "owner": "alice",
+        "owner_name": "Alice Smith",
+        "url": "${BASE}/#/site/e2e/workbooks/201",
+        "created_at": "2026-11-05T10:00:00Z",
+        "updated_at": "2026-12-02T10:00:00Z",
+        "tableau_tags": [
+          "kpi"
+        ],
+        "extract_refresh_schedules": [
+          "IncrementalRefresh Weekly"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/data-source/tableau@${ZONE}/sales.reporting.sales-overview.targets",
+      "type": "Data Source",
+      "name": "Targets",
+      "providers": [
+        "Tableau"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "kind": "embedded",
+        "project": "Reporting",
+        "project_path": "Sales/Reporting",
+        "workbook": "Sales Overview",
+        "has_extracts": false,
+        "created_at": "2026-11-05T10:00:00Z",
+        "updated_at": "2026-12-02T10:00:00Z",
+        "upstream_tables": [
+          "[sales].[targets]"
+        ],
+        "connection_types": [
+          "databricks"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Month",
+          "data_type": "date",
+          "is_nullable": true,
+          "role": "dimension"
+        },
+        {
+          "column_name": "Target",
+          "data_type": "real",
+          "is_nullable": true,
+          "role": "measure"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/chart/tableau@${ZONE}/sales.reporting.sales-overview.revenue-by-month",
+      "type": "Chart",
+      "name": "Revenue by Month",
+      "providers": [
+        "Tableau"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "luid": "b0000001-0000-4000-8000-000000000001",
+        "workbook": "Sales Overview",
+        "project": "Reporting",
+        "path": "SalesOverview/RevenuebyMonth",
+        "url": "${BASE}/#/site/e2e/views/SalesOverview/RevenuebyMonth",
+        "created_at": "2026-11-05T10:00:00Z",
+        "updated_at": "2026-12-02T10:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/tableau@${ZONE}/sales.reporting.sales-overview.targets",
+      "type": "Chart",
+      "name": "Targets",
+      "providers": [
+        "Tableau"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "luid": "b0000002-0000-4000-8000-000000000002",
+        "workbook": "Sales Overview",
+        "project": "Reporting",
+        "path": "SalesOverview/Targets",
+        "url": "${BASE}/#/site/e2e/views/SalesOverview/Targets",
+        "created_at": "2026-11-05T10:00:00Z",
+        "updated_at": "2026-12-02T10:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/dashboard/tableau@${ZONE}/sales.reporting.sales-overview.overview",
+      "type": "Dashboard",
+      "name": "Overview",
+      "providers": [
+        "Tableau"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "luid": "c0000001-0000-4000-8000-000000000001",
+        "workbook": "Sales Overview",
+        "project": "Reporting",
+        "sheet_count": 2,
+        "path": "SalesOverview/Overview",
+        "url": "${BASE}/#/site/e2e/views/SalesOverview/Overview",
+        "created_at": "2026-11-05T10:00:00Z",
+        "updated_at": "2026-12-02T10:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/workbook/tableau@${ZONE}/finance.events-explorer",
+      "type": "Workbook",
+      "name": "Events Explorer",
+      "providers": [
+        "Tableau"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "luid": "a0000002-0000-4000-8000-000000000002",
+        "project": "Finance",
+        "project_path": "Finance",
+        "sheet_count": 1,
+        "dashboard_count": 0,
+        "owner": "bob",
+        "owner_name": "Bob Jones",
+        "url": "${BASE}/#/site/e2e/workbooks/202",
+        "created_at": "2026-11-06T10:00:00Z",
+        "updated_at": "2026-11-21T10:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/tableau@${ZONE}/finance.events-explorer.events-by-type",
+      "type": "Chart",
+      "name": "Events by Type",
+      "providers": [
+        "Tableau"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "luid": "b0000003-0000-4000-8000-000000000003",
+        "workbook": "Events Explorer",
+        "project": "Finance",
+        "path": "EventsExplorer/EventsbyType",
+        "url": "${BASE}/#/site/e2e/views/EventsExplorer/EventsbyType",
+        "created_at": "2026-11-06T10:00:00Z",
+        "updated_at": "2026-11-21T10:00:00Z"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/table/postgresql/shop.public.orders",
+      "target": "mrn://asset/data-source/tableau@${ZONE}/sales.orders",
+      "type": "FEEDS",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "Amount"
+        },
+        {
+          "from_columns": [
+            "order_id"
+          ],
+          "to_column": "Order ID"
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/postgresql/shop.public.customers",
+      "target": "mrn://asset/data-source/tableau@${ZONE}/sales.orders",
+      "type": "FEEDS",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "name"
+          ],
+          "to_column": "Customer Name"
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/unity-catalog/main.sales.targets",
+      "target": "mrn://asset/data-source/tableau@${ZONE}/sales.reporting.sales-overview.targets",
+      "type": "FEEDS",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "month"
+          ],
+          "to_column": "Month"
+        },
+        {
+          "from_columns": [
+            "target"
+          ],
+          "to_column": "Target"
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/data-source/tableau@${ZONE}/sales.orders",
+      "target": "mrn://asset/workbook/tableau@${ZONE}/sales.reporting.sales-overview",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/data-source/tableau@${ZONE}/sales.reporting.sales-overview.targets",
+      "target": "mrn://asset/workbook/tableau@${ZONE}/sales.reporting.sales-overview",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/workbook/tableau@${ZONE}/sales.reporting.sales-overview",
+      "target": "mrn://asset/chart/tableau@${ZONE}/sales.reporting.sales-overview.revenue-by-month",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/data-source/tableau@${ZONE}/sales.orders",
+      "target": "mrn://asset/chart/tableau@${ZONE}/sales.reporting.sales-overview.revenue-by-month",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/workbook/tableau@${ZONE}/sales.reporting.sales-overview",
+      "target": "mrn://asset/chart/tableau@${ZONE}/sales.reporting.sales-overview.targets",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/data-source/tableau@${ZONE}/sales.reporting.sales-overview.targets",
+      "target": "mrn://asset/chart/tableau@${ZONE}/sales.reporting.sales-overview.targets",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/workbook/tableau@${ZONE}/sales.reporting.sales-overview",
+      "target": "mrn://asset/dashboard/tableau@${ZONE}/sales.reporting.sales-overview.overview",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/tableau@${ZONE}/sales.reporting.sales-overview.overview",
+      "target": "mrn://asset/chart/tableau@${ZONE}/sales.reporting.sales-overview.revenue-by-month",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/tableau@${ZONE}/sales.reporting.sales-overview.overview",
+      "target": "mrn://asset/chart/tableau@${ZONE}/sales.reporting.sales-overview.targets",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/data-source/tableau@${ZONE}/finance.events",
+      "target": "mrn://asset/workbook/tableau@${ZONE}/finance.events-explorer",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/workbook/tableau@${ZONE}/finance.events-explorer",
+      "target": "mrn://asset/chart/tableau@${ZONE}/finance.events-explorer.events-by-type",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/data-source/tableau@${ZONE}/finance.events",
+      "target": "mrn://asset/chart/tableau@${ZONE}/finance.events-explorer.events-by-type",
+      "type": "FEEDS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/snowflake/analytics.public.events",
+      "target": "mrn://asset/data-source/tableau@${ZONE}/finance.events",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 15
+  }
+}

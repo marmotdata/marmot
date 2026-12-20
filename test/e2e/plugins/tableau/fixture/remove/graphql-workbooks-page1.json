@@ -1,0 +1,202 @@
+{
+  "priority": 1,
+  "request": {
+    "method": "POST",
+    "urlPath": "/api/metadata/graphql",
+    "headers": {
+      "X-Tableau-Auth": {
+        "equalTo": "e2e-session-token"
+      },
+      "Accept": {
+        "equalTo": "application/json"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "operationName": "MarmotWorkbooks",
+          "variables": {
+            "first": 2,
+            "after": null
+          }
+        },
+        "ignoreExtraElements": true
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "data": {
+        "workbooksConnection": {
+          "nodes": [
+            {
+              "id": "md-wb-sales",
+              "luid": "a0000001-0000-4000-8000-000000000001",
+              "name": "Sales Overview",
+              "description": "Monthly revenue against targets",
+              "projectName": "Reporting",
+              "projectLuid": "22222222-2222-4222-8222-222222222222",
+              "vizportalUrlId": "201",
+              "createdAt": "2026-11-05T10:00:00Z",
+              "updatedAt": "2026-12-02T10:00:00Z",
+              "owner": {
+                "username": "alice",
+                "name": "Alice Smith"
+              },
+              "tags": [
+                {
+                  "name": "kpi"
+                }
+              ],
+              "upstreamDatasources": [
+                {
+                  "id": "md-pds-orders"
+                }
+              ],
+              "embeddedDatasources": [
+                {
+                  "id": "md-eds-orders-proxy",
+                  "name": "Orders",
+                  "hasExtracts": false,
+                  "createdAt": null,
+                  "updatedAt": null,
+                  "fields": [],
+                  "upstreamTables": [],
+                  "upstreamDatasources": [
+                    {
+                      "id": "md-pds-orders"
+                    }
+                  ]
+                },
+                {
+                  "id": "md-eds-targets",
+                  "name": "Targets",
+                  "hasExtracts": false,
+                  "createdAt": "2026-11-05T10:00:00Z",
+                  "updatedAt": "2026-12-02T10:00:00Z",
+                  "fields": [
+                    {
+                      "__typename": "ColumnField",
+                      "id": "md-f-month",
+                      "name": "Month",
+                      "description": null,
+                      "dataType": "DATE",
+                      "role": "DIMENSION",
+                      "columns": [
+                        {
+                          "name": "month",
+                          "table": {
+                            "__typename": "DatabaseTable",
+                            "id": "md-tbl-targets"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "__typename": "ColumnField",
+                      "id": "md-f-target",
+                      "name": "Target",
+                      "description": null,
+                      "dataType": "REAL",
+                      "role": "MEASURE",
+                      "columns": [
+                        {
+                          "name": "target",
+                          "table": {
+                            "__typename": "DatabaseTable",
+                            "id": "md-tbl-targets"
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "upstreamTables": [
+                    {
+                      "id": "md-tbl-targets",
+                      "name": "targets",
+                      "schema": "sales",
+                      "fullName": "[sales].[targets]",
+                      "connectionType": "databricks",
+                      "database": {
+                        "id": "md-db-main",
+                        "name": "main",
+                        "connectionType": "databricks",
+                        "hostName": "adb-1234567890123456.7.azuredatabricks.net",
+                        "port": 443
+                      }
+                    }
+                  ],
+                  "upstreamDatasources": []
+                }
+              ],
+              "sheets": [
+                {
+                  "id": "md-sh-revenue",
+                  "luid": "b0000001-0000-4000-8000-000000000001",
+                  "name": "Revenue by Month",
+                  "path": "SalesOverview/RevenuebyMonth",
+                  "createdAt": "2026-11-05T10:00:00Z",
+                  "updatedAt": "2026-12-02T10:00:00Z",
+                  "upstreamDatasources": [
+                    {
+                      "id": "md-pds-orders"
+                    }
+                  ],
+                  "parentEmbeddedDatasources": [
+                    {
+                      "id": "md-eds-orders-proxy"
+                    }
+                  ]
+                },
+                {
+                  "id": "md-sh-targets",
+                  "luid": "b0000002-0000-4000-8000-000000000002",
+                  "name": "Targets",
+                  "path": "SalesOverview/Targets",
+                  "createdAt": "2026-11-05T10:00:00Z",
+                  "updatedAt": "2026-12-02T10:00:00Z",
+                  "upstreamDatasources": [
+                    {
+                      "id": "md-eds-targets"
+                    }
+                  ],
+                  "parentEmbeddedDatasources": [
+                    {
+                      "id": "md-eds-targets"
+                    }
+                  ]
+                }
+              ],
+              "dashboards": [
+                {
+                  "id": "md-db-overview",
+                  "luid": "c0000001-0000-4000-8000-000000000001",
+                  "name": "Overview",
+                  "path": "SalesOverview/Overview",
+                  "createdAt": "2026-11-05T10:00:00Z",
+                  "updatedAt": "2026-12-02T10:00:00Z",
+                  "sheets": [
+                    {
+                      "id": "md-sh-revenue"
+                    },
+                    {
+                      "id": "md-sh-targets"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "wb-end"
+          }
+        }
+      }
+    }
+  }
+}

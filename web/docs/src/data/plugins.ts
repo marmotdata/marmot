@@ -558,6 +558,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Superset",
   },
   {
+    id: "tableau",
+    name: "Tableau",
+    description:
+      "Discover workbooks, sheets, dashboards and data sources from Tableau Server and Tableau Cloud, with lineage from the tables they read",
+    icon: "logos:tableau-icon",
+  },
+  {
     id: "timescale",
     name: "TimescaleDB",
     description: "Discover databases, tables, hypertables and continuous aggregates from TimescaleDB instances",
