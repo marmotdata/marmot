@@ -58,6 +58,10 @@ func TestPreviewStatementsPerDialect(t *testing.T) {
 		{"databricks", map[string]any{"catalog": "shop", "schema": "sales", "table_name": "or`ders"}, "SELECT *\nFROM `shop`.`sales`.`or``ders`\nLIMIT 10"},
 		{"snowflake", map[string]any{"database": "ANALYTICS", "schema": "RAW", "table_name": "ORDERS"}, "SELECT *\nFROM \"ANALYTICS\".\"RAW\".\"ORDERS\"\nLIMIT 10"},
 		{"snowflake", map[string]any{"database": "ANALYTICS", "schema": "raw", "table_name": "My \"T\""}, "SELECT *\nFROM \"ANALYTICS\".\"raw\".\"My \"\"T\"\"\"\nLIMIT 10"},
+		{"dremio", map[string]any{"qualified_name": `"shop_pg"."sales"."orders"`}, "SELECT *\nFROM \"shop_pg\".\"sales\".\"orders\"\nLIMIT 10"},
+		{"dremio", map[string]any{"qualified_name": `"s3"."a ""b"".csv"`}, "SELECT *\nFROM \"s3\".\"a \"\"b\"\".csv\"\nLIMIT 10"},
+		{"dremio", map[string]any{"qualified_name": `"a"; DROP TABLE x; --"b"`}, ""},
+		{"dremio", map[string]any{"qualified_name": "orders"}, ""},
 	}
 	for _, c := range cases {
 		locator, ok := sourceTableLocators[c.plugin]

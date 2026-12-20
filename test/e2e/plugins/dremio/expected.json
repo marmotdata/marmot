@@ -1,0 +1,303 @@
+{
+  "plugin": "dremio",
+  "trace": [
+    "Fixture: fixture/seed.sql creates schema sales in the shop database (customers: id integer, name text, country text; orders: id integer, customer_id integer, amount numeric(10, 2), placed_at timestamp); fixture/dremio.json adds the PostgreSQL source shop_pg (hostname postgres, port 5432, databaseName shop), the space analytics with a wiki, the folder analytics.marts, the view analytics.orders_enriched (wiki, tags finance and pii) over both tables and the view analytics.marts.revenue_by_country over orders_enriched with sqlContext analytics. The home space @marmot exists but is left out by include_home_spaces=false",
+    "plugins/dremio/dremio/discover.go run: GET /catalog lists @marmot (HOME, skipped), shop_pg (SOURCE) and analytics (SPACE); roots are walked in path order, so analytics then shop_pg; walk adds each container's asset before its children, children in path order, and datasets after every container, in walk order: revenue_by_country, orders_enriched, customers, orders",
+    "walk: Source metadata source_name, source_type, created_at (the source's createdAt, its creation in Dremio: volatile across stacks), config from sourceConfigMetadata keeping hostname, port and databaseName only (username, password, authenticationType and tuning settings are not in sourceConfigKeys); Space metadata space_name, space_type, created_at; Folder metadata path, root, root_type (Dremio folders carry no createdAt); description is the wiki text, empty wikis give none",
+    "addDataset: metadata path (dottedPath), qualified_name (every level double-quoted), dataset_type, root, root_type, created_at; sql_context only when the view has one; reflections only when the dataset has any (none at discovery time: testTools adds one and deletes it); acceleration_refresh_policy only when the dataset entity carries one (none of these do); tags are Dremio's tags; columns from fields with fieldType.String and is_nullable true",
+    "Column types follow Dremio's PostgreSQL type mapping (integer INTEGER, text VARCHAR, numeric(10, 2) DECIMAL(10, 2), timestamp TIMESTAMP); a view's columns carry its select list's types, and SUM over DECIMAL(10, 2) is DECIMAL(38, 2) by Dremio's decimal rules",
+    "Lineage: CONTAINS from each parent path to the child; datasetLineage: DEPENDS_ON from each parent the view's parents endpoint names (Dremio OSS has no /graph, so /apiv2/dataset/<path>/version/<v>/parents): orders_enriched reads orders and customers, revenue_by_country reads orders_enriched; FEEDS from nativeTable(POSTGRES) = PostgreSQL databaseName.schema.table with host hint postgres:5432 to each table. No Marmot pipeline catalogues that PostgreSQL, so both FEEDS edges are unresolved. A host hint only guides resolution: with no zone bound to postgres:5432, Marmot records the unresolved reference without it (web/docs/docs/MRNs/zones.md), so the edges are named mrn://asset/table/postgresql/shop.sales.<table>",
+    "run: 8 assets created; lineage_created 9 (6 CONTAINS + 3 DEPENDS_ON); the 2 FEEDS edges fail as unresolved on every run"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/space/dremio@${ZONE}/analytics",
+      "type": "Space",
+      "name": "analytics",
+      "providers": [
+        "Dremio"
+      ],
+      "description": "Curated views over the shop database.",
+      "tags": [],
+      "metadata": {
+        "space_name": "analytics",
+        "space_type": "SPACE"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/dremio@${ZONE}/analytics.marts",
+      "type": "Folder",
+      "name": "marts",
+      "providers": [
+        "Dremio"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "analytics.marts",
+        "root": "analytics",
+        "root_type": "SPACE"
+      }
+    },
+    {
+      "mrn": "mrn://asset/source/dremio@${ZONE}/shop_pg",
+      "type": "Source",
+      "name": "shop_pg",
+      "providers": [
+        "Dremio"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "source_name": "shop_pg",
+        "source_type": "POSTGRES",
+        "config": {
+          "hostname": "postgres",
+          "port": "5432",
+          "databaseName": "shop"
+        }
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/dremio@${ZONE}/shop_pg.sales",
+      "type": "Folder",
+      "name": "sales",
+      "providers": [
+        "Dremio"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "shop_pg.sales",
+        "root": "shop_pg",
+        "root_type": "SOURCE"
+      }
+    },
+    {
+      "mrn": "mrn://asset/view/dremio@${ZONE}/analytics.marts.revenue_by_country",
+      "type": "View",
+      "name": "revenue_by_country",
+      "providers": [
+        "Dremio"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "analytics.marts.revenue_by_country",
+        "qualified_name": "\"analytics\".\"marts\".\"revenue_by_country\"",
+        "dataset_type": "VIRTUAL_DATASET",
+        "root": "analytics",
+        "root_type": "SPACE",
+        "sql_context": "analytics"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      },
+      "columns": [
+        {
+          "column_name": "country",
+          "data_type": "VARCHAR",
+          "is_nullable": true
+        },
+        {
+          "column_name": "revenue",
+          "data_type": "DECIMAL(38, 2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/dremio@${ZONE}/analytics.orders_enriched",
+      "type": "View",
+      "name": "orders_enriched",
+      "providers": [
+        "Dremio"
+      ],
+      "description": "Orders joined to their customers.",
+      "tags": [
+        "finance",
+        "pii"
+      ],
+      "metadata": {
+        "path": "analytics.orders_enriched",
+        "qualified_name": "\"analytics\".\"orders_enriched\"",
+        "dataset_type": "VIRTUAL_DATASET",
+        "root": "analytics",
+        "root_type": "SPACE"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INTEGER",
+          "is_nullable": true
+        },
+        {
+          "column_name": "amount",
+          "data_type": "DECIMAL(10, 2)",
+          "is_nullable": true
+        },
+        {
+          "column_name": "customer",
+          "data_type": "VARCHAR",
+          "is_nullable": true
+        },
+        {
+          "column_name": "country",
+          "data_type": "VARCHAR",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/dremio@${ZONE}/shop_pg.sales.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "Dremio"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "shop_pg.sales.customers",
+        "qualified_name": "\"shop_pg\".\"sales\".\"customers\"",
+        "dataset_type": "PHYSICAL_DATASET",
+        "root": "shop_pg",
+        "root_type": "SOURCE"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INTEGER",
+          "is_nullable": true
+        },
+        {
+          "column_name": "name",
+          "data_type": "VARCHAR",
+          "is_nullable": true
+        },
+        {
+          "column_name": "country",
+          "data_type": "VARCHAR",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/dremio@${ZONE}/shop_pg.sales.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Dremio"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "path": "shop_pg.sales.orders",
+        "qualified_name": "\"shop_pg\".\"sales\".\"orders\"",
+        "dataset_type": "PHYSICAL_DATASET",
+        "root": "shop_pg",
+        "root_type": "SOURCE"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "INTEGER",
+          "is_nullable": true
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "INTEGER",
+          "is_nullable": true
+        },
+        {
+          "column_name": "amount",
+          "data_type": "DECIMAL(10, 2)",
+          "is_nullable": true
+        },
+        {
+          "column_name": "placed_at",
+          "data_type": "TIMESTAMP",
+          "is_nullable": true
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/space/dremio@${ZONE}/analytics",
+      "target": "mrn://asset/folder/dremio@${ZONE}/analytics.marts",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/source/dremio@${ZONE}/shop_pg",
+      "target": "mrn://asset/folder/dremio@${ZONE}/shop_pg.sales",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/dremio@${ZONE}/analytics.marts",
+      "target": "mrn://asset/view/dremio@${ZONE}/analytics.marts.revenue_by_country",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/space/dremio@${ZONE}/analytics",
+      "target": "mrn://asset/view/dremio@${ZONE}/analytics.orders_enriched",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/dremio@${ZONE}/shop_pg.sales",
+      "target": "mrn://asset/table/dremio@${ZONE}/shop_pg.sales.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/dremio@${ZONE}/shop_pg.sales",
+      "target": "mrn://asset/table/dremio@${ZONE}/shop_pg.sales.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/view/dremio@${ZONE}/analytics.orders_enriched",
+      "target": "mrn://asset/view/dremio@${ZONE}/analytics.marts.revenue_by_country",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/dremio@${ZONE}/shop_pg.sales.orders",
+      "target": "mrn://asset/view/dremio@${ZONE}/analytics.orders_enriched",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/dremio@${ZONE}/shop_pg.sales.customers",
+      "target": "mrn://asset/view/dremio@${ZONE}/analytics.orders_enriched",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/postgresql/shop.sales.customers",
+      "target": "mrn://asset/table/dremio@${ZONE}/shop_pg.sales.customers",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/shop.sales.orders",
+      "target": "mrn://asset/table/dremio@${ZONE}/shop_pg.sales.orders",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 9
+  }
+}

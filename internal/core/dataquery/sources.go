@@ -186,7 +186,22 @@ var sourceTableLocators = map[string]sourceTableLocator{
 				alwaysQuoteIdent(metaString(meta, "schema")) + "." + alwaysQuoteIdent(metaString(meta, "table_name")))
 		},
 	},
+	// Dremio paths have any number of levels, so the plugin stores each dataset's path as a quoted SQL reference; one that is not a run of quoted names gets no statement.
+	"dremio": {
+		label:    "Dremio",
+		required: []string{"qualified_name"},
+		statement: func(meta map[string]any, _ string) string {
+			name := metaString(meta, "qualified_name")
+			if !dremioQualifiedName.MatchString(name) {
+				return ""
+			}
+			return previewStatement(name)
+		},
+	},
 }
+
+// dremioQualifiedName is a Dremio dataset path written as double-quoted names joined by dots, with "" inside a name.
+var dremioQualifiedName = regexp.MustCompile(`^"(?:[^"]|"")+"(?:\."(?:[^"]|"")+")+$`)
 
 // queryDatabase pins a Postgres-wire source's tables to the database its
 // queries connect to: query_database, else the discovered database when the

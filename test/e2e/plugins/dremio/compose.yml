@@ -1,0 +1,31 @@
+# The dremio plugin test: Dremio OSS with a PostgreSQL source. The test bootstraps Dremio's first user over its API, adds the postgres service as a source, and builds a space, a folder and views over it (fixture/dremio.json). Pinned by digest; the tag is a note.
+services:
+  postgres:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shop
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U shop -d shop -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  dremio:
+    image: dremio/dremio-oss@sha256:b030b5dbffe2c789de51543763551c6b1fb6737c1030172a3a2d3b83c031588a # dremio/dremio-oss:26.0.5
+    environment:
+      DREMIO_MAX_HEAP_MEMORY_SIZE_MB: "1024"
+      DREMIO_MAX_DIRECT_MEMORY_SIZE_MB: "1024"
+    ports:
+      - "127.0.0.1::9047"
+    mem_limit: 3g
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      # The server answers its unauthenticated status endpoint once the REST API is up.
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9047/apiv2/server_status | grep -q OK"]
+      interval: 2s
+      timeout: 5s
+      retries: 150

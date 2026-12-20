@@ -217,6 +217,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Doris",
   },
   {
+    id: "dremio",
+    name: "Dremio",
+    description: "Discover sources, spaces, tables and views from Dremio, with lineage from views to the datasets they read and from tables to the systems behind them",
+    icon: "mdi:database-search",
+  },
+  {
     id: "duckdb",
     name: "DuckDB",
     description: "Discover schemas, tables, views and foreign key relationships from DuckDB database files",

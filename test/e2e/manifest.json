@@ -1240,6 +1240,18 @@
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "DataHub GraphQL fake from the published schema; plugin has url"
+    },
+    "dremio": {
+      "group": "analytics",
+      "tier": "A",
+      "family": "dremio",
+      "gate": false,
+      "mem_mb": 3072,
+      "images": [
+        "dremio/dremio-oss@sha256:b030b5dbffe2c789de51543763551c6b1fb6737c1030172a3a2d3b83c031588a # dremio/dremio-oss:26.0.5",
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
+      ],
+      "notes": "Dremio OSS is a JVM image of 1.4 GB (1.1 GB compressed) that wants about 3 GB with its 1 GB heap and 1 GB direct memory, so it runs periodic rather than in the gate; PostgreSQL is its source"
     }
   },
   "suites": {

@@ -1,0 +1,27 @@
+{
+  "source": {
+    "entityType": "source",
+    "name": "shop_pg",
+    "type": "POSTGRES",
+    "config": {"hostname": "postgres", "port": "5432", "databaseName": "shop", "username": "shop", "password": "shop", "authenticationType": "MASTER"},
+    "metadataPolicy": {"authTTLMs": 86400000, "namesRefreshMs": 3600000, "datasetRefreshAfterMs": 3600000, "datasetExpireAfterMs": 10800000, "datasetUpdateMode": "PREFETCH_QUERIED", "deleteUnavailableDatasets": true, "autoPromoteDatasets": false},
+    "accelerationRefreshPeriodMs": 3600000,
+    "accelerationGracePeriodMs": 10800000
+  },
+  "space": "analytics",
+  "space_wiki": "Curated views over the shop database.",
+  "folders": [["analytics", "marts"]],
+  "views": [
+    {
+      "path": ["analytics", "orders_enriched"],
+      "sql": "SELECT o.id, o.amount, c.name AS customer, c.country FROM shop_pg.sales.orders o JOIN shop_pg.sales.customers c ON c.id = o.customer_id",
+      "wiki": "Orders joined to their customers.",
+      "tags": ["finance", "pii"]
+    },
+    {
+      "path": ["analytics", "marts", "revenue_by_country"],
+      "sql": "SELECT country, SUM(amount) AS revenue FROM orders_enriched GROUP BY country",
+      "sqlContext": ["analytics"]
+    }
+  ]
+}
