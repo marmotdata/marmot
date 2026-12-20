@@ -189,6 +189,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Firehose",
   },
   {
+    id: "fivetran",
+    name: "Fivetran",
+    description: "Discover destinations, connections and the tables they sync from Fivetran, with lineage from source to warehouse",
+    icon: "devicon:fivetran",
+  },
+  {
     id: "flink",
     name: "Flink",
     description: "Discover jobs and their vertices from an Apache Flink JobManager",

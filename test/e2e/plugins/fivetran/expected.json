@@ -1,0 +1,258 @@
+{
+  "plugin": "fivetran",
+  "trace": [
+    "plugins/fivetran/fivetran/client.go: every request goes to https://api.fivetran.com with no setting to change it, basic auth api_key:api_secret, Accept: application/json; list endpoints send limit=<page_size, default 100> and follow data.next_cursor; the test reaches the fake through the stack's HTTPS proxy",
+    "source.go Discover: GET /v1/groups (two pages in the fixture), groups sorted by id; no destinations filter, so both groups are read",
+    "source.go discoverGroup: GET /v1/destinations/<group id>; a 404 (lavish_lobster) keeps the group with no destination details; Destination asset MRN AssetMRN(Destination, Fivetran, group id), name the group name, metadata destinationMetadata: destination_id, service, region, setup_status, time_zone_offset, created_at (group), and host, database, project_id, catalog from the destination config when set (password and user are never read)",
+    "source.go discoverConnection: GET /v1/groups/<id>/connections, then per connection GET /v1/connections/<id> and /schemas (a 404 schema config means no tables); Pipeline MRN AssetMRN(Pipeline, Fivetran, connection id), name the connection schema; metadata connectionMetadata: connection_id, destination (group name), destination_id, paused, service, schema, setup_state, sync_frequency when above 0, schedule_type, daily_sync_time when set, schema_change_handling, created_at, source_host and source_database from config host and database when set; sync_state, succeeded_at and failed_at drift and are left out; CONTAINS from the destination",
+    "source.go discoverTable: only enabled schemas and enabled tables (staging, audit_log skipped); include_columns defaults to true, so tables with supports_columns_config call /schemas/<schema>/tables/<table>/columns (orders, customers) while Account uses the columns in the schema config; disabled columns (notes) dropped; columns sorted by source name, each {column_name: name_in_destination, data_type: target_data_type or unknown, is_primary_key when true, hashed when true, source_column}",
+    "mrn.go destinationTable: snowflake -> mrn.Asset(Table, Snowflake, upper(database), upper(schema name_in_destination), upper(table name_in_destination)), lowercased by the MRN helper; destination_map warehouse -> WH_ZONE puts them in that zone (destinationZone); Table asset name = table name_in_destination, providers [Snowflake], metadata fivetran_connection_id, fivetran_sync_mode, source_schema, source_table; PRODUCES from the connection",
+    "mrn.go sourceTable: postgres -> mrn.Asset(Table, PostgreSQL, config database, source schema, source table).WithHost(pg.e2e.internal:5432); nothing catalogues them and no zone is bound to that host, so Marmot resolves the hint to no zone and records FEEDS source->connection and DEPENDS_ON source->destination table (with column lineage, job the connection) as unresolved lineage; salesforce has no source table, so its lineage starts at the connection",
+    "tags: config tags [e2e] on every asset; descriptions are never set"
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 5
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/destination/fivetran@${ZONE}/decent_dropsy",
+      "type": "Destination",
+      "name": "warehouse",
+      "providers": [
+        "Fivetran"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "destination_id": "decent_dropsy",
+        "service": "snowflake",
+        "region": "AWS_EU_WEST_1",
+        "setup_status": "CONNECTED",
+        "time_zone_offset": "0",
+        "created_at": "2025-01-01T00:00:00.000000Z",
+        "host": "kelp.snowflakecomputing.com",
+        "database": "ANALYTICS"
+      }
+    },
+    {
+      "mrn": "mrn://asset/destination/fivetran@${ZONE}/lavish_lobster",
+      "type": "Destination",
+      "name": "lake",
+      "providers": [
+        "Fivetran"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "destination_id": "lavish_lobster",
+        "created_at": "2025-02-01T00:00:00.000000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/fivetran@${ZONE}/iodize_impressive",
+      "type": "Pipeline",
+      "name": "shop_pg",
+      "providers": [
+        "Fivetran"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "connection_id": "iodize_impressive",
+        "destination": "warehouse",
+        "destination_id": "decent_dropsy",
+        "paused": false,
+        "service": "postgres",
+        "schema": "shop_pg",
+        "setup_state": "connected",
+        "sync_frequency": 360,
+        "schedule_type": "auto",
+        "schema_change_handling": "ALLOW_COLUMNS",
+        "created_at": "2025-03-01T09:00:00.000000Z",
+        "source_host": "PG.e2e.internal",
+        "source_database": "fivetran_e2e_shop"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/fivetran@${ZONE}/sideways_shine",
+      "type": "Pipeline",
+      "name": "salesforce",
+      "providers": [
+        "Fivetran"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "connection_id": "sideways_shine",
+        "destination": "warehouse",
+        "destination_id": "decent_dropsy",
+        "paused": true,
+        "service": "salesforce",
+        "schema": "salesforce",
+        "setup_state": "connected",
+        "sync_frequency": 1440,
+        "schedule_type": "auto",
+        "daily_sync_time": "03:00",
+        "schema_change_handling": "ALLOW_ALL",
+        "created_at": "2025-04-01T09:00:00.000000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${WH_ZONE}/analytics.shop_pg_public.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "fivetran_connection_id": "iodize_impressive",
+        "fivetran_sync_mode": "SOFT_DELETE",
+        "source_schema": "public",
+        "source_table": "orders"
+      },
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "LONG",
+          "source_column": "customer_id"
+        },
+        {
+          "column_name": "email",
+          "data_type": "STRING",
+          "hashed": true,
+          "source_column": "email"
+        },
+        {
+          "column_name": "id",
+          "data_type": "LONG",
+          "is_primary_key": true,
+          "source_column": "id"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${WH_ZONE}/analytics.shop_pg_public.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "fivetran_connection_id": "iodize_impressive",
+        "fivetran_sync_mode": "SOFT_DELETE",
+        "source_schema": "public",
+        "source_table": "customers"
+      },
+      "columns": [
+        {
+          "column_name": "full_name",
+          "data_type": "STRING",
+          "source_column": "full_name"
+        },
+        {
+          "column_name": "id",
+          "data_type": "LONG",
+          "is_primary_key": true,
+          "source_column": "id"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${WH_ZONE}/analytics.salesforce.account",
+      "type": "Table",
+      "name": "account",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "fivetran_connection_id": "sideways_shine",
+        "fivetran_sync_mode": "HISTORY",
+        "source_schema": "salesforce",
+        "source_table": "Account"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "unknown",
+          "is_primary_key": true,
+          "source_column": "Id"
+        },
+        {
+          "column_name": "name",
+          "data_type": "unknown",
+          "source_column": "Name"
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/destination/fivetran@${ZONE}/decent_dropsy",
+      "target": "mrn://asset/pipeline/fivetran@${ZONE}/iodize_impressive",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/destination/fivetran@${ZONE}/decent_dropsy",
+      "target": "mrn://asset/pipeline/fivetran@${ZONE}/sideways_shine",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/fivetran@${ZONE}/iodize_impressive",
+      "target": "mrn://asset/table/snowflake@${WH_ZONE}/analytics.shop_pg_public.orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/pipeline/fivetran@${ZONE}/iodize_impressive",
+      "target": "mrn://asset/table/snowflake@${WH_ZONE}/analytics.shop_pg_public.customers",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/pipeline/fivetran@${ZONE}/sideways_shine",
+      "target": "mrn://asset/table/snowflake@${WH_ZONE}/analytics.salesforce.account",
+      "type": "PRODUCES"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/postgresql/fivetran_e2e_shop.public.customers",
+      "target": "mrn://asset/pipeline/fivetran@${ZONE}/iodize_impressive",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/fivetran_e2e_shop.public.customers",
+      "target": "mrn://asset/table/snowflake@${WH_ZONE}/analytics.shop_pg_public.customers",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/fivetran_e2e_shop.public.orders",
+      "target": "mrn://asset/pipeline/fivetran@${ZONE}/iodize_impressive",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/postgresql/fivetran_e2e_shop.public.orders",
+      "target": "mrn://asset/table/snowflake@${WH_ZONE}/analytics.shop_pg_public.orders",
+      "type": "DEPENDS_ON"
+    }
+  ]
+}

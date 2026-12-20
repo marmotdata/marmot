@@ -1,0 +1,701 @@
+{
+  "mappings": [
+    {
+      "name": "groups page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "items": [
+              {
+                "id": "decent_dropsy",
+                "name": "warehouse",
+                "created_at": "2025-01-01T00:00:00.000000Z"
+              }
+            ],
+            "next_cursor": "groups-page-2"
+          }
+        }
+      }
+    },
+    {
+      "name": "groups page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "cursor": {
+            "equalTo": "groups-page-2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "items": [
+              {
+                "id": "lavish_lobster",
+                "name": "lake",
+                "created_at": "2025-02-01T00:00:00.000000Z"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "destination of warehouse",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/destinations/decent_dropsy",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "id": "decent_dropsy",
+            "group_id": "decent_dropsy",
+            "service": "snowflake",
+            "region": "AWS_EU_WEST_1",
+            "time_zone_offset": "0",
+            "setup_status": "CONNECTED",
+            "daylight_saving_time_enabled": true,
+            "networking_method": "Directly",
+            "config": {
+              "host": "kelp.snowflakecomputing.com",
+              "port": 443,
+              "database": "ANALYTICS",
+              "auth": "PASSWORD",
+              "user": "FIVETRAN",
+              "password": "******",
+              "connection_type": "Directly"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "lake has no destination",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/destinations/lavish_lobster",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "NotFound_Destination",
+          "message": "Destination with id 'lavish_lobster' doesn't exist"
+        }
+      }
+    },
+    {
+      "name": "connections of warehouse",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/groups/decent_dropsy/connections",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "items": [
+              {
+                "id": "iodize_impressive",
+                "service": "postgres",
+                "schema": "shop_pg",
+                "group_id": "decent_dropsy",
+                "paused": false,
+                "pause_after_trial": false,
+                "connected_by": "concerning_batch",
+                "created_at": "2025-03-01T09:00:00.000000Z",
+                "succeeded_at": "2026-12-01T10:00:00.000000Z",
+                "failed_at": "2026-11-30T10:00:00.000000Z",
+                "service_version": 1,
+                "sync_frequency": 360,
+                "schedule_type": "auto",
+                "data_delay_sensitivity": "NORMAL",
+                "status": {
+                  "setup_state": "connected",
+                  "schema_status": "ready",
+                  "sync_state": "scheduled",
+                  "update_state": "on_schedule",
+                  "is_historical_sync": false,
+                  "tasks": [],
+                  "warnings": []
+                }
+              },
+              {
+                "id": "sideways_shine",
+                "service": "salesforce",
+                "schema": "salesforce",
+                "group_id": "decent_dropsy",
+                "paused": true,
+                "pause_after_trial": false,
+                "connected_by": "concerning_batch",
+                "created_at": "2025-04-01T09:00:00.000000Z",
+                "service_version": 0,
+                "sync_frequency": 1440,
+                "schedule_type": "auto",
+                "data_delay_sensitivity": "NORMAL",
+                "daily_sync_time": "03:00",
+                "status": {
+                  "setup_state": "connected",
+                  "schema_status": "ready",
+                  "sync_state": "paused",
+                  "update_state": "on_schedule",
+                  "is_historical_sync": false,
+                  "tasks": [],
+                  "warnings": []
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "connections of lake",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/groups/lavish_lobster/connections",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "items": []
+          }
+        }
+      }
+    },
+    {
+      "name": "postgres connection",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/connections/iodize_impressive",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "id": "iodize_impressive",
+            "service": "postgres",
+            "schema": "shop_pg",
+            "group_id": "decent_dropsy",
+            "paused": false,
+            "pause_after_trial": false,
+            "connected_by": "concerning_batch",
+            "created_at": "2025-03-01T09:00:00.000000Z",
+            "succeeded_at": "2026-12-01T10:00:00.000000Z",
+            "failed_at": "2026-11-30T10:00:00.000000Z",
+            "service_version": 1,
+            "sync_frequency": 360,
+            "schedule_type": "auto",
+            "data_delay_sensitivity": "NORMAL",
+            "status": {
+              "setup_state": "connected",
+              "schema_status": "ready",
+              "sync_state": "scheduled",
+              "update_state": "on_schedule",
+              "is_historical_sync": false,
+              "tasks": [],
+              "warnings": []
+            },
+            "config": {
+              "host": "PG.e2e.internal",
+              "port": 5432,
+              "database": "fivetran_e2e_shop",
+              "user": "fivetran",
+              "password": "******",
+              "update_method": "WAL",
+              "connection_type": "Directly"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "salesforce connection",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/connections/sideways_shine",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "id": "sideways_shine",
+            "service": "salesforce",
+            "schema": "salesforce",
+            "group_id": "decent_dropsy",
+            "paused": true,
+            "pause_after_trial": false,
+            "connected_by": "concerning_batch",
+            "created_at": "2025-04-01T09:00:00.000000Z",
+            "service_version": 0,
+            "sync_frequency": 1440,
+            "schedule_type": "auto",
+            "data_delay_sensitivity": "NORMAL",
+            "daily_sync_time": "03:00",
+            "status": {
+              "setup_state": "connected",
+              "schema_status": "ready",
+              "sync_state": "paused",
+              "update_state": "on_schedule",
+              "is_historical_sync": false,
+              "tasks": [],
+              "warnings": []
+            },
+            "config": {
+              "base_url": "https://login.salesforce.com",
+              "authentication_method": "OAUTH"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "postgres schema config",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/connections/iodize_impressive/schemas",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "enable_new_by_default": true,
+            "schema_change_handling": "ALLOW_COLUMNS",
+            "schemas": {
+              "public": {
+                "name_in_destination": "shop_pg_public",
+                "enabled": true,
+                "tables": {
+                  "orders": {
+                    "name_in_destination": "orders",
+                    "enabled": true,
+                    "sync_mode": "SOFT_DELETE",
+                    "columns": {},
+                    "supports_columns_config": true,
+                    "supports_history_mode": true,
+                    "enabled_patch_settings": {
+                      "allowed": true
+                    }
+                  },
+                  "customers": {
+                    "name_in_destination": "customers",
+                    "enabled": true,
+                    "sync_mode": "SOFT_DELETE",
+                    "columns": {},
+                    "supports_columns_config": true,
+                    "supports_history_mode": true,
+                    "enabled_patch_settings": {
+                      "allowed": true
+                    }
+                  },
+                  "audit_log": {
+                    "name_in_destination": "audit_log",
+                    "enabled": false,
+                    "sync_mode": "SOFT_DELETE",
+                    "columns": {},
+                    "supports_columns_config": true,
+                    "supports_history_mode": true,
+                    "enabled_patch_settings": {
+                      "allowed": true
+                    }
+                  }
+                }
+              },
+              "staging": {
+                "name_in_destination": "shop_pg_staging",
+                "enabled": false,
+                "tables": {
+                  "scratch": {
+                    "name_in_destination": "scratch",
+                    "enabled": true,
+                    "sync_mode": "SOFT_DELETE",
+                    "columns": {},
+                    "supports_columns_config": true,
+                    "supports_history_mode": true,
+                    "enabled_patch_settings": {
+                      "allowed": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "salesforce schema config",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/connections/sideways_shine/schemas",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "enable_new_by_default": true,
+            "schema_change_handling": "ALLOW_ALL",
+            "schemas": {
+              "salesforce": {
+                "name_in_destination": "salesforce",
+                "enabled": true,
+                "tables": {
+                  "Account": {
+                    "name_in_destination": "account",
+                    "enabled": true,
+                    "sync_mode": "HISTORY",
+                    "columns": {
+                      "Id": {
+                        "name_in_destination": "id",
+                        "enabled": true,
+                        "hashed": false,
+                        "enabled_patch_settings": {
+                          "allowed": true
+                        },
+                        "is_primary_key": true
+                      },
+                      "Name": {
+                        "name_in_destination": "name",
+                        "enabled": true,
+                        "hashed": false,
+                        "enabled_patch_settings": {
+                          "allowed": true
+                        },
+                        "is_primary_key": false
+                      }
+                    },
+                    "supports_columns_config": false,
+                    "supports_history_mode": true,
+                    "enabled_patch_settings": {
+                      "allowed": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "orders columns",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/connections/iodize_impressive/schemas/public/tables/orders/columns",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "columns": {
+              "id": {
+                "name_in_destination": "id",
+                "enabled": true,
+                "hashed": false,
+                "enabled_patch_settings": {
+                  "allowed": true
+                },
+                "is_primary_key": true,
+                "target_data_type": "LONG"
+              },
+              "customer_id": {
+                "name_in_destination": "customer_id",
+                "enabled": true,
+                "hashed": false,
+                "enabled_patch_settings": {
+                  "allowed": true
+                },
+                "is_primary_key": false,
+                "target_data_type": "LONG"
+              },
+              "email": {
+                "name_in_destination": "email",
+                "enabled": true,
+                "hashed": true,
+                "enabled_patch_settings": {
+                  "allowed": true
+                },
+                "is_primary_key": false,
+                "target_data_type": "STRING"
+              },
+              "notes": {
+                "name_in_destination": "notes",
+                "enabled": false,
+                "hashed": false,
+                "enabled_patch_settings": {
+                  "allowed": true
+                },
+                "is_primary_key": false,
+                "target_data_type": "STRING"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "customers columns",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/connections/iodize_impressive/schemas/public/tables/customers/columns",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "columns": {
+              "id": {
+                "name_in_destination": "id",
+                "enabled": true,
+                "hashed": false,
+                "enabled_patch_settings": {
+                  "allowed": true
+                },
+                "is_primary_key": true,
+                "target_data_type": "LONG"
+              },
+              "full_name": {
+                "name_in_destination": "full_name",
+                "enabled": true,
+                "hashed": false,
+                "enabled_patch_settings": {
+                  "allowed": true
+                },
+                "is_primary_key": false,
+                "target_data_type": "STRING"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

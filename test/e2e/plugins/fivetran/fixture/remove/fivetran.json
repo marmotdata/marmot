@@ -1,0 +1,94 @@
+{
+  "mappings": [
+    {
+      "name": "postgres schema config with customers disabled",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/connections/iodize_impressive/schemas",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "enable_new_by_default": true,
+            "schema_change_handling": "ALLOW_COLUMNS",
+            "schemas": {
+              "public": {
+                "name_in_destination": "shop_pg_public",
+                "enabled": true,
+                "tables": {
+                  "orders": {
+                    "name_in_destination": "orders",
+                    "enabled": true,
+                    "sync_mode": "SOFT_DELETE",
+                    "columns": {},
+                    "supports_columns_config": true,
+                    "supports_history_mode": true,
+                    "enabled_patch_settings": {
+                      "allowed": true
+                    }
+                  },
+                  "customers": {
+                    "name_in_destination": "customers",
+                    "enabled": false,
+                    "sync_mode": "SOFT_DELETE",
+                    "columns": {},
+                    "supports_columns_config": true,
+                    "supports_history_mode": true,
+                    "enabled_patch_settings": {
+                      "allowed": true
+                    }
+                  },
+                  "audit_log": {
+                    "name_in_destination": "audit_log",
+                    "enabled": false,
+                    "sync_mode": "SOFT_DELETE",
+                    "columns": {},
+                    "supports_columns_config": true,
+                    "supports_history_mode": true,
+                    "enabled_patch_settings": {
+                      "allowed": true
+                    }
+                  }
+                }
+              },
+              "staging": {
+                "name_in_destination": "shop_pg_staging",
+                "enabled": false,
+                "tables": {
+                  "scratch": {
+                    "name_in_destination": "scratch",
+                    "enabled": true,
+                    "sync_mode": "SOFT_DELETE",
+                    "columns": {},
+                    "supports_columns_config": true,
+                    "supports_history_mode": true,
+                    "enabled_patch_settings": {
+                      "allowed": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

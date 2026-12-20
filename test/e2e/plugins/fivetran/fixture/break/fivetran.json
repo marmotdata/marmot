@@ -1,0 +1,76 @@
+{
+  "mappings": [
+    {
+      "name": "orders columns with email renamed in the destination",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fivetran.com"
+        },
+        "urlPath": "/v1/connections/iodize_impressive/schemas/public/tables/orders/columns",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic Zml2ZXRyYW5fZTJlX2tleTpmaXZldHJhbl9lMmVfc2VjcmV0"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "code": "Success",
+          "data": {
+            "columns": {
+              "id": {
+                "name_in_destination": "id",
+                "enabled": true,
+                "hashed": false,
+                "enabled_patch_settings": {
+                  "allowed": true
+                },
+                "is_primary_key": true,
+                "target_data_type": "LONG"
+              },
+              "customer_id": {
+                "name_in_destination": "customer_id",
+                "enabled": true,
+                "hashed": false,
+                "enabled_patch_settings": {
+                  "allowed": true
+                },
+                "is_primary_key": false,
+                "target_data_type": "LONG"
+              },
+              "email": {
+                "name_in_destination": "email_address",
+                "enabled": true,
+                "hashed": true,
+                "enabled_patch_settings": {
+                  "allowed": true
+                },
+                "is_primary_key": false,
+                "target_data_type": "STRING"
+              },
+              "notes": {
+                "name_in_destination": "notes",
+                "enabled": false,
+                "hashed": false,
+                "enabled_patch_settings": {
+                  "allowed": true
+                },
+                "is_primary_key": false,
+                "target_data_type": "STRING"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
