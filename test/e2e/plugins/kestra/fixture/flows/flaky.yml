@@ -1,0 +1,12 @@
+id: flaky
+namespace: marmot.ops
+description: Fails when asked to.
+inputs:
+  - id: should_fail
+    type: BOOL
+    defaults: true
+tasks:
+  - id: maybe_fail
+    type: io.kestra.plugin.core.execution.Fail
+    condition: "{{ inputs.should_fail }}"
+    errorMessage: flaky failed on purpose

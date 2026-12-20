@@ -1,0 +1,15 @@
+# A standalone Kestra 2.1.1 server (kestra server local, in-memory H2) built from the slim image pinned by digest plus the PostgreSQL JDBC plugin jar pinned by checksum. The kestra plugin test seeds its flows through the REST API.
+services:
+  kestra:
+    build: ./fixture
+    image: e2e-kestra-fixture:2.1.1
+    environment:
+      JAVA_OPTS: "-Xmx512m"
+    ports:
+      - "127.0.0.1::8080"
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-o", "/dev/null", "-u", "admin@example.com:Passw0rd!", "http://127.0.0.1:8080/api/v1/main/flows/search?size=1"]
+      interval: 3s
+      timeout: 5s
+      retries: 100

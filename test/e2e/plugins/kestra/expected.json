@@ -1,0 +1,326 @@
+{
+  "plugin": "kestra",
+  "trace": [
+    "fixture/flows/*.yml seeded through POST /api/v1/main/flows into a fresh in-memory H2 Kestra 2.1.1, so every flow is at revision 1; the pipeline config sets namespaces: [marmot], url and basic auth",
+    "kestra/client.go listFlows: GET /api/v1/main/flows/search paged, sorted namespace:asc, id:asc; source.go Discover keeps flows not deleted whose namespace is marmot or below it (inNamespaces), sorted by namespace then id",
+    "source.go discover: one Namespace asset per namespace holding a kept flow, MRN AssetMRN(Namespace, Kestra, namespace) (one level, keeps its dots), name = namespace, metadata namespace and flow_count (marmot.ops 3, marmot.sales 2, marmot.tmp 1); no description, tags from config (none)",
+    "source.go discover: one Pipeline per flow, MRN AssetMRN(Pipeline, Kestra, namespace, flow id): the namespace holds a dot so plugin-sdk mrn.JoinPath quotes it, giving \"marmot.sales\".extract_orders; name = flow id; description = flow description when set (notify_on_load, slow and cleanup have none)",
+    "source.go flowMetadata: namespace, flow_id, revision (1), disabled (notify_on_load.yml sets disabled: true), url = config url + /ui/main/flows/edit/<namespace>/<id>, updated (Kestra's save time of the revision, volatile timestamp), labels as a map when set, inputs as {id, type, required} with required true unless the input says required: false (client.go flowInput.required), tasks = ids from lineage.go flowTasks (tasks, errors, finally, afterExecution in order; nested tasks found by collectTasks in sorted property order, so Parallel's children follow it), task_types = sorted unique task types, triggers = trigger ids, schedules = cron of Schedule triggers not disabled (extract_orders: yearly 0 6 1 1 *, hourly is disabled)",
+    "source.go discover: CONTAINS namespace -> flow for every flow",
+    "lineage.go subflowCalls: extract_orders' Subflow task names marmot.sales/load_orders, so DEPENDS_ON extract_orders -> load_orders; lineage.go upstreamFlows: notify_on_load's Flow trigger dependsOn marmot.sales/load_orders, so DEPENDS_ON load_orders -> notify_on_load; both ends are catalogued by the run",
+    "lineage.go dataLineage: extract_orders' postgresql.CopyOut (url jdbc:postgresql://shop-db:5432/shop, table public.orders) reads mrn.Asset(Table, PostgreSQL, shop, public, orders).WithHost(shop-db:5432): FEEDS table -> extract_orders; load_orders' postgresql.Batch (url jdbc:postgresql://Warehouse:5432/analytics, table staging.orders_clean) writes analytics.staging.orders_clean with host hint warehouse:5432 (lowercased): PRODUCES load_orders -> table; the Query task's SQL is never parsed",
+    "Marmot resolves a host hint with no zone bound to that host to the MRN without a zone (internal/core/runs/service.go ResolveMRNs, as in the asyncapi trace), and nothing catalogues those tables, so both data edges are failed lineage entities on every run: listed under unresolved_lineage, not lineage",
+    "run counters: 9 assets created (3 namespaces, 6 flows) and 8 lineage edges created (6 CONTAINS, 2 DEPENDS_ON); the 2 unresolved edges fail",
+    "Removal: fixture/remove.json deletes marmot.tmp/cleanup, the only flow of marmot.tmp, so the next run no longer sees the cleanup Pipeline or the marmot.tmp Namespace; web/docs/docs/MRNs/index.md: both are withdrawn and deleted with their edges",
+    "Break: fixture/break.yml replaces load_orders.yml with another description, so the load_orders description assertion fails"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/namespace/kestra@${ZONE}/marmot.ops",
+      "type": "Namespace",
+      "name": "marmot.ops",
+      "providers": [
+        "Kestra"
+      ],
+      "tags": [],
+      "metadata": {
+        "namespace": "marmot.ops",
+        "flow_count": 3
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/kestra@${ZONE}/marmot.sales",
+      "type": "Namespace",
+      "name": "marmot.sales",
+      "providers": [
+        "Kestra"
+      ],
+      "tags": [],
+      "metadata": {
+        "namespace": "marmot.sales",
+        "flow_count": 2
+      }
+    },
+    {
+      "mrn": "mrn://asset/namespace/kestra@${ZONE}/marmot.tmp",
+      "type": "Namespace",
+      "name": "marmot.tmp",
+      "providers": [
+        "Kestra"
+      ],
+      "tags": [],
+      "metadata": {
+        "namespace": "marmot.tmp",
+        "flow_count": 1
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.ops\".flaky",
+      "type": "Pipeline",
+      "name": "flaky",
+      "providers": [
+        "Kestra"
+      ],
+      "description": "Fails when asked to.",
+      "tags": [],
+      "metadata": {
+        "namespace": "marmot.ops",
+        "flow_id": "flaky",
+        "revision": 1,
+        "disabled": false,
+        "url": "${KESTRA_URL}/ui/main/flows/edit/marmot.ops/flaky",
+        "inputs": [
+          {
+            "id": "should_fail",
+            "type": "BOOL",
+            "required": true
+          }
+        ],
+        "tasks": [
+          "maybe_fail"
+        ],
+        "task_types": [
+          "io.kestra.plugin.core.execution.Fail"
+        ]
+      },
+      "volatile_metadata": {
+        "updated": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.ops\".notify_on_load",
+      "type": "Pipeline",
+      "name": "notify_on_load",
+      "providers": [
+        "Kestra"
+      ],
+      "tags": [],
+      "metadata": {
+        "namespace": "marmot.ops",
+        "flow_id": "notify_on_load",
+        "revision": 1,
+        "disabled": true,
+        "url": "${KESTRA_URL}/ui/main/flows/edit/marmot.ops/notify_on_load",
+        "tasks": [
+          "say"
+        ],
+        "task_types": [
+          "io.kestra.plugin.core.log.Log"
+        ],
+        "triggers": [
+          "after_load"
+        ]
+      },
+      "volatile_metadata": {
+        "updated": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.ops\".slow",
+      "type": "Pipeline",
+      "name": "slow",
+      "providers": [
+        "Kestra"
+      ],
+      "tags": [],
+      "metadata": {
+        "namespace": "marmot.ops",
+        "flow_id": "slow",
+        "revision": 1,
+        "disabled": false,
+        "url": "${KESTRA_URL}/ui/main/flows/edit/marmot.ops/slow",
+        "tasks": [
+          "wait"
+        ],
+        "task_types": [
+          "io.kestra.plugin.core.flow.Sleep"
+        ]
+      },
+      "volatile_metadata": {
+        "updated": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.sales\".extract_orders",
+      "type": "Pipeline",
+      "name": "extract_orders",
+      "providers": [
+        "Kestra"
+      ],
+      "description": "Copies yesterday's orders out of the shop database.",
+      "tags": [],
+      "metadata": {
+        "namespace": "marmot.sales",
+        "flow_id": "extract_orders",
+        "revision": 1,
+        "disabled": false,
+        "url": "${KESTRA_URL}/ui/main/flows/edit/marmot.sales/extract_orders",
+        "labels": {
+          "team": "sales",
+          "tier": "gold"
+        },
+        "inputs": [
+          {
+            "id": "day",
+            "type": "DATE",
+            "required": false
+          },
+          {
+            "id": "limit",
+            "type": "INT",
+            "required": true
+          },
+          {
+            "id": "full_refresh",
+            "type": "BOOL",
+            "required": true
+          },
+          {
+            "id": "region",
+            "type": "SELECT",
+            "required": true
+          }
+        ],
+        "tasks": [
+          "start",
+          "export",
+          "load"
+        ],
+        "task_types": [
+          "io.kestra.plugin.core.flow.Subflow",
+          "io.kestra.plugin.core.log.Log",
+          "io.kestra.plugin.jdbc.postgresql.CopyOut"
+        ],
+        "triggers": [
+          "yearly",
+          "hourly"
+        ],
+        "schedules": [
+          "0 6 1 1 *"
+        ]
+      },
+      "volatile_metadata": {
+        "updated": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.sales\".load_orders",
+      "type": "Pipeline",
+      "name": "load_orders",
+      "providers": [
+        "Kestra"
+      ],
+      "description": "Loads cleaned orders into the warehouse.",
+      "tags": [],
+      "metadata": {
+        "namespace": "marmot.sales",
+        "flow_id": "load_orders",
+        "revision": 1,
+        "disabled": false,
+        "url": "${KESTRA_URL}/ui/main/flows/edit/marmot.sales/load_orders",
+        "tasks": [
+          "parallel",
+          "write_clean",
+          "note",
+          "check",
+          "alert"
+        ],
+        "task_types": [
+          "io.kestra.plugin.core.flow.Parallel",
+          "io.kestra.plugin.core.log.Log",
+          "io.kestra.plugin.jdbc.postgresql.Batch",
+          "io.kestra.plugin.jdbc.postgresql.Query"
+        ]
+      },
+      "volatile_metadata": {
+        "updated": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.tmp\".cleanup",
+      "type": "Pipeline",
+      "name": "cleanup",
+      "providers": [
+        "Kestra"
+      ],
+      "tags": [],
+      "metadata": {
+        "namespace": "marmot.tmp",
+        "flow_id": "cleanup",
+        "revision": 1,
+        "disabled": false,
+        "url": "${KESTRA_URL}/ui/main/flows/edit/marmot.tmp/cleanup",
+        "labels": {
+          "owner": "platform"
+        },
+        "tasks": [
+          "purge"
+        ],
+        "task_types": [
+          "io.kestra.plugin.core.log.Log"
+        ]
+      },
+      "volatile_metadata": {
+        "updated": "timestamp"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/namespace/kestra@${ZONE}/marmot.ops",
+      "target": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.ops\".flaky",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/kestra@${ZONE}/marmot.ops",
+      "target": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.ops\".notify_on_load",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/kestra@${ZONE}/marmot.ops",
+      "target": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.ops\".slow",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/kestra@${ZONE}/marmot.sales",
+      "target": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.sales\".extract_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/kestra@${ZONE}/marmot.sales",
+      "target": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.sales\".load_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/namespace/kestra@${ZONE}/marmot.tmp",
+      "target": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.tmp\".cleanup",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.sales\".extract_orders",
+      "target": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.sales\".load_orders",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.sales\".load_orders",
+      "target": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.ops\".notify_on_load",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/postgresql/shop.public.orders",
+      "target": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.sales\".extract_orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/pipeline/kestra@${ZONE}/\"marmot.sales\".load_orders",
+      "target": "mrn://asset/table/postgresql/analytics.staging.orders_clean",
+      "type": "PRODUCES"
+    }
+  ],
+  "run": {
+    "assets_created": 9,
+    "lineage_created": 8
+  }
+}

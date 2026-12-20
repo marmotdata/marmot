@@ -1,0 +1,24 @@
+# Break step: seeded in place of flows/load_orders.yml, with another description, to prove the test fails when the fixture changes.
+id: load_orders
+namespace: marmot.sales
+description: Loads something else.
+tasks:
+  - id: parallel
+    type: io.kestra.plugin.core.flow.Parallel
+    tasks:
+      - id: write_clean
+        type: io.kestra.plugin.jdbc.postgresql.Batch
+        url: jdbc:postgresql://Warehouse:5432/analytics
+        from: "{{ outputs.export.uri }}"
+        table: staging.orders_clean
+      - id: note
+        type: io.kestra.plugin.core.log.Log
+        message: writing
+  - id: check
+    type: io.kestra.plugin.jdbc.postgresql.Query
+    url: jdbc:postgresql://warehouse:5432/analytics
+    sql: INSERT INTO staging.audit SELECT count(*) FROM staging.orders_clean
+errors:
+  - id: alert
+    type: io.kestra.plugin.core.log.Log
+    message: load failed

@@ -1,0 +1,8 @@
+id: cleanup
+namespace: marmot.tmp
+labels:
+  owner: platform
+tasks:
+  - id: purge
+    type: io.kestra.plugin.core.log.Log
+    message: purging

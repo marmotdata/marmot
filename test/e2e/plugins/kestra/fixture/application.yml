@@ -1,0 +1,29 @@
+# Standalone Kestra on an in-memory H2 database: a fresh, empty instance on every start. Tutorial flows, plugin auto-install and usage reports are off so the instance holds only what the test seeds and makes no outside calls.
+kestra:
+  server:
+    basic-auth:
+      username: admin@example.com
+      password: Passw0rd!
+  repository:
+    type: h2
+  queue:
+    type: h2
+  storage:
+    type: local
+    local:
+      base-path: /tmp/storage
+  tutorial-flows:
+    enabled: false
+  plugins:
+    auto-install:
+      enabled: false
+  anonymous-usage-report:
+    enabled: false
+  ui-anonymous-usage-report:
+    enabled: false
+datasources:
+  h2:
+    url: jdbc:h2:mem:public;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver

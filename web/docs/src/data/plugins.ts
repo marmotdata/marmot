@@ -317,6 +317,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Kafka Connect",
   },
   {
+    id: "kestra",
+    name: "Kestra",
+    description: "Discover namespaces and flows from Kestra, with lineage between flows and to the tables their tasks write",
+    icon: "mdi:workflow",
+  },
+  {
     id: "kinesis",
     name: "Kinesis",
     description: "Discover Kinesis Data Streams from AWS accounts",

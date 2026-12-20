@@ -1,0 +1,42 @@
+id: extract_orders
+namespace: marmot.sales
+description: Copies yesterday's orders out of the shop database.
+labels:
+  team: sales
+  tier: gold
+inputs:
+  - id: day
+    type: DATE
+    required: false
+  - id: limit
+    type: INT
+    defaults: 100
+  - id: full_refresh
+    type: BOOL
+    defaults: false
+  - id: region
+    type: SELECT
+    values: [eu, us]
+    defaults: eu
+tasks:
+  - id: start
+    type: io.kestra.plugin.core.log.Log
+    message: "Extracting {{ inputs.limit }} orders"
+  - id: export
+    type: io.kestra.plugin.jdbc.postgresql.CopyOut
+    url: jdbc:postgresql://shop-db:5432/shop
+    table: public.orders
+    format: CSV
+  - id: load
+    type: io.kestra.plugin.core.flow.Subflow
+    namespace: marmot.sales
+    flowId: load_orders
+    wait: true
+triggers:
+  - id: yearly
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 6 1 1 *"
+  - id: hourly
+    type: io.kestra.plugin.core.trigger.Schedule
+    cron: "0 * * * *"
+    disabled: true

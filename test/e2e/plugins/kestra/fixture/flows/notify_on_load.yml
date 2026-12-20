@@ -1,0 +1,14 @@
+id: notify_on_load
+namespace: marmot.ops
+disabled: true
+tasks:
+  - id: say
+    type: io.kestra.plugin.core.log.Log
+    message: loaded
+triggers:
+  - id: after_load
+    type: io.kestra.plugin.core.trigger.Flow
+    dependsOn:
+      - namespace: marmot.sales
+        flowId: load_orders
+        states: [SUCCESS]
