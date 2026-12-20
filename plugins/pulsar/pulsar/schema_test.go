@@ -33,11 +33,11 @@ func TestSchemaColumns(t *testing.T) {
 	}
 
 	for name, s := range map[string]*schemaInfo{
-		"none":             nil,
-		"string":           {Type: "STRING", Data: ""},
-		"native protobuf":  {Type: "PROTOBUF_NATIVE", Data: `{"fileDescriptorSet":"abc"}`},
-		"key value":        {Type: "KEY_VALUE", Data: avro},
-		"not json":         {Type: "AVRO", Data: "{"},
+		"none":              nil,
+		"string":            {Type: "STRING", Data: ""},
+		"native protobuf":   {Type: "PROTOBUF_NATIVE", Data: `{"fileDescriptorSet":"abc"}`},
+		"key value":         {Type: "KEY_VALUE", Data: avro},
+		"not json":          {Type: "AVRO", Data: "{"},
 		"primitive in avro": {Type: "AVRO", Data: `"string"`},
 	} {
 		assert.Empty(t, schemaColumns(s), name)

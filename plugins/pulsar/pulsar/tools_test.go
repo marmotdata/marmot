@@ -177,10 +177,10 @@ func TestRetentionTool(t *testing.T) {
 	assert.NotContains(t, f.namespaces["public/default"], "retention_policies")
 
 	for name, params := range map[string]map[string]any{
-		"one value":      {"namespace": "shop/orders", "retention_minutes": 60},
-		"both kinds":     {"namespace": "shop/orders", "retention_minutes": 60, "retention_size_mb": 1, "use_broker_default": true},
-		"zero and not":   {"namespace": "shop/orders", "retention_minutes": 0, "retention_size_mb": 10},
-		"already that":   {"namespace": "shop/orders", "retention_minutes": 1440, "retention_size_mb": 512},
+		"one value":       {"namespace": "shop/orders", "retention_minutes": 60},
+		"both kinds":      {"namespace": "shop/orders", "retention_minutes": 60, "retention_size_mb": 1, "use_broker_default": true},
+		"zero and not":    {"namespace": "shop/orders", "retention_minutes": 0, "retention_size_mb": 10},
+		"already that":    {"namespace": "shop/orders", "retention_minutes": 1440, "retention_size_mb": 512},
 		"already default": {"namespace": "public/default", "use_broker_default": true},
 	} {
 		_, err := s.PlanTool(context.Background(), cfg, toolReq(toolSetRetention, params))

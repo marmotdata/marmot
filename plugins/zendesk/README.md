@@ -14,6 +14,6 @@ An OAuth access token for the account works in place of an API token.
 
 Help centers of brands other than the account's own are read from each brand's subdomain on zendesk.com, with the same sign-in.
 
-## Tools
+## What the tools may change
 
 Ticket tools act only on tickets whose group or brand the runner allows, and send Zendesk's safe update stamp so a ticket changed after the plan is never overwritten. Article tools only write drafts in the sections the runner allows, and creating one needs `tools.permission_group_id`, the Guide permission group a new draft gets. No tool publishes an article or writes to a customer.

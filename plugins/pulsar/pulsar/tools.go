@@ -740,19 +740,19 @@ func readTopicStats(ctx context.Context, c *client, scope ToolsConfig, rawTopic 
 		subs[name] = subscriptionSummary(stats.Subscriptions[name])
 	}
 	out, err := json.Marshal(map[string]any{
-		"topic":                   t.String(),
-		"partitions":              partitions,
-		"msg_rate_in":             stats.MsgRateIn,
-		"msg_rate_out":            stats.MsgRateOut,
-		"msg_throughput_in":       stats.MsgThroughputIn,
-		"msg_throughput_out":      stats.MsgThroughputOut,
-		"average_msg_size":        stats.AverageMsgSize,
-		"storage_size_bytes":      stats.StorageSize,
-		"backlog_size_bytes":      stats.BacklogSize,
-		"publishers":              len(stats.Publishers),
-		"deduplication_status":    stats.DeduplicationStat,
-		"subscriptions":           subs,
-		"subscription_count":      len(subs),
+		"topic":                t.String(),
+		"partitions":           partitions,
+		"msg_rate_in":          stats.MsgRateIn,
+		"msg_rate_out":         stats.MsgRateOut,
+		"msg_throughput_in":    stats.MsgThroughputIn,
+		"msg_throughput_out":   stats.MsgThroughputOut,
+		"average_msg_size":     stats.AverageMsgSize,
+		"storage_size_bytes":   stats.StorageSize,
+		"backlog_size_bytes":   stats.BacklogSize,
+		"publishers":           len(stats.Publishers),
+		"deduplication_status": stats.DeduplicationStat,
+		"subscriptions":        subs,
+		"subscription_count":   len(subs),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("encoding output: %w", err)

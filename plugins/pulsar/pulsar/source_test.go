@@ -258,10 +258,10 @@ func TestSafeConfig(t *testing.T) {
 
 func TestParseTopic(t *testing.T) {
 	for in, want := range map[string]string{
-		"persistent://shop/orders/created":     "persistent://shop/orders/created",
-		"non-persistent://shop/orders/clicks":  "non-persistent://shop/orders/clicks",
-		"shop/orders/created":                  "persistent://shop/orders/created",
-		"created":                              "persistent://public/default/created",
+		"persistent://shop/orders/created":       "persistent://shop/orders/created",
+		"non-persistent://shop/orders/clicks":    "non-persistent://shop/orders/clicks",
+		"shop/orders/created":                    "persistent://shop/orders/created",
+		"created":                                "persistent://public/default/created",
 		"persistent://shop/orders/x-partition-3": "persistent://shop/orders/x-partition-3",
 	} {
 		got, err := parseTopic(in)
