@@ -1,0 +1,3 @@
+[
+  {"method": "PUT", "path": "/collections/products_v1/index?wait=true", "body": {"field_name": "name", "field_schema": "text"}}
+]

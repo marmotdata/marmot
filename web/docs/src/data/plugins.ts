@@ -550,6 +550,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Presto",
   },
   {
+    id: "qdrant",
+    name: "Qdrant",
+    description: "Discover collections, their vector and payload index settings and aliases from Qdrant",
+    icon: "logos:qdrant-icon",
+  },
+  {
     id: "questdb",
     name: "QuestDB",
     description: "Discover tables, views and materialized views from QuestDB instances",

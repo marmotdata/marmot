@@ -1207,6 +1207,17 @@
         "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
       ],
       "notes": "Cube Core dev mode (embedded Cube Store) over the shared postgres image; cube image 346 MB to pull, 1.08 GB unpacked, about 420 MB resident; the postgresql plugin runs first so table edges resolve"
+    },
+    "qdrant": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "qdrant",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [
+        "qdrant/qdrant@sha256:82ffd84c4e2fff9634e7d2ef1e48c17f397585e0f96e6d90362b95c89d8e6439 # qdrant/qdrant:v1.20.4"
+      ],
+      "notes": "single node, no API key; also drives the tools and preview against it with the plugin's TestLiveQdrant"
     }
   },
   "suites": {

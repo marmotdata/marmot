@@ -1,0 +1,48 @@
+[
+  {"method": "PUT", "path": "/collections/products_v1", "body": {
+    "vectors": {
+      "text": {"size": 4, "distance": "Cosine", "on_disk": true},
+      "image": {"size": 3, "distance": "Euclid"}
+    },
+    "sparse_vectors": {"keywords": {"modifier": "idf"}},
+    "shard_number": 2,
+    "replication_factor": 1,
+    "hnsw_config": {"m": 16, "ef_construct": 128},
+    "quantization_config": {"scalar": {"type": "int8", "quantile": 0.99, "always_ram": true}},
+    "optimizers_config": {"indexing_threshold": 20000}
+  }},
+  {"method": "PUT", "path": "/collections/products_v2", "body": {
+    "vectors": {
+      "text": {"size": 4, "distance": "Cosine"},
+      "image": {"size": 3, "distance": "Euclid"}
+    },
+    "sparse_vectors": {"keywords": {"modifier": "idf"}}
+  }},
+  {"method": "PUT", "path": "/collections/reviews", "body": {
+    "vectors": {"size": 8, "distance": "Dot"},
+    "on_disk_payload": false
+  }},
+  {"method": "PUT", "path": "/collections/products_v1/index?wait=true", "body": {"field_name": "category", "field_schema": "keyword"}},
+  {"method": "PUT", "path": "/collections/products_v1/index?wait=true", "body": {"field_name": "price", "field_schema": "float"}},
+  {"method": "PUT", "path": "/collections/products_v1/index?wait=true", "body": {"field_name": "tenant", "field_schema": {"type": "keyword", "is_tenant": true}}},
+  {"method": "PUT", "path": "/collections/products_v2/index?wait=true", "body": {"field_name": "category", "field_schema": "keyword"}},
+  {"method": "PUT", "path": "/collections/reviews/index?wait=true", "body": {"field_name": "rating", "field_schema": "integer"}},
+  {"method": "POST", "path": "/collections/aliases", "body": {"actions": [
+    {"create_alias": {"collection_name": "products_v1", "alias_name": "products"}},
+    {"create_alias": {"collection_name": "reviews", "alias_name": "reviews_current"}}
+  ]}},
+  {"method": "PUT", "path": "/collections/products_v1/points?wait=true", "body": {"points": [
+    {"id": 1, "vector": {"text": [0.1, 0.2, 0.3, 0.4], "image": [1, 2, 3]}, "payload": {"name": "Kettle", "category": "kitchen", "price": 25.0, "tenant": "uk"}},
+    {"id": 2, "vector": {"text": [0.4, 0.3, 0.2, 0.1], "image": [3, 2, 1]}, "payload": {"name": "Mug", "category": "kitchen", "price": 6.5, "tenant": "uk"}},
+    {"id": 3, "vector": {"text": [0.2, 0.2, 0.2, 0.2], "image": [2, 2, 2]}, "payload": {"name": "Lamp", "category": "lighting", "price": 40.0, "tenant": "de", "details": {"colour": "white"}}}
+  ]}},
+  {"method": "PUT", "path": "/collections/products_v2/points?wait=true", "body": {"points": [
+    {"id": 1, "vector": {"text": [0.1, 0.2, 0.3, 0.4], "image": [1, 2, 3]}, "payload": {"name": "Kettle", "category": "kitchen"}},
+    {"id": 2, "vector": {"text": [0.4, 0.3, 0.2, 0.1], "image": [3, 2, 1]}, "payload": {"name": "Mug", "category": "kitchen"}},
+    {"id": 3, "vector": {"text": [0.2, 0.2, 0.2, 0.2], "image": [2, 2, 2]}, "payload": {"name": "Lamp", "category": "lighting"}}
+  ]}},
+  {"method": "PUT", "path": "/collections/reviews/points?wait=true", "body": {"points": [
+    {"id": 10, "vector": [1, 0, 0, 0, 0, 0, 0, 1], "payload": {"rating": 5, "text": "Boils fast"}}
+  ]}},
+  {"method": "POST", "path": "/collections/reviews/snapshots?wait=true"}
+]
