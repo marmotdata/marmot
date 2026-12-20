@@ -1,0 +1,85 @@
+{
+  "mappings": [
+    {
+      "name": "Datasets columns with Rows renamed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002/lists/11111111-2222-4333-8444-000000000001/columns",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "name": "Title",
+              "displayName": "Title",
+              "required": true,
+              "hidden": false,
+              "readOnly": false,
+              "text": {
+                "maxLength": 255
+              }
+            },
+            {
+              "name": "DatasetOwner",
+              "displayName": "Owner",
+              "description": "Who answers questions",
+              "required": false,
+              "hidden": false,
+              "personOrGroup": {
+                "chooseFromType": "peopleOnly"
+              }
+            },
+            {
+              "name": "Refresh",
+              "displayName": "Refresh",
+              "hidden": false,
+              "choice": {
+                "choices": [
+                  "Daily",
+                  "Weekly"
+                ],
+                "displayAs": "dropDownMenu"
+              }
+            },
+            {
+              "name": "RowCount",
+              "displayName": "Row total",
+              "hidden": false,
+              "number": {
+                "decimalPlaces": "none"
+              }
+            },
+            {
+              "name": "Modified",
+              "displayName": "Modified",
+              "readOnly": true,
+              "hidden": false,
+              "dateTime": {
+                "format": "dateTime"
+              }
+            },
+            {
+              "name": "ContentType",
+              "displayName": "Content Type",
+              "hidden": true,
+              "lookup": {}
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

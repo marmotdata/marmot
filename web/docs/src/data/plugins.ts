@@ -614,6 +614,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/SFTP",
   },
   {
+    id: "sharepoint",
+    name: "Microsoft 365",
+    description:
+      "Discover SharePoint sites, libraries, files, lists and pages, OneDrive drives and Teams channels, with page content as documentation",
+    icon: "logos:microsoft-icon",
+  },
+  {
     id: "slack",
     name: "Slack",
     description: "Discover a Slack workspace's channels, and let tasks post messages and reports to them",

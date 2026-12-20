@@ -1,0 +1,387 @@
+{
+  "plugin": "sharepoint",
+  "trace": [
+    "Written 2026-12-20 from fixture/mappings/sharepoint.json and plugins/sharepoint/sharepoint before the first run (R-TEST-3).",
+    "client.go: client credentials grant POST https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token with client_id, client_secret, grant_type and scope https://graph.microsoft.com/.default; API base https://graph.microsoft.com/v1.0 with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy",
+    "source.go siteRef: https://contoso.sharepoint.com/sites/Finance becomes GET /sites/contoso.sharepoint.com:/sites/Finance; discovery.go run reads configured sites, then teams, then drives (none)",
+    "discovery.go addSite: GET /sites/<id>/drives; the first drive with owner.group gives group_id 9c0d...0020, and include_owners (default true) reads GET /groups/<id>/owners: Ana Lopez, then ben@contoso.com because its displayName is null (graph.go groupOwners falls back to userPrincipalName); site metadata site_id, hostname, name, group_id, owners, url; lastModifiedDateTime and createdDateTime are not read; description from the site",
+    "addDrive: provider SharePoint for driveType documentLibrary; metadata drive_id (as Graph writes it), drive_type, site_id, site (displayName), created_by (System Account), owners (the site's), url; quota is never read; MRN AssetMRN(Library, SharePoint, drive id), lowercased by the SDK; CONTAINS site->library",
+    "walk: GET /drives/<id>/items/root/children?$$top=200, the @odata.nextLink page 2 holds only a deleted item, which is skipped; Reports is a folder (metadata drive_id, item_id, path /Reports, created_by, url; its own createdDateTime and size are not read) and its children are GET /drives/<id>/items/01FOLDER0001/children?$$top=200; files carry drive_id, item_id, path, mime_type, file_type (kindOf: .md and wordprocessingml are Document), author, modified_by, created_at and modified_at as Graph gives them, owners [author], url; size and eTag are not read; MRNs AssetMRN(Folder|File, SharePoint, drive id, item id); CONTAINS library->Reports, library->README.md, Reports->q4-summary.docx. The Data Platform library root is empty",
+    "addLists (include_lists default true): GET /sites/<id>/lists; documentLibrary and hidden lists are skipped; columns from GET /sites/<id>/lists/<list>/columns without the hidden Content Type: column_name (displayName), data_type from the facet (text TEXT, personOrGroup USER, choice CHOICE, number NUMBER, dateTime DATETIME), ordinal_position counting visible columns, internal_name, is_nullable = !required, comment when described, read_only only when true; metadata list_id, site_id, site, template, column_count 5, created_by, owners [creator], url; CONTAINS site->list. The Data Platform site has no lists",
+    "addPages (include_pages default true): GET /sites/<id>/pages/microsoft.graph.sitePage; metadata page_id, site_id, site, file_name, page_layout, author, modified_by, owners [author], url; publishingState and timestamps are not read; include_page_content (default true) reads GET .../pages/<id>/microsoft.graph.sitePage?$$expand=canvasLayout and attaches the text web parts as documentation, which expected.json does not compare; CONTAINS site->page",
+    "addTeam: GET /teams/<id>, GET /teams/<id>/channels, GET /groups/<id>/owners (Chen Wu), and include_team_sites (default true) GET /groups/<id>/sites/root, catalogued by addSite with group_id from its drive's owner group (the team) and the cached owners; team metadata team_id, visibility, site_id, owners, url; is_archived false is left out by putIf, summary is not read; channels: channel_id, team_id, team, membership_type, created_at, url; the Incidents description is null, so no description; CONTAINS team->site and team->each channel",
+    "Every asset gets the pipeline's e2e tag; descriptions where Graph has one; 12 assets and 10 CONTAINS edges, all between catalogued assets, so no unresolved lineage",
+    "Removal: fixture/remove serves the Finance library root without README.md; web/docs/docs/MRNs/index.md says an asset a pipeline stops seeing is withdrawn and deleted when nothing else describes it, with its edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/site/sharepoint@${ZONE}/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002",
+      "type": "Site",
+      "name": "Finance",
+      "providers": [
+        "SharePoint"
+      ],
+      "description": "Finance team site",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "site_id": "contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002",
+        "hostname": "contoso.sharepoint.com",
+        "name": "Finance",
+        "group_id": "9c0d0000-0000-4000-8000-000000000020",
+        "owners": [
+          "Ana Lopez",
+          "ben@contoso.com"
+        ],
+        "url": "https://contoso.sharepoint.com/sites/Finance"
+      }
+    },
+    {
+      "mrn": "mrn://asset/library/sharepoint@${ZONE}/b!financedocs01",
+      "type": "Library",
+      "name": "Documents",
+      "providers": [
+        "SharePoint"
+      ],
+      "description": "Finance documents",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "drive_id": "b!FinanceDocs01",
+        "drive_type": "documentLibrary",
+        "site_id": "contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002",
+        "site": "Finance",
+        "created_by": "System Account",
+        "owners": [
+          "Ana Lopez",
+          "ben@contoso.com"
+        ],
+        "url": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/sharepoint@${ZONE}/b!financedocs01.01folder0001",
+      "type": "Folder",
+      "name": "Reports",
+      "providers": [
+        "SharePoint"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "drive_id": "b!FinanceDocs01",
+        "item_id": "01FOLDER0001",
+        "path": "/Reports",
+        "created_by": "Ana Lopez",
+        "url": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/Reports"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/sharepoint@${ZONE}/b!financedocs01.01file000001",
+      "type": "File",
+      "name": "README.md",
+      "providers": [
+        "SharePoint"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "drive_id": "b!FinanceDocs01",
+        "item_id": "01FILE000001",
+        "path": "/README.md",
+        "mime_type": "text/markdown",
+        "file_type": "Document",
+        "author": "Ana Lopez",
+        "modified_by": "Ben Ode",
+        "created_at": "2026-01-04T08:00:00Z",
+        "modified_at": "2026-02-01T09:30:00Z",
+        "owners": [
+          "Ana Lopez"
+        ],
+        "url": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/README.md"
+      }
+    },
+    {
+      "mrn": "mrn://asset/file/sharepoint@${ZONE}/b!financedocs01.01file000002",
+      "type": "File",
+      "name": "q4-summary.docx",
+      "providers": [
+        "SharePoint"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "drive_id": "b!FinanceDocs01",
+        "item_id": "01FILE000002",
+        "path": "/Reports/q4-summary.docx",
+        "mime_type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "file_type": "Document",
+        "author": "Ana Lopez",
+        "modified_by": "Ana Lopez",
+        "created_at": "2026-01-10T08:00:00Z",
+        "modified_at": "2026-01-11T08:00:00Z",
+        "owners": [
+          "Ana Lopez"
+        ],
+        "url": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/Reports/q4-summary.docx"
+      }
+    },
+    {
+      "mrn": "mrn://asset/list/sharepoint@${ZONE}/11111111-2222-4333-8444-000000000001",
+      "type": "List",
+      "name": "Datasets",
+      "providers": [
+        "SharePoint"
+      ],
+      "description": "Datasets we publish",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "list_id": "11111111-2222-4333-8444-000000000001",
+        "site_id": "contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002",
+        "site": "Finance",
+        "template": "genericList",
+        "column_count": 5,
+        "created_by": "Ana Lopez",
+        "owners": [
+          "Ana Lopez"
+        ],
+        "url": "https://contoso.sharepoint.com/sites/Finance/Lists/Datasets"
+      },
+      "columns": [
+        {
+          "column_name": "Title",
+          "data_type": "TEXT",
+          "ordinal_position": 1,
+          "internal_name": "Title",
+          "is_nullable": false
+        },
+        {
+          "column_name": "Owner",
+          "data_type": "USER",
+          "ordinal_position": 2,
+          "internal_name": "DatasetOwner",
+          "is_nullable": true,
+          "comment": "Who answers questions"
+        },
+        {
+          "column_name": "Refresh",
+          "data_type": "CHOICE",
+          "ordinal_position": 3,
+          "internal_name": "Refresh",
+          "is_nullable": true
+        },
+        {
+          "column_name": "Rows",
+          "data_type": "NUMBER",
+          "ordinal_position": 4,
+          "internal_name": "RowCount",
+          "is_nullable": true
+        },
+        {
+          "column_name": "Modified",
+          "data_type": "DATETIME",
+          "ordinal_position": 5,
+          "internal_name": "Modified",
+          "is_nullable": true,
+          "read_only": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/page/sharepoint@${ZONE}/22222222-3333-4444-8555-000000000001",
+      "type": "Page",
+      "name": "Data glossary",
+      "providers": [
+        "SharePoint"
+      ],
+      "description": "Terms we use",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "22222222-3333-4444-8555-000000000001",
+        "site_id": "contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002",
+        "site": "Finance",
+        "file_name": "Data-glossary.aspx",
+        "page_layout": "article",
+        "author": "Ana Lopez",
+        "modified_by": "Ben Ode",
+        "owners": [
+          "Ana Lopez"
+        ],
+        "url": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx"
+      }
+    },
+    {
+      "mrn": "mrn://asset/site/sharepoint@${ZONE}/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000003,7a1b2c3d-0000-4000-8000-000000000004",
+      "type": "Site",
+      "name": "Data Platform",
+      "providers": [
+        "SharePoint"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "site_id": "contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000003,7a1b2c3d-0000-4000-8000-000000000004",
+        "hostname": "contoso.sharepoint.com",
+        "name": "DataPlatform",
+        "group_id": "5e1f0000-0000-4000-8000-000000000010",
+        "owners": [
+          "Chen Wu"
+        ],
+        "url": "https://contoso.sharepoint.com/sites/DataPlatform"
+      }
+    },
+    {
+      "mrn": "mrn://asset/library/sharepoint@${ZONE}/b!platformdocs01",
+      "type": "Library",
+      "name": "Documents",
+      "providers": [
+        "SharePoint"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "drive_id": "b!PlatformDocs01",
+        "drive_type": "documentLibrary",
+        "site_id": "contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000003,7a1b2c3d-0000-4000-8000-000000000004",
+        "site": "Data Platform",
+        "owners": [
+          "Chen Wu"
+        ],
+        "url": "https://contoso.sharepoint.com/sites/DataPlatform/Shared%20Documents"
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/microsoft-teams@${ZONE}/5e1f0000-0000-4000-8000-000000000010",
+      "type": "Team",
+      "name": "Data Platform",
+      "providers": [
+        "Microsoft Teams"
+      ],
+      "description": "Pipelines and models",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "5e1f0000-0000-4000-8000-000000000010",
+        "visibility": "private",
+        "site_id": "contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000003,7a1b2c3d-0000-4000-8000-000000000004",
+        "owners": [
+          "Chen Wu"
+        ],
+        "url": "https://teams.microsoft.com/l/team/19%3Aabc%40thread.tacv2/conversations?groupId=5e1f0000-0000-4000-8000-000000000010"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/microsoft-teams@${ZONE}/19:a1b2c3d4e5f6@thread.tacv2",
+      "type": "Channel",
+      "name": "General",
+      "providers": [
+        "Microsoft Teams"
+      ],
+      "description": "Everything",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": "19:a1b2c3d4e5f6@thread.tacv2",
+        "team_id": "5e1f0000-0000-4000-8000-000000000010",
+        "team": "Data Platform",
+        "membership_type": "standard",
+        "created_at": "2025-05-01T09:00:00Z",
+        "url": "https://teams.microsoft.com/l/channel/19%3Aa1b2c3d4e5f6%40thread.tacv2/General"
+      }
+    },
+    {
+      "mrn": "mrn://asset/channel/microsoft-teams@${ZONE}/19:ffeeddccbbaa@thread.tacv2",
+      "type": "Channel",
+      "name": "Incidents",
+      "providers": [
+        "Microsoft Teams"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "channel_id": "19:ffeeddccbbaa@thread.tacv2",
+        "team_id": "5e1f0000-0000-4000-8000-000000000010",
+        "team": "Data Platform",
+        "membership_type": "private",
+        "created_at": "2025-06-01T09:00:00Z",
+        "url": "https://teams.microsoft.com/l/channel/19%3Affeeddccbbaa%40thread.tacv2/Incidents"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/site/sharepoint@${ZONE}/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002",
+      "target": "mrn://asset/library/sharepoint@${ZONE}/b!financedocs01",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/library/sharepoint@${ZONE}/b!financedocs01",
+      "target": "mrn://asset/folder/sharepoint@${ZONE}/b!financedocs01.01folder0001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/library/sharepoint@${ZONE}/b!financedocs01",
+      "target": "mrn://asset/file/sharepoint@${ZONE}/b!financedocs01.01file000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/sharepoint@${ZONE}/b!financedocs01.01folder0001",
+      "target": "mrn://asset/file/sharepoint@${ZONE}/b!financedocs01.01file000002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/site/sharepoint@${ZONE}/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002",
+      "target": "mrn://asset/list/sharepoint@${ZONE}/11111111-2222-4333-8444-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/site/sharepoint@${ZONE}/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002",
+      "target": "mrn://asset/page/sharepoint@${ZONE}/22222222-3333-4444-8555-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/site/sharepoint@${ZONE}/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000003,7a1b2c3d-0000-4000-8000-000000000004",
+      "target": "mrn://asset/library/sharepoint@${ZONE}/b!platformdocs01",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/microsoft-teams@${ZONE}/5e1f0000-0000-4000-8000-000000000010",
+      "target": "mrn://asset/site/sharepoint@${ZONE}/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000003,7a1b2c3d-0000-4000-8000-000000000004",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/microsoft-teams@${ZONE}/5e1f0000-0000-4000-8000-000000000010",
+      "target": "mrn://asset/channel/microsoft-teams@${ZONE}/19:a1b2c3d4e5f6@thread.tacv2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/microsoft-teams@${ZONE}/5e1f0000-0000-4000-8000-000000000010",
+      "target": "mrn://asset/channel/microsoft-teams@${ZONE}/19:ffeeddccbbaa@thread.tacv2",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 12,
+    "lineage_created": 10
+  }
+}

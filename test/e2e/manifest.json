@@ -1180,6 +1180,18 @@
       ],
       "notes": "Lightdash REST API fake from its published OpenAPI definition (3.553.9). The real lightdash/lightdash image is about 3 GB compressed for amd64 and needs a dbt project compiled at start, too heavy for a fixture. base_url is https, so the fake is served by the fail-closed proxy with its test CA",
       "proxy": true
+    },
+    "sharepoint": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Entra ID token endpoint and Microsoft Graph fake from the Graph v1.0 OpenAPI description and reference; fixed hosts, so the fake is the HTTPS proxy with a test CA",
+      "proxy": true
     }
   },
   "suites": {

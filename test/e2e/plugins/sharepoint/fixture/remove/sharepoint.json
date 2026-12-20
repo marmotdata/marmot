@@ -1,0 +1,60 @@
+{
+  "mappings": [
+    {
+      "name": "Finance library root without README.md",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinanceDocs01/items/root/children",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "$top": {
+            "equalTo": "200"
+          },
+          "$skiptoken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)",
+          "value": [
+            {
+              "id": "01FOLDER0001",
+              "name": "Reports",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/Reports",
+              "folder": {
+                "childCount": 1
+              },
+              "createdBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "size": 54321,
+              "createdDateTime": "2026-01-03T08:00:00Z",
+              "lastModifiedDateTime": "2026-01-11T08:00:00Z",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "path": "/drives/b!FinanceDocs01/root:"
+              }
+            }
+          ],
+          "@odata.nextLink": "https://graph.microsoft.com/v1.0/drives/b!FinanceDocs01/items/root/children?$top=200&$skiptoken=UGFnZWQ9VFJVRQ"
+        }
+      }
+    }
+  ]
+}

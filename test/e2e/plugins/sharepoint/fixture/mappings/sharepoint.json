@@ -1,0 +1,873 @@
+{
+  "mappings": [
+    {
+      "name": "client credentials token",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "login.microsoftonline.com"
+        },
+        "urlPath": "/5f0d0a1e-0000-4000-8000-0000000000aa/oauth2/v2.0/token",
+        "headers": {
+          "Content-Type": {
+            "equalTo": "application/x-www-form-urlencoded"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "contains": "client_id=5f0d0a1e-0000-4000-8000-0000000000bb"
+          },
+          {
+            "contains": "client_secret=e2e-client-secret"
+          },
+          {
+            "contains": "grant_type=client_credentials"
+          },
+          {
+            "contains": "scope=https%3A%2F%2Fgraph.microsoft.com%2F.default"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "token_type": "Bearer",
+          "expires_in": 3599,
+          "access_token": "e2e-access-token"
+        }
+      }
+    },
+    {
+      "name": "Finance site by URL",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com:/sites/Finance",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002",
+          "name": "Finance",
+          "displayName": "Finance",
+          "description": "Finance team site",
+          "webUrl": "https://contoso.sharepoint.com/sites/Finance",
+          "createdDateTime": "2024-03-01T10:00:00Z",
+          "lastModifiedDateTime": "2026-12-01T10:00:00Z",
+          "siteCollection": {
+            "hostname": "contoso.sharepoint.com"
+          }
+        }
+      }
+    },
+    {
+      "name": "Finance drives",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002/drives",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "b!FinanceDocs01",
+              "name": "Documents",
+              "description": "Finance documents",
+              "driveType": "documentLibrary",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents",
+              "createdDateTime": "2024-03-01T10:00:00Z",
+              "lastModifiedDateTime": "2026-12-01T10:00:00Z",
+              "createdBy": {
+                "user": {
+                  "displayName": "System Account"
+                }
+              },
+              "owner": {
+                "group": {
+                  "id": "9c0d0000-0000-4000-8000-000000000020",
+                  "displayName": "Finance"
+                }
+              },
+              "quota": {
+                "deleted": 0,
+                "remaining": 27487790694400,
+                "state": "normal",
+                "total": 27487790694400,
+                "used": 123456
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Finance group owners",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/groups/9c0d0000-0000-4000-8000-000000000020/owners",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "@odata.type": "#microsoft.graph.user",
+              "id": "4a1e0000-0000-4000-8000-0000000000a1",
+              "displayName": "Ana Lopez",
+              "mail": "ana@contoso.com",
+              "userPrincipalName": "ana@contoso.com"
+            },
+            {
+              "@odata.type": "#microsoft.graph.user",
+              "id": "4a1e0000-0000-4000-8000-0000000000a2",
+              "displayName": null,
+              "mail": null,
+              "userPrincipalName": "ben@contoso.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Finance library root, page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinanceDocs01/items/root/children",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "$top": {
+            "equalTo": "200"
+          },
+          "$skiptoken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#Collection(driveItem)",
+          "value": [
+            {
+              "id": "01FOLDER0001",
+              "name": "Reports",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/Reports",
+              "folder": {
+                "childCount": 1
+              },
+              "createdBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "size": 54321,
+              "createdDateTime": "2026-01-03T08:00:00Z",
+              "lastModifiedDateTime": "2026-01-11T08:00:00Z",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "path": "/drives/b!FinanceDocs01/root:"
+              }
+            },
+            {
+              "id": "01FILE000001",
+              "name": "README.md",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/README.md",
+              "file": {
+                "mimeType": "text/markdown",
+                "hashes": {
+                  "quickXorHash": "aGVsbG8="
+                }
+              },
+              "size": 120,
+              "eTag": "\"{0A1},3\"",
+              "createdBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "lastModifiedBy": {
+                "user": {
+                  "displayName": "Ben Ode"
+                }
+              },
+              "createdDateTime": "2026-01-04T08:00:00Z",
+              "lastModifiedDateTime": "2026-02-01T09:30:00Z",
+              "parentReference": {
+                "driveId": "b!FinanceDocs01",
+                "path": "/drives/b!FinanceDocs01/root:"
+              }
+            }
+          ],
+          "@odata.nextLink": "https://graph.microsoft.com/v1.0/drives/b!FinanceDocs01/items/root/children?$top=200&$skiptoken=UGFnZWQ9VFJVRQ"
+        }
+      }
+    },
+    {
+      "name": "Finance library root, page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinanceDocs01/items/root/children",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "$top": {
+            "equalTo": "200"
+          },
+          "$skiptoken": {
+            "equalTo": "UGFnZWQ9VFJVRQ"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "01GONE000001",
+              "name": "old.txt",
+              "deleted": {
+                "state": "deleted"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Reports folder",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!FinanceDocs01/items/01FOLDER0001/children",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "$top": {
+            "equalTo": "200"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "01FILE000002",
+              "name": "q4-summary.docx",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents/Reports/q4-summary.docx",
+              "file": {
+                "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              },
+              "size": 20480,
+              "createdBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "lastModifiedBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "createdDateTime": "2026-01-10T08:00:00Z",
+              "lastModifiedDateTime": "2026-01-11T08:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Finance lists",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002/lists",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "11111111-2222-4333-8444-000000000001",
+              "name": "Datasets",
+              "displayName": "Datasets",
+              "description": "Datasets we publish",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Lists/Datasets",
+              "createdBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "createdDateTime": "2025-01-01T10:00:00Z",
+              "lastModifiedDateTime": "2026-12-01T10:00:00Z",
+              "list": {
+                "contentTypesEnabled": false,
+                "hidden": false,
+                "template": "genericList"
+              }
+            },
+            {
+              "id": "11111111-2222-4333-8444-000000000002",
+              "name": "Shared Documents",
+              "displayName": "Documents",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/Shared%20Documents",
+              "list": {
+                "hidden": false,
+                "template": "documentLibrary"
+              }
+            },
+            {
+              "id": "11111111-2222-4333-8444-000000000003",
+              "name": "TaxonomyHiddenList",
+              "displayName": "TaxonomyHiddenList",
+              "list": {
+                "hidden": true,
+                "template": "genericList"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Datasets columns",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002/lists/11111111-2222-4333-8444-000000000001/columns",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "name": "Title",
+              "displayName": "Title",
+              "required": true,
+              "hidden": false,
+              "readOnly": false,
+              "text": {
+                "maxLength": 255
+              }
+            },
+            {
+              "name": "DatasetOwner",
+              "displayName": "Owner",
+              "description": "Who answers questions",
+              "required": false,
+              "hidden": false,
+              "personOrGroup": {
+                "chooseFromType": "peopleOnly"
+              }
+            },
+            {
+              "name": "Refresh",
+              "displayName": "Refresh",
+              "hidden": false,
+              "choice": {
+                "choices": [
+                  "Daily",
+                  "Weekly"
+                ],
+                "displayAs": "dropDownMenu"
+              }
+            },
+            {
+              "name": "RowCount",
+              "displayName": "Rows",
+              "hidden": false,
+              "number": {
+                "decimalPlaces": "none"
+              }
+            },
+            {
+              "name": "Modified",
+              "displayName": "Modified",
+              "readOnly": true,
+              "hidden": false,
+              "dateTime": {
+                "format": "dateTime"
+              }
+            },
+            {
+              "name": "ContentType",
+              "displayName": "Content Type",
+              "hidden": true,
+              "lookup": {}
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Finance pages",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002/pages/microsoft.graph.sitePage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "@odata.type": "#microsoft.graph.sitePage",
+              "id": "22222222-3333-4444-8555-000000000001",
+              "name": "Data-glossary.aspx",
+              "title": "Data glossary",
+              "description": "Terms we use",
+              "webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx",
+              "pageLayout": "article",
+              "publishingState": {
+                "level": "published",
+                "versionId": "2.0"
+              },
+              "createdBy": {
+                "user": {
+                  "displayName": "Ana Lopez"
+                }
+              },
+              "lastModifiedBy": {
+                "user": {
+                  "displayName": "Ben Ode"
+                }
+              },
+              "createdDateTime": "2025-02-01T10:00:00Z",
+              "lastModifiedDateTime": "2026-11-01T10:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Data glossary content",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000001,7a1b2c3d-0000-4000-8000-000000000002/pages/22222222-3333-4444-8555-000000000001/microsoft.graph.sitePage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "$expand": {
+            "equalTo": "canvasLayout"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "@odata.type": "#microsoft.graph.sitePage",
+          "id": "22222222-3333-4444-8555-000000000001",
+          "title": "Data glossary",
+          "description": "Terms we use",
+          "webUrl": "https://contoso.sharepoint.com/sites/Finance/SitePages/Data-glossary.aspx",
+          "canvasLayout": {
+            "horizontalSections": [
+              {
+                "layout": "oneColumn",
+                "id": "1",
+                "emphasis": "none",
+                "columns": [
+                  {
+                    "id": "1",
+                    "width": 12,
+                    "webparts": [
+                      {
+                        "@odata.type": "#microsoft.graph.textWebPart",
+                        "id": "6f9230af-2a98-4952-b205-9ede4f9ef548",
+                        "innerHtml": "<h2>Revenue</h2><p>Money from <strong>orders</strong>, see <a href=\"https://contoso.example/rev\">the model</a>.</p>"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "verticalSection": {
+              "emphasis": "none",
+              "webparts": [
+                {
+                  "@odata.type": "#microsoft.graph.textWebPart",
+                  "id": "2",
+                  "innerHtml": "<ul><li>One</li><li>Two</li></ul>"
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "Data Platform team",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/teams/5e1f0000-0000-4000-8000-000000000010",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "5e1f0000-0000-4000-8000-000000000010",
+          "createdDateTime": "2025-05-01T09:00:00Z",
+          "displayName": "Data Platform",
+          "description": "Pipelines and models",
+          "visibility": "private",
+          "isArchived": false,
+          "webUrl": "https://teams.microsoft.com/l/team/19%3Aabc%40thread.tacv2/conversations?groupId=5e1f0000-0000-4000-8000-000000000010",
+          "summary": {
+            "ownersCount": 1,
+            "membersCount": 7,
+            "guestsCount": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Data Platform channels",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/teams/5e1f0000-0000-4000-8000-000000000010/channels",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "19:a1b2c3d4e5f6@thread.tacv2",
+              "displayName": "General",
+              "description": "Everything",
+              "membershipType": "standard",
+              "isArchived": false,
+              "createdDateTime": "2025-05-01T09:00:00Z",
+              "webUrl": "https://teams.microsoft.com/l/channel/19%3Aa1b2c3d4e5f6%40thread.tacv2/General"
+            },
+            {
+              "id": "19:ffeeddccbbaa@thread.tacv2",
+              "displayName": "Incidents",
+              "description": null,
+              "membershipType": "private",
+              "isArchived": false,
+              "createdDateTime": "2025-06-01T09:00:00Z",
+              "webUrl": "https://teams.microsoft.com/l/channel/19%3Affeeddccbbaa%40thread.tacv2/Incidents"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Data Platform owners",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/groups/5e1f0000-0000-4000-8000-000000000010/owners",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "@odata.type": "#microsoft.graph.user",
+              "id": "4a1e0000-0000-4000-8000-0000000000a3",
+              "displayName": "Chen Wu",
+              "userPrincipalName": "chen@contoso.com"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Data Platform team site",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/groups/5e1f0000-0000-4000-8000-000000000010/sites/root",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000003,7a1b2c3d-0000-4000-8000-000000000004",
+          "name": "DataPlatform",
+          "displayName": "Data Platform",
+          "webUrl": "https://contoso.sharepoint.com/sites/DataPlatform",
+          "siteCollection": {
+            "hostname": "contoso.sharepoint.com"
+          }
+        }
+      }
+    },
+    {
+      "name": "Data Platform drives",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000003,7a1b2c3d-0000-4000-8000-000000000004/drives",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "b!PlatformDocs01",
+              "name": "Documents",
+              "driveType": "documentLibrary",
+              "webUrl": "https://contoso.sharepoint.com/sites/DataPlatform/Shared%20Documents",
+              "owner": {
+                "group": {
+                  "id": "5e1f0000-0000-4000-8000-000000000010",
+                  "displayName": "Data Platform"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Data Platform library root",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/drives/b!PlatformDocs01/items/root/children",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "$top": {
+            "equalTo": "200"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": []
+        }
+      }
+    },
+    {
+      "name": "Data Platform lists",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000003,7a1b2c3d-0000-4000-8000-000000000004/lists",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": []
+        }
+      }
+    },
+    {
+      "name": "Data Platform pages",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "graph.microsoft.com"
+        },
+        "urlPath": "/v1.0/sites/contoso.sharepoint.com,7a1b2c3d-0000-4000-8000-000000000003,7a1b2c3d-0000-4000-8000-000000000004/pages/microsoft.graph.sitePage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": []
+        }
+      }
+    }
+  ]
+}
