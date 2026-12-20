@@ -1,0 +1,752 @@
+{
+  "mappings": [
+    {
+      "name": "client credentials token",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "login.microsoftonline.com"
+        },
+        "urlPath": "/fab0e2e0-0000-4000-8000-0000000000aa/oauth2/v2.0/token",
+        "headers": {
+          "Content-Type": {
+            "equalTo": "application/x-www-form-urlencoded"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "contains": "client_id=fab0e2e0-0000-4000-8000-0000000000bb"
+          },
+          {
+            "contains": "client_secret=e2e-fabric-secret"
+          },
+          {
+            "contains": "grant_type=client_credentials"
+          },
+          {
+            "contains": "scope=https%3A%2F%2Fapi.fabric.microsoft.com%2F.default"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "token_type": "Bearer",
+          "expires_in": 3599,
+          "access_token": "e2e-fabric-access-token"
+        }
+      }
+    },
+    {
+      "name": "workspaces, first page",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        },
+        "queryParameters": {
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "fab0e2e0-1111-4111-8111-000000000001",
+              "displayName": "Lakehouse team",
+              "description": "Bronze to gold",
+              "type": "Workspace",
+              "capacityId": "FAB0E2E0-5555-4555-8555-000000000001",
+              "capacityRegion": "North Europe"
+            }
+          ],
+          "continuationToken": "e2e-page-2",
+          "continuationUri": "https://api.fabric.microsoft.com/v1/workspaces?continuationToken=e2e-page-2"
+        }
+      }
+    },
+    {
+      "name": "workspaces, last page",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        },
+        "queryParameters": {
+          "continuationToken": {
+            "equalTo": "e2e-page-2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": []
+        }
+      }
+    },
+    {
+      "name": "items",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000001",
+              "displayName": "bronze",
+              "description": "Raw landing data",
+              "type": "Lakehouse",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000002",
+              "displayName": "bronze",
+              "description": "",
+              "type": "SQLEndpoint",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000003",
+              "displayName": "gold_wh",
+              "description": "Curated marts",
+              "type": "Warehouse",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000004",
+              "displayName": "transform",
+              "description": "",
+              "type": "Notebook",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000005",
+              "displayName": "daily_load",
+              "description": "Loads bronze every morning",
+              "type": "DataPipeline",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000006",
+              "displayName": "compact",
+              "description": "",
+              "type": "SparkJobDefinition",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000007",
+              "displayName": "events",
+              "description": "",
+              "type": "Eventhouse",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000008",
+              "displayName": "events",
+              "description": "",
+              "type": "KQLDatabase",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000009",
+              "displayName": "clickstream",
+              "description": "Web clicks",
+              "type": "Eventstream",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-00000000000a",
+              "displayName": "orders_mirror",
+              "description": "",
+              "type": "MirroredDatabase",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-00000000000b",
+              "displayName": "orders_mirror",
+              "description": "",
+              "type": "SQLEndpoint",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-00000000000c",
+              "displayName": "spark_env",
+              "description": "",
+              "type": "Environment",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-00000000000d",
+              "displayName": "sales_model",
+              "description": "",
+              "type": "SemanticModel",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "lakehouses",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/lakehouses",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000001",
+              "displayName": "bronze",
+              "description": "Raw landing data",
+              "type": "Lakehouse",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001",
+              "properties": {
+                "oneLakeTablesPath": "https://onelake.dfs.fabric.microsoft.com/fab0e2e0-1111-4111-8111-000000000001/fab0e2e0-2222-4222-8222-000000000001/Tables",
+                "oneLakeFilesPath": "https://onelake.dfs.fabric.microsoft.com/fab0e2e0-1111-4111-8111-000000000001/fab0e2e0-2222-4222-8222-000000000001/Files",
+                "sqlEndpointProperties": {
+                  "connectionString": "e2e-fabric.datawarehouse.fabric.microsoft.com",
+                  "id": "fab0e2e0-2222-4222-8222-000000000002",
+                  "provisioningStatus": "Success"
+                }
+              },
+              "sensitivityLabel": {
+                "id": "fab0e2e0-6666-4666-8666-000000000001"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "warehouses",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/warehouses",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000003",
+              "displayName": "gold_wh",
+              "description": "Curated marts",
+              "type": "Warehouse",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001",
+              "properties": {
+                "connectionString": "e2e-fabric.datawarehouse.fabric.microsoft.com",
+                "createdDate": "2026-02-01T09:30:00.12",
+                "lastUpdatedTime": "2026-12-19T21:00:00.5",
+                "collationType": "Latin1_General_100_BIN2_UTF8"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "mirrored databases",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/mirroredDatabases",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "fab0e2e0-2222-4222-8222-00000000000a",
+              "displayName": "orders_mirror",
+              "description": "",
+              "type": "MirroredDatabase",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001",
+              "properties": {
+                "oneLakeTablesPath": "https://onelake.dfs.fabric.microsoft.com/fab0e2e0-1111-4111-8111-000000000001/fab0e2e0-2222-4222-8222-00000000000a/Tables",
+                "sqlEndpointProperties": {
+                  "connectionString": "e2e-fabric.datawarehouse.fabric.microsoft.com",
+                  "id": "fab0e2e0-2222-4222-8222-00000000000b",
+                  "provisioningStatus": "Success"
+                },
+                "defaultSchema": "dbo"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "eventhouses",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/eventhouses",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000007",
+              "displayName": "events",
+              "description": "",
+              "type": "Eventhouse",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001",
+              "properties": {
+                "queryServiceUri": "https://trd-e2e.z1.kusto.fabric.microsoft.com",
+                "ingestionServiceUri": "https://ingest-trd-e2e.z1.kusto.fabric.microsoft.com",
+                "databasesItemIds": [
+                  "fab0e2e0-2222-4222-8222-000000000008"
+                ],
+                "minimumConsumptionUnits": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "KQL databases",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/kqlDatabases",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000008",
+              "displayName": "events",
+              "description": "",
+              "type": "KQLDatabase",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001",
+              "properties": {
+                "parentEventhouseItemId": "fab0e2e0-2222-4222-8222-000000000007",
+                "queryServiceUri": "https://trd-e2e.z1.kusto.fabric.microsoft.com",
+                "ingestionServiceUri": "https://ingest-trd-e2e.z1.kusto.fabric.microsoft.com",
+                "databaseType": "ReadWrite"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "lakehouse tables",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/lakehouses/fab0e2e0-2222-4222-8222-000000000001/tables",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        },
+        "queryParameters": {
+          "maxResults": {
+            "equalTo": "100"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "type": "Managed",
+              "name": "orders",
+              "location": "abfss://fab0e2e0-1111-4111-8111-000000000001@onelake.dfs.fabric.microsoft.com/fab0e2e0-2222-4222-8222-000000000001/Tables/orders",
+              "format": "Delta"
+            },
+            {
+              "type": "External",
+              "name": "customers",
+              "location": "abfss://fab0e2e0-1111-4111-8111-000000000001@onelake.dfs.fabric.microsoft.com/fab0e2e0-2222-4222-8222-000000000001/Tables/customers",
+              "format": "Delta"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "lakehouse shortcuts",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/items/fab0e2e0-2222-4222-8222-000000000001/shortcuts",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "path": "Tables",
+              "name": "customers",
+              "target": {
+                "type": "AdlsGen2",
+                "adlsGen2": {
+                  "location": "https://e2elake.dfs.core.windows.net",
+                  "subpath": "/landing/customers",
+                  "connectionId": "fab0e2e0-7777-4777-8777-000000000001"
+                }
+              }
+            },
+            {
+              "path": "Files",
+              "name": "drop",
+              "target": {
+                "type": "AmazonS3",
+                "amazonS3": {
+                  "location": "https://e2e-drop.s3.eu-west-1.amazonaws.com",
+                  "subpath": "/in",
+                  "connectionId": "fab0e2e0-7777-4777-8777-000000000002"
+                }
+              }
+            },
+            {
+              "path": "Files",
+              "name": "gold_exports",
+              "target": {
+                "type": "OneLake",
+                "oneLake": {
+                  "workspaceId": "fab0e2e0-1111-4111-8111-000000000001",
+                  "itemId": "fab0e2e0-2222-4222-8222-000000000003",
+                  "path": "Files/exports"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "tables mirroring status",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/mirroredDatabases/fab0e2e0-2222-4222-8222-00000000000a/getTablesMirroringStatus",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "sourceObjectType": "Table",
+              "sourceSchemaName": "dbo",
+              "sourceTableName": "orders",
+              "status": "Replicating",
+              "metrics": {
+                "processedBytes": 4096,
+                "processedRows": 12,
+                "lastSyncDateTime": "2026-12-19T05:07:11Z",
+                "lastSyncLatencyInSeconds": 15
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "mirrored database definition",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/items/fab0e2e0-2222-4222-8222-00000000000a/getDefinition",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "definition": {
+            "parts": [
+              {
+                "path": "mirroring.json",
+                "payload": "eyJwcm9wZXJ0aWVzIjogeyJzb3VyY2UiOiB7InR5cGUiOiAiQXp1cmVTcWxEYXRhYmFzZSIsICJ0eXBlUHJvcGVydGllcyI6IHsiY29ubmVjdGlvbiI6ICJmYWIwZTJlMC00NDQ0LTQ0NDQtODQ0NC0wMDAwMDAwMDAwMDEifX0sICJ0YXJnZXQiOiB7InR5cGUiOiAiTW91bnRlZFJlbGF0aW9uYWxEYXRhYmFzZSIsICJ0eXBlUHJvcGVydGllcyI6IHsiZGVmYXVsdFNjaGVtYSI6ICJkYm8iLCAiZm9ybWF0IjogIkRlbHRhIn19fX0=",
+                "payloadType": "InlineBase64"
+              },
+              {
+                "path": ".platform",
+                "payload": "eyJtZXRhZGF0YSI6e319",
+                "payloadType": "InlineBase64"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "mirror connection",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/connections/fab0e2e0-4444-4444-8444-000000000001",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "fab0e2e0-4444-4444-8444-000000000001",
+          "displayName": "shop",
+          "connectivityType": "ShareableCloud",
+          "connectionDetails": {
+            "type": "SQL",
+            "path": "sql.e2e.example.net;shop"
+          },
+          "privacyLevel": "Organizational",
+          "credentialDetails": {
+            "credentialType": "Basic",
+            "singleSignOnType": "None",
+            "connectionEncryption": "Encrypted",
+            "skipTestConnection": false
+          }
+        }
+      }
+    },
+    {
+      "name": "pipeline definition, accepted",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/items/fab0e2e0-2222-4222-8222-000000000005/getDefinition",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8",
+          "Location": "https://api.fabric.microsoft.com/v1/operations/fab0e2e0-3333-4333-8333-000000000001",
+          "x-ms-operation-id": "fab0e2e0-3333-4333-8333-000000000001",
+          "Retry-After": "0"
+        }
+      }
+    },
+    {
+      "name": "pipeline definition operation",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/operations/fab0e2e0-3333-4333-8333-000000000001",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "status": "Succeeded",
+          "createdTimeUtc": "2026-12-20T08:00:00Z",
+          "lastUpdatedTimeUtc": "2026-12-20T08:00:01Z",
+          "percentComplete": 100
+        }
+      }
+    },
+    {
+      "name": "pipeline definition result",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/operations/fab0e2e0-3333-4333-8333-000000000001/result",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "definition": {
+            "parts": [
+              {
+                "path": "pipeline-content.json",
+                "payload": "eyJwcm9wZXJ0aWVzIjogeyJhY3Rpdml0aWVzIjogW3sibmFtZSI6ICJUcmFuc2Zvcm0iLCAidHlwZSI6ICJUcmlkZW50Tm90ZWJvb2siLCAidHlwZVByb3BlcnRpZXMiOiB7Im5vdGVib29rSWQiOiAiZmFiMGUyZTAtMjIyMi00MjIyLTgyMjItMDAwMDAwMDAwMDA0IiwgIndvcmtzcGFjZUlkIjogImZhYjBlMmUwLTExMTEtNDExMS04MTExLTAwMDAwMDAwMDAwMSJ9fSwgeyJuYW1lIjogIkNvbXBhY3QiLCAidHlwZSI6ICJTcGFya0pvYkRlZmluaXRpb24iLCAiZGVwZW5kc09uIjogW3siYWN0aXZpdHkiOiAiVHJhbnNmb3JtIiwgImRlcGVuZGVuY3lDb25kaXRpb25zIjogWyJTdWNjZWVkZWQiXX1dLCAidHlwZVByb3BlcnRpZXMiOiB7InNwYXJrSm9iRGVmaW5pdGlvbklkIjogImZhYjBlMmUwLTIyMjItNDIyMi04MjIyLTAwMDAwMDAwMDAwNiIsICJ3b3Jrc3BhY2VJZCI6ICJmYWIwZTJlMC0xMTExLTQxMTEtODExMS0wMDAwMDAwMDAwMDEifX0sIHsibmFtZSI6ICJSZWZyZXNoIG1vZGVsIiwgInR5cGUiOiAiUEJJU2VtYW50aWNNb2RlbFJlZnJlc2giLCAidHlwZVByb3BlcnRpZXMiOiB7Imdyb3VwSWQiOiAiZmFiMGUyZTAtMTExMS00MTExLTgxMTEtMDAwMDAwMDAwMDAxIiwgImRhdGFzZXRJZCI6ICJmYWIwZTJlMC0yMjIyLTQyMjItODIyMi0wMDAwMDAwMDAwMGQifX1dfX0=",
+                "payloadType": "InlineBase64"
+              },
+              {
+                "path": ".platform",
+                "payload": "eyJtZXRhZGF0YSI6e319",
+                "payloadType": "InlineBase64"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,470 @@
+{
+  "plugin": "fabric",
+  "trace": [
+    "Written 2026-12-20 from fixture/mappings/fabric.json and plugins/fabric/fabric before the first run (R-TEST-3).",
+    "client.go: client credentials grant POST https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token with scope https://api.fabric.microsoft.com/.default; API base https://api.fabric.microsoft.com/v1 with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; list() pages by adding continuationToken to the same path, never the continuationUri",
+    "discover.go reader.workspaces: no workspaces set, so GET /workspaces, then GET /workspaces?continuationToken=e2e-page-2 (empty, no token, stop)",
+    "discover.go reader.workspace: GET /workspaces/<ws>/items keeps the 12 items whose type is in itemTypes (metadata.go) and drops the SemanticModel; the typed listings lakehouses, warehouses, mirroredDatabases, eventhouses and kqlDatabases are read because the workspace holds those types",
+    "discover.go: the lakehouse has no defaultSchema, so GET lakehouses/<id>/tables?maxResults=100 (include_tables defaults to true) and GET items/<id>/shortcuts (include_shortcuts defaults to true); POST mirroredDatabases/<id>/getTablesMirroringStatus; read_definitions is set by the test, so POST items/<mirror>/getDefinition (200, mirroring.json, AzureSqlDatabase needs its connection: GET /connections/<id>, path sql.e2e.example.net;shop) and POST items/<pipeline>/getDefinition (202, x-ms-operation-id, GET /operations/<id> Succeeded after the 2 s poll, GET /operations/<id>/result)",
+    "assets.go: every MRN is AssetMRN(type, Power BI, ...) with the pipeline zone (provider power-bi), item IDs lowercased; providers Fabric; workspace metadata workspace_id, type, capacity_id (lowercased), capacity_region, url https://app.fabric.microsoft.com/groups/<id>; descriptions where non-empty; tags e2e from the pipeline",
+    "assets.go item: metadata item_id, item_type, workspace_id, workspace, then from the typed listing sensitivity_label_id, onelake_tables_path, onelake_files_path, default_schema, collation, created_at (warehouse createdDate as given; lastUpdatedTime is never read), query_service_uri, ingestion_service_uri, database_type, connection_string, sql_endpoint_id; a mirror with a definition adds source_type and source_database",
+    "assets.go lineage: CONTAINS from the workspace to all 12 items; lakehouse and mirror FEEDS their SQL endpoints (both catalogued); eventhouse CONTAINS the KQL database (parentEventhouseItemId); lakehouse CONTAINS orders and customers (table MRN <item-id>.dbo.<name>, mrn.go tablePath); mirror CONTAINS dbo.orders",
+    "assets.go shortcuts: Tables/customers is a listed table, so the ADLS container FEEDS it and the table gets shortcut_type and shortcut_location; Files/drop (S3) and Files/gold_exports (OneLake, a Files path of the catalogued warehouse) FEED the lakehouse",
+    "pipeline: TridentNotebook, SparkJobDefinition and PBISemanticModelRefresh give DEPENDS_ON from the pipeline to the notebook, the Spark job definition and semantic-model/power-bi/<id>, which nothing catalogues here",
+    "unresolved_lineage: mrn.go storageMRN gives container/azureblob@host=e2elake.blob.core.windows.net/landing and bucket/s3/e2e-drop; sourceTableMRN gives table/sql-server@host=sql.e2e.example.net:1433/shop.dbo.orders; nothing binds those hosts, so Marmot resolves them to the default zone, as in the powerbi suite; with the semantic model edge, these four are recorded as failed on every run",
+    "Removal: fixture/remove serves the items listing without the clickstream eventstream; web/docs/docs/MRNs/index.md says an asset a pipeline stops seeing is withdrawn and deleted when nothing else describes it, with its edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "type": "Workspace",
+      "name": "Lakehouse team",
+      "providers": [
+        "Fabric"
+      ],
+      "description": "Bronze to gold",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "type": "Workspace",
+        "capacity_id": "fab0e2e0-5555-4555-8555-000000000001",
+        "capacity_region": "North Europe",
+        "url": "https://app.fabric.microsoft.com/groups/fab0e2e0-1111-4111-8111-000000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/lakehouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001",
+      "type": "Lakehouse",
+      "name": "bronze",
+      "providers": [
+        "Fabric"
+      ],
+      "description": "Raw landing data",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-000000000001",
+        "item_type": "Lakehouse",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team",
+        "sensitivity_label_id": "fab0e2e0-6666-4666-8666-000000000001",
+        "onelake_tables_path": "https://onelake.dfs.fabric.microsoft.com/fab0e2e0-1111-4111-8111-000000000001/fab0e2e0-2222-4222-8222-000000000001/Tables",
+        "onelake_files_path": "https://onelake.dfs.fabric.microsoft.com/fab0e2e0-1111-4111-8111-000000000001/fab0e2e0-2222-4222-8222-000000000001/Files",
+        "sql_endpoint_id": "fab0e2e0-2222-4222-8222-000000000002",
+        "connection_string": "e2e-fabric.datawarehouse.fabric.microsoft.com"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001.dbo.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "Fabric"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-000000000001",
+        "item": "bronze",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "schema": "dbo",
+        "table_type": "External",
+        "format": "Delta",
+        "location": "abfss://fab0e2e0-1111-4111-8111-000000000001@onelake.dfs.fabric.microsoft.com/fab0e2e0-2222-4222-8222-000000000001/Tables/customers",
+        "shortcut_type": "AdlsGen2",
+        "shortcut_location": "https://e2elake.dfs.core.windows.net/landing/customers"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001.dbo.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Fabric"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-000000000001",
+        "item": "bronze",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "schema": "dbo",
+        "table_type": "Managed",
+        "format": "Delta",
+        "location": "abfss://fab0e2e0-1111-4111-8111-000000000001@onelake.dfs.fabric.microsoft.com/fab0e2e0-2222-4222-8222-000000000001/Tables/orders"
+      }
+    },
+    {
+      "mrn": "mrn://asset/sql-analytics-endpoint/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000002",
+      "type": "SQL Analytics Endpoint",
+      "name": "bronze",
+      "providers": [
+        "Fabric"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-000000000002",
+        "item_type": "SQLEndpoint",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team"
+      }
+    },
+    {
+      "mrn": "mrn://asset/warehouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000003",
+      "type": "Warehouse",
+      "name": "gold_wh",
+      "providers": [
+        "Fabric"
+      ],
+      "description": "Curated marts",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-000000000003",
+        "item_type": "Warehouse",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team",
+        "collation": "Latin1_General_100_BIN2_UTF8",
+        "created_at": "2026-02-01T09:30:00.12",
+        "connection_string": "e2e-fabric.datawarehouse.fabric.microsoft.com"
+      }
+    },
+    {
+      "mrn": "mrn://asset/notebook/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000004",
+      "type": "Notebook",
+      "name": "transform",
+      "providers": [
+        "Fabric"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-000000000004",
+        "item_type": "Notebook",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team"
+      }
+    },
+    {
+      "mrn": "mrn://asset/data-pipeline/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000005",
+      "type": "Data Pipeline",
+      "name": "daily_load",
+      "providers": [
+        "Fabric"
+      ],
+      "description": "Loads bronze every morning",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-000000000005",
+        "item_type": "DataPipeline",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team"
+      }
+    },
+    {
+      "mrn": "mrn://asset/spark-job-definition/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000006",
+      "type": "Spark Job Definition",
+      "name": "compact",
+      "providers": [
+        "Fabric"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-000000000006",
+        "item_type": "SparkJobDefinition",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team"
+      }
+    },
+    {
+      "mrn": "mrn://asset/eventhouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000007",
+      "type": "Eventhouse",
+      "name": "events",
+      "providers": [
+        "Fabric"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-000000000007",
+        "item_type": "Eventhouse",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team",
+        "query_service_uri": "https://trd-e2e.z1.kusto.fabric.microsoft.com",
+        "ingestion_service_uri": "https://ingest-trd-e2e.z1.kusto.fabric.microsoft.com"
+      }
+    },
+    {
+      "mrn": "mrn://asset/kql-database/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000008",
+      "type": "KQL Database",
+      "name": "events",
+      "providers": [
+        "Fabric"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-000000000008",
+        "item_type": "KQLDatabase",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team",
+        "query_service_uri": "https://trd-e2e.z1.kusto.fabric.microsoft.com",
+        "ingestion_service_uri": "https://ingest-trd-e2e.z1.kusto.fabric.microsoft.com",
+        "database_type": "ReadWrite"
+      }
+    },
+    {
+      "mrn": "mrn://asset/eventstream/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000009",
+      "type": "Eventstream",
+      "name": "clickstream",
+      "providers": [
+        "Fabric"
+      ],
+      "description": "Web clicks",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-000000000009",
+        "item_type": "Eventstream",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team"
+      }
+    },
+    {
+      "mrn": "mrn://asset/mirrored-database/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000a",
+      "type": "Mirrored Database",
+      "name": "orders_mirror",
+      "providers": [
+        "Fabric"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-00000000000a",
+        "item_type": "MirroredDatabase",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team",
+        "onelake_tables_path": "https://onelake.dfs.fabric.microsoft.com/fab0e2e0-1111-4111-8111-000000000001/fab0e2e0-2222-4222-8222-00000000000a/Tables",
+        "default_schema": "dbo",
+        "sql_endpoint_id": "fab0e2e0-2222-4222-8222-00000000000b",
+        "connection_string": "e2e-fabric.datawarehouse.fabric.microsoft.com",
+        "source_type": "AzureSqlDatabase",
+        "source_database": "shop"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000a.dbo.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Fabric"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-00000000000a",
+        "item": "orders_mirror",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "schema": "dbo",
+        "source_schema": "dbo",
+        "source_table": "orders"
+      }
+    },
+    {
+      "mrn": "mrn://asset/sql-analytics-endpoint/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000b",
+      "type": "SQL Analytics Endpoint",
+      "name": "orders_mirror",
+      "providers": [
+        "Fabric"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-00000000000b",
+        "item_type": "SQLEndpoint",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team"
+      }
+    },
+    {
+      "mrn": "mrn://asset/environment/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000c",
+      "type": "Environment",
+      "name": "spark_env",
+      "providers": [
+        "Fabric"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "item_id": "fab0e2e0-2222-4222-8222-00000000000c",
+        "item_type": "Environment",
+        "workspace_id": "fab0e2e0-1111-4111-8111-000000000001",
+        "workspace": "Lakehouse team"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/lakehouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/lakehouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001",
+      "target": "mrn://asset/sql-analytics-endpoint/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000002",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/lakehouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001",
+      "target": "mrn://asset/table/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001.dbo.customers",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/lakehouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001",
+      "target": "mrn://asset/table/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001.dbo.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/warehouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000003",
+      "target": "mrn://asset/lakehouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/sql-analytics-endpoint/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/warehouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000003",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/notebook/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000004",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/data-pipeline/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000005",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/data-pipeline/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000005",
+      "target": "mrn://asset/notebook/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000004",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/data-pipeline/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000005",
+      "target": "mrn://asset/spark-job-definition/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000006",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/spark-job-definition/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000006",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/eventhouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000007",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/kql-database/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000008",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/eventhouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000007",
+      "target": "mrn://asset/kql-database/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000008",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/eventstream/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000009",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/mirrored-database/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000a",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/mirrored-database/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000a",
+      "target": "mrn://asset/sql-analytics-endpoint/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000b",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/mirrored-database/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000a",
+      "target": "mrn://asset/table/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000a.dbo.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/sql-analytics-endpoint/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000b",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/power-bi@${ZONE}/fab0e2e0-1111-4111-8111-000000000001",
+      "target": "mrn://asset/environment/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000c",
+      "type": "CONTAINS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/bucket/s3/e2e-drop",
+      "target": "mrn://asset/lakehouse/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/container/azureblob/landing",
+      "target": "mrn://asset/table/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000001.dbo.customers",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/data-pipeline/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-000000000005",
+      "target": "mrn://asset/semantic-model/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000d",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/table/sql-server/shop.dbo.orders",
+      "target": "mrn://asset/table/power-bi@${ZONE}/fab0e2e0-2222-4222-8222-00000000000a.dbo.orders",
+      "type": "FEEDS"
+    }
+  ],
+  "run": {
+    "assets_created": 16,
+    "lineage_created": 21
+  }
+}

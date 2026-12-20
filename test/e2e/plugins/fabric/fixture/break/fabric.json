@@ -1,0 +1,158 @@
+{
+  "mappings": [
+    {
+      "name": "items with the notebook renamed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "value": [
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000001",
+              "displayName": "bronze",
+              "description": "Raw landing data",
+              "type": "Lakehouse",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000002",
+              "displayName": "bronze",
+              "description": "",
+              "type": "SQLEndpoint",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000003",
+              "displayName": "gold_wh",
+              "description": "Curated marts",
+              "type": "Warehouse",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000004",
+              "displayName": "transform_v2",
+              "description": "",
+              "type": "Notebook",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000005",
+              "displayName": "daily_load",
+              "description": "Loads bronze every morning",
+              "type": "DataPipeline",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000006",
+              "displayName": "compact",
+              "description": "",
+              "type": "SparkJobDefinition",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000007",
+              "displayName": "events",
+              "description": "",
+              "type": "Eventhouse",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000008",
+              "displayName": "events",
+              "description": "",
+              "type": "KQLDatabase",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-000000000009",
+              "displayName": "clickstream",
+              "description": "Web clicks",
+              "type": "Eventstream",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-00000000000a",
+              "displayName": "orders_mirror",
+              "description": "",
+              "type": "MirroredDatabase",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-00000000000b",
+              "displayName": "orders_mirror",
+              "description": "",
+              "type": "SQLEndpoint",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-00000000000c",
+              "displayName": "spark_env",
+              "description": "",
+              "type": "Environment",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            },
+            {
+              "id": "fab0e2e0-2222-4222-8222-00000000000d",
+              "displayName": "sales_model",
+              "description": "",
+              "type": "SemanticModel",
+              "workspaceId": "fab0e2e0-1111-4111-8111-000000000001"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "lakehouse tables without orders",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.fabric.microsoft.com"
+        },
+        "urlPath": "/v1/workspaces/fab0e2e0-1111-4111-8111-000000000001/lakehouses/fab0e2e0-2222-4222-8222-000000000001/tables",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-fabric-access-token"
+          }
+        },
+        "queryParameters": {
+          "maxResults": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "type": "External",
+              "name": "customers",
+              "location": "abfss://fab0e2e0-1111-4111-8111-000000000001@onelake.dfs.fabric.microsoft.com/fab0e2e0-2222-4222-8222-000000000001/Tables/customers",
+              "format": "Delta"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

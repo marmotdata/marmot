@@ -194,6 +194,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Elasticsearch",
   },
   {
+    id: "fabric",
+    name: "Microsoft Fabric",
+    description:
+      "Discover lakehouses, warehouses, notebooks, pipelines, eventhouses and mirrored databases from Microsoft Fabric, with lineage from the storage and databases they read",
+    icon: "logos:microsoft-icon",
+  },
+  {
     id: "firebase",
     name: "Firebase",
     description: "Discover Firestore collections and Realtime Database instances from Firebase projects",
