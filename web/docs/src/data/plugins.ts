@@ -499,6 +499,12 @@ export const plugins: Plugin[] = [
     icon: "logos:notion-icon",
   },
   {
+    id: "okta",
+    name: "Okta",
+    description: "Discover groups, group rules and applications from Okta, with the groups assigned to each application as lineage",
+    icon: "logos:okta-icon",
+  },
+  {
     id: "openapi",
     name: "OpenAPI",
     description: "Discover OpenAPI v3 specifications",

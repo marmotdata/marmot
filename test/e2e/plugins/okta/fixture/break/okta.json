@@ -1,0 +1,72 @@
+{
+  "mappings": [
+    {
+      "name": "groups page 1 with Engineering redescribed and Data Platform gone",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.okta.com"
+        },
+        "urlPath": "/api/v1/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "SSWS e2e-okta-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "after": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": [
+            "<https://e2e-acme.okta.com/api/v1/groups?limit=200>; rel=\"self\"",
+            "<https://e2e-acme.okta.com/api/v1/groups?after=00gE2EADFIN000000001&limit=200>; rel=\"next\""
+          ]
+        },
+        "jsonBody": [
+          {
+            "id": "00gE2EENG00000000001",
+            "created": "2025-02-03T10:00:00.000Z",
+            "lastUpdated": "2026-12-01T09:00:00.000Z",
+            "lastMembershipUpdated": "2026-12-19T08:30:00.000Z",
+            "objectClass": [
+              "okta:user_group"
+            ],
+            "type": "OKTA_GROUP",
+            "profile": {
+              "name": "Engineering",
+              "description": "Redescribed by the break step"
+            },
+            "_links": {
+              "logo": [
+                {
+                  "name": "medium",
+                  "href": "https://ok12static.oktacdn.com/assets/img/logos/groups/okta-medium.png",
+                  "type": "image/png"
+                }
+              ],
+              "users": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EENG00000000001/users"
+              },
+              "apps": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EENG00000000001/apps"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

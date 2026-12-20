@@ -1,0 +1,923 @@
+{
+  "mappings": [
+    {
+      "name": "groups page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.okta.com"
+        },
+        "urlPath": "/api/v1/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "SSWS e2e-okta-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "after": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": [
+            "<https://e2e-acme.okta.com/api/v1/groups?limit=200>; rel=\"self\"",
+            "<https://e2e-acme.okta.com/api/v1/groups?after=00gE2EADFIN000000001&limit=200>; rel=\"next\""
+          ]
+        },
+        "jsonBody": [
+          {
+            "id": "00gE2EENG00000000001",
+            "created": "2025-02-03T10:00:00.000Z",
+            "lastUpdated": "2026-12-01T09:00:00.000Z",
+            "lastMembershipUpdated": "2026-12-19T08:30:00.000Z",
+            "objectClass": [
+              "okta:user_group"
+            ],
+            "type": "OKTA_GROUP",
+            "profile": {
+              "name": "Engineering",
+              "description": "Everyone who builds the product"
+            },
+            "_links": {
+              "logo": [
+                {
+                  "name": "medium",
+                  "href": "https://ok12static.oktacdn.com/assets/img/logos/groups/okta-medium.png",
+                  "type": "image/png"
+                }
+              ],
+              "users": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EENG00000000001/users"
+              },
+              "apps": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EENG00000000001/apps"
+              }
+            }
+          },
+          {
+            "id": "00gE2EDATA0000000001",
+            "created": "2025-02-03T10:00:00.000Z",
+            "lastUpdated": "2026-12-01T09:00:00.000Z",
+            "lastMembershipUpdated": "2026-12-19T08:30:00.000Z",
+            "objectClass": [
+              "okta:user_group"
+            ],
+            "type": "OKTA_GROUP",
+            "profile": {
+              "name": "Data Platform",
+              "description": ""
+            },
+            "_links": {
+              "logo": [
+                {
+                  "name": "medium",
+                  "href": "https://ok12static.oktacdn.com/assets/img/logos/groups/okta-medium.png",
+                  "type": "image/png"
+                }
+              ],
+              "users": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EDATA0000000001/users"
+              },
+              "apps": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EDATA0000000001/apps"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "groups page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.okta.com"
+        },
+        "urlPath": "/api/v1/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "SSWS e2e-okta-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "after": {
+            "equalTo": "00gE2EADFIN000000001"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": [
+            "<https://e2e-acme.okta.com/api/v1/groups?limit=200>; rel=\"self\""
+          ]
+        },
+        "jsonBody": [
+          {
+            "id": "00gE2EADFIN000000001",
+            "created": "2025-02-03T10:00:00.000Z",
+            "lastUpdated": "2026-12-01T09:00:00.000Z",
+            "lastMembershipUpdated": "2026-12-19T08:30:00.000Z",
+            "objectClass": [
+              "okta:windows_security_principal"
+            ],
+            "type": "APP_GROUP",
+            "profile": {
+              "name": "AD Finance",
+              "description": "Finance team, imported from Active Directory",
+              "samAccountName": "AD Finance",
+              "dn": "CN=AD Finance,OU=Groups,DC=acme,DC=local",
+              "windowsDomainQualifiedName": "ACME\\AD Finance",
+              "externalId": "x8Mz3Lv0hUeQOwH0qGCV3g=="
+            },
+            "_links": {
+              "logo": [
+                {
+                  "name": "medium",
+                  "href": "https://ok12static.oktacdn.com/assets/img/logos/groups/okta-medium.png",
+                  "type": "image/png"
+                }
+              ],
+              "users": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EADFIN000000001/users"
+              },
+              "apps": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EADFIN000000001/apps"
+              },
+              "source": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/0oaE2EAD000000000001"
+              }
+            }
+          },
+          {
+            "id": "00gE2EALL00000000001",
+            "created": "2025-02-03T10:00:00.000Z",
+            "lastUpdated": "2026-12-01T09:00:00.000Z",
+            "lastMembershipUpdated": "2026-12-19T08:30:00.000Z",
+            "objectClass": [
+              "okta:user_group"
+            ],
+            "type": "BUILT_IN",
+            "profile": {
+              "name": "Everyone",
+              "description": "All users in your organization"
+            },
+            "_links": {
+              "logo": [
+                {
+                  "name": "medium",
+                  "href": "https://ok12static.oktacdn.com/assets/img/logos/groups/okta-medium.png",
+                  "type": "image/png"
+                }
+              ],
+              "users": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EALL00000000001/users"
+              },
+              "apps": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EALL00000000001/apps"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "apps",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.okta.com"
+        },
+        "urlPath": "/api/v1/apps",
+        "headers": {
+          "Authorization": {
+            "equalTo": "SSWS e2e-okta-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "after": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": [
+            "<https://e2e-acme.okta.com/api/v1/apps?limit=200>; rel=\"self\""
+          ]
+        },
+        "jsonBody": [
+          {
+            "id": "0oaE2ESNOW0000000001",
+            "name": "snowflake",
+            "label": "Snowflake",
+            "status": "ACTIVE",
+            "created": "2024-03-04T05:06:07.000Z",
+            "lastUpdated": "2026-11-30T00:00:00.000Z",
+            "accessibility": {
+              "selfService": false,
+              "errorRedirectUrl": null,
+              "loginRedirectUrl": null
+            },
+            "visibility": {
+              "autoSubmitToolbar": false,
+              "hide": {
+                "iOS": false,
+                "web": false
+              },
+              "appLinks": {
+                "snowflake_link": true
+              }
+            },
+            "features": [],
+            "settings": {
+              "app": {},
+              "notifications": {
+                "vpn": {
+                  "network": {
+                    "connection": "DISABLED"
+                  }
+                }
+              }
+            },
+            "credentials": {
+              "userNameTemplate": {
+                "template": "${source.login}",
+                "type": "BUILT_IN"
+              },
+              "signing": {
+                "kid": "e2e-signing-kid"
+              }
+            },
+            "_links": {
+              "groups": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/0oaE2ESNOW0000000001/groups"
+              },
+              "users": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/0oaE2ESNOW0000000001/users"
+              }
+            },
+            "signOnMode": "SAML_2_0"
+          },
+          {
+            "id": "0oaE2EWIKI0000000001",
+            "name": "bookmark",
+            "label": "Old wiki",
+            "status": "INACTIVE",
+            "created": "2024-03-04T05:06:07.000Z",
+            "lastUpdated": "2026-11-30T00:00:00.000Z",
+            "accessibility": {
+              "selfService": false,
+              "errorRedirectUrl": null,
+              "loginRedirectUrl": null
+            },
+            "visibility": {
+              "autoSubmitToolbar": false,
+              "hide": {
+                "iOS": false,
+                "web": false
+              },
+              "appLinks": {
+                "bookmark_link": true
+              }
+            },
+            "features": [],
+            "settings": {
+              "app": {},
+              "notifications": {
+                "vpn": {
+                  "network": {
+                    "connection": "DISABLED"
+                  }
+                }
+              }
+            },
+            "credentials": {
+              "userNameTemplate": {
+                "template": "${source.login}",
+                "type": "BUILT_IN"
+              },
+              "signing": {
+                "kid": "e2e-signing-kid"
+              }
+            },
+            "_links": {
+              "groups": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/0oaE2EWIKI0000000001/groups"
+              },
+              "users": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/0oaE2EWIKI0000000001/users"
+              }
+            },
+            "signOnMode": "BOOKMARK"
+          },
+          {
+            "id": "0oaE2EAD000000000001",
+            "name": "active_directory",
+            "label": "acme.local",
+            "status": "ACTIVE",
+            "created": "2024-03-04T05:06:07.000Z",
+            "lastUpdated": "2026-11-30T00:00:00.000Z",
+            "accessibility": {
+              "selfService": false,
+              "errorRedirectUrl": null,
+              "loginRedirectUrl": null
+            },
+            "visibility": {
+              "autoSubmitToolbar": false,
+              "hide": {
+                "iOS": false,
+                "web": false
+              },
+              "appLinks": {
+                "active_directory_link": true
+              }
+            },
+            "features": [],
+            "settings": {
+              "app": {},
+              "notifications": {
+                "vpn": {
+                  "network": {
+                    "connection": "DISABLED"
+                  }
+                }
+              }
+            },
+            "credentials": {
+              "userNameTemplate": {
+                "template": "${source.login}",
+                "type": "BUILT_IN"
+              },
+              "signing": {
+                "kid": "e2e-signing-kid"
+              }
+            },
+            "_links": {
+              "groups": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/0oaE2EAD000000000001/groups"
+              },
+              "users": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/0oaE2EAD000000000001/users"
+              }
+            }
+          },
+          {
+            "id": "0oaE2EEXP00000000001",
+            "name": "oidc_client",
+            "label": "Expense tool",
+            "status": "ACTIVE",
+            "created": "2024-03-04T05:06:07.000Z",
+            "lastUpdated": "2026-11-30T00:00:00.000Z",
+            "accessibility": {
+              "selfService": false,
+              "errorRedirectUrl": null,
+              "loginRedirectUrl": null
+            },
+            "visibility": {
+              "autoSubmitToolbar": false,
+              "hide": {
+                "iOS": false,
+                "web": false
+              },
+              "appLinks": {
+                "oidc_client_link": true
+              }
+            },
+            "features": [],
+            "settings": {
+              "app": {},
+              "notifications": {
+                "vpn": {
+                  "network": {
+                    "connection": "DISABLED"
+                  }
+                }
+              }
+            },
+            "credentials": {
+              "oauthClient": {
+                "client_id": "0oaE2EEXP00000000001",
+                "token_endpoint_auth_method": "client_secret_basic",
+                "autoKeyRotation": true,
+                "client_secret": "e2e-never-read-secret"
+              }
+            },
+            "_links": {
+              "groups": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/0oaE2EEXP00000000001/groups"
+              },
+              "users": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/0oaE2EEXP00000000001/users"
+              }
+            },
+            "signOnMode": "OPENID_CONNECT"
+          }
+        ]
+      }
+    },
+    {
+      "name": "group rules",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.okta.com"
+        },
+        "urlPath": "/api/v1/groups/rules",
+        "headers": {
+          "Authorization": {
+            "equalTo": "SSWS e2e-okta-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "after": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": [
+            "<https://e2e-acme.okta.com/api/v1/groups/rules?limit=200>; rel=\"self\""
+          ]
+        },
+        "jsonBody": [
+          {
+            "id": "0prE2EDATA0000000001",
+            "type": "group_rule",
+            "name": "Data engineers",
+            "status": "ACTIVE",
+            "created": "2025-05-05T00:00:00.000Z",
+            "lastUpdated": "2026-01-01T00:00:00.000Z",
+            "conditions": {
+              "people": {
+                "users": {
+                  "exclude": []
+                },
+                "groups": {
+                  "exclude": []
+                }
+              },
+              "expression": {
+                "value": "isMemberOfGroup(\"00gE2EENG00000000001\") && user.department == \"Data\"",
+                "type": "urn:okta:expression:1.0"
+              }
+            },
+            "actions": {
+              "assignUserToGroups": {
+                "groupIds": [
+                  "00gE2EDATA0000000001"
+                ]
+              }
+            }
+          },
+          {
+            "id": "0prE2EOLD00000000001",
+            "type": "group_rule",
+            "name": "Old contractors",
+            "status": "INACTIVE",
+            "created": "2025-05-05T00:00:00.000Z",
+            "lastUpdated": "2026-01-01T00:00:00.000Z",
+            "conditions": {
+              "people": {
+                "users": {
+                  "exclude": []
+                },
+                "groups": {
+                  "exclude": []
+                }
+              },
+              "expression": {
+                "value": "user.userType == \"Contractor\"",
+                "type": "urn:okta:expression:1.0"
+              }
+            },
+            "actions": {
+              "assignUserToGroups": {
+                "groupIds": [
+                  "00gE2EENG00000000001"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Snowflake groups",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.okta.com"
+        },
+        "urlPath": "/api/v1/apps/0oaE2ESNOW0000000001/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "SSWS e2e-okta-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "after": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": [
+            "<https://e2e-acme.okta.com/api/v1/apps/0oaE2ESNOW0000000001/groups?limit=200>; rel=\"self\""
+          ]
+        },
+        "jsonBody": [
+          {
+            "id": "00gE2EENG00000000001",
+            "lastUpdated": "2026-11-01T00:00:00.000Z",
+            "priority": 0,
+            "profile": {
+              "role": "ANALYST"
+            },
+            "_links": {
+              "group": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EENG00000000001"
+              },
+              "app": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/x"
+              }
+            }
+          },
+          {
+            "id": "00gE2EDATA0000000001",
+            "lastUpdated": "2026-11-01T00:00:00.000Z",
+            "priority": 1,
+            "profile": {
+              "role": "ANALYST"
+            },
+            "_links": {
+              "group": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EDATA0000000001"
+              },
+              "app": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/x"
+              }
+            }
+          },
+          {
+            "id": "00gE2EADFIN000000001",
+            "lastUpdated": "2026-11-01T00:00:00.000Z",
+            "priority": 2,
+            "profile": {
+              "role": "ANALYST"
+            },
+            "_links": {
+              "group": {
+                "href": "https://e2e-acme.okta.com/api/v1/groups/00gE2EADFIN000000001"
+              },
+              "app": {
+                "href": "https://e2e-acme.okta.com/api/v1/apps/x"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "acme.local groups",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.okta.com"
+        },
+        "urlPath": "/api/v1/apps/0oaE2EAD000000000001/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "SSWS e2e-okta-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "after": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": [
+            "<https://e2e-acme.okta.com/api/v1/apps/0oaE2EAD000000000001/groups?limit=200>; rel=\"self\""
+          ]
+        },
+        "jsonBody": []
+      }
+    },
+    {
+      "name": "Expense tool groups",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.okta.com"
+        },
+        "urlPath": "/api/v1/apps/0oaE2EEXP00000000001/groups",
+        "headers": {
+          "Authorization": {
+            "equalTo": "SSWS e2e-okta-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "after": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": [
+            "<https://e2e-acme.okta.com/api/v1/apps/0oaE2EEXP00000000001/groups?limit=200>; rel=\"self\""
+          ]
+        },
+        "jsonBody": []
+      }
+    },
+    {
+      "name": "Engineering members",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.okta.com"
+        },
+        "urlPath": "/api/v1/groups/00gE2EENG00000000001/users",
+        "headers": {
+          "Authorization": {
+            "equalTo": "SSWS e2e-okta-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "after": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": [
+            "<https://e2e-acme.okta.com/api/v1/groups/00gE2EENG00000000001/users?limit=200>; rel=\"self\""
+          ]
+        },
+        "jsonBody": [
+          {
+            "id": "00uE2EADA00000000001",
+            "status": "ACTIVE",
+            "created": "2024-01-01T00:00:00.000Z",
+            "activated": null,
+            "statusChanged": "2024-01-02T00:00:00.000Z",
+            "lastLogin": "2026-12-20T07:00:00.000Z",
+            "lastUpdated": "2026-12-01T00:00:00.000Z",
+            "passwordChanged": "2026-10-01T00:00:00.000Z",
+            "type": {
+              "id": "otyE2E000000000001"
+            },
+            "profile": {
+              "firstName": "Ada",
+              "lastName": "Lovelace",
+              "mobilePhone": "+44 7700 900123",
+              "secondEmail": "home-ada@e2e-acme.com",
+              "login": "ada@e2e-acme.com",
+              "email": "ada@e2e-acme.com",
+              "title": "Engineer",
+              "employeeNumber": "E-4711",
+              "manager": "Ida Admin"
+            },
+            "credentials": {
+              "provider": {
+                "type": "OKTA",
+                "name": "OKTA"
+              }
+            },
+            "_links": {
+              "self": {
+                "href": "https://e2e-acme.okta.com/api/v1/users/00uE2EADA00000000001"
+              }
+            }
+          },
+          {
+            "id": "00uE2EOLD00000000001",
+            "status": "DEPROVISIONED",
+            "created": "2024-01-01T00:00:00.000Z",
+            "activated": null,
+            "statusChanged": "2024-01-02T00:00:00.000Z",
+            "lastLogin": "2026-12-20T07:00:00.000Z",
+            "lastUpdated": "2026-12-01T00:00:00.000Z",
+            "passwordChanged": "2026-10-01T00:00:00.000Z",
+            "type": {
+              "id": "otyE2E000000000001"
+            },
+            "profile": {
+              "firstName": "Old",
+              "lastName": "Timer",
+              "mobilePhone": "+44 7700 900123",
+              "secondEmail": "home-old@e2e-acme.com",
+              "login": "old@e2e-acme.com",
+              "email": "old@e2e-acme.com",
+              "title": "Engineer",
+              "employeeNumber": "E-4711",
+              "manager": "Ida Admin"
+            },
+            "credentials": {
+              "provider": {
+                "type": "OKTA",
+                "name": "OKTA"
+              }
+            },
+            "_links": {
+              "self": {
+                "href": "https://e2e-acme.okta.com/api/v1/users/00uE2EOLD00000000001"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Data Platform members",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.okta.com"
+        },
+        "urlPath": "/api/v1/groups/00gE2EDATA0000000001/users",
+        "headers": {
+          "Authorization": {
+            "equalTo": "SSWS e2e-okta-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "after": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": [
+            "<https://e2e-acme.okta.com/api/v1/groups/00gE2EDATA0000000001/users?limit=200>; rel=\"self\""
+          ]
+        },
+        "jsonBody": [
+          {
+            "id": "00uE2EGRACE000000001",
+            "status": "ACTIVE",
+            "created": "2024-01-01T00:00:00.000Z",
+            "activated": null,
+            "statusChanged": "2024-01-02T00:00:00.000Z",
+            "lastLogin": "2026-12-20T07:00:00.000Z",
+            "lastUpdated": "2026-12-01T00:00:00.000Z",
+            "passwordChanged": "2026-10-01T00:00:00.000Z",
+            "type": {
+              "id": "otyE2E000000000001"
+            },
+            "profile": {
+              "firstName": "Grace",
+              "lastName": "Hopper",
+              "mobilePhone": "+44 7700 900123",
+              "secondEmail": "home-grace@e2e-acme.com",
+              "login": "grace@e2e-acme.com",
+              "email": "grace@e2e-acme.com",
+              "title": "Engineer",
+              "employeeNumber": "E-4711",
+              "manager": "Ida Admin",
+              "displayName": "Rear Admiral Hopper"
+            },
+            "credentials": {
+              "provider": {
+                "type": "OKTA",
+                "name": "OKTA"
+              }
+            },
+            "_links": {
+              "self": {
+                "href": "https://e2e-acme.okta.com/api/v1/users/00uE2EGRACE000000001"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "AD Finance members",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-acme.okta.com"
+        },
+        "urlPath": "/api/v1/groups/00gE2EADFIN000000001/users",
+        "headers": {
+          "Authorization": {
+            "equalTo": "SSWS e2e-okta-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "after": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "Link": [
+            "<https://e2e-acme.okta.com/api/v1/groups/00gE2EADFIN000000001/users?limit=200>; rel=\"self\""
+          ]
+        },
+        "jsonBody": []
+      }
+    }
+  ]
+}

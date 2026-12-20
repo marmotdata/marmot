@@ -1,0 +1,172 @@
+{
+  "plugin": "okta",
+  "trace": [
+    "plugins/okta/okta/source.go loadConfig: org_url https://e2e-acme.okta.com (https, no path), api_token set so the SSWS sign-in; include_apps and include_group_rules absent so true; include_members true from the test; group_types defaults to OKTA_GROUP and APP_GROUP; max_members defaults to 200; the test reaches the org through the stack's HTTPS proxy",
+    "client.go newAPI: the official okta-sdk-golang v6 client sends Authorization 'SSWS <token>' and Accept application/json; listAll asks limit=200 and follows the rel=next Link header's after cursor (groups: page 1 then after=00gE2EADFIN000000001)",
+    "source.go Discover: lists /api/v1/groups and keeps OKTA_GROUP and APP_GROUP (Everyone is BUILT_IN, left out); lists /api/v1/apps and /api/v1/groups/rules; reads /api/v1/groups/<id>/users per kept group (limit 200, as max_members+1 is over the page size); reads /api/v1/apps/<id>/groups per ACTIVE app (Old wiki is INACTIVE, left out and not read)",
+    "source.go addRules: only ACTIVE rules; Data engineers is recorded on its target Data Platform as 'name: expression'; ruleSourceGroups finds isMemberOfGroup(Engineering's ID), which is catalogued, so FEEDS Engineering -> Data Platform; Old contractors is INACTIVE and dropped",
+    "source.go addGroup: Group named profile.name, description profile.description (empty becomes null), metadata group_id, group_type, object_class = objectClass[0], created, source_app_id from _links.source.href and source_app = that app's label for an APP_GROUP, group_rules, members as 'displayName <email>' (displayName, else first and last name) sorted, DEPROVISIONED users dropped, empty list omitted, url = https://e2e-acme-admin.okta.com/admin/group/<id>; lastUpdated and lastMembershipUpdated are not decoded; no other profile attribute (mobilePhone, secondEmail, title, employeeNumber, manager) is decoded",
+    "source.go addApp: Application named label, no description, metadata app_id, status, app_name = name, sign_on_mode when set (acme.local sends none), created, assigned_groups = names of catalogued assigned groups sorted, url = <admin>/admin/app/<name>/instance/<id>/; credentials, settings and assignment profiles are not decoded; DEPENDS_ON from each catalogued assigned group",
+    "AssetMRN(Group|Application, Okta, id): MRN segments are lower-cased; add: tags = config tags (e2e). Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/group/okta@${ZONE}/00ge2eeng00000000001",
+      "type": "Group",
+      "name": "Engineering",
+      "providers": [
+        "Okta"
+      ],
+      "description": "Everyone who builds the product",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "00gE2EENG00000000001",
+        "group_type": "OKTA_GROUP",
+        "object_class": "okta:user_group",
+        "created": "2025-02-03T10:00:00.000Z",
+        "members": [
+          "Ada Lovelace <ada@e2e-acme.com>"
+        ],
+        "url": "https://e2e-acme-admin.okta.com/admin/group/00gE2EENG00000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/okta@${ZONE}/00ge2edata0000000001",
+      "type": "Group",
+      "name": "Data Platform",
+      "providers": [
+        "Okta"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "00gE2EDATA0000000001",
+        "group_type": "OKTA_GROUP",
+        "object_class": "okta:user_group",
+        "created": "2025-02-03T10:00:00.000Z",
+        "group_rules": [
+          "Data engineers: isMemberOfGroup(\"00gE2EENG00000000001\") && user.department == \"Data\""
+        ],
+        "members": [
+          "Rear Admiral Hopper <grace@e2e-acme.com>"
+        ],
+        "url": "https://e2e-acme-admin.okta.com/admin/group/00gE2EDATA0000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/okta@${ZONE}/00ge2eadfin000000001",
+      "type": "Group",
+      "name": "AD Finance",
+      "providers": [
+        "Okta"
+      ],
+      "description": "Finance team, imported from Active Directory",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "group_id": "00gE2EADFIN000000001",
+        "group_type": "APP_GROUP",
+        "object_class": "okta:windows_security_principal",
+        "created": "2025-02-03T10:00:00.000Z",
+        "source_app_id": "0oaE2EAD000000000001",
+        "source_app": "acme.local",
+        "url": "https://e2e-acme-admin.okta.com/admin/group/00gE2EADFIN000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/application/okta@${ZONE}/0oae2esnow0000000001",
+      "type": "Application",
+      "name": "Snowflake",
+      "providers": [
+        "Okta"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "app_id": "0oaE2ESNOW0000000001",
+        "app_name": "snowflake",
+        "status": "ACTIVE",
+        "sign_on_mode": "SAML_2_0",
+        "created": "2024-03-04T05:06:07.000Z",
+        "assigned_groups": [
+          "AD Finance",
+          "Data Platform",
+          "Engineering"
+        ],
+        "url": "https://e2e-acme-admin.okta.com/admin/app/snowflake/instance/0oaE2ESNOW0000000001/"
+      }
+    },
+    {
+      "mrn": "mrn://asset/application/okta@${ZONE}/0oae2ead000000000001",
+      "type": "Application",
+      "name": "acme.local",
+      "providers": [
+        "Okta"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "app_id": "0oaE2EAD000000000001",
+        "app_name": "active_directory",
+        "status": "ACTIVE",
+        "created": "2024-03-04T05:06:07.000Z",
+        "url": "https://e2e-acme-admin.okta.com/admin/app/active_directory/instance/0oaE2EAD000000000001/"
+      }
+    },
+    {
+      "mrn": "mrn://asset/application/okta@${ZONE}/0oae2eexp00000000001",
+      "type": "Application",
+      "name": "Expense tool",
+      "providers": [
+        "Okta"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "app_id": "0oaE2EEXP00000000001",
+        "app_name": "oidc_client",
+        "status": "ACTIVE",
+        "sign_on_mode": "OPENID_CONNECT",
+        "created": "2024-03-04T05:06:07.000Z",
+        "url": "https://e2e-acme-admin.okta.com/admin/app/oidc_client/instance/0oaE2EEXP00000000001/"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/group/okta@${ZONE}/00ge2eeng00000000001",
+      "target": "mrn://asset/group/okta@${ZONE}/00ge2edata0000000001",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/group/okta@${ZONE}/00ge2eeng00000000001",
+      "target": "mrn://asset/application/okta@${ZONE}/0oae2esnow0000000001",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/group/okta@${ZONE}/00ge2edata0000000001",
+      "target": "mrn://asset/application/okta@${ZONE}/0oae2esnow0000000001",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/group/okta@${ZONE}/00ge2eadfin000000001",
+      "target": "mrn://asset/application/okta@${ZONE}/0oae2esnow0000000001",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 4
+  }
+}

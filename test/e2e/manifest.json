@@ -1287,6 +1287,18 @@
         "busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 # busybox:1.37"
       ],
       "notes": "Cloud Spanner emulator seeded over its REST port with a GoogleSQL and a PostgreSQL-dialect database; plugin has emulator_host; busybox sidecar carries the health check as the emulator image has no shell; the emulator returns no query plans and implements neither backups nor database operations, so create_backup and the operation and backup reads are unit-tested; get_database_ddl, preview and data queries run against it"
+    },
+    "okta": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Okta Management API fake from its published OpenAPI description; the official Go SDK only calls https://<org> on port 443: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
+      "proxy": true
     }
   },
   "suites": {
