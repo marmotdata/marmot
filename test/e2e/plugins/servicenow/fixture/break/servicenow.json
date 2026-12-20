@@ -1,0 +1,62 @@
+{
+  "mappings": [
+    {
+      "name": "application services (redescribed)",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/cmdb_ci_service_auto",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "install_status!=7^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,name,short_description,sys_class_name,support_group.name,managed_by_group.name,busines_criticality,environment,version"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "1"
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+              "name": "Checkout API",
+              "short_description": "Takes card and wallet payments",
+              "sys_class_name": "cmdb_ci_service_discovered",
+              "support_group.name": "Payments Support",
+              "managed_by_group.name": "Platform Ops",
+              "busines_criticality": "1 - most critical",
+              "environment": "Production",
+              "version": ""
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

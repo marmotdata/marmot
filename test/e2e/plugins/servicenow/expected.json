@@ -1,0 +1,338 @@
+{
+  "plugin": "servicenow",
+  "trace": [
+    "plugins/servicenow/servicenow/source.go loadConfig: instance_url https://e2e-shop.service-now.com (https only, host lower-cased); username and password give basic auth (client.go authorize SetBasicAuth); every include_* absent so true except include_retired, false",
+    "client.go list: GET /api/now/table/<table> with sysparm_exclude_reference_link=true, sysparm_fields joined by commas, sysparm_query, sysparm_limit=500, sysparm_offset=0, Accept application/json; follows the Link header's rel=\"next\" only when it stays on the instance and the table (cmdb_ci_server: offset 0 then 500)",
+    "source.go ciQuery: install_status!=7^ORDERBYsys_id on every CI read; kinds read in order cmdb_ci_business_app, cmdb_ci_service_auto, service_offering, cmdb_ci_db_instance, cmdb_ci_db_catalog, cmdb_ci_server, cmdb_ci_cluster with commonFields (sys_id,name,short_description,sys_class_name,support_group.name,managed_by_group.name) plus each kind's own fields",
+    "source.go addCI: MRN AssetMRN(type, ServiceNow, sys_id); name = name; description = short_description, null when empty; metadata sys_id, class = sys_class_name, url = <instance>/<class>.do?sys_id=<id>, the kind's fields only when non-empty (fqdn lower-cased; busines_criticality stored as business_criticality; parent.name as parent_service), support_group, managed_by_group, owner = first of them, owners = distinct both",
+    "source.go addCI: a database CI is a Database Catalog when isCatalogClass(class) (mrn.go: cmdb_ci_postgresql_schema, cmdb_ci_db_mysql_catalog, cmdb_ci_db_mssql_database or a class containing _catalog), whichever table returned it, else a Database Instance; billing comes from cmdb_ci_db_instance and is a catalog",
+    "source.go linkOfferings: Checkout API Gold's parent is Checkout API, catalogued, so Checkout API CONTAINS it",
+    "source.go readRelationships: one read of cmdb_rel_ci with sysparm_query parentIN<the 10 CI sys_ids in read order>^ORDERBYsys_id, fields sys_id,parent,child,type.name; relTypes: Depends on::Used by is DEPENDS_ON child to parent, Runs on::Runs CONTAINS child to parent, Contains::Contained by and Members::Member of CONTAINS parent to child; Managed by::Manages is unmapped and the relationship to f3b4... is to a CI not catalogued, so both are dropped",
+    "source.go linkDatabases + mrn.go databaseMRN: orders (cmdb_ci_postgresql_schema) has exactly one containing instance, orders-pg (cmdb_ci_db_postgresql_instance, fqdn orders-db.example.com, tcp_port 5432), so mrn://asset/database/postgresql@host=orders-db.example.com:5432/orders DEPENDS_ON orders; no PostgreSQL pipeline in the run claims that host, so Marmot drops the hint and the edge is unresolved as mrn://asset/database/postgresql/orders; billing's instance billing-mssql has no fqdn or ip_address, so no edge",
+    "source.go Discover knowledge: kb_knowledge with workflow_state=published^active=true^ORDERBYsys_id; addArticle: Document named short_description, description = excerpt(text): script and style dropped, tags to spaces, entities unescaped, whitespace collapsed, capped at 500 bytes on the last space past 250 with an ellipsis; metadata sys_id, url = <instance>/kb_view.do?sysparm_article=<number>, number, knowledge_base, knowledge_base_id, category and configuration_item when set",
+    "add: tags = config tags interpolated (e2e); external link to the record. Removal per web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "run": {
+    "assets_created": 12,
+    "lineage_created": 8
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/business-application/servicenow@${ZONE}/5f1a0c2e1b8a4a10b3c4d5e6f7a8b901",
+      "type": "Business Application",
+      "name": "Online Store",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": "Customer web shop",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "5f1a0c2e1b8a4a10b3c4d5e6f7a8b901",
+        "class": "cmdb_ci_business_app",
+        "url": "https://e2e-shop.service-now.com/cmdb_ci_business_app.do?sys_id=5f1a0c2e1b8a4a10b3c4d5e6f7a8b901",
+        "number": "APM0001001",
+        "business_criticality": "1 - most critical",
+        "architecture_type": "Web based",
+        "support_group": "Payments Support",
+        "owner": "Payments Support",
+        "owners": [
+          "Payments Support"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/application-service/servicenow@${ZONE}/6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+      "type": "Application Service",
+      "name": "Checkout API",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": "Takes card payments for the web shop",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+        "class": "cmdb_ci_service_discovered",
+        "url": "https://e2e-shop.service-now.com/cmdb_ci_service_discovered.do?sys_id=6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+        "business_criticality": "1 - most critical",
+        "environment": "Production",
+        "support_group": "Payments Support",
+        "managed_by_group": "Platform Ops",
+        "owner": "Payments Support",
+        "owners": [
+          "Payments Support",
+          "Platform Ops"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/service-offering/servicenow@${ZONE}/7b3c2e4a3dac4c32d5e6f7a8b9c0d123",
+      "type": "Service Offering",
+      "name": "Checkout API Gold",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": "Gold tier with 99.95% availability",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "7b3c2e4a3dac4c32d5e6f7a8b9c0d123",
+        "class": "service_offering",
+        "url": "https://e2e-shop.service-now.com/service_offering.do?sys_id=7b3c2e4a3dac4c32d5e6f7a8b9c0d123",
+        "number": "BSN0001002",
+        "parent_service": "Checkout API",
+        "business_criticality": "2 - somewhat critical"
+      }
+    },
+    {
+      "mrn": "mrn://asset/database-instance/servicenow@${ZONE}/8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+      "type": "Database Instance",
+      "name": "orders-pg",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+        "class": "cmdb_ci_db_postgresql_instance",
+        "url": "https://e2e-shop.service-now.com/cmdb_ci_db_postgresql_instance.do?sys_id=8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+        "version": "17.2",
+        "tcp_port": "5432",
+        "fqdn": "orders-db.example.com",
+        "ip_address": "192.0.2.10",
+        "support_group": "Platform Ops",
+        "owner": "Platform Ops",
+        "owners": [
+          "Platform Ops"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/database-instance/servicenow@${ZONE}/9d5e4a6c5fce4e54f7a8b9c0d1e2f345",
+      "type": "Database Instance",
+      "name": "billing-mssql",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "9d5e4a6c5fce4e54f7a8b9c0d1e2f345",
+        "class": "cmdb_ci_db_mssql_instance",
+        "url": "https://e2e-shop.service-now.com/cmdb_ci_db_mssql_instance.do?sys_id=9d5e4a6c5fce4e54f7a8b9c0d1e2f345",
+        "version": "16.0.4135.4",
+        "tcp_port": "1433",
+        "support_group": "Platform Ops",
+        "owner": "Platform Ops",
+        "owners": [
+          "Platform Ops"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/database-catalog/servicenow@${ZONE}/ae6f5b7d6adf4f6508b9c0d1e2f3a456",
+      "type": "Database Catalog",
+      "name": "billing",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": "Invoices and payouts",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "ae6f5b7d6adf4f6508b9c0d1e2f3a456",
+        "class": "cmdb_ci_db_mssql_database",
+        "url": "https://e2e-shop.service-now.com/cmdb_ci_db_mssql_database.do?sys_id=ae6f5b7d6adf4f6508b9c0d1e2f3a456"
+      }
+    },
+    {
+      "mrn": "mrn://asset/database-catalog/servicenow@${ZONE}/bf706c8e7be04a7619c0d1e2f3a4b567",
+      "type": "Database Catalog",
+      "name": "orders",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": "Order history",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "bf706c8e7be04a7619c0d1e2f3a4b567",
+        "class": "cmdb_ci_postgresql_schema",
+        "url": "https://e2e-shop.service-now.com/cmdb_ci_postgresql_schema.do?sys_id=bf706c8e7be04a7619c0d1e2f3a4b567"
+      }
+    },
+    {
+      "mrn": "mrn://asset/server/servicenow@${ZONE}/d1928ea09d025c983be2f3a4b5c6d789",
+      "type": "Server",
+      "name": "web-01",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "d1928ea09d025c983be2f3a4b5c6d789",
+        "class": "cmdb_ci_win_server",
+        "url": "https://e2e-shop.service-now.com/cmdb_ci_win_server.do?sys_id=d1928ea09d025c983be2f3a4b5c6d789",
+        "os": "Windows 2022 Datacenter",
+        "os_version": "10.0.20348",
+        "ip_address": "192.0.2.20",
+        "support_group": "Platform Ops",
+        "owner": "Platform Ops",
+        "owners": [
+          "Platform Ops"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/server/servicenow@${ZONE}/c0817d9f8cf14b872ad1e2f3a4b5c678",
+      "type": "Server",
+      "name": "orders-db-01",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "c0817d9f8cf14b872ad1e2f3a4b5c678",
+        "class": "cmdb_ci_linux_server",
+        "url": "https://e2e-shop.service-now.com/cmdb_ci_linux_server.do?sys_id=c0817d9f8cf14b872ad1e2f3a4b5c678",
+        "os": "Linux Red Hat",
+        "os_version": "9.4",
+        "fqdn": "orders-db-01.example.com",
+        "ip_address": "192.0.2.10",
+        "support_group": "Platform Ops",
+        "owner": "Platform Ops",
+        "owners": [
+          "Platform Ops"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/cluster/servicenow@${ZONE}/e2a39fb1ae136da94cf3a4b5c6d7e890",
+      "type": "Cluster",
+      "name": "payments-k8s",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "e2a39fb1ae136da94cf3a4b5c6d7e890",
+        "class": "cmdb_ci_kubernetes_cluster",
+        "url": "https://e2e-shop.service-now.com/cmdb_ci_kubernetes_cluster.do?sys_id=e2a39fb1ae136da94cf3a4b5c6d7e890",
+        "managed_by_group": "Platform Ops",
+        "owner": "Platform Ops",
+        "owners": [
+          "Platform Ops"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/document/servicenow@${ZONE}/0a4c5e7f9b1d4e2fa3b5c7d9e1f3a5b7",
+      "type": "Document",
+      "name": "Restarting the checkout API",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": "When to restart Restart the checkout API when it returns 502 errors & the payment queue keeps growing.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "0a4c5e7f9b1d4e2fa3b5c7d9e1f3a5b7",
+        "url": "https://e2e-shop.service-now.com/kb_view.do?sysparm_article=KB0010001",
+        "number": "KB0010001",
+        "knowledge_base": "IT",
+        "knowledge_base_id": "2c6e7a9b1d3f4a4bc5d7e9f1a3b5c7d9",
+        "category": "Runbooks",
+        "configuration_item": "Checkout API"
+      }
+    },
+    {
+      "mrn": "mrn://asset/document/servicenow@${ZONE}/1b5d6f8a0c2e4f3ab4c6d8e0f2a4b6c8",
+      "type": "Document",
+      "name": "Rotating the orders database password",
+      "providers": [
+        "ServiceNow"
+      ],
+      "description": "The orders database password rotates every 90 days. Rotate it before the expiry warning reaches the on-call channel, or the checkout API loses its connection pool when the old password stops working. Open the vault entry db/orders/app and generate a new password. Run ALTER ROLE orders_app PASSWORD with the new value on the primary. Restart the checkout API pods one at a time and watch the error rate on the payments dashboard. Confirm the old password no longer signs in, then close the change…",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "sys_id": "1b5d6f8a0c2e4f3ab4c6d8e0f2a4b6c8",
+        "url": "https://e2e-shop.service-now.com/kb_view.do?sysparm_article=KB0010002",
+        "number": "KB0010002",
+        "knowledge_base": "IT",
+        "knowledge_base_id": "2c6e7a9b1d3f4a4bc5d7e9f1a3b5c7d9"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/application-service/servicenow@${ZONE}/6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+      "target": "mrn://asset/service-offering/servicenow@${ZONE}/7b3c2e4a3dac4c32d5e6f7a8b9c0d123",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/application-service/servicenow@${ZONE}/6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+      "target": "mrn://asset/business-application/servicenow@${ZONE}/5f1a0c2e1b8a4a10b3c4d5e6f7a8b901",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/database-instance/servicenow@${ZONE}/8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+      "target": "mrn://asset/application-service/servicenow@${ZONE}/6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/database-instance/servicenow@${ZONE}/9d5e4a6c5fce4e54f7a8b9c0d1e2f345",
+      "target": "mrn://asset/application-service/servicenow@${ZONE}/6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/server/servicenow@${ZONE}/c0817d9f8cf14b872ad1e2f3a4b5c678",
+      "target": "mrn://asset/database-instance/servicenow@${ZONE}/8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database-instance/servicenow@${ZONE}/8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+      "target": "mrn://asset/database-catalog/servicenow@${ZONE}/bf706c8e7be04a7619c0d1e2f3a4b567",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database-instance/servicenow@${ZONE}/9d5e4a6c5fce4e54f7a8b9c0d1e2f345",
+      "target": "mrn://asset/database-catalog/servicenow@${ZONE}/ae6f5b7d6adf4f6508b9c0d1e2f3a456",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/cluster/servicenow@${ZONE}/e2a39fb1ae136da94cf3a4b5c6d7e890",
+      "target": "mrn://asset/server/servicenow@${ZONE}/d1928ea09d025c983be2f3a4b5c6d789",
+      "type": "CONTAINS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/database/postgresql/orders",
+      "target": "mrn://asset/database-catalog/servicenow@${ZONE}/bf706c8e7be04a7619c0d1e2f3a4b567",
+      "type": "DEPENDS_ON"
+    }
+  ]
+}

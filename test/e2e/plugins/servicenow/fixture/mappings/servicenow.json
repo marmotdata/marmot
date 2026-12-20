@@ -1,0 +1,664 @@
+{
+  "mappings": [
+    {
+      "name": "business applications",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/cmdb_ci_business_app",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "install_status!=7^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,name,short_description,sys_class_name,support_group.name,managed_by_group.name,number,business_criticality,architecture_type"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "1"
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "5f1a0c2e1b8a4a10b3c4d5e6f7a8b901",
+              "name": "Online Store",
+              "short_description": "Customer web shop",
+              "sys_class_name": "cmdb_ci_business_app",
+              "support_group.name": "Payments Support",
+              "managed_by_group.name": "",
+              "number": "APM0001001",
+              "business_criticality": "1 - most critical",
+              "architecture_type": "Web based"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "application services",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/cmdb_ci_service_auto",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "install_status!=7^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,name,short_description,sys_class_name,support_group.name,managed_by_group.name,busines_criticality,environment,version"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "1"
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+              "name": "Checkout API",
+              "short_description": "Takes card payments for the web shop",
+              "sys_class_name": "cmdb_ci_service_discovered",
+              "support_group.name": "Payments Support",
+              "managed_by_group.name": "Platform Ops",
+              "busines_criticality": "1 - most critical",
+              "environment": "Production",
+              "version": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "service offerings",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/service_offering",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "install_status!=7^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,name,short_description,sys_class_name,support_group.name,managed_by_group.name,number,parent,parent.name,busines_criticality"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "1"
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "7b3c2e4a3dac4c32d5e6f7a8b9c0d123",
+              "name": "Checkout API Gold",
+              "short_description": "Gold tier with 99.95% availability",
+              "sys_class_name": "service_offering",
+              "support_group.name": "",
+              "managed_by_group.name": "",
+              "number": "BSN0001002",
+              "parent": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+              "parent.name": "Checkout API",
+              "busines_criticality": "2 - somewhat critical"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "database instances, with an MSSQL database that extends the instance class",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/cmdb_ci_db_instance",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "install_status!=7^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,name,short_description,sys_class_name,support_group.name,managed_by_group.name,version,tcp_port,fqdn,ip_address"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "3"
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+              "name": "orders-pg",
+              "short_description": "",
+              "sys_class_name": "cmdb_ci_db_postgresql_instance",
+              "support_group.name": "Platform Ops",
+              "managed_by_group.name": "",
+              "version": "17.2",
+              "tcp_port": "5432",
+              "fqdn": "Orders-DB.example.com",
+              "ip_address": "192.0.2.10"
+            },
+            {
+              "sys_id": "9d5e4a6c5fce4e54f7a8b9c0d1e2f345",
+              "name": "billing-mssql",
+              "short_description": "",
+              "sys_class_name": "cmdb_ci_db_mssql_instance",
+              "support_group.name": "Platform Ops",
+              "managed_by_group.name": "",
+              "version": "16.0.4135.4",
+              "tcp_port": "1433",
+              "fqdn": "",
+              "ip_address": ""
+            },
+            {
+              "sys_id": "ae6f5b7d6adf4f6508b9c0d1e2f3a456",
+              "name": "billing",
+              "short_description": "Invoices and payouts",
+              "sys_class_name": "cmdb_ci_db_mssql_database",
+              "support_group.name": "",
+              "managed_by_group.name": "",
+              "version": "",
+              "tcp_port": "",
+              "fqdn": "",
+              "ip_address": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "database catalogs",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/cmdb_ci_db_catalog",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "install_status!=7^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,name,short_description,sys_class_name,support_group.name,managed_by_group.name,version,tcp_port,fqdn,ip_address"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "1"
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "bf706c8e7be04a7619c0d1e2f3a4b567",
+              "name": "orders",
+              "short_description": "Order history",
+              "sys_class_name": "cmdb_ci_postgresql_schema",
+              "support_group.name": "",
+              "managed_by_group.name": "",
+              "version": "",
+              "tcp_port": "",
+              "fqdn": "",
+              "ip_address": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "servers page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/cmdb_ci_server",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "install_status!=7^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,name,short_description,sys_class_name,support_group.name,managed_by_group.name,os,os_version,fqdn,ip_address"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "1",
+          "Link": "<https://e2e-shop.service-now.com/api/now/table/cmdb_ci_server?sysparm_exclude_reference_link=true&sysparm_fields=sys_id%2Cname%2Cshort_description%2Csys_class_name%2Csupport_group.name%2Cmanaged_by_group.name%2Cos%2Cos_version%2Cfqdn%2Cip_address&sysparm_limit=500&sysparm_offset=0&sysparm_query=install_status%21%3D7%5EORDERBYsys_id>;rel=\"first\",<https://e2e-shop.service-now.com/api/now/table/cmdb_ci_server?sysparm_exclude_reference_link=true&sysparm_fields=sys_id%2Cname%2Cshort_description%2Csys_class_name%2Csupport_group.name%2Cmanaged_by_group.name%2Cos%2Cos_version%2Cfqdn%2Cip_address&sysparm_limit=500&sysparm_offset=500&sysparm_query=install_status%21%3D7%5EORDERBYsys_id>;rel=\"next\",<https://e2e-shop.service-now.com/api/now/table/cmdb_ci_server?sysparm_exclude_reference_link=true&sysparm_fields=sys_id%2Cname%2Cshort_description%2Csys_class_name%2Csupport_group.name%2Cmanaged_by_group.name%2Cos%2Cos_version%2Cfqdn%2Cip_address&sysparm_limit=500&sysparm_offset=500&sysparm_query=install_status%21%3D7%5EORDERBYsys_id>;rel=\"last\""
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "d1928ea09d025c983be2f3a4b5c6d789",
+              "name": "web-01",
+              "short_description": "",
+              "sys_class_name": "cmdb_ci_win_server",
+              "support_group.name": "Platform Ops",
+              "managed_by_group.name": "",
+              "os": "Windows 2022 Datacenter",
+              "os_version": "10.0.20348",
+              "fqdn": "",
+              "ip_address": "192.0.2.20"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "servers page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/cmdb_ci_server",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "install_status!=7^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,name,short_description,sys_class_name,support_group.name,managed_by_group.name,os,os_version,fqdn,ip_address"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "500"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "1",
+          "Link": "<https://e2e-shop.service-now.com/api/now/table/cmdb_ci_server?sysparm_exclude_reference_link=true&sysparm_fields=sys_id%2Cname%2Cshort_description%2Csys_class_name%2Csupport_group.name%2Cmanaged_by_group.name%2Cos%2Cos_version%2Cfqdn%2Cip_address&sysparm_limit=500&sysparm_offset=0&sysparm_query=install_status%21%3D7%5EORDERBYsys_id>;rel=\"first\",<https://e2e-shop.service-now.com/api/now/table/cmdb_ci_server?sysparm_exclude_reference_link=true&sysparm_fields=sys_id%2Cname%2Cshort_description%2Csys_class_name%2Csupport_group.name%2Cmanaged_by_group.name%2Cos%2Cos_version%2Cfqdn%2Cip_address&sysparm_limit=500&sysparm_offset=0&sysparm_query=install_status%21%3D7%5EORDERBYsys_id>;rel=\"prev\",<https://e2e-shop.service-now.com/api/now/table/cmdb_ci_server?sysparm_exclude_reference_link=true&sysparm_fields=sys_id%2Cname%2Cshort_description%2Csys_class_name%2Csupport_group.name%2Cmanaged_by_group.name%2Cos%2Cos_version%2Cfqdn%2Cip_address&sysparm_limit=500&sysparm_offset=500&sysparm_query=install_status%21%3D7%5EORDERBYsys_id>;rel=\"last\""
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "c0817d9f8cf14b872ad1e2f3a4b5c678",
+              "name": "orders-db-01",
+              "short_description": "",
+              "sys_class_name": "cmdb_ci_linux_server",
+              "support_group.name": "Platform Ops",
+              "managed_by_group.name": "",
+              "os": "Linux Red Hat",
+              "os_version": "9.4",
+              "fqdn": "orders-db-01.example.com",
+              "ip_address": "192.0.2.10"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "clusters",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/cmdb_ci_cluster",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "install_status!=7^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,name,short_description,sys_class_name,support_group.name,managed_by_group.name"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "1"
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "e2a39fb1ae136da94cf3a4b5c6d7e890",
+              "name": "payments-k8s",
+              "short_description": "",
+              "sys_class_name": "cmdb_ci_kubernetes_cluster",
+              "support_group.name": "",
+              "managed_by_group.name": "Platform Ops"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "relationships of the catalogued CIs",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/cmdb_rel_ci",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "parentIN5f1a0c2e1b8a4a10b3c4d5e6f7a8b901,6a2b1d3f2c9b4b21c4d5e6f7a8b9c012,7b3c2e4a3dac4c32d5e6f7a8b9c0d123,8c4d3f5b4ebd4d43e6f7a8b9c0d1e234,9d5e4a6c5fce4e54f7a8b9c0d1e2f345,ae6f5b7d6adf4f6508b9c0d1e2f3a456,bf706c8e7be04a7619c0d1e2f3a4b567,d1928ea09d025c983be2f3a4b5c6d789,c0817d9f8cf14b872ad1e2f3a4b5c678,e2a39fb1ae136da94cf3a4b5c6d7e890^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,parent,child,type.name"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "9"
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "01a0000000000000000000000000e001",
+              "parent": "5f1a0c2e1b8a4a10b3c4d5e6f7a8b901",
+              "child": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+              "type.name": "Depends on::Used by"
+            },
+            {
+              "sys_id": "02a0000000000000000000000000e002",
+              "parent": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+              "child": "8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+              "type.name": "Depends on::Used by"
+            },
+            {
+              "sys_id": "03a0000000000000000000000000e003",
+              "parent": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+              "child": "9d5e4a6c5fce4e54f7a8b9c0d1e2f345",
+              "type.name": "Depends on::Used by"
+            },
+            {
+              "sys_id": "04a0000000000000000000000000e004",
+              "parent": "8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+              "child": "c0817d9f8cf14b872ad1e2f3a4b5c678",
+              "type.name": "Runs on::Runs"
+            },
+            {
+              "sys_id": "05a0000000000000000000000000e005",
+              "parent": "8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+              "child": "bf706c8e7be04a7619c0d1e2f3a4b567",
+              "type.name": "Contains::Contained by"
+            },
+            {
+              "sys_id": "06a0000000000000000000000000e006",
+              "parent": "9d5e4a6c5fce4e54f7a8b9c0d1e2f345",
+              "child": "ae6f5b7d6adf4f6508b9c0d1e2f3a456",
+              "type.name": "Contains::Contained by"
+            },
+            {
+              "sys_id": "07a0000000000000000000000000e007",
+              "parent": "e2a39fb1ae136da94cf3a4b5c6d7e890",
+              "child": "d1928ea09d025c983be2f3a4b5c6d789",
+              "type.name": "Members::Member of"
+            },
+            {
+              "sys_id": "08a0000000000000000000000000e008",
+              "parent": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+              "child": "f3b4a0c2bf247eba5d04b5c6d7e8f901",
+              "type.name": "Depends on::Used by"
+            },
+            {
+              "sys_id": "09a0000000000000000000000000e009",
+              "parent": "5f1a0c2e1b8a4a10b3c4d5e6f7a8b901",
+              "child": "e2a39fb1ae136da94cf3a4b5c6d7e890",
+              "type.name": "Managed by::Manages"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "published knowledge articles",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/kb_knowledge",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "workflow_state=published^active=true^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,number,short_description,text,kb_knowledge_base,kb_knowledge_base.title,kb_category.label,cmdb_ci.name"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "2"
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "0a4c5e7f9b1d4e2fa3b5c7d9e1f3a5b7",
+              "number": "KB0010001",
+              "short_description": "Restarting the checkout API",
+              "kb_knowledge_base": "2c6e7a9b1d3f4a4bc5d7e9f1a3b5c7d9",
+              "kb_knowledge_base.title": "IT",
+              "kb_category.label": "Runbooks",
+              "cmdb_ci.name": "Checkout API",
+              "text": "<h2>When to restart</h2><p>Restart the checkout API when it returns 502&nbsp;errors &amp; the payment queue keeps growing.</p><script>alert('x')</script>"
+            },
+            {
+              "sys_id": "1b5d6f8a0c2e4f3ab4c6d8e0f2a4b6c8",
+              "number": "KB0010002",
+              "short_description": "Rotating the orders database password",
+              "kb_knowledge_base": "2c6e7a9b1d3f4a4bc5d7e9f1a3b5c7d9",
+              "kb_knowledge_base.title": "IT",
+              "kb_category.label": "",
+              "cmdb_ci.name": "",
+              "text": "<p>The orders database password rotates every 90 days. Rotate it before the expiry warning reaches the on-call channel, or the checkout API loses its connection pool when the old password stops working.</p><ol><li>Open the vault entry <code>db/orders/app</code> and generate a new password.</li><li>Run <code>ALTER ROLE orders_app PASSWORD</code> with the new value on the primary.</li><li>Restart the checkout API pods one at a time and watch the error rate on the payments dashboard.</li><li>Confirm the old password no longer signs in, then close the change request that tracks the rotation.</li></ol><p>If anything fails, roll back by restoring the previous vault version and restarting the pods again.</p>"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

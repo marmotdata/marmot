@@ -1,0 +1,139 @@
+{
+  "mappings": [
+    {
+      "name": "clusters (payments-k8s removed)",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/cmdb_ci_cluster",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "install_status!=7^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,name,short_description,sys_class_name,support_group.name,managed_by_group.name"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "0"
+        },
+        "jsonBody": {
+          "result": []
+        }
+      }
+    },
+    {
+      "name": "relationships of the catalogued CIs (payments-k8s removed)",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "e2e-shop.service-now.com"
+        },
+        "urlPath": "/api/now/table/cmdb_rel_ci",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Basic ZTJlLmludGVncmF0aW9uOmUyZS1zZXJ2aWNlbm93LXBhc3M="
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "sysparm_query": {
+            "equalTo": "parentIN5f1a0c2e1b8a4a10b3c4d5e6f7a8b901,6a2b1d3f2c9b4b21c4d5e6f7a8b9c012,7b3c2e4a3dac4c32d5e6f7a8b9c0d123,8c4d3f5b4ebd4d43e6f7a8b9c0d1e234,9d5e4a6c5fce4e54f7a8b9c0d1e2f345,ae6f5b7d6adf4f6508b9c0d1e2f3a456,bf706c8e7be04a7619c0d1e2f3a4b567,d1928ea09d025c983be2f3a4b5c6d789,c0817d9f8cf14b872ad1e2f3a4b5c678^ORDERBYsys_id"
+          },
+          "sysparm_fields": {
+            "equalTo": "sys_id,parent,child,type.name"
+          },
+          "sysparm_exclude_reference_link": {
+            "equalTo": "true"
+          },
+          "sysparm_limit": {
+            "equalTo": "500"
+          },
+          "sysparm_offset": {
+            "equalTo": "0"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Total-Count": "7"
+        },
+        "jsonBody": {
+          "result": [
+            {
+              "sys_id": "01a0000000000000000000000000e001",
+              "parent": "5f1a0c2e1b8a4a10b3c4d5e6f7a8b901",
+              "child": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+              "type.name": "Depends on::Used by"
+            },
+            {
+              "sys_id": "02a0000000000000000000000000e002",
+              "parent": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+              "child": "8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+              "type.name": "Depends on::Used by"
+            },
+            {
+              "sys_id": "03a0000000000000000000000000e003",
+              "parent": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+              "child": "9d5e4a6c5fce4e54f7a8b9c0d1e2f345",
+              "type.name": "Depends on::Used by"
+            },
+            {
+              "sys_id": "04a0000000000000000000000000e004",
+              "parent": "8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+              "child": "c0817d9f8cf14b872ad1e2f3a4b5c678",
+              "type.name": "Runs on::Runs"
+            },
+            {
+              "sys_id": "05a0000000000000000000000000e005",
+              "parent": "8c4d3f5b4ebd4d43e6f7a8b9c0d1e234",
+              "child": "bf706c8e7be04a7619c0d1e2f3a4b567",
+              "type.name": "Contains::Contained by"
+            },
+            {
+              "sys_id": "06a0000000000000000000000000e006",
+              "parent": "9d5e4a6c5fce4e54f7a8b9c0d1e2f345",
+              "child": "ae6f5b7d6adf4f6508b9c0d1e2f3a456",
+              "type.name": "Contains::Contained by"
+            },
+            {
+              "sys_id": "08a0000000000000000000000000e008",
+              "parent": "6a2b1d3f2c9b4b21c4d5e6f7a8b9c012",
+              "child": "f3b4a0c2bf247eba5d04b5c6d7e8f901",
+              "type.name": "Depends on::Used by"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

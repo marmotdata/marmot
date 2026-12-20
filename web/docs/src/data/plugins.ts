@@ -589,6 +589,12 @@ export const plugins: Plugin[] = [
     icon: "logos:sentry-icon",
   },
   {
+    id: "servicenow",
+    name: "ServiceNow",
+    description: "Discover business applications, services, databases, servers, clusters and knowledge articles from the ServiceNow CMDB, with CI relationships as lineage",
+    icon: "simple-icons:servicenow",
+  },
+  {
     id: "sftp",
     name: "SFTP",
     description: "Discover directories and files from an SFTP server",
