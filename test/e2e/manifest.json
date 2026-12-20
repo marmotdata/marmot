@@ -1045,6 +1045,23 @@
       ],
       "notes": "Entra ID token endpoint and Fabric REST API fake from the published fabric-rest-api-specs; fixed hosts, so the fake is the HTTPS proxy with a test CA",
       "proxy": true
+    },
+    "stepfunctions": {
+      "group": "aws",
+      "tier": "B",
+      "family": "moto",
+      "gate": true,
+      "mem_mb": 256,
+      "images": [
+        "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
+      ],
+      "notes": "Moto server; credentials.endpoint points at it; Step Functions, EventBridge and Scheduler list/describe work, executions never run; lambda, sqs, sns and dynamodb catalogue the edge targets",
+      "needs_plugins": [
+        "lambda",
+        "sqs",
+        "sns",
+        "dynamodb"
+      ]
     }
   },
   "suites": {

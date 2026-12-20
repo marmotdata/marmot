@@ -1,0 +1,188 @@
+{
+  "plugin": "stepfunctions",
+  "trace": [
+    "volatile_metadata kinds from the plugin source: creation_date timestamp on state machines, activities and schedules (stepfunctions/source.go formatTime: CreationDate in UTC as RFC3339; Moto stamps the time the fixture created them, which is the resource's real creation time, not the scan time)",
+    "plugins/stepfunctions/stepfunctions/source.go Discover: state machines always; activities, rules and schedules default on (loadConfig checks rawConfig); the test sets include_lambda_targets and tags_to_metadata",
+    "MRNs through BaseConfig.AssetMRN: mrn://asset/statemachine/stepfunctions@<zone>/<name>, activity/stepfunctions@<zone>/<name>, rule/eventbridge@<zone>/<bus>.<rule>, schedule/eventbridge@<zone>/<group>.<schedule>; edges to function/lambda, queue/sqs, topic/sns, table/dynamodb, bucket/s3 and job/glue in the same zone, the forms those plugins build",
+    "source.go stateMachine: tag_<key> first (sfn ListTagsForResource), then state_machine_arn, type, status, role_arn, creation_date (volatile), logging_level and include_execution_data, tracing_enabled, encryption_type, comment when set, query_language (JSONPath when the definition names none), start_at, state_count and task_count over nested states (asl.go walkStates), state_types 'Type: n' sorted by type, task_resources sorted and listed once; the asset description is the state machine description, else the definition Comment",
+    "Moto 5.2.7 (probed before writing this file, not taken from a plugin run): CreateStateMachine takes no description, so DescribeStateMachine has none and the description falls back to the Comment; encryptionConfiguration defaults to AWS_OWNED_KEY; logging and tracing are echoed as given",
+    "e2e-order-pipeline from fixture/seed.py: 13 states (Enrich, Save, Lookup, Notify, Queue, Alert, Archive, Load, Child, Approve, Batch, Foreign, Done), 11 of them Task; Enrich and Foreign share the lambda:invoke resource, so task_resources lists 10",
+    "asl.go resourceRefs: Enrich -> function e2e-enrich DEPENDS_ON; Save putItem -> table PRODUCES; Lookup getItem -> table FEEDS the state machine; Queue sendMessage -> queue PRODUCES (name from the URL path, account 123456789012 and region us-east-1 match the state machine ARN); Alert publish -> topic PRODUCES; Archive aws-sdk:s3:putObject -> bucket e2e-archive PRODUCES; Load glue startJobRun -> job e2e-load DEPENDS_ON; Child -> state machine e2e-child DEPENDS_ON; Approve -> activity e2e-approve DEPENDS_ON; Batch has no plugin and names nothing; Foreign is a function in eu-west-1 of account 999999999999, so source.go link leaves it out",
+    "The test catalogues e2e-enrich, e2e-orders (queue), e2e-alerts and e2e-orders (table) with lambda, sqs, sns and dynamodb pipelines in the same zone first, so those edges resolve; nothing catalogues bucket e2e-archive or Glue job e2e-load, so those two are unresolved_lineage. lineage_created 12 = 14 edges less the 2 unresolved",
+    "e2e-child: EXPRESS, JSONata, one Pass state, no Comment so no description and no comment key, no Task so no task_resources, logging OFF and tracing off as seeded, no tags",
+    "source.go activities: tag_owner, activity_arn, creation_date (volatile)",
+    "source.go rules: ListEventBuses gives default and e2e-orders; a rule is catalogued only when a target is a state machine, or a Lambda function with include_lambda_targets; e2e-to-queue targets only SQS and is left out. Metadata: tags (events ListTagsForResource), rule_arn, event_bus, state, schedule_expression / event_pattern / role_arn when set, target_arns sorted and joined, target_count; the rule Description is the asset description. event_pattern is json.dumps output, which Moto stores as given",
+    "Rule edges: e2e-hourly DEPENDS_ON e2e-order-pipeline and the function e2e-enrich; e2e-on-order DEPENDS_ON e2e-child",
+    "source.go schedules: ListSchedules, GetSchedule for those whose target is a state machine or (with include_lambda_targets) a Lambda function; schedule_arn, group, state, target_arn, schedule_expression, timezone, flexible_time_window 'MODE (n minutes)' or 'OFF', creation_date (volatile); no tags (Scheduler tags groups only); Description is the asset description. Moto GetSchedule returns no ActionAfterCompletion, StartDate or EndDate for these",
+    "Schedule edges: e2e-etl.e2e-nightly DEPENDS_ON e2e-order-pipeline; default.e2e-ping DEPENDS_ON function e2e-enrich",
+    "Removal (web/docs/docs/MRNs/index.md): deleting rule e2e-hourly removes its asset and both its edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline",
+      "type": "StateMachine",
+      "name": "e2e-order-pipeline",
+      "providers": ["StepFunctions"],
+      "description": "Processes an order",
+      "tags": ["e2e"],
+      "metadata": {
+        "tag_team": "payments",
+        "state_machine_arn": "arn:aws:states:us-east-1:123456789012:stateMachine:e2e-order-pipeline",
+        "type": "STANDARD",
+        "status": "ACTIVE",
+        "role_arn": "arn:aws:iam::123456789012:role/e2e-sfn",
+        "logging_level": "ERROR",
+        "include_execution_data": false,
+        "tracing_enabled": true,
+        "encryption_type": "AWS_OWNED_KEY",
+        "comment": "Processes an order",
+        "query_language": "JSONPath",
+        "start_at": "Enrich",
+        "state_count": 13,
+        "task_count": 11,
+        "state_types": "Parallel: 1, Succeed: 1, Task: 11",
+        "task_resources": "arn:aws:states:::aws-sdk:s3:putObject, arn:aws:states:::batch:submitJob.sync, arn:aws:states:::dynamodb:getItem, arn:aws:states:::dynamodb:putItem, arn:aws:states:::glue:startJobRun.sync, arn:aws:states:::lambda:invoke, arn:aws:states:::sns:publish, arn:aws:states:::sqs:sendMessage, arn:aws:states:::states:startExecution.sync:2, arn:aws:states:us-east-1:123456789012:activity:e2e-approve"
+      },
+      "volatile_metadata": {
+        "creation_date": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-child",
+      "type": "StateMachine",
+      "name": "e2e-child",
+      "providers": ["StepFunctions"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "state_machine_arn": "arn:aws:states:us-east-1:123456789012:stateMachine:e2e-child",
+        "type": "EXPRESS",
+        "status": "ACTIVE",
+        "role_arn": "arn:aws:iam::123456789012:role/e2e-sfn",
+        "logging_level": "OFF",
+        "include_execution_data": false,
+        "tracing_enabled": false,
+        "encryption_type": "AWS_OWNED_KEY",
+        "query_language": "JSONata",
+        "start_at": "Pass",
+        "state_count": 1,
+        "task_count": 0,
+        "state_types": "Pass: 1"
+      },
+      "volatile_metadata": {
+        "creation_date": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/activity/stepfunctions@${ZONE}/e2e-approve",
+      "type": "Activity",
+      "name": "e2e-approve",
+      "providers": ["StepFunctions"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "tag_owner": "ops",
+        "activity_arn": "arn:aws:states:us-east-1:123456789012:activity:e2e-approve"
+      },
+      "volatile_metadata": {
+        "creation_date": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/rule/eventbridge@${ZONE}/default.e2e-hourly",
+      "type": "Rule",
+      "name": "e2e-hourly",
+      "providers": ["EventBridge"],
+      "description": "Hourly order run",
+      "tags": ["e2e"],
+      "metadata": {
+        "tag_team": "payments",
+        "rule_arn": "arn:aws:events:us-east-1:123456789012:rule/e2e-hourly",
+        "event_bus": "default",
+        "state": "ENABLED",
+        "schedule_expression": "rate(1 hour)",
+        "role_arn": "arn:aws:iam::123456789012:role/e2e-events",
+        "target_arns": "arn:aws:lambda:us-east-1:123456789012:function:e2e-enrich, arn:aws:states:us-east-1:123456789012:stateMachine:e2e-order-pipeline",
+        "target_count": 2
+      }
+    },
+    {
+      "mrn": "mrn://asset/rule/eventbridge@${ZONE}/e2e-orders.e2e-on-order",
+      "type": "Rule",
+      "name": "e2e-on-order",
+      "providers": ["EventBridge"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "rule_arn": "arn:aws:events:us-east-1:123456789012:rule/e2e-orders/e2e-on-order",
+        "event_bus": "e2e-orders",
+        "state": "DISABLED",
+        "event_pattern": "{\"source\": [\"e2e.orders\"]}",
+        "target_arns": "arn:aws:states:us-east-1:123456789012:stateMachine:e2e-child",
+        "target_count": 1
+      }
+    },
+    {
+      "mrn": "mrn://asset/schedule/eventbridge@${ZONE}/e2e-etl.e2e-nightly",
+      "type": "Schedule",
+      "name": "e2e-nightly",
+      "providers": ["EventBridge"],
+      "description": "Nightly order run",
+      "tags": ["e2e"],
+      "metadata": {
+        "schedule_arn": "arn:aws:scheduler:us-east-1:123456789012:schedule/e2e-etl/e2e-nightly",
+        "group": "e2e-etl",
+        "state": "ENABLED",
+        "target_arn": "arn:aws:states:us-east-1:123456789012:stateMachine:e2e-order-pipeline",
+        "schedule_expression": "cron(0 2 * * ? *)",
+        "timezone": "Europe/London",
+        "flexible_time_window": "FLEXIBLE (15 minutes)"
+      },
+      "volatile_metadata": {
+        "creation_date": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/schedule/eventbridge@${ZONE}/default.e2e-ping",
+      "type": "Schedule",
+      "name": "e2e-ping",
+      "providers": ["EventBridge"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {
+        "schedule_arn": "arn:aws:scheduler:us-east-1:123456789012:schedule/default/e2e-ping",
+        "group": "default",
+        "state": "ENABLED",
+        "target_arn": "arn:aws:lambda:us-east-1:123456789012:function:e2e-enrich",
+        "schedule_expression": "rate(5 minutes)",
+        "timezone": "UTC",
+        "flexible_time_window": "OFF"
+      },
+      "volatile_metadata": {
+        "creation_date": "timestamp"
+      }
+    }
+  ],
+  "lineage": [
+    {"source": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline", "target": "mrn://asset/function/lambda@${ZONE}/e2e-enrich", "type": "DEPENDS_ON"},
+    {"source": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline", "target": "mrn://asset/table/dynamodb@${ZONE}/e2e-orders", "type": "PRODUCES"},
+    {"source": "mrn://asset/table/dynamodb@${ZONE}/e2e-orders", "target": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline", "type": "FEEDS"},
+    {"source": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline", "target": "mrn://asset/queue/sqs@${ZONE}/e2e-orders", "type": "PRODUCES"},
+    {"source": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline", "target": "mrn://asset/topic/sns@${ZONE}/e2e-alerts", "type": "PRODUCES"},
+    {"source": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline", "target": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-child", "type": "DEPENDS_ON"},
+    {"source": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline", "target": "mrn://asset/activity/stepfunctions@${ZONE}/e2e-approve", "type": "DEPENDS_ON"},
+    {"source": "mrn://asset/rule/eventbridge@${ZONE}/default.e2e-hourly", "target": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline", "type": "DEPENDS_ON"},
+    {"source": "mrn://asset/rule/eventbridge@${ZONE}/default.e2e-hourly", "target": "mrn://asset/function/lambda@${ZONE}/e2e-enrich", "type": "DEPENDS_ON"},
+    {"source": "mrn://asset/rule/eventbridge@${ZONE}/e2e-orders.e2e-on-order", "target": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-child", "type": "DEPENDS_ON"},
+    {"source": "mrn://asset/schedule/eventbridge@${ZONE}/e2e-etl.e2e-nightly", "target": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline", "type": "DEPENDS_ON"},
+    {"source": "mrn://asset/schedule/eventbridge@${ZONE}/default.e2e-ping", "target": "mrn://asset/function/lambda@${ZONE}/e2e-enrich", "type": "DEPENDS_ON"}
+  ],
+  "unresolved_lineage": [
+    {"source": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline", "target": "mrn://asset/bucket/s3@${ZONE}/e2e-archive", "type": "PRODUCES"},
+    {"source": "mrn://asset/statemachine/stepfunctions@${ZONE}/e2e-order-pipeline", "target": "mrn://asset/job/glue@${ZONE}/e2e-load", "type": "DEPENDS_ON"}
+  ],
+  "run": {
+    "assets_created": 7,
+    "lineage_created": 12
+  }
+}

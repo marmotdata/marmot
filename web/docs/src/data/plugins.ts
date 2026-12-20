@@ -607,6 +607,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/StarRocks",
   },
   {
+    id: "stepfunctions",
+    name: "Step Functions",
+    description: "Discover state machines, activities and the EventBridge rules and schedules that start them, with lineage to the AWS resources each workflow uses",
+    icon: "logos:aws-step-functions",
+  },
+  {
     id: "superset",
     name: "Superset",
     description: "Discover dashboards, charts, datasets and database connections from Apache Superset",
