@@ -1,0 +1,1922 @@
+{
+  "mappings": [
+    {
+      "name": "entra token",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "login.microsoftonline.com"
+        },
+        "urlPath": "/6f1c2d3e-4b5a-4c6d-8e7f-90a1b2c3d4e5/oauth2/v2.0/token",
+        "bodyPatterns": [
+          {
+            "contains": "grant_type=client_credentials"
+          },
+          {
+            "contains": "client_id=0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+          },
+          {
+            "contains": "client_secret=e2e-secret"
+          },
+          {
+            "contains": "scope=499b84ac-1321-427f-aa17-267ca6975798%2F.default"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "token_type": "Bearer",
+          "expires_in": 3599,
+          "ext_expires_in": 3599,
+          "access_token": "e2e-entra-token"
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/_apis/projects",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 2,
+          "value": [
+            {
+              "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+              "name": "Retail",
+              "url": "https://dev.azure.com/marmot-e2e/_apis/projects/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+              "state": "wellFormed",
+              "revision": 11,
+              "visibility": "private",
+              "lastUpdateTime": "2026-03-01T10:00:00.000Z",
+              "description": "The online shop"
+            },
+            {
+              "id": "8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84",
+              "name": "Platform",
+              "url": "https://dev.azure.com/marmot-e2e/_apis/projects/8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84",
+              "state": "wellFormed",
+              "revision": 11,
+              "visibility": "private",
+              "lastUpdateTime": "2026-03-01T10:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "project Retail",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/_apis/projects/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "includeCapabilities": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+          "name": "Retail",
+          "url": "https://dev.azure.com/marmot-e2e/_apis/projects/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+          "state": "wellFormed",
+          "revision": 11,
+          "visibility": "private",
+          "lastUpdateTime": "2026-03-01T10:00:00.000Z",
+          "description": "The online shop",
+          "capabilities": {
+            "versioncontrol": {
+              "sourceControlType": "Git",
+              "gitEnabled": "True",
+              "tfvcEnabled": "False"
+            },
+            "processTemplate": {
+              "templateName": "Agile",
+              "templateTypeId": "adcc42ab-9882-485e-a3ed-7678f01f66bc"
+            }
+          },
+          "defaultTeam": {
+            "id": "e1f2a3b4-c5d6-4e7f-8091-a2b3c4d5e6f7",
+            "name": "Retail Team",
+            "url": "https://dev.azure.com/x"
+          }
+        }
+      }
+    },
+    {
+      "name": "project Platform",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/_apis/projects/8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "includeCapabilities": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84",
+          "name": "Platform",
+          "url": "https://dev.azure.com/marmot-e2e/_apis/projects/8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84",
+          "state": "wellFormed",
+          "revision": 11,
+          "visibility": "private",
+          "lastUpdateTime": "2026-03-01T10:00:00.000Z",
+          "capabilities": {
+            "processTemplate": {
+              "templateName": "Basic"
+            }
+          },
+          "defaultTeam": {
+            "id": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
+            "name": "Platform Team"
+          }
+        }
+      }
+    },
+    {
+      "name": "teams Retail",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/_apis/projects/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/teams",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "$skip": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 2,
+          "value": [
+            {
+              "id": "e1f2a3b4-c5d6-4e7f-8091-a2b3c4d5e6f7",
+              "name": "Retail Team",
+              "url": "https://dev.azure.com/x",
+              "description": "The default project team.",
+              "identityUrl": "https://spsprodweu5.vssps.visualstudio.com/x",
+              "projectName": "Retail",
+              "projectId": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15"
+            },
+            {
+              "id": "b1c2d3e4-f5a6-4b7c-8d9e-0f1a2b3c4d5e",
+              "name": "Data Team",
+              "url": "https://dev.azure.com/x",
+              "description": "",
+              "identityUrl": "https://spsprodweu5.vssps.visualstudio.com/x",
+              "projectName": "Retail",
+              "projectId": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "teams Platform",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/_apis/projects/8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84/teams",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "$skip": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 1,
+          "value": [
+            {
+              "id": "a9b8c7d6-e5f4-4a3b-9c2d-1e0f9a8b7c6d",
+              "name": "Platform Team",
+              "url": "https://dev.azure.com/x",
+              "description": "",
+              "identityUrl": "https://spsprodweu5.vssps.visualstudio.com/x",
+              "projectName": "Platform",
+              "projectId": "8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "repos Platform",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Platform/_apis/git/repositories",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 1,
+          "value": [
+            {
+              "id": "2b8d4f6a-0c3e-4a19-b7d5-8e1f3a6c9d02",
+              "name": "pipeline-templates",
+              "url": "https://dev.azure.com/marmot-e2e/8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84/_apis/git/repositories/2b8d4f6a-0c3e-4a19-b7d5-8e1f3a6c9d02",
+              "project": {
+                "id": "8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84",
+                "name": "Platform",
+                "state": "wellFormed",
+                "visibility": "private"
+              },
+              "defaultBranch": "refs/heads/main",
+              "size": 48213,
+              "remoteUrl": "https://marmot-e2e@dev.azure.com/marmot-e2e/Platform/_git/pipeline-templates",
+              "sshUrl": "git@ssh.dev.azure.com:v3/marmot-e2e/Platform/pipeline-templates",
+              "webUrl": "https://dev.azure.com/marmot-e2e/Platform/_git/pipeline-templates",
+              "isDisabled": false,
+              "isInMaintenance": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Platform 2b8d4f6a root items",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Platform/_apis/git/repositories/2b8d4f6a-0c3e-4a19-b7d5-8e1f3a6c9d02/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "scopePath": {
+            "equalTo": "/"
+          },
+          "recursionLevel": {
+            "equalTo": "OneLevel"
+          },
+          "versionDescriptor.version": {
+            "equalTo": "main"
+          },
+          "versionDescriptor.versionType": {
+            "equalTo": "branch"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 3,
+          "value": [
+            {
+              "objectId": "0000000000000000000000000000000000000000",
+              "gitObjectType": "tree",
+              "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+              "path": "/",
+              "isFolder": true
+            },
+            {
+              "objectId": "1111111111111111111111111111111111111111",
+              "gitObjectType": "blob",
+              "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+              "path": "/deploy.yml",
+              "isFolder": false
+            },
+            {
+              "objectId": "1111111111111111111111111111111111111111",
+              "gitObjectType": "blob",
+              "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+              "path": "/README.md",
+              "isFolder": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Platform 2b8d4f6a /README.md",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Platform/_apis/git/repositories/2b8d4f6a-0c3e-4a19-b7d5-8e1f3a6c9d02/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "path": {
+            "equalTo": "/README.md"
+          },
+          "includeContent": {
+            "equalTo": "true"
+          },
+          "versionDescriptor.version": {
+            "equalTo": "main"
+          },
+          "versionDescriptor.versionType": {
+            "equalTo": "branch"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "objectId": "7777777777777777777777777777777777777777",
+          "gitObjectType": "blob",
+          "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+          "path": "/README.md",
+          "content": "# Pipeline templates\n\nShared deployment steps.\n",
+          "contentMetadata": {
+            "encoding": 65001,
+            "contentType": "text/plain",
+            "fileName": "README.md",
+            "extension": "md",
+            "isBinary": false
+          }
+        }
+      }
+    },
+    {
+      "name": "Platform definitions",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Platform/_apis/build/definitions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "includeAllProperties": {
+            "equalTo": "true"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 0,
+          "value": []
+        }
+      }
+    },
+    {
+      "name": "Platform environments",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Platform/_apis/distributedtask/environments",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 0,
+          "value": []
+        }
+      }
+    },
+    {
+      "name": "Platform wikis",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Platform/_apis/wiki/wikis",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 0,
+          "value": []
+        }
+      }
+    },
+    {
+      "name": "Platform pull requests",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Platform/_apis/git/pullrequests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "searchCriteria.status": {
+            "equalTo": "active"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "$skip": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 0,
+          "value": []
+        }
+      }
+    },
+    {
+      "name": "Platform release definitions",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "vsrm.dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Platform/_apis/release/definitions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "$expand": {
+            "equalTo": "artifacts,environments"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 0,
+          "value": []
+        }
+      }
+    },
+    {
+      "name": "Platform feeds",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "feeds.dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Platform/_apis/packaging/feeds",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 0,
+          "value": []
+        }
+      }
+    },
+    {
+      "name": "repos Retail",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/git/repositories",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 2,
+          "value": [
+            {
+              "id": "5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60",
+              "name": "orders-service",
+              "url": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_apis/git/repositories/5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60",
+              "project": {
+                "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                "name": "Retail",
+                "state": "wellFormed",
+                "visibility": "private"
+              },
+              "defaultBranch": "refs/heads/main",
+              "size": 48213,
+              "remoteUrl": "https://marmot-e2e@dev.azure.com/marmot-e2e/Retail/_git/orders-service",
+              "sshUrl": "git@ssh.dev.azure.com:v3/marmot-e2e/Retail/orders-service",
+              "webUrl": "https://dev.azure.com/marmot-e2e/Retail/_git/orders-service",
+              "isDisabled": false,
+              "isInMaintenance": false
+            },
+            {
+              "id": "9d3f1b7c-2e5a-4c08-a6d9-4b7e0c1f2a39",
+              "name": "dbt-models",
+              "url": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_apis/git/repositories/9d3f1b7c-2e5a-4c08-a6d9-4b7e0c1f2a39",
+              "project": {
+                "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                "name": "Retail",
+                "state": "wellFormed",
+                "visibility": "private"
+              },
+              "defaultBranch": "refs/heads/main",
+              "size": 48213,
+              "remoteUrl": "https://marmot-e2e@dev.azure.com/marmot-e2e/Retail/_git/dbt-models",
+              "sshUrl": "git@ssh.dev.azure.com:v3/marmot-e2e/Retail/dbt-models",
+              "webUrl": "https://dev.azure.com/marmot-e2e/Retail/_git/dbt-models",
+              "isDisabled": false,
+              "isInMaintenance": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Retail 5a0e9c2b root items",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/git/repositories/5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "scopePath": {
+            "equalTo": "/"
+          },
+          "recursionLevel": {
+            "equalTo": "OneLevel"
+          },
+          "versionDescriptor.version": {
+            "equalTo": "main"
+          },
+          "versionDescriptor.versionType": {
+            "equalTo": "branch"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 5,
+          "value": [
+            {
+              "objectId": "0000000000000000000000000000000000000000",
+              "gitObjectType": "tree",
+              "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+              "path": "/",
+              "isFolder": true
+            },
+            {
+              "objectId": "1111111111111111111111111111111111111111",
+              "gitObjectType": "blob",
+              "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+              "path": "/.gitignore",
+              "isFolder": false
+            },
+            {
+              "objectId": "1111111111111111111111111111111111111111",
+              "gitObjectType": "blob",
+              "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+              "path": "/README.md",
+              "isFolder": false
+            },
+            {
+              "objectId": "1111111111111111111111111111111111111111",
+              "gitObjectType": "blob",
+              "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+              "path": "/azure-pipelines.yml",
+              "isFolder": false
+            },
+            {
+              "objectId": "1111111111111111111111111111111111111111",
+              "gitObjectType": "tree",
+              "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+              "path": "/src",
+              "isFolder": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Retail 5a0e9c2b /README.md",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/git/repositories/5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "path": {
+            "equalTo": "/README.md"
+          },
+          "includeContent": {
+            "equalTo": "true"
+          },
+          "versionDescriptor.version": {
+            "equalTo": "main"
+          },
+          "versionDescriptor.versionType": {
+            "equalTo": "branch"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "objectId": "8888888888888888888888888888888888888888",
+          "gitObjectType": "blob",
+          "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+          "path": "/README.md",
+          "content": "# Orders service\n\nTakes orders from the web shop.\n",
+          "contentMetadata": {
+            "encoding": 65001,
+            "contentType": "text/plain",
+            "fileName": "README.md",
+            "extension": "md",
+            "isBinary": false
+          }
+        }
+      }
+    },
+    {
+      "name": "Retail 5a0e9c2b /azure-pipelines.yml",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/git/repositories/5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "path": {
+            "equalTo": "/azure-pipelines.yml"
+          },
+          "includeContent": {
+            "equalTo": "true"
+          },
+          "versionDescriptor.version": {
+            "equalTo": "main"
+          },
+          "versionDescriptor.versionType": {
+            "equalTo": "branch"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "objectId": "9999999999999999999999999999999999999999",
+          "gitObjectType": "blob",
+          "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+          "path": "/azure-pipelines.yml",
+          "content": "trigger:\n  branches:\n    include: [main]\nresources:\n  repositories:\n    - repository: templates\n      type: git\n      name: Platform/pipeline-templates\n      ref: refs/heads/main\n    - repository: upstream\n      type: github\n      name: marmotdata/marmot\n      endpoint: marmot-github\nparameters:\n  - name: environment\n    type: string\n    default: staging\n    values: [staging, production]\nextends:\n  template: deploy.yml@templates\n  parameters:\n    environment: ${{ parameters.environment }}\n",
+          "contentMetadata": {
+            "encoding": 65001,
+            "contentType": "text/plain",
+            "fileName": "azure-pipelines.yml",
+            "extension": "yml",
+            "isBinary": false
+          }
+        }
+      }
+    },
+    {
+      "name": "Retail 9d3f1b7c root items",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/git/repositories/9d3f1b7c-2e5a-4c08-a6d9-4b7e0c1f2a39/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "scopePath": {
+            "equalTo": "/"
+          },
+          "recursionLevel": {
+            "equalTo": "OneLevel"
+          },
+          "versionDescriptor.version": {
+            "equalTo": "main"
+          },
+          "versionDescriptor.versionType": {
+            "equalTo": "branch"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 3,
+          "value": [
+            {
+              "objectId": "0000000000000000000000000000000000000000",
+              "gitObjectType": "tree",
+              "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+              "path": "/",
+              "isFolder": true
+            },
+            {
+              "objectId": "1111111111111111111111111111111111111111",
+              "gitObjectType": "blob",
+              "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+              "path": "/dbt_project.yml",
+              "isFolder": false
+            },
+            {
+              "objectId": "1111111111111111111111111111111111111111",
+              "gitObjectType": "tree",
+              "commitId": "cccccccccccccccccccccccccccccccccccccccc",
+              "path": "/models",
+              "isFolder": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Retail definitions",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/build/definitions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "includeAllProperties": {
+            "equalTo": "true"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 2,
+          "value": [
+            {
+              "id": 7,
+              "name": "orders-ci",
+              "path": "\\orders",
+              "revision": 4,
+              "type": "build",
+              "queueStatus": "enabled",
+              "quality": "definition",
+              "createdDate": "2026-01-12T09:30:00.000Z",
+              "authoredBy": {
+                "displayName": "Ada Lovelace",
+                "uniqueName": "ada@example.com"
+              },
+              "project": {
+                "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                "name": "Retail"
+              },
+              "process": {
+                "type": 2,
+                "yamlFilename": "/azure-pipelines.yml"
+              },
+              "repository": {
+                "id": "5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60",
+                "name": "orders-service",
+                "type": "TfsGit",
+                "defaultBranch": "refs/heads/main",
+                "url": "https://dev.azure.com/marmot-e2e/Retail/_git/orders-service",
+                "clean": null,
+                "checkoutSubmodules": false
+              },
+              "variables": {
+                "apiKey": {
+                  "value": null,
+                  "isSecret": true
+                }
+              },
+              "_links": {
+                "web": {
+                  "href": "https://dev.azure.com/marmot-e2e/Retail/_build/definition?definitionId=7"
+                }
+              }
+            },
+            {
+              "id": 8,
+              "name": "legacy-dbt-build",
+              "path": "\\",
+              "revision": 4,
+              "type": "build",
+              "queueStatus": "enabled",
+              "quality": "definition",
+              "createdDate": "2025-06-02T14:00:00.000Z",
+              "authoredBy": {
+                "displayName": "Ada Lovelace",
+                "uniqueName": "ada@example.com"
+              },
+              "project": {
+                "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                "name": "Retail"
+              },
+              "process": {
+                "type": 1
+              },
+              "repository": {
+                "id": "9d3f1b7c-2e5a-4c08-a6d9-4b7e0c1f2a39",
+                "name": "dbt-models",
+                "type": "TfsGit",
+                "defaultBranch": "refs/heads/main",
+                "url": "https://dev.azure.com/marmot-e2e/Retail/_git/dbt-models",
+                "clean": null,
+                "checkoutSubmodules": false
+              },
+              "variables": {
+                "apiKey": {
+                  "value": null,
+                  "isSecret": true
+                }
+              },
+              "_links": {
+                "web": {
+                  "href": "https://dev.azure.com/marmot-e2e/Retail/_build/definition?definitionId=8"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Retail environments",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/distributedtask/environments",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 1,
+          "value": [
+            {
+              "id": 3,
+              "name": "production",
+              "description": "The live web shop",
+              "createdBy": {
+                "id": "u1",
+                "displayName": "Ada Lovelace"
+              },
+              "createdOn": "2026-01-15T08:00:00.000Z",
+              "lastModifiedBy": {
+                "id": "u1"
+              },
+              "lastModifiedOn": "2026-02-01T08:00:00.000Z",
+              "project": {
+                "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                "name": "Retail"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "production deployments",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/distributedtask/environments/3/environmentdeploymentrecords",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "top": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 2,
+          "value": [
+            {
+              "id": 2,
+              "requestIdentifier": "2",
+              "environmentId": 3,
+              "serviceOwner": "00025394-6065-48ca-87d9-7f5672854ef7",
+              "scopeId": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+              "resourceId": 0,
+              "planType": "Build",
+              "planId": "f0e1d2c3-b4a5-4968-8776-5a4b3c2d1e0f",
+              "stageName": "Deploy",
+              "jobName": "deploy",
+              "stageAttempt": 1,
+              "jobAttempt": 1,
+              "definition": {
+                "id": 7,
+                "name": "orders-ci"
+              },
+              "owner": {
+                "id": 1002,
+                "name": "20260302.1"
+              },
+              "result": "succeeded",
+              "queueTime": "2026-03-01T10:00:00Z",
+              "startTime": "2026-03-01T10:01:00Z",
+              "finishTime": "2026-03-01T10:05:00Z"
+            },
+            {
+              "id": 1,
+              "requestIdentifier": "1",
+              "environmentId": 3,
+              "serviceOwner": "00025394-6065-48ca-87d9-7f5672854ef7",
+              "scopeId": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+              "resourceId": 0,
+              "planType": "Build",
+              "planId": "f0e1d2c3-b4a5-4968-8776-5a4b3c2d1e0f",
+              "stageName": "Deploy",
+              "jobName": "deploy",
+              "stageAttempt": 1,
+              "jobAttempt": 1,
+              "definition": {
+                "id": 7,
+                "name": "orders-ci"
+              },
+              "owner": {
+                "id": 1001,
+                "name": "20260301.1"
+              },
+              "result": "succeeded",
+              "queueTime": "2026-03-01T10:00:00Z",
+              "startTime": "2026-03-01T10:01:00Z",
+              "finishTime": "2026-03-01T10:05:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Retail release definitions",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "vsrm.dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/release/definitions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "$expand": {
+            "equalTo": "artifacts,environments"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 1,
+          "value": [
+            {
+              "id": 1,
+              "name": "orders-release",
+              "path": "\\",
+              "description": "Ships the orders service",
+              "revision": 2,
+              "createdOn": "2025-09-01T12:00:00.000Z",
+              "createdBy": {
+                "displayName": "Ada Lovelace"
+              },
+              "modifiedOn": "2026-01-01T12:00:00.000Z",
+              "isDeleted": false,
+              "releaseNameFormat": "Release-$(rev:r)",
+              "artifacts": [
+                {
+                  "sourceId": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15:7",
+                  "type": "Build",
+                  "alias": "_orders-ci",
+                  "isPrimary": true,
+                  "definitionReference": {
+                    "definition": {
+                      "id": "7",
+                      "name": "orders-ci"
+                    },
+                    "project": {
+                      "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                      "name": "Retail"
+                    },
+                    "defaultVersionType": {
+                      "id": "latestType",
+                      "name": "Latest"
+                    }
+                  }
+                },
+                {
+                  "sourceId": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15:9d3f1b7c-2e5a-4c08-a6d9-4b7e0c1f2a39",
+                  "type": "Git",
+                  "alias": "_dbt-models",
+                  "isPrimary": false,
+                  "definitionReference": {
+                    "definition": {
+                      "id": "9d3f1b7c-2e5a-4c08-a6d9-4b7e0c1f2a39",
+                      "name": "dbt-models"
+                    },
+                    "project": {
+                      "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                      "name": "Retail"
+                    },
+                    "branches": {
+                      "id": "main",
+                      "name": "main"
+                    }
+                  }
+                }
+              ],
+              "environments": [
+                {
+                  "id": 12,
+                  "name": "Production",
+                  "rank": 2
+                },
+                {
+                  "id": 11,
+                  "name": "Staging",
+                  "rank": 1
+                }
+              ],
+              "url": "https://vsrm.dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_apis/Release/definitions/1",
+              "_links": {
+                "self": {
+                  "href": "x"
+                },
+                "web": {
+                  "href": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_release?definitionId=1"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Retail feeds",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "feeds.dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/packaging/feeds",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 1,
+          "value": [
+            {
+              "id": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f",
+              "name": "retail-packages",
+              "description": "Packages the shop publishes",
+              "url": "x",
+              "upstreamEnabled": true,
+              "upstreamSources": [
+                {
+                  "id": "u1",
+                  "name": "npmjs",
+                  "protocol": "npm",
+                  "location": "https://registry.npmjs.com/",
+                  "upstreamSourceType": "public"
+                }
+              ],
+              "project": {
+                "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                "name": "Retail",
+                "visibility": "Private"
+              },
+              "fullyQualifiedName": "retail-packages",
+              "isReadOnly": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "organization feeds",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "feeds.dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/_apis/packaging/feeds",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 2,
+          "value": [
+            {
+              "id": "d1e2f3a4-b5c6-4d7e-8f90-a1b2c3d4e5f6",
+              "name": "shared-npm",
+              "description": "",
+              "url": "x",
+              "upstreamEnabled": false,
+              "upstreamSources": [],
+              "fullyQualifiedName": "shared-npm"
+            },
+            {
+              "id": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f",
+              "name": "retail-packages",
+              "description": "Packages the shop publishes",
+              "url": "x",
+              "upstreamEnabled": true,
+              "upstreamSources": [
+                {
+                  "id": "u1",
+                  "name": "npmjs",
+                  "protocol": "npm",
+                  "location": "https://registry.npmjs.com/",
+                  "upstreamSourceType": "public"
+                }
+              ],
+              "project": {
+                "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                "name": "Retail",
+                "visibility": "Private"
+              },
+              "fullyQualifiedName": "retail-packages",
+              "isReadOnly": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Retail wikis",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/wiki/wikis",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 1,
+          "value": [
+            {
+              "id": "7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47",
+              "versions": [
+                {
+                  "version": "wikiMaster"
+                }
+              ],
+              "url": "x",
+              "remoteUrl": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_wiki/wikis/7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47",
+              "type": "projectWiki",
+              "name": "Retail.wiki",
+              "projectId": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+              "repositoryId": "e0d1c2b3-a495-4687-8e7f-6a5b4c3d2e1f",
+              "mappedPath": "/"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Retail wiki tree",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/wiki/wikis/7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47/pages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "path": {
+            "equalTo": "/"
+          },
+          "recursionLevel": {
+            "equalTo": "full"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": 1,
+          "path": "/",
+          "order": 0,
+          "isParentPage": true,
+          "gitItemPath": "/",
+          "subPages": [
+            {
+              "id": 21,
+              "path": "/Onboarding",
+              "order": 0,
+              "gitItemPath": "/Onboarding.md",
+              "isParentPage": true,
+              "subPages": [
+                {
+                  "id": 22,
+                  "path": "/Onboarding/Local-setup",
+                  "order": 0,
+                  "gitItemPath": "/Onboarding/Local-setup.md",
+                  "isParentPage": false,
+                  "subPages": [],
+                  "url": "x",
+                  "remoteUrl": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_wiki/wikis/7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47?pagePath=/Onboarding/Local-setup"
+                }
+              ],
+              "url": "x",
+              "remoteUrl": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_wiki/wikis/7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47?pagePath=/Onboarding"
+            }
+          ],
+          "url": "x"
+        }
+      }
+    },
+    {
+      "name": "wiki page /Onboarding",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/wiki/wikis/7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47/pages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "path": {
+            "equalTo": "/Onboarding"
+          },
+          "includeContent": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": 21,
+          "path": "/Onboarding",
+          "order": 0,
+          "gitItemPath": "/Onboarding.md",
+          "isParentPage": false,
+          "subPages": [],
+          "url": "x",
+          "remoteUrl": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_wiki/wikis/7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47?pagePath=/Onboarding",
+          "content": "# Onboarding\n\nRead this first.\n"
+        }
+      }
+    },
+    {
+      "name": "wiki page /Onboarding/Local-setup",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/wiki/wikis/7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47/pages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "path": {
+            "equalTo": "/Onboarding/Local-setup"
+          },
+          "includeContent": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": 22,
+          "path": "/Onboarding/Local-setup",
+          "order": 0,
+          "gitItemPath": "/Onboarding/Local-setup.md",
+          "isParentPage": false,
+          "subPages": [],
+          "url": "x",
+          "remoteUrl": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_wiki/wikis/7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47?pagePath=/Onboarding/Local-setup",
+          "content": "Run `make dev` to start the shop.\n"
+        }
+      }
+    },
+    {
+      "name": "Retail pull requests",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/git/pullrequests",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "searchCriteria.status": {
+            "equalTo": "active"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "$skip": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 1,
+          "value": [
+            {
+              "repository": {
+                "id": "5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60",
+                "name": "orders-service",
+                "project": {
+                  "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                  "name": "Retail"
+                }
+              },
+              "pullRequestId": 12,
+              "codeReviewId": 12,
+              "status": "active",
+              "createdBy": {
+                "id": "u2",
+                "displayName": "Grace Hopper",
+                "uniqueName": "grace@example.com"
+              },
+              "creationDate": "2026-03-02T09:00:00.000Z",
+              "title": "Add a refunds table",
+              "description": "Adds refunds so finance can reconcile.",
+              "sourceRefName": "refs/heads/feature/refunds",
+              "targetRefName": "refs/heads/main",
+              "mergeStatus": "succeeded",
+              "isDraft": false,
+              "mergeId": "m",
+              "lastMergeSourceCommit": {
+                "commitId": "4444444444444444444444444444444444444444"
+              },
+              "lastMergeTargetCommit": {
+                "commitId": "5555555555555555555555555555555555555555"
+              },
+              "reviewers": [
+                {
+                  "reviewerUrl": "x",
+                  "vote": 10,
+                  "hasDeclined": false,
+                  "isRequired": true,
+                  "isFlagged": false,
+                  "displayName": "Ada Lovelace",
+                  "id": "u1"
+                }
+              ],
+              "labels": [
+                {
+                  "id": "l1",
+                  "name": "data",
+                  "active": true
+                },
+                {
+                  "id": "l2",
+                  "name": "stale",
+                  "active": false
+                }
+              ],
+              "url": "x",
+              "supportsIterations": true
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

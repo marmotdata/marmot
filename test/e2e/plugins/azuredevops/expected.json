@@ -1,0 +1,480 @@
+{
+  "plugin": "azuredevops",
+  "trace": [
+    "plugins/azuredevops/azuredevops/client.go: core https://dev.azure.com, release https://vsrm.dev.azure.com, feeds https://feeds.dev.azure.com, login https://login.microsoftonline.com, none configurable; every request adds api-version=7.1, Accept application/json and the authorizer's header; the test reaches the fake through the stack's HTTPS proxy",
+    "auth.go: tenant_id, client_id and client_secret select the service principal; secretTokens POSTs grant_type=client_credentials with scope 499b84ac-1321-427f-aa17-267ca6975798/.default to <login>/<tenant>/oauth2/v2.0/token and sends 'Bearer <access_token>'",
+    "source.go Discover: listProjects (listAll with a top of 100, continuation token header), selectProjects sorts by lower-cased name (Platform, Retail), discoverProject for each, then org feeds (listFeeds '') keeping only feeds with no project (shared-npm; retail-packages is skipped there), then resolveLineage",
+    "assets.go addProject: MRN AssetMRN(Project, Azure DevOps, org, project) lower-cased by the SDK; metadata organization, project, project_id, visibility, state, process_template (getProject includeCapabilities), teams sorted and de-duplicated from listTeams, default_team and owners [default team], url <core>/<org>/<project>; description from the project",
+    "addRepository: repositories sorted by name; metadata organization, project, repository, repository_id, full_name org/project/repo, disabled, fork, default_branch (refs/heads/ stripped), url webUrl, remote_url; CONTAINS from the project; readReadme lists root items (scopePath=/ OneLevel at the default branch) and reads readme.md case-insensitively as documentation (orders-service, pipeline-templates; dbt-models has none)",
+    "addPipeline: definitions sorted by id; metadata organization, project, pipeline_id, kind yaml for process type 2 else classic, folder (path), yaml_path, repository, repository_type, default_branch, queue_status, created_at (createdDate), url _links.web.href, resource_repositories from resources.repositories of the YAML read at the default branch (yaml only, TfsGit); TfsGit repository FEEDS the pipeline (pending by repository id); each git resource DEPENDS_ON the pipeline (pending by project/repo key, Platform/pipeline-templates), github resources as the zone-less GitHub MRN mrn://asset/repository/github/marmotdata.marmot which nothing catalogues, so unresolved",
+    "addEnvironment: metadata organization, project, environment_id, created_at (createdOn); description; recentDeployments top=100 gives definition 7 twice, so one orders-ci PRODUCES production edge",
+    "addRelease (include_releases): metadata organization, project, release_definition_id, folder, created_at, url, artifacts (aliases in order), stages sorted by rank (Staging, Production); Build artifact for definition 7 in Retail gives orders-ci FEEDS release; Git artifact for dbt-models id gives a pending dbt-models FEEDS release",
+    "addFeed (include_feeds): metadata organization, feed_id, upstream_enabled, project for project feeds, upstream_sources names; CONTAINS from the project only for a project feed",
+    "addWiki/addPage: wiki metadata organization, project, wiki_id, wiki_type, url remoteUrl; no versionDescriptor for a projectWiki; pages depth first from the tree (path=/ recursionLevel=full), page named by its last path segment, metadata organization, project, wiki, page_id, path, url remoteUrl, CONTAINS from the parent page or wiki; content read with includeContent=true as documentation",
+    "addPullRequest: active pull requests (searchCriteria.status=active, listSkip with a top of 100); metadata organization, project, repository, number, draft, source_branch, target_branch, url <core>/<org>/<project>/_git/<repo>/pullrequest/<id>, author, created_at, labels (active only: data), reviewers; mergeStatus left out as drifting; active labels added to tags; CONTAINS from the repository",
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/project/azure-devops@${ZONE}/marmot-e2e.platform",
+      "type": "Project",
+      "name": "Platform",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Platform",
+        "project_id": "8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84",
+        "visibility": "private",
+        "state": "wellFormed",
+        "process_template": "Basic",
+        "teams": [
+          "Platform Team"
+        ],
+        "default_team": "Platform Team",
+        "owners": [
+          "Platform Team"
+        ],
+        "url": "https://dev.azure.com/marmot-e2e/Platform"
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/azure-devops@${ZONE}/marmot-e2e.retail",
+      "type": "Project",
+      "name": "Retail",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": "The online shop",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "project_id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+        "visibility": "private",
+        "state": "wellFormed",
+        "process_template": "Agile",
+        "teams": [
+          "Data Team",
+          "Retail Team"
+        ],
+        "default_team": "Retail Team",
+        "owners": [
+          "Retail Team"
+        ],
+        "url": "https://dev.azure.com/marmot-e2e/Retail"
+      }
+    },
+    {
+      "mrn": "mrn://asset/repository/azure-devops@${ZONE}/marmot-e2e.platform.pipeline-templates",
+      "type": "Repository",
+      "name": "pipeline-templates",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Platform",
+        "repository": "pipeline-templates",
+        "repository_id": "2b8d4f6a-0c3e-4a19-b7d5-8e1f3a6c9d02",
+        "full_name": "marmot-e2e/Platform/pipeline-templates",
+        "disabled": false,
+        "fork": false,
+        "default_branch": "main",
+        "url": "https://dev.azure.com/marmot-e2e/Platform/_git/pipeline-templates",
+        "remote_url": "https://marmot-e2e@dev.azure.com/marmot-e2e/Platform/_git/pipeline-templates"
+      }
+    },
+    {
+      "mrn": "mrn://asset/repository/azure-devops@${ZONE}/marmot-e2e.retail.orders-service",
+      "type": "Repository",
+      "name": "orders-service",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "repository": "orders-service",
+        "repository_id": "5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60",
+        "full_name": "marmot-e2e/Retail/orders-service",
+        "disabled": false,
+        "fork": false,
+        "default_branch": "main",
+        "url": "https://dev.azure.com/marmot-e2e/Retail/_git/orders-service",
+        "remote_url": "https://marmot-e2e@dev.azure.com/marmot-e2e/Retail/_git/orders-service"
+      }
+    },
+    {
+      "mrn": "mrn://asset/repository/azure-devops@${ZONE}/marmot-e2e.retail.dbt-models",
+      "type": "Repository",
+      "name": "dbt-models",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "repository": "dbt-models",
+        "repository_id": "9d3f1b7c-2e5a-4c08-a6d9-4b7e0c1f2a39",
+        "full_name": "marmot-e2e/Retail/dbt-models",
+        "disabled": false,
+        "fork": false,
+        "default_branch": "main",
+        "url": "https://dev.azure.com/marmot-e2e/Retail/_git/dbt-models",
+        "remote_url": "https://marmot-e2e@dev.azure.com/marmot-e2e/Retail/_git/dbt-models"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/azure-devops@${ZONE}/marmot-e2e.retail.7",
+      "type": "Pipeline",
+      "name": "orders-ci",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "pipeline_id": 7,
+        "kind": "yaml",
+        "folder": "\\orders",
+        "yaml_path": "/azure-pipelines.yml",
+        "repository": "orders-service",
+        "repository_type": "TfsGit",
+        "default_branch": "main",
+        "queue_status": "enabled",
+        "created_at": "2026-01-12T09:30:00.000Z",
+        "url": "https://dev.azure.com/marmot-e2e/Retail/_build/definition?definitionId=7",
+        "resource_repositories": [
+          "Platform/pipeline-templates",
+          "marmotdata/marmot"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/azure-devops@${ZONE}/marmot-e2e.retail.8",
+      "type": "Pipeline",
+      "name": "legacy-dbt-build",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "pipeline_id": 8,
+        "kind": "classic",
+        "folder": "\\",
+        "repository": "dbt-models",
+        "repository_type": "TfsGit",
+        "default_branch": "main",
+        "queue_status": "enabled",
+        "created_at": "2025-06-02T14:00:00.000Z",
+        "url": "https://dev.azure.com/marmot-e2e/Retail/_build/definition?definitionId=8"
+      }
+    },
+    {
+      "mrn": "mrn://asset/environment/azure-devops@${ZONE}/marmot-e2e.retail.production",
+      "type": "Environment",
+      "name": "production",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": "The live web shop",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "environment_id": 3,
+        "created_at": "2026-01-15T08:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/release-pipeline/azure-devops@${ZONE}/marmot-e2e.retail.1",
+      "type": "Release Pipeline",
+      "name": "orders-release",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": "Ships the orders service",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "release_definition_id": 1,
+        "folder": "\\",
+        "created_at": "2025-09-01T12:00:00.000Z",
+        "url": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_release?definitionId=1",
+        "artifacts": [
+          "_orders-ci",
+          "_dbt-models"
+        ],
+        "stages": [
+          "Staging",
+          "Production"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/feed/azure-devops@${ZONE}/marmot-e2e.retail.retail-packages",
+      "type": "Feed",
+      "name": "retail-packages",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": "Packages the shop publishes",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "feed_id": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f",
+        "upstream_enabled": true,
+        "upstream_sources": [
+          "npmjs"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/feed/azure-devops@${ZONE}/marmot-e2e.shared-npm",
+      "type": "Feed",
+      "name": "shared-npm",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "feed_id": "d1e2f3a4-b5c6-4d7e-8f90-a1b2c3d4e5f6",
+        "upstream_enabled": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/wiki/azure-devops@${ZONE}/marmot-e2e.retail.\"retail.wiki\"",
+      "type": "Wiki",
+      "name": "Retail.wiki",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "wiki_id": "7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47",
+        "wiki_type": "projectWiki",
+        "url": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_wiki/wikis/7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/azure-devops@${ZONE}/marmot-e2e.retail.\"retail.wiki\".21",
+      "type": "Page",
+      "name": "Onboarding",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "wiki": "Retail.wiki",
+        "page_id": 21,
+        "path": "/Onboarding",
+        "url": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_wiki/wikis/7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47?pagePath=/Onboarding"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/azure-devops@${ZONE}/marmot-e2e.retail.\"retail.wiki\".22",
+      "type": "Page",
+      "name": "Local-setup",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "wiki": "Retail.wiki",
+        "page_id": 22,
+        "path": "/Onboarding/Local-setup",
+        "url": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_wiki/wikis/7f4e2a1c-6b9d-4e03-8a5f-0d2c1b9e8a47?pagePath=/Onboarding/Local-setup"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pull-request/azure-devops@${ZONE}/marmot-e2e.retail.orders-service.12",
+      "type": "Pull Request",
+      "name": "Add a refunds table",
+      "providers": [
+        "Azure DevOps"
+      ],
+      "description": "Adds refunds so finance can reconcile.",
+      "tags": [
+        "e2e",
+        "data"
+      ],
+      "metadata": {
+        "organization": "marmot-e2e",
+        "project": "Retail",
+        "repository": "orders-service",
+        "number": 12,
+        "draft": false,
+        "source_branch": "feature/refunds",
+        "target_branch": "main",
+        "url": "https://dev.azure.com/marmot-e2e/Retail/_git/orders-service/pullrequest/12",
+        "author": "Grace Hopper",
+        "created_at": "2026-03-02T09:00:00.000Z",
+        "labels": [
+          "data"
+        ],
+        "reviewers": [
+          "Ada Lovelace"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/project/azure-devops@${ZONE}/marmot-e2e.platform",
+      "target": "mrn://asset/repository/azure-devops@${ZONE}/marmot-e2e.platform.pipeline-templates",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/azure-devops@${ZONE}/marmot-e2e.retail",
+      "target": "mrn://asset/repository/azure-devops@${ZONE}/marmot-e2e.retail.dbt-models",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/azure-devops@${ZONE}/marmot-e2e.retail",
+      "target": "mrn://asset/repository/azure-devops@${ZONE}/marmot-e2e.retail.orders-service",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/azure-devops@${ZONE}/marmot-e2e.retail",
+      "target": "mrn://asset/pipeline/azure-devops@${ZONE}/marmot-e2e.retail.7",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/azure-devops@${ZONE}/marmot-e2e.retail",
+      "target": "mrn://asset/pipeline/azure-devops@${ZONE}/marmot-e2e.retail.8",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/azure-devops@${ZONE}/marmot-e2e.retail",
+      "target": "mrn://asset/environment/azure-devops@${ZONE}/marmot-e2e.retail.production",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/azure-devops@${ZONE}/marmot-e2e.retail",
+      "target": "mrn://asset/release-pipeline/azure-devops@${ZONE}/marmot-e2e.retail.1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/azure-devops@${ZONE}/marmot-e2e.retail",
+      "target": "mrn://asset/feed/azure-devops@${ZONE}/marmot-e2e.retail.retail-packages",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/azure-devops@${ZONE}/marmot-e2e.retail",
+      "target": "mrn://asset/wiki/azure-devops@${ZONE}/marmot-e2e.retail.\"retail.wiki\"",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/wiki/azure-devops@${ZONE}/marmot-e2e.retail.\"retail.wiki\"",
+      "target": "mrn://asset/page/azure-devops@${ZONE}/marmot-e2e.retail.\"retail.wiki\".21",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/page/azure-devops@${ZONE}/marmot-e2e.retail.\"retail.wiki\".21",
+      "target": "mrn://asset/page/azure-devops@${ZONE}/marmot-e2e.retail.\"retail.wiki\".22",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/repository/azure-devops@${ZONE}/marmot-e2e.retail.orders-service",
+      "target": "mrn://asset/pull-request/azure-devops@${ZONE}/marmot-e2e.retail.orders-service.12",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/azure-devops@${ZONE}/marmot-e2e.retail.7",
+      "target": "mrn://asset/environment/azure-devops@${ZONE}/marmot-e2e.retail.production",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/pipeline/azure-devops@${ZONE}/marmot-e2e.retail.7",
+      "target": "mrn://asset/release-pipeline/azure-devops@${ZONE}/marmot-e2e.retail.1",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/repository/azure-devops@${ZONE}/marmot-e2e.retail.orders-service",
+      "target": "mrn://asset/pipeline/azure-devops@${ZONE}/marmot-e2e.retail.7",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/repository/azure-devops@${ZONE}/marmot-e2e.retail.dbt-models",
+      "target": "mrn://asset/pipeline/azure-devops@${ZONE}/marmot-e2e.retail.8",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/repository/azure-devops@${ZONE}/marmot-e2e.platform.pipeline-templates",
+      "target": "mrn://asset/pipeline/azure-devops@${ZONE}/marmot-e2e.retail.7",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/repository/azure-devops@${ZONE}/marmot-e2e.retail.dbt-models",
+      "target": "mrn://asset/release-pipeline/azure-devops@${ZONE}/marmot-e2e.retail.1",
+      "type": "FEEDS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/repository/github/marmotdata.marmot",
+      "target": "mrn://asset/pipeline/azure-devops@${ZONE}/marmot-e2e.retail.7",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 15,
+    "lineage_created": 18
+  }
+}

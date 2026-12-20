@@ -1,0 +1,60 @@
+{
+  "mappings": [
+    {
+      "name": "repos Retail without dbt-models",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/Retail/_apis/git/repositories",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 1,
+          "value": [
+            {
+              "id": "5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60",
+              "name": "orders-service",
+              "url": "https://dev.azure.com/marmot-e2e/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15/_apis/git/repositories/5a0e9c2b-7d14-4f6a-8b3e-1c2d9f8e7a60",
+              "project": {
+                "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+                "name": "Retail",
+                "state": "wellFormed",
+                "visibility": "private"
+              },
+              "defaultBranch": "refs/heads/main",
+              "size": 48213,
+              "remoteUrl": "https://marmot-e2e@dev.azure.com/marmot-e2e/Retail/_git/orders-service",
+              "sshUrl": "git@ssh.dev.azure.com:v3/marmot-e2e/Retail/orders-service",
+              "webUrl": "https://dev.azure.com/marmot-e2e/Retail/_git/orders-service",
+              "isDisabled": false,
+              "isInMaintenance": false
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

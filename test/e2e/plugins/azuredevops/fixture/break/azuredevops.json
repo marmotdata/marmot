@@ -1,0 +1,123 @@
+{
+  "mappings": [
+    {
+      "name": "projects with another description",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/_apis/projects",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "$top": {
+            "equalTo": "100"
+          },
+          "continuationToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "count": 2,
+          "value": [
+            {
+              "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+              "name": "Retail",
+              "url": "https://dev.azure.com/marmot-e2e/_apis/projects/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+              "state": "wellFormed",
+              "revision": 11,
+              "visibility": "private",
+              "lastUpdateTime": "2026-03-01T10:00:00.000Z",
+              "description": "A different description"
+            },
+            {
+              "id": "8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84",
+              "name": "Platform",
+              "url": "https://dev.azure.com/marmot-e2e/_apis/projects/8e2b6d4a-1c9f-4a37-b5e0-6f3d2a1c9b84",
+              "state": "wellFormed",
+              "revision": 11,
+              "visibility": "private",
+              "lastUpdateTime": "2026-03-01T10:00:00.000Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "project Retail with another description",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "dev.azure.com"
+        },
+        "urlPath": "/marmot-e2e/_apis/projects/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-entra-token"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "api-version": {
+            "equalTo": "7.1"
+          },
+          "includeCapabilities": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+          "name": "Retail",
+          "url": "https://dev.azure.com/marmot-e2e/_apis/projects/3c7a1f0e-5b2d-4e8a-9f61-2d4b8c0e7a15",
+          "state": "wellFormed",
+          "revision": 11,
+          "visibility": "private",
+          "lastUpdateTime": "2026-03-01T10:00:00.000Z",
+          "description": "A different description",
+          "capabilities": {
+            "versioncontrol": {
+              "sourceControlType": "Git",
+              "gitEnabled": "True",
+              "tfvcEnabled": "False"
+            },
+            "processTemplate": {
+              "templateName": "Agile",
+              "templateTypeId": "adcc42ab-9882-485e-a3ed-7678f01f66bc"
+            }
+          },
+          "defaultTeam": {
+            "id": "e1f2a3b4-c5d6-4e7f-8091-a2b3c4d5e6f7",
+            "name": "Retail Team",
+            "url": "https://dev.azure.com/x"
+          }
+        }
+      }
+    }
+  ]
+}

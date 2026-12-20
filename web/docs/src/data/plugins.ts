@@ -80,6 +80,12 @@ export const plugins: Plugin[] = [
     icon: "logos:azure-icon",
   },
   {
+    id: "azuredevops",
+    name: "Azure DevOps",
+    description: "Discover projects, Git repositories, pipelines, environments, wikis and pull requests from Azure DevOps, with lineage from repositories to pipelines and environments",
+    icon: "devicon:azuredevops",
+  },
+  {
     id: "bigquery",
     name: "BigQuery",
     description: "Discover datasets and tables from Google BigQuery projects",
