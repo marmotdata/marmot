@@ -1,0 +1,88 @@
+{
+  "mappings": [
+    {
+      "name": "feature flags without pricing-test",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/feature_flags/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 1,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": 401,
+              "name": "New checkout flow",
+              "key": "new-checkout",
+              "active": true,
+              "archived": false,
+              "deleted": false,
+              "version": 3,
+              "tags": [
+                "checkout"
+              ],
+              "created_at": "2025-06-01T00:00:00Z",
+              "created_by": {
+                "id": 2,
+                "uuid": "0190-u2",
+                "distinct_id": "d-2",
+                "first_name": "Grace",
+                "last_name": "Hopper",
+                "email": "grace@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "updated_at": "2026-12-01T00:00:00Z",
+              "status": "ACTIVE",
+              "filters": {
+                "groups": [
+                  {
+                    "properties": [
+                      {
+                        "key": "email",
+                        "value": "vip@customer.example",
+                        "type": "person",
+                        "operator": "exact"
+                      }
+                    ],
+                    "rollout_percentage": 100
+                  },
+                  {
+                    "properties": [],
+                    "rollout_percentage": 25
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

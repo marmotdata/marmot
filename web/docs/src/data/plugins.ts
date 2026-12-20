@@ -635,6 +635,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/PostgreSQL",
   },
   {
+    id: "posthog",
+    name: "PostHog",
+    description: "Discover events, properties, insights, dashboards, cohorts, feature flags and warehouse tables from PostHog, with lineage from events to dashboards",
+    icon: "simple-icons:posthog",
+  },
+  {
     id: "powerbi",
     name: "Power BI",
     description: "Discover workspaces, semantic models, reports, dashboards and dataflows from Power BI, with lineage from the tables they read",

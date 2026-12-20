@@ -1502,6 +1502,18 @@
         "mcr.microsoft.com/azure-storage/azurite@sha256:c26024d62bf4a5b88a40968afd217234c00e1fc9a4790dc6105d1ca7979f6eec # mcr.microsoft.com/azure-storage/azurite:3.38.0"
       ],
       "notes": "heavy; periodic. Official Service Bus emulator 2.0.1 (215 MB image, about 130 MB resident; free, ACCEPT_EULA) needs SQL Server, here the image the mssql test already pulls (478 MB compressed), capped at 1.5 GB and about 900 MB resident, so about 3 GB of limits in all. The plugin's connection string path over the emulator's management endpoint, with a subscription deleted for the removal step. The emulator serves no Azure Resource Manager API and reports no per-kind message counts, so the Resource Manager path, the tools' Resource Manager writes and the dead-letter trigger are covered by unit tests against fakes of the published REST shapes; the disable and enable tools were also run against this emulator"
+    },
+    "posthog": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "PostHog REST API fake from its published OpenAPI 3.1 schema (us.posthog.com/api/schema/); self-hosted PostHog is far too heavy for CI; the test uses the default host us.posthog.com, so the plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
+      "proxy": true
     }
   },
   "suites": {

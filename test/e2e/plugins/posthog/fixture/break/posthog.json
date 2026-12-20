@@ -1,0 +1,114 @@
+{
+  "mappings": [
+    {
+      "name": "event definitions page 1, broken",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/event_definitions/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "ordering": {
+            "equalTo": "name"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 3,
+          "next": "https://us.posthog.com/api/projects/12345/event_definitions/?limit=100&offset=2&ordering=name",
+          "previous": null,
+          "results": [
+            {
+              "id": "0188a1b2-0000-7000-8000-000000000001",
+              "name": "$pageview",
+              "owner": {
+                "id": 1,
+                "uuid": "0190-u1",
+                "distinct_id": "d-1",
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "ada@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "description": "Broken on purpose",
+              "tags": [
+                "core"
+              ],
+              "created_at": "2025-01-10T09:00:00Z",
+              "updated_at": "2025-01-10T09:00:00Z",
+              "updated_by": null,
+              "last_seen_at": "2026-12-20T08:00:00Z",
+              "last_updated_at": "2025-01-10T09:00:00Z",
+              "verified": true,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "scheduled_deletion_at": null,
+              "enforcement_mode": "allow",
+              "primary_property": null,
+              "is_action": false,
+              "action_id": 0,
+              "is_calculating": false,
+              "last_calculated_at": "2025-01-10T09:00:00Z",
+              "created_by": null,
+              "post_to_slack": false,
+              "default_columns": [],
+              "media_preview_urls": [],
+              "query_usage": null
+            },
+            {
+              "id": "0188a1b2-0000-7000-8000-000000000002",
+              "name": "Signed Up",
+              "owner": null,
+              "description": null,
+              "tags": [],
+              "created_at": "2025-02-01T10:00:00Z",
+              "updated_at": "2025-02-01T10:00:00Z",
+              "updated_by": null,
+              "last_seen_at": "2026-12-20T08:00:00Z",
+              "last_updated_at": "2025-02-01T10:00:00Z",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": null,
+              "scheduled_deletion_at": null,
+              "enforcement_mode": "allow",
+              "primary_property": null,
+              "is_action": false,
+              "action_id": 0,
+              "is_calculating": false,
+              "last_calculated_at": "2025-02-01T10:00:00Z",
+              "created_by": null,
+              "post_to_slack": false,
+              "default_columns": [],
+              "media_preview_urls": [],
+              "query_usage": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

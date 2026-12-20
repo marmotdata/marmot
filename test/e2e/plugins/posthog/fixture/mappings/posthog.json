@@ -1,0 +1,1856 @@
+{
+  "mappings": [
+    {
+      "name": "organizations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/organizations/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 1,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": "0190a0b4-0000-7000-8000-00000000000a",
+              "name": "Kelp Labs",
+              "slug": "kelp",
+              "logo_media_id": null,
+              "membership_level": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "projects",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/organizations/0190a0b4-0000-7000-8000-00000000000a/projects/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 2,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": 12345,
+              "uuid": "0190-web",
+              "organization": "0190a0b4-0000-7000-8000-00000000000a",
+              "project_id": 12345,
+              "api_token": "phc_e2e_public",
+              "name": "Web app",
+              "completed_snippet_onboarding": true,
+              "has_completed_onboarding_for": null,
+              "ingested_event": true,
+              "is_demo": false,
+              "timezone": "Europe/London",
+              "access_control": false,
+              "tags": [
+                "production"
+              ]
+            },
+            {
+              "id": 67890,
+              "uuid": "0190-sbx",
+              "organization": "0190a0b4-0000-7000-8000-00000000000a",
+              "project_id": 67890,
+              "api_token": "phc_e2e_sbx",
+              "name": "Sandbox",
+              "completed_snippet_onboarding": false,
+              "has_completed_onboarding_for": null,
+              "ingested_event": false,
+              "is_demo": false,
+              "timezone": "UTC",
+              "access_control": false,
+              "tags": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "event definitions page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/event_definitions/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "ordering": {
+            "equalTo": "name"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 3,
+          "next": "https://us.posthog.com/api/projects/12345/event_definitions/?limit=100&offset=2&ordering=name",
+          "previous": null,
+          "results": [
+            {
+              "id": "0188a1b2-0000-7000-8000-000000000001",
+              "name": "$pageview",
+              "owner": {
+                "id": 1,
+                "uuid": "0190-u1",
+                "distinct_id": "d-1",
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "ada@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "description": "A page was viewed",
+              "tags": [
+                "core"
+              ],
+              "created_at": "2025-01-10T09:00:00Z",
+              "updated_at": "2025-01-10T09:00:00Z",
+              "updated_by": null,
+              "last_seen_at": "2026-12-20T08:00:00Z",
+              "last_updated_at": "2025-01-10T09:00:00Z",
+              "verified": true,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "scheduled_deletion_at": null,
+              "enforcement_mode": "allow",
+              "primary_property": null,
+              "is_action": false,
+              "action_id": 0,
+              "is_calculating": false,
+              "last_calculated_at": "2025-01-10T09:00:00Z",
+              "created_by": null,
+              "post_to_slack": false,
+              "default_columns": [],
+              "media_preview_urls": [],
+              "query_usage": null
+            },
+            {
+              "id": "0188a1b2-0000-7000-8000-000000000002",
+              "name": "Signed Up",
+              "owner": null,
+              "description": null,
+              "tags": [],
+              "created_at": "2025-02-01T10:00:00Z",
+              "updated_at": "2025-02-01T10:00:00Z",
+              "updated_by": null,
+              "last_seen_at": "2026-12-20T08:00:00Z",
+              "last_updated_at": "2025-02-01T10:00:00Z",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": null,
+              "scheduled_deletion_at": null,
+              "enforcement_mode": "allow",
+              "primary_property": null,
+              "is_action": false,
+              "action_id": 0,
+              "is_calculating": false,
+              "last_calculated_at": "2025-02-01T10:00:00Z",
+              "created_by": null,
+              "post_to_slack": false,
+              "default_columns": [],
+              "media_preview_urls": [],
+              "query_usage": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "event definitions page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/event_definitions/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "ordering": {
+            "equalTo": "name"
+          },
+          "offset": {
+            "equalTo": "2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 3,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": "0188a1b2-0000-7000-8000-000000000003",
+              "name": "checkout completed",
+              "owner": {
+                "id": 2,
+                "uuid": "0190-u2",
+                "distinct_id": "d-2",
+                "first_name": "Grace",
+                "last_name": "Hopper",
+                "email": "grace@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "description": "Order paid",
+              "tags": [],
+              "created_at": "2025-03-01T11:00:00Z",
+              "updated_at": "2025-03-01T11:00:00Z",
+              "updated_by": null,
+              "last_seen_at": "2026-12-20T08:00:00Z",
+              "last_updated_at": "2025-03-01T11:00:00Z",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "scheduled_deletion_at": null,
+              "enforcement_mode": "allow",
+              "primary_property": null,
+              "is_action": false,
+              "action_id": 0,
+              "is_calculating": false,
+              "last_calculated_at": "2025-03-01T11:00:00Z",
+              "created_by": null,
+              "post_to_slack": false,
+              "default_columns": [],
+              "media_preview_urls": [],
+              "query_usage": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "properties of $pageview",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/property_definitions/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "type": {
+            "equalTo": "event"
+          },
+          "event_names": {
+            "equalTo": "[\"$pageview\"]"
+          },
+          "filter_by_event_names": {
+            "equalTo": "true"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 2,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": "pd-$current_url",
+              "name": "$current_url",
+              "description": "Page URL",
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "String",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            },
+            {
+              "id": "pd-$browser",
+              "name": "$browser",
+              "description": null,
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "String",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "properties of Signed Up",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/property_definitions/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "type": {
+            "equalTo": "event"
+          },
+          "event_names": {
+            "equalTo": "[\"Signed Up\"]"
+          },
+          "filter_by_event_names": {
+            "equalTo": "true"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 2,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": "pd-plan",
+              "name": "plan",
+              "description": null,
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "String",
+              "verified": true,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            },
+            {
+              "id": "pd-$browser",
+              "name": "$browser",
+              "description": null,
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "String",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "properties of checkout completed",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/property_definitions/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "type": {
+            "equalTo": "event"
+          },
+          "event_names": {
+            "equalTo": "[\"checkout completed\"]"
+          },
+          "filter_by_event_names": {
+            "equalTo": "true"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 2,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": "pd-revenue",
+              "name": "revenue",
+              "description": "Order value in GBP",
+              "tags": [],
+              "is_numerical": true,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "Numeric",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            },
+            {
+              "id": "pd-currency",
+              "name": "currency",
+              "description": null,
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": null,
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "event properties",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/property_definitions/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "type": {
+            "equalTo": "event"
+          },
+          "event_names": {
+            "absent": true
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 5,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": "pd-revenue",
+              "name": "revenue",
+              "description": "Order value in GBP",
+              "tags": [],
+              "is_numerical": true,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "Numeric",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            },
+            {
+              "id": "pd-plan",
+              "name": "plan",
+              "description": null,
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "String",
+              "verified": true,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            },
+            {
+              "id": "pd-currency",
+              "name": "currency",
+              "description": null,
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": null,
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            },
+            {
+              "id": "pd-$current_url",
+              "name": "$current_url",
+              "description": "Page URL",
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "String",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            },
+            {
+              "id": "pd-$browser",
+              "name": "$browser",
+              "description": null,
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "String",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "person properties",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/property_definitions/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "type": {
+            "equalTo": "person"
+          },
+          "event_names": {
+            "absent": true
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 3,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": "pd-signup_date",
+              "name": "signup_date",
+              "description": null,
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "DateTime",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            },
+            {
+              "id": "pd-email",
+              "name": "email",
+              "description": "Work email",
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "String",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            },
+            {
+              "id": "pd-plan_tier",
+              "name": "plan_tier",
+              "description": null,
+              "tags": [],
+              "is_numerical": false,
+              "updated_at": null,
+              "updated_by": null,
+              "is_seen_on_filtered_events": null,
+              "property_type": "String",
+              "verified": false,
+              "verified_at": null,
+              "verified_by": null,
+              "hidden": false,
+              "warehouse_origin": null,
+              "type": null,
+              "group_type_index": null,
+              "query_usage": null,
+              "example_values": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dashboards",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/dashboards/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 2,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": 201,
+              "name": "Growth",
+              "description": "Weekly growth numbers",
+              "pinned": true,
+              "created_at": "2025-04-01T00:00:00Z",
+              "created_by": {
+                "id": 1,
+                "uuid": "0190-u1",
+                "distinct_id": "d-1",
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "ada@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "last_accessed_at": null,
+              "last_viewed_at": null,
+              "folder": null,
+              "file_system_id": null,
+              "file_system_path": null,
+              "is_shared": false,
+              "deleted": false,
+              "creation_mode": "default",
+              "tags": [
+                "growth"
+              ],
+              "user_access_level": "editor",
+              "last_refresh": null,
+              "team_id": 12345
+            },
+            {
+              "id": 202,
+              "name": "Product",
+              "description": "",
+              "pinned": false,
+              "created_at": "2025-04-02T00:00:00Z",
+              "created_by": {
+                "id": 2,
+                "uuid": "0190-u2",
+                "distinct_id": "d-2",
+                "first_name": "Grace",
+                "last_name": "Hopper",
+                "email": "grace@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "last_accessed_at": null,
+              "last_viewed_at": null,
+              "folder": null,
+              "file_system_id": null,
+              "file_system_path": null,
+              "is_shared": false,
+              "deleted": false,
+              "creation_mode": "default",
+              "tags": [],
+              "user_access_level": "editor",
+              "last_refresh": null,
+              "team_id": 12345
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "insights",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/insights/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "basic": {
+            "equalTo": "true"
+          },
+          "saved": {
+            "equalTo": "true"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 4,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": 101,
+              "short_id": "AbC12xYz",
+              "name": "Weekly pageviews",
+              "derived_name": null,
+              "query": {
+                "kind": "InsightVizNode",
+                "source": {
+                  "kind": "TrendsQuery",
+                  "series": [
+                    {
+                      "kind": "EventsNode",
+                      "event": "$pageview",
+                      "math": "total"
+                    },
+                    {
+                      "kind": "ActionsNode",
+                      "id": 5
+                    }
+                  ]
+                }
+              },
+              "dashboards": [
+                201
+              ],
+              "dashboard_tiles": [
+                {
+                  "id": 1,
+                  "dashboard_id": 201,
+                  "deleted": false
+                }
+              ],
+              "description": "Pageviews per week",
+              "last_refresh": "2026-12-20T06:00:00Z",
+              "refreshing": false,
+              "saved": true,
+              "tags": [
+                "growth"
+              ],
+              "updated_at": "2025-04-03T00:00:00Z",
+              "created_by": {
+                "id": 1,
+                "uuid": "0190-u1",
+                "distinct_id": "d-1",
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "ada@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "created_at": "2025-04-03T00:00:00Z",
+              "last_modified_at": "2025-04-03T00:00:00Z",
+              "favorited": false,
+              "user_access_level": "editor",
+              "last_viewed_at": "2026-12-19T00:00:00Z",
+              "search_match_type": null
+            },
+            {
+              "id": 102,
+              "short_id": "FuNn3l01",
+              "name": null,
+              "derived_name": "Signed Up to checkout completed",
+              "query": {
+                "kind": "InsightVizNode",
+                "source": {
+                  "kind": "FunnelsQuery",
+                  "series": [
+                    {
+                      "kind": "EventsNode",
+                      "event": "Signed Up"
+                    },
+                    {
+                      "kind": "EventsNode",
+                      "event": "checkout completed"
+                    }
+                  ]
+                }
+              },
+              "dashboards": [
+                201
+              ],
+              "dashboard_tiles": [
+                {
+                  "id": 2,
+                  "dashboard_id": 201,
+                  "deleted": false
+                },
+                {
+                  "id": 3,
+                  "dashboard_id": 202,
+                  "deleted": true
+                }
+              ],
+              "description": null,
+              "last_refresh": "2026-12-20T06:00:00Z",
+              "refreshing": false,
+              "saved": true,
+              "tags": [],
+              "updated_at": "2025-04-04T00:00:00Z",
+              "created_by": null,
+              "created_at": "2025-04-04T00:00:00Z",
+              "last_modified_at": "2025-04-04T00:00:00Z",
+              "favorited": false,
+              "user_access_level": "editor",
+              "last_viewed_at": "2026-12-19T00:00:00Z",
+              "search_match_type": null
+            },
+            {
+              "id": 103,
+              "short_id": "SqL00001",
+              "name": "Revenue by plan",
+              "derived_name": null,
+              "query": {
+                "kind": "DataVisualizationNode",
+                "source": {
+                  "kind": "HogQLQuery",
+                  "query": "select properties.plan, sum(properties.revenue) from events group by 1"
+                }
+              },
+              "dashboards": [],
+              "dashboard_tiles": [],
+              "description": null,
+              "last_refresh": "2026-12-20T06:00:00Z",
+              "refreshing": false,
+              "saved": true,
+              "tags": [],
+              "updated_at": "2025-04-05T00:00:00Z",
+              "created_by": {
+                "id": 2,
+                "uuid": "0190-u2",
+                "distinct_id": "d-2",
+                "first_name": "Grace",
+                "last_name": "Hopper",
+                "email": "grace@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "created_at": "2025-04-05T00:00:00Z",
+              "last_modified_at": "2025-04-05T00:00:00Z",
+              "favorited": false,
+              "user_access_level": "editor",
+              "last_viewed_at": "2026-12-19T00:00:00Z",
+              "search_match_type": null
+            },
+            {
+              "id": 104,
+              "short_id": "ReTn0001",
+              "name": "Retention",
+              "derived_name": null,
+              "query": {
+                "kind": "InsightVizNode",
+                "source": {
+                  "kind": "RetentionQuery",
+                  "retentionFilter": {
+                    "targetEntity": {
+                      "id": "Signed Up",
+                      "name": "Signed Up",
+                      "type": "events"
+                    },
+                    "returningEntity": {
+                      "id": "$pageview",
+                      "type": "events"
+                    }
+                  },
+                  "properties": [
+                    {
+                      "kind": "EventsNode",
+                      "event": "legacy_event"
+                    }
+                  ]
+                }
+              },
+              "dashboards": [
+                202
+              ],
+              "dashboard_tiles": [
+                {
+                  "id": 4,
+                  "dashboard_id": 202,
+                  "deleted": false
+                }
+              ],
+              "description": null,
+              "last_refresh": "2026-12-20T06:00:00Z",
+              "refreshing": false,
+              "saved": true,
+              "tags": [],
+              "updated_at": "2025-04-06T00:00:00Z",
+              "created_by": {
+                "id": 2,
+                "uuid": "0190-u2",
+                "distinct_id": "d-2",
+                "first_name": "Grace",
+                "last_name": "Hopper",
+                "email": "grace@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "created_at": "2025-04-06T00:00:00Z",
+              "last_modified_at": "2025-04-06T00:00:00Z",
+              "favorited": false,
+              "user_access_level": "editor",
+              "last_viewed_at": "2026-12-19T00:00:00Z",
+              "search_match_type": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cohorts",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/cohorts/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "basic": {
+            "equalTo": "true"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 2,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": 301,
+              "name": "Power users",
+              "description": "Active 5 of 7 days",
+              "deleted": false,
+              "version": 4,
+              "pending_version": null,
+              "is_calculating": false,
+              "created_by": {
+                "id": 1,
+                "uuid": "0190-u1",
+                "distinct_id": "d-1",
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "ada@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "created_at": "2025-05-01T00:00:00Z",
+              "last_calculation": "2026-12-20T05:00:00Z",
+              "errors_calculating": 0,
+              "count": 1234,
+              "is_static": false,
+              "cohort_type": "behavioral"
+            },
+            {
+              "id": 302,
+              "name": "Beta list",
+              "description": "",
+              "deleted": false,
+              "version": null,
+              "pending_version": null,
+              "is_calculating": false,
+              "created_by": {
+                "id": 2,
+                "uuid": "0190-u2",
+                "distinct_id": "d-2",
+                "first_name": "Grace",
+                "last_name": "Hopper",
+                "email": "grace@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "created_at": "2025-05-02T00:00:00Z",
+              "last_calculation": null,
+              "errors_calculating": 0,
+              "count": 40,
+              "is_static": true,
+              "cohort_type": "static"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "feature flags",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/feature_flags/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 2,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": 401,
+              "name": "New checkout flow",
+              "key": "new-checkout",
+              "active": true,
+              "archived": false,
+              "deleted": false,
+              "version": 3,
+              "tags": [
+                "checkout"
+              ],
+              "created_at": "2025-06-01T00:00:00Z",
+              "created_by": {
+                "id": 2,
+                "uuid": "0190-u2",
+                "distinct_id": "d-2",
+                "first_name": "Grace",
+                "last_name": "Hopper",
+                "email": "grace@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "updated_at": "2026-12-01T00:00:00Z",
+              "status": "ACTIVE",
+              "filters": {
+                "groups": [
+                  {
+                    "properties": [
+                      {
+                        "key": "email",
+                        "value": "vip@customer.example",
+                        "type": "person",
+                        "operator": "exact"
+                      }
+                    ],
+                    "rollout_percentage": 100
+                  },
+                  {
+                    "properties": [],
+                    "rollout_percentage": 25
+                  }
+                ]
+              }
+            },
+            {
+              "id": 402,
+              "name": "",
+              "key": "pricing-test",
+              "active": false,
+              "archived": false,
+              "deleted": false,
+              "version": 1,
+              "tags": [],
+              "created_at": "2025-06-02T00:00:00Z",
+              "created_by": {
+                "id": 1,
+                "uuid": "0190-u1",
+                "distinct_id": "d-1",
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "ada@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "updated_at": null,
+              "status": "STALE",
+              "filters": {
+                "groups": [
+                  {
+                    "properties": [],
+                    "rollout_percentage": null
+                  }
+                ],
+                "multivariate": {
+                  "variants": [
+                    {
+                      "key": "control",
+                      "rollout_percentage": 50
+                    },
+                    {
+                      "key": "test",
+                      "rollout_percentage": 50
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "warehouse sources",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/external_data_sources/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "include_schemas": {
+            "equalTo": "false"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 2,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": "src-pg",
+              "created_at": "2025-07-01T00:00:00Z",
+              "source_type": "Postgres",
+              "status": "Completed",
+              "prefix": "shop",
+              "description": null,
+              "job_inputs": {
+                "host": "PG.Internal",
+                "port": "6543",
+                "database": "shop",
+                "schema": "public",
+                "user": "posthog",
+                "password": null
+              }
+            },
+            {
+              "id": "src-stripe",
+              "created_at": "2025-07-02T00:00:00Z",
+              "source_type": "Stripe",
+              "status": "Completed",
+              "prefix": null,
+              "description": null,
+              "job_inputs": {
+                "stripe_account_id": "acct_1"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "warehouse tables",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/warehouse_tables/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 3,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": "tbl-1",
+              "deleted": false,
+              "name": "shop_orders",
+              "hogql_name": "shop.orders",
+              "format": "Delta",
+              "created_at": "2025-07-01T01:00:00Z",
+              "url_pattern": "",
+              "credential": null,
+              "columns": [
+                {
+                  "key": "id",
+                  "name": "id",
+                  "type": "integer",
+                  "schema_valid": true,
+                  "fields": null,
+                  "table": null,
+                  "chain": null
+                },
+                {
+                  "key": "total",
+                  "name": "total",
+                  "type": "float",
+                  "schema_valid": true,
+                  "fields": null,
+                  "table": null,
+                  "chain": null
+                }
+              ],
+              "external_data_source": {
+                "id": "src-pg",
+                "created_at": "2025-07-01T00:00:00Z",
+                "created_by": null,
+                "status": "Completed",
+                "source_type": "Postgres"
+              },
+              "external_schema": {
+                "id": "sch-1",
+                "name": "orders"
+              }
+            },
+            {
+              "id": "tbl-2",
+              "deleted": false,
+              "name": "stripe_charge",
+              "hogql_name": "stripe.charge",
+              "format": "Delta",
+              "created_at": "2025-07-02T01:00:00Z",
+              "url_pattern": "",
+              "credential": null,
+              "columns": [
+                {
+                  "key": "id",
+                  "name": "id",
+                  "type": "string",
+                  "schema_valid": true,
+                  "fields": null,
+                  "table": null,
+                  "chain": null
+                }
+              ],
+              "external_data_source": {
+                "id": "src-stripe",
+                "created_at": "2025-07-02T00:00:00Z",
+                "created_by": null,
+                "status": "Completed",
+                "source_type": "Stripe"
+              },
+              "external_schema": {
+                "id": "sch-2",
+                "name": "Charge"
+              }
+            },
+            {
+              "id": "tbl-3",
+              "deleted": false,
+              "name": "s3_clicks",
+              "hogql_name": "s3_clicks",
+              "format": "Parquet",
+              "created_at": "2025-07-03T00:00:00Z",
+              "url_pattern": "https://kelp-raw.s3.eu-west-1.amazonaws.com/clicks/*.parquet",
+              "credential": {
+                "id": "cred-1",
+                "created_at": "2025-07-03T00:00:00Z",
+                "access_key": "AKIAE2EEXAMPLE",
+                "access_secret": ""
+              },
+              "columns": [
+                {
+                  "key": "ts",
+                  "name": "ts",
+                  "type": "datetime",
+                  "schema_valid": true,
+                  "fields": null,
+                  "table": null,
+                  "chain": null
+                }
+              ],
+              "external_data_source": null,
+              "external_schema": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "saved views",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/warehouse_saved_queries/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "page": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 2,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": "view-1",
+              "deleted": false,
+              "name": "order_facts",
+              "tags": [
+                "finance"
+              ],
+              "created_by": {
+                "id": 2,
+                "uuid": "0190-u2",
+                "distinct_id": "d-2",
+                "first_name": "Grace",
+                "last_name": "Hopper",
+                "email": "grace@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "created_at": "2025-07-10T00:00:00Z",
+              "description": "Orders joined with charges",
+              "sync_frequency": "24hour",
+              "columns": [
+                {
+                  "key": "id",
+                  "name": "id",
+                  "type": "integer",
+                  "schema_valid": true,
+                  "fields": null,
+                  "table": null,
+                  "chain": null
+                }
+              ],
+              "status": "Completed",
+              "last_run_at": "2026-12-20T00:00:00Z",
+              "is_materialized": true,
+              "is_test": false
+            },
+            {
+              "id": "view-2",
+              "deleted": false,
+              "name": "tmp_check",
+              "tags": [],
+              "created_by": {
+                "id": 1,
+                "uuid": "0190-u1",
+                "distinct_id": "d-1",
+                "first_name": "Ada",
+                "last_name": "Lovelace",
+                "email": "ada@kelp.example",
+                "type": "human",
+                "hedgehog_config": null
+              },
+              "created_at": "2026-12-19T00:00:00Z",
+              "description": "",
+              "sync_frequency": null,
+              "columns": [],
+              "status": null,
+              "last_run_at": null,
+              "is_materialized": false,
+              "is_test": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "order_facts parents",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/warehouse_saved_queries/view-1/ancestors/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": "{\"level\":1}"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "ancestors": [
+            "tbl-2",
+            "tbl-1",
+            "0190-gone"
+          ]
+        }
+      }
+    },
+    {
+      "name": "batch exports",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "us.posthog.com"
+        },
+        "urlPath": "/api/projects/12345/batch_exports/",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer phx_e2e_key"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "count": 3,
+          "next": null,
+          "previous": null,
+          "results": [
+            {
+              "id": "be-1",
+              "team_id": 12345,
+              "name": "Events to Snowflake",
+              "model": "events",
+              "interval": "hour",
+              "paused": false,
+              "created_at": "2025-08-01T00:00:00Z",
+              "last_updated_at": "2026-12-01T00:00:00Z",
+              "destination": {
+                "type": "Snowflake",
+                "config": {
+                  "account": "kelp",
+                  "database": "analytics",
+                  "schema": "posthog",
+                  "table_name": "events",
+                  "warehouse": "wh",
+                  "user": "posthog"
+                }
+              },
+              "latest_runs": [
+                {
+                  "id": "run-2",
+                  "status": "Running"
+                },
+                {
+                  "id": "run-1",
+                  "status": "Failed",
+                  "latest_error": "insufficient privileges"
+                }
+              ]
+            },
+            {
+              "id": "be-2",
+              "team_id": 12345,
+              "name": "Persons to S3",
+              "model": "persons",
+              "interval": "day",
+              "paused": true,
+              "created_at": "2025-08-02T00:00:00Z",
+              "last_updated_at": "2026-12-01T00:00:00Z",
+              "destination": {
+                "type": "AwsS3",
+                "config": {
+                  "bucket_name": "kelp-exports",
+                  "region": "eu-west-1",
+                  "prefix": "persons/"
+                }
+              },
+              "latest_runs": []
+            },
+            {
+              "id": "be-3",
+              "team_id": 12345,
+              "name": "Webhook",
+              "model": "events",
+              "interval": "hour",
+              "paused": false,
+              "created_at": "2025-08-03T00:00:00Z",
+              "last_updated_at": "2026-12-01T00:00:00Z",
+              "destination": {
+                "type": "HTTP",
+                "config": {
+                  "url": "https://hooks.kelp.example"
+                }
+              },
+              "latest_runs": []
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

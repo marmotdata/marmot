@@ -1,0 +1,837 @@
+{
+  "plugin": "posthog",
+  "trace": [
+    "plugins/posthog/posthog/client.go: host defaults to us -> https://us.posthog.com; every request sends Authorization: Bearer <api_key> and Accept: application/json; list() sends limit=<page_size, default 100>, counts offset itself (absent on the first page) and stops when next is null; listPages (saved queries) sends no query on page 1; the test reaches the fake through the stack's HTTPS proxy",
+    "source.go projects: GET /api/organizations/ then /api/organizations/<org>/projects/; projects filter [Web app] keeps 12345 and drops Sandbox (67890), so nothing under /api/projects/67890/ is requested",
+    "source.go discoverProject: Project asset AssetMRN(Project, PostHog, 12345), name, tags = config tags then PostHog tags sorted; metadata project_id, uuid, organization (org name), timezone",
+    "source.go discoverEvents: GET event_definitions/?ordering=name (two pages); sorted by name; MRN AssetMRN(Event, PostHog, 12345, definition id); description from description; metadata definition_id, project_id, event_name, verified, hidden (null -> false), owner/owners = owner first+last name (never email), created_at; last_seen_at is left out; include_event_properties defaults true: one GET property_definitions/?type=event&event_names=[\"<name>\"]&filter_by_event_names=true per event -> columns sorted by name {column_name, data_type: property_type or unknown (Numeric when is_numerical), is_nullable: true, description when set, verified when true}",
+    "source.go property schemas: GET property_definitions/?type=event and ?type=person (no event_names) -> Event Properties / Person Properties assets AssetMRN(<type>, PostHog, 12345), names 'Event properties'/'Person properties', metadata project_id, property_type",
+    "source.go dashboards: GET dashboards/; MRN (Dashboard, 12345, id); description, tags, owner = created_by name, created_at; pinned is left out",
+    "source.go insights: GET insights/?basic=true&saved=true; MRN (Insight, 12345, numeric id); name or derived_name; insightquery.go queryKind looks through InsightVizNode/DataVisualizationNode; queryEvents collects EventsNode events and retention target/returning entities of type events, sorted (104 adds legacy_event, which is not a catalogued event so it draws no edge); event FEEDS insight for each catalogued event; insight FEEDS dashboard for each tile not deleted (102's tile on 202 is deleted)",
+    "source.go cohorts: GET cohorts/?basic=true; cohort_kind static|dynamic from is_static, cohort_type, owner, created_at; count drifts and is left out",
+    "source.go feature flags: GET feature_flags/; MRN (Feature Flag, 12345, key); name = key, description = flag name field when set; metadata flag_id, key, active, flag_type, variants when multivariate, rollout_summary from rollout percentages (null -> 100) and filter counts only, owner, created_at",
+    "source.go discoverWarehouse: GET external_data_sources/?include_schemas=false (only host, port, database, schema read from job_inputs); GET warehouse_tables/ sorted by name, MRN (Table, 12345, name), metadata table_id, format, source_type/source_id/source_table when synced, columns name/type is_nullable true; mrn.go sourceTable Postgres -> table/postgresql shop.public.orders with host hint pg.internal:6543, which no zone owns, so Marmot records it with no zone and the FEEDS edge is unresolved; Stripe has no Marmot table; s3_clicks url_pattern -> bucketFromURL bucket/s3/kelp-raw (not catalogued: unresolved)",
+    "source.go saved views: GET warehouse_saved_queries/; tmp_check is_test is skipped; MRN (View, 12345, name), materialized, sync_frequency, owner, created_at, tags; POST .../view-1/ancestors/ {level:1} -> tbl-1, tbl-2 FEED the view; the unknown id draws nothing",
+    "source.go batch exports: GET batch_exports/; MRN (Batch Export, 12345, id), metadata model, interval, destination_type, paused, created_at; latest_runs are left out; mrn.go exportDestination Snowflake -> table/snowflake analytics.posthog.events and AwsS3 -> bucket/s3/kelp-exports (both uncatalogued: unresolved PRODUCES); HTTP has none",
+    "every child of the project gets CONTAINS from it (22 edges); 10 FEEDS between catalogued assets; 4 unresolved"
+  ],
+  "run": {
+    "assets_created": 23,
+    "lineage_created": 32
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/project/posthog@${ZONE}/12345",
+      "type": "Project",
+      "name": "Web app",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e",
+        "production"
+      ],
+      "metadata": {
+        "project_id": 12345,
+        "uuid": "0190-web",
+        "organization": "Kelp Labs",
+        "timezone": "Europe/London"
+      }
+    },
+    {
+      "mrn": "mrn://asset/event/posthog@${ZONE}/12345.0188a1b2-0000-7000-8000-000000000001",
+      "type": "Event",
+      "name": "$$pageview",
+      "providers": [
+        "PostHog"
+      ],
+      "description": "A page was viewed",
+      "tags": [
+        "e2e",
+        "core"
+      ],
+      "metadata": {
+        "definition_id": "0188a1b2-0000-7000-8000-000000000001",
+        "project_id": 12345,
+        "event_name": "$$pageview",
+        "verified": true,
+        "hidden": false,
+        "created_at": "2025-01-10T09:00:00Z",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "$$browser",
+          "data_type": "String",
+          "is_nullable": true
+        },
+        {
+          "column_name": "$$current_url",
+          "data_type": "String",
+          "is_nullable": true,
+          "description": "Page URL"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/event/posthog@${ZONE}/12345.0188a1b2-0000-7000-8000-000000000002",
+      "type": "Event",
+      "name": "Signed Up",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "definition_id": "0188a1b2-0000-7000-8000-000000000002",
+        "project_id": 12345,
+        "event_name": "Signed Up",
+        "verified": false,
+        "hidden": false,
+        "created_at": "2025-02-01T10:00:00Z"
+      },
+      "columns": [
+        {
+          "column_name": "$$browser",
+          "data_type": "String",
+          "is_nullable": true
+        },
+        {
+          "column_name": "plan",
+          "data_type": "String",
+          "is_nullable": true,
+          "verified": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/event/posthog@${ZONE}/12345.0188a1b2-0000-7000-8000-000000000003",
+      "type": "Event",
+      "name": "checkout completed",
+      "providers": [
+        "PostHog"
+      ],
+      "description": "Order paid",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "definition_id": "0188a1b2-0000-7000-8000-000000000003",
+        "project_id": 12345,
+        "event_name": "checkout completed",
+        "verified": false,
+        "hidden": false,
+        "created_at": "2025-03-01T11:00:00Z",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "currency",
+          "data_type": "unknown",
+          "is_nullable": true
+        },
+        {
+          "column_name": "revenue",
+          "data_type": "Numeric",
+          "is_nullable": true,
+          "description": "Order value in GBP"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/event-properties/posthog@${ZONE}/12345",
+      "type": "Event Properties",
+      "name": "Event properties",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": 12345,
+        "property_type": "event"
+      },
+      "columns": [
+        {
+          "column_name": "$$browser",
+          "data_type": "String",
+          "is_nullable": true
+        },
+        {
+          "column_name": "$$current_url",
+          "data_type": "String",
+          "is_nullable": true,
+          "description": "Page URL"
+        },
+        {
+          "column_name": "currency",
+          "data_type": "unknown",
+          "is_nullable": true
+        },
+        {
+          "column_name": "plan",
+          "data_type": "String",
+          "is_nullable": true,
+          "verified": true
+        },
+        {
+          "column_name": "revenue",
+          "data_type": "Numeric",
+          "is_nullable": true,
+          "description": "Order value in GBP"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/person-properties/posthog@${ZONE}/12345",
+      "type": "Person Properties",
+      "name": "Person properties",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": 12345,
+        "property_type": "person"
+      },
+      "columns": [
+        {
+          "column_name": "email",
+          "data_type": "String",
+          "is_nullable": true,
+          "description": "Work email"
+        },
+        {
+          "column_name": "plan_tier",
+          "data_type": "String",
+          "is_nullable": true
+        },
+        {
+          "column_name": "signup_date",
+          "data_type": "DateTime",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/dashboard/posthog@${ZONE}/12345.201",
+      "type": "Dashboard",
+      "name": "Growth",
+      "providers": [
+        "PostHog"
+      ],
+      "description": "Weekly growth numbers",
+      "tags": [
+        "e2e",
+        "growth"
+      ],
+      "metadata": {
+        "dashboard_id": 201,
+        "project_id": 12345,
+        "created_at": "2025-04-01T00:00:00Z",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/dashboard/posthog@${ZONE}/12345.202",
+      "type": "Dashboard",
+      "name": "Product",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "dashboard_id": 202,
+        "project_id": 12345,
+        "created_at": "2025-04-02T00:00:00Z",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/insight/posthog@${ZONE}/12345.101",
+      "type": "Insight",
+      "name": "Weekly pageviews",
+      "providers": [
+        "PostHog"
+      ],
+      "description": "Pageviews per week",
+      "tags": [
+        "e2e",
+        "growth"
+      ],
+      "metadata": {
+        "insight_id": 101,
+        "short_id": "AbC12xYz",
+        "project_id": 12345,
+        "query_kind": "TrendsQuery",
+        "events": [
+          "$$pageview"
+        ],
+        "created_at": "2025-04-03T00:00:00Z",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/insight/posthog@${ZONE}/12345.102",
+      "type": "Insight",
+      "name": "Signed Up to checkout completed",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "insight_id": 102,
+        "short_id": "FuNn3l01",
+        "project_id": 12345,
+        "query_kind": "FunnelsQuery",
+        "events": [
+          "Signed Up",
+          "checkout completed"
+        ],
+        "created_at": "2025-04-04T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/insight/posthog@${ZONE}/12345.103",
+      "type": "Insight",
+      "name": "Revenue by plan",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "insight_id": 103,
+        "short_id": "SqL00001",
+        "project_id": 12345,
+        "query_kind": "HogQLQuery",
+        "created_at": "2025-04-05T00:00:00Z",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/insight/posthog@${ZONE}/12345.104",
+      "type": "Insight",
+      "name": "Retention",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "insight_id": 104,
+        "short_id": "ReTn0001",
+        "project_id": 12345,
+        "query_kind": "RetentionQuery",
+        "events": [
+          "$$pageview",
+          "Signed Up",
+          "legacy_event"
+        ],
+        "created_at": "2025-04-06T00:00:00Z",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/cohort/posthog@${ZONE}/12345.301",
+      "type": "Cohort",
+      "name": "Power users",
+      "providers": [
+        "PostHog"
+      ],
+      "description": "Active 5 of 7 days",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "cohort_id": 301,
+        "project_id": 12345,
+        "cohort_kind": "dynamic",
+        "cohort_type": "behavioral",
+        "created_at": "2025-05-01T00:00:00Z",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/cohort/posthog@${ZONE}/12345.302",
+      "type": "Cohort",
+      "name": "Beta list",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "cohort_id": 302,
+        "project_id": 12345,
+        "cohort_kind": "static",
+        "cohort_type": "static",
+        "created_at": "2025-05-02T00:00:00Z",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/feature-flag/posthog@${ZONE}/12345.new-checkout",
+      "type": "Feature Flag",
+      "name": "new-checkout",
+      "providers": [
+        "PostHog"
+      ],
+      "description": "New checkout flow",
+      "tags": [
+        "e2e",
+        "checkout"
+      ],
+      "metadata": {
+        "flag_id": 401,
+        "project_id": 12345,
+        "key": "new-checkout",
+        "active": true,
+        "flag_type": "boolean",
+        "rollout_summary": "100% of users matching 1 filter; 25% of all users",
+        "created_at": "2025-06-01T00:00:00Z",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/feature-flag/posthog@${ZONE}/12345.pricing-test",
+      "type": "Feature Flag",
+      "name": "pricing-test",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "flag_id": 402,
+        "project_id": 12345,
+        "key": "pricing-test",
+        "active": false,
+        "flag_type": "multivariate",
+        "variants": [
+          "control",
+          "test"
+        ],
+        "rollout_summary": "100% of all users",
+        "created_at": "2025-06-02T00:00:00Z",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/posthog@${ZONE}/12345.s3_clicks",
+      "type": "Table",
+      "name": "s3_clicks",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "table_id": "tbl-3",
+        "project_id": 12345,
+        "format": "Parquet"
+      },
+      "columns": [
+        {
+          "column_name": "ts",
+          "data_type": "datetime",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/posthog@${ZONE}/12345.shop_orders",
+      "type": "Table",
+      "name": "shop_orders",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "table_id": "tbl-1",
+        "project_id": 12345,
+        "format": "Delta",
+        "source_type": "Postgres",
+        "source_id": "src-pg",
+        "source_table": "orders"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": true
+        },
+        {
+          "column_name": "total",
+          "data_type": "float",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/posthog@${ZONE}/12345.stripe_charge",
+      "type": "Table",
+      "name": "stripe_charge",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "table_id": "tbl-2",
+        "project_id": 12345,
+        "format": "Delta",
+        "source_type": "Stripe",
+        "source_id": "src-stripe",
+        "source_table": "Charge"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "string",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/posthog@${ZONE}/12345.order_facts",
+      "type": "View",
+      "name": "order_facts",
+      "providers": [
+        "PostHog"
+      ],
+      "description": "Orders joined with charges",
+      "tags": [
+        "e2e",
+        "finance"
+      ],
+      "metadata": {
+        "view_id": "view-1",
+        "project_id": 12345,
+        "materialized": true,
+        "sync_frequency": "24hour",
+        "created_at": "2025-07-10T00:00:00Z",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "integer",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/batch-export/posthog@${ZONE}/12345.be-1",
+      "type": "Batch Export",
+      "name": "Events to Snowflake",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "batch_export_id": "be-1",
+        "project_id": 12345,
+        "model": "events",
+        "interval": "hour",
+        "destination_type": "Snowflake",
+        "paused": false,
+        "created_at": "2025-08-01T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/batch-export/posthog@${ZONE}/12345.be-2",
+      "type": "Batch Export",
+      "name": "Persons to S3",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "batch_export_id": "be-2",
+        "project_id": 12345,
+        "model": "persons",
+        "interval": "day",
+        "destination_type": "AwsS3",
+        "paused": true,
+        "created_at": "2025-08-02T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/batch-export/posthog@${ZONE}/12345.be-3",
+      "type": "Batch Export",
+      "name": "Webhook",
+      "providers": [
+        "PostHog"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "batch_export_id": "be-3",
+        "project_id": 12345,
+        "model": "events",
+        "interval": "hour",
+        "destination_type": "HTTP",
+        "paused": false,
+        "created_at": "2025-08-03T00:00:00Z"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/event/posthog@${ZONE}/12345.0188a1b2-0000-7000-8000-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/event/posthog@${ZONE}/12345.0188a1b2-0000-7000-8000-000000000002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/event/posthog@${ZONE}/12345.0188a1b2-0000-7000-8000-000000000003",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/event-properties/posthog@${ZONE}/12345",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/person-properties/posthog@${ZONE}/12345",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/dashboard/posthog@${ZONE}/12345.201",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/dashboard/posthog@${ZONE}/12345.202",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/insight/posthog@${ZONE}/12345.101",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/insight/posthog@${ZONE}/12345.102",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/insight/posthog@${ZONE}/12345.103",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/insight/posthog@${ZONE}/12345.104",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/cohort/posthog@${ZONE}/12345.301",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/cohort/posthog@${ZONE}/12345.302",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/feature-flag/posthog@${ZONE}/12345.new-checkout",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/feature-flag/posthog@${ZONE}/12345.pricing-test",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/table/posthog@${ZONE}/12345.s3_clicks",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/table/posthog@${ZONE}/12345.shop_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/table/posthog@${ZONE}/12345.stripe_charge",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/view/posthog@${ZONE}/12345.order_facts",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/batch-export/posthog@${ZONE}/12345.be-1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/batch-export/posthog@${ZONE}/12345.be-2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/posthog@${ZONE}/12345",
+      "target": "mrn://asset/batch-export/posthog@${ZONE}/12345.be-3",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/event/posthog@${ZONE}/12345.0188a1b2-0000-7000-8000-000000000001",
+      "target": "mrn://asset/insight/posthog@${ZONE}/12345.101",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/event/posthog@${ZONE}/12345.0188a1b2-0000-7000-8000-000000000001",
+      "target": "mrn://asset/insight/posthog@${ZONE}/12345.104",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/event/posthog@${ZONE}/12345.0188a1b2-0000-7000-8000-000000000002",
+      "target": "mrn://asset/insight/posthog@${ZONE}/12345.102",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/event/posthog@${ZONE}/12345.0188a1b2-0000-7000-8000-000000000002",
+      "target": "mrn://asset/insight/posthog@${ZONE}/12345.104",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/event/posthog@${ZONE}/12345.0188a1b2-0000-7000-8000-000000000003",
+      "target": "mrn://asset/insight/posthog@${ZONE}/12345.102",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/insight/posthog@${ZONE}/12345.101",
+      "target": "mrn://asset/dashboard/posthog@${ZONE}/12345.201",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/insight/posthog@${ZONE}/12345.102",
+      "target": "mrn://asset/dashboard/posthog@${ZONE}/12345.201",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/insight/posthog@${ZONE}/12345.104",
+      "target": "mrn://asset/dashboard/posthog@${ZONE}/12345.202",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/posthog@${ZONE}/12345.shop_orders",
+      "target": "mrn://asset/view/posthog@${ZONE}/12345.order_facts",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/posthog@${ZONE}/12345.stripe_charge",
+      "target": "mrn://asset/view/posthog@${ZONE}/12345.order_facts",
+      "type": "FEEDS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/table/postgresql/shop.public.orders",
+      "target": "mrn://asset/table/posthog@${ZONE}/12345.shop_orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/bucket/s3/kelp-raw",
+      "target": "mrn://asset/table/posthog@${ZONE}/12345.s3_clicks",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/batch-export/posthog@${ZONE}/12345.be-1",
+      "target": "mrn://asset/table/snowflake/analytics.posthog.events",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/batch-export/posthog@${ZONE}/12345.be-2",
+      "target": "mrn://asset/bucket/s3/kelp-exports",
+      "type": "PRODUCES"
+    }
+  ]
+}
