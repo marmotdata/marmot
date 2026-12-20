@@ -1,0 +1,23 @@
+{
+ "data": {
+  "scrollAcrossEntities": {
+   "nextScrollId": null,
+   "total": 1,
+   "searchResults": [
+    {
+     "entity": {
+      "urn": "urn:li:glossaryNode:sales",
+      "properties": {
+       "name": "Sales",
+       "description": "Terms the sales team uses"
+      },
+      "parentNodes": {
+       "nodes": []
+      },
+      "ownership": null
+     }
+    }
+   ]
+  }
+ }
+}

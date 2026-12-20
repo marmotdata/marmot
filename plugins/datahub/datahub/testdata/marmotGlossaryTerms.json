@@ -1,0 +1,53 @@
+{
+ "data": {
+  "scrollAcrossEntities": {
+   "nextScrollId": null,
+   "total": 1,
+   "searchResults": [
+    {
+     "entity": {
+      "urn": "urn:li:glossaryTerm:customer",
+      "hierarchicalName": "Sales.Customer",
+      "properties": {
+       "name": "Customer",
+       "description": "A person or company that has placed an order",
+       "termSource": "INTERNAL",
+       "sourceRef": null,
+       "sourceUrl": null
+      },
+      "parentNodes": {
+       "nodes": [
+        {
+         "urn": "urn:li:glossaryNode:sales",
+         "properties": {
+          "name": "Sales"
+         }
+        }
+       ]
+      },
+      "status": {
+       "removed": false
+      },
+      "ownership": {
+       "owners": [
+        {
+         "owner": {
+          "__typename": "CorpUser",
+          "urn": "urn:li:corpuser:alice",
+          "username": "alice",
+          "properties": {
+           "displayName": "Alice Smith",
+           "fullName": "Alice Smith",
+           "email": "alice@example.com"
+          }
+         }
+        }
+       ]
+      },
+      "domain": null
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "id": "5990cafe-0000-4000-8000-0000000d4799",
+ "priority": 100,
+ "request": {
+  "method": "ANY",
+  "urlPattern": ".*"
+ },
+ "response": {
+  "status": 599,
+  "body": "unmatched request: this fake serves only the DataHub GraphQL operations in fixture/mappings"
+ }
+}

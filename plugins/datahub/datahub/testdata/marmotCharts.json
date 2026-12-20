@@ -1,0 +1,88 @@
+{
+ "data": {
+  "scrollAcrossEntities": {
+   "nextScrollId": null,
+   "total": 2,
+   "searchResults": [
+    {
+     "entity": {
+      "urn": "urn:li:chart:(looker,dashboard_elements.42)",
+      "platform": {
+       "name": "looker"
+      },
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "Revenue by day",
+       "description": null,
+       "externalUrl": null,
+       "customProperties": [],
+       "type": "LINE"
+      },
+      "editableProperties": null,
+      "subTypes": null,
+      "status": {
+       "removed": false
+      },
+      "container": null,
+      "parentContainers": {
+       "containers": []
+      },
+      "ownership": null,
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": null,
+      "tool": "looker",
+      "chartId": "dashboard_elements.42",
+      "upstream": {
+       "total": 1,
+       "relationships": [
+        {
+         "type": "Consumes",
+         "entity": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:looker,shop.view.orders,PROD)",
+          "type": "DATASET"
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "entity": {
+      "urn": "urn:li:chart:(looker,looks.5)",
+      "platform": {
+       "name": "looker"
+      },
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "Top customers",
+       "description": "Saved look",
+       "externalUrl": null,
+       "customProperties": [],
+       "type": "TABLE"
+      },
+      "editableProperties": null,
+      "subTypes": null,
+      "status": {
+       "removed": false
+      },
+      "container": null,
+      "parentContainers": {
+       "containers": []
+      },
+      "ownership": null,
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": null,
+      "tool": "looker",
+      "chartId": "looks.5",
+      "upstream": {
+       "total": 0,
+       "relationships": []
+      }
+     }
+    }
+   ]
+  }
+ }
+}

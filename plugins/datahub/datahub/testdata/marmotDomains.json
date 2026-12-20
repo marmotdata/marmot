@@ -1,0 +1,20 @@
+{
+ "data": {
+  "scrollAcrossEntities": {
+   "nextScrollId": null,
+   "total": 1,
+   "searchResults": [
+    {
+     "entity": {
+      "urn": "urn:li:domain:commerce",
+      "id": "commerce",
+      "properties": {
+       "name": "Commerce",
+       "description": "Selling things"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

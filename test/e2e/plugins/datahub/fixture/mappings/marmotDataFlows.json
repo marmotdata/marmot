@@ -1,0 +1,92 @@
+{
+ "name": "marmotDataFlows",
+ "priority": 5,
+ "request": {
+  "method": "POST",
+  "urlPath": "/api/graphql",
+  "headers": {
+   "Authorization": {
+    "equalTo": "Bearer e2e-datahub-token"
+   }
+  },
+  "bodyPatterns": [
+   {
+    "matchesJsonPath": "$[?(@.operationName == 'marmotDataFlows')]"
+   },
+   {
+    "matchesJsonPath": {
+     "expression": "$.query",
+     "contains": "scrollAcrossEntities"
+    }
+   },
+   {
+    "matchesJsonPath": "$.variables.input.types[?(@ == 'DATA_FLOW')]"
+   },
+   {
+    "matchesJsonPath": "$.variables.input[?(@.query == '*')]"
+   }
+  ]
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "application/json"
+  },
+  "jsonBody": {
+   "data": {
+    "scrollAcrossEntities": {
+     "nextScrollId": null,
+     "total": 1,
+     "searchResults": [
+      {
+       "entity": {
+        "urn": "urn:li:dataFlow:(airflow,load_orders,prod)",
+        "platform": {
+         "name": "airflow"
+        },
+        "dataPlatformInstance": null,
+        "properties": {
+         "name": "load_orders",
+         "description": "Loads orders every hour",
+         "externalUrl": "https://airflow.example.com/dags/load_orders",
+         "customProperties": [],
+         "project": null
+        },
+        "editableProperties": null,
+        "subTypes": null,
+        "status": {
+         "removed": false
+        },
+        "container": null,
+        "parentContainers": {
+         "containers": []
+        },
+        "ownership": {
+         "owners": [
+          {
+           "owner": {
+            "__typename": "CorpGroup",
+            "urn": "urn:li:corpGroup:data-eng",
+            "name": "data-eng",
+            "properties": {
+             "displayName": "Data Engineering",
+             "email": null
+            }
+           }
+          }
+         ]
+        },
+        "tags": null,
+        "glossaryTerms": null,
+        "domain": null,
+        "orchestrator": "airflow",
+        "flowId": "load_orders",
+        "cluster": "prod"
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -177,6 +177,12 @@ export const plugins: Plugin[] = [
     icon: "logos:datadog-icon",
   },
   {
+    id: "datahub",
+    name: "DataHub",
+    description: "Import datasets, containers, dashboards, pipelines, models, glossary and lineage from a DataHub catalog",
+    icon: "mdi:database-search-outline",
+  },
+  {
     id: "dbt",
     name: "DBT",
     description: "Ingest metadata from DBT (Data Build Tool) projects including models, tests, and lineage",

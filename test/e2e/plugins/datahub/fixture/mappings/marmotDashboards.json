@@ -1,0 +1,115 @@
+{
+ "name": "marmotDashboards",
+ "priority": 5,
+ "request": {
+  "method": "POST",
+  "urlPath": "/api/graphql",
+  "headers": {
+   "Authorization": {
+    "equalTo": "Bearer e2e-datahub-token"
+   }
+  },
+  "bodyPatterns": [
+   {
+    "matchesJsonPath": "$[?(@.operationName == 'marmotDashboards')]"
+   },
+   {
+    "matchesJsonPath": {
+     "expression": "$.query",
+     "contains": "scrollAcrossEntities"
+    }
+   },
+   {
+    "matchesJsonPath": "$.variables.input.types[?(@ == 'DASHBOARD')]"
+   },
+   {
+    "matchesJsonPath": "$.variables.input[?(@.query == '*')]"
+   },
+   {
+    "matchesJsonPath": "$.variables[?(@.withLineage == true)]"
+   }
+  ]
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "application/json"
+  },
+  "jsonBody": {
+   "data": {
+    "scrollAcrossEntities": {
+     "nextScrollId": null,
+     "total": 1,
+     "searchResults": [
+      {
+       "entity": {
+        "urn": "urn:li:dashboard:(looker,dashboards.7)",
+        "dataPlatformInstance": null,
+        "properties": {
+         "name": "Order overview",
+         "description": "Orders at a glance",
+         "externalUrl": "https://looker.example.com/dashboards/7",
+         "customProperties": []
+        },
+        "editableProperties": null,
+        "subTypes": null,
+        "status": {
+         "removed": false
+        },
+        "container": null,
+        "parentContainers": {
+         "containers": []
+        },
+        "ownership": {
+         "owners": [
+          {
+           "owner": {
+            "__typename": "CorpUser",
+            "urn": "urn:li:corpuser:alice",
+            "username": "alice",
+            "properties": {
+             "displayName": "Alice Smith",
+             "fullName": "Alice Smith",
+             "email": "alice@example.com"
+            }
+           }
+          }
+         ]
+        },
+        "tags": null,
+        "glossaryTerms": null,
+        "domain": null,
+        "platform": {
+         "name": "looker"
+        },
+        "tool": "looker",
+        "dashboardId": "dashboards.7",
+        "charts": {
+         "relationships": [
+          {
+           "entity": {
+            "urn": "urn:li:chart:(looker,dashboard_elements.42)"
+           }
+          }
+         ]
+        },
+        "upstream": {
+         "total": 1,
+         "relationships": [
+          {
+           "type": "Consumes",
+           "entity": {
+            "urn": "urn:li:chart:(looker,dashboard_elements.42)",
+            "type": "CHART"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

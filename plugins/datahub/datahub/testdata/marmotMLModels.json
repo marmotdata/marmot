@@ -1,0 +1,49 @@
+{
+ "data": {
+  "scrollAcrossEntities": {
+   "nextScrollId": null,
+   "total": 1,
+   "searchResults": [
+    {
+     "entity": {
+      "urn": "urn:li:mlModel:(urn:li:dataPlatform:mlflow,churn,PROD)",
+      "platform": {
+       "name": "mlflow"
+      },
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "churn",
+       "description": "Predicts churn",
+       "externalUrl": null,
+       "customProperties": [],
+       "type": "classifier",
+       "version": "3"
+      },
+      "editableProperties": null,
+      "status": {
+       "removed": false
+      },
+      "ownership": null,
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": null,
+      "name": "churn",
+      "origin": "PROD",
+      "upstream": {
+       "total": 1,
+       "relationships": [
+        {
+         "type": "TrainedBy",
+         "entity": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.orders,PROD)",
+          "type": "DATASET"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,91 @@
+{
+ "data": {
+  "scrollAcrossEntities": {
+   "nextScrollId": null,
+   "total": 1,
+   "searchResults": [
+    {
+     "entity": {
+      "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,load_orders,prod),load)",
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "load",
+       "description": "Copies the day's orders into Snowflake",
+       "externalUrl": null,
+       "customProperties": []
+      },
+      "editableProperties": null,
+      "subTypes": null,
+      "status": {
+       "removed": false
+      },
+      "container": null,
+      "parentContainers": {
+       "containers": []
+      },
+      "ownership": null,
+      "tags": {
+       "tags": [
+        {
+         "tag": {
+          "urn": "urn:li:tag:hourly",
+          "properties": {
+           "name": "hourly"
+          }
+         }
+        }
+       ]
+      },
+      "glossaryTerms": null,
+      "domain": null,
+      "jobId": "load",
+      "dataFlow": {
+       "urn": "urn:li:dataFlow:(airflow,load_orders,prod)",
+       "orchestrator": "airflow",
+       "flowId": "load_orders",
+       "cluster": "prod"
+      },
+      "inputOutput": {
+       "fineGrainedLineages": [
+        {
+         "upstreams": [
+          {
+           "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,raw.public.customers,PROD)",
+           "path": "id"
+          }
+         ],
+         "downstreams": [
+          {
+           "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.orders,PROD)",
+           "path": "customer_id"
+          }
+         ],
+         "transformOperation": "IDENTITY"
+        }
+       ]
+      },
+      "upstream": {
+       "total": 2,
+       "relationships": [
+        {
+         "type": "Consumes",
+         "entity": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:s3,landing-bucket/orders/2026,PROD)",
+          "type": "DATASET"
+         }
+        },
+        {
+         "type": "Consumes",
+         "entity": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,raw.public.customers,PROD)",
+          "type": "DATASET"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ }
+}

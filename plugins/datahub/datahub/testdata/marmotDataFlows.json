@@ -1,0 +1,56 @@
+{
+ "data": {
+  "scrollAcrossEntities": {
+   "nextScrollId": null,
+   "total": 1,
+   "searchResults": [
+    {
+     "entity": {
+      "urn": "urn:li:dataFlow:(airflow,load_orders,prod)",
+      "platform": {
+       "name": "airflow"
+      },
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "load_orders",
+       "description": "Loads orders every hour",
+       "externalUrl": "https://airflow.example.com/dags/load_orders",
+       "customProperties": [],
+       "project": null
+      },
+      "editableProperties": null,
+      "subTypes": null,
+      "status": {
+       "removed": false
+      },
+      "container": null,
+      "parentContainers": {
+       "containers": []
+      },
+      "ownership": {
+       "owners": [
+        {
+         "owner": {
+          "__typename": "CorpGroup",
+          "urn": "urn:li:corpGroup:data-eng",
+          "name": "data-eng",
+          "properties": {
+           "displayName": "Data Engineering",
+           "email": null
+          }
+         }
+        }
+       ]
+      },
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": null,
+      "orchestrator": "airflow",
+      "flowId": "load_orders",
+      "cluster": "prod"
+     }
+    }
+   ]
+  }
+ }
+}

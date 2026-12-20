@@ -1,0 +1,124 @@
+{
+ "data": {
+  "scrollAcrossEntities": {
+   "nextScrollId": null,
+   "total": 2,
+   "searchResults": [
+    {
+     "entity": {
+      "urn": "urn:li:container:5f0d1c7a2b",
+      "platform": {
+       "name": "snowflake"
+      },
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "ANALYTICS",
+       "description": "Curated analytics warehouse",
+       "externalUrl": null,
+       "customProperties": [
+        {
+         "key": "env",
+         "value": "PROD"
+        },
+        {
+         "key": "database",
+         "value": "analytics"
+        }
+       ],
+       "qualifiedName": "analytics"
+      },
+      "editableProperties": null,
+      "subTypes": {
+       "typeNames": [
+        "Database"
+       ]
+      },
+      "status": {
+       "removed": false
+      },
+      "container": null,
+      "parentContainers": {
+       "containers": []
+      },
+      "ownership": {
+       "owners": [
+        {
+         "owner": {
+          "__typename": "CorpGroup",
+          "urn": "urn:li:corpGroup:data-eng",
+          "name": "data-eng",
+          "properties": {
+           "displayName": "Data Engineering",
+           "email": null
+          }
+         }
+        }
+       ]
+      },
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": {
+       "domain": {
+        "urn": "urn:li:domain:commerce",
+        "properties": {
+         "name": "Commerce"
+        }
+       }
+      }
+     }
+    },
+    {
+     "entity": {
+      "urn": "urn:li:container:9a1e44c0d3",
+      "platform": {
+       "name": "snowflake"
+      },
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "PUBLIC",
+       "description": null,
+       "externalUrl": null,
+       "customProperties": [
+        {
+         "key": "env",
+         "value": "PROD"
+        },
+        {
+         "key": "schema",
+         "value": "public"
+        }
+       ],
+       "qualifiedName": "analytics.public"
+      },
+      "editableProperties": null,
+      "subTypes": {
+       "typeNames": [
+        "Schema"
+       ]
+      },
+      "status": {
+       "removed": false
+      },
+      "container": {
+       "urn": "urn:li:container:5f0d1c7a2b"
+      },
+      "parentContainers": {
+       "containers": [
+        {
+         "urn": "urn:li:container:5f0d1c7a2b",
+         "properties": {
+          "name": "ANALYTICS"
+         }
+        }
+       ]
+      },
+      "ownership": null,
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": null
+     }
+    }
+   ]
+  }
+ }
+}

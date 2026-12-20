@@ -1,0 +1,92 @@
+{
+ "name": "marmotCharts without the look",
+ "priority": 2,
+ "request": {
+  "method": "POST",
+  "urlPath": "/api/graphql",
+  "headers": {
+   "Authorization": {
+    "equalTo": "Bearer e2e-datahub-token"
+   }
+  },
+  "bodyPatterns": [
+   {
+    "matchesJsonPath": "$[?(@.operationName == 'marmotCharts')]"
+   },
+   {
+    "matchesJsonPath": {
+     "expression": "$.query",
+     "contains": "scrollAcrossEntities"
+    }
+   },
+   {
+    "matchesJsonPath": "$.variables.input.types[?(@ == 'CHART')]"
+   },
+   {
+    "matchesJsonPath": "$.variables.input[?(@.query == '*')]"
+   },
+   {
+    "matchesJsonPath": "$.variables[?(@.withLineage == true)]"
+   }
+  ]
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "application/json"
+  },
+  "jsonBody": {
+   "data": {
+    "scrollAcrossEntities": {
+     "nextScrollId": null,
+     "total": 1,
+     "searchResults": [
+      {
+       "entity": {
+        "urn": "urn:li:chart:(looker,dashboard_elements.42)",
+        "platform": {
+         "name": "looker"
+        },
+        "dataPlatformInstance": null,
+        "properties": {
+         "name": "Revenue by day",
+         "description": null,
+         "externalUrl": null,
+         "customProperties": [],
+         "type": "LINE"
+        },
+        "editableProperties": null,
+        "subTypes": null,
+        "status": {
+         "removed": false
+        },
+        "container": null,
+        "parentContainers": {
+         "containers": []
+        },
+        "ownership": null,
+        "tags": null,
+        "glossaryTerms": null,
+        "domain": null,
+        "tool": "looker",
+        "chartId": "dashboard_elements.42",
+        "upstream": {
+         "total": 1,
+         "relationships": [
+          {
+           "type": "Consumes",
+           "entity": {
+            "urn": "urn:li:dataset:(urn:li:dataPlatform:looker,shop.view.orders,PROD)",
+            "type": "DATASET"
+           }
+          }
+         ]
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

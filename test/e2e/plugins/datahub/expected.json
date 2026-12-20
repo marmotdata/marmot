@@ -1,0 +1,575 @@
+{
+  "plugin": "datahub",
+  "trace": [
+    "Fixture: fixture/mappings, the same GraphQL bodies as plugins/datahub/datahub/testdata; config url=${BASE}, zone and env_zones {PROD: zone}, so every asset carries the run's zone (assets.go zoneFor: env_zones by environment, else the zone setting)",
+    "source.go collect: glossary, containers, datasets (two pages by scrollId), dashboards then charts, data flows then data jobs, ML models; nothing is filtered (no platforms, domains or containers)",
+    "mrn.go nativeTarget: snowflake datasets Table/View [db, schema, table]; Database [name] and Schema [db, schema] containers; dbt Model [db, schema, name]; kafka Topic [topic] after stripInstance removes the eu instance prefix; s3 lands on Bucket [bucket]; looker '<project>.view.<view>' is LookML View [project, view], dashboards.7 is Dashboard [7], dashboard_elements.42 on dashboard 7 is Chart [7, 42], looks.5 is Look [5]; airflow flow Pipeline [dag] and job Task [dag, task]; teradata and mlflow fall back to provider DataHub with the platform as the first level (genericTarget)",
+    "assets.go discoverDatasets: the dbt source has a snowflake sibling (warehouseSibling) so it is no asset and resolves to raw.public.customers; the S3 path is folded into a bucket asset with no metadata, description or schema (datahub key deleted, quiet merge)",
+    "assets.go newAsset: name = properties.name (DisplayName), description = editableProperties.description else properties.description, metadata.datahub {urn, platform (from the URN or tool/orchestrator), env, platform_instance, subtypes, qualified_name, custom_properties, url = BASE/<route>/url.PathEscape(urn)}, owners by display name, domain name, glossary_terms by Group.Term path (glossary.go termNames); tags = DataHub tag names (tags_from_datahub true), no config tags",
+    "assets.go addColumns: column_name (fieldName drops v2 annotations), data_type = nativeDataType, is_nullable, is_primary_key (isPartOfKey or primaryKeys), comment from the edited field description else the field description, tags merged from field and edited field; column_count and primary_key in metadata",
+    "Kind metadata: dashboard chart_count from its Contains relationships, chart chart_type, flow cluster (project null), job flow, model model_type and version",
+    "assets.go linkStructure: CONTAINS from each entity's direct container (schema->orders, schema->order_summary, database->schema), dashboard->chart, flow->job; raw customers has no container",
+    "lineage.go buildLineage: upstream DATA_JOB -> PRODUCES, upstream of a data job -> FEEDS, otherwise DEPENDS_ON; the view's fine-grained lineage is column lineage on orders->order_summary in fixture order; the job's fine-grained lineage adds raw.public.customers->orders DEPENDS_ON with column lineage (its job is not in the expectation format)",
+    "Removal: fixture/remove drops looks.5 from the charts page; web/docs/docs/MRNs/index.md says an asset the pipeline stops seeing is withdrawn, so its asset is deleted"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "type": "Database",
+      "name": "ANALYTICS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Curated analytics warehouse",
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:container:5f0d1c7a2b",
+          "platform": "snowflake",
+          "env": "PROD",
+          "subtypes": [
+            "Database"
+          ],
+          "qualified_name": "analytics",
+          "custom_properties": {
+            "env": "PROD",
+            "database": "analytics"
+          },
+          "url": "${BASE}/container/urn:li:container:5f0d1c7a2b"
+        },
+        "owners": [
+          "Data Engineering"
+        ],
+        "domain": "Commerce"
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/snowflake@${ZONE}/analytics.public",
+      "type": "Schema",
+      "name": "PUBLIC",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:container:9a1e44c0d3",
+          "platform": "snowflake",
+          "env": "PROD",
+          "subtypes": [
+            "Schema"
+          ],
+          "qualified_name": "analytics.public",
+          "custom_properties": {
+            "env": "PROD",
+            "schema": "public"
+          },
+          "url": "${BASE}/container/urn:li:container:9a1e44c0d3"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/analytics.public.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Every order placed in the web shop",
+      "tags": [
+        "Tier1"
+      ],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.orders,PROD)",
+          "platform": "snowflake",
+          "env": "PROD",
+          "subtypes": [
+            "Table"
+          ],
+          "qualified_name": "ANALYTICS.PUBLIC.ORDERS",
+          "custom_properties": {
+            "table_type": "BASE TABLE"
+          },
+          "url": "${BASE}/dataset/urn:li:dataset:%28urn:li:dataPlatform:snowflake%2Canalytics.public.orders%2CPROD%29"
+        },
+        "owners": [
+          "Alice Smith",
+          "Data Engineering"
+        ],
+        "domain": "Commerce",
+        "glossary_terms": [
+          "Sales.Customer"
+        ],
+        "column_count": 3,
+        "primary_key": [
+          "order_id"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": false,
+          "is_primary_key": true,
+          "comment": "Order key"
+        },
+        {
+          "column_name": "customer_id",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": true,
+          "is_primary_key": false,
+          "tags": [
+            "PII"
+          ]
+        },
+        {
+          "column_name": "amount",
+          "data_type": "NUMBER(12,2)",
+          "is_nullable": true,
+          "is_primary_key": false,
+          "comment": "Order total in euros",
+          "tags": [
+            "Finance"
+          ]
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/snowflake@${ZONE}/analytics.public.order_summary",
+      "type": "View",
+      "name": "order_summary",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Daily order totals",
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.order_summary,PROD)",
+          "platform": "snowflake",
+          "env": "PROD",
+          "subtypes": [
+            "View"
+          ],
+          "qualified_name": "ANALYTICS.PUBLIC.ORDER_SUMMARY",
+          "url": "${BASE}/dataset/urn:li:dataset:%28urn:li:dataPlatform:snowflake%2Canalytics.public.order_summary%2CPROD%29"
+        },
+        "column_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "order_date",
+          "data_type": "DATE",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "total",
+          "data_type": "NUMBER(14,2)",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/raw.public.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Customers as replicated",
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,raw.public.customers,PROD)",
+          "platform": "snowflake",
+          "env": "PROD",
+          "subtypes": [
+            "Table"
+          ],
+          "url": "${BASE}/dataset/urn:li:dataset:%28urn:li:dataPlatform:snowflake%2Craw.public.customers%2CPROD%29"
+        },
+        "column_count": 2,
+        "primary_key": [
+          "id"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "email",
+          "data_type": "VARCHAR(256)",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/model/dbt@${ZONE}/analytics.public.customers",
+      "type": "Model",
+      "name": "customers",
+      "providers": [
+        "DBT"
+      ],
+      "description": "One row per customer",
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:dbt,analytics.public.customers,PROD)",
+          "platform": "dbt",
+          "env": "PROD",
+          "subtypes": [
+            "Model"
+          ],
+          "url": "${BASE}/dataset/urn:li:dataset:%28urn:li:dataPlatform:dbt%2Canalytics.public.customers%2CPROD%29"
+        },
+        "column_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "customer_id",
+          "data_type": "NUMBER",
+          "is_nullable": true,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "email",
+          "data_type": "TEXT",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/bucket/s3@${ZONE}/landing-bucket",
+      "type": "Bucket",
+      "name": "landing-bucket",
+      "providers": [
+        "S3"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {}
+    },
+    {
+      "mrn": "mrn://asset/topic/kafka@${ZONE}/orders.v1",
+      "type": "Topic",
+      "name": "orders.v1",
+      "providers": [
+        "Kafka"
+      ],
+      "description": "Order events",
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:kafka,eu.orders.v1,PROD)",
+          "platform": "kafka",
+          "env": "PROD",
+          "platform_instance": "eu",
+          "subtypes": [
+            "Topic"
+          ],
+          "url": "${BASE}/dataset/urn:li:dataset:%28urn:li:dataPlatform:kafka%2Ceu.orders.v1%2CPROD%29"
+        },
+        "column_count": 2
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "string",
+          "is_nullable": false,
+          "is_primary_key": false
+        },
+        {
+          "column_name": "address.city",
+          "data_type": "string",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/lookml-view/looker@${ZONE}/shop.orders",
+      "type": "LookML View",
+      "name": "orders",
+      "providers": [
+        "Looker"
+      ],
+      "description": "LookML view over orders",
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:looker,shop.view.orders,PROD)",
+          "platform": "looker",
+          "env": "PROD",
+          "subtypes": [
+            "View"
+          ],
+          "url": "${BASE}/dataset/urn:li:dataset:%28urn:li:dataPlatform:looker%2Cshop.view.orders%2CPROD%29"
+        },
+        "column_count": 1
+      },
+      "columns": [
+        {
+          "column_name": "orders.total",
+          "data_type": "number",
+          "is_nullable": true,
+          "is_primary_key": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/datahub@${ZONE}/teradata.sales.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "DataHub"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:teradata,sales.orders,DEV)",
+          "platform": "teradata",
+          "env": "DEV",
+          "subtypes": [
+            "Table"
+          ],
+          "url": "${BASE}/dataset/urn:li:dataset:%28urn:li:dataPlatform:teradata%2Csales.orders%2CDEV%29"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/dashboard/looker@${ZONE}/7",
+      "type": "Dashboard",
+      "name": "Order overview",
+      "providers": [
+        "Looker"
+      ],
+      "description": "Orders at a glance",
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:dashboard:(looker,dashboards.7)",
+          "platform": "looker",
+          "url": "${BASE}/dashboard/urn:li:dashboard:%28looker%2Cdashboards.7%29"
+        },
+        "owners": [
+          "Alice Smith"
+        ],
+        "chart_count": 1
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/looker@${ZONE}/7.42",
+      "type": "Chart",
+      "name": "Revenue by day",
+      "providers": [
+        "Looker"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:chart:(looker,dashboard_elements.42)",
+          "platform": "looker",
+          "url": "${BASE}/chart/urn:li:chart:%28looker%2Cdashboard_elements.42%29"
+        },
+        "chart_type": "LINE"
+      }
+    },
+    {
+      "mrn": "mrn://asset/look/looker@${ZONE}/5",
+      "type": "Look",
+      "name": "Top customers",
+      "providers": [
+        "Looker"
+      ],
+      "description": "Saved look",
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:chart:(looker,looks.5)",
+          "platform": "looker",
+          "url": "${BASE}/chart/urn:li:chart:%28looker%2Clooks.5%29"
+        },
+        "chart_type": "TABLE"
+      }
+    },
+    {
+      "mrn": "mrn://asset/pipeline/airflow@${ZONE}/load_orders",
+      "type": "Pipeline",
+      "name": "load_orders",
+      "providers": [
+        "Airflow"
+      ],
+      "description": "Loads orders every hour",
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:dataFlow:(airflow,load_orders,prod)",
+          "platform": "airflow",
+          "env": "prod",
+          "url": "${BASE}/pipelines/urn:li:dataFlow:%28airflow%2Cload_orders%2Cprod%29"
+        },
+        "owners": [
+          "Data Engineering"
+        ],
+        "cluster": "prod"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/airflow@${ZONE}/load_orders.load",
+      "type": "Task",
+      "name": "load",
+      "providers": [
+        "Airflow"
+      ],
+      "description": "Copies the day's orders into Snowflake",
+      "tags": [
+        "hourly"
+      ],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,load_orders,prod),load)",
+          "platform": "airflow",
+          "env": "prod",
+          "url": "${BASE}/tasks/urn:li:dataJob:%28urn:li:dataFlow:%28airflow%2Cload_orders%2Cprod%29%2Cload%29"
+        },
+        "flow": "load_orders"
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/datahub@${ZONE}/mlflow.churn",
+      "type": "Model",
+      "name": "churn",
+      "providers": [
+        "DataHub"
+      ],
+      "description": "Predicts churn",
+      "tags": [],
+      "metadata": {
+        "datahub": {
+          "urn": "urn:li:mlModel:(urn:li:dataPlatform:mlflow,churn,PROD)",
+          "platform": "mlflow",
+          "env": "PROD",
+          "url": "${BASE}/mlModels/urn:li:mlModel:%28urn:li:dataPlatform:mlflow%2Cchurn%2CPROD%29"
+        },
+        "model_type": "classifier",
+        "version": "3"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "target": "mrn://asset/schema/snowflake@${ZONE}/analytics.public",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.public",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.public.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.public",
+      "target": "mrn://asset/view/snowflake@${ZONE}/analytics.public.order_summary",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dashboard/looker@${ZONE}/7",
+      "target": "mrn://asset/chart/looker@${ZONE}/7.42",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/pipeline/airflow@${ZONE}/load_orders",
+      "target": "mrn://asset/task/airflow@${ZONE}/load_orders.load",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/task/airflow@${ZONE}/load_orders.load",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.public.orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.public.orders",
+      "target": "mrn://asset/view/snowflake@${ZONE}/analytics.public.order_summary",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "total",
+          "transform": "SUM",
+          "confidence": 0
+        },
+        {
+          "from_columns": [
+            "order_id"
+          ],
+          "to_column": "order_date",
+          "transform": "",
+          "confidence": 0
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/raw.public.customers",
+      "target": "mrn://asset/model/dbt@${ZONE}/analytics.public.customers",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/chart/looker@${ZONE}/7.42",
+      "target": "mrn://asset/dashboard/looker@${ZONE}/7",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/lookml-view/looker@${ZONE}/shop.orders",
+      "target": "mrn://asset/chart/looker@${ZONE}/7.42",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/bucket/s3@${ZONE}/landing-bucket",
+      "target": "mrn://asset/task/airflow@${ZONE}/load_orders.load",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/raw.public.customers",
+      "target": "mrn://asset/task/airflow@${ZONE}/load_orders.load",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/raw.public.customers",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.public.orders",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "customer_id",
+          "transform": "IDENTITY",
+          "confidence": 0
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.public.orders",
+      "target": "mrn://asset/model/datahub@${ZONE}/mlflow.churn",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 16,
+    "lineage_created": 14
+  }
+}

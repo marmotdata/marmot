@@ -1,0 +1,353 @@
+{
+ "data": {
+  "scrollAcrossEntities": {
+   "nextScrollId": null,
+   "total": 6,
+   "searchResults": [
+    {
+     "entity": {
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:dbt,analytics.public.customers,PROD)",
+      "platform": {
+       "name": "dbt"
+      },
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "customers",
+       "description": "One row per customer",
+       "externalUrl": null,
+       "customProperties": []
+      },
+      "editableProperties": null,
+      "subTypes": {
+       "typeNames": [
+        "Model"
+       ]
+      },
+      "status": {
+       "removed": false
+      },
+      "container": null,
+      "parentContainers": {
+       "containers": []
+      },
+      "ownership": null,
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": null,
+      "schemaMetadata": {
+       "primaryKeys": null,
+       "fields": [
+        {
+         "fieldPath": "customer_id",
+         "nativeDataType": "NUMBER",
+         "type": "NUMBER",
+         "nullable": true,
+         "description": null,
+         "isPartOfKey": false,
+         "tags": null,
+         "glossaryTerms": null
+        },
+        {
+         "fieldPath": "email",
+         "nativeDataType": "TEXT",
+         "type": "STRING",
+         "nullable": true,
+         "description": null,
+         "isPartOfKey": false,
+         "tags": null,
+         "glossaryTerms": null
+        }
+       ]
+      },
+      "editableSchemaMetadata": null,
+      "siblings": null,
+      "fineGrainedLineages": null,
+      "upstream": {
+       "total": 1,
+       "relationships": [
+        {
+         "type": "DownstreamOf",
+         "entity": {
+          "urn": "urn:li:dataset:(urn:li:dataPlatform:dbt,raw.public.customers,PROD)",
+          "type": "DATASET"
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "entity": {
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:dbt,raw.public.customers,PROD)",
+      "platform": {
+       "name": "dbt"
+      },
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "customers",
+       "description": null,
+       "externalUrl": null,
+       "customProperties": []
+      },
+      "editableProperties": null,
+      "subTypes": {
+       "typeNames": [
+        "Source"
+       ]
+      },
+      "status": {
+       "removed": false
+      },
+      "container": null,
+      "parentContainers": {
+       "containers": []
+      },
+      "ownership": null,
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": null,
+      "schemaMetadata": null,
+      "editableSchemaMetadata": null,
+      "siblings": {
+       "isPrimary": false,
+       "siblings": [
+        {
+         "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,raw.public.customers,PROD)",
+         "dataPlatformInstance": null,
+         "subTypes": {
+          "typeNames": [
+           "Table"
+          ]
+         },
+         "properties": {
+          "name": "customers",
+          "customProperties": []
+         }
+        }
+       ]
+      },
+      "fineGrainedLineages": null,
+      "upstream": {
+       "total": 0,
+       "relationships": []
+      }
+     }
+    },
+    {
+     "entity": {
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:s3,landing-bucket/orders/2026,PROD)",
+      "platform": {
+       "name": "s3"
+      },
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "2026",
+       "description": "Raw order drops",
+       "externalUrl": null,
+       "customProperties": []
+      },
+      "editableProperties": null,
+      "subTypes": {
+       "typeNames": [
+        "Folder"
+       ]
+      },
+      "status": {
+       "removed": false
+      },
+      "container": null,
+      "parentContainers": {
+       "containers": []
+      },
+      "ownership": null,
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": null,
+      "schemaMetadata": {
+       "primaryKeys": null,
+       "fields": [
+        {
+         "fieldPath": "id",
+         "nativeDataType": "string",
+         "type": "STRING",
+         "nullable": true,
+         "description": null,
+         "isPartOfKey": false,
+         "tags": null,
+         "glossaryTerms": null
+        }
+       ]
+      },
+      "editableSchemaMetadata": null,
+      "siblings": null,
+      "fineGrainedLineages": null,
+      "upstream": {
+       "total": 0,
+       "relationships": []
+      }
+     }
+    },
+    {
+     "entity": {
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:kafka,eu.orders.v1,PROD)",
+      "platform": {
+       "name": "kafka"
+      },
+      "dataPlatformInstance": {
+       "instanceId": "urn:li:dataPlatformInstance:(urn:li:dataPlatform:kafka,eu)"
+      },
+      "properties": {
+       "name": "orders.v1",
+       "description": "Order events",
+       "externalUrl": null,
+       "customProperties": []
+      },
+      "editableProperties": null,
+      "subTypes": {
+       "typeNames": [
+        "Topic"
+       ]
+      },
+      "status": {
+       "removed": false
+      },
+      "container": null,
+      "parentContainers": {
+       "containers": []
+      },
+      "ownership": null,
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": null,
+      "schemaMetadata": {
+       "primaryKeys": null,
+       "fields": [
+        {
+         "fieldPath": "[version=2.0].[type=Order].[type=string].id",
+         "nativeDataType": "string",
+         "type": "STRING",
+         "nullable": false,
+         "description": null,
+         "isPartOfKey": false,
+         "tags": null,
+         "glossaryTerms": null
+        },
+        {
+         "fieldPath": "[version=2.0].[type=Order].[type=Address].address.[type=string].city",
+         "nativeDataType": "string",
+         "type": "STRING",
+         "nullable": true,
+         "description": null,
+         "isPartOfKey": false,
+         "tags": null,
+         "glossaryTerms": null
+        }
+       ]
+      },
+      "editableSchemaMetadata": null,
+      "siblings": null,
+      "fineGrainedLineages": null,
+      "upstream": {
+       "total": 0,
+       "relationships": []
+      }
+     }
+    },
+    {
+     "entity": {
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:looker,shop.view.orders,PROD)",
+      "platform": {
+       "name": "looker"
+      },
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "orders",
+       "description": "LookML view over orders",
+       "externalUrl": null,
+       "customProperties": []
+      },
+      "editableProperties": null,
+      "subTypes": {
+       "typeNames": [
+        "View"
+       ]
+      },
+      "status": {
+       "removed": false
+      },
+      "container": null,
+      "parentContainers": {
+       "containers": []
+      },
+      "ownership": null,
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": null,
+      "schemaMetadata": {
+       "primaryKeys": null,
+       "fields": [
+        {
+         "fieldPath": "orders.total",
+         "nativeDataType": "number",
+         "type": "NUMBER",
+         "nullable": true,
+         "description": null,
+         "isPartOfKey": false,
+         "tags": null,
+         "glossaryTerms": null
+        }
+       ]
+      },
+      "editableSchemaMetadata": null,
+      "siblings": null,
+      "fineGrainedLineages": null,
+      "upstream": {
+       "total": 0,
+       "relationships": []
+      }
+     }
+    },
+    {
+     "entity": {
+      "urn": "urn:li:dataset:(urn:li:dataPlatform:teradata,sales.orders,DEV)",
+      "platform": {
+       "name": "teradata"
+      },
+      "dataPlatformInstance": null,
+      "properties": {
+       "name": "orders",
+       "description": null,
+       "externalUrl": null,
+       "customProperties": []
+      },
+      "editableProperties": null,
+      "subTypes": {
+       "typeNames": [
+        "Table"
+       ]
+      },
+      "status": {
+       "removed": false
+      },
+      "container": null,
+      "parentContainers": {
+       "containers": []
+      },
+      "ownership": null,
+      "tags": null,
+      "glossaryTerms": null,
+      "domain": null,
+      "schemaMetadata": null,
+      "editableSchemaMetadata": null,
+      "siblings": null,
+      "fineGrainedLineages": null,
+      "upstream": {
+       "total": 0,
+       "relationships": []
+      }
+     }
+    }
+   ]
+  }
+ }
+}

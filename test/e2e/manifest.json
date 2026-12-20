@@ -1229,6 +1229,17 @@
         "rabbitmq@sha256:6d46b6db6905068152b2930d3301ec7a8ab5ed4b287e2c8f57f23c86a338cd5a # rabbitmq:4.4.2-management-alpine"
       ],
       "notes": "management, shovel and federation plugins on; definitions imported at boot"
+    },
+    "datahub": {
+      "group": "orchestration-bi",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "DataHub GraphQL fake from the published schema; plugin has url"
     }
   },
   "suites": {

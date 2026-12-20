@@ -1,0 +1,59 @@
+{
+ "name": "marmotGlossaryNodes",
+ "priority": 5,
+ "request": {
+  "method": "POST",
+  "urlPath": "/api/graphql",
+  "headers": {
+   "Authorization": {
+    "equalTo": "Bearer e2e-datahub-token"
+   }
+  },
+  "bodyPatterns": [
+   {
+    "matchesJsonPath": "$[?(@.operationName == 'marmotGlossaryNodes')]"
+   },
+   {
+    "matchesJsonPath": {
+     "expression": "$.query",
+     "contains": "scrollAcrossEntities"
+    }
+   },
+   {
+    "matchesJsonPath": "$.variables.input.types[?(@ == 'GLOSSARY_NODE')]"
+   },
+   {
+    "matchesJsonPath": "$.variables.input[?(@.query == '*')]"
+   }
+  ]
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "application/json"
+  },
+  "jsonBody": {
+   "data": {
+    "scrollAcrossEntities": {
+     "nextScrollId": null,
+     "total": 1,
+     "searchResults": [
+      {
+       "entity": {
+        "urn": "urn:li:glossaryNode:sales",
+        "properties": {
+         "name": "Sales",
+         "description": "Terms the sales team uses"
+        },
+        "parentNodes": {
+         "nodes": []
+        },
+        "ownership": null
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

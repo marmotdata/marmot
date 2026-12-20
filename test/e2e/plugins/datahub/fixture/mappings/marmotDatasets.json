@@ -1,0 +1,427 @@
+{
+ "name": "marmotDatasets",
+ "priority": 5,
+ "request": {
+  "method": "POST",
+  "urlPath": "/api/graphql",
+  "headers": {
+   "Authorization": {
+    "equalTo": "Bearer e2e-datahub-token"
+   }
+  },
+  "bodyPatterns": [
+   {
+    "matchesJsonPath": "$[?(@.operationName == 'marmotDatasets')]"
+   },
+   {
+    "matchesJsonPath": {
+     "expression": "$.query",
+     "contains": "scrollAcrossEntities"
+    }
+   },
+   {
+    "matchesJsonPath": "$.variables.input.types[?(@ == 'DATASET')]"
+   },
+   {
+    "matchesJsonPath": "$.variables.input[?(@.query == '*')]"
+   },
+   {
+    "matchesJsonPath": "$.variables[?(@.withLineage == true)]"
+   }
+  ]
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "Content-Type": "application/json"
+  },
+  "jsonBody": {
+   "data": {
+    "scrollAcrossEntities": {
+     "nextScrollId": "dXNlcjpwYWdlLTI=",
+     "total": 3,
+     "searchResults": [
+      {
+       "entity": {
+        "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.orders,PROD)",
+        "platform": {
+         "name": "snowflake"
+        },
+        "dataPlatformInstance": null,
+        "properties": {
+         "name": "orders",
+         "description": "Orders as loaded",
+         "externalUrl": null,
+         "customProperties": [
+          {
+           "key": "table_type",
+           "value": "BASE TABLE"
+          }
+         ],
+         "qualifiedName": "ANALYTICS.PUBLIC.ORDERS"
+        },
+        "editableProperties": {
+         "description": "Every order placed in the web shop"
+        },
+        "subTypes": {
+         "typeNames": [
+          "Table"
+         ]
+        },
+        "status": {
+         "removed": false
+        },
+        "container": {
+         "urn": "urn:li:container:9a1e44c0d3"
+        },
+        "parentContainers": {
+         "containers": [
+          {
+           "urn": "urn:li:container:9a1e44c0d3",
+           "properties": {
+            "name": "PUBLIC"
+           }
+          },
+          {
+           "urn": "urn:li:container:5f0d1c7a2b",
+           "properties": {
+            "name": "ANALYTICS"
+           }
+          }
+         ]
+        },
+        "ownership": {
+         "owners": [
+          {
+           "owner": {
+            "__typename": "CorpUser",
+            "urn": "urn:li:corpuser:alice",
+            "username": "alice",
+            "properties": {
+             "displayName": "Alice Smith",
+             "fullName": "Alice Smith",
+             "email": "alice@example.com"
+            }
+           }
+          },
+          {
+           "owner": {
+            "__typename": "CorpGroup",
+            "urn": "urn:li:corpGroup:data-eng",
+            "name": "data-eng",
+            "properties": {
+             "displayName": "Data Engineering",
+             "email": null
+            }
+           }
+          }
+         ]
+        },
+        "tags": {
+         "tags": [
+          {
+           "tag": {
+            "urn": "urn:li:tag:Tier1",
+            "properties": {
+             "name": "Tier1"
+            }
+           }
+          }
+         ]
+        },
+        "glossaryTerms": {
+         "terms": [
+          {
+           "term": {
+            "urn": "urn:li:glossaryTerm:customer",
+            "properties": {
+             "name": "Customer"
+            }
+           }
+          }
+         ]
+        },
+        "domain": {
+         "domain": {
+          "urn": "urn:li:domain:commerce",
+          "properties": {
+           "name": "Commerce"
+          }
+         }
+        },
+        "schemaMetadata": {
+         "primaryKeys": [
+          "order_id"
+         ],
+         "fields": [
+          {
+           "fieldPath": "order_id",
+           "nativeDataType": "NUMBER(38,0)",
+           "type": "NUMBER",
+           "nullable": false,
+           "description": "Order key",
+           "isPartOfKey": true,
+           "tags": null,
+           "glossaryTerms": null
+          },
+          {
+           "fieldPath": "customer_id",
+           "nativeDataType": "NUMBER(38,0)",
+           "type": "NUMBER",
+           "nullable": true,
+           "description": null,
+           "isPartOfKey": false,
+           "tags": {
+            "tags": [
+             {
+              "tag": {
+               "urn": "urn:li:tag:PII",
+               "properties": {
+                "name": "PII"
+               }
+              }
+             }
+            ]
+           },
+           "glossaryTerms": null
+          },
+          {
+           "fieldPath": "amount",
+           "nativeDataType": "NUMBER(12,2)",
+           "type": "NUMBER",
+           "nullable": true,
+           "description": null,
+           "isPartOfKey": false,
+           "tags": null,
+           "glossaryTerms": null
+          }
+         ]
+        },
+        "editableSchemaMetadata": {
+         "editableSchemaFieldInfo": [
+          {
+           "fieldPath": "amount",
+           "description": "Order total in euros",
+           "tags": {
+            "tags": [
+             {
+              "tag": {
+               "urn": "urn:li:tag:Finance",
+               "properties": {
+                "name": "Finance"
+               }
+              }
+             }
+            ]
+           },
+           "glossaryTerms": null
+          }
+         ]
+        },
+        "siblings": null,
+        "fineGrainedLineages": null,
+        "upstream": {
+         "total": 1,
+         "relationships": [
+          {
+           "type": "Produces",
+           "entity": {
+            "urn": "urn:li:dataJob:(urn:li:dataFlow:(airflow,load_orders,prod),load)",
+            "type": "DATA_JOB"
+           }
+          }
+         ]
+        }
+       }
+      },
+      {
+       "entity": {
+        "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.order_summary,PROD)",
+        "platform": {
+         "name": "snowflake"
+        },
+        "dataPlatformInstance": null,
+        "properties": {
+         "name": "order_summary",
+         "description": "Daily order totals",
+         "externalUrl": null,
+         "customProperties": [],
+         "qualifiedName": "ANALYTICS.PUBLIC.ORDER_SUMMARY"
+        },
+        "editableProperties": null,
+        "subTypes": {
+         "typeNames": [
+          "View"
+         ]
+        },
+        "status": {
+         "removed": false
+        },
+        "container": {
+         "urn": "urn:li:container:9a1e44c0d3"
+        },
+        "parentContainers": {
+         "containers": [
+          {
+           "urn": "urn:li:container:9a1e44c0d3",
+           "properties": {
+            "name": "PUBLIC"
+           }
+          },
+          {
+           "urn": "urn:li:container:5f0d1c7a2b",
+           "properties": {
+            "name": "ANALYTICS"
+           }
+          }
+         ]
+        },
+        "ownership": null,
+        "tags": null,
+        "glossaryTerms": null,
+        "domain": null,
+        "schemaMetadata": {
+         "primaryKeys": null,
+         "fields": [
+          {
+           "fieldPath": "order_date",
+           "nativeDataType": "DATE",
+           "type": "DATE",
+           "nullable": true,
+           "description": null,
+           "isPartOfKey": false,
+           "tags": null,
+           "glossaryTerms": null
+          },
+          {
+           "fieldPath": "total",
+           "nativeDataType": "NUMBER(14,2)",
+           "type": "NUMBER",
+           "nullable": true,
+           "description": null,
+           "isPartOfKey": false,
+           "tags": null,
+           "glossaryTerms": null
+          }
+         ]
+        },
+        "editableSchemaMetadata": null,
+        "siblings": null,
+        "fineGrainedLineages": [
+         {
+          "upstreams": [
+           {
+            "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.orders,PROD)",
+            "path": "amount"
+           }
+          ],
+          "downstreams": [
+           {
+            "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.order_summary,PROD)",
+            "path": "total"
+           }
+          ],
+          "transformOperation": "SUM"
+         },
+         {
+          "upstreams": [
+           {
+            "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.orders,PROD)",
+            "path": "order_id"
+           }
+          ],
+          "downstreams": [
+           {
+            "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.order_summary,PROD)",
+            "path": "order_date"
+           }
+          ],
+          "transformOperation": null
+         }
+        ],
+        "upstream": {
+         "total": 1,
+         "relationships": [
+          {
+           "type": "DownstreamOf",
+           "entity": {
+            "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.orders,PROD)",
+            "type": "DATASET"
+           }
+          }
+         ]
+        }
+       }
+      },
+      {
+       "entity": {
+        "urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,raw.public.customers,PROD)",
+        "platform": {
+         "name": "snowflake"
+        },
+        "dataPlatformInstance": null,
+        "properties": {
+         "name": "customers",
+         "description": "Customers as replicated",
+         "externalUrl": null,
+         "customProperties": []
+        },
+        "editableProperties": null,
+        "subTypes": {
+         "typeNames": [
+          "Table"
+         ]
+        },
+        "status": {
+         "removed": false
+        },
+        "container": null,
+        "parentContainers": {
+         "containers": []
+        },
+        "ownership": null,
+        "tags": null,
+        "glossaryTerms": null,
+        "domain": null,
+        "schemaMetadata": {
+         "primaryKeys": [
+          "id"
+         ],
+         "fields": [
+          {
+           "fieldPath": "id",
+           "nativeDataType": "NUMBER(38,0)",
+           "type": "NUMBER",
+           "nullable": false,
+           "description": null,
+           "isPartOfKey": true,
+           "tags": null,
+           "glossaryTerms": null
+          },
+          {
+           "fieldPath": "email",
+           "nativeDataType": "VARCHAR(256)",
+           "type": "STRING",
+           "nullable": true,
+           "description": null,
+           "isPartOfKey": false,
+           "tags": null,
+           "glossaryTerms": null
+          }
+         ]
+        },
+        "editableSchemaMetadata": null,
+        "siblings": null,
+        "fineGrainedLineages": null,
+        "upstream": {
+         "total": 0,
+         "relationships": []
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}
