@@ -1,0 +1,1059 @@
+{
+  "mappings": [
+    {
+      "name": "workspaces",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/workspaces",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,is_organization"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "1001",
+              "resource_type": "workspace",
+              "name": "Acme",
+              "is_organization": true
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "teams page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/workspaces/1001/teams",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,description,permalink_url"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "2001",
+              "resource_type": "team",
+              "name": "Data Platform",
+              "description": "Owns the warehouse and its pipelines",
+              "permalink_url": "https://app.asana.com/0/team/2001"
+            }
+          ],
+          "next_page": {
+            "offset": "eyJ0eXAiOjEsInRlYW0iOjF9",
+            "path": "/workspaces/1001/teams?limit=100&offset=eyJ0eXAiOjEsInRlYW0iOjF9",
+            "uri": "https://app.asana.com/api/1.0/workspaces/1001/teams?limit=100&offset=eyJ0eXAiOjEsInRlYW0iOjF9"
+          }
+        }
+      }
+    },
+    {
+      "name": "teams page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/workspaces/1001/teams",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,description,permalink_url"
+          },
+          "offset": {
+            "equalTo": "eyJ0eXAiOjEsInRlYW0iOjF9"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "2002",
+              "resource_type": "team",
+              "name": "Marketing",
+              "description": "",
+              "permalink_url": "https://app.asana.com/0/team/2002"
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "projects of Data Platform",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/teams/2001/projects",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description"
+          },
+          "archived": {
+            "equalTo": "false"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "3001",
+              "resource_type": "project",
+              "name": "Warehouse migration",
+              "notes": "Move the warehouse to the new cluster.\nRunbook: https://wiki.example.com/warehouse",
+              "archived": false,
+              "permalink_url": "https://app.asana.com/0/3001/3001",
+              "created_at": "2026-01-05T10:00:00.000Z",
+              "start_on": "2026-01-10",
+              "due_on": "2027-03-31",
+              "owner": {
+                "gid": "1100",
+                "resource_type": "user",
+                "name": "Ada Lovelace"
+              },
+              "team": {
+                "gid": "2001",
+                "resource_type": "team",
+                "name": "Data Platform"
+              },
+              "current_status_update": {
+                "gid": "7001",
+                "resource_type": "status_update",
+                "resource_subtype": "project_status_update",
+                "title": "Week 50: on track"
+              },
+              "created_from_template": {
+                "gid": "5001",
+                "resource_type": "project_template",
+                "name": "Migration template"
+              },
+              "custom_field_settings": [
+                {
+                  "gid": "8001",
+                  "resource_type": "custom_field_setting",
+                  "is_important": true,
+                  "custom_field": {
+                    "gid": "6001",
+                    "resource_type": "custom_field",
+                    "name": "Priority",
+                    "resource_subtype": "enum",
+                    "description": "How urgent the work is"
+                  }
+                },
+                {
+                  "gid": "8002",
+                  "resource_type": "custom_field_setting",
+                  "is_important": false,
+                  "custom_field": {
+                    "gid": "6002",
+                    "resource_type": "custom_field",
+                    "name": "Estimate",
+                    "resource_subtype": "number",
+                    "description": ""
+                  }
+                }
+              ]
+            },
+            {
+              "gid": "3002",
+              "resource_type": "project",
+              "name": "Legacy ETL",
+              "notes": "",
+              "archived": false,
+              "permalink_url": "https://app.asana.com/0/3002/3002",
+              "created_at": "2025-06-01T09:00:00.000Z",
+              "start_on": null,
+              "due_on": null,
+              "owner": null,
+              "team": {
+                "gid": "2001",
+                "resource_type": "team",
+                "name": "Data Platform"
+              },
+              "current_status_update": null,
+              "created_from_template": null,
+              "custom_field_settings": []
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "projects of Marketing",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/teams/2002/projects",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description"
+          },
+          "archived": {
+            "equalTo": "false"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "3003",
+              "resource_type": "project",
+              "name": "Campaign Q1",
+              "notes": "Launch plan for Q1.",
+              "archived": false,
+              "permalink_url": "https://app.asana.com/0/3003/3003",
+              "created_at": "2026-02-01T10:00:00.000Z",
+              "start_on": null,
+              "due_on": null,
+              "owner": {
+                "gid": "1101",
+                "resource_type": "user",
+                "name": "Grace Hopper"
+              },
+              "team": {
+                "gid": "2002",
+                "resource_type": "team",
+                "name": "Marketing"
+              },
+              "current_status_update": null,
+              "created_from_template": null,
+              "custom_field_settings": []
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "sections of Warehouse migration",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/projects/3001/sections",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,created_at"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "4001",
+              "resource_type": "section",
+              "name": "To do",
+              "created_at": "2026-01-05T10:00:00.000Z"
+            },
+            {
+              "gid": "4002",
+              "resource_type": "section",
+              "name": "Done",
+              "created_at": "2026-01-05T10:00:01.000Z"
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "sections of Legacy ETL",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/projects/3002/sections",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,created_at"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "4004",
+              "resource_type": "section",
+              "name": "Backlog",
+              "created_at": "2025-06-01T09:00:00.000Z"
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "sections of Campaign Q1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/projects/3003/sections",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,created_at"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "4003",
+              "resource_type": "section",
+              "name": "Untitled section",
+              "created_at": "2026-02-01T10:00:00.000Z"
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "open tasks of Warehouse migration",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/projects/3001/tasks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,notes,completed,resource_subtype,due_on,permalink_url,created_at,modified_at,assignee.name,tags.name,memberships.project.name,memberships.section.name"
+          },
+          "completed_since": {
+            "equalTo": "now"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "9001",
+              "resource_type": "task",
+              "name": "Move the orders table",
+              "notes": "Copy orders, then switch the readers over.",
+              "completed": false,
+              "resource_subtype": "default_task",
+              "due_on": "2027-01-15",
+              "permalink_url": "https://app.asana.com/0/3001/9001",
+              "created_at": "2026-11-01T10:00:00.000Z",
+              "modified_at": "2026-12-18T10:00:00.000Z",
+              "assignee": {
+                "gid": "1100",
+                "resource_type": "user",
+                "name": "Ada Lovelace"
+              },
+              "tags": [
+                {
+                  "gid": "9501",
+                  "resource_type": "tag",
+                  "name": "blocked"
+                }
+              ],
+              "memberships": [
+                {
+                  "project": {
+                    "gid": "3001",
+                    "resource_type": "project",
+                    "name": "Warehouse migration"
+                  },
+                  "section": {
+                    "gid": "4001",
+                    "resource_type": "section",
+                    "name": "To do"
+                  }
+                }
+              ]
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "open tasks of Legacy ETL",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/projects/3002/tasks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,notes,completed,resource_subtype,due_on,permalink_url,created_at,modified_at,assignee.name,tags.name,memberships.project.name,memberships.section.name"
+          },
+          "completed_since": {
+            "equalTo": "now"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "9002",
+              "resource_type": "task",
+              "name": "Retire the nightly job",
+              "notes": "",
+              "completed": false,
+              "resource_subtype": "milestone",
+              "due_on": null,
+              "permalink_url": "https://app.asana.com/0/3002/9002",
+              "created_at": "2025-06-02T09:00:00.000Z",
+              "modified_at": "2026-10-01T09:00:00.000Z",
+              "assignee": null,
+              "tags": [],
+              "memberships": [
+                {
+                  "project": {
+                    "gid": "3002",
+                    "resource_type": "project",
+                    "name": "Legacy ETL"
+                  },
+                  "section": {
+                    "gid": "4004",
+                    "resource_type": "section",
+                    "name": "Backlog"
+                  }
+                }
+              ]
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "open tasks of Campaign Q1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/projects/3003/tasks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,notes,completed,resource_subtype,due_on,permalink_url,created_at,modified_at,assignee.name,tags.name,memberships.project.name,memberships.section.name"
+          },
+          "completed_since": {
+            "equalTo": "now"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "portfolios",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/portfolios",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,permalink_url,created_at,owner.name,current_status_update.title"
+          },
+          "workspace": {
+            "equalTo": "1001"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "5101",
+              "resource_type": "portfolio",
+              "name": "Data roadmap",
+              "permalink_url": "https://app.asana.com/0/portfolio/5101/list",
+              "created_at": "2026-01-02T10:00:00.000Z",
+              "owner": {
+                "gid": "1100",
+                "resource_type": "user",
+                "name": "Ada Lovelace"
+              },
+              "current_status_update": {
+                "gid": "7101",
+                "resource_type": "status_update",
+                "resource_subtype": "portfolio_status_update",
+                "title": "Roadmap review"
+              }
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "portfolio items",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/portfolios/5101/items",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,resource_type"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "3001",
+              "resource_type": "project",
+              "name": "Warehouse migration"
+            },
+            {
+              "gid": "3003",
+              "resource_type": "project",
+              "name": "Campaign Q1"
+            },
+            {
+              "gid": "3999",
+              "resource_type": "project",
+              "name": "Board projects"
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "custom fields",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/workspaces/1001/custom_fields",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,description,resource_subtype,is_formula_field,is_global_to_workspace,enum_options.name,enum_options.enabled"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "6001",
+              "resource_type": "custom_field",
+              "name": "Priority",
+              "description": "How urgent the work is",
+              "resource_subtype": "enum",
+              "type": "enum",
+              "is_formula_field": false,
+              "is_global_to_workspace": true,
+              "created_by": {
+                "gid": "1100",
+                "resource_type": "user",
+                "name": "Ada Lovelace"
+              },
+              "enum_options": [
+                {
+                  "gid": "6101",
+                  "resource_type": "enum_option",
+                  "name": "High",
+                  "enabled": true,
+                  "color": "red"
+                },
+                {
+                  "gid": "6102",
+                  "resource_type": "enum_option",
+                  "name": "Low",
+                  "enabled": true,
+                  "color": "green"
+                },
+                {
+                  "gid": "6103",
+                  "resource_type": "enum_option",
+                  "name": "Retired",
+                  "enabled": false,
+                  "color": "none"
+                }
+              ]
+            },
+            {
+              "gid": "6002",
+              "resource_type": "custom_field",
+              "name": "Estimate",
+              "description": "",
+              "resource_subtype": "number",
+              "type": "number",
+              "is_formula_field": false,
+              "is_global_to_workspace": false,
+              "precision": 1,
+              "created_by": {
+                "gid": "1101",
+                "resource_type": "user",
+                "name": "Grace Hopper"
+              }
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "goals",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/goals",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,notes,is_workspace_level,start_on,due_on,owner.name,team.name,time_period.display_name"
+          },
+          "workspace": {
+            "equalTo": "1001"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "7201",
+              "resource_type": "goal",
+              "name": "Reliable data",
+              "notes": "Every dashboard reads fresh data.",
+              "is_workspace_level": true,
+              "start_on": "2026-10-01",
+              "due_on": "2026-12-31",
+              "owner": {
+                "gid": "1101",
+                "resource_type": "user",
+                "name": "Grace Hopper"
+              },
+              "team": null,
+              "time_period": {
+                "gid": "7301",
+                "resource_type": "time_period",
+                "display_name": "Q4 FY26"
+              }
+            },
+            {
+              "gid": "7202",
+              "resource_type": "goal",
+              "name": "Migrate the warehouse",
+              "notes": "",
+              "is_workspace_level": false,
+              "start_on": null,
+              "due_on": "2027-03-31",
+              "owner": {
+                "gid": "1100",
+                "resource_type": "user",
+                "name": "Ada Lovelace"
+              },
+              "team": {
+                "gid": "2001",
+                "resource_type": "team",
+                "name": "Data Platform"
+              },
+              "time_period": null
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "relationships of Reliable data",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/goal_relationships",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "resource_subtype,supporting_resource.name"
+          },
+          "supported_goal": {
+            "equalTo": "7201"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "7401",
+              "resource_type": "goal_relationship",
+              "resource_subtype": "subgoal",
+              "supporting_resource": {
+                "gid": "7202",
+                "resource_type": "goal",
+                "name": "Migrate the warehouse"
+              }
+            },
+            {
+              "gid": "7402",
+              "resource_type": "goal_relationship",
+              "resource_subtype": "supporting_work",
+              "supporting_resource": {
+                "gid": "5101",
+                "resource_type": "portfolio",
+                "name": "Data roadmap"
+              }
+            }
+          ],
+          "next_page": null
+        }
+      }
+    },
+    {
+      "name": "relationships of Migrate the warehouse",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/goal_relationships",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "resource_subtype,supporting_resource.name"
+          },
+          "supported_goal": {
+            "equalTo": "7202"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "7403",
+              "resource_type": "goal_relationship",
+              "resource_subtype": "supporting_work",
+              "supporting_resource": {
+                "gid": "3001",
+                "resource_type": "project",
+                "name": "Warehouse migration"
+              }
+            },
+            {
+              "gid": "7404",
+              "resource_type": "goal_relationship",
+              "resource_subtype": "supporting_work",
+              "supporting_resource": {
+                "gid": "9901",
+                "resource_type": "task",
+                "name": "Sign-off"
+              }
+            }
+          ],
+          "next_page": null
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,509 @@
+{
+  "plugin": "asana",
+  "trace": [
+    "plugins/asana/asana/client.go: base https://app.asana.com/api/1.0 with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; every request sends Authorization 'Bearer <token>'; list sends limit=100, adds offset from next_page.offset and stops when next_page is null (teams: page 1 without offset, page 2 with it)",
+    "source.go loadConfig: include_portfolios, include_sections, include_goals, include_custom_fields, include_tasks and include_descriptions absent so true; include_archived_projects and include_completed_tasks false; max_tasks_per_project 1000",
+    "discover.go Discover: GET /workspaces (opt_fields name,is_organization); no workspaces configured so Acme is read; it is an organization, so GET /workspaces/1001/teams, then per team GET /teams/<gid>/projects with archived=false",
+    "discover.go workspace: Workspace named name, no description, metadata workspace_id and is_organization; Team named name, description = notes collapsed to one line (null when empty), metadata team_id, workspace (name), url = permalink_url; CONTAINS from the workspace",
+    "discover.go project: Project, description = notes on one line, metadata project_id, workspace, archived, from_template = created_from_template not null, team = team.name, url, created_at, start_on/due_on only when set, template = created_from_template.name, status_update = current_status_update.title, owner/owners = owner.name; CONTAINS from its team; custom_field_settings become columns {column_name: custom_field.name, data_type: resource_subtype, is_nullable: true, description when not empty}",
+    "discover.go project: GET /projects/<gid>/sections; Section named name, metadata section_id, project (name), project_id, created_at; CONTAINS from the project",
+    "discover.go tasks/task: GET /projects/<gid>/tasks with completed_since=now; Task named name, no description, metadata task_id, project (name), completed, url, subtype = resource_subtype, due_on when set, created_at, modified_at, assignee/owner/owners = assignee.name, tags = tag names (also added to asset tags after the config tags), section = the membership section in this project; CONTAINS from that section when catalogued",
+    "discover.go portfolios: GET /portfolios?workspace=1001; Portfolio, metadata portfolio_id, workspace, url, created_at, status_update = current_status_update.title, owner/owners; CONTAINS from the workspace; then GET /portfolios/<gid>/items: CONTAINS to each item project that is catalogued (3999 is not, so it is dropped)",
+    "discover.go customField: GET /workspaces/1001/custom_fields; Custom Field (MRN kind custom-field), description from description, metadata custom_field_id, workspace, formula = is_formula_field, global = is_global_to_workspace, field_type = resource_subtype, options = names of enabled enum options (Retired is disabled); created_by is never decoded; CONTAINS from the workspace",
+    "discover.go goals: no teams configured so GET /goals?workspace=1001; Goal, description from notes, metadata goal_id, workspace, is_workspace_level, team when set, time_period = time_period.display_name, start_on/due_on when set, owner/owners; CONTAINS from its team when the team is catalogued, otherwise from the workspace; status is not read",
+    "discover.go goals: GET /goal_relationships?supported_goal=<gid> per goal; a subgoal becomes CONTAINS from the supported goal to the sub-goal and adds the parent's name to the sub-goal's parent_goals; supporting_work from a project or portfolio becomes DEPENDS_ON from it to the goal; a supporting task (9901) is ignored; finishGoals sends only edges whose ends are both catalogued",
+    "add: tags = config tags interpolated (e2e); every asset links to its permalink_url when it has one. Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/workspace/asana@${ZONE}/1001",
+      "type": "Workspace",
+      "name": "Acme",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "1001",
+        "is_organization": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/asana@${ZONE}/2001",
+      "type": "Team",
+      "name": "Data Platform",
+      "providers": [
+        "Asana"
+      ],
+      "description": "Owns the warehouse and its pipelines",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "2001",
+        "workspace": "Acme",
+        "url": "https://app.asana.com/0/team/2001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/team/asana@${ZONE}/2002",
+      "type": "Team",
+      "name": "Marketing",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "team_id": "2002",
+        "workspace": "Acme",
+        "url": "https://app.asana.com/0/team/2002"
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/asana@${ZONE}/3001",
+      "type": "Project",
+      "name": "Warehouse migration",
+      "providers": [
+        "Asana"
+      ],
+      "description": "Move the warehouse to the new cluster. Runbook: https://wiki.example.com/warehouse",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "3001",
+        "workspace": "Acme",
+        "team": "Data Platform",
+        "archived": false,
+        "from_template": true,
+        "template": "Migration template",
+        "url": "https://app.asana.com/0/3001/3001",
+        "created_at": "2026-01-05T10:00:00.000Z",
+        "start_on": "2026-01-10",
+        "due_on": "2027-03-31",
+        "status_update": "Week 50: on track",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Priority",
+          "data_type": "enum",
+          "is_nullable": true,
+          "description": "How urgent the work is"
+        },
+        {
+          "column_name": "Estimate",
+          "data_type": "number",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/project/asana@${ZONE}/3002",
+      "type": "Project",
+      "name": "Legacy ETL",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "3002",
+        "workspace": "Acme",
+        "team": "Data Platform",
+        "archived": false,
+        "from_template": false,
+        "url": "https://app.asana.com/0/3002/3002",
+        "created_at": "2025-06-01T09:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/project/asana@${ZONE}/3003",
+      "type": "Project",
+      "name": "Campaign Q1",
+      "providers": [
+        "Asana"
+      ],
+      "description": "Launch plan for Q1.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "3003",
+        "workspace": "Acme",
+        "team": "Marketing",
+        "archived": false,
+        "from_template": false,
+        "url": "https://app.asana.com/0/3003/3003",
+        "created_at": "2026-02-01T10:00:00.000Z",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/section/asana@${ZONE}/4001",
+      "type": "Section",
+      "name": "To do",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "section_id": "4001",
+        "project": "Warehouse migration",
+        "project_id": "3001",
+        "created_at": "2026-01-05T10:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/section/asana@${ZONE}/4002",
+      "type": "Section",
+      "name": "Done",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "section_id": "4002",
+        "project": "Warehouse migration",
+        "project_id": "3001",
+        "created_at": "2026-01-05T10:00:01.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/section/asana@${ZONE}/4004",
+      "type": "Section",
+      "name": "Backlog",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "section_id": "4004",
+        "project": "Legacy ETL",
+        "project_id": "3002",
+        "created_at": "2025-06-01T09:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/section/asana@${ZONE}/4003",
+      "type": "Section",
+      "name": "Untitled section",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "section_id": "4003",
+        "project": "Campaign Q1",
+        "project_id": "3003",
+        "created_at": "2026-02-01T10:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/asana@${ZONE}/9001",
+      "type": "Task",
+      "name": "Move the orders table",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e",
+        "blocked"
+      ],
+      "metadata": {
+        "task_id": "9001",
+        "project": "Warehouse migration",
+        "section": "To do",
+        "completed": false,
+        "subtype": "default_task",
+        "url": "https://app.asana.com/0/3001/9001",
+        "due_on": "2027-01-15",
+        "created_at": "2026-11-01T10:00:00.000Z",
+        "modified_at": "2026-12-18T10:00:00.000Z",
+        "assignee": "Ada Lovelace",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ],
+        "tags": [
+          "blocked"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/task/asana@${ZONE}/9002",
+      "type": "Task",
+      "name": "Retire the nightly job",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "task_id": "9002",
+        "project": "Legacy ETL",
+        "section": "Backlog",
+        "completed": false,
+        "subtype": "milestone",
+        "url": "https://app.asana.com/0/3002/9002",
+        "created_at": "2025-06-02T09:00:00.000Z",
+        "modified_at": "2026-10-01T09:00:00.000Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/portfolio/asana@${ZONE}/5101",
+      "type": "Portfolio",
+      "name": "Data roadmap",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "portfolio_id": "5101",
+        "workspace": "Acme",
+        "url": "https://app.asana.com/0/portfolio/5101/list",
+        "created_at": "2026-01-02T10:00:00.000Z",
+        "status_update": "Roadmap review",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/custom-field/asana@${ZONE}/6001",
+      "type": "Custom Field",
+      "name": "Priority",
+      "providers": [
+        "Asana"
+      ],
+      "description": "How urgent the work is",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "custom_field_id": "6001",
+        "workspace": "Acme",
+        "field_type": "enum",
+        "formula": false,
+        "global": true,
+        "options": [
+          "High",
+          "Low"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/custom-field/asana@${ZONE}/6002",
+      "type": "Custom Field",
+      "name": "Estimate",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "custom_field_id": "6002",
+        "workspace": "Acme",
+        "field_type": "number",
+        "formula": false,
+        "global": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/goal/asana@${ZONE}/7201",
+      "type": "Goal",
+      "name": "Reliable data",
+      "providers": [
+        "Asana"
+      ],
+      "description": "Every dashboard reads fresh data.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "goal_id": "7201",
+        "workspace": "Acme",
+        "is_workspace_level": true,
+        "time_period": "Q4 FY26",
+        "start_on": "2026-10-01",
+        "due_on": "2026-12-31",
+        "owner": "Grace Hopper",
+        "owners": [
+          "Grace Hopper"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/goal/asana@${ZONE}/7202",
+      "type": "Goal",
+      "name": "Migrate the warehouse",
+      "providers": [
+        "Asana"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "goal_id": "7202",
+        "workspace": "Acme",
+        "is_workspace_level": false,
+        "team": "Data Platform",
+        "due_on": "2027-03-31",
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ],
+        "parent_goals": [
+          "Reliable data"
+        ]
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workspace/asana@${ZONE}/1001",
+      "target": "mrn://asset/team/asana@${ZONE}/2001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/asana@${ZONE}/1001",
+      "target": "mrn://asset/team/asana@${ZONE}/2002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/asana@${ZONE}/2001",
+      "target": "mrn://asset/project/asana@${ZONE}/3001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/asana@${ZONE}/2001",
+      "target": "mrn://asset/project/asana@${ZONE}/3002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/asana@${ZONE}/2002",
+      "target": "mrn://asset/project/asana@${ZONE}/3003",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/asana@${ZONE}/3001",
+      "target": "mrn://asset/section/asana@${ZONE}/4001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/asana@${ZONE}/3001",
+      "target": "mrn://asset/section/asana@${ZONE}/4002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/asana@${ZONE}/3002",
+      "target": "mrn://asset/section/asana@${ZONE}/4004",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/asana@${ZONE}/3003",
+      "target": "mrn://asset/section/asana@${ZONE}/4003",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/section/asana@${ZONE}/4001",
+      "target": "mrn://asset/task/asana@${ZONE}/9001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/section/asana@${ZONE}/4004",
+      "target": "mrn://asset/task/asana@${ZONE}/9002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/asana@${ZONE}/1001",
+      "target": "mrn://asset/portfolio/asana@${ZONE}/5101",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/portfolio/asana@${ZONE}/5101",
+      "target": "mrn://asset/project/asana@${ZONE}/3001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/portfolio/asana@${ZONE}/5101",
+      "target": "mrn://asset/project/asana@${ZONE}/3003",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/asana@${ZONE}/1001",
+      "target": "mrn://asset/custom-field/asana@${ZONE}/6001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/asana@${ZONE}/1001",
+      "target": "mrn://asset/custom-field/asana@${ZONE}/6002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/asana@${ZONE}/1001",
+      "target": "mrn://asset/goal/asana@${ZONE}/7201",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/team/asana@${ZONE}/2001",
+      "target": "mrn://asset/goal/asana@${ZONE}/7202",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/goal/asana@${ZONE}/7201",
+      "target": "mrn://asset/goal/asana@${ZONE}/7202",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/asana@${ZONE}/3001",
+      "target": "mrn://asset/goal/asana@${ZONE}/7202",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/portfolio/asana@${ZONE}/5101",
+      "target": "mrn://asset/goal/asana@${ZONE}/7201",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "run": {
+    "assets_created": 17,
+    "lineage_created": 21
+  }
+}

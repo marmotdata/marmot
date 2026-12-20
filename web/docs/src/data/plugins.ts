@@ -45,6 +45,12 @@ export const plugins: Plugin[] = [
     icon: "devicon:argocd",
   },
   {
+    id: "asana",
+    name: "Asana",
+    description: "Discover workspaces, teams, portfolios, projects, sections, goals, custom fields and tasks from Asana",
+    icon: "logos:asana-icon",
+  },
+  {
     id: "asyncapi",
     name: "AsyncAPI",
     description: "Discover metadata from AsyncAPI v3 specifications including services, channels, and message schemas",

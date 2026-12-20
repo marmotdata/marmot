@@ -1,0 +1,103 @@
+{
+  "mappings": [
+    {
+      "name": "projects of Data Platform without Legacy ETL",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "app.asana.com"
+        },
+        "urlPath": "/api/1.0/teams/2001/projects",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-asana-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "opt_fields": {
+            "equalTo": "name,notes,archived,permalink_url,created_at,start_on,due_on,owner.name,team.name,current_status_update.title,created_from_template.name,custom_field_settings.custom_field.name,custom_field_settings.custom_field.resource_subtype,custom_field_settings.custom_field.description"
+          },
+          "archived": {
+            "equalTo": "false"
+          },
+          "offset": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "gid": "3001",
+              "resource_type": "project",
+              "name": "Warehouse migration",
+              "notes": "Move the warehouse to the new cluster.\nRunbook: https://wiki.example.com/warehouse",
+              "archived": false,
+              "permalink_url": "https://app.asana.com/0/3001/3001",
+              "created_at": "2026-01-05T10:00:00.000Z",
+              "start_on": "2026-01-10",
+              "due_on": "2027-03-31",
+              "owner": {
+                "gid": "1100",
+                "resource_type": "user",
+                "name": "Ada Lovelace"
+              },
+              "team": {
+                "gid": "2001",
+                "resource_type": "team",
+                "name": "Data Platform"
+              },
+              "current_status_update": {
+                "gid": "7001",
+                "resource_type": "status_update",
+                "resource_subtype": "project_status_update",
+                "title": "Week 50: on track"
+              },
+              "created_from_template": {
+                "gid": "5001",
+                "resource_type": "project_template",
+                "name": "Migration template"
+              },
+              "custom_field_settings": [
+                {
+                  "gid": "8001",
+                  "resource_type": "custom_field_setting",
+                  "is_important": true,
+                  "custom_field": {
+                    "gid": "6001",
+                    "resource_type": "custom_field",
+                    "name": "Priority",
+                    "resource_subtype": "enum",
+                    "description": "How urgent the work is"
+                  }
+                },
+                {
+                  "gid": "8002",
+                  "resource_type": "custom_field_setting",
+                  "is_important": false,
+                  "custom_field": {
+                    "gid": "6002",
+                    "resource_type": "custom_field",
+                    "name": "Estimate",
+                    "resource_subtype": "number",
+                    "description": ""
+                  }
+                }
+              ]
+            }
+          ],
+          "next_page": null
+        }
+      }
+    }
+  ]
+}
