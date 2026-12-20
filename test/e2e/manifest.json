@@ -1218,6 +1218,17 @@
         "qdrant/qdrant@sha256:82ffd84c4e2fff9634e7d2ef1e48c17f397585e0f96e6d90362b95c89d8e6439 # qdrant/qdrant:v1.20.4"
       ],
       "notes": "single node, no API key; also drives the tools and preview against it with the plugin's TestLiveQdrant"
+    },
+    "rabbitmq": {
+      "group": "streaming-nosql",
+      "tier": "A",
+      "family": "rabbitmq",
+      "gate": true,
+      "mem_mb": 512,
+      "images": [
+        "rabbitmq@sha256:6d46b6db6905068152b2930d3301ec7a8ab5ed4b287e2c8f57f23c86a338cd5a # rabbitmq:4.4.2-management-alpine"
+      ],
+      "notes": "management, shovel and federation plugins on; definitions imported at boot"
     }
   },
   "suites": {

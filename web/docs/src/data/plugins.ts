@@ -564,6 +564,12 @@ export const plugins: Plugin[] = [
     docId: "Plugins/QuestDB",
   },
   {
+    id: "rabbitmq",
+    name: "RabbitMQ",
+    description: "Discover virtual hosts, exchanges, queues and streams from RabbitMQ, with lineage from bindings, shovels and federation",
+    icon: "logos:rabbitmq-icon",
+  },
+  {
     id: "redash",
     name: "Redash",
     description: "Discover dashboards, charts, queries and data sources from Redash",

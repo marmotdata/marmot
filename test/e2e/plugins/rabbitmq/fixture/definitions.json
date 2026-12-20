@@ -1,0 +1,47 @@
+{
+  "users": [
+    {"name": "marmot", "password": "marmot", "tags": ["administrator"]}
+  ],
+  "vhosts": [
+    {"name": "/", "metadata": {"description": "Default virtual host", "tags": [], "default_queue_type": "classic"}},
+    {"name": "billing", "metadata": {"description": "Invoicing", "tags": ["finance"], "default_queue_type": "quorum"}}
+  ],
+  "permissions": [
+    {"user": "marmot", "vhost": "/", "configure": ".*", "write": ".*", "read": ".*"},
+    {"user": "marmot", "vhost": "billing", "configure": ".*", "write": ".*", "read": ".*"}
+  ],
+  "policies": [
+    {"vhost": "/", "name": "orders-ttl", "pattern": "^orders\\.(created|shipped)$", "apply-to": "queues", "priority": 1, "definition": {"message-ttl": 86400000, "dead-letter-exchange": "dlx"}},
+    {"vhost": "/", "name": "federate-partners", "pattern": "^partners$", "apply-to": "exchanges", "priority": 0, "definition": {"federation-upstream-set": "all"}}
+  ],
+  "parameters": [
+    {"vhost": "/", "component": "shovel", "name": "dead-to-billing", "value": {"src-uri": "amqp://", "src-queue": "orders.dead", "dest-uri": "amqp:///billing", "dest-queue": "invoices"}},
+    {"vhost": "/", "component": "federation-upstream", "name": "partner-eu", "value": {"uri": "amqp://fed:changeme@partner-eu.example.com:5672/shared", "exchange": "partner.events"}}
+  ],
+  "exchanges": [
+    {"vhost": "/", "name": "orders", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {"alternate-exchange": "unrouted"}},
+    {"vhost": "/", "name": "unrouted", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {}},
+    {"vhost": "/", "name": "orders.audit", "type": "fanout", "durable": true, "auto_delete": false, "internal": true, "arguments": {}},
+    {"vhost": "/", "name": "dlx", "type": "fanout", "durable": true, "auto_delete": false, "internal": false, "arguments": {}},
+    {"vhost": "/", "name": "partners", "type": "topic", "durable": true, "auto_delete": false, "internal": false, "arguments": {}}
+  ],
+  "queues": [
+    {"vhost": "/", "name": "orders.created", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "quorum"}},
+    {"vhost": "/", "name": "orders.shipped", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic", "x-max-length": 1000}},
+    {"vhost": "/", "name": "audit", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic"}},
+    {"vhost": "/", "name": "orders.dead", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic"}},
+    {"vhost": "/", "name": "unrouted", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic"}},
+    {"vhost": "/", "name": "events", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "stream"}},
+    {"vhost": "billing", "name": "invoices", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "quorum"}}
+  ],
+  "bindings": [
+    {"vhost": "/", "source": "orders", "destination": "orders.created", "destination_type": "queue", "routing_key": "order.created", "arguments": {}},
+    {"vhost": "/", "source": "orders", "destination": "orders.created", "destination_type": "queue", "routing_key": "order.*.eu", "arguments": {}},
+    {"vhost": "/", "source": "orders", "destination": "orders.shipped", "destination_type": "queue", "routing_key": "order.shipped", "arguments": {}},
+    {"vhost": "/", "source": "orders", "destination": "orders.audit", "destination_type": "exchange", "routing_key": "#", "arguments": {}},
+    {"vhost": "/", "source": "orders.audit", "destination": "audit", "destination_type": "queue", "routing_key": "", "arguments": {}},
+    {"vhost": "/", "source": "dlx", "destination": "orders.dead", "destination_type": "queue", "routing_key": "", "arguments": {}},
+    {"vhost": "/", "source": "unrouted", "destination": "unrouted", "destination_type": "queue", "routing_key": "", "arguments": {}},
+    {"vhost": "/", "source": "amq.topic", "destination": "audit", "destination_type": "queue", "routing_key": "audit.#", "arguments": {}}
+  ]
+}

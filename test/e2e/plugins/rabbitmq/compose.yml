@@ -1,0 +1,17 @@
+# A RabbitMQ broker with the management, shovel and federation plugins on, seeded at boot from fixture/definitions.json, which the rabbitmq plugin test discovers. Pinned by digest; the tag is a note.
+services:
+  rabbitmq:
+    image: rabbitmq@sha256:6d46b6db6905068152b2930d3301ec7a8ab5ed4b287e2c8f57f23c86a338cd5a # rabbitmq:4.4.2-management-alpine
+    volumes:
+      - ./fixture/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./fixture/rabbitmq.conf:/etc/rabbitmq/conf.d/20-marmot.conf:ro
+      - ./fixture/definitions.json:/etc/rabbitmq/definitions.json:ro
+    ports:
+      - "127.0.0.1::15672"
+    mem_limit: 512m
+    healthcheck:
+      # The last object in the definitions is queryable, so the import has finished.
+      test: ["CMD-SHELL", "wget -q -O /dev/null --header 'Authorization: Basic bWFybW90Om1hcm1vdA==' http://127.0.0.1:15672/api/queues/billing/invoices"]
+      interval: 2s
+      timeout: 5s
+      retries: 90

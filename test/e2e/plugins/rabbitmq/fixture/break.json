@@ -1,0 +1,5 @@
+{
+  "queues": [
+    {"vhost": "/", "name": "orders.refunded", "durable": true, "auto_delete": false, "arguments": {"x-queue-type": "classic"}}
+  ]
+}

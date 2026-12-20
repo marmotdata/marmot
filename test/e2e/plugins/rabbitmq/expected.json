@@ -1,0 +1,480 @@
+{
+  "plugin": "rabbitmq",
+  "trace": [
+    "plugins/rabbitmq/rabbitmq/source.go Discover: GET /api/vhosts, then per virtual host readVHost lists exchanges and queues (paged, queues with disable_stats=true), bindings, policies and the shovel, federation-upstream and federation-upstream-set runtime parameters; build makes one Virtual Host asset per virtual host and one Exchange, Queue or Stream asset per object, provider RabbitMQ, no tags (the test sets none)",
+    "source.go keepExchange: the default exchange \"\" and the amq.* exchanges are left out (include_builtin_exchanges defaults false); keepQueue: internal and exclusive queues are left out, and fixture/definitions.json declares neither",
+    "source.go vhostAsset: description, tags and default_queue_type from the vhost's metadata object (fixture/definitions.json sets them there; RabbitMQ 4.4 only reads default_queue_type from metadata), tracing false and protected_from_deletion false are the broker defaults for a vhost the definitions do not mark; policies sorted by name with name, pattern, apply_to, priority and definition; shovels and federation_upstreams from lineage.go shovelList and upstreamList, sorted by name, URIs through mrn.go redactURI which drops user info and query, keeps \"amqp://\" for a hostless URI",
+    "source.go exchangeAsset: vhost, exchange_type, durable, auto_delete, internal, arguments (empty object when none) and policy (\"\" when none); partners matches federate-partners (pattern ^partners$, apply-to exchanges)",
+    "source.go queueAsset: vhost, queue_type, durable, auto_delete, exclusive, arguments as declared (classic queues declared with x-queue-type classic keep it), policy, operator_policy \"\" and effective_policy; orders.created and orders.shipped match orders-ttl (^orders\\.(created|shipped)$, apply-to queues), so their effective policy is its definition; events has x-queue-type stream, so mrn.go queueAssetType makes it a Stream",
+    "mrn.go assetMRN: sdk mrn.Asset(type, RabbitMQ, vhost, name) with the zone; the vhost / sanitizes to - and a part holding a dot is quoted, so mrn://asset/queue/rabbitmq@<zone>/-.\"orders.created\"",
+    "lineage.go: the vhost CONTAINS each catalogued exchange and queue (12); each binding between catalogued objects FEEDS once per pair, so the two orders -> orders.created routing keys are one edge and the amq.topic -> audit binding has no edge (6); orders has alternate-exchange unrouted, so orders FEEDS unrouted (1); orders.created and orders.shipped get dead-letter-exchange dlx from orders-ttl, so each has a DLQ edge to dlx (2); shovel dead-to-billing has src-uri amqp:// (this broker, vhost /) and dest-uri amqp:///billing, so orders.dead FEEDS billing.invoices (1); 22 edges created",
+    "unresolved_lineage: federate-partners applies federation-upstream-set all to partners, and upstream partner-eu names exchange partner.events at amqp://partner-eu.example.com:5672/shared, so lineage.go federationEdge sends mrn://asset/exchange/rabbitmq@host=partner-eu.example.com:5672/shared.\"partner.events\" FEEDS partners; the sdk WithHost doc says Marmot resolves a hint with no matching zone binding to no zone, giving mrn://asset/exchange/rabbitmq/shared.\"partner.events\", which nothing catalogues, so every run records the edge as failed",
+    "Removal is documented in web/docs/docs/MRNs/index.md: a pipeline that stops seeing an asset withdraws it and Marmot deletes it when nothing else describes it; the test deletes queue orders.shipped"
+  ],
+  "run": {
+    "assets_created": 14,
+    "lineage_created": 22
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "type": "Virtual Host",
+      "name": "/",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": "Default virtual host",
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "default_queue_type": "classic",
+        "tracing": false,
+        "protected_from_deletion": false,
+        "vhost_tags": [],
+        "policies": [
+          {
+            "name": "federate-partners",
+            "pattern": "^partners$",
+            "apply_to": "exchanges",
+            "priority": 0,
+            "definition": {
+              "federation-upstream-set": "all"
+            }
+          },
+          {
+            "name": "orders-ttl",
+            "pattern": "^orders\\.(created|shipped)$",
+            "apply_to": "queues",
+            "priority": 1,
+            "definition": {
+              "message-ttl": 86400000,
+              "dead-letter-exchange": "dlx"
+            }
+          }
+        ],
+        "shovels": [
+          {
+            "name": "dead-to-billing",
+            "source_uri": "amqp://",
+            "source_queue": "orders.dead",
+            "destination_uri": "amqp:///billing",
+            "destination_queue": "invoices"
+          }
+        ],
+        "federation_upstreams": [
+          {
+            "name": "partner-eu",
+            "uri": "amqp://partner-eu.example.com:5672/shared",
+            "exchange": "partner.events"
+          }
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/virtual-host/rabbitmq@${ZONE}/billing",
+      "type": "Virtual Host",
+      "name": "billing",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": "Invoicing",
+      "tags": [],
+      "metadata": {
+        "vhost": "billing",
+        "default_queue_type": "quorum",
+        "tracing": false,
+        "protected_from_deletion": false,
+        "vhost_tags": [
+          "finance"
+        ],
+        "policies": [],
+        "shovels": [],
+        "federation_upstreams": []
+      }
+    },
+    {
+      "mrn": "mrn://asset/exchange/rabbitmq@${ZONE}/-.orders",
+      "type": "Exchange",
+      "name": "orders",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "exchange_type": "topic",
+        "durable": true,
+        "auto_delete": false,
+        "internal": false,
+        "arguments": {
+          "alternate-exchange": "unrouted"
+        },
+        "policy": ""
+      }
+    },
+    {
+      "mrn": "mrn://asset/exchange/rabbitmq@${ZONE}/-.unrouted",
+      "type": "Exchange",
+      "name": "unrouted",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "exchange_type": "fanout",
+        "durable": true,
+        "auto_delete": false,
+        "internal": false,
+        "arguments": {},
+        "policy": ""
+      }
+    },
+    {
+      "mrn": "mrn://asset/exchange/rabbitmq@${ZONE}/-.\"orders.audit\"",
+      "type": "Exchange",
+      "name": "orders.audit",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "exchange_type": "fanout",
+        "durable": true,
+        "auto_delete": false,
+        "internal": true,
+        "arguments": {},
+        "policy": ""
+      }
+    },
+    {
+      "mrn": "mrn://asset/exchange/rabbitmq@${ZONE}/-.dlx",
+      "type": "Exchange",
+      "name": "dlx",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "exchange_type": "fanout",
+        "durable": true,
+        "auto_delete": false,
+        "internal": false,
+        "arguments": {},
+        "policy": ""
+      }
+    },
+    {
+      "mrn": "mrn://asset/exchange/rabbitmq@${ZONE}/-.partners",
+      "type": "Exchange",
+      "name": "partners",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "exchange_type": "topic",
+        "durable": true,
+        "auto_delete": false,
+        "internal": false,
+        "arguments": {},
+        "policy": "federate-partners"
+      }
+    },
+    {
+      "mrn": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.created\"",
+      "type": "Queue",
+      "name": "orders.created",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "queue_type": "quorum",
+        "durable": true,
+        "auto_delete": false,
+        "exclusive": false,
+        "arguments": {
+          "x-queue-type": "quorum"
+        },
+        "policy": "orders-ttl",
+        "operator_policy": "",
+        "effective_policy": {
+          "message-ttl": 86400000,
+          "dead-letter-exchange": "dlx"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.shipped\"",
+      "type": "Queue",
+      "name": "orders.shipped",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "queue_type": "classic",
+        "durable": true,
+        "auto_delete": false,
+        "exclusive": false,
+        "arguments": {
+          "x-queue-type": "classic",
+          "x-max-length": 1000
+        },
+        "policy": "orders-ttl",
+        "operator_policy": "",
+        "effective_policy": {
+          "message-ttl": 86400000,
+          "dead-letter-exchange": "dlx"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/queue/rabbitmq@${ZONE}/-.audit",
+      "type": "Queue",
+      "name": "audit",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "queue_type": "classic",
+        "durable": true,
+        "auto_delete": false,
+        "exclusive": false,
+        "arguments": {
+          "x-queue-type": "classic"
+        },
+        "policy": "",
+        "operator_policy": "",
+        "effective_policy": {}
+      }
+    },
+    {
+      "mrn": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.dead\"",
+      "type": "Queue",
+      "name": "orders.dead",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "queue_type": "classic",
+        "durable": true,
+        "auto_delete": false,
+        "exclusive": false,
+        "arguments": {
+          "x-queue-type": "classic"
+        },
+        "policy": "",
+        "operator_policy": "",
+        "effective_policy": {}
+      }
+    },
+    {
+      "mrn": "mrn://asset/queue/rabbitmq@${ZONE}/-.unrouted",
+      "type": "Queue",
+      "name": "unrouted",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "queue_type": "classic",
+        "durable": true,
+        "auto_delete": false,
+        "exclusive": false,
+        "arguments": {
+          "x-queue-type": "classic"
+        },
+        "policy": "",
+        "operator_policy": "",
+        "effective_policy": {}
+      }
+    },
+    {
+      "mrn": "mrn://asset/stream/rabbitmq@${ZONE}/-.events",
+      "type": "Stream",
+      "name": "events",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "/",
+        "queue_type": "stream",
+        "durable": true,
+        "auto_delete": false,
+        "exclusive": false,
+        "arguments": {
+          "x-queue-type": "stream"
+        },
+        "policy": "",
+        "operator_policy": "",
+        "effective_policy": {}
+      }
+    },
+    {
+      "mrn": "mrn://asset/queue/rabbitmq@${ZONE}/billing.invoices",
+      "type": "Queue",
+      "name": "invoices",
+      "providers": [
+        "RabbitMQ"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "vhost": "billing",
+        "queue_type": "quorum",
+        "durable": true,
+        "auto_delete": false,
+        "exclusive": false,
+        "arguments": {
+          "x-queue-type": "quorum"
+        },
+        "policy": "",
+        "operator_policy": "",
+        "effective_policy": {}
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "target": "mrn://asset/exchange/rabbitmq@${ZONE}/-.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "target": "mrn://asset/exchange/rabbitmq@${ZONE}/-.unrouted",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "target": "mrn://asset/exchange/rabbitmq@${ZONE}/-.\"orders.audit\"",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "target": "mrn://asset/exchange/rabbitmq@${ZONE}/-.dlx",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "target": "mrn://asset/exchange/rabbitmq@${ZONE}/-.partners",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.created\"",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.shipped\"",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/-.audit",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.dead\"",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/-.unrouted",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/-",
+      "target": "mrn://asset/stream/rabbitmq@${ZONE}/-.events",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/virtual-host/rabbitmq@${ZONE}/billing",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/billing.invoices",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/exchange/rabbitmq@${ZONE}/-.orders",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.created\"",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/exchange/rabbitmq@${ZONE}/-.orders",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.shipped\"",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/exchange/rabbitmq@${ZONE}/-.orders",
+      "target": "mrn://asset/exchange/rabbitmq@${ZONE}/-.\"orders.audit\"",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/exchange/rabbitmq@${ZONE}/-.\"orders.audit\"",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/-.audit",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/exchange/rabbitmq@${ZONE}/-.dlx",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.dead\"",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/exchange/rabbitmq@${ZONE}/-.unrouted",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/-.unrouted",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/exchange/rabbitmq@${ZONE}/-.orders",
+      "target": "mrn://asset/exchange/rabbitmq@${ZONE}/-.unrouted",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.created\"",
+      "target": "mrn://asset/exchange/rabbitmq@${ZONE}/-.dlx",
+      "type": "DLQ"
+    },
+    {
+      "source": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.shipped\"",
+      "target": "mrn://asset/exchange/rabbitmq@${ZONE}/-.dlx",
+      "type": "DLQ"
+    },
+    {
+      "source": "mrn://asset/queue/rabbitmq@${ZONE}/-.\"orders.dead\"",
+      "target": "mrn://asset/queue/rabbitmq@${ZONE}/billing.invoices",
+      "type": "FEEDS"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/exchange/rabbitmq/shared.\"partner.events\"",
+      "target": "mrn://asset/exchange/rabbitmq@${ZONE}/-.partners",
+      "type": "FEEDS"
+    }
+  ]
+}
