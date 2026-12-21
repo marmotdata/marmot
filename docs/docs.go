@@ -23279,6 +23279,10 @@ const docTemplate = `{
                 "lineage_created": {
                     "type": "integer"
                 },
+                "lineage_deleted": {
+                    "description": "LineageDeleted counts the edges a destroy run removed; it is absent from runs that removed none and from runs that predate it.",
+                    "type": "integer"
+                },
                 "lineage_updated": {
                     "type": "integer"
                 },

@@ -1147,7 +1147,7 @@ func (s *service) DestroyPipeline(ctx context.Context, pipelineName string) (*De
 	destroyRun.CompletedAt = &completedAt
 	destroyRun.Summary = &plugin.RunSummary{
 		AssetsDeleted:   response.AssetsDeleted,
-		LineageUpdated:  response.LineageDeleted,
+		LineageDeleted:  response.LineageDeleted,
 		TotalEntities:   len(response.DeletedEntityMRNs),
 		DurationSeconds: int(completedAt.Sub(now).Seconds()),
 	}

@@ -40,6 +40,10 @@ class RunSummary(BaseModel):
     glossary_terms_removed: StrictInt | None = None
     glossary_terms_updated: StrictInt | None = None
     lineage_created: StrictInt | None = None
+    lineage_deleted: StrictInt | None = Field(
+        default=None,
+        description="LineageDeleted counts the edges a destroy run removed; it is absent from runs that removed none and from runs that predate it.",
+    )
     lineage_updated: StrictInt | None = None
     total_entities: StrictInt | None = None
     __properties: ClassVar[list[str]] = [
@@ -54,6 +58,7 @@ class RunSummary(BaseModel):
         "glossary_terms_removed",
         "glossary_terms_updated",
         "lineage_created",
+        "lineage_deleted",
         "lineage_updated",
         "total_entities",
     ]
@@ -118,6 +123,7 @@ class RunSummary(BaseModel):
                 "glossary_terms_removed": obj.get("glossary_terms_removed"),
                 "glossary_terms_updated": obj.get("glossary_terms_updated"),
                 "lineage_created": obj.get("lineage_created"),
+                "lineage_deleted": obj.get("lineage_deleted"),
                 "lineage_updated": obj.get("lineage_updated"),
                 "total_entities": obj.get("total_entities"),
             }

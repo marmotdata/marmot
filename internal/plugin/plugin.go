@@ -145,6 +145,8 @@ type RunSummary struct {
 	GlossaryTermsUpdated int `json:"glossary_terms_updated,omitempty"`
 	GlossaryTermsRemoved int `json:"glossary_terms_removed,omitempty"`
 	AssetsTermsLinked    int `json:"assets_terms_linked,omitempty"`
+	// LineageDeleted counts the edges a destroy run removed; it is absent from runs that removed none and from runs that predate it.
+	LineageDeleted int `json:"lineage_deleted,omitempty"`
 } // @name RunSummary
 
 // RunCheckpoint tracks what entities were processed in a run

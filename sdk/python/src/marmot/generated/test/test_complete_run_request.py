@@ -48,6 +48,7 @@ class TestCompleteRunRequest(unittest.TestCase):
                     glossary_terms_removed = 56,
                     glossary_terms_updated = 56,
                     lineage_created = 56,
+                    lineage_deleted = 56,
                     lineage_updated = 56,
                     total_entities = 56, )
             )

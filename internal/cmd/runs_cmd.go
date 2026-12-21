@@ -103,11 +103,8 @@ var runsGetCmd = &cobra.Command{
 		if r.ErrorMessage != "" {
 			t.AddRow("Error", r.ErrorMessage)
 		}
-		if r.Summary != nil {
-			t.AddRow("Assets Created", fmt.Sprintf("%d", r.Summary.AssetsCreated))
-			t.AddRow("Assets Updated", fmt.Sprintf("%d", r.Summary.AssetsUpdated))
-			t.AddRow("Assets Deleted", fmt.Sprintf("%d", r.Summary.AssetsDeleted))
-			t.AddRow("Errors", fmt.Sprintf("%d", r.Summary.ErrorsCount))
+		for _, row := range runSummaryRows(r) {
+			t.AddRow(row[0], row[1])
 		}
 		t.AddRow("Created By", r.CreatedBy)
 		p.PrintTable(t)
@@ -164,4 +161,20 @@ func init() {
 	runsCmd.AddCommand(runsGetCmd)
 	runsCmd.AddCommand(runsEntitiesCmd)
 	rootCmd.AddCommand(runsCmd)
+}
+
+// runSummaryRows are the rows run details show for the run's summary; deleted edges, which only a destroy run reports, appear only when there are some.
+func runSummaryRows(r *marmot.Run) [][2]string {
+	if r.Summary == nil {
+		return nil
+	}
+	rows := [][2]string{
+		{"Assets Created", fmt.Sprintf("%d", r.Summary.AssetsCreated)},
+		{"Assets Updated", fmt.Sprintf("%d", r.Summary.AssetsUpdated)},
+		{"Assets Deleted", fmt.Sprintf("%d", r.Summary.AssetsDeleted)},
+	}
+	if r.Summary.LineageDeleted > 0 {
+		rows = append(rows, [2]string{"Lineage Deleted", fmt.Sprintf("%d", r.Summary.LineageDeleted)})
+	}
+	return append(rows, [2]string{"Errors", fmt.Sprintf("%d", r.Summary.ErrorsCount)})
 }

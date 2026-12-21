@@ -221,6 +221,35 @@ func TestDestroyPipeline_DeletesTheDocumentationItsRunsStored(t *testing.T) {
 
 var ordersEdge = LineageInput{Source: "mrn://table/postgresql/customers", Target: "mrn://table/postgresql/orders", Type: "FOREIGN_KEY"}
 
+// The destroy run's summary reports the edges it removed as deletions, never as updates.
+func TestDestroyPipeline_ReportsDeletedEdgesAsDeletions(t *testing.T) {
+	e := newDocsTestEnv(t)
+	ctx := context.Background()
+	e.run(t, e.pipeline, "", docAssets, []LineageInput{ordersEdge}, nil)
+	require.True(t, e.edgeExists(t, customersMRN, ordersMRN))
+
+	response, err := e.service.DestroyPipeline(ctx, e.pipeline)
+	require.NoError(t, err)
+	assert.Equal(t, 1, response.LineageDeleted)
+	assert.Equal(t, 2, response.AssetsDeleted)
+	assert.False(t, e.edgeExists(t, customersMRN, ordersMRN))
+
+	runs, _, err := e.service.ListRuns(ctx, e.pipeline, 10, 0)
+	require.NoError(t, err)
+	var destroy *plugin.Run
+	for _, r := range runs {
+		if r.SourceName == "destroy" {
+			destroy = r
+		}
+	}
+	require.NotNil(t, destroy, "destroying a pipeline records a destroy run")
+	require.NotNil(t, destroy.Summary)
+	assert.Equal(t, 1, destroy.Summary.LineageDeleted)
+	assert.Equal(t, 0, destroy.Summary.LineageUpdated, "a deleted edge is not an updated one")
+	assert.Equal(t, 0, destroy.Summary.LineageCreated)
+	assert.Equal(t, 2, destroy.Summary.AssetsDeleted)
+}
+
 func TestProcessEntities_RemovesAnEdgeARunStopsSending(t *testing.T) {
 	e := newDocsTestEnv(t)
 	e.run(t, e.pipeline, "", docAssets, []LineageInput{ordersEdge}, nil)

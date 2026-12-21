@@ -48,6 +48,9 @@ type RunSummary struct {
 	// lineage created
 	LineageCreated int64 `json:"lineage_created,omitempty"`
 
+	// LineageDeleted counts the edges a destroy run removed; it is absent from runs that removed none and from runs that predate it.
+	LineageDeleted int64 `json:"lineage_deleted,omitempty"`
+
 	// lineage updated
 	LineageUpdated int64 `json:"lineage_updated,omitempty"`
 
