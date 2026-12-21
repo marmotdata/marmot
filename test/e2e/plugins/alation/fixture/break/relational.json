@@ -1,0 +1,106 @@
+{
+  "mappings": [
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000017",
+      "name": "tables of ds 7, page 1 (break)",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/table/",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "skip": {
+            "equalTo": "0"
+          },
+          "ds_id": {
+            "equalTo": "7"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Next-Page": "/integration/v2/table/?ds_id=7&limit=100&skip=100"
+        },
+        "jsonBody": [
+          {
+            "id": 40,
+            "name": "ORDERS",
+            "title": "Orders",
+            "description": "<p>Changed by the break step.</p>",
+            "ds_id": 7,
+            "key": "7.ANALYTICS.RAW.ORDERS",
+            "url": "/table/40/",
+            "table_type": "TABLE",
+            "schema_id": 30,
+            "schema_name": "ANALYTICS.RAW",
+            "table_comment": "orders table",
+            "custom_fields": [
+              {
+                "field_id": 8,
+                "field_name": "Steward",
+                "value": [
+                  {
+                    "otype": "user",
+                    "oid": 1
+                  },
+                  {
+                    "otype": "user",
+                    "oid": 2
+                  }
+                ]
+              },
+              {
+                "field_id": 10009,
+                "field_name": "Notes",
+                "value": "<p>Refreshed hourly from the shop</p>"
+              },
+              {
+                "field_id": 10010,
+                "field_name": "API Token",
+                "value": "e2e-trap-api-token"
+              },
+              {
+                "field_id": 10011,
+                "field_name": "Load settings",
+                "value": "snowflake://loader:e2e-trap-url-password@e2e-acct/"
+              },
+              {
+                "field_id": 10012,
+                "field_name": "Domain",
+                "value": [
+                  "Finance",
+                  "Sales"
+                ]
+              },
+              {
+                "field_id": 10001,
+                "field_name": "INDUSTRY",
+                "value": null,
+                "source_tag_applied_state": "not_applied"
+              },
+              {
+                "field_id": 10013,
+                "field_name": "Glossary terms",
+                "value": [
+                  {
+                    "otype": "glossary_term",
+                    "oid": 501
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

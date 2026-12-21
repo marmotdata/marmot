@@ -1,0 +1,105 @@
+{
+  "mappings": [
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000009",
+      "name": "stewards (users)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/user/",
+        "queryParameters": {
+          "values": {
+            "equalTo": "id,display_name"
+          },
+          "limit": {
+            "equalTo": "100"
+          },
+          "id": {
+            "hasExactly": [
+              {
+                "equalTo": "1"
+              },
+              {
+                "equalTo": "2"
+              }
+            ]
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 1,
+            "display_name": "Dana Steward",
+            "email": "dana.trap@example.com",
+            "url": "/user/1/",
+            "profile_id": 11,
+            "status": "ACTIVE",
+            "last_login": "2026-12-20T08:00:00Z"
+          },
+          {
+            "id": 2,
+            "display_name": "lee.trap@example.com",
+            "email": "lee.trap@example.com",
+            "url": "/user/2/",
+            "profile_id": 12,
+            "status": "ACTIVE"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000010",
+      "name": "stewards (groups)",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v1/group/",
+        "queryParameters": {
+          "values": {
+            "equalTo": "id,display_name"
+          },
+          "limit": {
+            "equalTo": "100"
+          },
+          "id": {
+            "hasExactly": [
+              {
+                "equalTo": "4"
+              }
+            ]
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 4,
+            "display_name": "Data Platform",
+            "email": "data-platform.trap@example.com",
+            "url": "/group/4/",
+            "profile_id": 40
+          }
+        ]
+      }
+    }
+  ]
+}

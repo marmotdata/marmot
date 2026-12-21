@@ -1,0 +1,33 @@
+{
+  "mappings": [
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000016",
+      "name": "documents after the playbook was deleted",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/document/",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "skip": {
+            "equalTo": "0"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": []
+      }
+    }
+  ]
+}

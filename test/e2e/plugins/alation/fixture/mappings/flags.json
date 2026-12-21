@@ -1,0 +1,88 @@
+{
+  "mappings": [
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000008",
+      "name": "trust flags",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/flag/",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "skip": {
+            "equalTo": "0"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 77,
+            "flag_type": "ENDORSEMENT",
+            "flag_reason": "",
+            "ts_created": "2026-11-01T10:00:00Z",
+            "is_propagated": false,
+            "subject": {
+              "url": "/table/40/",
+              "otype": "table",
+              "id": 40,
+              "is_deleted": false
+            },
+            "user": {
+              "id": 1,
+              "url": "/user/1/",
+              "display_name": "Dana Steward"
+            }
+          },
+          {
+            "id": 78,
+            "flag_type": "DEPRECATION",
+            "flag_reason": "e2e-trap-flag-reason",
+            "ts_created": "2026-11-02T10:00:00Z",
+            "is_propagated": false,
+            "subject": {
+              "url": "/table/41/",
+              "otype": "table",
+              "id": "41",
+              "is_deleted": false
+            },
+            "user": {
+              "id": 2,
+              "url": "/user/2/",
+              "display_name": "lee.trap@example.com"
+            }
+          },
+          {
+            "id": 79,
+            "flag_type": "WARNING",
+            "flag_reason": "Propagated from the schema",
+            "ts_created": "2026-11-03T10:00:00Z",
+            "is_propagated": true,
+            "subject": {
+              "url": "/table/40/",
+              "otype": "table",
+              "id": 40,
+              "is_deleted": false
+            },
+            "user": {
+              "id": 1,
+              "url": "/user/1/",
+              "display_name": "Dana Steward"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

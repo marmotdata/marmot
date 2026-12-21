@@ -32,6 +32,13 @@ export const plugins: Plugin[] = [
     icon: "logos:airtable",
   },
   {
+    id: "alation",
+    name: "Alation",
+    description:
+      "Import tables, columns, stewards, trust flags, documents, glossary terms and lineage from Alation Data Catalog, merged onto the assets of the systems they describe",
+    icon: "mdi:book-search-outline",
+  },
+  {
     id: "eks",
     name: "Amazon EKS",
     description: "Discover namespaces, services, workloads, and cron jobs from Amazon EKS clusters",

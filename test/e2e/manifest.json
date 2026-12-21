@@ -1888,6 +1888,17 @@
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
       "notes": "Atlan metadata API fake (index search and typedefs under /api/meta) built from Atlan's raw REST documentation and the Apache-2.0 atlan-python SDK models, reached through the base_url setting; Atlan is paid SaaS with no local edition"
+    },
+    "alation": {
+      "group": "orchestration-bi",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Alation REST API fake from Alation's published OpenAPI files (documentation.alation.com/openapi/alation-cloud-service-latest/, no licence stated) and the Trust Check Flags API reference, reached through the url setting: refresh token sign-in, a Snowflake data source with a schema, two paged tables and columns, stewards, trust flags, a glossary with two related terms, a document and a dataflow with column lineage; privacy traps in steward emails, a steward whose display name is an email, user IDs, a flag reason, the data source password and two credential custom fields"
     }
   },
   "suites": {

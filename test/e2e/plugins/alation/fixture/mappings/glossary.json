@@ -1,0 +1,116 @@
+{
+  "mappings": [
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000013",
+      "name": "glossaries via search",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v1/search/",
+        "queryParameters": {
+          "filters": {
+            "equalTo": "{\"otypes\":[\"glossary_v3\"]}"
+          },
+          "limit": {
+            "equalTo": "100"
+          },
+          "offset": {
+            "equalTo": "0"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "total": 1,
+          "limit": 100,
+          "offset": 0,
+          "results": [
+            {
+              "id": 60,
+              "otype": "glossary_v3",
+              "name": "Sales",
+              "title": "Sales",
+              "text": "Terms the sales team uses",
+              "url": "/glossary/60/"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000014",
+      "name": "terms",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/term/",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "skip": {
+            "equalTo": "0"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 501,
+            "deleted": false,
+            "title": "Order",
+            "description": "<p>A confirmed purchase by a customer.</p>",
+            "glossary_ids": [
+              60
+            ],
+            "template_id": 9,
+            "custom_fields": [
+              {
+                "field_id": 15,
+                "value": [
+                  {
+                    "otype": "glossary_term",
+                    "oid": 502
+                  },
+                  {
+                    "otype": "table",
+                    "oid": 41
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": 502,
+            "deleted": false,
+            "title": "Revenue",
+            "description": "Money received from orders.",
+            "glossary_ids": [
+              60
+            ],
+            "template_id": 9,
+            "custom_fields": []
+          }
+        ]
+      }
+    }
+  ]
+}

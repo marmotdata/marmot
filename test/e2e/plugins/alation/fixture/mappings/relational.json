@@ -1,0 +1,296 @@
+{
+  "mappings": [
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000004",
+      "name": "schemas of ds 7",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/schema/",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "skip": {
+            "equalTo": "0"
+          },
+          "ds_id": {
+            "equalTo": "7"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 30,
+            "name": "ANALYTICS.RAW",
+            "title": "Raw zone",
+            "description": "<p>Raw landing zone</p>",
+            "ds_id": 7,
+            "key": "7.ANALYTICS.RAW",
+            "url": "/schema/30/",
+            "db_comment": "landing",
+            "custom_fields": [
+              {
+                "field_id": 8,
+                "field_name": "Steward",
+                "value": [
+                  {
+                    "otype": "groupprofile",
+                    "oid": 4
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000005",
+      "name": "tables of ds 7, page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/table/",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "skip": {
+            "equalTo": "0"
+          },
+          "ds_id": {
+            "equalTo": "7"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json",
+          "X-Next-Page": "/integration/v2/table/?ds_id=7&limit=100&skip=100"
+        },
+        "jsonBody": [
+          {
+            "id": 40,
+            "name": "ORDERS",
+            "title": "Orders",
+            "description": "<p>Every <strong>order</strong> placed in the shop.</p>",
+            "ds_id": 7,
+            "key": "7.ANALYTICS.RAW.ORDERS",
+            "url": "/table/40/",
+            "table_type": "TABLE",
+            "schema_id": 30,
+            "schema_name": "ANALYTICS.RAW",
+            "table_comment": "orders table",
+            "custom_fields": [
+              {
+                "field_id": 8,
+                "field_name": "Steward",
+                "value": [
+                  {
+                    "otype": "user",
+                    "oid": 1
+                  },
+                  {
+                    "otype": "user",
+                    "oid": 2
+                  }
+                ]
+              },
+              {
+                "field_id": 10009,
+                "field_name": "Notes",
+                "value": "<p>Refreshed hourly from the shop</p>"
+              },
+              {
+                "field_id": 10010,
+                "field_name": "API Token",
+                "value": "e2e-trap-api-token"
+              },
+              {
+                "field_id": 10011,
+                "field_name": "Load settings",
+                "value": "snowflake://loader:e2e-trap-url-password@e2e-acct/"
+              },
+              {
+                "field_id": 10012,
+                "field_name": "Domain",
+                "value": [
+                  "Finance",
+                  "Sales"
+                ]
+              },
+              {
+                "field_id": 10001,
+                "field_name": "INDUSTRY",
+                "value": null,
+                "source_tag_applied_state": "not_applied"
+              },
+              {
+                "field_id": 10013,
+                "field_name": "Glossary terms",
+                "value": [
+                  {
+                    "otype": "glossary_term",
+                    "oid": 501
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000006",
+      "name": "tables of ds 7, page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/table/",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "skip": {
+            "equalTo": "100"
+          },
+          "ds_id": {
+            "equalTo": "7"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 41,
+            "name": "DAILY_REVENUE",
+            "description": "Revenue per day.",
+            "ds_id": 7,
+            "key": "7.ANALYTICS.RAW.DAILY_REVENUE",
+            "url": "/table/41/",
+            "table_type": "VIEW",
+            "schema_id": 30,
+            "schema_name": "ANALYTICS.RAW",
+            "custom_fields": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000007",
+      "name": "columns of ds 7",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/column/",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "skip": {
+            "equalTo": "0"
+          },
+          "ds_id": {
+            "equalTo": "7"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 402,
+            "name": "AMOUNT",
+            "column_type": "NUMBER(10,2)",
+            "description": "<p>Order amount in <em>GBP</em></p>",
+            "ds_id": 7,
+            "key": "7.ANALYTICS.RAW.ORDERS.AMOUNT",
+            "table_id": 40,
+            "table_name": "ORDERS",
+            "schema_id": 30,
+            "position": 3,
+            "nullable": true
+          },
+          {
+            "id": 400,
+            "name": "ID",
+            "column_type": "NUMBER(38,0)",
+            "ds_id": 7,
+            "key": "7.ANALYTICS.RAW.ORDERS.ID",
+            "table_id": 40,
+            "table_name": "ORDERS",
+            "schema_id": 30,
+            "position": 1,
+            "nullable": false,
+            "index": {
+              "isPrimaryKey": true
+            }
+          },
+          {
+            "id": 401,
+            "name": "CUSTOMER_ID",
+            "column_type": "NUMBER(38,0)",
+            "column_comment": "Customer reference",
+            "ds_id": 7,
+            "key": "7.ANALYTICS.RAW.ORDERS.CUSTOMER_ID",
+            "table_id": 40,
+            "table_name": "ORDERS",
+            "schema_id": 30,
+            "position": 2,
+            "nullable": false,
+            "index": {
+              "isForeignKey": true,
+              "referencedColumnId": "7.ANALYTICS.RAW.CUSTOMERS.ID"
+            }
+          },
+          {
+            "id": 410,
+            "name": "TOTAL",
+            "column_type": "NUMBER(12,2)",
+            "ds_id": 7,
+            "key": "7.ANALYTICS.RAW.DAILY_REVENUE.TOTAL",
+            "table_id": 41,
+            "table_name": "DAILY_REVENUE",
+            "schema_id": 30,
+            "position": 1,
+            "nullable": true
+          }
+        ]
+      }
+    }
+  ]
+}

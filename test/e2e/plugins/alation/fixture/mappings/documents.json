@@ -1,0 +1,104 @@
+{
+  "mappings": [
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000011",
+      "name": "documents",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/document/",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "skip": {
+            "equalTo": "0"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 900,
+            "deleted": false,
+            "title": "Revenue playbook",
+            "template_id": 47,
+            "description": "<p>How we count <em>revenue</em>.</p><h2>Rules</h2><ul><li>Gross before refunds</li><li>Net after refunds</li></ul>",
+            "folder_ids": [],
+            "nav_link_folder_ids": [],
+            "parent_folder_id": 80,
+            "document_hub_id": 3,
+            "custom_fields": [
+              {
+                "field_id": 8,
+                "field_name": "Steward",
+                "value": [
+                  {
+                    "otype": "user",
+                    "oid": 1
+                  }
+                ]
+              },
+              {
+                "field_id": 21,
+                "field_name": "Related terms",
+                "value": [
+                  {
+                    "otype": "glossary_term",
+                    "oid": 502
+                  }
+                ]
+              }
+            ],
+            "child_documents_count": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000012",
+      "name": "folders",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/folder/",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "skip": {
+            "equalTo": "0"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 80,
+            "deleted": false,
+            "title": "Finance",
+            "document_hub_id": 3
+          }
+        ]
+      }
+    }
+  ]
+}

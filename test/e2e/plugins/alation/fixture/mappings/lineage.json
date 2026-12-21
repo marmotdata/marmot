@@ -1,0 +1,106 @@
+{
+  "mappings": [
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000015",
+      "name": "dataflows",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/dataflow/",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "skip": {
+            "equalTo": "0"
+          }
+        },
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "dataflow_objects": [
+            {
+              "id": 1,
+              "external_id": "api/df101",
+              "title": "Daily revenue rollup",
+              "description": "Sums orders per day",
+              "content": "insert into daily_revenue select date(created), sum(amount) from orders group by 1",
+              "group_name": "Snowflake-1"
+            }
+          ],
+          "paths": [
+            [
+              [
+                {
+                  "otype": "table",
+                  "key": "7.ANALYTICS.RAW.ORDERS"
+                }
+              ],
+              [
+                {
+                  "otype": "dataflow",
+                  "key": "api/df101"
+                }
+              ],
+              [
+                {
+                  "otype": "table",
+                  "key": "7.ANALYTICS.RAW.DAILY_REVENUE"
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "otype": "column",
+                  "key": "7.ANALYTICS.RAW.ORDERS.AMOUNT"
+                }
+              ],
+              [
+                {
+                  "otype": "dataflow",
+                  "key": "api/df101"
+                }
+              ],
+              [
+                {
+                  "otype": "column",
+                  "key": "7.ANALYTICS.RAW.DAILY_REVENUE.TOTAL"
+                }
+              ]
+            ],
+            [
+              [
+                {
+                  "otype": "external",
+                  "key": "shop-api"
+                }
+              ],
+              [
+                {
+                  "otype": "dataflow",
+                  "key": "api/df101"
+                }
+              ],
+              [
+                {
+                  "otype": "table",
+                  "key": "7.ANALYTICS.RAW.ORDERS"
+                }
+              ]
+            ]
+          ]
+        }
+      }
+    }
+  ]
+}

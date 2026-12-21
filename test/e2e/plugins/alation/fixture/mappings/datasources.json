@@ -1,0 +1,71 @@
+{
+  "mappings": [
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000002",
+      "name": "v1 datasources",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v1/datasource/",
+        "queryParameters": {},
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": 7,
+            "dbtype": "snowflake",
+            "host": "e2e-acct.snowflakecomputing.com",
+            "port": 443,
+            "title": "Snowflake E2E",
+            "description": "Production warehouse",
+            "db_username": "alation_svc",
+            "db_password": "e2e-trap-db-password",
+            "instance_or_warehouse_name": "COMPUTE_WH",
+            "deployment_setup_complete": true,
+            "private": false,
+            "is_virtual": false,
+            "is_hidden": false,
+            "owner_ids": [
+              102
+            ],
+            "url": "/data/7/",
+            "otype": "data",
+            "deleted": false,
+            "is_gone": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "a1a7e000-0000-4000-8000-000000000003",
+      "name": "v2 (OCF) datasources",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "urlPath": "/integration/v2/datasource/",
+        "queryParameters": {},
+        "headers": {
+          "TOKEN": {
+            "equalTo": "e2e-alation-access-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": []
+      }
+    }
+  ]
+}

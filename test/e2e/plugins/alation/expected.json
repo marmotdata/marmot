@@ -1,0 +1,238 @@
+{
+  "plugin": "alation",
+  "trace": [
+    "Fixture: fixture/mappings; config url=${BASE}, user_id 102, refresh_token e2e-alation-refresh-token, zone ${ZONE}, system_zones {e2e-acct.snowflakecomputing.com: ${ZONE}}; every other setting at its default (source.go Config: include_columns, include_documents, include_glossary, include_lineage, include_processes true, include_bi and attach_only false)",
+    "client.go signIn: POST /integration/v1/createAPIAccessToken/ with refresh_token and user_id (an integer), then every request sends the api_access_token in the TOKEN header, which every mapping requires",
+    "discover.go read: GET /integration/flag/ (limit 100, skip 0; the propagated WARNING on table 40 is skipped); /integration/v1/datasource/ gives data source 7 (snowflake, host e2e-acct.snowflakecomputing.com) and /integration/v2/datasource/ none; schemas, tables (two pages, following X-Next-Page) and columns with ds_id 7; documents and folders; glossaries from /integration/v1/search/ with filters {\"otypes\":[\"glossary_v3\"]}; terms; dataflows",
+    "discover.go resolvePeople: Steward fields name users 1 and 2 and group 4; /integration/v2/user/ and /integration/v1/group/ with values=id,display_name; user 2's display name is an email address, so it is left out",
+    "mrn.go resolveSource: dbtype snowflake -> projection snowflake (Snowflake, ShapeFull, GroupDatabase); splitSchema ANALYTICS.RAW -> database ANALYTICS, schema RAW; tablePlacement -> Table [ANALYTICS, RAW, ORDERS] and View [.., DAILY_REVENUE], the MRNs test/e2e/plugins/snowflake/expected.json gives (lower case by the SDK's mrn); schemaPlacement -> Schema [ANALYTICS, RAW] (schemaAssetProviders); databasePlacement -> Database [ANALYTICS]; system_zones maps the host onto ${ZONE} (discover.go zoned)",
+    "discover.go buildRelational: database asset named ANALYTICS with datasource_id, datasource and technology only (the data source has no dbname, so no description); schema named RAW, description from description stripped of HTML, title Raw zone, owners [Data Platform]; tables named by name, description from description stripped of HTML, title only when it differs from the name (DAILY_REVENUE has none), table_type, trust_flags and tags (ENDORSEMENT -> endorsed, DEPRECATION -> deprecated); curate: Notes kept as plain text, Domain kept as a list, API Token dropped by its name, Load settings dropped because its value holds a URL password, INDUSTRY not applied, Glossary terms is an object set (a term link, not metadata); owners [Dana Steward]",
+    "discover.go columns: ordered by position: ID (nullable false, primary key), CUSTOMER_ID (nullable false, foreign key, description from column_comment), AMOUNT (nullable true, description stripped of HTML); TOTAL on DAILY_REVENUE",
+    "discover.go buildRelational CONTAINS: database -> schema, schema -> each table, all sent in the same run",
+    "discover.go buildDocuments: document 900 as Document [900] under Alation in the pipeline zone, name its title, description its first paragraph, metadata id, otype, document_hub_id, folder (Finance from folder 80), owners [Dana Steward]; its body becomes documentation (DocumentationAdded 1)",
+    "lineage.go buildLineage: path ORDERS -> api/df101 -> DAILY_REVENUE gives FEEDS ORDERS -> Process [api/df101] (the slash becomes a dash in the MRN) and PRODUCES process -> DAILY_REVENUE; the column path gives DEPENDS_ON ORDERS -> DAILY_REVENUE with AMOUNT -> TOTAL (its job, the process, is not in the expectation format); the path from the external object resolves no source, so it draws nothing; process metadata id 1, otype, external_id api/df101, group_name, description from description",
+    "Glossary (asserted in the test, not here): Sales, Sales.Order under Sales related to Sales.Revenue and linked to ORDERS (the table's object set field) and DAILY_REVENUE (the term's own field), Sales.Revenue under Sales linked to the document",
+    "Privacy (asserted in the test): no asset holds an email address, user ID, the flag reason, the data source password or either trap credential",
+    "Removal: fixture/remove drops the document from the documents list; web/docs/docs/MRNs/index.md says an asset the pipeline stops seeing is withdrawn, so its asset is deleted"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "type": "Database",
+      "name": "ANALYTICS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "alation": {
+          "datasource_id": 7,
+          "datasource": "Snowflake E2E",
+          "technology": "snowflake"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "type": "Schema",
+      "name": "RAW",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Raw landing zone",
+      "tags": [],
+      "metadata": {
+        "alation": {
+          "id": 30,
+          "otype": "schema",
+          "key": "7.ANALYTICS.RAW",
+          "url": "/schema/30/",
+          "title": "Raw zone",
+          "datasource_id": 7,
+          "datasource": "Snowflake E2E",
+          "technology": "snowflake"
+        },
+        "owners": [
+          "Data Platform"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "type": "Table",
+      "name": "ORDERS",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Every order placed in the shop.",
+      "tags": [
+        "endorsed"
+      ],
+      "metadata": {
+        "alation": {
+          "id": 40,
+          "otype": "table",
+          "key": "7.ANALYTICS.RAW.ORDERS",
+          "url": "/table/40/",
+          "title": "Orders",
+          "table_type": "TABLE",
+          "trust_flags": [
+            "ENDORSEMENT"
+          ],
+          "custom_fields": {
+            "Notes": "Refreshed hourly from the shop",
+            "Domain": [
+              "Finance",
+              "Sales"
+            ]
+          },
+          "datasource_id": 7,
+          "datasource": "Snowflake E2E",
+          "technology": "snowflake"
+        },
+        "owners": [
+          "Dana Steward"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "ID",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "CUSTOMER_ID",
+          "data_type": "NUMBER(38,0)",
+          "is_nullable": false,
+          "is_foreign_key": true,
+          "description": "Customer reference"
+        },
+        {
+          "column_name": "AMOUNT",
+          "data_type": "NUMBER(10,2)",
+          "is_nullable": true,
+          "description": "Order amount in GBP"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/snowflake@${ZONE}/analytics.raw.daily_revenue",
+      "type": "View",
+      "name": "DAILY_REVENUE",
+      "providers": [
+        "Snowflake"
+      ],
+      "description": "Revenue per day.",
+      "tags": [
+        "deprecated"
+      ],
+      "metadata": {
+        "alation": {
+          "id": 41,
+          "otype": "table",
+          "key": "7.ANALYTICS.RAW.DAILY_REVENUE",
+          "url": "/table/41/",
+          "table_type": "VIEW",
+          "trust_flags": [
+            "DEPRECATION"
+          ],
+          "datasource_id": 7,
+          "datasource": "Snowflake E2E",
+          "technology": "snowflake"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "TOTAL",
+          "data_type": "NUMBER(12,2)",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/document/alation@${ZONE}/900",
+      "type": "Document",
+      "name": "Revenue playbook",
+      "providers": [
+        "Alation"
+      ],
+      "description": "How we count revenue.",
+      "tags": [],
+      "metadata": {
+        "alation": {
+          "id": 900,
+          "otype": "document",
+          "document_hub_id": 3,
+          "folder": "Finance"
+        },
+        "owners": [
+          "Dana Steward"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/process/alation@${ZONE}/api-df101",
+      "type": "Process",
+      "name": "Daily revenue rollup",
+      "providers": [
+        "Alation"
+      ],
+      "description": "Sums orders per day",
+      "tags": [],
+      "metadata": {
+        "alation": {
+          "id": 1,
+          "otype": "dataflow",
+          "external_id": "api/df101",
+          "group_name": "Snowflake-1"
+        }
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/database/snowflake@${ZONE}/analytics",
+      "target": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "target": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/schema/snowflake@${ZONE}/analytics.raw",
+      "target": "mrn://asset/view/snowflake@${ZONE}/analytics.raw.daily_revenue",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "target": "mrn://asset/process/alation@${ZONE}/api-df101",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/process/alation@${ZONE}/api-df101",
+      "target": "mrn://asset/view/snowflake@${ZONE}/analytics.raw.daily_revenue",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/table/snowflake@${ZONE}/analytics.raw.orders",
+      "target": "mrn://asset/view/snowflake@${ZONE}/analytics.raw.daily_revenue",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "AMOUNT"
+          ],
+          "to_column": "TOTAL"
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 6
+  }
+}
