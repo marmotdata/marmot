@@ -162,7 +162,7 @@ Turn on Prometheus metrics with `metrics.enabled`, served on port 9090 at `/metr
 
 The Helm chart requests 500m CPU and 512 MiB of memory for each replica, with limits of 2 CPUs and 2 GiB. Start there and adjust from the metrics.
 
-Marmot downloads a plugin the first time a pipeline, a run or **Install** needs it, and downloads the installed set again when it starts. Every plugin together takes about 5 GB of disk, so the chart limits each replica to 6 GiB of ephemeral storage and requests 1 GiB. To download plugins at startup, before anyone asks for them, set `plugins.preinstall` (`MARMOT_PLUGINS_PREINSTALL`) to a list of ids, or to `all`.
+Marmot downloads a plugin the first time a pipeline, a run or **Install** needs it, and downloads the installed set again when it starts. Every plugin together takes about 5 GB of disk, so the chart limits each replica to 6 GiB of ephemeral storage and requests 1 GiB. To download plugins at startup, before anyone asks for them, set [`plugins.preinstall`](../Configure/index.md) (`MARMOT_PLUGINS_PREINSTALL`) to a list of ids, or to `all`.
 
 Keep the plugins on a volume so a restart doesn't download them again:
 

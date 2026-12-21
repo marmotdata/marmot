@@ -69,7 +69,7 @@ volumes:
   marmot_plugins:
 ```
 
-Marmot downloads each plugin the first time it's needed and keeps it in `/var/lib/marmot/plugins`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again. The same mount works for the Alpine and distroless images, as their default user or as root. If you upgrade from a release that kept plugins under the home directory, Marmot downloads your plugins again once.
+Marmot downloads each plugin the first time it's needed and keeps it in `/var/lib/marmot/plugins`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again. The same mount works for the Alpine and distroless images, as their default user or as root. If you upgrade from a release that kept plugins under the home directory, Marmot downloads your plugins again once. Plugins you installed manually under the home directory belong in `/var/lib/marmot/plugins` now. A host folder bind-mounted at `/var/lib/marmot` must be owned by the container's user, and a volume first used as root needs a `chown` (or a fresh volume) before the image's default user can write to it.
 
 </Step>
 <Step title="Create your environment file">
