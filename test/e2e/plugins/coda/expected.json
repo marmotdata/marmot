@@ -1,0 +1,474 @@
+{
+  "plugin": "coda",
+  "trace": [
+    "plugins/coda/coda/client.go: base https://coda.io/apis/v1 with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; Authorization is Bearer e2e-coda-token on the API host only; every listing sends limit=100 and follows nextPageToken (none in the fixture)",
+    "source.go loadConfig: no docs or workspaces filter, include_content and include_views absent so true, enable_preview false, tags [e2e]",
+    "discover.go listDocs: GET /docs?limit=100 -> E2eDocA1, E2eDocB2; ownerName kept as owner, owner (email) never decoded; docSize.overApiSizeLimit false so no over_api_size_limit key",
+    "discover.go per doc: GET /docs/{id}/pages, then for each canvas page POST .../export {outputFormat: markdown}, GET .../export/{id} until complete (Welcome answers inProgress first, so one poll waits), GET the downloadLink on coda.io; the embed page Status page is not exported; then GET /docs/{id}/tables, GET each table, GET /columns of each base table (not the view)",
+    "no call reads /rows, /comments, /acl or /formulas, and the fixture maps none, so any such read hits the proxy's catch-all and fails RequireAllMatched",
+    "builder.doc: workspace and folder assets come from the doc's references (workspace_id, url; folder_id, workspace_id, workspace, url); workspace CONTAINS folder CONTAINS doc; organizationId is never decoded",
+    "builder.doc metadata: doc_id, owner, workspace, workspace_id, folder, folder_id, url, created_at and updated_at normalised to RFC 3339 seconds in UTC (2026-01-02T03:04:05.678Z -> 2026-01-02T03:04:05Z)",
+    "builder.doc pages: page_id, doc_id, doc, hidden always; content_type, url, created_at, updated_at when set; parent_page_id when a parent is given; description = subtitle (Welcome: Start here); a page with a catalogued parent hangs off it, else off the doc; authors, createdBy and updatedBy are never decoded",
+    "documentation: Welcome, Onboarding and Pipeline carry their exported text; cleanText reduces [Ada](mailto:...) to Ada and replaces e2e-trap-help@private.example with [email removed]; Welcome's is '# Welcome\\n\\nThis handbook explains how the data team works.\\n\\nAsk Ada or write to [email removed].\\n'",
+    "builder.table: table_id, doc_id, doc, page, page_id, layout, url, created_at, display_column (name of the displayColumn) and linked_tables (doc ID/table ID of each lookup's format.table, the doc read from its href); updatedAt and rowCount are not metadata (rowCount is a row_count statistic); doc CONTAINS table",
+    "discover.go columnsOf: column_name, data_type = format.type, is_nullable true, column_id, calculated always; display_column and is_array only when true; is_pii for person and email; options for select; linked_table and linked_table_id for lookup; formula and defaultValue are never decoded",
+    "lineage: Projects.Team looks up Teams (same run) -> REFERENCES Projects -> Teams; Deals' lookup points at E2eDocZ9/grid-E2eArchive, not catalogued, so no edge and no unresolved lineage; the view Active teams draws DEPENDS_ON from its parentTable Teams; 13 assets, 13 edges"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/workspace/coda@${ZONE}/ws-e2eacme",
+      "type": "Workspace",
+      "name": "Acme Analytics",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "ws-E2eAcme",
+        "url": "https://coda.io/docs?workspaceId=ws-E2eAcme"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/coda@${ZONE}/fl-e2eops",
+      "type": "Folder",
+      "name": "Operations",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "fl-E2eOps",
+        "workspace_id": "ws-E2eAcme",
+        "workspace": "Acme Analytics",
+        "url": "https://coda.io/docs?folderId=fl-E2eOps"
+      }
+    },
+    {
+      "mrn": "mrn://asset/doc/coda@${ZONE}/e2edoca1",
+      "type": "Doc",
+      "name": "Team handbook",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "doc_id": "E2eDocA1",
+        "owner": "Grace Hopper",
+        "workspace": "Acme Analytics",
+        "workspace_id": "ws-E2eAcme",
+        "folder": "Operations",
+        "folder_id": "fl-E2eOps",
+        "url": "https://coda.io/d/_dE2eDocA1",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/coda@${ZONE}/e2edoca1.canvas-e2ewelcome",
+      "type": "Page",
+      "name": "Welcome",
+      "providers": [
+        "Coda"
+      ],
+      "description": "Start here",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "canvas-E2eWelcome",
+        "doc_id": "E2eDocA1",
+        "doc": "Team handbook",
+        "hidden": false,
+        "content_type": "canvas",
+        "url": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eWelcome",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-01-03T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/coda@${ZONE}/e2edoca1.canvas-e2eonboard",
+      "type": "Page",
+      "name": "Onboarding",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "canvas-E2eOnboard",
+        "doc_id": "E2eDocA1",
+        "doc": "Team handbook",
+        "hidden": true,
+        "content_type": "canvas",
+        "url": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eOnboard",
+        "created_at": "2026-01-04T00:00:00Z",
+        "updated_at": "2026-01-05T00:00:00Z",
+        "parent_page_id": "canvas-E2eWelcome"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/coda@${ZONE}/e2edoca1.canvas-e2estatus",
+      "type": "Page",
+      "name": "Status page",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "canvas-E2eStatus",
+        "doc_id": "E2eDocA1",
+        "doc": "Team handbook",
+        "hidden": false,
+        "content_type": "embed",
+        "url": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eStatus",
+        "created_at": "2026-01-04T00:00:00Z",
+        "updated_at": "2026-01-04T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/coda@${ZONE}/e2edoca1.grid-e2eteams",
+      "type": "Table",
+      "name": "Teams",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "table_id": "grid-E2eTeams",
+        "doc_id": "E2eDocA1",
+        "doc": "Team handbook",
+        "page": "Welcome",
+        "page_id": "canvas-E2eWelcome",
+        "layout": "default",
+        "url": "https://coda.io/d/_dE2eDocA1#_tugrid-E2eTeams",
+        "created_at": "2026-01-02T03:04:05Z",
+        "display_column": "Name"
+      },
+      "columns": [
+        {
+          "column_name": "Name",
+          "data_type": "text",
+          "is_nullable": true,
+          "column_id": "c-E2eTName",
+          "calculated": false,
+          "display_column": true
+        },
+        {
+          "column_name": "Lead",
+          "data_type": "person",
+          "is_nullable": true,
+          "column_id": "c-E2eTLead",
+          "calculated": false,
+          "is_pii": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/coda@${ZONE}/e2edoca1.grid-e2eproj",
+      "type": "Table",
+      "name": "Projects",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "table_id": "grid-E2eProj",
+        "doc_id": "E2eDocA1",
+        "doc": "Team handbook",
+        "page": "Welcome",
+        "page_id": "canvas-E2eWelcome",
+        "layout": "card",
+        "url": "https://coda.io/d/_dE2eDocA1#_tugrid-E2eProj",
+        "created_at": "2026-01-02T04:00:00Z",
+        "display_column": "Name",
+        "linked_tables": [
+          "E2eDocA1/grid-E2eTeams"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Name",
+          "data_type": "text",
+          "is_nullable": true,
+          "column_id": "c-E2ePName",
+          "calculated": false,
+          "display_column": true
+        },
+        {
+          "column_name": "Status",
+          "data_type": "select",
+          "is_nullable": true,
+          "column_id": "c-E2ePStatus",
+          "calculated": false,
+          "options": [
+            "Planned",
+            "Active",
+            "Done"
+          ]
+        },
+        {
+          "column_name": "Team",
+          "data_type": "lookup",
+          "is_nullable": true,
+          "column_id": "c-E2ePTeam",
+          "calculated": false,
+          "linked_table": "Teams",
+          "linked_table_id": "E2eDocA1/grid-E2eTeams"
+        },
+        {
+          "column_name": "Contact",
+          "data_type": "email",
+          "is_nullable": true,
+          "column_id": "c-E2ePContact",
+          "calculated": false,
+          "is_pii": true
+        },
+        {
+          "column_name": "Open tasks",
+          "data_type": "number",
+          "is_nullable": true,
+          "column_id": "c-E2ePOpen",
+          "calculated": true
+        },
+        {
+          "column_name": "Budget",
+          "data_type": "currency",
+          "is_nullable": true,
+          "column_id": "c-E2ePBudget",
+          "calculated": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/coda@${ZONE}/e2edoca1.table-e2eactive",
+      "type": "View",
+      "name": "Active teams",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "view_id": "table-E2eActive",
+        "doc_id": "E2eDocA1",
+        "doc": "Team handbook",
+        "filtered": true,
+        "page": "Onboarding",
+        "page_id": "canvas-E2eOnboard",
+        "layout": "default",
+        "url": "https://coda.io/d/_dE2eDocA1#_tutable-E2eActive",
+        "table_id": "grid-E2eTeams",
+        "table": "Teams"
+      }
+    },
+    {
+      "mrn": "mrn://asset/folder/coda@${ZONE}/fl-e2esales",
+      "type": "Folder",
+      "name": "Sales",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "folder_id": "fl-E2eSales",
+        "workspace_id": "ws-E2eAcme",
+        "workspace": "Acme Analytics",
+        "url": "https://coda.io/docs?folderId=fl-E2eSales"
+      }
+    },
+    {
+      "mrn": "mrn://asset/doc/coda@${ZONE}/e2edocb2",
+      "type": "Doc",
+      "name": "Sales tracker",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "doc_id": "E2eDocB2",
+        "owner": "Grace Hopper",
+        "workspace": "Acme Analytics",
+        "workspace_id": "ws-E2eAcme",
+        "folder": "Sales",
+        "folder_id": "fl-E2eSales",
+        "url": "https://coda.io/d/_dE2eDocB2",
+        "created_at": "2026-01-06T00:00:00Z",
+        "updated_at": "2026-01-07T08:09:10Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/page/coda@${ZONE}/e2edocb2.canvas-e2epipe",
+      "type": "Page",
+      "name": "Pipeline",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "page_id": "canvas-E2ePipe",
+        "doc_id": "E2eDocB2",
+        "doc": "Sales tracker",
+        "hidden": false,
+        "content_type": "canvas",
+        "url": "https://coda.io/d/_dE2eDocB2/_sucanvas-E2ePipe",
+        "created_at": "2026-01-06T00:00:00Z",
+        "updated_at": "2026-01-06T00:00:00Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/coda@${ZONE}/e2edocb2.grid-e2edeals",
+      "type": "Table",
+      "name": "Deals",
+      "providers": [
+        "Coda"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "table_id": "grid-E2eDeals",
+        "doc_id": "E2eDocB2",
+        "doc": "Sales tracker",
+        "page": "Pipeline",
+        "page_id": "canvas-E2ePipe",
+        "layout": "default",
+        "url": "https://coda.io/d/_dE2eDocB2#_tugrid-E2eDeals",
+        "created_at": "2026-01-06T00:00:00Z",
+        "display_column": "Name",
+        "linked_tables": [
+          "E2eDocZ9/grid-E2eArchive"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Name",
+          "data_type": "text",
+          "is_nullable": true,
+          "column_id": "c-E2eDName",
+          "calculated": false,
+          "display_column": true
+        },
+        {
+          "column_name": "Archived project",
+          "data_type": "lookup",
+          "is_nullable": true,
+          "column_id": "c-E2eDProject",
+          "calculated": false,
+          "is_array": true,
+          "linked_table": "Archive",
+          "linked_table_id": "E2eDocZ9/grid-E2eArchive"
+        },
+        {
+          "column_name": "Amount",
+          "data_type": "number",
+          "is_nullable": true,
+          "column_id": "c-E2eDAmount",
+          "calculated": false
+        }
+      ]
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workspace/coda@${ZONE}/ws-e2eacme",
+      "target": "mrn://asset/folder/coda@${ZONE}/fl-e2eops",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/coda@${ZONE}/fl-e2eops",
+      "target": "mrn://asset/doc/coda@${ZONE}/e2edoca1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/doc/coda@${ZONE}/e2edoca1",
+      "target": "mrn://asset/page/coda@${ZONE}/e2edoca1.canvas-e2ewelcome",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/page/coda@${ZONE}/e2edoca1.canvas-e2ewelcome",
+      "target": "mrn://asset/page/coda@${ZONE}/e2edoca1.canvas-e2eonboard",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/doc/coda@${ZONE}/e2edoca1",
+      "target": "mrn://asset/page/coda@${ZONE}/e2edoca1.canvas-e2estatus",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/doc/coda@${ZONE}/e2edoca1",
+      "target": "mrn://asset/table/coda@${ZONE}/e2edoca1.grid-e2eteams",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/doc/coda@${ZONE}/e2edoca1",
+      "target": "mrn://asset/table/coda@${ZONE}/e2edoca1.grid-e2eproj",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/coda@${ZONE}/e2edoca1.grid-e2eproj",
+      "target": "mrn://asset/table/coda@${ZONE}/e2edoca1.grid-e2eteams",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/table/coda@${ZONE}/e2edoca1.grid-e2eteams",
+      "target": "mrn://asset/view/coda@${ZONE}/e2edoca1.table-e2eactive",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/workspace/coda@${ZONE}/ws-e2eacme",
+      "target": "mrn://asset/folder/coda@${ZONE}/fl-e2esales",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/folder/coda@${ZONE}/fl-e2esales",
+      "target": "mrn://asset/doc/coda@${ZONE}/e2edocb2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/doc/coda@${ZONE}/e2edocb2",
+      "target": "mrn://asset/page/coda@${ZONE}/e2edocb2.canvas-e2epipe",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/doc/coda@${ZONE}/e2edocb2",
+      "target": "mrn://asset/table/coda@${ZONE}/e2edocb2.grid-e2edeals",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 13,
+    "lineage_created": 13
+  }
+}

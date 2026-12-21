@@ -1,0 +1,91 @@
+{
+  "mappings": [
+    {
+      "name": "ten rows of Projects",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/rows",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "10"
+          },
+          "valueFormat": {
+            "equalTo": "simple"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "id": "i-E2eRow1",
+              "type": "row",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/rows/i-E2eRow1",
+              "name": "Migration",
+              "index": 0,
+              "browserLink": "https://coda.io/d/_dE2eDocA1#Projects_tugrid-E2eProj/_rui-E2eRow1",
+              "createdAt": "2026-01-10T00:00:00.000Z",
+              "updatedAt": "2026-01-11T00:00:00.000Z",
+              "values": {
+                "c-E2ePName": "Migration",
+                "c-E2ePStatus": "Planned",
+                "c-E2ePTeam": "Data platform",
+                "c-E2ePContact": "e2e-trap-row@private.example",
+                "c-E2ePOpen": 3,
+                "c-E2ePBudget": 1200.5
+              },
+              "parent": {
+                "id": "grid-E2eProj",
+                "type": "table",
+                "tableType": "table",
+                "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj",
+                "browserLink": "https://coda.io/d/_dE2eDocA1#_tugrid-E2eProj",
+                "name": "Projects"
+              }
+            },
+            {
+              "id": "i-E2eRow2",
+              "type": "row",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/rows/i-E2eRow1",
+              "name": "E2E-TRAP-ROWNAME launch",
+              "index": 1,
+              "browserLink": "https://coda.io/d/_dE2eDocA1#Projects_tugrid-E2eProj/_rui-E2eRow1",
+              "createdAt": "2026-01-10T00:00:00.000Z",
+              "updatedAt": "2026-01-11T00:00:00.000Z",
+              "values": {
+                "c-E2ePName": "E2E-TRAP-ROWNAME launch",
+                "c-E2ePStatus": "Active",
+                "c-E2ePTeam": "Data platform",
+                "c-E2ePContact": "e2e-trap-row@private.example",
+                "c-E2ePOpen": 0,
+                "c-E2ePBudget": 50
+              },
+              "parent": {
+                "id": "grid-E2eProj",
+                "type": "table",
+                "tableType": "table",
+                "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj",
+                "browserLink": "https://coda.io/d/_dE2eDocA1#_tugrid-E2eProj",
+                "name": "Projects"
+              }
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/rows?limit=10"
+        }
+      }
+    }
+  ]
+}

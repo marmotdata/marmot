@@ -1634,6 +1634,18 @@
       "notes": "ClickUp REST API v2 fake from its published OpenAPI reference; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; tasks are mapped only for the tool and preview calls, so discovery reading one fails the test",
       "proxy": true
     },
+    "coda": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Coda API v1 fake from its published OpenAPI description (coda.io/apis/v1/openapi.json); no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; rows are mapped only for the tool and preview calls, so discovery reading one fails the test",
+      "proxy": true
+    },
     "datacontract": {
       "group": "saas-files",
       "tier": "A",

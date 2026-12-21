@@ -1,0 +1,228 @@
+{
+  "mappings": [
+    {
+      "name": "row i-E2eRow1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/rows/i-E2eRow1",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "valueFormat": {
+            "equalTo": "simple"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "i-E2eRow1",
+          "type": "row",
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/rows/i-E2eRow1",
+          "name": "Migration",
+          "index": 0,
+          "browserLink": "https://coda.io/d/_dE2eDocA1#Projects_tugrid-E2eProj/_rui-E2eRow1",
+          "createdAt": "2026-01-10T00:00:00.000Z",
+          "updatedAt": "2026-01-11T00:00:00.000Z",
+          "values": {
+            "c-E2ePName": "Migration",
+            "c-E2ePStatus": "Planned",
+            "c-E2ePTeam": "Data platform",
+            "c-E2ePContact": "e2e-trap-row@private.example",
+            "c-E2ePOpen": 3,
+            "c-E2ePBudget": 1200.5
+          },
+          "parent": {
+            "id": "grid-E2eProj",
+            "type": "table",
+            "tableType": "table",
+            "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj",
+            "browserLink": "https://coda.io/d/_dE2eDocA1#_tugrid-E2eProj",
+            "name": "Projects"
+          }
+        }
+      }
+    },
+    {
+      "name": "update i-E2eRow1",
+      "priority": 5,
+      "request": {
+        "method": "PUT",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/rows/i-E2eRow1",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "row": {
+                "cells": [
+                  {
+                    "column": "c-E2ePStatus",
+                    "value": "Active"
+                  }
+                ]
+              }
+            },
+            "ignoreExtraElements": false
+          }
+        ]
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "requestId": "e2e-req-update",
+          "id": "i-E2eRow1"
+        }
+      }
+    },
+    {
+      "name": "update status pending",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/mutationStatus/e2e-req-update",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "completed": false
+        }
+      },
+      "scenarioName": "coda-mutation-update",
+      "requiredScenarioState": "Started",
+      "newScenarioState": "applied"
+    },
+    {
+      "name": "update status completed",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/mutationStatus/e2e-req-update",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "completed": true
+        }
+      },
+      "scenarioName": "coda-mutation-update",
+      "requiredScenarioState": "applied",
+      "newScenarioState": "Started"
+    },
+    {
+      "name": "add a row",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/rows",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "rows": [
+                {
+                  "cells": [
+                    {
+                      "column": "c-E2ePName",
+                      "value": "Launch"
+                    },
+                    {
+                      "column": "c-E2ePStatus",
+                      "value": "Planned"
+                    }
+                  ]
+                }
+              ]
+            },
+            "ignoreExtraElements": false
+          }
+        ]
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "requestId": "e2e-req-add",
+          "addedRowIds": [
+            "i-E2eNew1"
+          ]
+        }
+      }
+    },
+    {
+      "name": "add status completed",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/mutationStatus/e2e-req-add",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "completed": true
+        }
+      }
+    }
+  ]
+}

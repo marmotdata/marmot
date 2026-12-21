@@ -168,6 +168,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/CockroachDB",
   },
   {
+    id: "coda",
+    name: "Coda",
+    description:
+      "Discover Coda docs, pages, tables and views with columns as schema and page text as documentation, with lineage from lookup columns",
+    icon: "simple-icons:coda",
+  },
+  {
     id: "confluent",
     name: "Confluent Cloud",
     description: "Discover Kafka topics from Confluent Cloud clusters",

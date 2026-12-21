@@ -1,0 +1,1197 @@
+{
+  "mappings": [
+    {
+      "name": "docs",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "id": "E2eDocA1",
+              "type": "doc",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1",
+              "browserLink": "https://coda.io/d/_dE2eDocA1",
+              "icon": {
+                "name": "rocket",
+                "type": "image/png",
+                "browserLink": "https://cdn.coda.io/icons/png/color/rocket-100.png"
+              },
+              "name": "Team handbook",
+              "owner": "e2e-trap-owner@private.example",
+              "ownerName": "Grace Hopper",
+              "docSize": {
+                "totalRowCount": 12,
+                "tableAndViewCount": 3,
+                "pageCount": 3,
+                "overApiSizeLimit": false
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06.000Z",
+              "workspace": {
+                "id": "ws-E2eAcme",
+                "type": "workspace",
+                "organizationId": "org-e2e-trap",
+                "browserLink": "https://coda.io/docs?workspaceId=ws-E2eAcme",
+                "name": "Acme Analytics"
+              },
+              "folder": {
+                "id": "fl-E2eOps",
+                "type": "folder",
+                "browserLink": "https://coda.io/docs?folderId=fl-E2eOps",
+                "name": "Operations"
+              },
+              "workspaceId": "ws-E2eAcme",
+              "folderId": "fl-E2eOps"
+            },
+            {
+              "id": "E2eDocB2",
+              "type": "doc",
+              "href": "https://coda.io/apis/v1/docs/E2eDocB2",
+              "browserLink": "https://coda.io/d/_dE2eDocB2",
+              "icon": {
+                "name": "rocket",
+                "type": "image/png",
+                "browserLink": "https://cdn.coda.io/icons/png/color/rocket-100.png"
+              },
+              "name": "Sales tracker",
+              "owner": "e2e-trap-owner@private.example",
+              "ownerName": "Grace Hopper",
+              "docSize": {
+                "totalRowCount": 5,
+                "tableAndViewCount": 1,
+                "pageCount": 1,
+                "overApiSizeLimit": false
+              },
+              "createdAt": "2026-01-06T00:00:00.000Z",
+              "updatedAt": "2026-01-07T08:09:10.000Z",
+              "workspace": {
+                "id": "ws-E2eAcme",
+                "type": "workspace",
+                "organizationId": "org-e2e-trap",
+                "browserLink": "https://coda.io/docs?workspaceId=ws-E2eAcme",
+                "name": "Acme Analytics"
+              },
+              "folder": {
+                "id": "fl-E2eSales",
+                "type": "folder",
+                "browserLink": "https://coda.io/docs?folderId=fl-E2eSales",
+                "name": "Sales"
+              },
+              "workspaceId": "ws-E2eAcme",
+              "folderId": "fl-E2eSales"
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs?limit=100"
+        }
+      }
+    },
+    {
+      "name": "pages of E2eDocA1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/pages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "id": "canvas-E2eWelcome",
+              "type": "page",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome",
+              "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eWelcome",
+              "name": "Welcome",
+              "contentType": "canvas",
+              "isHidden": false,
+              "isEffectivelyHidden": false,
+              "children": [
+                {
+                  "id": "canvas-E2eOnboard",
+                  "type": "page",
+                  "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eOnboard",
+                  "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eOnboard",
+                  "name": "Onboarding"
+                }
+              ],
+              "authors": [
+                {
+                  "@context": "http://schema.org/",
+                  "@type": "Person",
+                  "name": "E2E-TRAP-AUTHOR",
+                  "email": "e2e-trap-author@private.example"
+                }
+              ],
+              "createdBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "updatedBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "createdAt": "2026-01-02T03:04:05.000Z",
+              "updatedAt": "2026-01-03T00:00:00.000Z",
+              "subtitle": "Start here"
+            },
+            {
+              "id": "canvas-E2eOnboard",
+              "type": "page",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eOnboard",
+              "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eOnboard",
+              "name": "Onboarding",
+              "contentType": "canvas",
+              "isHidden": true,
+              "isEffectivelyHidden": true,
+              "children": [],
+              "authors": [
+                {
+                  "@context": "http://schema.org/",
+                  "@type": "Person",
+                  "name": "E2E-TRAP-AUTHOR",
+                  "email": "e2e-trap-author@private.example"
+                }
+              ],
+              "createdBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "updatedBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "createdAt": "2026-01-04T00:00:00.000Z",
+              "updatedAt": "2026-01-05T00:00:00.000Z",
+              "parent": {
+                "id": "canvas-E2eWelcome",
+                "type": "page",
+                "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome",
+                "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eWelcome",
+                "name": "Welcome"
+              }
+            },
+            {
+              "id": "canvas-E2eStatus",
+              "type": "page",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eStatus",
+              "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eStatus",
+              "name": "Status page",
+              "contentType": "embed",
+              "isHidden": false,
+              "isEffectivelyHidden": false,
+              "children": [],
+              "authors": [
+                {
+                  "@context": "http://schema.org/",
+                  "@type": "Person",
+                  "name": "E2E-TRAP-AUTHOR",
+                  "email": "e2e-trap-author@private.example"
+                }
+              ],
+              "createdBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "updatedBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "createdAt": "2026-01-04T00:00:00.000Z",
+              "updatedAt": "2026-01-04T00:00:00.000Z"
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages?limit=100"
+        }
+      }
+    },
+    {
+      "name": "pages of E2eDocB2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocB2/pages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "id": "canvas-E2ePipe",
+              "type": "page",
+              "href": "https://coda.io/apis/v1/docs/E2eDocB2/pages/canvas-E2ePipe",
+              "browserLink": "https://coda.io/d/_dE2eDocB2/_sucanvas-E2ePipe",
+              "name": "Pipeline",
+              "contentType": "canvas",
+              "isHidden": false,
+              "isEffectivelyHidden": false,
+              "children": [],
+              "authors": [
+                {
+                  "@context": "http://schema.org/",
+                  "@type": "Person",
+                  "name": "E2E-TRAP-AUTHOR",
+                  "email": "e2e-trap-author@private.example"
+                }
+              ],
+              "createdBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "updatedBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "createdAt": "2026-01-06T00:00:00.000Z",
+              "updatedAt": "2026-01-06T00:00:00.000Z"
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocB2/pages?limit=100"
+        }
+      }
+    },
+    {
+      "name": "tables of E2eDocA1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/tables",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "id": "grid-E2eTeams",
+              "type": "table",
+              "tableType": "table",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eTeams",
+              "browserLink": "https://coda.io/d/_dE2eDocA1#_tugrid-E2eTeams",
+              "name": "Teams",
+              "parent": {
+                "id": "canvas-E2eWelcome",
+                "type": "page",
+                "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome",
+                "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eWelcome",
+                "name": "Welcome"
+              }
+            },
+            {
+              "id": "grid-E2eProj",
+              "type": "table",
+              "tableType": "table",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj",
+              "browserLink": "https://coda.io/d/_dE2eDocA1#_tugrid-E2eProj",
+              "name": "Projects",
+              "parent": {
+                "id": "canvas-E2eWelcome",
+                "type": "page",
+                "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome",
+                "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eWelcome",
+                "name": "Welcome"
+              }
+            },
+            {
+              "id": "table-E2eActive",
+              "type": "table",
+              "tableType": "view",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/table-E2eActive",
+              "browserLink": "https://coda.io/d/_dE2eDocA1#_tutable-E2eActive",
+              "name": "Active teams",
+              "parent": {
+                "id": "canvas-E2eOnboard",
+                "type": "page",
+                "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eOnboard",
+                "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eOnboard",
+                "name": "Onboarding"
+              }
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables?limit=100"
+        }
+      }
+    },
+    {
+      "name": "table grid-E2eTeams",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/tables/grid-E2eTeams",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "grid-E2eTeams",
+          "type": "table",
+          "tableType": "table",
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eTeams",
+          "browserLink": "https://coda.io/d/_dE2eDocA1#_tugrid-E2eTeams",
+          "name": "Teams",
+          "parent": {
+            "id": "canvas-E2eWelcome",
+            "type": "page",
+            "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome",
+            "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eWelcome",
+            "name": "Welcome"
+          },
+          "displayColumn": {
+            "id": "c-E2eTName",
+            "type": "column",
+            "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eTeams/columns/c-E2eTName"
+          },
+          "rowCount": 4,
+          "sorts": [],
+          "layout": "default",
+          "createdAt": "2026-01-02T03:04:05.000Z",
+          "updatedAt": "2026-01-08T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "table grid-E2eProj",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/tables/grid-E2eProj",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "grid-E2eProj",
+          "type": "table",
+          "tableType": "table",
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj",
+          "browserLink": "https://coda.io/d/_dE2eDocA1#_tugrid-E2eProj",
+          "name": "Projects",
+          "parent": {
+            "id": "canvas-E2eWelcome",
+            "type": "page",
+            "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome",
+            "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eWelcome",
+            "name": "Welcome"
+          },
+          "displayColumn": {
+            "id": "c-E2ePName",
+            "type": "column",
+            "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/columns/c-E2ePName"
+          },
+          "rowCount": 8,
+          "sorts": [],
+          "layout": "card",
+          "createdAt": "2026-01-02T04:00:00.000Z",
+          "updatedAt": "2026-01-09T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "table table-E2eActive",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/tables/table-E2eActive",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "table-E2eActive",
+          "type": "table",
+          "tableType": "view",
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/table-E2eActive",
+          "browserLink": "https://coda.io/d/_dE2eDocA1#_tutable-E2eActive",
+          "name": "Active teams",
+          "parent": {
+            "id": "canvas-E2eOnboard",
+            "type": "page",
+            "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eOnboard",
+            "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eOnboard",
+            "name": "Onboarding"
+          },
+          "displayColumn": {
+            "id": "c-E2eTName",
+            "type": "column",
+            "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/table-E2eActive/columns/c-E2eTName"
+          },
+          "rowCount": 3,
+          "sorts": [],
+          "layout": "default",
+          "createdAt": "2026-01-04T00:00:00.000Z",
+          "updatedAt": "2026-01-08T00:00:00.000Z",
+          "parentTable": {
+            "id": "grid-E2eTeams",
+            "type": "table",
+            "tableType": "table",
+            "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eTeams",
+            "browserLink": "https://coda.io/d/_dE2eDocA1#_tugrid-E2eTeams",
+            "name": "Teams",
+            "parent": {
+              "id": "canvas-E2eWelcome",
+              "type": "page",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome",
+              "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eWelcome",
+              "name": "Welcome"
+            }
+          },
+          "filter": {
+            "valid": true,
+            "isVolatile": false,
+            "hasUserFormula": false,
+            "hasTodayFormula": false,
+            "hasNowFormula": false
+          }
+        }
+      }
+    },
+    {
+      "name": "tables of E2eDocB2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocB2/tables",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "id": "grid-E2eDeals",
+              "type": "table",
+              "tableType": "table",
+              "href": "https://coda.io/apis/v1/docs/E2eDocB2/tables/grid-E2eDeals",
+              "browserLink": "https://coda.io/d/_dE2eDocB2#_tugrid-E2eDeals",
+              "name": "Deals",
+              "parent": {
+                "id": "canvas-E2ePipe",
+                "type": "page",
+                "href": "https://coda.io/apis/v1/docs/E2eDocB2/pages/canvas-E2ePipe",
+                "browserLink": "https://coda.io/d/_dE2eDocB2/_sucanvas-E2ePipe",
+                "name": "Pipeline"
+              }
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocB2/tables?limit=100"
+        }
+      }
+    },
+    {
+      "name": "table grid-E2eDeals",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocB2/tables/grid-E2eDeals",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "grid-E2eDeals",
+          "type": "table",
+          "tableType": "table",
+          "href": "https://coda.io/apis/v1/docs/E2eDocB2/tables/grid-E2eDeals",
+          "browserLink": "https://coda.io/d/_dE2eDocB2#_tugrid-E2eDeals",
+          "name": "Deals",
+          "parent": {
+            "id": "canvas-E2ePipe",
+            "type": "page",
+            "href": "https://coda.io/apis/v1/docs/E2eDocB2/pages/canvas-E2ePipe",
+            "browserLink": "https://coda.io/d/_dE2eDocB2/_sucanvas-E2ePipe",
+            "name": "Pipeline"
+          },
+          "displayColumn": {
+            "id": "c-E2eDName",
+            "type": "column",
+            "href": "https://coda.io/apis/v1/docs/E2eDocB2/tables/grid-E2eDeals/columns/c-E2eDName"
+          },
+          "rowCount": 5,
+          "sorts": [],
+          "layout": "default",
+          "createdAt": "2026-01-06T00:00:00.000Z",
+          "updatedAt": "2026-01-07T00:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "columns of grid-E2eTeams",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/tables/grid-E2eTeams/columns",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "id": "c-E2eTName",
+              "type": "column",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eTeams/columns/c-E2eTName",
+              "name": "Name",
+              "format": {
+                "type": "text",
+                "isArray": false
+              },
+              "display": true,
+              "defaultValue": "E2E-TRAP-DEFAULT"
+            },
+            {
+              "id": "c-E2eTLead",
+              "type": "column",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eTeams/columns/c-E2eTLead",
+              "name": "Lead",
+              "format": {
+                "type": "person",
+                "isArray": false
+              },
+              "defaultValue": "E2E-TRAP-DEFAULT"
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eTeams/columns?limit=100"
+        }
+      }
+    },
+    {
+      "name": "columns of grid-E2eProj",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/columns",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "id": "c-E2ePName",
+              "type": "column",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/columns/c-E2ePName",
+              "name": "Name",
+              "format": {
+                "type": "text",
+                "isArray": false
+              },
+              "display": true,
+              "defaultValue": "E2E-TRAP-DEFAULT"
+            },
+            {
+              "id": "c-E2ePStatus",
+              "type": "column",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/columns/c-E2ePStatus",
+              "name": "Status",
+              "format": {
+                "type": "select",
+                "isArray": false,
+                "options": [
+                  {
+                    "name": "Planned",
+                    "backgroundColor": "#e0e0e0",
+                    "foregroundColor": "#000000"
+                  },
+                  {
+                    "name": "Active"
+                  },
+                  {
+                    "name": "Done"
+                  }
+                ]
+              },
+              "defaultValue": "E2E-TRAP-DEFAULT"
+            },
+            {
+              "id": "c-E2ePTeam",
+              "type": "column",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/columns/c-E2ePTeam",
+              "name": "Team",
+              "format": {
+                "type": "lookup",
+                "isArray": false,
+                "table": {
+                  "id": "grid-E2eTeams",
+                  "type": "table",
+                  "tableType": "table",
+                  "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eTeams",
+                  "browserLink": "https://coda.io/d/_dE2eDocA1#_tugrid-E2eTeams",
+                  "name": "Teams",
+                  "parent": {
+                    "id": "canvas-E2eWelcome",
+                    "type": "page",
+                    "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome",
+                    "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eWelcome",
+                    "name": "Welcome"
+                  }
+                }
+              },
+              "defaultValue": "E2E-TRAP-DEFAULT"
+            },
+            {
+              "id": "c-E2ePContact",
+              "type": "column",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/columns/c-E2ePContact",
+              "name": "Contact",
+              "format": {
+                "type": "email",
+                "isArray": false,
+                "display": "iconAndEmail",
+                "autocomplete": true
+              },
+              "defaultValue": "E2E-TRAP-DEFAULT"
+            },
+            {
+              "id": "c-E2ePOpen",
+              "type": "column",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/columns/c-E2ePOpen",
+              "name": "Open tasks",
+              "format": {
+                "type": "number",
+                "isArray": false,
+                "precision": 0
+              },
+              "calculated": true,
+              "formula": "thisRow.Tasks.Filter(E2E-TRAP-FORMULA).Count()",
+              "defaultValue": "E2E-TRAP-DEFAULT"
+            },
+            {
+              "id": "c-E2ePBudget",
+              "type": "column",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/columns/c-E2ePBudget",
+              "name": "Budget",
+              "format": {
+                "type": "currency",
+                "isArray": false,
+                "currencyCode": "USD",
+                "precision": 2,
+                "format": "currency"
+              },
+              "defaultValue": "E2E-TRAP-DEFAULT"
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/tables/grid-E2eProj/columns?limit=100"
+        }
+      }
+    },
+    {
+      "name": "columns of grid-E2eDeals",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocB2/tables/grid-E2eDeals/columns",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "id": "c-E2eDName",
+              "type": "column",
+              "href": "https://coda.io/apis/v1/docs/E2eDocB2/tables/grid-E2eDeals/columns/c-E2eDName",
+              "name": "Name",
+              "format": {
+                "type": "text",
+                "isArray": false
+              },
+              "display": true,
+              "defaultValue": "E2E-TRAP-DEFAULT"
+            },
+            {
+              "id": "c-E2eDProject",
+              "type": "column",
+              "href": "https://coda.io/apis/v1/docs/E2eDocB2/tables/grid-E2eDeals/columns/c-E2eDProject",
+              "name": "Archived project",
+              "format": {
+                "type": "lookup",
+                "isArray": true,
+                "table": {
+                  "id": "grid-E2eArchive",
+                  "type": "table",
+                  "tableType": "table",
+                  "href": "https://coda.io/apis/v1/docs/E2eDocZ9/tables/grid-E2eArchive",
+                  "browserLink": "https://coda.io/d/_dE2eDocZ9#_tugrid-E2eArchive",
+                  "name": "Archive"
+                }
+              },
+              "defaultValue": "E2E-TRAP-DEFAULT"
+            },
+            {
+              "id": "c-E2eDAmount",
+              "type": "column",
+              "href": "https://coda.io/apis/v1/docs/E2eDocB2/tables/grid-E2eDeals/columns/c-E2eDAmount",
+              "name": "Amount",
+              "format": {
+                "type": "number",
+                "isArray": false,
+                "precision": 2
+              },
+              "defaultValue": "E2E-TRAP-DEFAULT"
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocB2/tables/grid-E2eDeals/columns?limit=100"
+        }
+      }
+    },
+    {
+      "name": "start export of canvas-E2eWelcome",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome/export",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "outputFormat": "markdown"
+            },
+            "ignoreExtraElements": false
+          }
+        ]
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "exp-E2eWelcome",
+          "status": "inProgress",
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome/export/exp-E2eWelcome"
+        }
+      }
+    },
+    {
+      "name": "export of canvas-E2eWelcome in progress",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome/export/exp-E2eWelcome",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "exp-E2eWelcome",
+          "status": "inProgress",
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome/export/exp-E2eWelcome"
+        }
+      },
+      "scenarioName": "coda-export-welcome",
+      "requiredScenarioState": "Started",
+      "newScenarioState": "ready"
+    },
+    {
+      "name": "export of canvas-E2eWelcome complete",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome/export/exp-E2eWelcome",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "exp-E2eWelcome",
+          "status": "complete",
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome/export/exp-E2eWelcome",
+          "downloadLink": "https://coda.io/blobs/DOC_EXPORT_RENDERING/exp-E2eWelcome"
+        }
+      },
+      "scenarioName": "coda-export-welcome",
+      "requiredScenarioState": "ready",
+      "newScenarioState": "Started"
+    },
+    {
+      "name": "download of exp-E2eWelcome",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/blobs/DOC_EXPORT_RENDERING/exp-E2eWelcome"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/markdown; charset=utf-8"
+        },
+        "body": "# Welcome\n\nThis handbook explains how the data team works.\n\nAsk [Ada](mailto:e2e-trap-mention@private.example) or write to e2e-trap-help@private.example.\n"
+      }
+    },
+    {
+      "name": "start export of canvas-E2eOnboard",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/pages/canvas-E2eOnboard/export",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "outputFormat": "markdown"
+            },
+            "ignoreExtraElements": false
+          }
+        ]
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "exp-E2eOnboard",
+          "status": "inProgress",
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eOnboard/export/exp-E2eOnboard"
+        }
+      }
+    },
+    {
+      "name": "export of canvas-E2eOnboard complete",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/pages/canvas-E2eOnboard/export/exp-E2eOnboard",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "exp-E2eOnboard",
+          "status": "complete",
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eOnboard/export/exp-E2eOnboard",
+          "downloadLink": "https://coda.io/blobs/DOC_EXPORT_RENDERING/exp-E2eOnboard"
+        }
+      }
+    },
+    {
+      "name": "download of exp-E2eOnboard",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/blobs/DOC_EXPORT_RENDERING/exp-E2eOnboard"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/markdown; charset=utf-8"
+        },
+        "body": "Read the handbook first.\n"
+      }
+    },
+    {
+      "name": "start export of canvas-E2ePipe",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocB2/pages/canvas-E2ePipe/export",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "equalToJson": {
+              "outputFormat": "markdown"
+            },
+            "ignoreExtraElements": false
+          }
+        ]
+      },
+      "response": {
+        "status": 202,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "exp-E2ePipe",
+          "status": "inProgress",
+          "href": "https://coda.io/apis/v1/docs/E2eDocB2/pages/canvas-E2ePipe/export/exp-E2ePipe"
+        }
+      }
+    },
+    {
+      "name": "export of canvas-E2ePipe complete",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocB2/pages/canvas-E2ePipe/export/exp-E2ePipe",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "exp-E2ePipe",
+          "status": "complete",
+          "href": "https://coda.io/apis/v1/docs/E2eDocB2/pages/canvas-E2ePipe/export/exp-E2ePipe",
+          "downloadLink": "https://coda.io/blobs/DOC_EXPORT_RENDERING/exp-E2ePipe"
+        }
+      }
+    },
+    {
+      "name": "download of exp-E2ePipe",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/blobs/DOC_EXPORT_RENDERING/exp-E2ePipe"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "text/markdown; charset=utf-8"
+        },
+        "body": "Deals move from left to right.\n"
+      }
+    }
+  ]
+}

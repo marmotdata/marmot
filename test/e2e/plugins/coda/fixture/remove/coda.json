@@ -1,0 +1,118 @@
+{
+  "mappings": [
+    {
+      "name": "pages of E2eDocA1 after Status page is deleted",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs/E2eDocA1/pages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "id": "canvas-E2eWelcome",
+              "type": "page",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome",
+              "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eWelcome",
+              "name": "Welcome",
+              "contentType": "canvas",
+              "isHidden": false,
+              "isEffectivelyHidden": false,
+              "children": [
+                {
+                  "id": "canvas-E2eOnboard",
+                  "type": "page",
+                  "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eOnboard",
+                  "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eOnboard",
+                  "name": "Onboarding"
+                }
+              ],
+              "authors": [
+                {
+                  "@context": "http://schema.org/",
+                  "@type": "Person",
+                  "name": "E2E-TRAP-AUTHOR",
+                  "email": "e2e-trap-author@private.example"
+                }
+              ],
+              "createdBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "updatedBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "createdAt": "2026-01-02T03:04:05.000Z",
+              "updatedAt": "2026-01-03T00:00:00.000Z",
+              "subtitle": "Start here"
+            },
+            {
+              "id": "canvas-E2eOnboard",
+              "type": "page",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eOnboard",
+              "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eOnboard",
+              "name": "Onboarding",
+              "contentType": "canvas",
+              "isHidden": true,
+              "isEffectivelyHidden": true,
+              "children": [],
+              "authors": [
+                {
+                  "@context": "http://schema.org/",
+                  "@type": "Person",
+                  "name": "E2E-TRAP-AUTHOR",
+                  "email": "e2e-trap-author@private.example"
+                }
+              ],
+              "createdBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "updatedBy": {
+                "@context": "http://schema.org/",
+                "@type": "Person",
+                "name": "E2E-TRAP-AUTHOR",
+                "email": "e2e-trap-author@private.example"
+              },
+              "createdAt": "2026-01-04T00:00:00.000Z",
+              "updatedAt": "2026-01-05T00:00:00.000Z",
+              "parent": {
+                "id": "canvas-E2eWelcome",
+                "type": "page",
+                "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages/canvas-E2eWelcome",
+                "browserLink": "https://coda.io/d/_dE2eDocA1/_sucanvas-E2eWelcome",
+                "name": "Welcome"
+              }
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs/E2eDocA1/pages?limit=100"
+        }
+      }
+    }
+  ]
+}

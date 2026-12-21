@@ -1,0 +1,110 @@
+{
+  "mappings": [
+    {
+      "name": "docs, with Doc A renamed",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "coda.io"
+        },
+        "urlPath": "/apis/v1/docs",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-coda-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "items": [
+            {
+              "id": "E2eDocA1",
+              "type": "doc",
+              "href": "https://coda.io/apis/v1/docs/E2eDocA1",
+              "browserLink": "https://coda.io/d/_dE2eDocA1",
+              "icon": {
+                "name": "rocket",
+                "type": "image/png",
+                "browserLink": "https://cdn.coda.io/icons/png/color/rocket-100.png"
+              },
+              "name": "Team handbook (renamed)",
+              "owner": "e2e-trap-owner@private.example",
+              "ownerName": "Grace Hopper",
+              "docSize": {
+                "totalRowCount": 12,
+                "tableAndViewCount": 3,
+                "pageCount": 3,
+                "overApiSizeLimit": false
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06.000Z",
+              "workspace": {
+                "id": "ws-E2eAcme",
+                "type": "workspace",
+                "organizationId": "org-e2e-trap",
+                "browserLink": "https://coda.io/docs?workspaceId=ws-E2eAcme",
+                "name": "Acme Analytics"
+              },
+              "folder": {
+                "id": "fl-E2eOps",
+                "type": "folder",
+                "browserLink": "https://coda.io/docs?folderId=fl-E2eOps",
+                "name": "Operations"
+              },
+              "workspaceId": "ws-E2eAcme",
+              "folderId": "fl-E2eOps"
+            },
+            {
+              "id": "E2eDocB2",
+              "type": "doc",
+              "href": "https://coda.io/apis/v1/docs/E2eDocB2",
+              "browserLink": "https://coda.io/d/_dE2eDocB2",
+              "icon": {
+                "name": "rocket",
+                "type": "image/png",
+                "browserLink": "https://cdn.coda.io/icons/png/color/rocket-100.png"
+              },
+              "name": "Sales tracker",
+              "owner": "e2e-trap-owner@private.example",
+              "ownerName": "Grace Hopper",
+              "docSize": {
+                "totalRowCount": 5,
+                "tableAndViewCount": 1,
+                "pageCount": 1,
+                "overApiSizeLimit": false
+              },
+              "createdAt": "2026-01-06T00:00:00.000Z",
+              "updatedAt": "2026-01-07T08:09:10.000Z",
+              "workspace": {
+                "id": "ws-E2eAcme",
+                "type": "workspace",
+                "organizationId": "org-e2e-trap",
+                "browserLink": "https://coda.io/docs?workspaceId=ws-E2eAcme",
+                "name": "Acme Analytics"
+              },
+              "folder": {
+                "id": "fl-E2eSales",
+                "type": "folder",
+                "browserLink": "https://coda.io/docs?folderId=fl-E2eSales",
+                "name": "Sales"
+              },
+              "workspaceId": "ws-E2eAcme",
+              "folderId": "fl-E2eSales"
+            }
+          ],
+          "href": "https://coda.io/apis/v1/docs?limit=100"
+        }
+      }
+    }
+  ]
+}
