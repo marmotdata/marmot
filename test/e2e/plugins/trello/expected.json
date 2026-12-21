@@ -1,0 +1,243 @@
+{
+  "plugin": "trello",
+  "trace": [
+    "plugins/trello/trello/client.go: GET https://api.trello.com/1<path> with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; Authorization is OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\"; neither goes in a URL",
+    "source.go loadConfig: no workspaces filter, include_closed absent so false, include_members true (set by the test), enable_preview absent so false, tags [e2e]",
+    "discover.go listWorkspaces: GET /members/me/organizations fields=id,name,displayName,desc,url; 2 workspaces",
+    "discover.go listBoards: GET /organizations/{id}/boards filter=open fields=id,name,desc,closed,idOrganization,url,prefs per workspace; Data Platform: Pipeline incidents, Datasets; Marketing: Campaign calendar",
+    "discover.go readStructure per board: GET /boards/{id}/lists filter=open fields=id,name,pos,closed; /labels fields=id,name,color limit=1000; /customFields; /members fields=fullName (include_members). No request names cards, actions, checklists or attachments, and the fixture maps none, so any such read hits the proxy's catch-all",
+    "discover.go newBuilder: Workspace AssetMRN(Workspace, Trello, id); name displayName; description one line or null (Marketing's empty desc -> null); metadata workspace_id, workspace_name (short name), url",
+    "discover.go board: Board AssetMRN(Board, Trello, id); description one line (Pipeline incidents' two lines joined with a space; Datasets empty -> null); metadata board_id, closed (always), workspace (displayName), workspace_id, permission_level (prefs.permissionLevel), url",
+    "discover.go listNames: open lists sorted by pos (Pipeline incidents: Triage 8192, Open 16384, Resolved 32768.5); labelNames: named labels sorted, unnamed green dropped, at most 50 then labels_truncated (Campaign calendar has Channel 01..52 -> Channel 01..50); members: fullName only, deduped, absent when none (Campaign calendar)",
+    "discover.go columns: custom fields sorted by pos (Priority 16384 before Severity 32768); column_name = name (top-level, else display.name for Datasets' Tier), data_type = type, is_nullable true, field_id; list options sorted by pos (High before Low; Gold before Silver); show_on_card_front only when display.cardFront is true (omitempty); Campaign calendar has no custom fields, so no columns",
+    "discover.go lineage: CONTAINS workspace -> board for each board in a catalogued workspace; no board-to-board edges",
+    "documentation: Pipeline incidents' two-line description goes to documentation (not compared here)",
+    "counts: 5 assets (2 workspaces, 3 boards); 3 CONTAINS edges, all resolved",
+    "privacy: members answers carry email e2e-trap@private.example and usernames e2etrap*; only fullName is decoded. Card descriptions E2E-TRAP-DESC exist only in fixture/preview, loaded for the preview call alone"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/workspace/trello@${ZONE}/5e2e00000000000000000001",
+      "type": "Workspace",
+      "name": "Data Platform",
+      "providers": [
+        "Trello"
+      ],
+      "description": "Pipelines, datasets and incidents.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "5e2e00000000000000000001",
+        "workspace_name": "dataplatform",
+        "url": "https://trello.com/w/dataplatform"
+      }
+    },
+    {
+      "mrn": "mrn://asset/workspace/trello@${ZONE}/5e2e00000000000000000002",
+      "type": "Workspace",
+      "name": "Marketing",
+      "providers": [
+        "Trello"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "workspace_id": "5e2e00000000000000000002",
+        "workspace_name": "marketing",
+        "url": "https://trello.com/w/marketing"
+      }
+    },
+    {
+      "mrn": "mrn://asset/board/trello@${ZONE}/6e2e00000000000000000001",
+      "type": "Board",
+      "name": "Pipeline incidents",
+      "providers": [
+        "Trello"
+      ],
+      "description": "Every pipeline incident. One card per incident.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "board_id": "6e2e00000000000000000001",
+        "closed": false,
+        "workspace": "Data Platform",
+        "workspace_id": "5e2e00000000000000000001",
+        "permission_level": "org",
+        "url": "https://trello.com/b/E2eInc01/pipeline-incidents",
+        "lists": [
+          "Triage",
+          "Open",
+          "Resolved"
+        ],
+        "labels": [
+          "Bug",
+          "Urgent"
+        ],
+        "members": [
+          "Ada Lovelace",
+          "Grace Hopper"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Priority",
+          "data_type": "list",
+          "is_nullable": true,
+          "field_id": "8e2e00000000000000000001",
+          "options": [
+            "High",
+            "Low"
+          ],
+          "show_on_card_front": true
+        },
+        {
+          "column_name": "Severity",
+          "data_type": "number",
+          "is_nullable": true,
+          "field_id": "8e2e00000000000000000002"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/board/trello@${ZONE}/6e2e00000000000000000002",
+      "type": "Board",
+      "name": "Datasets",
+      "providers": [
+        "Trello"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "board_id": "6e2e00000000000000000002",
+        "closed": false,
+        "workspace": "Data Platform",
+        "workspace_id": "5e2e00000000000000000001",
+        "permission_level": "private",
+        "url": "https://trello.com/b/E2eDat02/datasets",
+        "lists": [
+          "Tables"
+        ],
+        "members": [
+          "Grace Hopper"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "Tier",
+          "data_type": "list",
+          "is_nullable": true,
+          "field_id": "8e2e00000000000000000003",
+          "options": [
+            "Gold",
+            "Silver"
+          ],
+          "show_on_card_front": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/board/trello@${ZONE}/6e2e00000000000000000003",
+      "type": "Board",
+      "name": "Campaign calendar",
+      "providers": [
+        "Trello"
+      ],
+      "description": "Launch dates for every campaign",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "board_id": "6e2e00000000000000000003",
+        "closed": false,
+        "workspace": "Marketing",
+        "workspace_id": "5e2e00000000000000000002",
+        "permission_level": "public",
+        "url": "https://trello.com/b/E2eCal03/campaign-calendar",
+        "lists": [
+          "Ideas",
+          "Scheduled"
+        ],
+        "labels": [
+          "Channel 01",
+          "Channel 02",
+          "Channel 03",
+          "Channel 04",
+          "Channel 05",
+          "Channel 06",
+          "Channel 07",
+          "Channel 08",
+          "Channel 09",
+          "Channel 10",
+          "Channel 11",
+          "Channel 12",
+          "Channel 13",
+          "Channel 14",
+          "Channel 15",
+          "Channel 16",
+          "Channel 17",
+          "Channel 18",
+          "Channel 19",
+          "Channel 20",
+          "Channel 21",
+          "Channel 22",
+          "Channel 23",
+          "Channel 24",
+          "Channel 25",
+          "Channel 26",
+          "Channel 27",
+          "Channel 28",
+          "Channel 29",
+          "Channel 30",
+          "Channel 31",
+          "Channel 32",
+          "Channel 33",
+          "Channel 34",
+          "Channel 35",
+          "Channel 36",
+          "Channel 37",
+          "Channel 38",
+          "Channel 39",
+          "Channel 40",
+          "Channel 41",
+          "Channel 42",
+          "Channel 43",
+          "Channel 44",
+          "Channel 45",
+          "Channel 46",
+          "Channel 47",
+          "Channel 48",
+          "Channel 49",
+          "Channel 50"
+        ],
+        "labels_truncated": true
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/workspace/trello@${ZONE}/5e2e00000000000000000001",
+      "target": "mrn://asset/board/trello@${ZONE}/6e2e00000000000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/trello@${ZONE}/5e2e00000000000000000001",
+      "target": "mrn://asset/board/trello@${ZONE}/6e2e00000000000000000002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/workspace/trello@${ZONE}/5e2e00000000000000000002",
+      "target": "mrn://asset/board/trello@${ZONE}/6e2e00000000000000000003",
+      "type": "CONTAINS"
+    }
+  ],
+  "run": {
+    "assets_created": 5,
+    "lineage_created": 3
+  }
+}

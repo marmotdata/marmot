@@ -1,0 +1,192 @@
+{
+  "mappings": [
+    {
+      "name": "read board for create_card",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000001",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,name,closed"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "6e2e00000000000000000001",
+          "name": "Pipeline incidents",
+          "closed": false
+        }
+      }
+    },
+    {
+      "name": "read Triage for create_card",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/lists/7e2e00000000000000000001",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,name,closed,idBoard"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "7e2e00000000000000000001",
+          "name": "Triage",
+          "closed": false,
+          "idBoard": "6e2e00000000000000000001"
+        }
+      }
+    },
+    {
+      "name": "create the card",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/cards",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "idList": {
+            "equalTo": "7e2e00000000000000000001"
+          },
+          "name": {
+            "equalTo": "Backfill orders"
+          },
+          "pos": {
+            "equalTo": "bottom"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "ae2e00000000000000000009",
+          "name": "Backfill orders",
+          "idBoard": "6e2e00000000000000000001",
+          "idList": "7e2e00000000000000000001",
+          "closed": false,
+          "dateLastActivity": "2026-12-21T10:00:00.000Z",
+          "url": "https://trello.com/c/E2eNew09/9-backfill-orders",
+          "shortUrl": "https://trello.com/c/E2eNew09",
+          "desc": "",
+          "pos": 140737488355328,
+          "idLabels": [],
+          "idMembers": []
+        }
+      }
+    },
+    {
+      "name": "read the new card for archive_card",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/cards/ae2e00000000000000000009",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,name,idBoard,idList,closed,dateLastActivity"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "ae2e00000000000000000009",
+          "name": "Backfill orders",
+          "idBoard": "6e2e00000000000000000001",
+          "idList": "7e2e00000000000000000001",
+          "closed": false,
+          "dateLastActivity": "2026-12-21T10:00:00.000Z"
+        }
+      }
+    },
+    {
+      "name": "archive the new card",
+      "priority": 5,
+      "request": {
+        "method": "PUT",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/cards/ae2e00000000000000000009",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "closed": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "ae2e00000000000000000009",
+          "name": "Backfill orders",
+          "idBoard": "6e2e00000000000000000001",
+          "idList": "7e2e00000000000000000001",
+          "closed": true,
+          "dateLastActivity": "2026-12-21T10:05:00.000Z",
+          "url": "https://trello.com/c/E2eNew09/9-backfill-orders",
+          "shortUrl": "https://trello.com/c/E2eNew09",
+          "desc": "",
+          "pos": 140737488355328,
+          "idLabels": [],
+          "idMembers": []
+        }
+      }
+    }
+  ]
+}

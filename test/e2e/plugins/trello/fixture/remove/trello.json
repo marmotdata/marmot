@@ -1,0 +1,35 @@
+{
+  "mappings": [
+    {
+      "name": "boards of Marketing after Campaign calendar is deleted",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/organizations/5e2e00000000000000000002/boards",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "filter": {
+            "equalTo": "open"
+          },
+          "fields": {
+            "equalTo": "id,name,desc,closed,idOrganization,url,prefs"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": []
+      }
+    }
+  ]
+}

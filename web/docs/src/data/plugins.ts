@@ -952,6 +952,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/TimescaleDB",
   },
   {
+    id: "trello",
+    name: "Trello",
+    description:
+      "Discover Trello workspaces and boards with their lists, labels and custom fields",
+    icon: "logos:trello",
+  },
+  {
     id: "trino",
     name: "Trino",
     description: "Discover catalogs, schemas, and tables from Trino clusters",

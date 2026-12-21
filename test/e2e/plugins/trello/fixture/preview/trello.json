@@ -1,0 +1,180 @@
+{
+  "mappings": [
+    {
+      "name": "read board for the preview",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000001",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,closed,idOrganization"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "id": "6e2e00000000000000000001",
+          "closed": false,
+          "idOrganization": "5e2e00000000000000000001"
+        }
+      }
+    },
+    {
+      "name": "every list of the board",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000001/lists",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "filter": {
+            "equalTo": "all"
+          },
+          "fields": {
+            "equalTo": "id,name,pos,closed"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "7e2e00000000000000000002",
+            "name": "Open",
+            "closed": false,
+            "pos": 16384,
+            "idBoard": "6e2e00000000000000000001",
+            "subscribed": false,
+            "softLimit": null
+          },
+          {
+            "id": "7e2e00000000000000000001",
+            "name": "Triage",
+            "closed": false,
+            "pos": 8192,
+            "idBoard": "6e2e00000000000000000001",
+            "subscribed": false,
+            "softLimit": null
+          },
+          {
+            "id": "7e2e00000000000000000003",
+            "name": "Resolved",
+            "closed": false,
+            "pos": 32768.5,
+            "idBoard": "6e2e00000000000000000001",
+            "subscribed": false,
+            "softLimit": null
+          },
+          {
+            "id": "7e2e00000000000000000007",
+            "name": "Won't fix",
+            "closed": true,
+            "pos": 65536,
+            "idBoard": "6e2e00000000000000000001",
+            "subscribed": false,
+            "softLimit": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "open cards",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000001/cards/open",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,name,idList,idLabels,due"
+          },
+          "customFieldItems": {
+            "equalTo": "true"
+          },
+          "limit": {
+            "equalTo": "10"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "ae2e00000000000000000001",
+            "name": "Orders load failed",
+            "idList": "7e2e00000000000000000002",
+            "idLabels": [
+              "9e2e00000000000000000002",
+              "9e2e00000000000000000003"
+            ],
+            "due": "2026-12-24T12:00:00.000Z",
+            "desc": "E2E-TRAP-DESC call 7946 0000",
+            "idMembers": [
+              "c2e200000000000000000001"
+            ],
+            "customFieldItems": [
+              {
+                "id": "d2e200000000000000000001",
+                "idCustomField": "8e2e00000000000000000001",
+                "idValue": "8f2e00000000000000000001",
+                "idModel": "ae2e00000000000000000001",
+                "modelType": "card"
+              },
+              {
+                "id": "d2e200000000000000000002",
+                "idCustomField": "8e2e00000000000000000002",
+                "value": {
+                  "number": "2"
+                },
+                "idModel": "ae2e00000000000000000001",
+                "modelType": "card"
+              }
+            ]
+          },
+          {
+            "id": "ae2e00000000000000000002",
+            "name": "Late file from the warehouse",
+            "idList": "7e2e00000000000000000007",
+            "idLabels": [],
+            "due": null,
+            "desc": "E2E-TRAP-DESC second",
+            "customFieldItems": []
+          }
+        ]
+      }
+    }
+  ]
+}

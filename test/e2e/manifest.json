@@ -1699,6 +1699,18 @@
         "postgres@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf # postgres:16-alpine"
       ],
       "notes": "Real Wiki.js 2 on PostgreSQL; setup finished through /finalize, API keys and pages made through the GraphQL API; tools and the page_updated trigger run for real through fixture/toolcall; peaks measured at about 190 MB for Wiki.js and 50 MB for PostgreSQL (limits 384 MB and 128 MB)"
+    },
+    "trello": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Trello REST API v1 fake from Atlassian's published Trello OpenAPI document (developer.atlassian.com/cloud/trello/swagger.v3.json); no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; cards are mapped only for the preview call and no actions at all, so discovery reading one fails the test",
+      "proxy": true
     }
   },
   "suites": {

@@ -1,0 +1,74 @@
+{
+  "mappings": [
+    {
+      "name": "boards of Data Platform with a changed description",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/organizations/5e2e00000000000000000001/boards",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "filter": {
+            "equalTo": "open"
+          },
+          "fields": {
+            "equalTo": "id,name,desc,closed,idOrganization,url,prefs"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "6e2e00000000000000000001",
+            "name": "Pipeline incidents",
+            "desc": "Renamed by the break step",
+            "closed": false,
+            "idOrganization": "5e2e00000000000000000001",
+            "url": "https://trello.com/b/E2eInc01/pipeline-incidents",
+            "prefs": {
+              "permissionLevel": "org",
+              "hideVotes": false,
+              "voting": "disabled",
+              "comments": "members",
+              "invitations": "members",
+              "selfJoin": true,
+              "cardCovers": true,
+              "isTemplate": false,
+              "background": "blue"
+            }
+          },
+          {
+            "id": "6e2e00000000000000000002",
+            "name": "Datasets",
+            "desc": "",
+            "closed": false,
+            "idOrganization": "5e2e00000000000000000001",
+            "url": "https://trello.com/b/E2eDat02/datasets",
+            "prefs": {
+              "permissionLevel": "private",
+              "hideVotes": false,
+              "voting": "disabled",
+              "comments": "members",
+              "invitations": "members",
+              "selfJoin": true,
+              "cardCovers": true,
+              "isTemplate": false,
+              "background": "blue"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

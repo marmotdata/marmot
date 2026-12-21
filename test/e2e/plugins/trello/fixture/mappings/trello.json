@@ -1,0 +1,1002 @@
+{
+  "mappings": [
+    {
+      "name": "list workspaces",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/members/me/organizations",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,name,displayName,desc,url"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "5e2e00000000000000000001",
+            "name": "dataplatform",
+            "displayName": "Data Platform",
+            "desc": "Pipelines, datasets and incidents.",
+            "url": "https://trello.com/w/dataplatform"
+          },
+          {
+            "id": "5e2e00000000000000000002",
+            "name": "marketing",
+            "displayName": "Marketing",
+            "desc": "",
+            "url": "https://trello.com/w/marketing"
+          }
+        ]
+      }
+    },
+    {
+      "name": "boards of Data Platform",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/organizations/5e2e00000000000000000001/boards",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "filter": {
+            "equalTo": "open"
+          },
+          "fields": {
+            "equalTo": "id,name,desc,closed,idOrganization,url,prefs"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "6e2e00000000000000000001",
+            "name": "Pipeline incidents",
+            "desc": "Every pipeline incident.\nOne card per incident.",
+            "closed": false,
+            "idOrganization": "5e2e00000000000000000001",
+            "url": "https://trello.com/b/E2eInc01/pipeline-incidents",
+            "prefs": {
+              "permissionLevel": "org",
+              "hideVotes": false,
+              "voting": "disabled",
+              "comments": "members",
+              "invitations": "members",
+              "selfJoin": true,
+              "cardCovers": true,
+              "isTemplate": false,
+              "background": "blue"
+            }
+          },
+          {
+            "id": "6e2e00000000000000000002",
+            "name": "Datasets",
+            "desc": "",
+            "closed": false,
+            "idOrganization": "5e2e00000000000000000001",
+            "url": "https://trello.com/b/E2eDat02/datasets",
+            "prefs": {
+              "permissionLevel": "private",
+              "hideVotes": false,
+              "voting": "disabled",
+              "comments": "members",
+              "invitations": "members",
+              "selfJoin": true,
+              "cardCovers": true,
+              "isTemplate": false,
+              "background": "blue"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "boards of Marketing",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/organizations/5e2e00000000000000000002/boards",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "filter": {
+            "equalTo": "open"
+          },
+          "fields": {
+            "equalTo": "id,name,desc,closed,idOrganization,url,prefs"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "6e2e00000000000000000003",
+            "name": "Campaign calendar",
+            "desc": "Launch dates for every campaign",
+            "closed": false,
+            "idOrganization": "5e2e00000000000000000002",
+            "url": "https://trello.com/b/E2eCal03/campaign-calendar",
+            "prefs": {
+              "permissionLevel": "public",
+              "hideVotes": false,
+              "voting": "disabled",
+              "comments": "members",
+              "invitations": "members",
+              "selfJoin": true,
+              "cardCovers": true,
+              "isTemplate": false,
+              "background": "blue"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "open lists of 6e2e00000000000000000001",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000001/lists",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "filter": {
+            "equalTo": "open"
+          },
+          "fields": {
+            "equalTo": "id,name,pos,closed"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "7e2e00000000000000000002",
+            "name": "Open",
+            "closed": false,
+            "pos": 16384,
+            "idBoard": "6e2e00000000000000000001",
+            "subscribed": false,
+            "softLimit": null
+          },
+          {
+            "id": "7e2e00000000000000000001",
+            "name": "Triage",
+            "closed": false,
+            "pos": 8192,
+            "idBoard": "6e2e00000000000000000001",
+            "subscribed": false,
+            "softLimit": null
+          },
+          {
+            "id": "7e2e00000000000000000003",
+            "name": "Resolved",
+            "closed": false,
+            "pos": 32768.5,
+            "idBoard": "6e2e00000000000000000001",
+            "subscribed": false,
+            "softLimit": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "labels of 6e2e00000000000000000001",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000001/labels",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,name,color"
+          },
+          "limit": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "9e2e00000000000000000001",
+            "idBoard": "6e2e00000000000000000001",
+            "name": "Urgent",
+            "color": "red"
+          },
+          {
+            "id": "9e2e00000000000000000002",
+            "idBoard": "6e2e00000000000000000001",
+            "name": "Bug",
+            "color": "orange"
+          },
+          {
+            "id": "9e2e00000000000000000003",
+            "idBoard": "6e2e00000000000000000001",
+            "name": "",
+            "color": "green"
+          }
+        ]
+      }
+    },
+    {
+      "name": "custom fields of 6e2e00000000000000000001",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000001/customFields",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "8e2e00000000000000000002",
+            "idModel": "6e2e00000000000000000001",
+            "modelType": "board",
+            "fieldGroup": "e2e1",
+            "display": {
+              "cardFront": false
+            },
+            "name": "Severity",
+            "pos": 32768,
+            "type": "number",
+            "isSuggestedField": false
+          },
+          {
+            "id": "8e2e00000000000000000001",
+            "idModel": "6e2e00000000000000000001",
+            "modelType": "board",
+            "fieldGroup": "e2e2",
+            "display": {
+              "cardFront": true
+            },
+            "name": "Priority",
+            "pos": 16384,
+            "type": "list",
+            "isSuggestedField": false,
+            "options": [
+              {
+                "id": "8f2e00000000000000000002",
+                "idCustomField": "8e2e00000000000000000001",
+                "value": {
+                  "text": "Low"
+                },
+                "color": "green",
+                "pos": 32768
+              },
+              {
+                "id": "8f2e00000000000000000001",
+                "idCustomField": "8e2e00000000000000000001",
+                "value": {
+                  "text": "High"
+                },
+                "color": "red",
+                "pos": 16384
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "members of 6e2e00000000000000000001",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000001/members",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "fullName"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "c2e200000000000000000001",
+            "fullName": "Ada Lovelace",
+            "username": "e2etrapada",
+            "email": "e2e-trap@private.example",
+            "avatarUrl": "https://trello-members.s3.amazonaws.com/e2e/1",
+            "initials": "A"
+          },
+          {
+            "id": "c2e200000000000000000002",
+            "fullName": "Grace Hopper",
+            "username": "e2etrapgrace",
+            "email": "e2e-trap@private.example",
+            "avatarUrl": "https://trello-members.s3.amazonaws.com/e2e/2",
+            "initials": "G"
+          }
+        ]
+      }
+    },
+    {
+      "name": "open lists of 6e2e00000000000000000002",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000002/lists",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "filter": {
+            "equalTo": "open"
+          },
+          "fields": {
+            "equalTo": "id,name,pos,closed"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "7e2e00000000000000000004",
+            "name": "Tables",
+            "closed": false,
+            "pos": 65535,
+            "idBoard": "6e2e00000000000000000002",
+            "subscribed": false,
+            "softLimit": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "labels of 6e2e00000000000000000002",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000002/labels",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,name,color"
+          },
+          "limit": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": []
+      }
+    },
+    {
+      "name": "custom fields of 6e2e00000000000000000002",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000002/customFields",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "8e2e00000000000000000003",
+            "idModel": "6e2e00000000000000000002",
+            "modelType": "board",
+            "fieldGroup": "e2e3",
+            "type": "list",
+            "display": {
+              "cardFront": true,
+              "name": "Tier",
+              "pos": "98304,",
+              "options": [
+                {
+                  "id": "8f2e00000000000000000004",
+                  "idCustomField": "8e2e00000000000000000003",
+                  "value": {
+                    "text": "Silver"
+                  },
+                  "color": "sky",
+                  "pos": 2
+                },
+                {
+                  "id": "8f2e00000000000000000003",
+                  "idCustomField": "8e2e00000000000000000003",
+                  "value": {
+                    "text": "Gold"
+                  },
+                  "color": "yellow",
+                  "pos": 1
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "members of 6e2e00000000000000000002",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000002/members",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "fullName"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "c2e200000000000000000002",
+            "fullName": "Grace Hopper",
+            "username": "e2etrapgrace",
+            "email": "e2e-trap@private.example",
+            "avatarUrl": "https://trello-members.s3.amazonaws.com/e2e/2",
+            "initials": "G"
+          }
+        ]
+      }
+    },
+    {
+      "name": "open lists of 6e2e00000000000000000003",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000003/lists",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "filter": {
+            "equalTo": "open"
+          },
+          "fields": {
+            "equalTo": "id,name,pos,closed"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "7e2e00000000000000000005",
+            "name": "Ideas",
+            "closed": false,
+            "pos": 1024,
+            "idBoard": "6e2e00000000000000000003",
+            "subscribed": false,
+            "softLimit": null
+          },
+          {
+            "id": "7e2e00000000000000000006",
+            "name": "Scheduled",
+            "closed": false,
+            "pos": 2048,
+            "idBoard": "6e2e00000000000000000003",
+            "subscribed": false,
+            "softLimit": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "labels of 6e2e00000000000000000003",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000003/labels",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "id,name,color"
+          },
+          "limit": {
+            "equalTo": "1000"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": [
+          {
+            "id": "9e2f00000000000000000052",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 52",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000051",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 51",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000050",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 50",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000049",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 49",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000048",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 48",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000047",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 47",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000046",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 46",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000045",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 45",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000044",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 44",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000043",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 43",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000042",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 42",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000041",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 41",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000040",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 40",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000039",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 39",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000038",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 38",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000037",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 37",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000036",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 36",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000035",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 35",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000034",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 34",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000033",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 33",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000032",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 32",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000031",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 31",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000030",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 30",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000029",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 29",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000028",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 28",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000027",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 27",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000026",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 26",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000025",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 25",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000024",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 24",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000023",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 23",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000022",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 22",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000021",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 21",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000020",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 20",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000019",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 19",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000018",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 18",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000017",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 17",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000016",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 16",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000015",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 15",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000014",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 14",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000013",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 13",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000012",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 12",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000011",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 11",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000010",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 10",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000009",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 09",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000008",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 08",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000007",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 07",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000006",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 06",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000005",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 05",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000004",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 04",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000003",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 03",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000002",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 02",
+            "color": "blue"
+          },
+          {
+            "id": "9e2f00000000000000000001",
+            "idBoard": "6e2e00000000000000000003",
+            "name": "Channel 01",
+            "color": "blue"
+          }
+        ]
+      }
+    },
+    {
+      "name": "custom fields of 6e2e00000000000000000003",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000003/customFields",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": []
+      }
+    },
+    {
+      "name": "members of 6e2e00000000000000000003",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.trello.com"
+        },
+        "urlPath": "/1/boards/6e2e00000000000000000003/members",
+        "headers": {
+          "Authorization": {
+            "equalTo": "OAuth oauth_consumer_key=\"e2e-trello-key\", oauth_token=\"e2e-trello-token\""
+          }
+        },
+        "queryParameters": {
+          "fields": {
+            "equalTo": "fullName"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": []
+      }
+    }
+  ]
+}
