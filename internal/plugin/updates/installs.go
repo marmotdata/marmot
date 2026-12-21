@@ -158,6 +158,12 @@ func (m *Manager) Remove(ctx context.Context, name, by string) error {
 	if install.HasLocalOverride(name) {
 		return ErrLocalOverride
 	}
+	m.mu.RLock()
+	known := m.installed[name] || m.knownLocked(name)
+	m.mu.RUnlock()
+	if !known {
+		return ErrUnknownPlugin
+	}
 	lock := m.lockFor(name)
 	lock.Lock()
 	defer lock.Unlock()

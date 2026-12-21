@@ -40,7 +40,9 @@ type PluginStatus struct {
 	// Version is the version the plugin should run at; empty for a locally installed override.
 	Version string `json:"version"`
 	// Loaded reports whether this replica has the plugin registered.
-	Loaded         bool   `json:"loaded"`
+	Loaded bool `json:"loaded"`
+	// Installed reports whether the plugin is in the installed set every replica downloads, or in the local plugins directory.
+	Installed      bool   `json:"installed"`
 	ReleaseVersion string `json:"release_version"`
 	// Origin is release, manual, auto or local.
 	Origin          string     `json:"origin"`
@@ -110,6 +112,7 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 			ID:             name,
 			Name:           name,
 			ReleaseVersion: base.Version,
+			Installed:      m.installed[name],
 			Advisories:     []index.Advisory{},
 			Versions:       []VersionStatus{},
 			Error:          m.errs[name],
@@ -126,6 +129,7 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 		}
 
 		if install.HasLocalOverride(name) {
+			ps.Installed = true
 			ps.Origin = OriginLocal
 			st.Plugins = append(st.Plugins, ps)
 			continue

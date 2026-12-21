@@ -31,6 +31,9 @@ type PluginVersionStatus struct {
 	// ID
 	ID string `json:"id,omitempty"`
 
+	// Installed reports whether the plugin is in the installed set every replica downloads, or in the local plugins directory.
+	Installed bool `json:"installed,omitempty"`
+
 	// Latest is the newest version that supports this Marmot and has no advisory against it.
 	Latest string `json:"latest,omitempty"`
 

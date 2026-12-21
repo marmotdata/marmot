@@ -16,6 +16,9 @@ Marmot downloads a core plugin only once it's installed, not every plugin the re
 - `plugins.preinstall: [all]` installs every plugin the release pins at startup.
 - With `plugins.autoinstall: false`, Marmot never downloads a plugin. A plugin installs only from the plugins directory or the cache, and otherwise fails with an error that says so.
 - A plugin in `~/.marmot/plugins` (or `MARMOT_PLUGINS_DIR`) always loads.
+- Plugins released after your Marmot version appear as soon as the signed index lists them as compatible, so you don't need to upgrade Marmot to use them.
+
+You remove a plugin yourself, with `marmot plugins remove`, and Marmot refuses while a pipeline uses it. A plugin that `plugins.preinstall` names comes back at the next start.
 
 ## How versions are chosen
 
@@ -41,8 +44,10 @@ When a plugin you run has a security advisory against it, users who can manage i
 The CLI offers the same actions:
 
 ```bash
-marmot plugins list              # every core plugin, its version and status
-marmot plugins outdated          # only plugins with an update or advisory
+marmot plugins list              # every core plugin, whether it's installed, its version and status
+marmot plugins outdated          # only installed plugins with an update or advisory
+marmot plugins install postgresql
+marmot plugins remove postgresql # refused while a pipeline uses it
 marmot plugins update postgresql # to the latest version; or postgresql@0.3.1
 marmot plugins pin postgresql
 marmot plugins rollback postgresql

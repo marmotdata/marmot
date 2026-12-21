@@ -102,6 +102,10 @@ type Manager struct {
 	task      *background.SingletonTask
 	// install pulls a plugin version and registers it; tests replace it.
 	install func(ctx context.Context, name string, pin install.ManifestPlugin) error
+	// sums caches the gallery summaries of plugins released after this Marmot.
+	sums summaries
+	// readSummary reads a plugin release's summary from its attached metadata; tests replace it.
+	readSummary func(ctx context.Context, opts install.Options, name, digest string) (install.Summary, error)
 	// onBlocks is given the community blocks of every index this replica verifies.
 	onBlocks func(ctx context.Context, blocks *index.CommunityBlocks)
 }
@@ -148,6 +152,7 @@ func New(cfg Config) (*Manager, error) {
 		switching: map[string]*sync.Mutex{},
 	}
 	m.install = m.installAndRegister
+	m.readSummary = install.FetchSummary
 	return m, nil
 }
 

@@ -52,3 +52,16 @@ func TestDashIfEmpty(t *testing.T) {
 	assert.Equal(t, "-", dashIfEmpty(""))
 	assert.Equal(t, "0.3.1", dashIfEmpty("0.3.1"))
 }
+
+func TestOutdatedPluginsCountsInstalledOnly(t *testing.T) {
+	status := &marmot.PluginUpdatesStatus{Plugins: []*marmot.PluginVersionStatus{
+		{ID: "postgresql", Installed: true, UpdateAvailable: true},
+		{ID: "kafka", Installed: false, UpdateAvailable: true},
+		{ID: "trino", Installed: false, Advisories: []*marmot.PluginAdvisory{{ID: "MPA-1"}}},
+		{ID: "mysql", Installed: true},
+	}}
+	got := outdatedPlugins(status)
+	if assert.Len(t, got, 1) {
+		assert.Equal(t, "postgresql", got[0].ID)
+	}
+}

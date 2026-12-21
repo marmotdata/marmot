@@ -11,12 +11,12 @@ import (
 
 var pluginsCmd = &cobra.Command{
 	Use:   "plugins",
-	Short: "Manage core plugin versions and community plugins",
+	Short: "Install core plugins, manage their versions, and manage community plugins",
 }
 
 var pluginsListCmd = &cobra.Command{
 	Use:   "list",
-	Short: "List core plugins, their versions and available updates",
+	Short: "List core plugins, whether each is installed, their versions and available updates",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		p := getPrinter()
 		c, err := newClient()
@@ -58,12 +58,7 @@ var pluginsOutdatedCmd = &cobra.Command{
 			return err
 		}
 
-		var outdated []*marmot.PluginVersionStatus
-		for _, ps := range status.Plugins {
-			if ps.UpdateAvailable || len(ps.Advisories) > 0 {
-				outdated = append(outdated, ps)
-			}
-		}
+		outdated := outdatedPlugins(status)
 
 		if p.IsRaw() {
 			data, err := marshalPayload(outdated)
@@ -148,7 +143,7 @@ func updateAllPlugins(cmd *cobra.Command, c *marmot.Client) error {
 	var failed []string
 	updated := 0
 	for _, ps := range status.Plugins {
-		if !ps.UpdateAvailable {
+		if !ps.UpdateAvailable || !ps.Installed {
 			continue
 		}
 		if err := c.Plugins.SetVersion(cmd.Context(), ps.ID, ps.Latest); err != nil {
@@ -165,6 +160,25 @@ func updateAllPlugins(cmd *cobra.Command, c *marmot.Client) error {
 	if len(failed) > 0 {
 		return fmt.Errorf("failed to update: %s", strings.Join(failed, ", "))
 	}
+	return nil
+}
+
+// installCorePlugin installs a core plugin on the server, so every replica downloads it, by the digest this Marmot release or the signed plugin index gives.
+func installCorePlugin(cmd *cobra.Command, c *marmot.Client, id string) error {
+	info, err := c.Plugins.Install(cmd.Context(), id)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s installed.\n", info.Name)
+	return nil
+}
+
+// removeCorePlugin removes a core plugin from the server; the server refuses while a pipeline uses it.
+func removeCorePlugin(cmd *cobra.Command, c *marmot.Client, id string) error {
+	if err := c.Plugins.Remove(cmd.Context(), id); err != nil {
+		return err
+	}
+	fmt.Printf("%s removed.\n", id)
 	return nil
 }
 
@@ -276,11 +290,22 @@ To check a released community plugin image, use marmot plugins check-release.`,
 	},
 }
 
-// printPluginsTable renders plugin version statuses as a table of ID, VERSION, ORIGIN, PINNED, LATEST and STATUS.
+// outdatedPlugins returns the installed plugins with an update or an open advisory. A plugin that is not installed runs nowhere, so nothing about it is out of date.
+func outdatedPlugins(status *marmot.PluginUpdatesStatus) []*marmot.PluginVersionStatus {
+	var outdated []*marmot.PluginVersionStatus
+	for _, ps := range status.Plugins {
+		if ps.Installed && (ps.UpdateAvailable || len(ps.Advisories) > 0) {
+			outdated = append(outdated, ps)
+		}
+	}
+	return outdated
+}
+
+// printPluginsTable renders plugin version statuses as a table of ID, INSTALLED, VERSION, ORIGIN, PINNED, LATEST and STATUS.
 func printPluginsTable(p *output.Printer, plugins []*marmot.PluginVersionStatus) {
-	t := output.NewTable("ID", "VERSION", "ORIGIN", "PINNED", "LATEST", "STATUS")
+	t := output.NewTable("ID", "INSTALLED", "VERSION", "ORIGIN", "PINNED", "LATEST", "STATUS")
 	for _, ps := range plugins {
-		t.AddRow(ps.ID, dashIfEmpty(ps.Version), ps.Origin, fmt.Sprintf("%v", ps.Pinned), dashIfEmpty(ps.Latest), pluginStatusLine(ps))
+		t.AddRow(ps.ID, fmt.Sprintf("%v", ps.Installed), dashIfEmpty(ps.Version), ps.Origin, fmt.Sprintf("%v", ps.Pinned), dashIfEmpty(ps.Latest), pluginStatusLine(ps))
 	}
 	p.PrintTable(t)
 }

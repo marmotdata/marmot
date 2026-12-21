@@ -105,9 +105,13 @@ var pluginsVerifyCmd = &cobra.Command{
 }
 
 var pluginsInstallCmd = &cobra.Command{
-	Use:   "install <namespace/name | image>",
-	Short: "Review and approve a community plugin",
-	Long: `Review a community plugin and approve it, so pipelines can run it.
+	Use:   "install <id | namespace/name | image>",
+	Short: "Install a core plugin, or review and approve a community plugin",
+	Long: `Install a core plugin, such as postgresql, on the server. Every replica
+downloads it by the digest this Marmot release or the signed plugin index gives.
+Saving a pipeline installs its plugin too, so this is only needed ahead of time.
+
+Review a community plugin and approve it, so pipelines can run it.
 
 The review says who publishes the plugin, that its signature verified, its
 exact digest and what it may connect to, read and do. Approving it approves
@@ -122,6 +126,9 @@ being asked.`,
 		c, err := newClient()
 		if err != nil {
 			return err
+		}
+		if plugin.ValidateCoreID(args[0]) == nil {
+			return installCorePlugin(cmd, c, args[0])
 		}
 		if err := communityReady(cmd, c); err != nil {
 			return err
@@ -147,12 +154,22 @@ being asked.`,
 }
 
 var pluginsRemoveCmd = &cobra.Command{
-	Use:   "remove <namespace/name>",
-	Short: "Remove a community plugin",
-	Long: `Remove a community plugin's approval and what every pipeline's owner allowed it.
+	Use:   "remove <id | namespace/name>",
+	Short: "Remove a core plugin, or a community plugin",
+	Long: `Remove a core plugin, such as postgresql, from the server, so no replica
+downloads it again. The server refuses while a pipeline uses it.
+
+Remove a community plugin's approval and what every pipeline's owner allowed it.
 Pipelines that use it fail until it is approved again.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if plugin.ValidateCoreID(args[0]) == nil {
+			c, err := newClient()
+			if err != nil {
+				return err
+			}
+			return removeCorePlugin(cmd, c, args[0])
+		}
 		namespace, name, err := communityID(args[0])
 		if err != nil {
 			return err

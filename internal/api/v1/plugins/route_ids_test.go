@@ -22,6 +22,8 @@ func TestPluginIDRoutesTakeAnEscapedSlash(t *testing.T) {
 		{http.MethodDelete, "/api/v1/plugins/versions/alice%2Ffoo"},
 		{http.MethodPut, "/api/v1/plugins/versions/alice%2Ffoo/pin"},
 		{http.MethodPost, "/api/v1/plugins/versions/alice%2Ffoo/rollback"},
+		{http.MethodPost, "/api/v1/plugins/installs/alice%2Ffoo"},
+		{http.MethodDelete, "/api/v1/plugins/installs/alice%2Ffoo"},
 	} {
 		got, matched = "", 0
 		mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(tc.method, tc.path, nil))

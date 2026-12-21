@@ -98,13 +98,13 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
     async def test_get_plugins(self) -> None:
         """Test case for get_plugins
 
-        List registered plugins
+        List plugins
         """
 
     def test_get_plugins_sync(self) -> None:
         """Test case for get_plugins (synchronous)
 
-        List registered plugins
+        List plugins
         """
 
     async def test_get_plugins_aws_credentials_status(self) -> None:
@@ -117,6 +117,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for get_plugins_aws_credentials_status (synchronous)
 
         Get AWS credential detection status
+        """
+
+    async def test_install_plugin(self) -> None:
+        """Test case for install_plugin
+
+        Install a core plugin
+        """
+
+    def test_install_plugin_sync(self) -> None:
+        """Test case for install_plugin (synchronous)
+
+        Install a core plugin
         """
 
     async def test_list_approved_community_plugins(self) -> None:
@@ -225,6 +237,18 @@ class TestPluginsApi(unittest.IsolatedAsyncioTestCase):
         """Test case for remove_community_plugin (synchronous)
 
         Remove a community plugin
+        """
+
+    async def test_remove_plugin(self) -> None:
+        """Test case for remove_plugin
+
+        Remove a core plugin
+        """
+
+    def test_remove_plugin_sync(self) -> None:
+        """Test case for remove_plugin (synchronous)
+
+        Remove a core plugin
         """
 
     async def test_reset_plugin_version(self) -> None:

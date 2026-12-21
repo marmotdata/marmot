@@ -273,3 +273,52 @@ func TestInstallsMigrationSeedsFromPipelines(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, got, 2)
 }
+
+// The catalog lists a plugin released after this Marmot once the signed index lists it for this Marmot, with the summary read from that release's metadata by the digest the index gives.
+func TestCatalogListsNewerPluginsFromTheIndex(t *testing.T) {
+	db := setupInstalls(t)
+	ctx := context.Background()
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	r := newReplica(t, db, []index.PublicKey{{ID: "test", Key: pub}}, install.Options{})
+	asked := make(chan string, 1)
+	r.m.readSummary = func(_ context.Context, _ install.Options, name, digest string) (install.Summary, error) {
+		asked <- name + "@" + digest
+		return install.Summary{Name: "New DB", Category: "database"}, nil
+	}
+	body, err := json.Marshal(index.Index{
+		Version: 1,
+		Expires: time.Now().Add(time.Hour),
+		Plugins: map[string]index.Plugin{
+			"newdb":   {Versions: []index.Version{{Version: "0.1.0", Digest: "sha256:one"}}},
+			"too-new": {Versions: []index.Version{{Version: "0.1.0", Digest: "sha256:x", MarmotVersion: ">=9.0.0"}}},
+		},
+	})
+	require.NoError(t, err)
+	sig, err := index.Sign(body, "test", priv)
+	require.NoError(t, err)
+	_, err = r.m.accept(ctx, body, sig)
+	require.NoError(t, err)
+
+	find := func() *CatalogEntry {
+		entries, err := r.m.Catalog(ctx)
+		require.NoError(t, err)
+		var found *CatalogEntry
+		for i, e := range entries {
+			assert.NotEqual(t, "too-new", e.ID, "a version this Marmot cannot run is not offered")
+			if e.ID == "newdb" {
+				found = &entries[i]
+			}
+		}
+		return found
+	}
+	first := find()
+	require.NotNil(t, first)
+	assert.Equal(t, CatalogIndex, first.Source)
+	assert.Equal(t, "newdb@sha256:one", <-asked)
+	require.Eventually(t, func() bool {
+		e := find()
+		return e != nil && e.Summary != nil && e.Summary.Name == "New DB"
+	}, 5*time.Second, 10*time.Millisecond)
+	assert.Len(t, install.CoreNames(), len(func() []CatalogEntry { e, _ := r.m.Catalog(ctx); return e }())-1)
+}

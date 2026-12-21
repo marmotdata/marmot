@@ -3382,6 +3382,10 @@ definitions:
         type: integer
       description:
         type: string
+      error:
+        description: Error is why the plugin cannot be installed, or the last failure
+          installing it.
+        type: string
       features:
         items:
           type: string
@@ -3415,6 +3419,14 @@ definitions:
         type: string
       name:
         type: string
+      origin:
+        description: Origin is core, index, local or community.
+        enum:
+        - core
+        - index
+        - local
+        - community
+        type: string
       permissions:
         allOf:
         - $ref: '#/definitions/pluginsdk.Permissions'
@@ -3434,6 +3446,14 @@ definitions:
         items:
           $ref: '#/definitions/pluginsdk.SignInMethod'
         type: array
+      state:
+        description: State is installed, available (installing it is one request away)
+          or unavailable (this server cannot install it; Error says why).
+        enum:
+        - installed
+        - available
+        - unavailable
+        type: string
       status:
         type: string
       supports_data_preview:
@@ -3562,6 +3582,10 @@ definitions:
         type: string
       id:
         type: string
+      installed:
+        description: Installed reports whether the plugin is in the installed set
+          every replica downloads, or in the local plugins directory.
+        type: boolean
       latest:
         description: Latest is the newest version that supports this Marmot and has
           no advisory against it.
@@ -12056,6 +12080,9 @@ paths:
       - pipelines
   /api/v1/plugins:
     get:
+      description: 'Every plugin this server can run: those installed, with their
+        full metadata, and core plugins it can install, with what the gallery shows
+        of them.'
       operationId: getPlugins
       produces:
       - application/json
@@ -12064,7 +12091,7 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/ListPluginsResponse'
-      summary: List registered plugins
+      summary: List plugins
       tags:
       - plugins
   /api/v1/plugins/aws/credentials/status:
@@ -12730,6 +12757,79 @@ paths:
       - ApiKeyAuth: []
       - BearerAuth: []
       summary: Review a community plugin before approving it
+      tags:
+      - plugins
+  /api/v1/plugins/installs/{id}:
+    delete:
+      description: Takes the plugin out of the installed set, so no replica downloads
+        it again, and deletes its cached binaries. Refused while a pipeline uses it.
+      operationId: removePlugin
+      parameters:
+      - description: Plugin ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Remove a core plugin
+      tags:
+      - plugins
+    post:
+      description: Downloads the plugin by the digest this release or the signed plugin
+        index gives, registers it and records it as installed, so every replica has
+        it. Returns once it is installed, with its full metadata. Installing a plugin
+        that is already installed changes nothing.
+      operationId: installPlugin
+      parameters:
+      - description: Plugin ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/PluginInfo'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/ErrorResponse'
+      security:
+      - ApiKeyAuth: []
+      - BearerAuth: []
+      summary: Install a core plugin
       tags:
       - plugins
   /api/v1/plugins/versions:

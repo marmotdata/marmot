@@ -111,6 +111,7 @@ class TestPluginInfo(unittest.TestCase):
                     ],
                 connection_test_timeout_seconds = 56,
                 description = '',
+                error = '',
                 features = [
                     ''
                     ],
@@ -123,6 +124,7 @@ class TestPluginInfo(unittest.TestCase):
                 identity_scope = 'network',
                 marmot_version = '',
                 name = '',
+                origin = 'core',
                 permissions = marmot.generated.models.pluginsdk_permissions.PluginsdkPermissions(
                     capabilities = [
                         'documentation'
@@ -169,6 +171,7 @@ class TestPluginInfo(unittest.TestCase):
                             ''
                             ], )
                     ],
+                state = 'installed',
                 status = '',
                 supports_data_preview = True,
                 supports_query = True,

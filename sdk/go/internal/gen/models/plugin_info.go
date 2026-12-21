@@ -4,6 +4,7 @@ package models
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"strconv"
 
@@ -37,6 +38,9 @@ type PluginInfo struct {
 	// description
 	Description string `json:"description,omitempty"`
 
+	// Error is why the plugin cannot be installed, or the last failure installing it.
+	Error string `json:"error,omitempty"`
+
 	// features
 	Features []string `json:"features"`
 
@@ -65,6 +69,10 @@ type PluginInfo struct {
 	// name
 	Name string `json:"name,omitempty"`
 
+	// Origin is core, index, local or community.
+	// Enum: ["core","index","local","community"]
+	Origin string `json:"origin,omitempty"`
+
 	// Permissions is what the plugin declares it needs, set by Serve from ServeConfig.Manifest; nil for a plugin that declares nothing. Plugin authors never set it.
 	Permissions struct {
 		PluginsdkPermissions
@@ -78,6 +86,10 @@ type PluginInfo struct {
 
 	// SignIn lists the ways to sign in, for a plugin with more than one, so the host asks only for the settings of the one chosen. Empty shows every setting.
 	SignIn []*PluginsdkSignInMethod `json:"sign_in"`
+
+	// State is installed, available (installing it is one request away) or unavailable (this server cannot install it; Error says why).
+	// Enum: ["installed","available","unavailable"]
+	State string `json:"state,omitempty"`
 
 	// status
 	Status string `json:"status,omitempty"`
@@ -123,11 +135,19 @@ func (m *PluginInfo) Validate(formats strfmt.Registry) error {
 		res = append(res, err)
 	}
 
+	if err := m.validateOrigin(formats); err != nil {
+		res = append(res, err)
+	}
+
 	if err := m.validatePermissions(formats); err != nil {
 		res = append(res, err)
 	}
 
 	if err := m.validateSignIn(formats); err != nil {
+		res = append(res, err)
+	}
+
+	if err := m.validateState(formats); err != nil {
 		res = append(res, err)
 	}
 
@@ -213,6 +233,54 @@ func (m *PluginInfo) validateIdentityScope(formats strfmt.Registry) error {
 	return nil
 }
 
+var pluginInfoTypeOriginPropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["core","index","local","community"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		pluginInfoTypeOriginPropEnum = append(pluginInfoTypeOriginPropEnum, v)
+	}
+}
+
+const (
+
+	// PluginInfoOriginCore captures enum value "core"
+	PluginInfoOriginCore string = "core"
+
+	// PluginInfoOriginIndex captures enum value "index"
+	PluginInfoOriginIndex string = "index"
+
+	// PluginInfoOriginLocal captures enum value "local"
+	PluginInfoOriginLocal string = "local"
+
+	// PluginInfoOriginCommunity captures enum value "community"
+	PluginInfoOriginCommunity string = "community"
+)
+
+// prop value enum
+func (m *PluginInfo) validateOriginEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, pluginInfoTypeOriginPropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *PluginInfo) validateOrigin(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.Origin) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateOriginEnum("origin", "body", m.Origin); err != nil {
+		return err
+	}
+
+	return nil
+}
+
 func (m *PluginInfo) validatePermissions(formats strfmt.Registry) error {
 	if typeutils.IsZero(m.Permissions) { // not required
 		return nil
@@ -246,6 +314,51 @@ func (m *PluginInfo) validateSignIn(formats strfmt.Registry) error {
 			}
 		}
 
+	}
+
+	return nil
+}
+
+var pluginInfoTypeStatePropEnum []any
+
+func init() {
+	var res []string
+	if err := json.Unmarshal([]byte(`["installed","available","unavailable"]`), &res); err != nil {
+		panic(err)
+	}
+	for _, v := range res {
+		pluginInfoTypeStatePropEnum = append(pluginInfoTypeStatePropEnum, v)
+	}
+}
+
+const (
+
+	// PluginInfoStateInstalled captures enum value "installed"
+	PluginInfoStateInstalled string = "installed"
+
+	// PluginInfoStateAvailable captures enum value "available"
+	PluginInfoStateAvailable string = "available"
+
+	// PluginInfoStateUnavailable captures enum value "unavailable"
+	PluginInfoStateUnavailable string = "unavailable"
+)
+
+// prop value enum
+func (m *PluginInfo) validateStateEnum(path, location string, value string) error {
+	if err := validate.EnumCase(path, location, value, pluginInfoTypeStatePropEnum, true); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *PluginInfo) validateState(formats strfmt.Registry) error {
+	if typeutils.IsZero(m.State) { // not required
+		return nil
+	}
+
+	// value enum
+	if err := m.validateStateEnum("state", "body", m.State); err != nil {
+		return err
 	}
 
 	return nil

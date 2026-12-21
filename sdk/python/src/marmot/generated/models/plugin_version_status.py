@@ -38,6 +38,10 @@ class PluginVersionStatus(BaseModel):
     )
     icon: StrictStr | None = None
     id: StrictStr | None = None
+    installed: StrictBool | None = Field(
+        default=None,
+        description="Installed reports whether the plugin is in the installed set every replica downloads, or in the local plugins directory.",
+    )
     latest: StrictStr | None = Field(
         default=None,
         description="Latest is the newest version that supports this Marmot and has no advisory against it.",
@@ -65,6 +69,7 @@ class PluginVersionStatus(BaseModel):
         "error",
         "icon",
         "id",
+        "installed",
         "latest",
         "loaded",
         "name",
@@ -147,6 +152,7 @@ class PluginVersionStatus(BaseModel):
                 "error": obj.get("error"),
                 "icon": obj.get("icon"),
                 "id": obj.get("id"),
+                "installed": obj.get("installed"),
                 "latest": obj.get("latest"),
                 "loaded": obj.get("loaded"),
                 "name": obj.get("name"),

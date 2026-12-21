@@ -114,6 +114,7 @@ class TestListPluginsResponse(unittest.TestCase):
                             ],
                         connection_test_timeout_seconds = 56,
                         description = '',
+                        error = '',
                         features = [
                             ''
                             ],
@@ -126,6 +127,7 @@ class TestListPluginsResponse(unittest.TestCase):
                         identity_scope = null,
                         marmot_version = '',
                         name = '',
+                        origin = 'core',
                         permissions = null,
                         produces_lineage = True,
                         protocol_version = 56,
@@ -144,6 +146,7 @@ class TestListPluginsResponse(unittest.TestCase):
                                     ''
                                     ], )
                             ],
+                        state = 'installed',
                         status = '',
                         supports_data_preview = True,
                         supports_query = True,

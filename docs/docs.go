@@ -7938,13 +7938,14 @@ const docTemplate = `{
         },
         "/api/v1/plugins": {
             "get": {
+                "description": "Every plugin this server can run: those installed, with their full metadata, and core plugins it can install, with what the gallery shows of them.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "plugins"
                 ],
-                "summary": "List registered plugins",
+                "summary": "List plugins",
                 "operationId": "getPlugins",
                 "responses": {
                     "200": {
@@ -8948,6 +8949,116 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/plugins/installs/{id}": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Downloads the plugin by the digest this release or the signed plugin index gives, registers it and records it as installed, so every replica has it. Returns once it is installed, with its full metadata. Installing a plugin that is already installed changes nothing.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "Install a core plugin",
+                "operationId": "installPlugin",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Plugin ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/PluginInfo"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    },
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Takes the plugin out of the installed set, so no replica downloads it again, and deletes its cached binaries. Refused while a pipeline uses it.",
+                "tags": [
+                    "plugins"
+                ],
+                "summary": "Remove a core plugin",
+                "operationId": "removePlugin",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Plugin ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
                         "schema": {
                             "$ref": "#/definitions/ErrorResponse"
                         }
@@ -21461,6 +21572,10 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "error": {
+                    "description": "Error is why the plugin cannot be installed, or the last failure installing it.",
+                    "type": "string"
+                },
                 "features": {
                     "type": "array",
                     "items": {
@@ -21498,6 +21613,16 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "origin": {
+                    "description": "Origin is core, index, local or community.",
+                    "type": "string",
+                    "enum": [
+                        "core",
+                        "index",
+                        "local",
+                        "community"
+                    ]
+                },
                 "permissions": {
                     "description": "Permissions is what the plugin declares it needs, set by Serve from ServeConfig.Manifest; nil for a plugin that declares nothing. Plugin authors never set it.",
                     "allOf": [
@@ -21519,6 +21644,15 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/pluginsdk.SignInMethod"
                     }
+                },
+                "state": {
+                    "description": "State is installed, available (installing it is one request away) or unavailable (this server cannot install it; Error says why).",
+                    "type": "string",
+                    "enum": [
+                        "installed",
+                        "available",
+                        "unavailable"
+                    ]
                 },
                 "status": {
                     "type": "string"
@@ -21701,6 +21835,10 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "installed": {
+                    "description": "Installed reports whether the plugin is in the installed set every replica downloads, or in the local plugins directory.",
+                    "type": "boolean"
                 },
                 "latest": {
                     "description": "Latest is the newest version that supports this Marmot and has no advisory against it.",

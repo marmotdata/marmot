@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -46,6 +46,10 @@ class PluginInfo(BaseModel):
         description="ConnectionTestTimeoutSeconds is how long a connection test may run this plugin's discovery before it is stopped, for a plugin whose discovery is slow even on a small source, such as one that must make its API requests one at a time. Zero leaves the host's default, and the host caps it.",
     )
     description: StrictStr | None = None
+    error: StrictStr | None = Field(
+        default=None,
+        description="Error is why the plugin cannot be installed, or the last failure installing it.",
+    )
     features: list[StrictStr] | None = None
     federates: StrictBool | None = Field(
         default=None,
@@ -63,6 +67,9 @@ class PluginInfo(BaseModel):
     )
     marmot_version: StrictStr | None = None
     name: StrictStr | None = None
+    origin: StrictStr | None = Field(
+        default=None, description="Origin is core, index, local or community."
+    )
     permissions: PluginsdkPermissions | None = Field(
         default=None,
         description="Permissions is what the plugin declares it needs, set by Serve from ServeConfig.Manifest; nil for a plugin that declares nothing. Plugin authors never set it.",
@@ -75,6 +82,10 @@ class PluginInfo(BaseModel):
     sign_in: list[PluginsdkSignInMethod] | None = Field(
         default=None,
         description="SignIn lists the ways to sign in, for a plugin with more than one, so the host asks only for the settings of the one chosen. Empty shows every setting.",
+    )
+    state: StrictStr | None = Field(
+        default=None,
+        description="State is installed, available (installing it is one request away) or unavailable (this server cannot install it; Error says why).",
     )
     status: StrictStr | None = None
     supports_data_preview: StrictBool | None = None
@@ -92,6 +103,7 @@ class PluginInfo(BaseModel):
         "config_spec",
         "connection_test_timeout_seconds",
         "description",
+        "error",
         "features",
         "federates",
         "host_capabilities",
@@ -100,10 +112,12 @@ class PluginInfo(BaseModel):
         "identity_scope",
         "marmot_version",
         "name",
+        "origin",
         "permissions",
         "produces_lineage",
         "protocol_version",
         "sign_in",
+        "state",
         "status",
         "supports_data_preview",
         "supports_query",
@@ -114,6 +128,26 @@ class PluginInfo(BaseModel):
         "triggers",
         "triggers_digest",
     ]
+
+    @field_validator("origin")
+    def origin_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["core", "index", "local", "community"]):
+            raise ValueError("must be one of enum values ('core', 'index', 'local', 'community')")
+        return value
+
+    @field_validator("state")
+    def state_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(["installed", "available", "unavailable"]):
+            raise ValueError("must be one of enum values ('installed', 'available', 'unavailable')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -216,6 +250,7 @@ class PluginInfo(BaseModel):
                 else None,
                 "connection_test_timeout_seconds": obj.get("connection_test_timeout_seconds"),
                 "description": obj.get("description"),
+                "error": obj.get("error"),
                 "features": obj.get("features"),
                 "federates": obj.get("federates"),
                 "host_capabilities": obj.get("host_capabilities"),
@@ -224,6 +259,7 @@ class PluginInfo(BaseModel):
                 "identity_scope": obj.get("identity_scope"),
                 "marmot_version": obj.get("marmot_version"),
                 "name": obj.get("name"),
+                "origin": obj.get("origin"),
                 "permissions": PluginsdkPermissions.from_dict(obj["permissions"])
                 if obj.get("permissions") is not None
                 else None,
@@ -232,6 +268,7 @@ class PluginInfo(BaseModel):
                 "sign_in": [PluginsdkSignInMethod.from_dict(_item) for _item in obj["sign_in"]]
                 if obj.get("sign_in") is not None
                 else None,
+                "state": obj.get("state"),
                 "status": obj.get("status"),
                 "supports_data_preview": obj.get("supports_data_preview"),
                 "supports_query": obj.get("supports_query"),

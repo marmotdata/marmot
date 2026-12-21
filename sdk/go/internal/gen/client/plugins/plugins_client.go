@@ -92,10 +92,10 @@ type ClientService interface {
 	// GetPluginVersionsContext list core plugin versions available updates and advisories.
 	GetPluginVersionsContext(ctx context.Context, params *GetPluginVersionsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*GetPluginVersionsOK, error)
 
-	// GetPlugins list registered plugins.
+	// GetPlugins list plugins.
 	GetPlugins(params *GetPluginsParams, opts ...ClientOption) (*GetPluginsOK, error)
 
-	// GetPluginsContext list registered plugins.
+	// GetPluginsContext list plugins.
 	GetPluginsContext(ctx context.Context, params *GetPluginsParams, opts ...ClientOption) (*GetPluginsOK, error)
 
 	// GetPluginsAwsCredentialsStatus get aws credential detection status.
@@ -103,6 +103,12 @@ type ClientService interface {
 
 	// GetPluginsAwsCredentialsStatusContext get aws credential detection status.
 	GetPluginsAwsCredentialsStatusContext(ctx context.Context, params *GetPluginsAwsCredentialsStatusParams, opts ...ClientOption) (*GetPluginsAwsCredentialsStatusOK, error)
+
+	// InstallPlugin install a core plugin.
+	InstallPlugin(params *InstallPluginParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*InstallPluginOK, error)
+
+	// InstallPluginContext install a core plugin.
+	InstallPluginContext(ctx context.Context, params *InstallPluginParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*InstallPluginOK, error)
 
 	// ListApprovedCommunityPlugins list the community plugins runners may run.
 	ListApprovedCommunityPlugins(params *ListApprovedCommunityPluginsParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ListApprovedCommunityPluginsOK, error)
@@ -157,6 +163,12 @@ type ClientService interface {
 
 	// RemoveCommunityPluginContext remove a community plugin.
 	RemoveCommunityPluginContext(ctx context.Context, params *RemoveCommunityPluginParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RemoveCommunityPluginNoContent, error)
+
+	// RemovePlugin remove a core plugin.
+	RemovePlugin(params *RemovePluginParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RemovePluginNoContent, error)
+
+	// RemovePluginContext remove a core plugin.
+	RemovePluginContext(ctx context.Context, params *RemovePluginParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RemovePluginNoContent, error)
 
 	// ResetPluginVersion return a core plugin to the version this marmot release pins.
 	ResetPluginVersion(params *ResetPluginVersionParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*ResetPluginVersionNoContent, error)
@@ -605,7 +617,9 @@ func (a *Client) GetPluginVersionsContext(ctx context.Context, params *GetPlugin
 	panic(msg)
 }
 
-// GetPlugins lists registered plugins.
+// GetPlugins lists plugins.
+//
+// Every plugin this server can run: those installed, with their full metadata, and core plugins it can install, with what the gallery shows of them..
 //
 // This method does not support injected context.
 // However, timeout and opentracing contexts are honored whenever enabled.
@@ -622,7 +636,9 @@ func (a *Client) GetPlugins(params *GetPluginsParams, opts ...ClientOption) (*Ge
 	return a.GetPluginsContext(ctx, params, opts...)
 }
 
-// GetPluginsContext lists registered plugins.
+// GetPluginsContext lists plugins.
+//
+// Every plugin this server can run: those installed, with their full metadata, and core plugins it can install, with what the gallery shows of them..
 //
 // Do not use the deprecated [GetPluginsParams.Context] with this method: it would be ignored.
 func (a *Client) GetPluginsContext(ctx context.Context, params *GetPluginsParams, opts ...ClientOption) (*GetPluginsOK, error) {
@@ -730,6 +746,73 @@ func (a *Client) GetPluginsAwsCredentialsStatusContext(ctx context.Context, para
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for getPluginsAwsCredentialsStatus: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// InstallPlugin installs a core plugin.
+//
+// Downloads the plugin by the digest this release or the signed plugin index gives, registers it and records it as installed, so every replica has it. Returns once it is installed, with its full metadata. Installing a plugin that is already installed changes nothing..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.InstallPluginContext] instead.
+func (a *Client) InstallPlugin(params *InstallPluginParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*InstallPluginOK, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.InstallPluginContext(ctx, params, authInfo, opts...)
+}
+
+// InstallPluginContext installs a core plugin.
+//
+// Downloads the plugin by the digest this release or the signed plugin index gives, registers it and records it as installed, so every replica has it. Returns once it is installed, with its full metadata. Installing a plugin that is already installed changes nothing..
+//
+// Do not use the deprecated [InstallPluginParams.Context] with this method: it would be ignored.
+func (a *Client) InstallPluginContext(ctx context.Context, params *InstallPluginParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*InstallPluginOK, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewInstallPluginParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "installPlugin",
+		Method:             "POST",
+		PathPattern:        "/api/v1/plugins/installs/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &InstallPluginReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*InstallPluginOK)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for installPlugin: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 
@@ -1324,6 +1407,73 @@ func (a *Client) RemoveCommunityPluginContext(ctx context.Context, params *Remov
 	//
 	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
 	msg := fmt.Sprintf("unexpected success response for removeCommunityPlugin: API contract not enforced by server. Client expected to get an error, but got: %T", result)
+	panic(msg)
+}
+
+// RemovePlugin removes a core plugin.
+//
+// Takes the plugin out of the installed set, so no replica downloads it again, and deletes its cached binaries. Refused while a pipeline uses it..
+//
+// This method does not support injected context.
+// However, timeout and opentracing contexts are honored whenever enabled.
+//
+// If you need to pass a specific context, use [Client.RemovePluginContext] instead.
+func (a *Client) RemovePlugin(params *RemovePluginParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RemovePluginNoContent, error) {
+	var ctx context.Context
+	if params != nil && params.inner.ctx != nil {
+		ctx = params.inner.ctx
+	} else {
+		ctx = context.Background()
+	}
+
+	return a.RemovePluginContext(ctx, params, authInfo, opts...)
+}
+
+// RemovePluginContext removes a core plugin.
+//
+// Takes the plugin out of the installed set, so no replica downloads it again, and deletes its cached binaries. Refused while a pipeline uses it..
+//
+// Do not use the deprecated [RemovePluginParams.Context] with this method: it would be ignored.
+func (a *Client) RemovePluginContext(ctx context.Context, params *RemovePluginParams, authInfo runtime.ClientAuthInfoWriter, opts ...ClientOption) (*RemovePluginNoContent, error) {
+	// NOTE: parameters are not validated before sending
+	if params == nil {
+		params = NewRemovePluginParams()
+	}
+
+	op := &runtime.ClientOperation{
+		ID:                 "removePlugin",
+		Method:             "DELETE",
+		PathPattern:        "/api/v1/plugins/installs/{id}",
+		ProducesMediaTypes: []string{"application/json"},
+		ConsumesMediaTypes: []string{"application/json"},
+		Schemes:            []string{"http"},
+		Params:             params,
+		Reader:             &RemovePluginReader{formats: a.formats},
+		AuthInfo:           authInfo,
+		Client:             params.HTTPClient,
+	}
+
+	for _, opt := range opts {
+		opt(op)
+	}
+
+	result, err := a.transport.SubmitContext(ctx, op)
+	if err != nil {
+		return nil, err
+	}
+
+	// only one success response has to be checked
+	success, ok := result.(*RemovePluginNoContent)
+	if ok {
+		return success, nil
+	}
+
+	// unexpected success response.
+
+	// no default response is defined.
+	//
+	// safeguard: normally, in the absence of a default response, unknown success responses return an error above: so this is a codegen issue
+	msg := fmt.Sprintf("unexpected success response for removePlugin: API contract not enforced by server. Client expected to get an error, but got: %T", result)
 	panic(msg)
 }
 

@@ -76,6 +76,26 @@ func (s *PluginsService) Rollback(ctx context.Context, id string) error {
 	return mapErr(err)
 }
 
+// PluginInfo is a plugin's metadata with what it catalogs and whether it is installed.
+type PluginInfo = models.PluginInfo
+
+// Install installs a core plugin on the server, so every replica has it, and returns its full metadata once it is installed.
+func (s *PluginsService) Install(ctx context.Context, id string) (*PluginInfo, error) {
+	p := plugins.NewInstallPluginParams().WithContext(ctx).WithID(id)
+	resp, err := s.gen.Plugins.InstallPlugin(p, nil)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return resp.Payload, nil
+}
+
+// Remove removes a core plugin from the server. It fails while a pipeline uses the plugin.
+func (s *PluginsService) Remove(ctx context.Context, id string) error {
+	p := plugins.NewRemovePluginParams().WithContext(ctx).WithID(id)
+	_, err := s.gen.Plugins.RemovePlugin(p, nil)
+	return mapErr(err)
+}
+
 // CommunityPluginsResponse lists the approved community plugins and whether the server can run community plugins.
 type CommunityPluginsResponse = models.CommunityPluginsResponse
 

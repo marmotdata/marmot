@@ -46,6 +46,7 @@ class TestPluginVersionStatus(unittest.TestCase):
                 error = '',
                 icon = '',
                 id = '',
+                installed = True,
                 latest = '',
                 loaded = True,
                 name = '',
