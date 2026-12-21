@@ -21,6 +21,8 @@ services:
       DISABLE_SECURITY_PLUGIN: "true"
       DISABLE_INSTALL_DEMO_CONFIG: "true"
       OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+      # Off so a host disk above 90% full does not make OpenSearch block index creation, which leaves OpenMetadata's migrate without its search indexes.
+      cluster.routing.allocation.disk.threshold_enabled: "false"
     mem_limit: 1g
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9200/_cluster/health >/dev/null"]
@@ -54,7 +56,8 @@ services:
       - "127.0.0.1::8585"
     mem_limit: 1536m
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8585/api/v1/system/version || curl -fsS http://127.0.0.1:8585/api/v1/system/version >/dev/null"]
+      # Healthy only once the API answers and migrate has created the table search index the seeding writes lineage to.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8585/api/v1/system/version && wget -q -O /dev/null http://opensearch:9200/table_search_index"]
       interval: 5s
       timeout: 5s
       retries: 60
