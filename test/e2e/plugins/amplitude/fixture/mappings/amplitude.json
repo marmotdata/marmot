@@ -1,0 +1,1113 @@
+{
+  "mappings": [
+    {
+      "name": "event types",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/api/2/taxonomy/event",
+        "queryParameters": {
+          "showDeleted": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "success": true,
+          "data": [
+            {
+              "event_type": "Checkout Completed",
+              "category": {
+                "name": "Checkout"
+              },
+              "description": "An order is paid for.",
+              "display_name": null,
+              "is_active": true,
+              "is_hidden_from_dropdowns": false,
+              "is_hidden_from_persona_results": false,
+              "is_hidden_from_pathfinder": false,
+              "is_hidden_from_timeline": false,
+              "tags": [],
+              "owner": "grace@kelp.example"
+            },
+            {
+              "event_type": "Sign Up",
+              "category": {
+                "name": "Onboarding"
+              },
+              "description": "A visitor creates an account.",
+              "display_name": "Signed up",
+              "is_active": true,
+              "is_hidden_from_dropdowns": false,
+              "is_hidden_from_persona_results": false,
+              "is_hidden_from_pathfinder": false,
+              "is_hidden_from_timeline": false,
+              "tags": [
+                "growth"
+              ],
+              "owner": "Ada Lovelace"
+            },
+            {
+              "event_type": "Song Played",
+              "category": null,
+              "description": null,
+              "display_name": null,
+              "is_active": false,
+              "is_hidden_from_dropdowns": true,
+              "is_hidden_from_persona_results": false,
+              "is_hidden_from_pathfinder": false,
+              "is_hidden_from_timeline": false,
+              "tags": [],
+              "owner": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "event properties of Sign Up",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          },
+          "Content-Type": {
+            "equalTo": "application/x-www-form-urlencoded"
+          }
+        },
+        "urlPath": "/api/2/taxonomy/event-property",
+        "bodyPatterns": [
+          {
+            "equalTo": "event_type=Sign+Up"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "success": true,
+          "data": [
+            {
+              "event_property": "plan",
+              "event_type": "Sign Up",
+              "description": "Plan chosen at sign-up.",
+              "type": "string",
+              "regex": null,
+              "enum_values": "Free, Standard, Premium",
+              "is_array_type": false,
+              "is_required": true,
+              "is_hidden": false,
+              "classifications": []
+            },
+            {
+              "event_property": "email",
+              "event_type": "Sign Up",
+              "description": "",
+              "type": "string",
+              "regex": null,
+              "enum_values": null,
+              "is_array_type": false,
+              "is_required": false,
+              "is_hidden": false,
+              "classifications": []
+            },
+            {
+              "event_property": "referrer",
+              "event_type": "Sign Up",
+              "description": null,
+              "type": null,
+              "regex": "^https?://",
+              "enum_values": null,
+              "is_array_type": false,
+              "is_required": false,
+              "is_hidden": true,
+              "classifications": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "event properties of Checkout Completed",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          },
+          "Content-Type": {
+            "equalTo": "application/x-www-form-urlencoded"
+          }
+        },
+        "urlPath": "/api/2/taxonomy/event-property",
+        "bodyPatterns": [
+          {
+            "equalTo": "event_type=Checkout+Completed"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "success": true,
+          "data": [
+            {
+              "event_property": "amount",
+              "event_type": "Checkout Completed",
+              "description": "Order total.",
+              "type": "number",
+              "regex": null,
+              "enum_values": null,
+              "is_array_type": false,
+              "is_required": true,
+              "is_hidden": false,
+              "classifications": [
+                "REVENUE"
+              ]
+            },
+            {
+              "event_property": "currency",
+              "event_type": "Checkout Completed",
+              "description": null,
+              "type": "string",
+              "regex": null,
+              "enum_values": "AUD,BRL,CAD,CHF,CNY,CZK,DKK,EUR,GBP,HKD,HUF,INR,JPY,KRW,MXN,NOK,NZD,PLN,SEK,SGD,THB,TRY,USD,ZAR,ILS",
+              "is_array_type": false,
+              "is_required": true,
+              "is_hidden": false,
+              "classifications": []
+            },
+            {
+              "event_property": "userPhone",
+              "event_type": "Checkout Completed",
+              "description": null,
+              "type": "string",
+              "regex": null,
+              "enum_values": null,
+              "is_array_type": false,
+              "is_required": false,
+              "is_hidden": false,
+              "classifications": []
+            },
+            {
+              "event_property": "items",
+              "event_type": "Checkout Completed",
+              "description": null,
+              "type": "string",
+              "regex": null,
+              "enum_values": null,
+              "is_array_type": true,
+              "is_required": false,
+              "is_hidden": false,
+              "classifications": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "event properties of Song Played",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          },
+          "Content-Type": {
+            "equalTo": "application/x-www-form-urlencoded"
+          }
+        },
+        "urlPath": "/api/2/taxonomy/event-property",
+        "bodyPatterns": [
+          {
+            "equalTo": "event_type=Song+Played"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "success": true,
+          "data": []
+        }
+      }
+    },
+    {
+      "name": "user properties",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/api/2/taxonomy/user-property",
+        "queryParameters": {
+          "showDeleted": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "success": true,
+          "data": [
+            {
+              "user_property": "device_id",
+              "description": null,
+              "type": null,
+              "enum_values": null,
+              "regex": null,
+              "is_array_type": false,
+              "is_hidden": false,
+              "classifications": [
+                "PII"
+              ],
+              "deleted": false
+            },
+            {
+              "user_property": "gp:plan",
+              "description": "Current plan.",
+              "type": "string",
+              "enum_values": "Free, Standard, Premium",
+              "regex": null,
+              "is_array_type": false,
+              "is_hidden": false,
+              "classifications": [],
+              "deleted": false
+            },
+            {
+              "user_property": "gp:ip_address",
+              "description": null,
+              "type": "string",
+              "enum_values": null,
+              "regex": null,
+              "is_array_type": false,
+              "is_hidden": false,
+              "classifications": [],
+              "deleted": false
+            },
+            {
+              "user_property": "location_lat",
+              "description": null,
+              "type": null,
+              "enum_values": null,
+              "regex": null,
+              "is_array_type": false,
+              "is_hidden": false,
+              "classifications": [],
+              "deleted": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cohorts",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/api/3/cohorts",
+        "queryParameters": {
+          "includeSyncInfo": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "cohorts": [
+            {
+              "appId": 424242,
+              "archived": false,
+              "id": "coh1",
+              "name": "Recent sign-ups",
+              "description": "Signed up in the last month.",
+              "owners": [
+                "owner-trap@kelp.example"
+              ],
+              "viewers": [
+                "viewer-trap@kelp.example"
+              ],
+              "published": true,
+              "size": 111,
+              "type": "redshift",
+              "lastMod": 1679437294,
+              "createdAt": 1679437288,
+              "lastComputed": 1679440233,
+              "hidden": false,
+              "metadata": null,
+              "view_count": null,
+              "popularity": null,
+              "last_viewed": null,
+              "chart_id": null,
+              "edit_id": null,
+              "is_predictive": false,
+              "is_official_content": false,
+              "location_id": null,
+              "shortcut_ids": [],
+              "definition": {
+                "version": 3,
+                "countGroup": {
+                  "name": "User",
+                  "is_computed": false
+                },
+                "cohortType": "UNIQUES",
+                "andClauses": [
+                  {
+                    "negated": false,
+                    "orClauses": [
+                      {
+                        "type": "event",
+                        "time_type": "rolling",
+                        "time_value": 30,
+                        "offset": 0,
+                        "interval": 1,
+                        "type_value": "Sign Up",
+                        "operator": ">=",
+                        "operator_value": 1,
+                        "group_by": [],
+                        "metric": null
+                      }
+                    ]
+                  },
+                  {
+                    "negated": false,
+                    "orClauses": [
+                      {
+                        "type": "user_property",
+                        "type_value": "gp:email",
+                        "operator": "is",
+                        "values": [
+                          "trap-alice@private.example"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "referenceFrameTimeParams": {}
+              }
+            },
+            {
+              "appId": 424242,
+              "archived": false,
+              "id": "coh2",
+              "name": "Lapsed listeners",
+              "description": null,
+              "owners": [
+                "ada",
+                "grace@kelp.example"
+              ],
+              "viewers": [],
+              "published": false,
+              "size": 42,
+              "type": "redshift",
+              "lastMod": 1700000100,
+              "createdAt": 1700000000,
+              "lastComputed": 1700000200,
+              "hidden": false,
+              "metadata": null,
+              "view_count": null,
+              "popularity": null,
+              "last_viewed": null,
+              "chart_id": null,
+              "edit_id": null,
+              "is_predictive": false,
+              "is_official_content": false,
+              "location_id": null,
+              "shortcut_ids": [],
+              "definition": {
+                "version": 3,
+                "cohortType": "UNIQUES",
+                "andClauses": [
+                  {
+                    "negated": true,
+                    "orClauses": [
+                      {
+                        "type": "event",
+                        "time_type": "rolling",
+                        "time_value": 7,
+                        "offset": 0,
+                        "interval": 1,
+                        "type_value": "Song Played",
+                        "operator": ">=",
+                        "operator_value": 5,
+                        "group_by": [],
+                        "metric": null
+                      },
+                      {
+                        "type": "event",
+                        "time_type": "rolling",
+                        "time_value": 7,
+                        "offset": 0,
+                        "interval": 1,
+                        "type_value": "_active",
+                        "operator": ">=",
+                        "operator_value": 1,
+                        "group_by": [],
+                        "metric": null
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "appId": 424242,
+              "archived": true,
+              "id": "coh3",
+              "name": "Archived cohort",
+              "description": null,
+              "owners": [],
+              "viewers": [],
+              "published": false,
+              "size": 1,
+              "type": "redshift",
+              "lastMod": 1600000000,
+              "createdAt": 1600000000,
+              "lastComputed": 1600000000,
+              "hidden": false,
+              "definition": {
+                "cohortType": "UNIQUES",
+                "andClauses": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "charts page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "developer-api.amplitude.com"
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e_pat"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/v1/projects/424242/charts",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "sort": {
+            "equalTo": "name"
+          },
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "ch-b2",
+              "object": "chart",
+              "project_id": "424242",
+              "name": "Checkout funnel",
+              "description": null,
+              "chart_type": "funnels",
+              "created_at": "2026-04-05T12:00:00Z",
+              "updated_at": "2026-12-02T09:00:00Z",
+              "created_by": "grace@kelp.example",
+              "url": "https://app.amplitude.com/analytics/kelp/chart/ch-b2",
+              "archived": false
+            },
+            {
+              "id": "ch-a1",
+              "object": "chart",
+              "project_id": "424242",
+              "name": "Weekly sign-ups",
+              "description": "Sign-ups per week.",
+              "chart_type": "event_segmentation",
+              "created_at": "2026-03-02T10:00:00Z",
+              "updated_at": "2026-12-01T09:00:00Z",
+              "created_by": "ada",
+              "url": "https://app.amplitude.com/analytics/kelp/chart/ch-a1",
+              "archived": false
+            }
+          ],
+          "pagination": {
+            "next_cursor": "2",
+            "has_more": true
+          }
+        }
+      }
+    },
+    {
+      "name": "charts page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "developer-api.amplitude.com"
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e_pat"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/v1/projects/424242/charts",
+        "queryParameters": {
+          "limit": {
+            "equalTo": "200"
+          },
+          "sort": {
+            "equalTo": "name"
+          },
+          "cursor": {
+            "equalTo": "2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "ch-c3",
+              "object": "chart",
+              "project_id": "424242",
+              "name": "Old chart",
+              "description": null,
+              "chart_type": "users",
+              "created_at": null,
+              "updated_at": null,
+              "created_by": null,
+              "url": "https://app.amplitude.com/analytics/kelp/chart/ch-c3",
+              "archived": true
+            },
+            {
+              "id": "ch-d4",
+              "object": "chart",
+              "project_id": "424242",
+              "name": "Listener retention",
+              "description": null,
+              "chart_type": "retention",
+              "created_at": "2026-05-06T08:00:00Z",
+              "updated_at": "2026-12-03T09:00:00Z",
+              "created_by": null,
+              "url": "https://app.amplitude.com/analytics/kelp/chart/ch-d4",
+              "archived": false
+            }
+          ],
+          "pagination": {
+            "next_cursor": null,
+            "has_more": false
+          }
+        }
+      }
+    },
+    {
+      "name": "chart ch-a1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "developer-api.amplitude.com"
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e_pat"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/v1/projects/424242/charts/ch-a1",
+        "queryParameters": {
+          "include_definition": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "id": "ch-a1",
+            "object": "chart",
+            "project_id": "424242",
+            "name": "Weekly sign-ups",
+            "description": "Sign-ups per week.",
+            "chart_type": "event_segmentation",
+            "created_at": "2026-03-02T10:00:00Z",
+            "updated_at": "2026-12-01T09:00:00Z",
+            "created_by": "ada",
+            "url": "https://app.amplitude.com/analytics/kelp/chart/ch-a1",
+            "archived": false,
+            "definition": {
+              "type": "eventsSegmentation",
+              "params": {
+                "events": [
+                  {
+                    "event_type": "Sign Up",
+                    "filters": [],
+                    "group_by": []
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "chart ch-b2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "developer-api.amplitude.com"
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e_pat"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/v1/projects/424242/charts/ch-b2",
+        "queryParameters": {
+          "include_definition": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "id": "ch-b2",
+            "object": "chart",
+            "project_id": "424242",
+            "name": "Checkout funnel",
+            "description": null,
+            "chart_type": "funnels",
+            "created_at": "2026-04-05T12:00:00Z",
+            "updated_at": "2026-12-02T09:00:00Z",
+            "created_by": "grace@kelp.example",
+            "url": "https://app.amplitude.com/analytics/kelp/chart/ch-b2",
+            "archived": false,
+            "definition": {
+              "type": "funnels",
+              "params": {
+                "events": [
+                  {
+                    "event_type": "_active"
+                  },
+                  {
+                    "event_type": "Sign Up"
+                  },
+                  {
+                    "event_type": "Checkout Completed",
+                    "filters": [
+                      {
+                        "subprop_key": "gp:email",
+                        "subprop_op": "is",
+                        "subprop_value": [
+                          "trap-alice@private.example"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "chart ch-d4",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "developer-api.amplitude.com"
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e_pat"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/v1/projects/424242/charts/ch-d4",
+        "queryParameters": {
+          "include_definition": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "id": "ch-d4",
+            "object": "chart",
+            "project_id": "424242",
+            "name": "Listener retention",
+            "description": null,
+            "chart_type": "retention",
+            "created_at": "2026-05-06T08:00:00Z",
+            "updated_at": "2026-12-03T09:00:00Z",
+            "created_by": null,
+            "url": "https://app.amplitude.com/analytics/kelp/chart/ch-d4",
+            "archived": false,
+            "definition": {
+              "type": "retention",
+              "params": {
+                "startEvent": {
+                  "event_type": "_active"
+                },
+                "retentionEvents": [
+                  {
+                    "event_type": "Song Played"
+                  },
+                  {
+                    "event_type": "Unplanned Event"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "TRAP user search",
+      "priority": 2,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/api/2/usersearch"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "matches": [
+            {
+              "user_id": "trap-alice@private.example",
+              "amplitude_id": 1
+            }
+          ],
+          "type": "match_user_or_device_id"
+        }
+      }
+    },
+    {
+      "name": "TRAP user activity",
+      "priority": 2,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/api/2/useractivity"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "userData": {
+            "user_id": "trap-alice@private.example",
+            "user_properties": {
+              "gp:email": "trap-alice@private.example",
+              "gp:plan": "TRAP-USER-PROPERTY-VALUE"
+            }
+          },
+          "events": [
+            {
+              "event_type": "Sign Up",
+              "event_properties": {
+                "email": "trap-alice@private.example"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "TRAP chart results",
+      "priority": 2,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPathPattern": "/api/3/chart/.*"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "series": [
+              [
+                1
+              ]
+            ],
+            "seriesLabels": [
+              "trap-alice@private.example"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "TRAP cohort download",
+      "priority": 2,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPathPattern": "/api/5/cohorts/.*"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "request_id": "TRAP-USER-PROPERTY-VALUE"
+        }
+      }
+    },
+    {
+      "name": "TRAP export",
+      "priority": 2,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/api/2/export"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "events": [
+            {
+              "userData": {
+                "user_id": "trap-alice@private.example",
+                "user_properties": {
+                  "gp:email": "trap-alice@private.example",
+                  "gp:plan": "TRAP-USER-PROPERTY-VALUE"
+                }
+              },
+              "events": [
+                {
+                  "event_type": "Sign Up",
+                  "event_properties": {
+                    "email": "trap-alice@private.example"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "TRAP chart query",
+      "priority": 2,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "developer-api.amplitude.com"
+        },
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e_pat"
+          },
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPathPattern": "/v1/projects/424242/charts/.*/query"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": {
+            "rows": [
+              [
+                "trap-alice@private.example"
+              ]
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,420 @@
+{
+  "plugin": "amplitude",
+  "trace": [
+    "plugins/amplitude/amplitude/client.go: region us -> https://amplitude.com (Taxonomy, Behavioral Cohorts) and https://developer-api.amplitude.com (charts); analytics requests send HTTP Basic api_key:secret_key, developer requests Authorization: Bearer <access_token>; every request sends Accept: application/json; the test reaches both hosts through the stack's HTTPS proxy",
+    "source.go run: Project asset AssetMRN(Project, Amplitude, project_id 424242), name = project_name Kelp web, metadata project_id (string) and region us, tags = config tags [e2e]",
+    "source.go discoverEvents: GET /api/2/taxonomy/event (no showDeleted); events sorted by name; MRN AssetMRN(Event Type, Amplitude, 424242, event name) -> 424242.checkout-completed, 424242.sign-up, 424242.song-played (no two fold together, so no hash suffix); description from description (null -> none); metadata project_id, event_type, display_name when set, category name when set (null category -> none), active = is_active, hidden = is_hidden_from_dropdowns, owner/owners only when owner has no @ (grace@kelp.example dropped, Ada Lovelace kept); tags = config tags then event tags sorted",
+    "source.go discoverEvents: include_event_properties defaults true -> one GET /api/2/taxonomy/event-property per event with form body event_type=<name> (url.Values encoding: spaces as +); Song Played returns [] -> no columns",
+    "source.go propertyColumns: sorted by name; data_type = type or any when null; is_nullable = !is_required; description when non-empty (\"\" dropped); is_array when is_array_type; enum_values split on commas and trimmed, capped at 20 (25 currencies -> first 20 in fixture order); pattern = regex; classifications sorted when non-empty; pii when classifications has PII or the name splits into email/phone/mobile/ip words (email, userPhone, gp:ip_address, device_id by PII class); hidden when is_hidden",
+    "source.go run: include_user_properties defaults true -> GET /api/2/taxonomy/user-property; one asset AssetMRN(User Properties, Amplitude, 424242) named User properties, metadata project_id, columns as above",
+    "source.go discoverCharts: access_token set and include_charts defaults true -> GET /v1/projects/424242/charts?limit=200&sort=name, then cursor=2 until next_cursor null; sorted by id; ch-c3 archived -> skipped and never fetched; GET /v1/projects/424242/charts/<id>?include_definition=true for ch-a1, ch-b2, ch-d4",
+    "source.go definitionEvents: every event_type string anywhere in the definition, underscore placeholders (_active) left out, sorted: ch-a1 [Sign Up], ch-b2 [Checkout Completed, Sign Up], ch-d4 [Song Played, Unplanned Event]; filter values in the definition are never read",
+    "source.go discoverCharts: MRN AssetMRN(Chart, Amplitude, 424242, chart id); description when set; metadata chart_id, project_id, chart_type, url, created_at, events, owner/owners from created_by without @ (ada kept, grace@kelp.example dropped, null none); updated_at left out; each event that has an event type asset DEPENDS_ON the chart (Unplanned Event has none -> no edge)",
+    "source.go discoverCohorts: GET /api/3/cohorts without includeSyncInfo; sorted by id; coh3 archived -> skipped; MRN AssetMRN(Cohort, Amplitude, 424242, id); metadata cohort_id, project_id, published, cohort_type from definition.cohortType, definition_summary, events from event clauses without underscore placeholders, owner/owners without emails, created_at = createdAt unix seconds as RFC 3339 UTC (1679437288 -> 2023-03-21T22:21:28Z, 1700000000 -> 2023-11-14T22:13:20Z); viewers, lastMod, lastComputed and clause values never kept; size sent as a statistic (not metadata)",
+    "source.go summary: event clause -> performed \"<name>\" (or any active event for _active) <operator> <operator_value> times, plus in the last <time_value> days when rolling with interval 1; other clause types -> '<type with spaces> condition'; or-clauses joined with ' or ' and parenthesised when more than one or negated; negated -> 'not '; and-clauses joined with ' and '",
+    "every asset: providers [Amplitude]; 10 assets created, 15 lineage edges (9 CONTAINS, 6 DEPENDS_ON); no edge leaves the catalogued assets, so no unresolved lineage",
+    "fixture/remove: cohorts list without coh2 -> coh2 withdrawn with its CONTAINS and DEPENDS_ON edges; fixture/break: Sign Up description changes, so the description assertion fails"
+  ],
+  "run": {
+    "assets_created": 10,
+    "lineage_created": 15
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/project/amplitude@${ZONE}/424242",
+      "type": "Project",
+      "name": "Kelp web",
+      "providers": [
+        "Amplitude"
+      ],
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "424242",
+        "region": "us"
+      }
+    },
+    {
+      "mrn": "mrn://asset/event-type/amplitude@${ZONE}/424242.checkout-completed",
+      "type": "Event Type",
+      "name": "Checkout Completed",
+      "providers": [
+        "Amplitude"
+      ],
+      "description": "An order is paid for.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "424242",
+        "event_type": "Checkout Completed",
+        "category": "Checkout",
+        "active": true,
+        "hidden": false
+      },
+      "columns": [
+        {
+          "column_name": "amount",
+          "data_type": "number",
+          "is_nullable": false,
+          "description": "Order total.",
+          "classifications": [
+            "REVENUE"
+          ]
+        },
+        {
+          "column_name": "currency",
+          "data_type": "string",
+          "is_nullable": false,
+          "enum_values": [
+            "AUD",
+            "BRL",
+            "CAD",
+            "CHF",
+            "CNY",
+            "CZK",
+            "DKK",
+            "EUR",
+            "GBP",
+            "HKD",
+            "HUF",
+            "INR",
+            "JPY",
+            "KRW",
+            "MXN",
+            "NOK",
+            "NZD",
+            "PLN",
+            "SEK",
+            "SGD"
+          ]
+        },
+        {
+          "column_name": "items",
+          "data_type": "string",
+          "is_nullable": true,
+          "is_array": true
+        },
+        {
+          "column_name": "userPhone",
+          "data_type": "string",
+          "is_nullable": true,
+          "pii": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/event-type/amplitude@${ZONE}/424242.sign-up",
+      "type": "Event Type",
+      "name": "Sign Up",
+      "providers": [
+        "Amplitude"
+      ],
+      "description": "A visitor creates an account.",
+      "tags": [
+        "e2e",
+        "growth"
+      ],
+      "metadata": {
+        "project_id": "424242",
+        "event_type": "Sign Up",
+        "display_name": "Signed up",
+        "category": "Onboarding",
+        "active": true,
+        "hidden": false,
+        "owner": "Ada Lovelace",
+        "owners": [
+          "Ada Lovelace"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "email",
+          "data_type": "string",
+          "is_nullable": true,
+          "pii": true
+        },
+        {
+          "column_name": "plan",
+          "data_type": "string",
+          "is_nullable": false,
+          "description": "Plan chosen at sign-up.",
+          "enum_values": [
+            "Free",
+            "Standard",
+            "Premium"
+          ]
+        },
+        {
+          "column_name": "referrer",
+          "data_type": "any",
+          "is_nullable": true,
+          "pattern": "^https?://",
+          "hidden": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/event-type/amplitude@${ZONE}/424242.song-played",
+      "type": "Event Type",
+      "name": "Song Played",
+      "providers": [
+        "Amplitude"
+      ],
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "424242",
+        "event_type": "Song Played",
+        "active": false,
+        "hidden": true
+      }
+    },
+    {
+      "mrn": "mrn://asset/user-properties/amplitude@${ZONE}/424242",
+      "type": "User Properties",
+      "name": "User properties",
+      "providers": [
+        "Amplitude"
+      ],
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "project_id": "424242"
+      },
+      "columns": [
+        {
+          "column_name": "device_id",
+          "data_type": "any",
+          "is_nullable": true,
+          "classifications": [
+            "PII"
+          ],
+          "pii": true
+        },
+        {
+          "column_name": "gp:ip_address",
+          "data_type": "string",
+          "is_nullable": true,
+          "pii": true
+        },
+        {
+          "column_name": "gp:plan",
+          "data_type": "string",
+          "is_nullable": true,
+          "description": "Current plan.",
+          "enum_values": [
+            "Free",
+            "Standard",
+            "Premium"
+          ]
+        },
+        {
+          "column_name": "location_lat",
+          "data_type": "any",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/chart/amplitude@${ZONE}/424242.ch-a1",
+      "type": "Chart",
+      "name": "Weekly sign-ups",
+      "providers": [
+        "Amplitude"
+      ],
+      "description": "Sign-ups per week.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "chart_id": "ch-a1",
+        "project_id": "424242",
+        "chart_type": "event_segmentation",
+        "url": "https://app.amplitude.com/analytics/kelp/chart/ch-a1",
+        "created_at": "2026-03-02T10:00:00Z",
+        "events": [
+          "Sign Up"
+        ],
+        "owner": "ada",
+        "owners": [
+          "ada"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/amplitude@${ZONE}/424242.ch-b2",
+      "type": "Chart",
+      "name": "Checkout funnel",
+      "providers": [
+        "Amplitude"
+      ],
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "chart_id": "ch-b2",
+        "project_id": "424242",
+        "chart_type": "funnels",
+        "url": "https://app.amplitude.com/analytics/kelp/chart/ch-b2",
+        "created_at": "2026-04-05T12:00:00Z",
+        "events": [
+          "Checkout Completed",
+          "Sign Up"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/chart/amplitude@${ZONE}/424242.ch-d4",
+      "type": "Chart",
+      "name": "Listener retention",
+      "providers": [
+        "Amplitude"
+      ],
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "chart_id": "ch-d4",
+        "project_id": "424242",
+        "chart_type": "retention",
+        "url": "https://app.amplitude.com/analytics/kelp/chart/ch-d4",
+        "created_at": "2026-05-06T08:00:00Z",
+        "events": [
+          "Song Played",
+          "Unplanned Event"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/cohort/amplitude@${ZONE}/424242.coh1",
+      "type": "Cohort",
+      "name": "Recent sign-ups",
+      "providers": [
+        "Amplitude"
+      ],
+      "description": "Signed up in the last month.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "cohort_id": "coh1",
+        "project_id": "424242",
+        "published": true,
+        "cohort_type": "UNIQUES",
+        "definition_summary": "performed \"Sign Up\" >= 1 times in the last 30 days and user property condition",
+        "events": [
+          "Sign Up"
+        ],
+        "created_at": "2023-03-21T22:21:28Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/cohort/amplitude@${ZONE}/424242.coh2",
+      "type": "Cohort",
+      "name": "Lapsed listeners",
+      "providers": [
+        "Amplitude"
+      ],
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "cohort_id": "coh2",
+        "project_id": "424242",
+        "published": false,
+        "cohort_type": "UNIQUES",
+        "definition_summary": "not (performed \"Song Played\" >= 5 times in the last 7 days or performed any active event >= 1 times in the last 7 days)",
+        "events": [
+          "Song Played"
+        ],
+        "owner": "ada",
+        "owners": [
+          "ada"
+        ],
+        "created_at": "2023-11-14T22:13:20Z"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/project/amplitude@${ZONE}/424242",
+      "target": "mrn://asset/event-type/amplitude@${ZONE}/424242.checkout-completed",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/amplitude@${ZONE}/424242",
+      "target": "mrn://asset/event-type/amplitude@${ZONE}/424242.sign-up",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/amplitude@${ZONE}/424242",
+      "target": "mrn://asset/event-type/amplitude@${ZONE}/424242.song-played",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/amplitude@${ZONE}/424242",
+      "target": "mrn://asset/user-properties/amplitude@${ZONE}/424242",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/amplitude@${ZONE}/424242",
+      "target": "mrn://asset/chart/amplitude@${ZONE}/424242.ch-a1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/amplitude@${ZONE}/424242",
+      "target": "mrn://asset/chart/amplitude@${ZONE}/424242.ch-b2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/amplitude@${ZONE}/424242",
+      "target": "mrn://asset/chart/amplitude@${ZONE}/424242.ch-d4",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/amplitude@${ZONE}/424242",
+      "target": "mrn://asset/cohort/amplitude@${ZONE}/424242.coh1",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/project/amplitude@${ZONE}/424242",
+      "target": "mrn://asset/cohort/amplitude@${ZONE}/424242.coh2",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/event-type/amplitude@${ZONE}/424242.sign-up",
+      "target": "mrn://asset/chart/amplitude@${ZONE}/424242.ch-a1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/event-type/amplitude@${ZONE}/424242.sign-up",
+      "target": "mrn://asset/chart/amplitude@${ZONE}/424242.ch-b2",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/event-type/amplitude@${ZONE}/424242.checkout-completed",
+      "target": "mrn://asset/chart/amplitude@${ZONE}/424242.ch-b2",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/event-type/amplitude@${ZONE}/424242.song-played",
+      "target": "mrn://asset/chart/amplitude@${ZONE}/424242.ch-d4",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/event-type/amplitude@${ZONE}/424242.sign-up",
+      "target": "mrn://asset/cohort/amplitude@${ZONE}/424242.coh1",
+      "type": "DEPENDS_ON"
+    },
+    {
+      "source": "mrn://asset/event-type/amplitude@${ZONE}/424242.song-played",
+      "target": "mrn://asset/cohort/amplitude@${ZONE}/424242.coh2",
+      "type": "DEPENDS_ON"
+    }
+  ],
+  "unresolved_lineage": []
+}

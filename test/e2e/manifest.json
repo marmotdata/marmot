@@ -1575,6 +1575,18 @@
       "notes": "PostHog REST API fake from its published OpenAPI 3.1 schema (us.posthog.com/api/schema/); self-hosted PostHog is far too heavy for CI; the test uses the default host us.posthog.com, so the plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake",
       "proxy": true
     },
+    "amplitude": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Amplitude Taxonomy, Behavioral Cohorts and Developer API (charts) fake transcribed from Amplitude's published API reference (amplitude.com/docs/apis), which has no downloadable spec; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake for amplitude.com and developer-api.amplitude.com; privacy traps in owner, creator and viewer emails, cohort and chart filter values, and user search, user activity, chart result, cohort download and export endpoints the test fails on if called",
+      "proxy": true
+    },
     "box": {
       "group": "saas-files",
       "tier": "C",

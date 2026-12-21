@@ -1,0 +1,85 @@
+{
+  "mappings": [
+    {
+      "name": "event types, Sign Up described differently",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/api/2/taxonomy/event",
+        "queryParameters": {
+          "showDeleted": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "success": true,
+          "data": [
+            {
+              "event_type": "Checkout Completed",
+              "category": {
+                "name": "Checkout"
+              },
+              "description": "An order is paid for.",
+              "display_name": null,
+              "is_active": true,
+              "is_hidden_from_dropdowns": false,
+              "is_hidden_from_persona_results": false,
+              "is_hidden_from_pathfinder": false,
+              "is_hidden_from_timeline": false,
+              "tags": [],
+              "owner": "grace@kelp.example"
+            },
+            {
+              "event_type": "Sign Up",
+              "category": {
+                "name": "Onboarding"
+              },
+              "description": "BROKEN: described differently",
+              "display_name": "Signed up",
+              "is_active": true,
+              "is_hidden_from_dropdowns": false,
+              "is_hidden_from_persona_results": false,
+              "is_hidden_from_pathfinder": false,
+              "is_hidden_from_timeline": false,
+              "tags": [
+                "growth"
+              ],
+              "owner": "Ada Lovelace"
+            },
+            {
+              "event_type": "Song Played",
+              "category": null,
+              "description": null,
+              "display_name": null,
+              "is_active": false,
+              "is_hidden_from_dropdowns": true,
+              "is_hidden_from_persona_results": false,
+              "is_hidden_from_pathfinder": false,
+              "is_hidden_from_timeline": false,
+              "tags": [],
+              "owner": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

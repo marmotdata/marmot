@@ -39,6 +39,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/EKS",
   },
   {
+    id: "amplitude",
+    name: "Amplitude",
+    description:
+      "Discover the event taxonomy, user properties, charts and cohorts of an Amplitude project, with lineage from events to the charts and cohorts that use them",
+    icon: "simple-icons:amplitude",
+  },
+  {
     id: "amundsen",
     name: "Amundsen",
     description: "Import tables, columns, owners, usage, dashboards and lineage from an Amundsen metadata graph",

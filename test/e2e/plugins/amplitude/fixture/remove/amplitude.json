@@ -1,0 +1,130 @@
+{
+  "mappings": [
+    {
+      "name": "cohorts without Lapsed listeners",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "amplitude.com"
+        },
+        "basicAuthCredentials": {
+          "username": "e2e_api_key",
+          "password": "e2e_secret_key"
+        },
+        "headers": {
+          "Accept": {
+            "equalTo": "application/json"
+          }
+        },
+        "urlPath": "/api/3/cohorts",
+        "queryParameters": {
+          "includeSyncInfo": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "cohorts": [
+            {
+              "appId": 424242,
+              "archived": false,
+              "id": "coh1",
+              "name": "Recent sign-ups",
+              "description": "Signed up in the last month.",
+              "owners": [
+                "owner-trap@kelp.example"
+              ],
+              "viewers": [
+                "viewer-trap@kelp.example"
+              ],
+              "published": true,
+              "size": 111,
+              "type": "redshift",
+              "lastMod": 1679437294,
+              "createdAt": 1679437288,
+              "lastComputed": 1679440233,
+              "hidden": false,
+              "metadata": null,
+              "view_count": null,
+              "popularity": null,
+              "last_viewed": null,
+              "chart_id": null,
+              "edit_id": null,
+              "is_predictive": false,
+              "is_official_content": false,
+              "location_id": null,
+              "shortcut_ids": [],
+              "definition": {
+                "version": 3,
+                "countGroup": {
+                  "name": "User",
+                  "is_computed": false
+                },
+                "cohortType": "UNIQUES",
+                "andClauses": [
+                  {
+                    "negated": false,
+                    "orClauses": [
+                      {
+                        "type": "event",
+                        "time_type": "rolling",
+                        "time_value": 30,
+                        "offset": 0,
+                        "interval": 1,
+                        "type_value": "Sign Up",
+                        "operator": ">=",
+                        "operator_value": 1,
+                        "group_by": [],
+                        "metric": null
+                      }
+                    ]
+                  },
+                  {
+                    "negated": false,
+                    "orClauses": [
+                      {
+                        "type": "user_property",
+                        "type_value": "gp:email",
+                        "operator": "is",
+                        "values": [
+                          "trap-alice@private.example"
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "referenceFrameTimeParams": {}
+              }
+            },
+            {
+              "appId": 424242,
+              "archived": true,
+              "id": "coh3",
+              "name": "Archived cohort",
+              "description": null,
+              "owners": [],
+              "viewers": [],
+              "published": false,
+              "size": 1,
+              "type": "redshift",
+              "lastMod": 1600000000,
+              "createdAt": 1600000000,
+              "lastComputed": 1600000000,
+              "hidden": false,
+              "definition": {
+                "cohortType": "UNIQUES",
+                "andClauses": []
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
