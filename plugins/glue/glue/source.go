@@ -14,7 +14,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/glue/types"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/marmotdata/plugin-sdk/mrn"
-	"github.com/rs/zerolog/log"
 )
 
 // previousTableMRNs returns the MRN earlier releases gave a table when it differs from the current one, which only happens for names holding a dot because those are quoted now.
@@ -36,7 +35,7 @@ func Meta() pluginsdk.Meta {
 		Icon:          "glue",
 		Category:      "etl",
 		Status:        "experimental",
-		Features:      []string{"Assets"},
+		Features:      []string{"Assets", "Lineage"},
 		ConfigSpec:    pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:        []pluginsdk.SignInMethod{pluginsdk.AWSIdentitySignIn()},
 		AssetSchemas: []pluginsdk.AssetSchema{
@@ -62,6 +61,8 @@ type Config struct {
 	DiscoverDatabases bool `json:"discover_databases" group:"Discovery" description:"Whether to discover Glue databases" default:"true"`
 	DiscoverTables    bool `json:"discover_tables" group:"Discovery" description:"Whether to discover Glue tables" default:"true"`
 	DiscoverCrawlers  bool `json:"discover_crawlers" group:"Discovery" description:"Whether to discover Glue crawlers" default:"true"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which jobs and crawlers tools may start and stop. Tools run only in a runner that allows them, and discovery never uses these settings." hidden:"true"`
 }
 
 // Example configuration for the plugin
@@ -81,33 +82,51 @@ discover_crawlers: true
 type Source struct {
 	config *Config
 	client *glue.Client
+	// watchInterval replaces the trigger's poll interval, for tests.
+	watchInterval time.Duration
 }
 
-func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+// parseConfig decodes a config and sets every default, checking the raw config for the bools that default to true.
+func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling config: %w", err)
 	}
-
-	if _, ok := rawConfig["discover_jobs"]; !ok {
-		config.DiscoverJobs = true
+	for key, field := range map[string]*bool{
+		"discover_jobs":      &config.DiscoverJobs,
+		"discover_databases": &config.DiscoverDatabases,
+		"discover_tables":    &config.DiscoverTables,
+		"discover_crawlers":  &config.DiscoverCrawlers,
+	} {
+		if _, ok := rawConfig[key]; !ok {
+			*field = true
+		}
 	}
-	if _, ok := rawConfig["discover_databases"]; !ok {
-		config.DiscoverDatabases = true
-	}
-	if _, ok := rawConfig["discover_tables"]; !ok {
-		config.DiscoverTables = true
-	}
-	if _, ok := rawConfig["discover_crawlers"]; !ok {
-		config.DiscoverCrawlers = true
-	}
-
 	if err := pluginsdk.ValidateStruct(config); err != nil {
 		return nil, err
 	}
-
+	if err := config.Tools.Validate(); err != nil {
+		return nil, err
+	}
 	if config.AWSConfig == nil {
 		config.AWSConfig = &pluginsdk.AWSConfig{}
+	}
+	return config, nil
+}
+
+// newClient builds a Glue client for the config. Options such as the origin stamp the tools add apply to every call it makes.
+func newClient(ctx context.Context, config *Config, opts ...func(*glue.Options)) (*glue.Client, error) {
+	awsCfg, err := config.NewAWSConfig(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("creating AWS config: %w", err)
+	}
+	return glue.NewFromConfig(awsCfg, opts...), nil
+}
+
+func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	config, err := parseConfig(rawConfig)
+	if err != nil {
+		return nil, err
 	}
 	if err := config.Federate(rawConfig); err != nil {
 		return nil, err
@@ -118,37 +137,17 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 }
 
 func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig) (*pluginsdk.DiscoveryResult, error) {
-	config, err := pluginsdk.UnmarshalConfig[Config](pluginConfig)
+	config, err := parseConfig(pluginConfig)
 	if err != nil {
-		return nil, fmt.Errorf("unmarshaling config: %w", err)
+		return nil, err
 	}
-
-	if _, ok := pluginConfig["discover_jobs"]; !ok {
-		config.DiscoverJobs = true
-	}
-	if _, ok := pluginConfig["discover_databases"]; !ok {
-		config.DiscoverDatabases = true
-	}
-	if _, ok := pluginConfig["discover_tables"]; !ok {
-		config.DiscoverTables = true
-	}
-	if _, ok := pluginConfig["discover_crawlers"]; !ok {
-		config.DiscoverCrawlers = true
-	}
-
 	s.config = config
 
-	awsConfig, err := pluginsdk.ExtractAWSConfig(pluginConfig)
+	client, err := newClient(ctx, config)
 	if err != nil {
-		return nil, fmt.Errorf("extracting AWS config: %w", err)
+		return nil, err
 	}
-
-	awsCfg, err := awsConfig.NewAWSConfig(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("creating AWS config: %w", err)
-	}
-
-	s.client = glue.NewFromConfig(awsCfg)
+	s.client = client
 
 	var allAssets []pluginsdk.Asset
 
@@ -170,12 +169,14 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 		dbNames = names
 	}
 
+	var lineage []pluginsdk.LineageEdge
 	if config.DiscoverTables {
-		tables, err := s.discoverTables(ctx, dbNames)
+		tables, edges, err := s.discoverTables(ctx, dbNames)
 		if err != nil {
 			return nil, fmt.Errorf("discovering tables: %w", err)
 		}
 		allAssets = append(allAssets, tables...)
+		lineage = edges
 	}
 
 	if config.DiscoverCrawlers {
@@ -187,7 +188,8 @@ func (s *Source) Discover(ctx context.Context, pluginConfig pluginsdk.RawConfig)
 	}
 
 	return &pluginsdk.DiscoveryResult{
-		Assets: allAssets,
+		Assets:  allAssets,
+		Lineage: lineage,
 	}, nil
 }
 
@@ -360,8 +362,10 @@ func (s *Source) createDatabaseAsset(db types.Database) pluginsdk.Asset {
 	}
 }
 
-func (s *Source) discoverTables(ctx context.Context, dbNames []string) ([]pluginsdk.Asset, error) {
+// discoverTables reads every table of the databases given, with the lineage each one draws. A database whose tables cannot be read fails the run, so its tables are not withdrawn as if they had gone (R-PLUGIN-8).
+func (s *Source) discoverTables(ctx context.Context, dbNames []string) ([]pluginsdk.Asset, []pluginsdk.LineageEdge, error) {
 	var assets []pluginsdk.Asset
+	var edges []pluginsdk.LineageEdge
 
 	for _, dbName := range dbNames {
 		paginator := glue.NewGetTablesPaginator(s.client, &glue.GetTablesInput{
@@ -371,8 +375,7 @@ func (s *Source) discoverTables(ctx context.Context, dbNames []string) ([]plugin
 		for paginator.HasMorePages() {
 			output, err := paginator.NextPage(ctx)
 			if err != nil {
-				log.Warn().Err(err).Str("database", dbName).Msg("Failed to list tables in database")
-				break
+				return nil, nil, fmt.Errorf("listing tables in database %s: %w", dbName, err)
 			}
 
 			for _, table := range output.TableList {
@@ -381,11 +384,12 @@ func (s *Source) discoverTables(ctx context.Context, dbNames []string) ([]plugin
 				}
 				a := s.createTableAsset(dbName, table)
 				assets = append(assets, a)
+				edges = append(edges, s.tableLineage(dbName, *a.MRN, table)...)
 			}
 		}
 	}
 
-	return assets, nil
+	return assets, edges, nil
 }
 
 func isIcebergTable(table types.Table) bool {

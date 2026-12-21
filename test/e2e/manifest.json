@@ -358,7 +358,10 @@
       "images": [
         "motoserver/moto@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219 # motoserver/moto:5.2.7"
       ],
-      "notes": "Moto server; credentials.endpoint points at it"
+      "notes": "Moto server; credentials.endpoint points at it; a zoneless s3 pipeline catalogues the bucket a table reads; tools run through fixture/toolcall with Moto's job run and crawl states held (no BatchStopJobRun, no failed runs, so stop_job_run is planned only and the triggers are unit-tested)",
+      "needs_plugins": [
+        "s3"
+      ]
     },
     "gluepipeline": {
       "group": "aws",

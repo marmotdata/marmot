@@ -1,9 +1,10 @@
 //go:build e2e
 
-// Package glue seeds a Moto server with the Glue catalogue, jobs and crawler in fixture/seed.py, runs the glue plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing and that deleting a table removes its asset.
+// Package glue seeds a Moto server with the Glue catalogue, jobs and crawler in fixture/seed.py and a bucket, catalogues the bucket with a zoneless s3 pipeline, runs the glue plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing, that deleting a table removes its asset, and finally runs the tools against Moto.
 package glue
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"testing"
@@ -20,8 +21,8 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// seed empties Moto and loads fixture/seed.py.
-func seed(t *testing.T) string {
+// seed empties Moto and loads fixture/seed.py with the run's prefix.
+func seed(t *testing.T, prefix string) string {
 	t.Helper()
 	fx.Up(t)
 	endpoint := "http://127.0.0.1:" + fx.Port(t, "moto", 5000)
@@ -30,28 +31,35 @@ func seed(t *testing.T) string {
 		t.Fatalf("resetting moto: %v", err)
 	}
 	resp.Body.Close()
-	py(t, "fixture/seed.py")
+	py(t, "fixture/seed.py", prefix)
 	return endpoint
 }
 
-func py(t *testing.T, file string) {
+func py(t *testing.T, file, prefix string) {
 	t.Helper()
-	fx.Exec(t, "moto", fx.File(t, file), "python", "-")
+	fx.Exec(t, "moto", fx.File(t, file), "python", "-", prefix)
 }
 
 func TestGlue(t *testing.T) {
 	c := harness.NewClient(t)
 	harness.RequireLocal(t, c.T)
-	endpoint := seed(t)
+	prefix := fmt.Sprintf("e2e%d", time.Now().UnixNano()%1_000_000_000)
+	endpoint := seed(t, prefix)
 	if harness.Breaking() {
-		py(t, "fixture/break.py")
+		py(t, "fixture/break.py", prefix)
 	}
+	creds := map[string]any{"id": "e2e", "secret": "e2e", "region": "us-east-1", "endpoint": endpoint}
+
+	// The bucket a table reads, catalogued without a zone because the glue plugin names buckets without one.
+	s3 := c.CreatePipeline(t, harness.UniqueName("e2e-glue-s3"), "s3", map[string]any{"credentials": creds})
+	t.Cleanup(func() { c.DeletePipeline(t, s3.ID) })
+	harness.RequireSucceeded(t, c.RunPipeline(t, s3.ID, 3*time.Minute))
 
 	zone := harness.UniqueName("e2e-glue")
-	want := harness.LoadExpected(t, fx.Path("expected.json"), map[string]string{"ZONE": zone})
+	want := harness.LoadExpected(t, fx.Path("expected.json"), map[string]string{"ZONE": zone, "P": prefix})
 
 	p := c.CreatePipeline(t, harness.UniqueName("e2e-glue"), "glue", map[string]any{
-		"credentials": map[string]any{"id": "e2e", "secret": "e2e", "region": "us-east-1", "endpoint": endpoint},
+		"credentials": creds,
 		"tags":        []string{"e2e"},
 		"zone":        zone,
 	})
@@ -88,7 +96,7 @@ func TestGlue(t *testing.T) {
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))
 
 	// Removal: delete the daily_revenue table; its asset goes.
-	py(t, "fixture/remove.py")
+	py(t, "fixture/remove.py", prefix)
 	gone := "mrn://asset/table/glue@" + zone + "/e2e_marts.daily_revenue"
 	third := c.RunPipeline(t, p.ID, 3*time.Minute)
 	harness.RequireSucceeded(t, third)
@@ -96,4 +104,10 @@ func TestGlue(t *testing.T) {
 		t.Errorf("run after deleting a table deleted %d assets, want 1", third.AssetsDeleted)
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
+	if t.Failed() {
+		return
+	}
+
+	// Last, because starting a crawl changes the crawler's state and last crawl in the catalog.
+	testTools(t, endpoint, creds)
 }

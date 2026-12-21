@@ -1,5 +1,9 @@
-# Seeds the Glue fixture into the Moto server in this container: two databases, a partitioned Parquet table with column comments, a plain table, an Iceberg table the plugin must skip, a Spark job, a Python shell job and a scheduled crawler. Run inside the moto container as: python - < seed.py
+# Seeds the Glue fixture into the Moto server in this container: two databases, a partitioned Parquet table with column comments, a plain table, a CSV table in the <prefix>-lake bucket, an Iceberg table the plugin must skip, a Spark job declaring default arguments (one a secret the tools must never show), a Python shell job and a scheduled crawler. Run inside the moto container as: python - <prefix> < seed.py
+import sys
+
 import boto3
+
+p = sys.argv[1]
 
 glue = boto3.client("glue", endpoint_url="http://127.0.0.1:5000", region_name="us-east-1", aws_access_key_id="e2e", aws_secret_access_key="e2e")
 role = "arn:aws:iam::123456789012:role/e2e-glue"
@@ -23,6 +27,9 @@ glue.create_table(DatabaseName="e2e_lake", TableInput={
     "PartitionKeys": [{"Name": "dt", "Type": "string", "Comment": "Load date"}],
     "Retention": 30,
 })
+# The bucket is named with the run's prefix because the s3 pipeline that catalogues it has no zone.
+boto3.client("s3", endpoint_url="http://127.0.0.1:5000", region_name="us-east-1", aws_access_key_id="e2e", aws_secret_access_key="e2e").create_bucket(Bucket=f"{p}-lake")
+glue.create_table(DatabaseName="e2e_lake", TableInput={"Name": "returns", "TableType": "EXTERNAL_TABLE", "Parameters": {"classification": "csv"}, "StorageDescriptor": {"Columns": [{"Name": "order_id", "Type": "bigint"}], "Location": f"s3://{p}-lake/returns/"}})
 glue.create_table(DatabaseName="e2e_marts", TableInput={"Name": "daily_revenue", "StorageDescriptor": {"Columns": [{"Name": "day", "Type": "date"}, {"Name": "revenue", "Type": "double"}]}})
 glue.create_table(DatabaseName="e2e_marts", TableInput={"Name": "customers_iceberg", "TableType": "EXTERNAL_TABLE", "Parameters": {"table_type": "ICEBERG"}, "StorageDescriptor": {"Columns": [{"Name": "id", "Type": "bigint"}]}})
 
@@ -37,6 +44,7 @@ glue.create_job(
     Timeout=60,
     MaxRetries=2,
     Connections={"Connections": ["e2e-warehouse"]},
+    DefaultArguments={"--run_date": "2026-01-01", "--db_password": "E2E-TRAP-SECRET"},
 )
 glue.create_job(Name="e2e-cleanup", Role=role, Command={"Name": "pythonshell", "ScriptLocation": "s3://e2e-scripts/cleanup.py"}, MaxCapacity=0.0625)
 
