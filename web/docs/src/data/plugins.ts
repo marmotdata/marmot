@@ -774,6 +774,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Presto",
   },
   {
+    id: "productboard",
+    name: "Productboard",
+    description:
+      "Discover Productboard products, components, features, objectives and releases, with feature descriptions as documentation and lineage to releases, objectives and Jira issues",
+    icon: "mdi:clipboard-text-outline",
+  },
+  {
     id: "qdrant",
     name: "Qdrant",
     description: "Discover collections, their vector and payload index settings and aliases from Qdrant",

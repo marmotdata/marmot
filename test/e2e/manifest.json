@@ -1795,6 +1795,18 @@
       ],
       "notes": "Atlas v2 REST fake from Atlas's published Swagger (url setting, basic auth), and Entra ID plus the Purview Data Map from azure-rest-api-specs purviewdatamap.json 2023-09-01 at fixed hosts through the HTTPS proxy; the only Atlas image, sburn/apache-atlas:2.3.0 (embedded HBase and Solr), measured 1.49 GB compressed, 2.08 GB unpacked and 2.25 GiB resident once serving, so it is not used",
       "proxy": true
+    },
+    "productboard": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Productboard REST API v2 fake from its published OpenAPI descriptions (developer.productboard.com/v2/openapi/entities.yaml and the Jira Integrations reference); no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; notes, members, companies and users are served as traps and the proxy journal must never show a request for them; tools run through fixture/toolcall",
+      "proxy": true
     }
   },
   "suites": {

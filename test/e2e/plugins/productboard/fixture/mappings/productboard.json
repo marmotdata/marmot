@@ -1,0 +1,2335 @@
+{
+  "mappings": [
+    {
+      "name": "entity configurations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities/configurations",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "type": "product",
+              "fields": {
+                "name": {
+                  "id": "name",
+                  "name": "Name",
+                  "path": "/fields/name",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "id": "description",
+                  "name": "Description",
+                  "path": "/fields/description",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "owner": {
+                  "id": "owner",
+                  "name": "Owner",
+                  "path": "/fields/owner",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "email"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "archived": {
+                  "id": "archived",
+                  "name": "Archived",
+                  "path": "/fields/archived",
+                  "schema": {
+                    "type": "boolean"
+                  }
+                },
+                "teams": {
+                  "id": "teams",
+                  "name": "Teams",
+                  "path": "/fields/teams",
+                  "schema": {
+                    "type": "array"
+                  }
+                },
+                "aaaaaaaa-aaaa-4aaa-8aaa-000000000002": {
+                  "id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+                  "name": "Business unit",
+                  "path": "/fields/aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "relationships": {},
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/configurations/product"
+              }
+            },
+            {
+              "type": "component",
+              "fields": {
+                "name": {
+                  "id": "name",
+                  "name": "Name",
+                  "path": "/fields/name",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "id": "description",
+                  "name": "Description",
+                  "path": "/fields/description",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "owner": {
+                  "id": "owner",
+                  "name": "Owner",
+                  "path": "/fields/owner",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "email"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "archived": {
+                  "id": "archived",
+                  "name": "Archived",
+                  "path": "/fields/archived",
+                  "schema": {
+                    "type": "boolean"
+                  }
+                },
+                "teams": {
+                  "id": "teams",
+                  "name": "Teams",
+                  "path": "/fields/teams",
+                  "schema": {
+                    "type": "array"
+                  }
+                }
+              },
+              "relationships": {},
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/configurations/component"
+              }
+            },
+            {
+              "type": "feature",
+              "fields": {
+                "name": {
+                  "id": "name",
+                  "name": "Name",
+                  "path": "/fields/name",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "id": "description",
+                  "name": "Description",
+                  "path": "/fields/description",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "owner": {
+                  "id": "owner",
+                  "name": "Owner",
+                  "path": "/fields/owner",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "email"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "archived": {
+                  "id": "archived",
+                  "name": "Archived",
+                  "path": "/fields/archived",
+                  "schema": {
+                    "type": "boolean"
+                  }
+                },
+                "teams": {
+                  "id": "teams",
+                  "name": "Teams",
+                  "path": "/fields/teams",
+                  "schema": {
+                    "type": "array"
+                  }
+                },
+                "status": {
+                  "id": "status",
+                  "name": "Status",
+                  "path": "/fields/status",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "timeframe": {
+                  "id": "timeframe",
+                  "name": "Timeframe",
+                  "path": "/fields/timeframe",
+                  "schema": {
+                    "type": "object"
+                  }
+                },
+                "aaaaaaaa-aaaa-4aaa-8aaa-000000000001": {
+                  "id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+                  "name": "Effort",
+                  "path": "/fields/aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+                  "schema": {
+                    "type": "number"
+                  }
+                }
+              },
+              "relationships": {},
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/configurations/feature"
+              }
+            },
+            {
+              "type": "subfeature",
+              "fields": {
+                "name": {
+                  "id": "name",
+                  "name": "Name",
+                  "path": "/fields/name",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "id": "description",
+                  "name": "Description",
+                  "path": "/fields/description",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "owner": {
+                  "id": "owner",
+                  "name": "Owner",
+                  "path": "/fields/owner",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "email"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "archived": {
+                  "id": "archived",
+                  "name": "Archived",
+                  "path": "/fields/archived",
+                  "schema": {
+                    "type": "boolean"
+                  }
+                },
+                "teams": {
+                  "id": "teams",
+                  "name": "Teams",
+                  "path": "/fields/teams",
+                  "schema": {
+                    "type": "array"
+                  }
+                },
+                "status": {
+                  "id": "status",
+                  "name": "Status",
+                  "path": "/fields/status",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "timeframe": {
+                  "id": "timeframe",
+                  "name": "Timeframe",
+                  "path": "/fields/timeframe",
+                  "schema": {
+                    "type": "object"
+                  }
+                },
+                "aaaaaaaa-aaaa-4aaa-8aaa-000000000001": {
+                  "id": "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+                  "name": "Effort",
+                  "path": "/fields/aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+                  "schema": {
+                    "type": "number"
+                  }
+                }
+              },
+              "relationships": {},
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/configurations/subfeature"
+              }
+            },
+            {
+              "type": "initiative",
+              "fields": {
+                "name": {
+                  "id": "name",
+                  "name": "Name",
+                  "path": "/fields/name",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "id": "description",
+                  "name": "Description",
+                  "path": "/fields/description",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "owner": {
+                  "id": "owner",
+                  "name": "Owner",
+                  "path": "/fields/owner",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "email"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "archived": {
+                  "id": "archived",
+                  "name": "Archived",
+                  "path": "/fields/archived",
+                  "schema": {
+                    "type": "boolean"
+                  }
+                },
+                "teams": {
+                  "id": "teams",
+                  "name": "Teams",
+                  "path": "/fields/teams",
+                  "schema": {
+                    "type": "array"
+                  }
+                },
+                "status": {
+                  "id": "status",
+                  "name": "Status",
+                  "path": "/fields/status",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "relationships": {},
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/configurations/initiative"
+              }
+            },
+            {
+              "type": "objective",
+              "fields": {
+                "name": {
+                  "id": "name",
+                  "name": "Name",
+                  "path": "/fields/name",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "id": "description",
+                  "name": "Description",
+                  "path": "/fields/description",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "owner": {
+                  "id": "owner",
+                  "name": "Owner",
+                  "path": "/fields/owner",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "email"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "archived": {
+                  "id": "archived",
+                  "name": "Archived",
+                  "path": "/fields/archived",
+                  "schema": {
+                    "type": "boolean"
+                  }
+                },
+                "teams": {
+                  "id": "teams",
+                  "name": "Teams",
+                  "path": "/fields/teams",
+                  "schema": {
+                    "type": "array"
+                  }
+                },
+                "status": {
+                  "id": "status",
+                  "name": "Status",
+                  "path": "/fields/status",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "timeframe": {
+                  "id": "timeframe",
+                  "name": "Timeframe",
+                  "path": "/fields/timeframe",
+                  "schema": {
+                    "type": "object"
+                  }
+                }
+              },
+              "relationships": {},
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/configurations/objective"
+              }
+            },
+            {
+              "type": "keyResult",
+              "fields": {
+                "name": {
+                  "id": "name",
+                  "name": "Name",
+                  "path": "/fields/name",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "id": "description",
+                  "name": "Description",
+                  "path": "/fields/description",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "owner": {
+                  "id": "owner",
+                  "name": "Owner",
+                  "path": "/fields/owner",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "email"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "archived": {
+                  "id": "archived",
+                  "name": "Archived",
+                  "path": "/fields/archived",
+                  "schema": {
+                    "type": "boolean"
+                  }
+                },
+                "teams": {
+                  "id": "teams",
+                  "name": "Teams",
+                  "path": "/fields/teams",
+                  "schema": {
+                    "type": "array"
+                  }
+                },
+                "timeframe": {
+                  "id": "timeframe",
+                  "name": "Timeframe",
+                  "path": "/fields/timeframe",
+                  "schema": {
+                    "type": "object"
+                  }
+                }
+              },
+              "relationships": {},
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/configurations/keyResult"
+              }
+            },
+            {
+              "type": "releaseGroup",
+              "fields": {
+                "name": {
+                  "id": "name",
+                  "name": "Name",
+                  "path": "/fields/name",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "id": "description",
+                  "name": "Description",
+                  "path": "/fields/description",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "owner": {
+                  "id": "owner",
+                  "name": "Owner",
+                  "path": "/fields/owner",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "email"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "archived": {
+                  "id": "archived",
+                  "name": "Archived",
+                  "path": "/fields/archived",
+                  "schema": {
+                    "type": "boolean"
+                  }
+                },
+                "teams": {
+                  "id": "teams",
+                  "name": "Teams",
+                  "path": "/fields/teams",
+                  "schema": {
+                    "type": "array"
+                  }
+                }
+              },
+              "relationships": {},
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/configurations/releaseGroup"
+              }
+            },
+            {
+              "type": "release",
+              "fields": {
+                "name": {
+                  "id": "name",
+                  "name": "Name",
+                  "path": "/fields/name",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "id": "description",
+                  "name": "Description",
+                  "path": "/fields/description",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "owner": {
+                  "id": "owner",
+                  "name": "Owner",
+                  "path": "/fields/owner",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "email"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "archived": {
+                  "id": "archived",
+                  "name": "Archived",
+                  "path": "/fields/archived",
+                  "schema": {
+                    "type": "boolean"
+                  }
+                },
+                "teams": {
+                  "id": "teams",
+                  "name": "Teams",
+                  "path": "/fields/teams",
+                  "schema": {
+                    "type": "array"
+                  }
+                },
+                "status": {
+                  "id": "status",
+                  "name": "Status",
+                  "path": "/fields/status",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "timeframe": {
+                  "id": "timeframe",
+                  "name": "Timeframe",
+                  "path": "/fields/timeframe",
+                  "schema": {
+                    "type": "object"
+                  }
+                }
+              },
+              "relationships": {},
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/configurations/release"
+              }
+            },
+            {
+              "type": "company",
+              "fields": {
+                "name": {
+                  "id": "name",
+                  "name": "Name",
+                  "path": "/fields/name",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "id": "description",
+                  "name": "Description",
+                  "path": "/fields/description",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "owner": {
+                  "id": "owner",
+                  "name": "Owner",
+                  "path": "/fields/owner",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "email"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "archived": {
+                  "id": "archived",
+                  "name": "Archived",
+                  "path": "/fields/archived",
+                  "schema": {
+                    "type": "boolean"
+                  }
+                },
+                "teams": {
+                  "id": "teams",
+                  "name": "Teams",
+                  "path": "/fields/teams",
+                  "schema": {
+                    "type": "array"
+                  }
+                },
+                "domain": {
+                  "id": "domain",
+                  "name": "Domain",
+                  "path": "/fields/domain",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "relationships": {},
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/configurations/company"
+              }
+            },
+            {
+              "type": "user",
+              "fields": {
+                "name": {
+                  "id": "name",
+                  "name": "Name",
+                  "path": "/fields/name",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "description": {
+                  "id": "description",
+                  "name": "Description",
+                  "path": "/fields/description",
+                  "schema": {
+                    "type": "string"
+                  }
+                },
+                "owner": {
+                  "id": "owner",
+                  "name": "Owner",
+                  "path": "/fields/owner",
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "email"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "email": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "archived": {
+                  "id": "archived",
+                  "name": "Archived",
+                  "path": "/fields/archived",
+                  "schema": {
+                    "type": "boolean"
+                  }
+                },
+                "teams": {
+                  "id": "teams",
+                  "name": "Teams",
+                  "path": "/fields/teams",
+                  "schema": {
+                    "type": "array"
+                  }
+                },
+                "email": {
+                  "id": "email",
+                  "name": "Email",
+                  "path": "/fields/email",
+                  "schema": {
+                    "type": "string"
+                  }
+                }
+              },
+              "relationships": {},
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/configurations/user"
+              }
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "product page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "product"
+          },
+          "fields[]": {
+            "hasExactly": [
+              {
+                "equalTo": "name"
+              },
+              {
+                "equalTo": "description"
+              },
+              {
+                "equalTo": "archived"
+              },
+              {
+                "equalTo": "teams"
+              }
+            ]
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "11111111-1111-4111-8111-000000000001",
+              "type": "product",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Payments",
+                "description": "<p>Everything about taking money.</p>",
+                "archived": false,
+                "teams": [
+                  {
+                    "id": "dddddddd-0000-4000-8000-000000000001",
+                    "name": "Payments team"
+                  }
+                ]
+              },
+              "relationships": {
+                "data": [],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/11111111-1111-4111-8111-000000000001",
+                "html": "https://acme.productboard.com/detail/11111111-1111-4111-8111-000000000001"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": "https://api.productboard.com/v2/entities?type%5B%5D=product&pageCursor=e2e-product-2"
+          }
+        }
+      }
+    },
+    {
+      "name": "product page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "product"
+          },
+          "pageCursor": {
+            "equalTo": "e2e-product-2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "11111111-1111-4111-8111-000000000002",
+              "type": "product",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Archive",
+                "description": null,
+                "archived": true,
+                "teams": []
+              },
+              "relationships": {
+                "data": [],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/11111111-1111-4111-8111-000000000002",
+                "html": "https://acme.productboard.com/detail/11111111-1111-4111-8111-000000000002"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "component",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "component"
+          },
+          "fields[]": {
+            "hasExactly": [
+              {
+                "equalTo": "name"
+              },
+              {
+                "equalTo": "description"
+              },
+              {
+                "equalTo": "archived"
+              },
+              {
+                "equalTo": "teams"
+              }
+            ]
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "22222222-2222-4222-8222-000000000001",
+              "type": "component",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Checkout",
+                "description": null,
+                "archived": false,
+                "teams": []
+              },
+              "relationships": {
+                "data": [
+                  {
+                    "type": "parent",
+                    "target": {
+                      "id": "11111111-1111-4111-8111-000000000001",
+                      "type": "product",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/11111111-1111-4111-8111-000000000001",
+                        "html": "https://acme.productboard.com/detail/11111111-1111-4111-8111-000000000001"
+                      }
+                    }
+                  }
+                ],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/22222222-2222-4222-8222-000000000001",
+                "html": "https://acme.productboard.com/detail/22222222-2222-4222-8222-000000000001"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            },
+            {
+              "id": "22222222-2222-4222-8222-000000000002",
+              "type": "component",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Fraud rules",
+                "description": "",
+                "archived": false,
+                "teams": []
+              },
+              "relationships": {
+                "data": [
+                  {
+                    "type": "parent",
+                    "target": {
+                      "id": "22222222-2222-4222-8222-000000000001",
+                      "type": "component",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/22222222-2222-4222-8222-000000000001",
+                        "html": "https://acme.productboard.com/detail/22222222-2222-4222-8222-000000000001"
+                      }
+                    }
+                  }
+                ],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/22222222-2222-4222-8222-000000000002",
+                "html": "https://acme.productboard.com/detail/22222222-2222-4222-8222-000000000002"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "feature page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "feature"
+          },
+          "fields[]": {
+            "hasExactly": [
+              {
+                "equalTo": "name"
+              },
+              {
+                "equalTo": "description"
+              },
+              {
+                "equalTo": "status"
+              },
+              {
+                "equalTo": "archived"
+              },
+              {
+                "equalTo": "timeframe"
+              },
+              {
+                "equalTo": "teams"
+              }
+            ]
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "33333333-3333-4333-8333-000000000001",
+              "type": "feature",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "One-click checkout",
+                "description": "<h2>Why</h2><p>Returning buyers drop off at the card form. Ask <a href=\"mailto:e2e-trap-mention@private.example\">Ada</a> or write to e2e-trap-desc@private.example.</p><ul><li>Saved cards</li><li>See <a href=\"https://example.com/spec\">the spec</a></li></ul><script>e2e-trap-script</script>",
+                "status": {
+                  "id": "eeeeeeee-0000-4000-8000-000000000003",
+                  "name": "In progress"
+                },
+                "archived": false,
+                "timeframe": {
+                  "startDate": "2027-01-01",
+                  "endDate": "2027-03-31",
+                  "granularity": "quarter"
+                },
+                "teams": [
+                  {
+                    "id": "dddddddd-0000-4000-8000-000000000001",
+                    "name": "Payments team"
+                  }
+                ]
+              },
+              "relationships": {
+                "data": [
+                  {
+                    "type": "parent",
+                    "target": {
+                      "id": "22222222-2222-4222-8222-000000000001",
+                      "type": "component",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/22222222-2222-4222-8222-000000000001",
+                        "html": "https://acme.productboard.com/detail/22222222-2222-4222-8222-000000000001"
+                      }
+                    }
+                  },
+                  {
+                    "type": "link",
+                    "target": {
+                      "id": "88888888-8888-4888-8888-000000000001",
+                      "type": "release",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/88888888-8888-4888-8888-000000000001",
+                        "html": "https://acme.productboard.com/detail/88888888-8888-4888-8888-000000000001"
+                      }
+                    }
+                  }
+                ],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/33333333-3333-4333-8333-000000000001",
+                "html": "https://acme.productboard.com/detail/33333333-3333-4333-8333-000000000001"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            },
+            {
+              "id": "33333333-3333-4333-8333-000000000002",
+              "type": "feature",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Velocity limits",
+                "description": null,
+                "status": {
+                  "id": "eeeeeeee-0000-4000-8000-000000000002",
+                  "name": "Planned"
+                },
+                "archived": false,
+                "timeframe": null,
+                "teams": []
+              },
+              "relationships": {
+                "data": [
+                  {
+                    "type": "parent",
+                    "target": {
+                      "id": "22222222-2222-4222-8222-000000000002",
+                      "type": "component",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/22222222-2222-4222-8222-000000000002",
+                        "html": "https://acme.productboard.com/detail/22222222-2222-4222-8222-000000000002"
+                      }
+                    }
+                  }
+                ],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/33333333-3333-4333-8333-000000000002",
+                "html": "https://acme.productboard.com/detail/33333333-3333-4333-8333-000000000002"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            },
+            {
+              "id": "33333333-3333-4333-8333-000000000003",
+              "type": "feature",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Refund API",
+                "description": null,
+                "status": {
+                  "id": "eeeeeeee-0000-4000-8000-000000000004",
+                  "name": "Done"
+                },
+                "archived": false,
+                "timeframe": null,
+                "teams": []
+              },
+              "relationships": {
+                "data": [
+                  {
+                    "type": "parent",
+                    "target": {
+                      "id": "11111111-1111-4111-8111-000000000001",
+                      "type": "product",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/11111111-1111-4111-8111-000000000001",
+                        "html": "https://acme.productboard.com/detail/11111111-1111-4111-8111-000000000001"
+                      }
+                    }
+                  }
+                ],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/33333333-3333-4333-8333-000000000003",
+                "html": "https://acme.productboard.com/detail/33333333-3333-4333-8333-000000000003"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": "https://api.productboard.com/v2/entities?type%5B%5D=feature&pageCursor=e2e-feature-2"
+          }
+        }
+      }
+    },
+    {
+      "name": "feature page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "feature"
+          },
+          "pageCursor": {
+            "equalTo": "e2e-feature-2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "33333333-3333-4333-8333-000000000004",
+              "type": "feature",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Old wallet",
+                "description": null,
+                "status": {
+                  "id": "eeeeeeee-0000-4000-8000-000000000004",
+                  "name": "Done"
+                },
+                "archived": true,
+                "timeframe": null,
+                "teams": []
+              },
+              "relationships": {
+                "data": [
+                  {
+                    "type": "parent",
+                    "target": {
+                      "id": "22222222-2222-4222-8222-000000000001",
+                      "type": "component",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/22222222-2222-4222-8222-000000000001",
+                        "html": "https://acme.productboard.com/detail/22222222-2222-4222-8222-000000000001"
+                      }
+                    }
+                  }
+                ],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/33333333-3333-4333-8333-000000000004",
+                "html": "https://acme.productboard.com/detail/33333333-3333-4333-8333-000000000004"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            },
+            {
+              "id": "33333333-3333-4333-8333-000000000005",
+              "type": "feature",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Legacy export",
+                "description": null,
+                "status": {
+                  "id": "eeeeeeee-0000-4000-8000-000000000004",
+                  "name": "Done"
+                },
+                "archived": false,
+                "timeframe": null,
+                "teams": []
+              },
+              "relationships": {
+                "data": [
+                  {
+                    "type": "parent",
+                    "target": {
+                      "id": "11111111-1111-4111-8111-000000000002",
+                      "type": "product",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/11111111-1111-4111-8111-000000000002",
+                        "html": "https://acme.productboard.com/detail/11111111-1111-4111-8111-000000000002"
+                      }
+                    }
+                  }
+                ],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/33333333-3333-4333-8333-000000000005",
+                "html": "https://acme.productboard.com/detail/33333333-3333-4333-8333-000000000005"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "subfeature",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "subfeature"
+          },
+          "fields[]": {
+            "hasExactly": [
+              {
+                "equalTo": "name"
+              },
+              {
+                "equalTo": "description"
+              },
+              {
+                "equalTo": "status"
+              },
+              {
+                "equalTo": "archived"
+              },
+              {
+                "equalTo": "timeframe"
+              },
+              {
+                "equalTo": "teams"
+              }
+            ]
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "44444444-4444-4444-8444-000000000001",
+              "type": "subfeature",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Apple Pay button",
+                "description": null,
+                "status": {
+                  "id": "eeeeeeee-0000-4000-8000-000000000001",
+                  "name": "New idea"
+                },
+                "archived": false,
+                "timeframe": null,
+                "teams": []
+              },
+              "relationships": {
+                "data": [
+                  {
+                    "type": "parent",
+                    "target": {
+                      "id": "33333333-3333-4333-8333-000000000001",
+                      "type": "feature",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/33333333-3333-4333-8333-000000000001",
+                        "html": "https://acme.productboard.com/detail/33333333-3333-4333-8333-000000000001"
+                      }
+                    }
+                  }
+                ],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/44444444-4444-4444-8444-000000000001",
+                "html": "https://acme.productboard.com/detail/44444444-4444-4444-8444-000000000001"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "objective",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "objective"
+          },
+          "fields[]": {
+            "hasExactly": [
+              {
+                "equalTo": "name"
+              },
+              {
+                "equalTo": "description"
+              },
+              {
+                "equalTo": "status"
+              },
+              {
+                "equalTo": "archived"
+              },
+              {
+                "equalTo": "timeframe"
+              },
+              {
+                "equalTo": "teams"
+              }
+            ]
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "55555555-5555-4555-8555-000000000001",
+              "type": "objective",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Grow conversion",
+                "description": null,
+                "status": {
+                  "id": "eeeeeeee-0000-4000-8000-000000000005",
+                  "name": "On track"
+                },
+                "archived": false,
+                "timeframe": {
+                  "startDate": "2027-01-01",
+                  "endDate": "2027-03-31",
+                  "granularity": "quarter"
+                },
+                "teams": []
+              },
+              "relationships": {
+                "data": [
+                  {
+                    "type": "link",
+                    "target": {
+                      "id": "33333333-3333-4333-8333-000000000002",
+                      "type": "feature",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/33333333-3333-4333-8333-000000000002",
+                        "html": "https://acme.productboard.com/detail/33333333-3333-4333-8333-000000000002"
+                      }
+                    }
+                  }
+                ],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/55555555-5555-4555-8555-000000000001",
+                "html": "https://acme.productboard.com/detail/55555555-5555-4555-8555-000000000001"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "keyResult",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "keyResult"
+          },
+          "fields[]": {
+            "hasExactly": [
+              {
+                "equalTo": "name"
+              },
+              {
+                "equalTo": "description"
+              },
+              {
+                "equalTo": "archived"
+              },
+              {
+                "equalTo": "timeframe"
+              },
+              {
+                "equalTo": "teams"
+              }
+            ]
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "66666666-6666-4666-8666-000000000001",
+              "type": "keyResult",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Checkout conversion above 4%",
+                "description": null,
+                "archived": false,
+                "timeframe": null,
+                "teams": []
+              },
+              "relationships": {
+                "data": [
+                  {
+                    "type": "parent",
+                    "target": {
+                      "id": "55555555-5555-4555-8555-000000000001",
+                      "type": "objective",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/55555555-5555-4555-8555-000000000001",
+                        "html": "https://acme.productboard.com/detail/55555555-5555-4555-8555-000000000001"
+                      }
+                    }
+                  }
+                ],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/66666666-6666-4666-8666-000000000001",
+                "html": "https://acme.productboard.com/detail/66666666-6666-4666-8666-000000000001"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "releaseGroup",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "releaseGroup"
+          },
+          "fields[]": {
+            "hasExactly": [
+              {
+                "equalTo": "name"
+              },
+              {
+                "equalTo": "description"
+              },
+              {
+                "equalTo": "archived"
+              },
+              {
+                "equalTo": "teams"
+              }
+            ]
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "77777777-7777-4777-8777-000000000001",
+              "type": "releaseGroup",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "Quarterly releases",
+                "description": null,
+                "archived": false,
+                "teams": []
+              },
+              "relationships": {
+                "data": [],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/77777777-7777-4777-8777-000000000001",
+                "html": "https://acme.productboard.com/detail/77777777-7777-4777-8777-000000000001"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "release",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "release"
+          },
+          "fields[]": {
+            "hasExactly": [
+              {
+                "equalTo": "name"
+              },
+              {
+                "equalTo": "description"
+              },
+              {
+                "equalTo": "status"
+              },
+              {
+                "equalTo": "archived"
+              },
+              {
+                "equalTo": "timeframe"
+              },
+              {
+                "equalTo": "teams"
+              }
+            ]
+          },
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "88888888-8888-4888-8888-000000000001",
+              "type": "release",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "2027 Q1",
+                "description": null,
+                "status": {
+                  "id": "eeeeeeee-0000-4000-8000-000000000006",
+                  "name": "Upcoming"
+                },
+                "archived": false,
+                "timeframe": {
+                  "startDate": "2027-01-01",
+                  "endDate": "2027-03-31",
+                  "granularity": "quarter"
+                },
+                "teams": []
+              },
+              "relationships": {
+                "data": [
+                  {
+                    "type": "parent",
+                    "target": {
+                      "id": "77777777-7777-4777-8777-000000000001",
+                      "type": "releaseGroup",
+                      "links": {
+                        "self": "https://api.productboard.com/v2/entities/77777777-7777-4777-8777-000000000001",
+                        "html": "https://acme.productboard.com/detail/77777777-7777-4777-8777-000000000001"
+                      }
+                    }
+                  }
+                ],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/88888888-8888-4888-8888-000000000001",
+                "html": "https://acme.productboard.com/detail/88888888-8888-4888-8888-000000000001"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "jira integrations",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/jira-integrations",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "99999999-9999-4999-8999-000000000001",
+              "type": "jiraIntegration",
+              "createdAt": "2025-06-01T00:00:00Z",
+              "fields": {
+                "name": "Acme Jira",
+                "integrationStatus": "enabled"
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/jira-integrations/99999999-9999-4999-8999-000000000001",
+                "connections": "https://api.productboard.com/v2/jira-integrations/99999999-9999-4999-8999-000000000001/connections",
+                "html": "https://acme.productboard.com/settings/integrations/jira"
+              }
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "jira connections",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/jira-integrations/99999999-9999-4999-8999-000000000001/connections",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "pageCursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "33333333-3333-4333-8333-000000000001",
+              "type": "jiraIntegrationConnection",
+              "fields": {
+                "issueKey": "PAY-12",
+                "issueId": "10012"
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/jira-integrations/99999999-9999-4999-8999-000000000001/connections/33333333-3333-4333-8333-000000000001"
+              }
+            },
+            {
+              "id": "33333333-3333-4333-8333-000000000003",
+              "type": "jiraIntegrationConnection",
+              "fields": {
+                "issueKey": "PAY-40",
+                "issueId": "10040"
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/jira-integrations/99999999-9999-4999-8999-000000000001/connections/33333333-3333-4333-8333-000000000003"
+              }
+            },
+            {
+              "id": "33333333-3333-4333-8333-000000000004",
+              "type": "jiraIntegrationConnection",
+              "fields": {
+                "issueKey": "PAY-3",
+                "issueId": "10003"
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/jira-integrations/99999999-9999-4999-8999-000000000001/connections/33333333-3333-4333-8333-000000000004"
+              }
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "trap: notes",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/notes",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "cccccccc-0000-4000-8000-000000000009",
+              "type": "simple",
+              "fields": {
+                "name": "Call with Initech",
+                "content": "<p>Customer e2e-trap-customer@private.example asked for refunds.</p>"
+              }
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "trap: companies",
+      "priority": 4,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "company"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "cccccccc-0000-4000-8000-000000000001",
+              "type": "company",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "E2E-TRAP-COMPANY",
+                "domain": "initech.example"
+              },
+              "relationships": {
+                "data": [],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/cccccccc-0000-4000-8000-000000000001",
+                "html": "https://acme.productboard.com/detail/cccccccc-0000-4000-8000-000000000001"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "trap: users",
+      "priority": 4,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/entities",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        },
+        "queryParameters": {
+          "type[]": {
+            "equalTo": "user"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "cccccccc-0000-4000-8000-000000000002",
+              "type": "user",
+              "fields": {
+                "owner": {
+                  "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+                  "email": "e2e-trap-owner@private.example"
+                },
+                "name": "E2E-TRAP-USER",
+                "email": "e2e-trap-user@private.example"
+              },
+              "relationships": {
+                "data": [],
+                "links": {
+                  "next": null
+                }
+              },
+              "metadata": {
+                "source": {
+                  "system": "e2e-trap-system",
+                  "recordId": "E2E-TRAP-RECORD"
+                }
+              },
+              "links": {
+                "self": "https://api.productboard.com/v2/entities/cccccccc-0000-4000-8000-000000000002",
+                "html": "https://acme.productboard.com/detail/cccccccc-0000-4000-8000-000000000002"
+              },
+              "createdAt": "2026-01-02T03:04:05.678Z",
+              "updatedAt": "2026-02-03T04:05:06Z"
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    },
+    {
+      "name": "trap: members",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "api.productboard.com"
+        },
+        "urlPath": "/v2/members",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer e2e-productboard-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "data": [
+            {
+              "id": "bbbbbbbb-bbbb-4bbb-8bbb-000000000001",
+              "fields": {
+                "name": "E2E-TRAP-MEMBER",
+                "email": "e2e-trap-owner@private.example"
+              }
+            }
+          ],
+          "links": {
+            "next": null
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,355 @@
+{
+  "plugin": "productboard",
+  "trace": [
+    "plugins/productboard/productboard/client.go: base https://api.productboard.com/v2 with no setting to change it, so the test reaches the fake through the stack's HTTPS proxy; Authorization is Bearer e2e-productboard-token; every listing follows links.next only on the API's own address (products and features are served over two pages)",
+    "source.go loadConfig: token, zone, tags [e2e], jira_site e2e-test.atlassian.net, jira_zone empty; include_descriptions, include_objectives and include_releases absent so true; include_archived false; no products filter",
+    "discover.go: GET /entities/configurations, then for product, component, feature, subfeature, objective, keyResult, releaseGroup, release in that order GET /entities?type[]=T&fields[]=wantedFields that the type's configuration has (name, description, status, archived, timeframe, teams; never owner); initiative, company and user are configured but never listed; jira_site set so GET /jira-integrations and GET /jira-integrations/{id}/connections",
+    "no call reads /notes, /members or company and user entities; the fixture serves them as traps and the test checks the proxy journal never saw them",
+    "builder.keep: Archive (archived) is dropped and with it Legacy export (its parent); Old wallet is archived; everything else is kept: 11 assets",
+    "builder.metadata: entity_id, archived, url (links.html), created_at and updated_at normalised to RFC 3339 seconds UTC (2026-01-02T03:04:05.678Z -> 2026-01-02T03:04:05Z); status for all but product and release group when set; timeframe_* when the timeframe is set and the type is not product, component or release group; teams when non-empty and not a release or release group; owner, metadata.source and custom field values are never decoded",
+    "product: custom_fields from the product, component, feature and subfeature configurations' UUID fields: Business unit (product), Effort (feature, subfeature)",
+    "component: product and product_id of the nearest product; parent_component_id when the parent is a component (Fraud rules under Checkout)",
+    "feature and subfeature: feature_type is the API type; product, product_id and component, component_id are the nearest of each above; parent_feature_id when the parent is not a product or component; jira_issues are the sorted connected keys (PAY-12 for One-click checkout, PAY-40 for Refund API; PAY-3 belongs to the archived Old wallet)",
+    "key result: objective and objective_id of its parent; release: release_group and release_group_id of its parent",
+    "documentation: descriptionMarkdown(htmlToText) for every kept entity with a description: Payments ('Everything about taking money.') and One-click checkout ('## Why\\n\\nReturning buyers drop off at the card form. Ask Ada or write to [email removed].\\n\\n- Saved cards\\n- See [the spec](https://example.com/spec)', the mailto link reduced to its text, the address removed and the script dropped); Fraud rules' empty description adds none; the asset description is excerpt() of the same text on one line",
+    "lineage: CONTAINS from each kept parent (8); REFERENCES from One-click checkout to 2027 Q1 (link read on the feature) and from Velocity limits to Grow conversion (link read on the objective); REFERENCES to jiraIssueMRN(e2e-test.atlassian.net, '', key) for PAY-12 and PAY-40, which nothing catalogues, so they are unresolved lineage"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/product/productboard@${ZONE}/11111111-1111-4111-8111-000000000001",
+      "type": "Product",
+      "name": "Payments",
+      "providers": [
+        "Productboard"
+      ],
+      "description": "Everything about taking money.",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_id": "11111111-1111-4111-8111-000000000001",
+        "archived": false,
+        "url": "https://acme.productboard.com/detail/11111111-1111-4111-8111-000000000001",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z",
+        "teams": [
+          "Payments team"
+        ],
+        "custom_fields": [
+          "Business unit (product)",
+          "Effort (feature, subfeature)"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/component/productboard@${ZONE}/22222222-2222-4222-8222-000000000001",
+      "type": "Component",
+      "name": "Checkout",
+      "providers": [
+        "Productboard"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_id": "22222222-2222-4222-8222-000000000001",
+        "archived": false,
+        "url": "https://acme.productboard.com/detail/22222222-2222-4222-8222-000000000001",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z",
+        "product": "Payments",
+        "product_id": "11111111-1111-4111-8111-000000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/component/productboard@${ZONE}/22222222-2222-4222-8222-000000000002",
+      "type": "Component",
+      "name": "Fraud rules",
+      "providers": [
+        "Productboard"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_id": "22222222-2222-4222-8222-000000000002",
+        "archived": false,
+        "url": "https://acme.productboard.com/detail/22222222-2222-4222-8222-000000000002",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z",
+        "product": "Payments",
+        "product_id": "11111111-1111-4111-8111-000000000001",
+        "parent_component_id": "22222222-2222-4222-8222-000000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/feature/productboard@${ZONE}/33333333-3333-4333-8333-000000000001",
+      "type": "Feature",
+      "name": "One-click checkout",
+      "providers": [
+        "Productboard"
+      ],
+      "description": "Why Returning buyers drop off at the card form. Ask Ada or write to [email removed]. - Saved cards - See [the spec](https://example.com/spec)",
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_id": "33333333-3333-4333-8333-000000000001",
+        "archived": false,
+        "url": "https://acme.productboard.com/detail/33333333-3333-4333-8333-000000000001",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z",
+        "product": "Payments",
+        "product_id": "11111111-1111-4111-8111-000000000001",
+        "feature_type": "feature",
+        "status": "In progress",
+        "teams": [
+          "Payments team"
+        ],
+        "component": "Checkout",
+        "component_id": "22222222-2222-4222-8222-000000000001",
+        "jira_issues": [
+          "PAY-12"
+        ],
+        "timeframe_start": "2027-01-01",
+        "timeframe_end": "2027-03-31",
+        "timeframe_granularity": "quarter"
+      }
+    },
+    {
+      "mrn": "mrn://asset/feature/productboard@${ZONE}/33333333-3333-4333-8333-000000000002",
+      "type": "Feature",
+      "name": "Velocity limits",
+      "providers": [
+        "Productboard"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_id": "33333333-3333-4333-8333-000000000002",
+        "archived": false,
+        "url": "https://acme.productboard.com/detail/33333333-3333-4333-8333-000000000002",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z",
+        "product": "Payments",
+        "product_id": "11111111-1111-4111-8111-000000000001",
+        "feature_type": "feature",
+        "status": "Planned",
+        "component": "Fraud rules",
+        "component_id": "22222222-2222-4222-8222-000000000002"
+      }
+    },
+    {
+      "mrn": "mrn://asset/feature/productboard@${ZONE}/33333333-3333-4333-8333-000000000003",
+      "type": "Feature",
+      "name": "Refund API",
+      "providers": [
+        "Productboard"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_id": "33333333-3333-4333-8333-000000000003",
+        "archived": false,
+        "url": "https://acme.productboard.com/detail/33333333-3333-4333-8333-000000000003",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z",
+        "product": "Payments",
+        "product_id": "11111111-1111-4111-8111-000000000001",
+        "feature_type": "feature",
+        "status": "Done",
+        "jira_issues": [
+          "PAY-40"
+        ]
+      }
+    },
+    {
+      "mrn": "mrn://asset/feature/productboard@${ZONE}/44444444-4444-4444-8444-000000000001",
+      "type": "Feature",
+      "name": "Apple Pay button",
+      "providers": [
+        "Productboard"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_id": "44444444-4444-4444-8444-000000000001",
+        "archived": false,
+        "url": "https://acme.productboard.com/detail/44444444-4444-4444-8444-000000000001",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z",
+        "product": "Payments",
+        "product_id": "11111111-1111-4111-8111-000000000001",
+        "feature_type": "subfeature",
+        "status": "New idea",
+        "component": "Checkout",
+        "component_id": "22222222-2222-4222-8222-000000000001",
+        "parent_feature_id": "33333333-3333-4333-8333-000000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/objective/productboard@${ZONE}/55555555-5555-4555-8555-000000000001",
+      "type": "Objective",
+      "name": "Grow conversion",
+      "providers": [
+        "Productboard"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_id": "55555555-5555-4555-8555-000000000001",
+        "archived": false,
+        "url": "https://acme.productboard.com/detail/55555555-5555-4555-8555-000000000001",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z",
+        "status": "On track",
+        "timeframe_start": "2027-01-01",
+        "timeframe_end": "2027-03-31",
+        "timeframe_granularity": "quarter"
+      }
+    },
+    {
+      "mrn": "mrn://asset/key-result/productboard@${ZONE}/66666666-6666-4666-8666-000000000001",
+      "type": "Key Result",
+      "name": "Checkout conversion above 4%",
+      "providers": [
+        "Productboard"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_id": "66666666-6666-4666-8666-000000000001",
+        "archived": false,
+        "url": "https://acme.productboard.com/detail/66666666-6666-4666-8666-000000000001",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z",
+        "objective": "Grow conversion",
+        "objective_id": "55555555-5555-4555-8555-000000000001"
+      }
+    },
+    {
+      "mrn": "mrn://asset/release-group/productboard@${ZONE}/77777777-7777-4777-8777-000000000001",
+      "type": "Release Group",
+      "name": "Quarterly releases",
+      "providers": [
+        "Productboard"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_id": "77777777-7777-4777-8777-000000000001",
+        "archived": false,
+        "url": "https://acme.productboard.com/detail/77777777-7777-4777-8777-000000000001",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z"
+      }
+    },
+    {
+      "mrn": "mrn://asset/release/productboard@${ZONE}/88888888-8888-4888-8888-000000000001",
+      "type": "Release",
+      "name": "2027 Q1",
+      "providers": [
+        "Productboard"
+      ],
+      "description": null,
+      "tags": [
+        "e2e"
+      ],
+      "metadata": {
+        "entity_id": "88888888-8888-4888-8888-000000000001",
+        "archived": false,
+        "url": "https://acme.productboard.com/detail/88888888-8888-4888-8888-000000000001",
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-02-03T04:05:06Z",
+        "release_group": "Quarterly releases",
+        "release_group_id": "77777777-7777-4777-8777-000000000001",
+        "status": "Upcoming",
+        "timeframe_start": "2027-01-01",
+        "timeframe_end": "2027-03-31",
+        "timeframe_granularity": "quarter"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/product/productboard@${ZONE}/11111111-1111-4111-8111-000000000001",
+      "target": "mrn://asset/component/productboard@${ZONE}/22222222-2222-4222-8222-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/component/productboard@${ZONE}/22222222-2222-4222-8222-000000000001",
+      "target": "mrn://asset/component/productboard@${ZONE}/22222222-2222-4222-8222-000000000002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/component/productboard@${ZONE}/22222222-2222-4222-8222-000000000001",
+      "target": "mrn://asset/feature/productboard@${ZONE}/33333333-3333-4333-8333-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/component/productboard@${ZONE}/22222222-2222-4222-8222-000000000002",
+      "target": "mrn://asset/feature/productboard@${ZONE}/33333333-3333-4333-8333-000000000002",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/product/productboard@${ZONE}/11111111-1111-4111-8111-000000000001",
+      "target": "mrn://asset/feature/productboard@${ZONE}/33333333-3333-4333-8333-000000000003",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/feature/productboard@${ZONE}/33333333-3333-4333-8333-000000000001",
+      "target": "mrn://asset/feature/productboard@${ZONE}/44444444-4444-4444-8444-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/objective/productboard@${ZONE}/55555555-5555-4555-8555-000000000001",
+      "target": "mrn://asset/key-result/productboard@${ZONE}/66666666-6666-4666-8666-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/release-group/productboard@${ZONE}/77777777-7777-4777-8777-000000000001",
+      "target": "mrn://asset/release/productboard@${ZONE}/88888888-8888-4888-8888-000000000001",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/feature/productboard@${ZONE}/33333333-3333-4333-8333-000000000001",
+      "target": "mrn://asset/release/productboard@${ZONE}/88888888-8888-4888-8888-000000000001",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/feature/productboard@${ZONE}/33333333-3333-4333-8333-000000000002",
+      "target": "mrn://asset/objective/productboard@${ZONE}/55555555-5555-4555-8555-000000000001",
+      "type": "REFERENCES"
+    }
+  ],
+  "unresolved_lineage": [
+    {
+      "source": "mrn://asset/feature/productboard@${ZONE}/33333333-3333-4333-8333-000000000001",
+      "target": "mrn://asset/issue/jira/\"e2e-test.atlassian.net\".pay.pay-12",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/feature/productboard@${ZONE}/33333333-3333-4333-8333-000000000003",
+      "target": "mrn://asset/issue/jira/\"e2e-test.atlassian.net\".pay.pay-40",
+      "type": "REFERENCES"
+    }
+  ],
+  "run": {
+    "assets_created": 11,
+    "lineage_created": 10
+  }
+}
