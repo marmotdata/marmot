@@ -33,6 +33,17 @@ type Syncer struct {
 	scheduleSvc *runs.ScheduleService
 	namespace   string
 	stopCh      chan struct{}
+	plugins     PluginInstaller
+}
+
+// PluginInstaller installs a core plugin on demand. *updates.Manager satisfies it.
+type PluginInstaller interface {
+	EnsureInstalled(ctx context.Context, pluginID, source, by string) error
+}
+
+// SetPluginInstaller installs the core plugin of each Run it syncs, so the Run's config can be masked with the plugin's own spec of which settings are secret.
+func (s *Syncer) SetPluginInstaller(p PluginInstaller) {
+	s.plugins = p
 }
 
 // NewSyncer creates a new Run CRD syncer.
@@ -204,6 +215,13 @@ func (s *Syncer) syncRun(ctx context.Context, u *unstructured.Unstructured) erro
 					}
 				}
 			}
+		}
+	}
+
+	if s.plugins != nil && pluginID != "" && !plugin.IsCommunityID(pluginID) {
+		<-plugin.GetLoadState().Done()
+		if err := s.plugins.EnsureInstalled(ctx, pluginID, "pipeline", "operator"); err != nil {
+			log.Warn().Err(err).Str("run", pipelineName).Str("plugin", pluginID).Msg("Could not install the Run's plugin; its config is stored without settings until it can be")
 		}
 	}
 

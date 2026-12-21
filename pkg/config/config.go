@@ -192,9 +192,16 @@ type Config struct {
 		// Registry overrides the OCI registry namespace core plugins
 		// are installed from, e.g. an internal mirror.
 		Registry string `mapstructure:"registry"`
-		// Autoinstall pulls missing core plugins from the registry at
-		// startup. Defaults to true.
+		// Autoinstall lets Marmot download core plugins from the registry
+		// when they are installed: at startup, and when a pipeline or an
+		// admin installs one. Off, a plugin installs only from the plugins
+		// directory or the cache. Defaults to true.
 		Autoinstall bool `mapstructure:"autoinstall"`
+		// Preinstall lists core plugins to install at startup on top of
+		// those pipelines use; "all" installs every plugin this release
+		// pins (MARMOT_PLUGINS_PREINSTALL, comma separated). Empty by
+		// default.
+		Preinstall []string `mapstructure:"preinstall"`
 		// Updates lets core plugins move to newer versions without a Marmot upgrade.
 		Updates struct {
 			// Enabled turns on checking the signed plugin index for new versions and advisories. Defaults to true.
@@ -531,6 +538,7 @@ func loadConfig(configPath string) error {
 	v.BindEnv("search.elasticsearch.tls.key_path")
 
 	v.BindEnv("plugins.allowed_file_paths")
+	v.BindEnv("plugins.preinstall")
 
 	// Set defaults
 	setDefaults(v)
@@ -671,6 +679,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("plugins.autoinstall", true)
 	v.SetDefault("plugins.registry", "")
 	v.SetDefault("plugins.allowed_file_paths", []string{})
+	v.SetDefault("plugins.preinstall", []string{})
 	v.SetDefault("plugins.updates.enabled", true)
 	v.SetDefault("plugins.updates.index", "")
 	v.SetDefault("plugins.updates.auto_update", "security")

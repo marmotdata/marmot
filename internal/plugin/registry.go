@@ -118,6 +118,18 @@ func (r *Registry) RemoveCommunity(id string) {
 	delete(r.unsettled, id)
 }
 
+// RemoveCore takes a core plugin out of the registry, as when an administrator removes it. Calls already holding its source finish; every later lookup fails. A community plugin is never removed this way.
+func (r *Registry) RemoveCore(id string) {
+	if IsCommunityID(id) {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.plugins, id)
+	delete(r.sources, id)
+	delete(r.unsettled, id)
+}
+
 // OnReplace adds a function Replace calls with each entry it puts in place, after the swap, so stored configs can be brought in line with the new version, and returns a function that removes it again.
 func (r *Registry) OnReplace(observe func(*RegistryEntry)) func() {
 	o := &replaceObserver{observe: observe}

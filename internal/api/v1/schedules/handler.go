@@ -17,6 +17,8 @@ import (
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/integrations/githubconnect"
 	"github.com/marmotdata/marmot/internal/plugin"
+	"github.com/marmotdata/marmot/internal/plugin/install"
+	"github.com/marmotdata/marmot/internal/plugin/updates"
 	"github.com/marmotdata/marmot/pkg/config"
 	"github.com/rs/zerolog/log"
 )
@@ -40,6 +42,7 @@ type Handler struct {
 	runCRDTrigger        RunCRDTrigger
 	identity             identityIssuer
 	connections          connectionInjector
+	plugins              pluginInstaller
 	// teardownWait bounds how long a delete with teardown waits for a cancelled run that is already writing to finish.
 	teardownWait time.Duration
 }
@@ -50,6 +53,46 @@ const defaultTeardownWait = time.Minute
 // connectionInjector exchanges a connection in a decrypted plugin config, such as a Connect to GitHub grant, for a short-lived credential set in that in-memory config only. *githubconnect.Injector satisfies it.
 type connectionInjector interface {
 	Inject(ctx context.Context, pluginID string, config map[string]interface{}, write bool) ([]string, error)
+}
+
+// pluginInstaller installs a core plugin on demand, so a pipeline's settings are checked against the real plugin. *updates.Manager satisfies it.
+type pluginInstaller interface {
+	EnsureInstalled(ctx context.Context, pluginID, source, by string) error
+}
+
+// SetPluginInstaller lets saving, validating and testing a pipeline install its core plugin. Without it only plugins already loaded can be used.
+func (h *Handler) SetPluginInstaller(p pluginInstaller) {
+	h.plugins = p
+}
+
+// ensurePlugin installs the core plugin a request names, when the caller may manage pipelines, so its settings can be checked against the installed binary. It answers the request itself and returns false when the plugin cannot be installed. Community plugins are installed by their approval instead, so they pass through.
+func (h *Handler) ensurePlugin(w http.ResponseWriter, r *http.Request, pluginID string) bool {
+	if h.plugins == nil || plugin.IsCommunityID(pluginID) || !canManageIngestion(r) {
+		return true
+	}
+	by := ""
+	if u, ok := common.GetAuthenticatedUser(r.Context()); ok {
+		by = u.Username
+	}
+	err := h.plugins.EnsureInstalled(r.Context(), pluginID, updates.SourcePipeline, by)
+	switch {
+	case err == nil:
+		return true
+	case errors.Is(err, updates.ErrUnknownPlugin):
+		common.RespondError(w, http.StatusBadRequest, "Unknown plugin ID")
+	case errors.Is(err, install.ErrNotCached):
+		common.RespondError(w, http.StatusConflict, "Plugin "+pluginID+" is not installed, and this server does not download plugins (plugins.autoinstall is off)")
+	default:
+		log.Error().Err(err).Str("plugin", pluginID).Msg("Failed to install plugin")
+		common.RespondError(w, http.StatusBadGateway, "Installing plugin "+pluginID+" failed: "+err.Error())
+	}
+	return false
+}
+
+// canManageIngestion reports whether the caller may install plugins, which saving a pipeline does.
+func canManageIngestion(r *http.Request) bool {
+	p, ok := common.PrincipalFromContext(r.Context())
+	return ok && (p.IsAdmin() || p.HasPermission("ingestion", "manage"))
 }
 
 // SetConnections lets connection tests exchange a pipeline's connection for a credential, the way runs do. Without it a connection reaches the plugin as it is, and the plugin refuses it.
@@ -230,6 +273,9 @@ func (h *Handler) validateConfig(w http.ResponseWriter, r *http.Request) {
 		common.RespondError(w, http.StatusBadRequest, "Plugin ID is required")
 		return
 	}
+	if !h.ensurePlugin(w, r, req.PluginID) {
+		return
+	}
 
 	registry := plugin.GetRegistry()
 	entry, err := registry.Get(req.PluginID)
@@ -299,6 +345,9 @@ func (h *Handler) testConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.PluginID == "" {
 		common.RespondError(w, http.StatusBadRequest, "Plugin ID is required")
+		return
+	}
+	if !h.ensurePlugin(w, r, req.PluginID) {
 		return
 	}
 	entry, err := plugin.GetRegistry().Get(req.PluginID)
@@ -472,6 +521,9 @@ func (h *Handler) createSchedule(w http.ResponseWriter, r *http.Request) {
 
 	if req.PluginID == "" {
 		common.RespondError(w, http.StatusBadRequest, "Plugin ID is required")
+		return
+	}
+	if !h.ensurePlugin(w, r, req.PluginID) {
 		return
 	}
 	if req.Queryable && !pluginSupportsQuery(req.PluginID) {
@@ -700,6 +752,9 @@ func (h *Handler) updateSchedule(w http.ResponseWriter, r *http.Request) {
 
 	if req.PluginID == "" {
 		common.RespondError(w, http.StatusBadRequest, "Plugin ID is required")
+		return
+	}
+	if !h.ensurePlugin(w, r, req.PluginID) {
 		return
 	}
 	if req.Queryable && !pluginSupportsQuery(req.PluginID) {

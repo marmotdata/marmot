@@ -61,6 +61,7 @@ var (
 	ErrDisabled       = errors.New("plugin updates are disabled")
 	ErrNoPrevious     = errors.New("plugin has no previous version to roll back to")
 	ErrLocalOverride  = errors.New("plugin is installed locally and overrides managed versions")
+	ErrInUse          = errors.New("a pipeline uses this plugin")
 )
 
 // Config configures a Manager.
@@ -89,6 +90,8 @@ type Manager struct {
 	desired map[string]row
 	idx     *index.Index
 	idxRow  indexRow
+	// installed is the set of core plugins this Marmot has installed, read from Postgres, which every replica downloads.
+	installed map[string]bool
 	// loaded is the version of each core plugin this replica has registered from the cache.
 	loaded map[string]string
 	errs   map[string]string
@@ -139,6 +142,7 @@ func New(cfg Config) (*Manager, error) {
 		manifest:  manifest,
 		keys:      keys,
 		desired:   map[string]row{},
+		installed: map[string]bool{},
 		loaded:    map[string]string{},
 		errs:      map[string]string{},
 		switching: map[string]*sync.Mutex{},
@@ -174,7 +178,7 @@ func (m *Manager) Load(ctx context.Context) error {
 func (m *Manager) MarkLoaded() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for name := range m.manifest.Plugins {
+	for name := range m.installed {
 		if install.HasLocalOverride(name) {
 			continue
 		}
@@ -184,8 +188,8 @@ func (m *Manager) MarkLoaded() {
 		// Startup falls back to the release's version when the chosen one could not be installed; recording what really loaded makes reconciling retry the chosen one.
 		pin, _ := m.effectiveLocked(name)
 		version := pin.Version
-		if !install.Cached(m.InstallOptions(), name, version) {
-			version = m.manifest.Plugins[name].Version
+		if base, ok := m.manifest.Plugins[name]; ok && !install.Cached(m.InstallOptions(), name, version) {
+			version = base.Version
 		}
 		m.loaded[name] = version
 	}
@@ -241,8 +245,13 @@ func (m *Manager) refreshDesired(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	installed, err := m.store.installs(ctx)
+	if err != nil {
+		return err
+	}
 	m.mu.Lock()
 	m.desired = rows
+	m.installed = installed
 	m.mu.Unlock()
 	return nil
 }
@@ -382,15 +391,32 @@ func (m *Manager) Reconcile(ctx context.Context) {
 	}
 
 	m.mu.RLock()
-	names := make([]string, 0, len(m.loaded))
+	names := make([]string, 0, len(m.loaded)+len(m.installed))
 	for name := range m.loaded {
 		names = append(names, name)
+	}
+	for name := range m.installed {
+		if _, ok := m.loaded[name]; !ok {
+			names = append(names, name)
+		}
 	}
 	m.mu.RUnlock()
 	sort.Strings(names)
 
 	for _, name := range names {
+		m.mu.RLock()
+		installed := m.installed[name]
+		m.mu.RUnlock()
+		if !installed {
+			m.drop(ctx, name)
+			continue
+		}
+		// Installed on another replica, or a download that failed before: both are retried here.
 		if err := m.switchTo(ctx, name); err != nil {
+			if errors.Is(err, install.ErrNotCached) {
+				log.Debug().Err(err).Str("plugin", name).Msg("Installed plugin is not cached and downloads are off")
+				continue
+			}
 			log.Error().Err(err).Str("plugin", name).Msg("Failed to switch plugin version")
 		}
 	}
@@ -398,7 +424,11 @@ func (m *Manager) Reconcile(ctx context.Context) {
 
 // EnsureCurrent makes sure a plugin is registered at the version it should run at before a job uses it. It reads that plugin's row afresh, so a replica that missed a notification still never runs a version an admin moved away from.
 func (m *Manager) EnsureCurrent(ctx context.Context, name string) error {
-	if _, ok := m.manifest.Plugins[name]; !ok {
+	m.mu.RLock()
+	_, pinned := m.manifest.Plugins[name]
+	installed := m.installed[name]
+	m.mu.RUnlock()
+	if !pinned && !installed {
 		return nil
 	}
 	r, ok, err := m.store.get(ctx, name)
@@ -420,16 +450,26 @@ func (m *Manager) switchTo(ctx context.Context, name string) error {
 	if install.HasLocalOverride(name) {
 		return nil
 	}
+	lock := m.lockFor(name)
+	lock.Lock()
+	defer lock.Unlock()
+	return m.switchLocked(ctx, name)
+}
+
+// lockFor returns the lock that serialises installing, switching and removing one plugin.
+func (m *Manager) lockFor(name string) *sync.Mutex {
 	m.switchMu.Lock()
+	defer m.switchMu.Unlock()
 	lock, ok := m.switching[name]
 	if !ok {
 		lock = &sync.Mutex{}
 		m.switching[name] = lock
 	}
-	m.switchMu.Unlock()
-	lock.Lock()
-	defer lock.Unlock()
+	return lock
+}
 
+// switchLocked is switchTo with the plugin's lock held.
+func (m *Manager) switchLocked(ctx context.Context, name string) error {
 	m.mu.RLock()
 	want, _ := m.effectiveLocked(name)
 	have := m.loaded[name]
@@ -539,11 +579,7 @@ func (m *Manager) autoUpdate(ctx context.Context) error {
 		return nil
 	}
 
-	names := make([]string, 0, len(m.manifest.Plugins))
-	for name := range m.manifest.Plugins {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := m.managedNames()
 
 	host := plugin.HostVersion()
 	for _, name := range names {
@@ -705,11 +741,35 @@ func (m *Manager) save(ctx context.Context, r row) error {
 
 // manageable checks a plugin's version can be changed here, then reloads the desired versions and index, since another replica may have changed either since this one last looked.
 func (m *Manager) manageable(ctx context.Context, name string) error {
-	if _, ok := m.manifest.Plugins[name]; !ok {
+	if err := m.Load(ctx); err != nil {
+		return err
+	}
+	m.mu.RLock()
+	_, pinned := m.manifest.Plugins[name]
+	installed := m.installed[name]
+	m.mu.RUnlock()
+	if !pinned && !installed {
 		return ErrUnknownPlugin
 	}
 	if install.HasLocalOverride(name) {
 		return ErrLocalOverride
 	}
-	return m.Load(ctx)
+	return nil
+}
+
+// managedNames returns, sorted, every core plugin whose version is managed here: those this release pins and those installed from the index since.
+func (m *Manager) managedNames() []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	names := make([]string, 0, len(m.manifest.Plugins)+len(m.installed))
+	for name := range m.manifest.Plugins {
+		names = append(names, name)
+	}
+	for name := range m.installed {
+		if _, ok := m.manifest.Plugins[name]; !ok {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
 }

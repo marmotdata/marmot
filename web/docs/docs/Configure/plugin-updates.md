@@ -9,6 +9,14 @@ Plugins are released separately from Marmot, so a plugin can move to a newer ver
 
 Each Marmot release pins a version of every core plugin, and a fresh install runs those versions. From there, Marmot checks a signed plugin index in the background. The index lists every published plugin version, the Marmot releases each version supports and any security advisories against them. Checking the index never slows startup, and a Marmot that can't reach it keeps running the versions it has.
 
+## Installed plugins
+
+Marmot downloads a core plugin only once it's installed, not every plugin the release pins. A plugin is installed when a pipeline is saved, tested or run with it, or when [`plugins.preinstall`](./index.md#plugins) names it. The installed set is stored in the database, so every replica downloads the same plugins when it starts.
+
+- `plugins.preinstall: [all]` installs every plugin the release pins at startup.
+- With `plugins.autoinstall: false`, Marmot never downloads a plugin. A plugin installs only from the plugins directory or the cache, and otherwise fails with an error that says so.
+- A plugin in `~/.marmot/plugins` (or `MARMOT_PLUGINS_DIR`) always loads.
+
 ## How versions are chosen
 
 For each core plugin, Marmot runs the first of these that applies:

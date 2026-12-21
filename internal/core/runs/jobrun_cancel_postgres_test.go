@@ -110,7 +110,7 @@ func TestRunningJobStopsWhenCancelledOrItsPipelineIsDeleted(t *testing.T) {
 			require.NoError(t, err)
 
 			runsSvc := &recordingRuns{}
-			w := newWorker(svc, runsSvc, nil, plugin.GetRegistry(), false, nil)
+			w := newWorker(svc, runsSvc, nil, plugin.GetRegistry(), false)
 			w.id = "test-worker"
 			w.watchInterval = 20 * time.Millisecond
 
@@ -227,7 +227,7 @@ func TestWorkerDoesNothingWithARunCancelledBeforeItStarts(t *testing.T) {
 	require.NoError(t, svc.CancelJobRun(ctx, run.ID))
 
 	runsSvc := &recordingRuns{}
-	w := newWorker(svc, runsSvc, nil, plugin.GetRegistry(), false, nil)
+	w := newWorker(svc, runsSvc, nil, plugin.GetRegistry(), false)
 	w.watchInterval = 20 * time.Millisecond
 	require.NoError(t, w.executeJob(context.Background(), run))
 
@@ -286,7 +286,7 @@ func TestStoppingASchedulesRunsWaitsForAWriteInProgress(t *testing.T) {
 	require.NoError(t, err)
 
 	runsSvc := &writingRuns{db: repo.db, writing: make(chan struct{}), release: make(chan struct{})}
-	w := newWorker(svc, runsSvc, nil, plugin.GetRegistry(), false, nil)
+	w := newWorker(svc, runsSvc, nil, plugin.GetRegistry(), false)
 	w.id = "test-worker"
 	done := make(chan error, 1)
 	go func() { done <- w.executeJob(context.Background(), run) }()

@@ -202,7 +202,7 @@ func TestWorker_SweepsAQuotedPasswordOutOfTheStoredError(t *testing.T) {
 			run, err := svc.CreateJobRun(ctx, &schedule.ID, "scheduler")
 			require.NoError(t, err)
 
-			w := newWorker(svc, &recordingRuns{}, nil, plugin.GetRegistry(), false, nil)
+			w := newWorker(svc, &recordingRuns{}, nil, plugin.GetRegistry(), false)
 			assert.Error(t, w.executeJob(ctx, run))
 
 			got, err := svc.GetJobRun(ctx, run.ID)

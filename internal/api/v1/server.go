@@ -350,13 +350,13 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		}
 	}
 
-	// Download core plugins that this build's manifest pins but the
-	// cache does not hold yet, then register plugins: locally installed
-	// ones first, so they shadow the pinned cached core plugins. Run in
-	// the background so the HTTP server can bind immediately; the
-	// scheduler, plugin-triggering endpoints, and /readyz gate on
-	// pluginLoadState until this finishes.
-	installOpts := install.Options{Registry: config.Plugins.Registry}
+	// Download the core plugins this Marmot has installed, which the cache
+	// does not hold yet, then register plugins: locally installed ones
+	// first, so they shadow the cached core plugins. Run in the background
+	// so the HTTP server can bind immediately; the scheduler,
+	// plugin-triggering endpoints, and /readyz gate on pluginLoadState
+	// until this finishes.
+	installOpts := install.Options{Registry: config.Plugins.Registry, Offline: !config.Plugins.Autoinstall}
 	pluginVersions, err := newPluginVersions(config, db, installOpts)
 	if err != nil {
 		log.Error().Err(err).Msg("Plugin updates unavailable; core plugins run the versions this release pins")
@@ -372,19 +372,25 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 	pluginLoadState := plugin.GetLoadState()
 	go func() {
 		defer pluginLoadState.MarkReady()
-		// Versions an admin or the auto-update policy chose are read from Postgres before anything is installed, so a replica never starts on a version the cluster has moved off.
+		// Versions an admin or the auto-update policy chose, and the plugins installed, are read from Postgres before anything is installed, so a replica never starts on a version the cluster has moved off and every replica downloads the same plugins.
+		// Without the manager, which needs only a valid config, every pinned plugin is installed as before.
+		installNames := install.CoreNames()
 		if pluginVersions != nil {
 			if err := pluginVersions.Load(pluginVersionsCtx); err != nil {
 				log.Warn().Err(err).Msg("Failed to read plugin versions; using the versions this release pins")
 			}
+			if err := pluginVersions.Preinstall(pluginVersionsCtx, config.Plugins.Preinstall); err != nil {
+				log.Warn().Err(err).Msg("Failed to add the plugins plugins.preinstall names")
+			}
 			installOpts = pluginVersions.InstallOptions()
+			installNames = pluginVersions.InstalledNames()
 		}
 		if config.Plugins.Autoinstall {
-			if err := install.EnsureCore(context.Background(), installOpts); err != nil {
+			if err := install.Ensure(context.Background(), installOpts, installNames); err != nil {
 				log.Warn().Err(err).Msg("Failed to install core plugins; continuing with what is available")
 			}
 		}
-		if err := install.LoadPlugins(installOpts, install.CoreNames()); err != nil {
+		if err := install.LoadPlugins(installOpts, installNames); err != nil {
 			log.Error().Err(err).Msg("Failed to load external plugins")
 		}
 		if pluginVersions != nil {
@@ -428,13 +434,6 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		DB:          db,
 		Connections: githubConnections,
 		Community:   communityPlugins,
-	}
-	if config.Plugins.Autoinstall {
-		pluginInstall := install.Options{Registry: config.Plugins.Registry}
-		if pluginVersions != nil {
-			pluginInstall = pluginVersions.InstallOptions()
-		}
-		schedulerConfig.PluginInstall = &pluginInstall
 	}
 	if pluginVersions != nil {
 		schedulerConfig.PluginVersions = pluginVersions
@@ -708,6 +707,9 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		schedulesHandler.SetIdentityIssuer(workloadIssuer)
 	}
 	schedulesHandler.SetConnections(githubConnections)
+	if pluginVersions != nil {
+		schedulesHandler.SetPluginInstaller(pluginVersions)
+	}
 
 	authHandler := auth.NewHandler(authSvc, oauthManager, userSvc, config, oauthFositeProvider).WithMFA(totpService)
 
@@ -776,6 +778,9 @@ func New(config *config.Config, db *pgxpool.Pool, lookupsRecorder lookups.Record
 		if err != nil {
 			log.Error().Err(err).Msg("Failed to create operator syncer - operator integration disabled")
 		} else {
+			if pluginVersions != nil {
+				syncer.SetPluginInstaller(pluginVersions)
+			}
 			if err := syncer.Start(context.Background()); err != nil {
 				log.Error().Err(err).Msg("Failed to start operator syncer")
 			} else {

@@ -366,3 +366,18 @@ func clearCommunityEnv(t *testing.T) {
 		}
 	}
 }
+
+func TestLoad_PluginsPreinstallFromEnv(t *testing.T) {
+	t.Setenv("MARMOT_SERVER_ENCRYPTION_KEY", "configured")
+	t.Setenv("MARMOT_PLUGINS_PREINSTALL", "postgresql,kafka")
+	saved := config
+	t.Cleanup(func() { config = saved })
+
+	if err := loadConfig(""); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	got := config.Plugins.Preinstall
+	if len(got) != 2 || got[0] != "postgresql" || got[1] != "kafka" {
+		t.Fatalf("unexpected preinstall from env: %v", got)
+	}
+}

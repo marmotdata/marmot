@@ -95,7 +95,17 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 		st.Index.Expired = m.idx.Expired(time.Now())
 	}
 
-	for name, base := range m.manifest.Plugins {
+	names := make([]string, 0, len(m.manifest.Plugins)+len(m.installed))
+	for name := range m.manifest.Plugins {
+		names = append(names, name)
+	}
+	for name := range m.installed {
+		if _, ok := m.manifest.Plugins[name]; !ok {
+			names = append(names, name)
+		}
+	}
+	for _, name := range names {
+		base := m.manifest.Plugins[name]
 		ps := PluginStatus{
 			ID:             name,
 			Name:           name,
@@ -103,6 +113,9 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 			Advisories:     []index.Advisory{},
 			Versions:       []VersionStatus{},
 			Error:          m.errs[name],
+		}
+		if base.Summary != nil {
+			ps.Name, ps.Icon = base.Summary.Name, base.Summary.Icon
 		}
 		if entry, err := plugin.GetRegistry().Get(name); err == nil {
 			ps.Loaded = true

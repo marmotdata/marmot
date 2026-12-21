@@ -187,3 +187,80 @@ func (s *store) recordCheck(ctx context.Context, checkErr error) error {
 		ON CONFLICT (id) DO UPDATE SET checked_at = NOW(), last_error = EXCLUDED.last_error`, msg)
 	return err
 }
+
+// Sources of a core plugin install.
+const (
+	// SourcePipeline is a plugin installed because a pipeline was saved, tested or run with it.
+	SourcePipeline = "pipeline"
+	// SourceManual is a plugin an administrator installed.
+	SourceManual = "manual"
+	// SourcePreinstall is a plugin named in plugins.preinstall.
+	SourcePreinstall = "preinstall"
+)
+
+// installs lists the core plugins this Marmot has installed.
+func (s *store) installs(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.Query(ctx, `SELECT plugin_id FROM core_plugin_installs`)
+	if err != nil {
+		return nil, fmt.Errorf("listing installed plugins: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scanning installed plugin: %w", err)
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+func (s *store) installed(ctx context.Context, id string) (bool, error) {
+	var ok bool
+	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM core_plugin_installs WHERE plugin_id = $1)`, id).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("reading installed plugin: %w", err)
+	}
+	return ok, nil
+}
+
+// addInstall records a plugin as installed and tells the other replicas, reporting whether this call added it. Adding one already there changes nothing, so every replica and every caller can do it.
+func (s *store) addInstall(ctx context.Context, id, source, by string) (bool, error) {
+	var added bool
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO core_plugin_installs (plugin_id, source, installed_by)
+			VALUES ($1, $2, NULLIF($3, ''))
+			ON CONFLICT (plugin_id) DO NOTHING`, id, source, by)
+		if err != nil {
+			return fmt.Errorf("recording installed plugin: %w", err)
+		}
+		if added = tag.RowsAffected() > 0; !added {
+			return nil
+		}
+		_, err = tx.Exec(ctx, `SELECT pg_notify($1, $2)`, notifyChannel, id)
+		return err
+	})
+	return added, err
+}
+
+// removeInstall forgets an installed plugin, unless force is false and a pipeline uses it.
+func (s *store) removeInstall(ctx context.Context, id string, force bool) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if !force {
+			var used bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ingestion_schedules WHERE plugin_id = $1)`, id).Scan(&used); err != nil {
+				return fmt.Errorf("checking pipelines: %w", err)
+			}
+			if used {
+				return ErrInUse
+			}
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM core_plugin_installs WHERE plugin_id = $1`, id); err != nil {
+			return fmt.Errorf("removing installed plugin: %w", err)
+		}
+		_, err := tx.Exec(ctx, `SELECT pg_notify($1, $2)`, notifyChannel, id)
+		return err
+	})
+}

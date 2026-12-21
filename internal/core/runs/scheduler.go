@@ -15,7 +15,6 @@ import (
 	"github.com/marmotdata/marmot/internal/core/workloadidentity"
 	"github.com/marmotdata/marmot/internal/crypto"
 	"github.com/marmotdata/marmot/internal/plugin"
-	"github.com/marmotdata/marmot/internal/plugin/install"
 	"github.com/marmotdata/marmot/internal/plugin/sandbox"
 	"github.com/rs/zerolog/log"
 )
@@ -35,7 +34,6 @@ type Scheduler struct {
 	loadState      *plugin.LoadState
 	db             *pgxpool.Pool
 	linkAssets     bool
-	pluginInstall  *install.Options
 	pluginVersions PluginVersions
 	community      CommunityRuns
 	identity       IdentityMinter
@@ -67,11 +65,8 @@ type SchedulerConfig struct {
 	ClaimExpiry       time.Duration
 	LinkAssets        bool
 	DB                *pgxpool.Pool
-	// PluginVersions, when set, moves a plugin to the version the cluster chose before a job runs it.
+	// PluginVersions, when set, installs a core plugin a job needs and moves it to the version the cluster chose before the job runs it.
 	PluginVersions PluginVersions
-	// PluginInstall configures installing a core plugin on demand when
-	// a job needs one that is not loaded. Nil disables it.
-	PluginInstall *install.Options
 	// IdentityMinter is optional; nil refuses schedules whose plugin
 	// config federates, before the plugin starts.
 	IdentityMinter IdentityMinter
@@ -130,7 +125,6 @@ func NewScheduler(service *ScheduleService, runsService Service, encryptor *cryp
 		loadState:         loadState,
 		db:                config.DB,
 		linkAssets:        config.LinkAssets,
-		pluginInstall:     config.PluginInstall,
 		pluginVersions:    config.PluginVersions,
 		community:         config.Community,
 		identity:          config.IdentityMinter,
@@ -247,7 +241,7 @@ func (s *Scheduler) jobDispatcher() {
 					s.activeWorkers.Add(-1)
 				}()
 
-				worker := newWorker(s.service, s.runsService, s.encryptor, s.registry, s.linkAssets, s.pluginInstall)
+				worker := newWorker(s.service, s.runsService, s.encryptor, s.registry, s.linkAssets)
 				worker.versions = s.pluginVersions
 				worker.community = s.community
 				worker.identity = s.identity
@@ -369,34 +363,37 @@ func (s *Scheduler) leaseCleanupLoop() {
 }
 
 type worker struct {
-	id            string
-	service       *ScheduleService
-	runsService   Service
-	encryptor     *crypto.Encryptor
-	registry      *plugin.Registry
-	linkAssets    bool
-	pluginInstall *install.Options
-	versions      PluginVersions
-	identity      IdentityMinter
-	connections   ConnectionInjector
-	community     CommunityRuns
+	id          string
+	service     *ScheduleService
+	runsService Service
+	encryptor   *crypto.Encryptor
+	registry    *plugin.Registry
+	linkAssets  bool
+	versions    PluginVersions
+	identity    IdentityMinter
+	connections ConnectionInjector
+	community   CommunityRuns
 	// watchInterval is how often the worker checks that the run it executes has not been cancelled or deleted with its pipeline.
 	watchInterval time.Duration
 }
 
-// PluginVersions keeps a plugin at the version the cluster chose for it.
+// PluginVersions installs core plugins and keeps each at the version the cluster chose for it. *updates.Manager satisfies it.
 type PluginVersions interface {
+	// EnsureInstalled installs a core plugin and records it as installed, or fails saying why it cannot.
+	EnsureInstalled(ctx context.Context, pluginID, source, by string) error
 	EnsureCurrent(ctx context.Context, pluginID string) error
 }
 
-func newWorker(service *ScheduleService, runsService Service, encryptor *crypto.Encryptor, registry *plugin.Registry, linkAssets bool, pluginInstall *install.Options) *worker {
+// installSourcePipeline records a plugin installed because a pipeline ran with it; it matches updates.SourcePipeline.
+const installSourcePipeline = "pipeline"
+
+func newWorker(service *ScheduleService, runsService Service, encryptor *crypto.Encryptor, registry *plugin.Registry, linkAssets bool) *worker {
 	return &worker{
 		service:       service,
 		runsService:   runsService,
 		encryptor:     encryptor,
 		registry:      registry,
 		linkAssets:    linkAssets,
-		pluginInstall: pluginInstall,
 		watchInterval: defaultJobRunWatchInterval,
 	}
 }
@@ -444,21 +441,6 @@ func (w *worker) abandonRun(ctx context.Context, runID, pluginRunID string) {
 	}
 }
 
-// installMissingPlugin recovers a job whose plugin is not in the
-// registry, e.g. because installing core plugins failed at server
-// startup: it installs the plugin, loads plugin binaries from disk,
-// and retries the lookup.
-func (w *worker) installMissingPlugin(ctx context.Context, id string) (plugin.Source, error) {
-	log.Info().Str("plugin", id).Msg("Plugin not loaded, installing")
-
-	path, err := install.EnsurePlugin(ctx, *w.pluginInstall, id)
-	if err != nil {
-		return nil, err
-	}
-	plugin.LoadBinary(path)
-	return w.registry.GetSource(id)
-}
-
 func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 	if run.ScheduleID == nil {
 		return fmt.Errorf("job run has no schedule_id")
@@ -495,6 +477,15 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		return fmt.Errorf("getting schedule: %w", err)
 	}
 
+	// A core plugin is installed before anything reads its settings, since decrypting them needs the plugin's own spec of which are secret. A pipeline saved before on-demand installs, or on another replica, gets its plugin here.
+	if !plugin.IsCommunityID(schedule.PluginID) && w.versions != nil {
+		if err := w.versions.EnsureInstalled(ctx, schedule.PluginID, installSourcePipeline, "scheduler"); err != nil {
+			errorMsg := fmt.Sprintf("Plugin %s could not be installed: %v", schedule.PluginID, err)
+			_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
+			return fmt.Errorf("installing plugin: %w", err)
+		}
+	}
+
 	if err := DecryptScheduleConfig(schedule, w.encryptor); err != nil {
 		errorMsg := fmt.Sprintf("Failed to decrypt config: %v", err)
 		_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)
@@ -528,9 +519,6 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 		}
 	}
 	source, err := w.registry.GetSource(schedule.PluginID)
-	if err != nil && w.pluginInstall != nil && !plugin.IsCommunityID(schedule.PluginID) {
-		source, err = w.installMissingPlugin(ctx, schedule.PluginID)
-	}
 	if err != nil {
 		errorMsg := fmt.Sprintf("Failed to get plugin source: %v", err)
 		_ = w.service.CompleteJobRun(ctx, run.ID, false, &errorMsg, 0, 0, 0, 0, 0)

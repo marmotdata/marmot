@@ -107,11 +107,6 @@ func safeFileName(id string) string {
 	return plugin.FileNameForID(id)
 }
 
-// EnsureCore installs every core plugin this release pins that is not already cached or shadowed by a locally installed plugin.
-func EnsureCore(ctx context.Context, opts Options) error {
-	return Ensure(ctx, opts, CoreNames())
-}
-
 // Ensure installs each named core plugin that is not already cached or shadowed by a locally installed plugin. Failures are logged per plugin and returned aggregated, so an unreachable registry does not stop the rest.
 func Ensure(ctx context.Context, opts Options, names []string) error {
 	var errs []string

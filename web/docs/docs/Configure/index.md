@@ -241,7 +241,8 @@ See [Telemetry](./telemetry.md) for what is collected and how to opt out.
 | Key                   | Description                                                          | Default |
 | --------------------- | --------------------------------------------------------------------- | ------- |
 | `plugins.registry`    | OCI registry namespace to install core plugins from, e.g. an internal mirror | -       |
-| `plugins.autoinstall` | Pull missing core plugins from the registry at startup                | `true`  |
+| `plugins.autoinstall` | Download core plugins from the registry when they're installed. With `false`, Marmot never downloads a plugin and uses only the plugins directory and the cache | `true`  |
+| `plugins.preinstall` | Core plugins to install at startup on top of those pipelines use, such as `[postgresql, kafka]`. `all` installs every plugin the release pins (`MARMOT_PLUGINS_PREINSTALL`, comma separated) | - |
 | `plugins.updates.enabled` | Check the signed plugin index for new plugin versions and advisories | `true` |
 | `plugins.updates.auto_update` | Plugin updates Marmot applies by itself: `off`, `security` or `patch` | `security` |
 | `plugins.updates.check_interval` | Seconds between plugin index checks | `43200` |

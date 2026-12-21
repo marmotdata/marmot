@@ -109,3 +109,17 @@ func isExecutable(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }
+
+// RemoveCached deletes every cached version of a core plugin, as when it is removed.
+func RemoveCached(opts Options, name string) error {
+	if err := plugin.ValidateCoreID(name); err != nil {
+		return err
+	}
+	manifest, err := CoreManifest()
+	if err != nil {
+		return err
+	}
+	// <cache>/<registry>/<name>/<version>/<os>_<arch>/<binary>: three levels up is the plugin's own directory.
+	dir := filepath.Dir(filepath.Dir(filepath.Dir(CachedPath(opts.cacheDir(), opts.registry(manifest), name, "v"))))
+	return os.RemoveAll(dir)
+}

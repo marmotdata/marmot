@@ -47,6 +47,10 @@ func newHarness(t *testing.T, policy Policy) *harness {
 	})
 	require.NoError(t, err)
 
+	// The plugin is installed, as a pipeline using it would have made it.
+	_, err = m.store.addInstall(context.Background(), testPlugin, SourcePipeline, "test")
+	require.NoError(t, err)
+
 	h := &harness{t: t, m: m, priv: priv, base: m.manifest.Plugins[testPlugin]}
 	m.install = func(_ context.Context, name string, pin install.ManifestPlugin) error {
 		h.installs = append(h.installs, name+"@"+pin.Version)
