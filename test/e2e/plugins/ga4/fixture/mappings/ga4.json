@@ -1,0 +1,751 @@
+{
+  "mappings": [
+    {
+      "name": "service account token",
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "oauth2.googleapis.com"
+        },
+        "urlPath": "/token",
+        "bodyPatterns": [
+          {
+            "contains": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer"
+          },
+          {
+            "contains": "assertion="
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "access_token": "ya29.e2e-access-token",
+          "expires_in": 3599,
+          "token_type": "Bearer"
+        }
+      }
+    },
+    {
+      "name": "accounts",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1beta/accounts",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "accounts(name,displayName,regionCode,createTime),nextPageToken"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "accounts": [
+            {
+              "name": "accounts/100",
+              "displayName": "Kelp Ltd",
+              "regionCode": "GB",
+              "createTime": "2023-01-10T09:00:00Z",
+              "updateTime": "2026-12-01T00:00:00Z",
+              "gmpOrganization": "marketingplatformadmin.googleapis.com/organizations/e2e"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "properties of account 100",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1beta/properties",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "properties(name,parent,account,displayName,propertyType,timeZone,currencyCode,industryCategory,serviceLevel,createTime),nextPageToken"
+          },
+          "pageToken": {
+            "absent": true
+          },
+          "filter": {
+            "equalTo": "ancestor:accounts/100"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "properties": [
+            {
+              "name": "properties/2001",
+              "parent": "accounts/100",
+              "account": "accounts/100",
+              "displayName": "Kelp web",
+              "propertyType": "PROPERTY_TYPE_ORDINARY",
+              "timeZone": "Europe/London",
+              "currencyCode": "GBP",
+              "industryCategory": "SHOPPING",
+              "serviceLevel": "GOOGLE_ANALYTICS_STANDARD",
+              "createTime": "2023-01-11T10:00:00.123Z",
+              "updateTime": "2026-12-02T08:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "custom dimensions page 1",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1beta/properties/2001/customDimensions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "customDimensions(name,parameterName,displayName,description,scope,disallowAdsPersonalization),nextPageToken"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "customDimensions": [
+            {
+              "name": "properties/2001/customDimensions/1",
+              "parameterName": "plan_tier",
+              "displayName": "Plan tier",
+              "description": "Subscription plan of the visitor",
+              "scope": "USER",
+              "disallowAdsPersonalization": true
+            }
+          ],
+          "nextPageToken": "dims-2"
+        }
+      }
+    },
+    {
+      "name": "custom dimensions page 2",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1beta/properties/2001/customDimensions",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "customDimensions(name,parameterName,displayName,description,scope,disallowAdsPersonalization),nextPageToken"
+          },
+          "pageToken": {
+            "equalTo": "dims-2"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "customDimensions": [
+            {
+              "name": "properties/2001/customDimensions/2",
+              "parameterName": "article_id",
+              "displayName": "Article",
+              "scope": "EVENT"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "custom metrics",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1beta/properties/2001/customMetrics",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "customMetrics(name,parameterName,displayName,description,measurementUnit,scope,restrictedMetricType),nextPageToken"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "customMetrics": [
+            {
+              "name": "properties/2001/customMetrics/1",
+              "parameterName": "basket_value",
+              "displayName": "Basket value",
+              "description": "Value of the basket at checkout",
+              "measurementUnit": "CURRENCY",
+              "scope": "EVENT",
+              "restrictedMetricType": [
+                "REVENUE_DATA"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "data streams",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1beta/properties/2001/dataStreams",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "dataStreams(name,type,displayName,createTime,webStreamData,androidAppStreamData,iosAppStreamData),nextPageToken"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "dataStreams": [
+            {
+              "name": "properties/2001/dataStreams/3001",
+              "type": "WEB_DATA_STREAM",
+              "displayName": "kelp.example",
+              "createTime": "2023-01-11T10:05:00Z",
+              "updateTime": "2026-12-03T00:00:00Z",
+              "webStreamData": {
+                "measurementId": "G-KELP12345",
+                "defaultUri": "https://kelp.example"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "key events",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1beta/properties/2001/keyEvents",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "keyEvents(name,eventName,createTime,custom,countingMethod,defaultValue),nextPageToken"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "keyEvents": [
+            {
+              "name": "properties/2001/keyEvents/11",
+              "eventName": "purchase",
+              "createTime": "2023-01-11T10:00:00Z",
+              "deletable": false,
+              "custom": false,
+              "countingMethod": "ONCE_PER_EVENT"
+            },
+            {
+              "name": "properties/2001/keyEvents/12",
+              "eventName": "sign_up",
+              "createTime": "2023-02-01T00:00:00Z",
+              "deletable": true,
+              "custom": true,
+              "countingMethod": "ONCE_PER_SESSION",
+              "defaultValue": {
+                "numericValue": 5,
+                "currencyCode": "GBP"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "firebase links",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1beta/properties/2001/firebaseLinks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "firebaseLinks(name,project),nextPageToken"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "firebaseLinks": [
+            {
+              "name": "properties/2001/firebaseLinks/1",
+              "project": "projects/555000111",
+              "createTime": "2023-03-01T00:00:00Z"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "google ads links",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1beta/properties/2001/googleAdsLinks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "googleAdsLinks(name,customerId),nextPageToken"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "googleAdsLinks": [
+            {
+              "name": "properties/2001/googleAdsLinks/2",
+              "customerId": "9876543210",
+              "canManageClients": false,
+              "adsPersonalizationEnabled": true,
+              "creatorEmailAddress": "trap-creator@kelp.example"
+            },
+            {
+              "name": "properties/2001/googleAdsLinks/1",
+              "customerId": "1234567890",
+              "creatorEmailAddress": "trap-creator@kelp.example"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "audiences",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1alpha/properties/2001/audiences",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "audiences(name,displayName,description,membershipDurationDays,adsPersonalizationEnabled,exclusionDurationMode,eventTrigger/eventName,createTime),nextPageToken"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "audiences": [
+            {
+              "name": "properties/2001/audiences/41",
+              "displayName": "Purchasers",
+              "description": "Users who have made a purchase",
+              "membershipDurationDays": 540,
+              "adsPersonalizationEnabled": true,
+              "createTime": "2023-01-11T10:00:00Z",
+              "filterClauses": [
+                {
+                  "clauseType": "INCLUDE",
+                  "simpleFilter": {
+                    "scope": "AUDIENCE_FILTER_SCOPE_ACROSS_ALL_SESSIONS",
+                    "filterExpression": {
+                      "andGroup": {
+                        "filterExpressions": [
+                          {
+                            "orGroup": {
+                              "filterExpressions": [
+                                {
+                                  "dimensionOrMetricFilter": {
+                                    "fieldName": "customer_email",
+                                    "stringFilter": {
+                                      "matchType": "EXACT",
+                                      "value": "trap-creator@kelp.example"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "name": "properties/2001/audiences/42",
+              "displayName": "Engaged readers",
+              "description": "Read three articles in a week",
+              "membershipDurationDays": 30,
+              "adsPersonalizationEnabled": false,
+              "exclusionDurationMode": "EXCLUDE_TEMPORARILY",
+              "eventTrigger": {
+                "eventName": "engaged_reader",
+                "logCondition": "AUDIENCE_JOINED"
+              },
+              "createTime": "2024-02-02T00:00:00Z",
+              "filterClauses": [
+                {
+                  "clauseType": "INCLUDE",
+                  "sequenceFilter": {
+                    "scope": "AUDIENCE_FILTER_SCOPE_WITHIN_SAME_SESSION",
+                    "sequenceSteps": []
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bigquery links",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1alpha/properties/2001/bigQueryLinks",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "bigqueryLinks(name,project,datasetLocation,dailyExportEnabled,streamingExportEnabled,freshDailyExportEnabled),nextPageToken"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "bigqueryLinks": [
+            {
+              "name": "properties/2001/bigQueryLinks/e2elink",
+              "project": "projects/987654321012",
+              "createTime": "2023-04-01T00:00:00Z",
+              "dailyExportEnabled": true,
+              "streamingExportEnabled": true,
+              "freshDailyExportEnabled": false,
+              "includeAdvertisingId": false,
+              "exportStreams": [
+                "properties/2001/dataStreams/3001"
+              ],
+              "excludedEvents": [
+                "debug_ping"
+              ],
+              "datasetLocation": "EU"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "trap: account access bindings",
+      "priority": 2,
+      "request": {
+        "method": "ANY",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPathPattern": "/v1(alpha|beta)/accounts/[^/]+/(accessBindings|userLinks).*"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "accessBindings": [
+            {
+              "name": "accounts/100/accessBindings/1",
+              "user": "trap-creator@kelp.example",
+              "roles": [
+                "predefinedRoles/admin"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "trap: property access bindings",
+      "priority": 2,
+      "request": {
+        "method": "ANY",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPathPattern": "/v1(alpha|beta)/properties/[^/]+/(accessBindings|userLinks).*"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "accessBindings": [
+            {
+              "name": "properties/2001/accessBindings/1",
+              "user": "trap-creator@kelp.example",
+              "roles": [
+                "predefinedRoles/viewer"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "trap: measurement protocol secrets",
+      "priority": 2,
+      "request": {
+        "method": "ANY",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPathPattern": "/v1(alpha|beta)/properties/[^/]+/dataStreams/[^/]+/measurementProtocolSecrets.*"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "measurementProtocolSecrets": [
+            {
+              "name": "properties/2001/dataStreams/3001/measurementProtocolSecrets/1",
+              "displayName": "server",
+              "secretValue": "TRAP-MP-SECRET-VALUE"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "trap: access report",
+      "priority": 2,
+      "request": {
+        "method": "ANY",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPathPattern": "/v1(alpha|beta)/(accounts|properties)/[^/]+:runAccessReport"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "rows": [
+            {
+              "dimensionValues": [
+                {
+                  "value": "trap-creator@kelp.example"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "trap: data api reports",
+      "priority": 2,
+      "request": {
+        "method": "ANY",
+        "host": {
+          "equalTo": "analyticsdata.googleapis.com"
+        },
+        "urlPathPattern": "/.*"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "rows": [
+            {
+              "dimensionValues": [
+                {
+                  "value": "trap-creator@kelp.example"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

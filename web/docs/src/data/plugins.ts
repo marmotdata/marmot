@@ -385,6 +385,13 @@ export const plugins: Plugin[] = [
     icon: "simple-icons:freshdesk",
   },
   {
+    id: "ga4",
+    name: "Google Analytics",
+    description:
+      "Discover Google Analytics 4 accounts, properties, data streams, custom definitions, key events and audiences, with lineage to the BigQuery export dataset",
+    icon: "logos:google-analytics",
+  },
+  {
     id: "gitbook",
     name: "GitBook",
     description:

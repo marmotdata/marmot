@@ -289,6 +289,18 @@
       ],
       "notes": "jobmanager+taskmanager, REST API"
     },
+    "ga4": {
+      "group": "saas-files",
+      "tier": "C",
+      "family": "http-fake",
+      "gate": true,
+      "mem_mb": 64,
+      "images": [
+        "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
+      ],
+      "notes": "Analytics Admin API (v1beta, v1alpha for audiences and BigQuery links) and OAuth token fake from Google's discovery documents; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake; privacy traps in Google Ads link creator emails, an audience filter value, and access binding, Measurement Protocol secret, access report and Data API endpoints the test fails on if called",
+      "proxy": true
+    },
     "gcs": {
       "group": "gcp-azure",
       "tier": "B",

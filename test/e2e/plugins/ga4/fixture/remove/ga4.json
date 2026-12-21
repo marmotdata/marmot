@@ -1,0 +1,78 @@
+{
+  "mappings": [
+    {
+      "name": "audiences without Engaged readers",
+      "priority": 1,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "analyticsadmin.googleapis.com"
+        },
+        "urlPath": "/v1alpha/properties/2001/audiences",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer ya29.e2e-access-token"
+          }
+        },
+        "queryParameters": {
+          "pageSize": {
+            "equalTo": "200"
+          },
+          "fields": {
+            "equalTo": "audiences(name,displayName,description,membershipDurationDays,adsPersonalizationEnabled,exclusionDurationMode,eventTrigger/eventName,createTime),nextPageToken"
+          },
+          "pageToken": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=UTF-8"
+        },
+        "jsonBody": {
+          "audiences": [
+            {
+              "name": "properties/2001/audiences/41",
+              "displayName": "Purchasers",
+              "description": "Users who have made a purchase",
+              "membershipDurationDays": 540,
+              "adsPersonalizationEnabled": true,
+              "createTime": "2023-01-11T10:00:00Z",
+              "filterClauses": [
+                {
+                  "clauseType": "INCLUDE",
+                  "simpleFilter": {
+                    "scope": "AUDIENCE_FILTER_SCOPE_ACROSS_ALL_SESSIONS",
+                    "filterExpression": {
+                      "andGroup": {
+                        "filterExpressions": [
+                          {
+                            "orGroup": {
+                              "filterExpressions": [
+                                {
+                                  "dimensionOrMetricFilter": {
+                                    "fieldName": "customer_email",
+                                    "stringFilter": {
+                                      "matchType": "EXACT",
+                                      "value": "trap-creator@kelp.example"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
