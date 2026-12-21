@@ -12,4 +12,6 @@ By default these entries are only added to assets another pipeline already holds
 
 ## Limits
 
+A run fails, naming the locations, when Dataplex answers a listing without some locations it could not reach, so an outage never withdraws the assets and terms kept there.
+
 Contacts are recorded by name only: an identity's ID, usually an email address, and any address written into a name are left out. Custom aspects whose field names or values suggest a credential are left out, as are column-level aspects and Dataplex's own usage, storage, data quality and data profile aspects, which change as data is written. Lineage processes are read without their attributes, which can hold SQL.
