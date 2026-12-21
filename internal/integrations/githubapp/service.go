@@ -4,6 +4,7 @@ package githubapp
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -36,10 +37,14 @@ var (
 	readPermissions = map[string]string{
 		"metadata": "read", "contents": "read", "pull_requests": "read", "issues": "read",
 	}
-	// writePermissions are what a write token holds. An App only has them when an owner grants them on GitHub and each installation accepts.
+	// writePermissions are what a write token needs. An App only has them when an owner grants them on GitHub and each installation accepts.
 	writePermissions = map[string]string{
 		"metadata": "read", "issues": "read", "contents": "write", "pull_requests": "write",
 	}
+	// writeExtras are added to a write token at the level the installation holds, up to the one here: the issue tools need Issues write and the workflow run tools Actions, so an owner who grants them gets those tools, and an App granted neither keeps the pull request tools. A read token never holds them.
+	writeExtras = map[string]string{"issues": "write", "actions": "write"}
+	// levels orders the access levels writeExtras can grant.
+	levels = map[string]int{"read": 1, "write": 2}
 )
 
 // gitHub is githubClient, narrowed for tests.
@@ -231,16 +236,20 @@ func (s *Service) Token(ctx context.Context, grant string, write bool) (*githubc
 	if rec == nil || rec.AppID != g.AppID {
 		return nil, &githubconnect.Error{Op: "mint token", Status: http.StatusForbidden, Message: "the GitHub App this pipeline was connected with is no longer set up; connect to GitHub again"}
 	}
-	repos, perms := g.Read, readPermissions
+	repos := g.Read
 	if write {
 		if len(g.Write) == 0 {
 			return nil, &githubconnect.Error{Op: "mint token", Status: http.StatusForbidden, Message: "this connection does not allow changes"}
 		}
-		repos, perms = g.Write, writePermissions
+		repos = g.Write
 	}
 	key := cacheKey(grant, write)
 	if tok, ok := s.cache.get(key, s.now()); ok {
 		return &githubconnect.Token{Value: tok.Token, ExpiresAt: tok.ExpiresAt, AppSlug: rec.Slug}, nil
+	}
+	perms := readPermissions
+	if write {
+		perms = writeSet(ctx, gh, g.Installation)
 	}
 	tok, err := gh.mint(ctx, g.Installation, repos, perms)
 	if err != nil {
@@ -262,6 +271,25 @@ func (s *Service) Token(ctx context.Context, grant string, write bool) (*githubc
 	}
 	s.cache.put(key, tok, s.now())
 	return &githubconnect.Token{Value: tok.Token, ExpiresAt: tok.ExpiresAt, AppSlug: rec.Slug}, nil
+}
+
+// writeSet is writePermissions with each of writeExtras the installation holds, at its level there but no higher than writeExtras allows. When GitHub cannot say what the installation holds it is writePermissions alone.
+func writeSet(ctx context.Context, gh gitHub, installation int64) map[string]string {
+	perms := maps.Clone(writePermissions)
+	inst, err := gh.installation(ctx, installation)
+	if err != nil || inst == nil {
+		return perms
+	}
+	for name, most := range writeExtras {
+		level := inst.Permissions[name]
+		if levels[level] > levels[most] {
+			level = most
+		}
+		if levels[level] > levels[perms[name]] {
+			perms[name] = level
+		}
+	}
+	return perms
 }
 
 // secureOrigin reports whether GitHub may send credentials back to u: https, or plain http on this machine, which GitHub and browsers allow for development.

@@ -1412,7 +1412,7 @@
 	"github_app_marmot_in_use": "Pipelines connect through the Marmot GitHub App. To use one your organisation owns instead, set it up here.",
 	"github_app_org_help": "Who owns the App. Leave empty to create it on your own GitHub account.",
 	"github_app_org_label": "GitHub organisation",
-	"github_app_permissions_hint": "A GitHub App that Marmot creates has read-only access. To let Marmot open pull requests, an owner of the App gives it read and write access to Contents and Pull requests: choose Edit next to the App, then Permissions & events. GitHub then asks the owner of each account the App is installed on to accept the new permissions.",
+	"github_app_permissions_hint": "A GitHub App that Marmot creates has read-only access. To let Marmot open pull requests, an owner of the App gives it read and write access to Contents and Pull requests: choose Edit next to the App, then Permissions & events. Add read and write access to Issues for labelling, assigning and commenting on issues, and to Actions for rerunning, cancelling and starting workflow runs; Actions read-only is enough to look at runs. Marmot uses them only for pipelines whose connection allows changes, so grant only what those pipelines need. GitHub then asks the owner of each account the App is installed on to accept the new permissions.",
 	"github_app_permissions_link": "Open the App settings on GitHub",
 	"github_app_remove": "Remove",
 	"github_app_remove_confirm_body": "Pipelines connected through {name} stop working until they are connected again or given an access token. The App itself stays on GitHub.",

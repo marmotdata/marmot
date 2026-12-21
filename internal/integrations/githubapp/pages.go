@@ -69,7 +69,7 @@ var consentPage = template.Must(template.New("consent").Funcs(funcs).Parse(`<!do
 {{end}}
 </fieldset>
 {{if .AskWrite}}
-<label class="write"><input type="checkbox" name="write"> Also let Marmot open pull requests in the repositories you can push to</label>
+<label class="write"><input type="checkbox" name="write"> Also let Marmot make changes, such as opening pull requests, in the repositories you can push to</label>
 {{else if .WriteRefused}}
 <p class="small">{{.WriteRefused}}{{if .WriteSettingsURL}} <a href="{{.WriteSettingsURL}}" rel="noopener noreferrer">Open the settings on GitHub</a>.{{end}} You can still connect so Marmot reads these repositories.</p>
 {{end}}

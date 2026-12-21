@@ -43,16 +43,24 @@ The pipeline's token only reaches the repositories in the installation that you 
 
 ## Grant write access
 
-Opening pull requests needs read and write access to **Contents** and **Pull requests**. When the App doesn't have it, Marmot refuses the change and says which permissions are missing. To grant them:
+Marmot uses write access only for a pipeline whose connection was allowed to make changes. Every other pipeline keeps a read-only token.
+
+| Permission | Read and write access lets Marmot |
+| --- | --- |
+| **Contents** and **Pull requests** | Open, update and merge pull requests. Every change needs these two. |
+| **Issues** | Open, label, assign and comment on issues. |
+| **Actions** | Rerun, cancel and start workflow runs. **Read-only** is enough to list and read runs; it also lets the token download run logs, which the plugin never reads. |
+
+**Issues** and **Actions** are optional: Marmot asks for them only when the installation holds them, so an App without them keeps the pull request changes. When the App lacks **Contents** or **Pull requests**, Marmot refuses the change and says which permissions are missing. To grant permissions:
 
 1. On GitHub, open the settings of the account that owns the App: your own **Settings**, or the organisation's **Settings**.
 2. Select **Developer settings**, then **GitHub Apps**, then **Edit** next to the App. **Settings → Integrations** in Marmot links to this list.
 3. Select **Permissions & events**.
-4. Under **Repository permissions**, set **Contents** and **Pull requests** to **Read and write**, then select **Save changes**.
+4. Under **Repository permissions**, set each permission the pipelines need to **Read and write**, then select **Save changes**.
 
 GitHub then asks the owner of each account the App is installed on to accept the new permissions, by email and on the installation's settings page. Until an account accepts, Marmot can't make changes in that account's repositories and says so. The App keeps its read access in the meantime.
 
-An App created with write access before Marmot asked for read-only keeps working as it is. Marmot doesn't lower its permissions. To make it read-only, set **Contents** and **Pull requests** back to **Read-only** in **Permissions & events**.
+An App created with write access before Marmot asked for read-only keeps working as it is. Marmot doesn't lower its permissions. To make it read-only, set **Contents**, **Pull requests**, **Issues** and **Actions** back to **Read-only** or **No access** in **Permissions & events**.
 
 ## Check that it worked
 

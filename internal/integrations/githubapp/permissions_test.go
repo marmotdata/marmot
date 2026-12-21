@@ -112,8 +112,83 @@ func TestWriteTokenFromAnAppThatHoldsWrite(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ghs_minted", tok.Value)
 	require.Len(t, gh.mints, 1)
-	assert.Equal(t, mintCall{77, []int64{10}, writePermissions}, gh.mints[0])
-	assert.Zero(t, gh.instCalls, "GitHub is only asked why when it refuses")
+	assert.Equal(t, mintCall{77, []int64{10}, writePermissions}, gh.mints[0], "when GitHub cannot say what the installation holds, the token asks for the pull request set alone")
+	assert.Equal(t, 1, gh.instCalls, "the installation is read once, for the extras it holds")
+
+	// A second call is served from the cache without asking GitHub again.
+	_, err = s.Token(context.Background(), writeGrant(t, s), true)
+	require.NoError(t, err)
+	assert.Len(t, gh.mints, 1)
+	assert.Equal(t, 1, gh.instCalls)
+}
+
+func TestWriteTokenAddsTheExtrasTheInstallationHolds(t *testing.T) {
+	cases := []struct {
+		name string
+		held map[string]string
+		want map[string]string
+	}{
+		{
+			name: "pull requests only",
+			held: map[string]string{"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "read"},
+			want: map[string]string{"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "read"},
+		},
+		{
+			name: "issues and actions granted",
+			held: map[string]string{"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "write", "actions": "write"},
+			want: map[string]string{"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "write", "actions": "write"},
+		},
+		{
+			name: "actions read only",
+			held: map[string]string{"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "read", "actions": "read"},
+			want: map[string]string{"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "read", "actions": "read"},
+		},
+		{
+			name: "nothing beyond the extras",
+			held: map[string]string{"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "write", "workflows": "write", "administration": "write", "secrets": "write", "actions": "admin"},
+			want: map[string]string{"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "write"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			inst := readOnlyInstallation()
+			inst.Permissions = tc.held
+			gh := &fakeGitHub{inst: inst}
+			s := newTestService(t, gh)
+			setUpApp(t, s, 4242)
+			_, err := s.Token(context.Background(), writeGrant(t, s), true)
+			require.NoError(t, err)
+			require.Len(t, gh.mints, 1)
+			assert.Equal(t, mintCall{77, []int64{10}, tc.want}, gh.mints[0])
+		})
+	}
+	assert.Equal(t, map[string]string{"metadata": "read", "issues": "read", "contents": "write", "pull_requests": "write"}, writePermissions, "the extras never leak into the shared write set")
+}
+
+func TestReadTokenNeverHoldsTheExtras(t *testing.T) {
+	inst := readOnlyInstallation()
+	inst.Permissions = map[string]string{"metadata": "read", "contents": "write", "pull_requests": "write", "issues": "write", "actions": "write"}
+	gh := &fakeGitHub{inst: inst}
+	s := newTestService(t, gh)
+	setUpApp(t, s, 4242)
+	_, err := s.Token(context.Background(), writeGrant(t, s), false)
+	require.NoError(t, err)
+	require.Len(t, gh.mints, 1)
+	assert.Equal(t, mintCall{77, []int64{10, 11}, map[string]string{"metadata": "read", "contents": "read", "pull_requests": "read", "issues": "read"}}, gh.mints[0])
+	assert.Zero(t, gh.instCalls, "a read token does not look at what the installation holds")
+}
+
+func TestReadOnlyConnectionGetsNoWriteToken(t *testing.T) {
+	gh := &fakeGitHub{inst: readOnlyInstallation()}
+	s := newTestService(t, gh)
+	setUpApp(t, s, 4242)
+	grant, err := s.keys.signGrant(Grant{AppID: 4242, Installation: 77, Read: []int64{10, 11}})
+	require.NoError(t, err)
+	_, err = s.Token(context.Background(), grant, true)
+	var ce *githubconnect.Error
+	require.ErrorAs(t, err, &ce)
+	assert.Equal(t, http.StatusForbidden, ce.Status)
+	assert.Empty(t, gh.mints)
 }
 
 func TestReadTokenRefusalsAreUnchanged(t *testing.T) {
