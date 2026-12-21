@@ -11,7 +11,8 @@ description: Use when adding a new Marmot plugin under plugins/<name>, including
 ## 1. Module
 
 1. Create `plugins/<name>/` with `go.mod` (`module github.com/marmotdata/marmot/plugins/<name>`), `main.go`,
-   `Makefile` and `<name>/` holding `source.go`, `metadata.go` and tests. Copy the shape of `plugins/postgresql`.
+   `Makefile`, `.goreleaser.yaml` and `<name>/` holding `source.go`, `metadata.go` and tests. Copy the shape of
+   `plugins/postgresql`; its `.goreleaser.yaml` with the name changed is what the release workflow builds from.
 2. `go.mod` declares the root `go.mod`'s `go` version (R-GO-3) and the same `plugin-sdk` version as a recently
    changed plugin. Run `GOWORK=off go mod tidy` in the plugin directory.
 3. `main.go` only calls `pluginsdk.Serve(&pluginsdk.ServeConfig{Meta: <name>.Meta(), Source: &<name>.Source{}})`.
