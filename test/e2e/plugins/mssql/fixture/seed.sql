@@ -50,3 +50,32 @@ INSERT INTO dbo.customers (email, name) VALUES ('ada@example.com', 'Ada'), ('bo@
 INSERT INTO sales.orders (id, customer_id) VALUES (1, 1), (2, 2);
 INSERT INTO sales.order_items (order_id, sku, quantity) VALUES (1, 'SKU-1', 2), (2, 'SKU-2', 1);
 GO
+-- analytics sorts before shop, so its references into shop only resolve once every database has been read: a view over a table in shop and a procedure that reads shop and writes its own table.
+CREATE DATABASE analytics;
+GO
+USE analytics;
+GO
+CREATE TABLE dbo.daily_orders (
+    day DATE NOT NULL PRIMARY KEY,
+    orders INT NOT NULL
+);
+GO
+CREATE VIEW dbo.shop_orders AS
+SELECT o.id, o.status FROM shop.sales.orders o;
+GO
+CREATE PROCEDURE dbo.load_daily_orders AS
+INSERT INTO dbo.daily_orders (day, orders)
+SELECT CAST(placed_at AS DATE), COUNT(*) FROM shop.sales.orders GROUP BY CAST(placed_at AS DATE);
+GO
+-- The login the query and tool checks use: it may read and plan queries, and nothing else.
+USE master;
+GO
+CREATE LOGIN catalog_reader WITH PASSWORD = 'E2e-Reader-Pass1', CHECK_POLICY = OFF;
+GO
+USE shop;
+GO
+CREATE USER catalog_reader FOR LOGIN catalog_reader;
+ALTER ROLE db_datareader ADD MEMBER catalog_reader;
+GRANT VIEW DEFINITION TO catalog_reader;
+GRANT SHOWPLAN TO catalog_reader;
+GO

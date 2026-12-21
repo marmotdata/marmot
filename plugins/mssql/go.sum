@@ -261,8 +261,8 @@ github.com/lufia/plan9stats v0.0.0-20260330125221-c963978e514e h1:Q6MvJtQK/iRcRt
 github.com/lufia/plan9stats v0.0.0-20260330125221-c963978e514e/go.mod h1:autxFIvghDt3jPTLoqZ9OZ7s9qTGNAWmYCjVFWPX/zg=
 github.com/magiconair/properties v1.8.10 h1:s31yESBquKXCV9a/ScB3ESkOjUYYv+X0rg8SYxI99mE=
 github.com/magiconair/properties v1.8.10/go.mod h1:Dhd985XPs7jluiymwWYZ0G4Z61jb3vdS329zhj2hYo0=
-github.com/marmotdata/plugin-sdk v0.1.2 h1:Z3NdEfqYbVW759cm25TVgOmoYQGO/LUhCqKETtobV0A=
-github.com/marmotdata/plugin-sdk v0.1.2/go.mod h1:Il3ANbWUY7/6awq1vUn9/PGfjiOhaU87F4V0iEhrpTA=
+github.com/marmotdata/plugin-sdk v0.1.4 h1:tqJszB9Hcm3Du1YNgrkg7jwKm1GBB/oczsdLfW7+FmI=
+github.com/marmotdata/plugin-sdk v0.1.4/go.mod h1:Il3ANbWUY7/6awq1vUn9/PGfjiOhaU87F4V0iEhrpTA=
 github.com/mattn/go-colorable v0.1.9/go.mod h1:u6P/XSegPjTcexA+o6vUJrdnUu04hMope9wVRipJSqc=
 github.com/mattn/go-colorable v0.1.12/go.mod h1:u5H1YNBxpqRaxsYJYSkiCWKzEfiAb1Gb520KVy5xxl4=
 github.com/mattn/go-colorable v0.1.16 h1:+2YjeAe7xP1OQbZW1jERPWWCDLlNqFNCvjiqGiAt84A=

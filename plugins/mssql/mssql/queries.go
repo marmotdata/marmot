@@ -3,10 +3,11 @@ package mssql
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
-	"github.com/rs/zerolog/log"
+	mssqldb "github.com/microsoft/go-mssqldb"
 )
 
 // queryTimeout caps a single catalog query, so one slow view or a blocked
@@ -154,8 +155,7 @@ func (s *Source) queryDatabases(ctx context.Context) ([]databaseInfo, error) {
 		)
 		if err := rows.Scan(&info.Name, &info.DatabaseID, &info.CreateDate,
 			&collation, &state, &recovery, &owner); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan database row")
-			continue
+			return nil, fmt.Errorf("scanning database row: %w", err)
 		}
 		info.Collation = collation.String
 		info.State = state.String
@@ -195,8 +195,7 @@ func (s *Source) querySchemas(ctx context.Context) ([]schemaInfo, error) {
 			comment any
 		)
 		if err := rows.Scan(&info.Name, &owner, &comment); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan schema row")
-			continue
+			return nil, fmt.Errorf("scanning schema row: %w", err)
 		}
 		info.Owner = owner.String
 		info.Comment = sqlVariantString(comment)
@@ -238,8 +237,7 @@ func (s *Source) queryObjects(ctx context.Context) ([]objectInfo, error) {
 		)
 		if err := rows.Scan(&info.Schema, &info.Name, &info.TypeDesc,
 			&info.CreateDate, &info.ModifyDate, &comment); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan object row")
-			continue
+			return nil, fmt.Errorf("scanning object row: %w", err)
 		}
 		info.Comment = sqlVariantString(comment)
 		objects = append(objects, info)
@@ -272,8 +270,7 @@ func (s *Source) queryViewDefinitions(ctx context.Context) (map[string]string, e
 		var schemaName, viewName string
 		var definition sql.NullString
 		if err := rows.Scan(&schemaName, &viewName, &definition); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan view definition row")
-			continue
+			return nil, fmt.Errorf("scanning view definition row: %w", err)
 		}
 		if definition.Valid {
 			definitions[schemaName+"."+viewName] = definition.String
@@ -332,8 +329,7 @@ func (s *Source) queryColumns(ctx context.Context) ([]columnInfo, error) {
 			&maxLength, &precision, &scale, &info.Nullable, &info.ColumnID,
 			&computed, &persisted, &seed, &increment, &comment, &defaultDef,
 			&collation); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan column row")
-			continue
+			return nil, fmt.Errorf("scanning column row: %w", err)
 		}
 
 		info.MaxLength = maxLength
@@ -392,8 +388,7 @@ func (s *Source) queryPrimaryKeyColumns(ctx context.Context) (map[string]bool, e
 	for rows.Next() {
 		var schemaName, objectName, columnName string
 		if err := rows.Scan(&schemaName, &objectName, &columnName); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan primary key row")
-			continue
+			return nil, fmt.Errorf("scanning primary key row: %w", err)
 		}
 		keys[schemaName+"."+objectName+"."+columnName] = true
 	}
@@ -440,8 +435,7 @@ func (s *Source) queryForeignKeys(ctx context.Context) ([]foreignKeyInfo, error)
 		if err := rows.Scan(&info.Name, &info.Schema, &info.Table, &info.Column,
 			&info.TargetSchema, &info.TargetTable, &info.TargetColumn,
 			&deleteAction, &updateAction); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan foreign key row")
-			continue
+			return nil, fmt.Errorf("scanning foreign key row: %w", err)
 		}
 		info.DeleteAction = deleteAction.String
 		info.UpdateAction = updateAction.String
@@ -481,8 +475,7 @@ func (s *Source) queryRoutines(ctx context.Context) ([]routineInfo, error) {
 		)
 		if err := rows.Scan(&info.Schema, &info.Name, &info.TypeDesc,
 			&info.CreateDate, &info.ModifyDate, &definition, &encrypted); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan routine row")
-			continue
+			return nil, fmt.Errorf("scanning routine row: %w", err)
 		}
 		info.Definition = definition.String
 		info.IsEncrypted = encrypted.Int64 == 1
@@ -535,8 +528,7 @@ func (s *Source) queryTableStats(ctx context.Context) ([]tableStats, error) {
 			rowCount, sizeBytes sql.NullInt64
 		)
 		if err := rows.Scan(&info.Schema, &info.Table, &rowCount, &sizeBytes); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan table statistics row")
-			continue
+			return nil, fmt.Errorf("scanning table statistics row: %w", err)
 		}
 		info.RowCount = rowCount.Int64
 		info.SizeBytes = sizeBytes.Int64
@@ -547,4 +539,118 @@ func (s *Source) queryTableStats(ctx context.Context) ([]tableStats, error) {
 		return nil, fmt.Errorf("iterating table statistics rows: %w", err)
 	}
 	return stats, nil
+}
+
+// queryViewDependencies reads the server's own record of what each view
+// references, keyed by "schema.view", each reference as a qualified
+// "database.schema.object" name. SQL Server resolves the names when the view
+// is created, so three-part names into other databases are included, and a
+// name inside a comment or string never is. A reference written without a
+// schema has none recorded; it gets the view's own schema, and resolution
+// falls back to dbo. References through a linked server are left out.
+func (s *Source) queryViewDependencies(ctx context.Context, databaseName string) (map[string][]string, error) {
+	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	rows, err := s.db.QueryContext(queryCtx, `
+		SELECT s.name AS view_schema, v.name AS view_name,
+		       d.referenced_database_name,
+		       COALESCE(OBJECT_SCHEMA_NAME(d.referenced_id), d.referenced_schema_name) AS referenced_schema,
+		       d.referenced_entity_name
+		FROM sys.views v
+		JOIN sys.schemas s ON s.schema_id = v.schema_id
+		LEFT JOIN sys.sql_expression_dependencies d
+		       ON d.referencing_id = v.object_id AND d.referenced_class = 1
+		      AND d.referenced_server_name IS NULL
+		WHERE v.is_ms_shipped = 0
+		ORDER BY s.name, v.name`)
+	if err != nil {
+		return nil, fmt.Errorf("querying view dependencies: %w", err)
+	}
+	defer rows.Close()
+
+	dependencies := make(map[string][]string)
+	for rows.Next() {
+		var viewSchema, viewName string
+		var database, schema, entity sql.NullString
+		if err := rows.Scan(&viewSchema, &viewName, &database, &schema, &entity); err != nil {
+			return nil, fmt.Errorf("scanning view dependency row: %w", err)
+		}
+		key := viewSchema + "." + viewName
+		// A view with no references still gets an entry, so its definition is not scanned for names the server has already ruled out.
+		if _, ok := dependencies[key]; !ok {
+			dependencies[key] = []string{}
+		}
+		if !entity.Valid {
+			continue
+		}
+		dependencies[key] = append(dependencies[key], referenceName(databaseName, viewSchema, database, schema, entity.String))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating view dependency rows: %w", err)
+	}
+	return dependencies, nil
+}
+
+// referenceName fills the parts a dependency row leaves empty from the referencing object's own database and schema.
+func referenceName(databaseName, ownSchema string, database, schema sql.NullString, entity string) string {
+	db, sc := databaseName, ownSchema
+	if database.Valid && database.String != "" {
+		db = database.String
+	}
+	if schema.Valid && schema.String != "" {
+		sc = schema.String
+	}
+	return qualifiedName(db, sc, entity)
+}
+
+// errIncompleteDependencies is SQL Server's error 2020, raised after the rows when a module references an object that does not exist, such as a temporary table or a table dropped since. The rows it did return are still right.
+const errIncompleteDependencies = 2020
+
+// queryRoutineReferences asks SQL Server which objects one routine's body
+// reads and which it writes, each as a qualified name. The server parses the
+// body itself, so a name in a comment or a string never counts. Only the row
+// for the whole object is read: an UPDATE also marks the columns its WHERE
+// clause reads as selected, which would make every routine that changes a
+// table read it too.
+func (s *Source) queryRoutineReferences(ctx context.Context, databaseName, schemaName, routineName string) (reads, writes []string, err error) {
+	queryCtx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+
+	rows, err := s.db.QueryContext(queryCtx, `
+		SELECT referenced_database_name, referenced_schema_name, referenced_entity_name,
+		       CAST(MAX(CASE WHEN is_selected = 1 OR is_select_all = 1 THEN 1 ELSE 0 END) AS BIT) AS reads,
+		       CAST(MAX(CASE WHEN is_updated = 1 OR is_insert_all = 1 THEN 1 ELSE 0 END) AS BIT) AS writes
+		FROM sys.dm_sql_referenced_entities(@p1, 'OBJECT')
+		WHERE referenced_class = 1 AND referenced_server_name IS NULL AND referenced_minor_id = 0
+		GROUP BY referenced_database_name, referenced_schema_name, referenced_entity_name`,
+		quoteIdent(schemaName)+"."+quoteIdent(routineName))
+	if err != nil {
+		return nil, nil, fmt.Errorf("querying referenced entities: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var database, schema sql.NullString
+		var entity string
+		var read, write bool
+		if err := rows.Scan(&database, &schema, &entity, &read, &write); err != nil {
+			return nil, nil, fmt.Errorf("scanning referenced entity row: %w", err)
+		}
+		name := referenceName(databaseName, schemaName, database, schema, entity)
+		if read {
+			reads = append(reads, name)
+		}
+		if write {
+			writes = append(writes, name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		var sqlErr mssqldb.Error
+		if errors.As(err, &sqlErr) && sqlErr.Number == errIncompleteDependencies {
+			return reads, writes, nil
+		}
+		return nil, nil, fmt.Errorf("iterating referenced entity rows: %w", err)
+	}
+	return reads, writes, nil
 }

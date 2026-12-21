@@ -48,12 +48,12 @@ func (c *Config) checkSignIn() error {
 // open opens a pool on one database. One signing in with Marmot's identity
 // asks for a fresh Entra ID token for each connection; ctx is the call's,
 // which carries its identity token.
-func (s *Source) open(ctx context.Context, database string) (*sql.DB, error) {
-	if !s.config.Azure.Federated() {
-		return sql.Open("sqlserver", s.dsn(database))
+func (c *Config) open(ctx context.Context, database, app string) (*sql.DB, error) {
+	if !c.Azure.Federated() {
+		return sql.Open("sqlserver", c.dsnAs(database, app))
 	}
-	connector, err := mssqldb.NewConnectorWithAccessTokenProvider(s.dsn(database), func(context.Context) (string, error) {
-		return s.config.Azure.Token(ctx, pluginsdk.AzureSQLScope)
+	connector, err := mssqldb.NewConnectorWithAccessTokenProvider(c.dsnAs(database, app), func(context.Context) (string, error) {
+		return c.Azure.Token(ctx, pluginsdk.AzureSQLScope)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("signing in with Marmot's identity: %w", err)

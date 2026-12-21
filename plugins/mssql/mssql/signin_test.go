@@ -29,7 +29,7 @@ func TestSignInWithMarmotsIdentity(t *testing.T) {
 	if !s.config.Encrypt {
 		t.Error("an Entra ID token is only sent encrypted")
 	}
-	if dsn := s.dsn("shop"); strings.Contains(dsn, "@") || !strings.Contains(dsn, "encrypt=true") {
+	if dsn := s.config.dsn("shop"); strings.Contains(dsn, "@") || !strings.Contains(dsn, "encrypt=true") {
 		t.Errorf("dsn %s", dsn)
 	}
 }

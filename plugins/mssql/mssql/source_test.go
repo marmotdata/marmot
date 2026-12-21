@@ -29,8 +29,9 @@ func TestMeta_UsesTheProviderIconKey(t *testing.T) {
 	assert.Equal(t, "database", meta.Category)
 }
 
-func TestMeta_DeclaresLineageBecauseDiscoverEmitsEdges(t *testing.T) {
-	assert.Equal(t, []string{"Assets", "Lineage"}, Meta().Features)
+func TestMeta_DeclaresLineageToolsAndTriggers(t *testing.T) {
+	// Discover emits edges, Source implements Toolset and Watcher.
+	assert.Equal(t, []string{"Assets", "Lineage", "Tools", "Triggers"}, Meta().Features)
 }
 
 func TestMeta_ExposesTheConfigForm(t *testing.T) {
@@ -164,7 +165,7 @@ func TestDSN_RequiresTLSWhenEncryptIsOn(t *testing.T) {
 	s := &Source{}
 	require.NoError(t, mustValidate(s, minimalConfig()))
 
-	assert.Contains(t, s.dsn("shop"), "encrypt=true")
+	assert.Contains(t, s.config.dsn("shop"), "encrypt=true")
 }
 
 func TestDSN_TurnsTLSOffEntirelyWhenEncryptIsOff(t *testing.T) {
@@ -175,14 +176,14 @@ func TestDSN_TurnsTLSOffEntirelyWhenEncryptIsOff(t *testing.T) {
 	s := &Source{}
 	require.NoError(t, mustValidate(s, raw))
 
-	assert.Contains(t, s.dsn("shop"), "encrypt=disable")
+	assert.Contains(t, s.config.dsn("shop"), "encrypt=disable")
 }
 
 func TestDSN_NamesTheDatabaseToConnectTo(t *testing.T) {
 	s := &Source{}
 	require.NoError(t, mustValidate(s, minimalConfig()))
 
-	assert.Contains(t, s.dsn("shop"), "database=shop")
+	assert.Contains(t, s.config.dsn("shop"), "database=shop")
 }
 
 func TestDSN_EscapesAPasswordThatWouldBreakTheURL(t *testing.T) {
@@ -191,7 +192,7 @@ func TestDSN_EscapesAPasswordThatWouldBreakTheURL(t *testing.T) {
 	s := &Source{}
 	require.NoError(t, mustValidate(s, raw))
 
-	dsn := s.dsn("shop")
+	dsn := s.config.dsn("shop")
 
 	assert.Contains(t, dsn, "p%40ss%2Fword%3Fx")
 	assert.NotContains(t, dsn, "p@ss/word?x")
@@ -203,7 +204,7 @@ func TestDSN_CarriesApplicationIntent(t *testing.T) {
 	s := &Source{}
 	require.NoError(t, mustValidate(s, raw))
 
-	assert.Contains(t, s.dsn("shop"), "applicationintent=ReadOnly")
+	assert.Contains(t, s.config.dsn("shop"), "applicationintent=ReadOnly")
 }
 
 // Database selection.
@@ -525,7 +526,7 @@ func TestViewOfEdges_PointFromTheBaseTableToTheView(t *testing.T) {
 		"dbo.order_totals": "CREATE VIEW dbo.order_totals AS SELECT * FROM dbo.customers c JOIN dbo.orders o ON o.customer_id = c.customer_id",
 	}
 
-	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, discoveredNames())
+	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, nil, discoveredNames())
 
 	require.Len(t, edges, 2)
 	for _, edge := range edges {
@@ -544,7 +545,7 @@ func TestViewOfEdges_SkipAnObjectThisRunDidNotDiscover(t *testing.T) {
 		"dbo.order_totals": "CREATE VIEW dbo.order_totals AS SELECT * FROM dbo.audit_log",
 	}
 
-	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, discoveredNames())
+	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, nil, discoveredNames())
 
 	assert.Empty(t, edges)
 }
@@ -554,13 +555,13 @@ func TestViewOfEdges_SkipAViewReferencingItself(t *testing.T) {
 		"dbo.order_totals": "CREATE VIEW dbo.order_totals AS SELECT * FROM dbo.order_totals",
 	}
 
-	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, discoveredNames())
+	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, nil, discoveredNames())
 
 	assert.Empty(t, edges)
 }
 
 func TestViewOfEdges_SkipATableWithNoDefinition(t *testing.T) {
-	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), map[string]string{}, discoveredNames())
+	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), map[string]string{}, nil, discoveredNames())
 
 	assert.Empty(t, edges)
 }
@@ -570,7 +571,7 @@ func TestViewOfEdges_EmitOneEdgePerBaseObject(t *testing.T) {
 		"dbo.order_totals": "CREATE VIEW dbo.order_totals AS SELECT * FROM dbo.orders UNION ALL SELECT * FROM dbo.orders",
 	}
 
-	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, discoveredNames())
+	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, nil, discoveredNames())
 
 	assert.Len(t, edges, 1)
 }
@@ -586,4 +587,59 @@ func databaseNames(databases []databaseInfo) []string {
 		names = append(names, database.Name)
 	}
 	return names
+}
+
+func TestViewOfEdges_UseTheServersDependenciesOverTheDefinition(t *testing.T) {
+	// The definition names audit_log only in a comment; the server's record names the real base table in another database.
+	definitions := map[string]string{
+		"dbo.order_totals": "CREATE VIEW dbo.order_totals AS SELECT * FROM warehouse.dbo.daily -- was FROM dbo.customers",
+	}
+	dependencies := map[string][]string{"dbo.order_totals": {"warehouse.dbo.daily"}}
+	objects := discoveredNames()
+	objects["warehouse.dbo.daily"] = objectRef{Database: "warehouse", Schema: "dbo", Name: "daily", Type: "Table"}
+
+	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, dependencies, objects)
+
+	require.Len(t, edges, 1)
+	assert.Equal(t, "mrn://asset/table/sql-server/warehouse.dbo.daily", edges[0].Source)
+	assert.Equal(t, "mrn://asset/view/sql-server/shop.dbo.order_totals", edges[0].Target)
+}
+
+func TestViewOfEdges_AViewTheServerSaysReadsNothingGetsNoEdges(t *testing.T) {
+	definitions := map[string]string{"dbo.order_totals": "CREATE VIEW dbo.order_totals AS SELECT * FROM dbo.orders"}
+
+	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, map[string][]string{"dbo.order_totals": {}}, discoveredNames())
+
+	assert.Empty(t, edges)
+}
+
+func TestResolveReference_FallsBackToDbo(t *testing.T) {
+	objects := discoveredNames()
+
+	ref, ok := resolveReference(objects, "shop.sales.orders")
+	require.True(t, ok, "an unqualified name the server recorded without a schema resolves in dbo")
+	assert.Equal(t, "orders", ref.Name)
+
+	ref, ok = resolveReference(objects, "SHOP.DBO.Customers")
+	require.True(t, ok, "names compare without case")
+	assert.Equal(t, "customers", ref.Name)
+
+	_, ok = resolveReference(objects, "shop.dbo.missing")
+	assert.False(t, ok)
+}
+
+func TestRoutineEdges_ReadsFeedTheRoutineAndWritesComeFromIt(t *testing.T) {
+	cfg := testSource().config
+	routine := "mrn://asset/function/sql-server/shop.dbo.load"
+	edges := routineEdges(cfg, []routineRefs{{
+		mrn:    routine,
+		reads:  []string{"shop.dbo.customers", "shop.dbo.orders", "shop.dbo.customers", "other.dbo.unknown"},
+		writes: []string{"shop.dbo.orders"},
+	}}, discoveredNames())
+
+	assert.ElementsMatch(t, []pluginsdk.LineageEdge{
+		{Source: "mrn://asset/table/sql-server/shop.dbo.customers", Target: routine, Type: "FEEDS"},
+		{Source: "mrn://asset/table/sql-server/shop.dbo.orders", Target: routine, Type: "FEEDS"},
+		{Source: routine, Target: "mrn://asset/table/sql-server/shop.dbo.orders", Type: "PRODUCES"},
+	}, edges)
 }

@@ -562,7 +562,7 @@
       "images": [
         "mcr.microsoft.com/mssql/server@sha256:8b39805405ae65bd6342cc9e848ee8fe33f7af819b85899654610c368ebfb901 # mcr.microsoft.com/mssql/server:2025-CU11-GDR1-ubuntu-24.04"
       ],
-      "notes": "SQL Server 2022 Developer edition: free for dev/test, needs ACCEPT_EULA=Y, no account"
+      "notes": "SQL Server 2025 Developer edition: free for dev/test, needs ACCEPT_EULA=Y, no account; a second database exercises cross-database view and procedure lineage; also drives a query through Marmot as a read-only login, and tools, a preview and the schema_changed trigger over the plugin protocol by fixture/toolcall"
     },
     "mysql": {
       "group": "rdbms",

@@ -52,7 +52,7 @@ JOIN shop.dbo.orders o ON o.customer_id = c.customer_id
 GROUP BY c.first_name, c.last_name`,
 	}
 
-	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, discoveredWithColumns())
+	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, nil, discoveredWithColumns())
 
 	require.Len(t, edges, 2, "column lineage rides on the existing VIEW_OF edges rather than adding new ones")
 
@@ -74,7 +74,7 @@ func TestViewOfEdges_ColumnListRenamesTheTargets(t *testing.T) {
 		"dbo.order_totals": "CREATE OR ALTER VIEW dbo.order_totals ([customer_name], total_spend) AS SELECT c.first_name, o.total FROM dbo.customers c JOIN dbo.orders o ON o.customer_id = c.customer_id WITH CHECK OPTION;",
 	}
 
-	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, discoveredWithColumns())
+	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, nil, discoveredWithColumns())
 
 	require.Len(t, edges, 2)
 	assert.Equal(t, []pluginsdk.ColumnEdge{
@@ -90,7 +90,7 @@ func TestViewOfEdges_StarExpandsFromTheDiscoveredColumns(t *testing.T) {
 		"dbo.order_totals": "CREATE VIEW dbo.order_totals AS SELECT * FROM orders",
 	}
 
-	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, discoveredWithColumns())
+	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, nil, discoveredWithColumns())
 
 	require.Len(t, edges, 1)
 	assert.ElementsMatch(t, []pluginsdk.ColumnEdge{
@@ -105,7 +105,7 @@ func TestViewOfEdges_KeepTableEdgesWhenTheDefinitionDoesNotParse(t *testing.T) {
 		"dbo.order_totals": "CREATE VIEW dbo.order_totals AS SELECT FROM dbo.orders WHERE (",
 	}
 
-	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, discoveredWithColumns())
+	edges := viewOfEdges(context.Background(), testSource().config, "shop", viewAssets(t), definitions, nil, discoveredWithColumns())
 
 	require.Len(t, edges, 1)
 	assert.Equal(t, ordersMRN, edges[0].Source)

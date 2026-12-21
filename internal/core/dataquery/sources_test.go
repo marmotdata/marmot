@@ -51,6 +51,8 @@ func TestPreviewStatementsPerDialect(t *testing.T) {
 		{"clickhouse", map[string]any{"database": "analytics", "table_name": "Events"}, "SELECT *\nFROM analytics.\"Events\"\nLIMIT 10"},
 		{"oracle", map[string]any{"schema": "HR", "table_name": "EMPLOYEES"}, "SELECT *\nFROM \"HR\".\"EMPLOYEES\"\nFETCH FIRST 10 ROWS ONLY"},
 		{"oracle", map[string]any{"schema": "hr", "table_name": "orders"}, "SELECT *\nFROM \"hr\".\"orders\"\nFETCH FIRST 10 ROWS ONLY"},
+		{"mssql", map[string]any{"database": "shop", "schema": "sales", "table_name": "orders"}, "SELECT TOP 10 *\nFROM [shop].[sales].[orders]"},
+		{"mssql", map[string]any{"database": "shop", "schema": "dbo", "table_name": "we]ird"}, "SELECT TOP 10 *\nFROM [shop].[dbo].[we]]ird]"},
 		{"sqlite", map[string]any{"table_name": "orders"}, "SELECT *\nFROM orders\nLIMIT 10"},
 		{"duckdb", map[string]any{"schema": "main", "table_name": "orders"}, "SELECT *\nFROM orders\nLIMIT 10"},
 		{"duckdb", map[string]any{"schema": "sales", "table_name": "revenue_by_country"}, "SELECT *\nFROM sales.revenue_by_country\nLIMIT 10"},

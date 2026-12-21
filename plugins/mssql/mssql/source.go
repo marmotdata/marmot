@@ -27,9 +27,9 @@ func Meta() pluginsdk.Meta {
 		Icon:          "sql-server",
 		Category:      "database",
 		Status:        "experimental",
-		// Discover emits CONTAINS, FOREIGN_KEY and VIEW_OF edges, so the
-		// manifest declares Lineage alongside Assets.
-		Features:   []string{"Assets", "Lineage"},
+		// Discover emits CONTAINS, FOREIGN_KEY, VIEW_OF and procedure FEEDS
+		// and PRODUCES edges, so the manifest declares Lineage alongside Assets.
+		Features:   []string{"Assets", "Lineage", "Tools", "Triggers"},
 		ConfigSpec: pluginsdk.GenerateConfigSpec(Config{}),
 		SignIn:     signInMethods(),
 		AssetSchemas: []pluginsdk.AssetSchema{
@@ -72,6 +72,10 @@ type Config struct {
 	IncludeProcedures   bool `json:"include_procedures" group:"Discovery" description:"Whether to discover stored procedures and functions" default:"true"`
 	DiscoverForeignKeys bool `json:"discover_foreign_keys" group:"Discovery" description:"Whether to discover foreign key relationships" default:"true"`
 	IncludeStatistics   bool `json:"include_statistics" group:"Advanced" description:"Whether to collect row counts and table sizes" default:"true"`
+
+	QueryDatabase string `json:"query_database" group:"Advanced" label:"Query Database" description:"Database that data queries connect to when this source answers queries. Queries can still name tables in other databases as database.schema.table. Defaults to database, else master"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" label:"Tools" description:"What tools may change. Empty allows no changes; reads need no entry."`
 }
 
 // Example configuration for the plugin
@@ -100,6 +104,18 @@ type Source struct {
 
 // Validate validates and normalises the plugin configuration.
 func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, error) {
+	config, err := parseConfig(rawConfig)
+	if err != nil {
+		return nil, err
+	}
+	s.config = config
+	return rawConfig, nil
+}
+
+// parseConfig decodes, defaults and validates a raw config without touching
+// the Source, so concurrent query, tool and trigger calls each work from
+// their own copy.
+func parseConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
 	if err != nil {
 		return nil, fmt.Errorf("unmarshalling config: %w", err)
@@ -116,9 +132,21 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	if err := config.checkSignIn(); err != nil {
 		return nil, err
 	}
+	if err := config.Tools.validate(); err != nil {
+		return nil, pluginsdk.ValidationErrors{Errors: []pluginsdk.ValidationError{{Field: "tools", Message: err.Error()}}}
+	}
+	return config, nil
+}
 
-	s.config = config
-	return rawConfig, nil
+// queryDatabase is the database data queries connect to.
+func (c *Config) queryDatabase() string {
+	switch {
+	case c.QueryDatabase != "":
+		return c.QueryDatabase
+	case c.Database != "":
+		return c.Database
+	}
+	return masterDatabase
 }
 
 // discovery accumulates one run's output. Passing it around keeps the
@@ -130,6 +158,25 @@ type discovery struct {
 
 	// objects holds every table and view found so far, keyed by its lowercased qualified name. Foreign key and view reference edges are only emitted when both ends are in here, because the server drops edges pointing at an MRN that does not exist.
 	objects map[string]objectRef
+
+	// views and routines wait for every database to be read before their edges are drawn, so a reference into a database discovered later still resolves.
+	views    []pendingViews
+	routines []routineRefs
+}
+
+// pendingViews is one database's views, with what each definition reads.
+type pendingViews struct {
+	database    string
+	assets      []pluginsdk.Asset
+	definitions map[string]string
+	// dependencies holds the server's own record of each view's references, keyed by "schema.view". A view missing from it falls back to scanning its definition.
+	dependencies map[string][]string
+}
+
+// routineRefs is one routine and the objects its body reads and writes, each as a qualified name.
+type routineRefs struct {
+	mrn           string
+	reads, writes []string
 }
 
 // objectRef locates a discovered table or view and records its asset type, so an edge is built with the MRN the object actually has. Columns maps each column name to its type, which is what view column lineage resolves names against.
@@ -167,9 +214,7 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 
 	server, err := s.queryServerInfo(ctx)
 	if err != nil {
-		// An instance that will not report its version is still worth reading,
-		// so this only costs the server_version and edition metadata.
-		log.Warn().Err(err).Msg("Failed to read server properties")
+		return nil, fmt.Errorf("reading server properties: %w", err)
 	}
 
 	databases, err := s.queryDatabases(ctx)
@@ -178,17 +223,27 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 
 	databases = s.selectDatabases(databases)
+	// A configured database the login cannot open would otherwise read as one with nothing in it, withdrawing everything it held.
+	if len(databases) == 0 && s.config.Database != "" {
+		return nil, fmt.Errorf("database %s was not found or the login cannot open it", s.config.Database)
+	}
 	if len(databases) == 0 {
 		log.Warn().Msg("No databases matched the configuration")
 	}
 
 	result := &discovery{objects: make(map[string]objectRef)}
 
+	// A database that cannot be read fails the run, so its assets are never withdrawn because of a denied read.
 	for _, database := range databases {
 		if err := s.discoverDatabase(ctx, database, server, result); err != nil {
-			log.Warn().Err(err).Str("database", database.Name).Msg("Failed to discover database")
+			return nil, fmt.Errorf("discovering database %s: %w", database.Name, err)
 		}
 	}
+
+	for _, views := range result.views {
+		result.lineage = append(result.lineage, viewOfEdges(ctx, s.config, views.database, views.assets, views.definitions, views.dependencies, result.objects)...)
+	}
+	result.lineage = append(result.lineage, routineEdges(s.config, result.routines, result.objects)...)
 
 	log.Info().
 		Int("assets", len(result.assets)).
@@ -282,8 +337,7 @@ func (s *Source) discoverDatabase(ctx context.Context, database databaseInfo, se
 	if s.config.IncludeViews {
 		viewDefinitions, err = s.queryViewDefinitions(dbCtx)
 		if err != nil {
-			log.Warn().Err(err).Str("database", database.Name).Msg("Failed to read view definitions")
-			viewDefinitions = map[string]string{}
+			return fmt.Errorf("reading view definitions: %w", err)
 		}
 	}
 
@@ -292,18 +346,16 @@ func (s *Source) discoverDatabase(ctx context.Context, database databaseInfo, se
 	if s.config.IncludeColumns {
 		columns, err := s.queryColumns(dbCtx)
 		if err != nil {
-			log.Warn().Err(err).Str("database", database.Name).Msg("Failed to read columns")
-		} else {
-			for _, column := range columns {
-				key := column.Schema + "." + column.Object
-				columnsByObject[key] = append(columnsByObject[key], column)
-			}
+			return fmt.Errorf("reading columns: %w", err)
+		}
+		for _, column := range columns {
+			key := column.Schema + "." + column.Object
+			columnsByObject[key] = append(columnsByObject[key], column)
 		}
 
 		primaryKeys, err = s.queryPrimaryKeyColumns(dbCtx)
 		if err != nil {
-			log.Warn().Err(err).Str("database", database.Name).Msg("Failed to read primary keys")
-			primaryKeys = map[string]bool{}
+			return fmt.Errorf("reading primary keys: %w", err)
 		}
 	}
 
@@ -346,14 +398,22 @@ func (s *Source) discoverDatabase(ctx context.Context, database databaseInfo, se
 	if s.config.IncludeProcedures {
 		routines, err := s.queryRoutines(dbCtx)
 		if err != nil {
-			log.Warn().Err(err).Str("database", database.Name).Msg("Failed to read stored procedures and functions")
-		} else {
-			for _, routine := range routines {
-				if excludedSchemas[strings.ToLower(routine.Schema)] {
-					continue
-				}
-				routineAssets = append(routineAssets, s.routineAsset(database, routine))
+			return fmt.Errorf("reading stored procedures and functions: %w", err)
+		}
+		for _, routine := range routines {
+			if excludedSchemas[strings.ToLower(routine.Schema)] {
+				continue
 			}
+			asset := s.routineAsset(database, routine)
+			routineAssets = append(routineAssets, asset)
+			if routine.IsEncrypted {
+				continue
+			}
+			reads, writes, err := s.queryRoutineReferences(dbCtx, database.Name, routine.Schema, routine.Name)
+			if err != nil {
+				return fmt.Errorf("reading what %s.%s reads and writes: %w", routine.Schema, routine.Name, err)
+			}
+			result.routines = append(result.routines, routineRefs{mrn: *asset.MRN, reads: reads, writes: writes})
 		}
 	}
 
@@ -371,15 +431,29 @@ func (s *Source) discoverDatabase(ctx context.Context, database databaseInfo, se
 	}
 
 	if s.config.DiscoverForeignKeys {
-		result.lineage = append(result.lineage, s.foreignKeyEdges(dbCtx, database.Name, excludedSchemas, result.objects)...)
+		edges, err := s.foreignKeyEdges(dbCtx, database.Name, excludedSchemas, result.objects)
+		if err != nil {
+			return fmt.Errorf("reading foreign keys: %w", err)
+		}
+		result.lineage = append(result.lineage, edges...)
 	}
 
 	if s.config.IncludeViews {
-		result.lineage = append(result.lineage, viewOfEdges(dbCtx, s.config, database.Name, objectAssets, viewDefinitions, result.objects)...)
+		dependencies, err := s.queryViewDependencies(dbCtx, database.Name)
+		if err != nil {
+			return fmt.Errorf("reading view dependencies: %w", err)
+		}
+		result.views = append(result.views, pendingViews{
+			database: database.Name, assets: objectAssets, definitions: viewDefinitions, dependencies: dependencies,
+		})
 	}
 
 	if s.config.IncludeStatistics {
-		result.statistics = append(result.statistics, s.tableStatistics(dbCtx, database.Name, objectAssets, columnsByObject)...)
+		statistics, err := s.tableStatistics(dbCtx, database.Name, objectAssets, columnsByObject)
+		if err != nil {
+			return fmt.Errorf("reading table statistics: %w", err)
+		}
+		result.statistics = append(result.statistics, statistics...)
 	}
 
 	return nil
@@ -587,11 +661,10 @@ func buildColumns(schemaName, objectName string, columns []columnInfo, primaryKe
 // referencing table to the referenced one. Self references and references to
 // objects this run did not discover are dropped, the latter because the server
 // discards edges whose endpoint does not exist.
-func (s *Source) foreignKeyEdges(ctx context.Context, databaseName string, excludedSchemas map[string]bool, objects map[string]objectRef) []pluginsdk.LineageEdge {
+func (s *Source) foreignKeyEdges(ctx context.Context, databaseName string, excludedSchemas map[string]bool, objects map[string]objectRef) ([]pluginsdk.LineageEdge, error) {
 	keys, err := s.queryForeignKeys(ctx)
 	if err != nil {
-		log.Warn().Err(err).Str("database", databaseName).Msg("Failed to discover foreign key relationships")
-		return nil
+		return nil, err
 	}
 
 	var edges []pluginsdk.LineageEdge
@@ -637,15 +710,17 @@ func (s *Source) foreignKeyEdges(ctx context.Context, databaseName string, exclu
 		})
 	}
 
-	return edges
+	return edges, nil
 }
 
-// viewOfEdges links each view to the objects its definition reads, pointing
-// from the base object to the view. Only references that resolve to something
-// discovered in this run become edges. Each edge carries the column lineage
-// the definition yields for its base object; a definition the parser cannot
-// read still produces the table-level edge.
-func viewOfEdges(ctx context.Context, cfg *Config, databaseName string, objectAssets []pluginsdk.Asset, viewDefinitions map[string]string, objects map[string]objectRef) []pluginsdk.LineageEdge {
+// viewOfEdges links each view to the objects it reads, pointing from the base
+// object to the view. The references come from the server's dependency
+// record when it has one for the view, else from a scan of the definition.
+// Only references that resolve to something discovered in this run become
+// edges. Each edge carries the column lineage the definition yields for its
+// base object; a definition the parser cannot read still produces the
+// table-level edge.
+func viewOfEdges(ctx context.Context, cfg *Config, databaseName string, objectAssets []pluginsdk.Asset, viewDefinitions map[string]string, dependencies map[string][]string, objects map[string]objectRef) []pluginsdk.LineageEdge {
 	var edges []pluginsdk.LineageEdge
 	seen := make(map[string]bool)
 	var sources []sqllineage.ExtractSource
@@ -658,18 +733,25 @@ func viewOfEdges(ctx context.Context, cfg *Config, databaseName string, objectAs
 
 		schemaName, _ := asset.Metadata["schema"].(string)
 		viewName, _ := asset.Metadata["table_name"].(string)
-		definition, ok := viewDefinitions[schemaName+"."+viewName]
-		if !ok {
-			continue
+		definition, hasDefinition := viewDefinitions[schemaName+"."+viewName]
+		references, hasDependencies := dependencies[schemaName+"."+viewName]
+		if !hasDependencies {
+			if !hasDefinition {
+				continue
+			}
+			references = extractViewReferences(definition, databaseName, schemaName)
 		}
 
-		if sources == nil {
-			sources = buildExtractSources(cfg, objects)
+		var columnLineage map[string][]pluginsdk.ColumnEdge
+		if hasDefinition {
+			if sources == nil {
+				sources = buildExtractSources(cfg, objects)
+			}
+			columnLineage = viewColumnLineage(ctx, &extractor, databaseName, schemaName, viewName, definition, sources)
 		}
-		columnLineage := viewColumnLineage(ctx, &extractor, databaseName, schemaName, viewName, definition, sources)
 
-		for _, reference := range extractViewReferences(definition, databaseName, schemaName) {
-			base, found := objects[strings.ToLower(reference)]
+		for _, reference := range references {
+			base, found := resolveReference(objects, reference)
 			if !found {
 				continue
 			}
@@ -701,9 +783,55 @@ func viewOfEdges(ctx context.Context, cfg *Config, databaseName string, objectAs
 	return edges
 }
 
+// resolveReference finds a referenced object among those discovered. A name
+// whose schema SQL Server did not record was given the referencing object's
+// own schema; when nothing is found there, dbo is tried, as SQL Server itself
+// does.
+func resolveReference(objects map[string]objectRef, reference string) (objectRef, bool) {
+	if ref, ok := objects[strings.ToLower(reference)]; ok {
+		return ref, true
+	}
+	parts := strings.SplitN(reference, ".", 3)
+	if len(parts) != 3 {
+		return objectRef{}, false
+	}
+	ref, ok := objects[strings.ToLower(qualifiedName(parts[0], "dbo", parts[2]))]
+	return ref, ok
+}
+
+// routineEdges links routines to the tables and views they read and write: a
+// read is a FEEDS edge from the object to the routine, a write a PRODUCES edge
+// from the routine to the object. Only objects discovered in this run, in any
+// database, become edges.
+func routineEdges(cfg *Config, routines []routineRefs, objects map[string]objectRef) []pluginsdk.LineageEdge {
+	var edges []pluginsdk.LineageEdge
+	seen := make(map[string]bool)
+	add := func(source, target, edgeType string) {
+		key := source + ":" + target + ":" + edgeType
+		if source == target || seen[key] {
+			return
+		}
+		seen[key] = true
+		edges = append(edges, pluginsdk.LineageEdge{Source: source, Target: target, Type: edgeType})
+	}
+	for _, routine := range routines {
+		for _, name := range routine.reads {
+			if ref, ok := resolveReference(objects, name); ok {
+				add(ref.mrn(cfg), routine.mrn, "FEEDS")
+			}
+		}
+		for _, name := range routine.writes {
+			if ref, ok := resolveReference(objects, name); ok {
+				add(routine.mrn, ref.mrn(cfg), "PRODUCES")
+			}
+		}
+	}
+	return edges
+}
+
 // tableStatistics emits row counts and sizes for tables, and a column count
 // for every object whose columns were read.
-func (s *Source) tableStatistics(ctx context.Context, databaseName string, objectAssets []pluginsdk.Asset, columnsByObject map[string][]columnInfo) []pluginsdk.Statistic {
+func (s *Source) tableStatistics(ctx context.Context, databaseName string, objectAssets []pluginsdk.Asset, columnsByObject map[string][]columnInfo) ([]pluginsdk.Statistic, error) {
 	byName := make(map[string]pluginsdk.Asset, len(objectAssets))
 	for _, asset := range objectAssets {
 		schemaName, _ := asset.Metadata["schema"].(string)
@@ -729,8 +857,7 @@ func (s *Source) tableStatistics(ctx context.Context, databaseName string, objec
 
 	stats, err := s.queryTableStats(ctx)
 	if err != nil {
-		log.Warn().Err(err).Str("database", databaseName).Msg("Failed to collect table statistics")
-		return statistics
+		return nil, err
 	}
 
 	for _, stat := range stats {
@@ -752,7 +879,7 @@ func (s *Source) tableStatistics(ctx context.Context, databaseName string, objec
 		)
 	}
 
-	return statistics
+	return statistics, nil
 }
 
 // FetchSampleData implements pluginsdk.DataFetcher, reading the first rows of
@@ -762,7 +889,9 @@ func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawCon
 		return nil, nil, fmt.Errorf("asset or asset metadata is nil")
 	}
 
-	if _, err := s.Validate(rawConfig); err != nil {
+	// Preview calls may run alongside others in this process, so they work from their own config and connection, never the Source's.
+	config, err := parseConfig(rawConfig)
+	if err != nil {
 		return nil, nil, fmt.Errorf("validating config: %w", err)
 	}
 
@@ -783,13 +912,14 @@ func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawCon
 	fetchCtx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	if err := s.connect(fetchCtx, database); err != nil {
+	db, err := openDBAs(fetchCtx, config, database, "marmot-preview")
+	if err != nil {
 		return nil, nil, fmt.Errorf("connecting to database %s: %w", database, err)
 	}
-	defer s.close()
+	defer db.Close()
 
 	// A table name cannot be a bound parameter, so it is bracket quoted.
-	query := fmt.Sprintf("SELECT TOP 20 * FROM %s.%s.%s",
+	query := fmt.Sprintf("SELECT TOP 20 * FROM %s.%s.%s", //nolint:gosec // G201: every name is bracket quoted by quoteIdent
 		quoteIdent(database), quoteIdent(schemaName), quoteIdent(objectName))
 
 	log.Debug().
@@ -798,7 +928,7 @@ func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawCon
 		Str("table", objectName).
 		Msg("Fetching sample data")
 
-	rows, err := s.db.QueryContext(fetchCtx, query)
+	rows, err := db.QueryContext(fetchCtx, query)
 	if err != nil {
 		return nil, nil, fmt.Errorf("querying table: %w", err)
 	}
@@ -825,8 +955,7 @@ func (s *Source) FetchSampleData(ctx context.Context, rawConfig pluginsdk.RawCon
 		}
 
 		if err := rows.Scan(pointers...); err != nil {
-			log.Warn().Err(err).Msg("Failed to scan row, skipping")
-			continue
+			return nil, nil, fmt.Errorf("scanning row: %w", err)
 		}
 
 		converted := make([]any, len(values))

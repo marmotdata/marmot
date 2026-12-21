@@ -11,6 +11,9 @@
     "source.go foreignKeyEdges: FOREIGN_KEY per referencing/referenced pair including the cross-schema sales.orders -> dbo.customers",
     "source.go viewOfEdges + view_lineage.go: VIEW_OF from each object named after FROM/JOIN in the view's module definition, column lineage from plugin-sdk@v0.0.0-20261204222210-213cdf53de50 lineage/sql with the tsql parser, a column-list view wrapped as SELECT * FROM (body) AS [v](cols); the tsql parser marks both the renamed GROUP BY key and the positional rename plain (corrected after the first run, see the agent log)",
     "Vendor facts (product version 17.0.5075.4 and edition Enterprise Developer Edition (64-bit), the name SQL Server 2025 gives MSSQL_PID Developer, both read from SERVERPROPERTY on the 2025-CU11-GDR1 image; database_id 5, recovery model FULL, collation, default and computed definition text, sys.types lengths) read from the seeded fixture before the plugin's first run",
+    "fixture/seed.sql analytics database (created after shop, so database_id 6; schema_count 1 as only dbo survives the exclusions): daily_orders table, shop_orders view over shop.sales.orders, load_daily_orders procedure; source.go Discover draws view and routine edges after every database is read, so these references into shop, which sorts after analytics, resolve",
+    "queries.go queryViewDependencies: VIEW_OF references come from sys.sql_expression_dependencies (referenced_database_name shop for the cross-database view), column lineage from the tsql parser over the definition as before: id->id and status->status plain",
+    "queries.go queryRoutineReferences + source.go routineEdges: the whole-object row of sys.dm_sql_referenced_entities per routine; is_selected gives FEEDS table->routine, is_updated gives PRODUCES routine->table: load_daily_orders reads shop.sales.orders and writes analytics.dbo.daily_orders, close_order's UPDATE writes sales.orders (its WHERE marks only the id column selected, which is not read), domain_of references no table",
     "Removal is documented in web/docs/docs/MRNs/index.md"
   ],
   "assets": [
@@ -315,6 +318,127 @@
         "created": "timestamp",
         "modified": "timestamp"
       }
+    },
+    {
+      "mrn": "mrn://asset/database/sql-server@${ZONE}/analytics",
+      "type": "Database",
+      "name": "analytics",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "analytics",
+        "database_id": 6,
+        "schema_count": 1,
+        "table_count": 1,
+        "view_count": 1,
+        "collation": "SQL_Latin1_General_CP1_CI_AS",
+        "state": "ONLINE",
+        "recovery_model": "FULL",
+        "owner": "sa",
+        "server_version": "17.0.5075.4",
+        "edition": "Enterprise Developer Edition (64-bit)",
+        "engine_edition": 3
+      },
+      "volatile_metadata": {
+        "created": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/sql-server@${ZONE}/analytics.dbo.daily_orders",
+      "type": "Table",
+      "name": "daily_orders",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "analytics",
+        "schema": "dbo",
+        "table_name": "daily_orders",
+        "object_type": "user_table"
+      },
+      "volatile_metadata": {
+        "created": "timestamp",
+        "modified": "timestamp"
+      },
+      "columns": [
+        {
+          "column_name": "day",
+          "data_type": "date",
+          "is_nullable": false,
+          "is_primary_key": true
+        },
+        {
+          "column_name": "orders",
+          "data_type": "int",
+          "is_nullable": false
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/view/sql-server@${ZONE}/analytics.dbo.shop_orders",
+      "type": "View",
+      "name": "shop_orders",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "analytics",
+        "schema": "dbo",
+        "table_name": "shop_orders",
+        "object_type": "view"
+      },
+      "volatile_metadata": {
+        "created": "timestamp",
+        "modified": "timestamp"
+      },
+      "columns": [
+        {
+          "column_name": "id",
+          "data_type": "int",
+          "is_nullable": false
+        },
+        {
+          "column_name": "status",
+          "data_type": "varchar(20)",
+          "is_nullable": false,
+          "collation": "SQL_Latin1_General_CP1_CI_AS"
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/function/sql-server@${ZONE}/analytics.dbo.load_daily_orders",
+      "type": "Function",
+      "name": "load_daily_orders",
+      "providers": [
+        "SQL Server"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "analytics",
+        "schema": "dbo",
+        "object_type": "stored_procedure",
+        "encrypted": false
+      },
+      "volatile_metadata": {
+        "created": "timestamp",
+        "modified": "timestamp"
+      }
     }
   ],
   "lineage": [
@@ -423,10 +547,63 @@
           "confidence": 1
         }
       ]
+    },
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/analytics",
+      "target": "mrn://asset/table/sql-server@${ZONE}/analytics.dbo.daily_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/analytics",
+      "target": "mrn://asset/view/sql-server@${ZONE}/analytics.dbo.shop_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/database/sql-server@${ZONE}/analytics",
+      "target": "mrn://asset/function/sql-server@${ZONE}/analytics.dbo.load_daily_orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/view/sql-server@${ZONE}/analytics.dbo.shop_orders",
+      "type": "VIEW_OF",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "id"
+          ],
+          "to_column": "id",
+          "transform": "",
+          "confidence": 1
+        },
+        {
+          "from_columns": [
+            "status"
+          ],
+          "to_column": "status",
+          "transform": "",
+          "confidence": 1
+        }
+      ]
+    },
+    {
+      "source": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "target": "mrn://asset/function/sql-server@${ZONE}/analytics.dbo.load_daily_orders",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/function/sql-server@${ZONE}/analytics.dbo.load_daily_orders",
+      "target": "mrn://asset/table/sql-server@${ZONE}/analytics.dbo.daily_orders",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/function/sql-server@${ZONE}/shop.sales.close_order",
+      "target": "mrn://asset/table/sql-server@${ZONE}/shop.sales.orders",
+      "type": "PRODUCES"
     }
   ],
   "run": {
-    "assets_created": 8,
-    "lineage_created": 12
+    "assets_created": 12,
+    "lineage_created": 19
   }
 }

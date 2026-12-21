@@ -142,6 +142,15 @@ var sourceTableLocators = map[string]sourceTableLocator{
 				alwaysQuoteIdent(metaString(meta, "table_name")) + "\nFETCH FIRST 10 ROWS ONLY"
 		},
 	},
+	// SQL Server queries reach every database the login can open, so names are database.schema.table, each in brackets, and it has no LIMIT.
+	"mssql": {
+		label:    "SQL Server",
+		required: []string{"database", "schema", "table_name"},
+		statement: func(meta map[string]any, _ string) string {
+			return "SELECT TOP 10 *\nFROM " + bracketIdent(metaString(meta, "database")) + "." +
+				bracketIdent(metaString(meta, "schema")) + "." + bracketIdent(metaString(meta, "table_name"))
+		},
+	},
 	// A SQLite or DuckDB source is a single file, so its schedule link is all
 	// the scoping it needs.
 	"sqlite": {
@@ -315,6 +324,11 @@ func alwaysQuoteIdent(id string) string {
 // backtickIdent quotes a MySQL or MariaDB name, doubling any backtick in it.
 func backtickIdent(id string) string {
 	return "`" + strings.ReplaceAll(id, "`", "``") + "`"
+}
+
+// bracketIdent quotes a SQL Server name, doubling any closing bracket in it.
+func bracketIdent(id string) string {
+	return "[" + strings.ReplaceAll(id, "]", "]]") + "]"
 }
 
 // bigqueryIdent escapes one part of a backtick-quoted BigQuery path.

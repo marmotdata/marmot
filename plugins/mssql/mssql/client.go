@@ -2,6 +2,7 @@ package mssql
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -26,29 +27,38 @@ const masterDatabase = "master"
 // than the driver's "false", because "false" still runs a TLS handshake for
 // the login packet, which fails against the self-signed certificate a default
 // SQL Server install presents.
-func (s *Source) dsn(database string) string {
+func (c *Config) dsn(database string) string {
+	return c.dsnAs(database, "")
+}
+
+// dsnAs is dsn with an application name, which SQL Server shows in its
+// session list and audits.
+func (c *Config) dsnAs(database, app string) string {
 	encrypt := "disable"
-	if s.config.Encrypt {
+	if c.Encrypt {
 		encrypt = "true"
 	}
 
 	query := url.Values{}
 	query.Set("database", database)
 	query.Set("encrypt", encrypt)
-	query.Set("trustservercertificate", strconv.FormatBool(s.config.TrustServerCertificate))
-	query.Set("connection timeout", strconv.Itoa(s.config.ConnectTimeoutSeconds))
-	if s.config.ApplicationIntent != "" {
-		query.Set("applicationintent", s.config.ApplicationIntent)
+	query.Set("trustservercertificate", strconv.FormatBool(c.TrustServerCertificate))
+	query.Set("connection timeout", strconv.Itoa(c.ConnectTimeoutSeconds))
+	if app != "" {
+		query.Set("app name", app)
+	}
+	if c.ApplicationIntent != "" {
+		query.Set("applicationintent", c.ApplicationIntent)
 	}
 
 	u := url.URL{
 		Scheme:   "sqlserver",
-		Host:     hostPort(s.config.Host, s.config.Port),
+		Host:     hostPort(c.Host, c.Port),
 		RawQuery: query.Encode(),
 	}
 	// An Entra ID token signs in instead of a login.
-	if !s.config.Azure.Federated() {
-		u.User = url.UserPassword(s.config.User, s.config.Password)
+	if !c.Azure.Federated() {
+		u.User = url.UserPassword(c.User, c.Password)
 	}
 	return u.String()
 }
@@ -67,32 +77,47 @@ func hostPort(host string, port int) string {
 func (s *Source) connect(ctx context.Context, database string) error {
 	s.close()
 
-	db, err := s.open(ctx, database)
+	db, err := openDB(ctx, s.config, database)
 	if err != nil {
-		return fmt.Errorf("opening connection: %w", err)
+		return err
+	}
+	s.db = db
+	return nil
+}
+
+// openDB opens and pings a one-connection pool on one database. It reads only
+// the config it is given, so query, tool and trigger calls, which may run
+// concurrently in one plugin process, never share state through the Source.
+func openDB(ctx context.Context, cfg *Config, database string) (*sql.DB, error) {
+	return openDBAs(ctx, cfg, database, "")
+}
+
+// openDBAs is openDB with an application name.
+func openDBAs(ctx context.Context, cfg *Config, database, app string) (*sql.DB, error) {
+	db, err := cfg.open(ctx, database, app)
+	if err != nil {
+		return nil, fmt.Errorf("opening connection: %w", err)
 	}
 
-	// Discovery is a sequence of read-only catalog queries, so one connection
-	// is enough and keeps the load on the server predictable.
+	// Every caller runs one statement at a time, so one connection is enough
+	// and keeps the load on the server predictable.
 	db.SetMaxOpenConns(1)
 	db.SetConnMaxLifetime(10 * time.Minute)
 
-	pingCtx, cancel := context.WithTimeout(ctx, time.Duration(s.config.ConnectTimeoutSeconds)*time.Second)
+	pingCtx, cancel := context.WithTimeout(ctx, time.Duration(cfg.ConnectTimeoutSeconds)*time.Second)
 	defer cancel()
 
 	if err := db.PingContext(pingCtx); err != nil {
 		db.Close()
-		return fmt.Errorf("pinging database: %w", err)
+		return nil, fmt.Errorf("pinging database: %w", err)
 	}
 
 	log.Debug().
-		Str("host", s.config.Host).
-		Int("port", s.config.Port).
+		Str("host", cfg.Host).
+		Int("port", cfg.Port).
 		Str("database", database).
 		Msg("Successfully connected to SQL Server")
-
-	s.db = db
-	return nil
+	return db, nil
 }
 
 func (s *Source) close() {

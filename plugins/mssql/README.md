@@ -1,4 +1,4 @@
-The SQL Server plugin catalogues Microsoft SQL Server, Azure SQL Database and Azure SQL Edge. Lineage comes from foreign keys and from the tables each view's definition reads. Query history is not read: the plan cache and Query Store are per database, expensive to scan and often disabled.
+The SQL Server plugin catalogues Microsoft SQL Server, Azure SQL Database and Azure SQL Edge. Lineage comes from foreign keys, from the tables each view reads and from the tables each stored procedure and function reads and writes, as SQL Server itself records them, including references to other databases on the same server. Query history is not read: the plan cache and Query Store are per database, expensive to scan and often disabled.
 
 No ODBC driver is needed on the host. For Windows authentication, give the login as `DOMAIN\user`.
 
@@ -17,6 +17,20 @@ CREATE USER marmot_reader FOR LOGIN marmot_reader;
 ALTER ROLE db_datareader ADD MEMBER marmot_reader;
 GRANT VIEW DEFINITION TO marmot_reader;
 ```
+
+Data queries run as a single `SELECT`, planned with `SHOWPLAN_XML` first, so the login that answers them needs `SHOWPLAN` too. Give queries a source of their own that signs in as a login with only read access, since SQL Server has no read-only transaction to fall back on:
+
+```sql
+CREATE LOGIN marmot_query WITH PASSWORD = 'your-password';
+-- then in each database queries may read
+CREATE USER marmot_query FOR LOGIN marmot_query;
+ALTER ROLE db_datareader ADD MEMBER marmot_query;
+GRANT SHOWPLAN TO marmot_query;
+```
+
+The activity counters the table and index reads return need `GRANT VIEW SERVER STATE TO marmot_reader` in master. Writing a description back needs `ALTER` on the table, and the table listed in the tools settings.
+
+The index read and the schema watch need SQL Server 2017 or later.
 
 A default install presents a self-signed certificate, which fails verification with `encrypt` on. Turn on `trust_server_certificate` or install a certificate the client trusts.
 

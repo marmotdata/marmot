@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package mssql tests the mssql plugin: it seeds a real SQL Server 2022 Developer edition from fixture/seed.sql, runs the plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing and that removing a function removes its asset and edge.
+// Package mssql tests the mssql plugin: it seeds a real SQL Server 2025 Developer edition from fixture/seed.sql, runs the plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing, a data query runs through Marmot, tools, a preview and the schema_changed trigger run over the plugin protocol with fixture/toolcall, and removing a function removes its asset and edge.
 package mssql
 
 import (
@@ -82,6 +82,9 @@ func TestMSSQL(t *testing.T) {
 	harness.AssertIdempotentRun(t, c, run, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
+
+	t.Run("Query", func(t *testing.T) { testQuery(t, c, portNum) })
+	t.Run("Tools", func(t *testing.T) { testTools(t, portNum) })
 
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.CloseSource(c, p))

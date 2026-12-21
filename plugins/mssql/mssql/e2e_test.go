@@ -103,6 +103,9 @@ func seed(t *testing.T) {
 		BEGIN SELECT * FROM dbo.customers WHERE customer_id = @id END')`)
 	exec(t, shop, `IF OBJECT_ID('dbo.customer_spend') IS NULL EXEC('CREATE FUNCTION dbo.customer_spend(@id INT) RETURNS DECIMAL(10,2) AS
 		BEGIN DECLARE @t DECIMAL(10,2); SELECT @t = SUM(total) FROM dbo.orders WHERE customer_id = @id; RETURN ISNULL(@t, 0); END')`)
+	// INLINE = OFF keeps the function out of the caller's plan, so a query calling it reads a table its plan cannot name.
+	exec(t, shop, `IF OBJECT_ID('dbo.customer_spend_opaque') IS NULL EXEC('CREATE FUNCTION dbo.customer_spend_opaque(@id INT) RETURNS DECIMAL(10,2) WITH INLINE = OFF AS
+		BEGIN DECLARE @t DECIMAL(10,2); SELECT @t = SUM(total) FROM dbo.orders WHERE customer_id = @id; RETURN ISNULL(@t, 0); END')`)
 	exec(t, shop, `IF OBJECT_ID('dbo.orders_for_customer') IS NULL EXEC('CREATE FUNCTION dbo.orders_for_customer(@id INT) RETURNS TABLE AS
 		RETURN (SELECT * FROM dbo.orders WHERE customer_id = @id)')`)
 
@@ -137,6 +140,12 @@ func seed(t *testing.T) {
 		day DATE NOT NULL PRIMARY KEY, revenue DECIMAL(18,4) NOT NULL)`)
 	exec(t, analytics, `IF NOT EXISTS (SELECT 1 FROM dbo.daily_totals)
 		INSERT INTO dbo.daily_totals (day, revenue) VALUES ('2026-01-01', 1200.5000)`)
+	// analytics is discovered before shop, so these cross-database references only resolve once every database has been read.
+	exec(t, analytics, `IF OBJECT_ID('dbo.shop_orders') IS NULL EXEC('CREATE VIEW dbo.shop_orders AS
+		SELECT o.order_id, o.total FROM shop.dbo.orders o')`)
+	exec(t, analytics, `IF OBJECT_ID('dbo.load_daily_totals') IS NULL EXEC('CREATE PROCEDURE dbo.load_daily_totals AS
+		INSERT INTO dbo.daily_totals (day, revenue)
+		SELECT CAST(placed_at AS DATE), SUM(total) FROM shop.dbo.orders GROUP BY CAST(placed_at AS DATE)')`)
 }
 
 func open(t *testing.T, database string) *sql.DB {
@@ -200,8 +209,11 @@ func TestE2E_MetaOverTheWire(t *testing.T) {
 	assert.Equal(t, "Microsoft SQL Server", meta.Name)
 	assert.Equal(t, "sql-server", meta.Icon)
 	assert.Equal(t, "database", meta.Category)
-	assert.Equal(t, []string{"Assets", "Lineage"}, meta.Features)
+	assert.Equal(t, []string{"Assets", "Lineage", "Tools", "Triggers"}, meta.Features)
 	assert.True(t, meta.SupportsDataPreview, "the plugin implements DataFetcher")
+	assert.True(t, meta.SupportsQuery, "the plugin implements Querier")
+	assert.True(t, meta.SupportsTools, "the plugin implements Toolset")
+	assert.True(t, meta.SupportsTriggers, "the plugin implements Watcher")
 }
 
 func TestE2E_ValidateAcceptsAGoodConfig(t *testing.T) {
@@ -465,6 +477,106 @@ func TestE2E_DatabaseContainsItsViewsAndFunctions(t *testing.T) {
 		"mrn://asset/database/sql-server/shop", "mrn://asset/view/sql-server/shop.dbo.order_totals"))
 	assert.True(t, hasEdge(result, "CONTAINS",
 		"mrn://asset/database/sql-server/shop", "mrn://asset/function/sql-server/shop.dbo.get_customer"))
+}
+
+func TestE2E_ViewInOneDatabaseReadsATableInAnother(t *testing.T) {
+	result := discover(t)
+
+	assert.True(t, hasEdge(result, "VIEW_OF",
+		"mrn://asset/table/sql-server/shop.dbo.orders", "mrn://asset/view/sql-server/analytics.dbo.shop_orders"))
+}
+
+func TestE2E_ProcedureReadsAndWritesTables(t *testing.T) {
+	result := discover(t)
+
+	assert.True(t, hasEdge(result, "FEEDS",
+		"mrn://asset/table/sql-server/shop.dbo.orders", "mrn://asset/function/sql-server/analytics.dbo.load_daily_totals"))
+	assert.True(t, hasEdge(result, "PRODUCES",
+		"mrn://asset/function/sql-server/analytics.dbo.load_daily_totals", "mrn://asset/table/sql-server/analytics.dbo.daily_totals"))
+	// get_customer only reads.
+	assert.True(t, hasEdge(result, "FEEDS",
+		"mrn://asset/table/sql-server/shop.dbo.customers", "mrn://asset/function/sql-server/shop.dbo.get_customer"))
+	assert.False(t, hasEdge(result, "PRODUCES",
+		"mrn://asset/function/sql-server/shop.dbo.get_customer", "mrn://asset/table/sql-server/shop.dbo.customers"))
+}
+
+// Queries.
+
+func queryConfig(t *testing.T) pluginsdk.RawConfig {
+	config := testConfig(t)
+	config["query_database"] = "shop"
+	return config
+}
+
+func TestE2E_PlanQueryNamesTheBaseTablesOfAView(t *testing.T) {
+	seed(t)
+	binary := plugintest.Build(t, "..")
+
+	plan, _, err := binary.Query(context.Background(), queryConfig(t), pluginsdk.QueryRequest{
+		Statement: "SELECT t.full_name, d.revenue FROM dbo.order_totals t CROSS JOIN analytics.dbo.daily_totals d",
+	})
+
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{
+		"mrn://asset/table/sql-server/shop.dbo.customers",
+		"mrn://asset/table/sql-server/shop.dbo.orders",
+		"mrn://asset/table/sql-server/analytics.dbo.daily_totals",
+	}, plan.ReferencedMRNs)
+	assert.False(t, plan.Incomplete)
+}
+
+func TestE2E_PlanQueryMarksAUserFunctionIncomplete(t *testing.T) {
+	seed(t)
+	binary := plugintest.Build(t, "..")
+
+	plan, _, err := binary.Query(context.Background(), queryConfig(t), pluginsdk.QueryRequest{
+		Statement: "SELECT customer_id, dbo.customer_spend_opaque(customer_id) AS spend FROM dbo.customers",
+	})
+
+	require.NoError(t, err)
+	assert.True(t, plan.Incomplete, "customer_spend_opaque runs a query the plan cannot name")
+}
+
+func TestE2E_ExecuteQueryReturnsRowsUpToTheCap(t *testing.T) {
+	seed(t)
+	binary := plugintest.Build(t, "..")
+
+	_, chunks, err := binary.Query(context.Background(), queryConfig(t), pluginsdk.QueryRequest{
+		Statement: "SELECT order_id, total FROM dbo.orders ORDER BY order_id", MaxRows: 2,
+	})
+	require.NoError(t, err)
+	var columns []string
+	var rows [][]any
+	for _, chunk := range chunks {
+		for _, c := range chunk.Columns {
+			columns = append(columns, c.Name)
+		}
+		rows = append(rows, chunk.Rows...)
+	}
+	assert.Equal(t, []string{"order_id", "total"}, columns)
+	assert.Len(t, rows, 2)
+}
+
+func TestE2E_QueryRefusesAWriteHiddenAfterASelect(t *testing.T) {
+	seed(t)
+	binary := plugintest.Build(t, "..")
+	shop := open(t, "shop")
+	defer shop.Close()
+
+	for _, statement := range []string{
+		"SELECT 1 DELETE FROM dbo.orders",
+		"SELECT 1 AS a; DELETE FROM dbo.orders",
+		"DELETE FROM dbo.orders",
+		"SELECT * INTO dbo.orders_copy FROM dbo.orders",
+	} {
+		_, _, err := binary.Query(context.Background(), queryConfig(t), pluginsdk.QueryRequest{Statement: statement})
+		assert.Errorf(t, err, "%q ran", statement)
+	}
+	var count int
+	require.NoError(t, shop.QueryRow("SELECT COUNT(*) FROM dbo.orders").Scan(&count))
+	assert.Equal(t, 3, count)
+	require.NoError(t, shop.QueryRow("SELECT COUNT(*) FROM sys.objects WHERE name = 'orders_copy'").Scan(&count))
+	assert.Equal(t, 0, count)
 }
 
 func TestE2E_ForeignKeyEdgeRunsFromTheReferencingTable(t *testing.T) {
