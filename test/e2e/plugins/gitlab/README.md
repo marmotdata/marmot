@@ -16,8 +16,21 @@ Every mapping matches `Authorization: Bearer glpat-e2e-token` and the exact quer
 
 `fixture/remove` returns no open issues for api. `fixture/break` changes api's description and drops web (P2-27).
 
+`fixture/tools` (`testTools` in `tools_test.go`, through `fixture/toolcall`, copied from the github fixture with its `env`
+for the proxy) serves api by path, failed pipeline 900 with its jobs for `get_pipeline`, the token's user and its issues
+(none) and `POST .../issues` for `open_issue`, issue 42 and `PUT .../issues/42` for its undo, merge request 3 and its
+`POST .../notes`, branch `main` and `POST .../pipeline` for `trigger_pipeline`, and running pipeline 901 and
+`POST .../pipelines/901/cancel`. Each write is matched on its body: the issue and note only with their @-mention broken
+by a word joiner and the footer naming run `e2e`. It answers the trigger polls (`GET .../pipelines?status=failed`,
+`GET .../issues?created_after=`) with nothing. `fixture/watch`, loaded once both watches have started, returns a failed
+pipeline on `main` and one on another branch, and a `bug` and a `feature` issue, all stamped `${UPDATED_AT}`, the moment
+it is loaded.
+
 Sources: GitLab's REST API reference (API v4, docs for 19.7.0-pre, master, read 2026-12-08), https://docs.gitlab.com/api/rest/#pagination, https://docs.gitlab.com/administration/settings/user_and_ip_rate_limits/, https://docs.gitlab.com/api/groups/,
 https://docs.gitlab.com/api/projects/, https://docs.gitlab.com/api/branches/,
 https://docs.gitlab.com/api/merge_requests/, https://docs.gitlab.com/api/issues/ and
-https://docs.gitlab.com/api/repository_files/#get-raw-file-from-repository. GitLab also publishes a partial OpenAPI
-v2 description in its repository, `doc/api/openapi/openapi_v2.yaml`. Check these when updating the fake.
+https://docs.gitlab.com/api/repository_files/#get-raw-file-from-repository. GitLab's OpenAPI v2 description, https://gitlab.com/gitlab-org/gitlab
+(`doc/api/openapi/openapi_v2.yaml`, MIT, master, read 2026-12-21), for the pipeline list query, `POST /pipeline` body
+and pipeline, job, branch and tag shapes; https://docs.gitlab.com/api/pipelines/, https://docs.gitlab.com/api/notes/,
+https://docs.gitlab.com/api/users/ and the issue and merge request pages above for what `fixture/tools` and
+`fixture/watch` add. Check these when updating the fake.

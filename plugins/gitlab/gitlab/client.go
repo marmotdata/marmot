@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,13 +34,18 @@ const (
 // apiError is a GitLab response outside 2xx. Its message is GitLab's
 // own, never the request, so the token cannot end up in it.
 type apiError struct {
+	Method  string
 	Status  int
 	Path    string
 	Message string
 }
 
 func (e *apiError) Error() string {
-	return fmt.Sprintf("GitLab GET %s: %d %s", e.Path, e.Status, e.Message)
+	method := e.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	return fmt.Sprintf("GitLab %s %s: %d %s", method, e.Path, e.Status, e.Message)
 }
 
 func statusOf(err error) int {
@@ -56,8 +62,10 @@ type client struct {
 	// base is the instance's API root, such as https://gitlab.com/api/v4.
 	base  *url.URL
 	token string
-	http  *http.Client
-	sleep func(context.Context, time.Duration) error
+	// userAgent names the plugin, and for tools the task run asking.
+	userAgent string
+	http      *http.Client
+	sleep     func(context.Context, time.Duration) error
 }
 
 // parseInstanceURL accepts an https instance root, and plain http only
@@ -93,8 +101,9 @@ func newClient(instance *url.URL, token string) *client {
 	base := *instance
 	base.Path += "/api/v4"
 	return &client{
-		base:  &base,
-		token: token,
+		base:      &base,
+		token:     token,
+		userAgent: "marmot-plugin-gitlab",
 		http: &http.Client{
 			Timeout:       requestTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -130,11 +139,33 @@ func (c *client) getRaw(ctx context.Context, path string, query url.Values) (str
 	return body, err
 }
 
+// do sends one request with an optional JSON body, decoding the answer
+// into out unless out is nil.
+func (c *client) do(ctx context.Context, method, path string, query url.Values, body, out any) error {
+	var data []byte
+	if body != nil {
+		var err error
+		if data, err = json.Marshal(body); err != nil {
+			return fmt.Errorf("encoding the request to %s: %w", path, err)
+		}
+	}
+	for attempt := 0; ; attempt++ {
+		_, _, wait, err := c.send(ctx, method, c.url(path, query), path, data, out, out == nil)
+		if wait <= 0 || attempt == maxRetries {
+			return err
+		}
+		log.Warn().Str("path", path).Dur("wait", wait).Msg("GitLab rate limit, waiting before retrying")
+		if err := c.sleep(ctx, wait); err != nil {
+			return err
+		}
+	}
+}
+
 // getURL sends a GET, retrying a rate-limited answer after the wait
 // GitLab asks for.
 func (c *client) getURL(ctx context.Context, target, label string, out any, raw bool) (http.Header, string, error) {
 	for attempt := 0; ; attempt++ {
-		header, body, wait, err := c.send(ctx, target, label, out, raw)
+		header, body, wait, err := c.send(ctx, http.MethodGet, target, label, nil, out, raw)
 		if wait <= 0 || attempt == maxRetries {
 			return header, body, err
 		}
@@ -163,8 +194,12 @@ func retryWait(resp *http.Response) time.Duration {
 	return max(wait, time.Second)
 }
 
-func (c *client) send(ctx context.Context, target, label string, out any, raw bool) (http.Header, string, time.Duration, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+func (c *client) send(ctx context.Context, method, target, label string, payload []byte, out any, raw bool) (http.Header, string, time.Duration, error) {
+	var reader io.Reader
+	if payload != nil {
+		reader = bytes.NewReader(payload)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, target, reader)
 	if err != nil {
 		return nil, "", 0, fmt.Errorf("building the request to %s: %w", label, err)
 	}
@@ -172,10 +207,13 @@ func (c *client) send(ctx context.Context, target, label string, out any, raw bo
 	// OAuth access tokens as a Bearer token.
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "marmot-plugin-gitlab")
+	req.Header.Set("User-Agent", c.userAgent)
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, "", 0, fmt.Errorf("GitLab GET %s: %w", label, err)
+		return nil, "", 0, fmt.Errorf("GitLab %s %s: %w", method, label, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -199,20 +237,20 @@ func (c *client) send(ctx context.Context, target, label string, out any, raw bo
 				text = string(b)
 			}
 		}
-		return nil, "", retryWait(resp), &apiError{Status: resp.StatusCode, Path: label, Message: capText(stripControl(text), maxErrorMessage)}
+		return nil, "", retryWait(resp), &apiError{Method: method, Status: resp.StatusCode, Path: label, Message: capText(stripControl(text), maxErrorMessage)}
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
-		return nil, "", 0, fmt.Errorf("reading GitLab GET %s: %w", label, err)
+		return nil, "", 0, fmt.Errorf("reading GitLab %s %s: %w", method, label, err)
 	}
 	if len(data) > maxResponseBytes {
-		return nil, "", 0, fmt.Errorf("GitLab GET %s: the response is over %d MiB", label, maxResponseBytes>>20)
+		return nil, "", 0, fmt.Errorf("GitLab %s %s: the response is over %d MiB", method, label, maxResponseBytes>>20)
 	}
 	if raw {
 		return resp.Header, string(data), 0, nil
 	}
 	if err := json.Unmarshal(data, out); err != nil {
-		return nil, "", 0, fmt.Errorf("decoding GitLab GET %s: %w", label, err)
+		return nil, "", 0, fmt.Errorf("decoding GitLab %s %s: %w", method, label, err)
 	}
 	return resp.Header, "", 0, nil
 }

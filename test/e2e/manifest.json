@@ -333,7 +333,7 @@
       "images": [
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
-      "notes": "REST fake from GitLab's OpenAPI; instance_url setting. Real gitlab-ce is a periodic option (heavy)",
+      "notes": "REST fake from GitLab's OpenAPI; instance_url setting; tools and triggers driven over the plugin protocol by fixture/toolcall. Real gitlab-ce is a periodic option (heavy)",
       "proxy": true
     },
     "gke": {

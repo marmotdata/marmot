@@ -53,10 +53,18 @@ type Config struct {
 	// connected, Marmot sets both from the GitLab connection before every
 	// run.
 	InstanceURL string `json:"instance_url,omitempty" label:"GitLab URL" description:"Your GitLab instance, such as https://gitlab.example.com. Leave it empty for GitLab.com." show_when:"connection:unset"`
-	Token       string `json:"token,omitempty" label:"Access token" description:"A personal, group or project access token with the read_api scope." sensitive:"true" show_when:"connection:unset"`
-	// Connection is what "Connect to GitLab" stores. It is not a
-	// credential: Marmot trades it for an access token and sets Token.
+	Token       string `json:"token,omitempty" label:"Access token" description:"A personal, group or project access token with the read_api scope, or the api scope for tools that make changes." sensitive:"true" show_when:"connection:unset"`
+	// Connection is what "Connect to GitLab" stores, through GitLab's OAuth
+	// authorization at <instance>/oauth/authorize on GitLab.com or a
+	// self-managed instance, asking for read_api. It is not a credential:
+	// Marmot trades it for an OAuth access token and sets Token. It also
+	// keys the receipts open_issue returns, since it outlives the access
+	// tokens GitLab rotates.
 	Connection string `json:"connection,omitempty" label:"GitLab connection" description:"Set by Marmot when the pipeline is connected to GitLab." hidden:"true" sensitive:"true"`
+	// MarmotURL is the Marmot instance's public root URL, which Marmot sets
+	// on every call. It is not secret: what the tools post links to it. A
+	// value publicRoot rejects is treated as unset.
+	MarmotURL string `json:"marmot_url,omitempty" label:"Marmot URL" description:"Set by Marmot: the public root URL of the Marmot instance, which issues and comments the tools post link to" hidden:"true"`
 
 	Groups   []string `json:"groups,omitempty" label:"Groups" description:"Only catalogue these groups, by full path such as acme/data. Leave empty for the top-level groups you are a member of."`
 	Projects []string `json:"projects,omitempty" label:"Projects" description:"Only catalogue these projects, by full path such as acme/data/pipelines."`
@@ -72,6 +80,8 @@ type Config struct {
 	IncludeIssues        bool   `json:"include_issues" group:"What to include" label:"Issues" description:"Discover open issues." default:"true"`
 
 	MaxProjects int `json:"max_projects,omitempty" group:"Advanced" label:"Most projects" description:"Stop after this many projects in one run." default:"2000" validate:"omitempty,min=1,max=50000"`
+
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Limits on the changes tools may make. Tools run only in a runner that allows them." hidden:"true"`
 }
 
 // Example configuration for the plugin
@@ -110,7 +120,11 @@ func Meta() pluginsdk.Meta {
 // Source implements the GitLab plugin.
 type Source struct{}
 
-var _ pluginsdk.Source = (*Source)(nil)
+var (
+	_ pluginsdk.Source  = (*Source)(nil)
+	_ pluginsdk.Toolset = (*Source)(nil)
+	_ pluginsdk.Watcher = (*Source)(nil)
+)
 
 func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, *url.URL, error) {
 	config, err := pluginsdk.UnmarshalConfig[Config](rawConfig)
@@ -138,6 +152,9 @@ func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, *url.URL, error) {
 	}
 	if config.MaxProjects == 0 {
 		config.MaxProjects = defaultMaxProjects
+	}
+	if err := config.Tools.validate(); err != nil {
+		return nil, nil, err
 	}
 	return config, instance, nil
 }
