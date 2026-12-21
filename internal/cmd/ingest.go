@@ -623,170 +623,159 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 
 	plugin.FilterDiscoveryResult(result, rawConfig)
 
+	// The batch is sent after every successful discovery, as a scheduled run does, even with no assets: a glossary-only plugin sends terms alone, and a run that finds nothing at all withdraws what the pipeline described before.
 	if len(result.Assets) == 0 {
 		printWarning("No assets discovered")
-		summary := &plugin.RunSummary{
-			TotalEntities:   0,
-			DurationSeconds: int(discoveryTime.Seconds()),
-		}
-		_ = client.completeRun(ctx, CompleteRunRequest{
-			RunID:   ingestionRun.RunID,
-			Status:  plugin.StatusCompleted,
-			Summary: summary,
-		})
-		return nil
+	} else {
+		printSuccess(fmt.Sprintf("Discovered %d assets in %v", len(result.Assets), discoveryTime))
 	}
-
-	printSuccess(fmt.Sprintf("Discovered %d assets in %v", len(result.Assets), discoveryTime))
 
 	runSummary := &plugin.RunSummary{
 		TotalEntities: len(result.Assets) + len(result.Lineage) + len(result.Documentation),
 	}
 
-	if len(result.Assets) > 0 {
-		printStep("Syncing assets...")
+	printStep("Syncing assets...")
 
-		totalAssets := len(result.Assets)
-		assets := make([]CreateAssetRequest, 0, len(result.Assets))
+	totalAssets := len(result.Assets)
+	assets := make([]CreateAssetRequest, 0, len(result.Assets))
 
-		for i, asset := range result.Assets {
-			printProgress(fmt.Sprintf("Preparing assets (%d/%d)", i+1, totalAssets))
+	for i, asset := range result.Assets {
+		printProgress(fmt.Sprintf("Preparing assets (%d/%d)", i+1, totalAssets))
 
-			name := ""
-			if asset.Name != nil {
-				name = *asset.Name
-			}
-
-			schema := make(map[string]interface{})
-			for k, v := range asset.Schema {
-				schema[k] = v
-			}
-
-			sources := make([]AssetSource, len(asset.Sources))
-			for j, source := range asset.Sources {
-				sources[j] = AssetSource{
-					Name:       source.Name,
-					LastSyncAt: source.LastSyncAt,
-					Properties: source.Properties,
-					Priority:   source.Priority,
-				}
-			}
-
-			assets = append(assets, CreateAssetRequest{
-				Name:          name,
-				MRN:           asset.MRN,
-				PreviousMRNs:  asset.PreviousMRNs,
-				Type:          asset.Type,
-				Providers:     asset.Providers,
-				Description:   asset.Description,
-				Metadata:      asset.Metadata,
-				Schema:        schema,
-				Tags:          asset.Tags,
-				Sources:       sources,
-				ExternalLinks: convertExternalLinks(asset.ExternalLinks),
-				Terms:         asset.Terms,
-			})
+		name := ""
+		if asset.Name != nil {
+			name = *asset.Name
 		}
 
-		lineageBatch := make([]CreateLineageRequest, 0, len(result.Lineage))
-		for _, edge := range result.Lineage {
-			lineageBatch = append(lineageBatch, CreateLineageRequest{
-				Source:        edge.Source,
-				Target:        edge.Target,
-				Type:          edge.Type,
-				JobMRN:        edge.JobMRN,
-				ColumnLineage: edge.ColumnLineage,
-			})
+		schema := make(map[string]interface{})
+		for k, v := range asset.Schema {
+			schema[k] = v
 		}
 
-		documentation := make([]CreateDocRequest, 0, len(result.Documentation))
-		for _, doc := range result.Documentation {
-			documentation = append(documentation, CreateDocRequest{
-				AssetMRN: doc.MRN,
-				Content:  doc.Content,
-				Type:     doc.Source,
-			})
-		}
-
-		runHistory := make([]CreateRunHistoryRequest, 0)
-		for _, assetRuns := range result.RunHistory {
-			for _, event := range assetRuns.Runs {
-				runHistory = append(runHistory, CreateRunHistoryRequest{
-					AssetMRN:     assetRuns.AssetMRN,
-					RunID:        event.RunID,
-					JobNamespace: event.JobNamespace,
-					JobName:      event.JobName,
-					EventType:    event.EventType,
-					EventTime:    event.EventTime,
-					RunFacets:    event.RunFacets,
-					JobFacets:    event.JobFacets,
-				})
+		sources := make([]AssetSource, len(asset.Sources))
+		for j, source := range asset.Sources {
+			sources[j] = AssetSource{
+				Name:       source.Name,
+				LastSyncAt: source.LastSyncAt,
+				Properties: source.Properties,
+				Priority:   source.Priority,
 			}
 		}
 
-		glossaryTerms := make([]CreateGlossaryTermRequest, 0, len(result.GlossaryTerms))
-		for _, term := range result.GlossaryTerms {
-			glossaryTerms = append(glossaryTerms, CreateGlossaryTermRequest{
-				Name:        term.Name,
-				Definition:  term.Definition,
-				Description: term.Description,
-				Parent:      term.Parent,
-				Synonyms:    term.Synonyms,
-				Tags:        term.Tags,
-				Metadata:    term.Metadata,
-
-				RelatedTerms: term.RelatedTerms,
-				AssetMRNs:    term.AssetMRNs,
-			})
-		}
-
-		batchReq := BatchCreateRequest{
-			Assets:        assets,
-			Lineage:       lineageBatch,
-			Documentation: documentation,
-			Statistics:    statisticRequests(result.Statistics),
-			RunHistory:    runHistory,
-			GlossaryTerms: glossaryTerms,
-			ZoneBindings:  result.ZoneBindings,
-			Config:        maskedConfig,
-			PipelineName:  pipeline,
-			SourceName:    sourceName,
-			RunID:         ingestionRun.RunID,
-		}
-
-		printProgress("Syncing with server...")
-		assetResponse, err := client.batchCreateAssets(ctx, batchReq)
-		if err != nil {
-			clearProgress()
-			printError(fmt.Sprintf("Asset sync failed: %v", err))
-			_ = client.completeRun(ctx, CompleteRunRequest{
-				RunID:  ingestionRun.RunID,
-				Status: plugin.StatusFailed,
-				Error:  redactSecrets(err.Error()),
-			})
-			return err
-		}
-
-		processAssetResults(assetResponse.Assets, runSummary, overallSummary)
-		processLineageResults(assetResponse.Lineage, runSummary, overallSummary)
-		processDocumentationResults(assetResponse.Documentation, runSummary, overallSummary)
-		processGlossaryResult(assetResponse.Glossary, runSummary, overallSummary)
-
-		runSummary.AssetsDeleted = len(assetResponse.StaleEntitiesRemoved)
-		overallSummary.AssetsDeleted += runSummary.AssetsDeleted
-
-		for _, staleMRN := range assetResponse.StaleEntitiesRemoved {
-			printChange(symbolDelete, "asset", "", staleMRN, statusDeleted)
-		}
-		if n := len(assetResponse.StaleContributionsWithdrawn); n > 0 {
-			printWarning(fmt.Sprintf("%d assets this run no longer found were kept because another source still describes them", n))
-		}
-		for _, warning := range assetResponse.Warnings {
-			printWarning(warning)
-		}
-
-		printAssetSummary(runSummary, overallSummary)
+		assets = append(assets, CreateAssetRequest{
+			Name:          name,
+			MRN:           asset.MRN,
+			PreviousMRNs:  asset.PreviousMRNs,
+			Type:          asset.Type,
+			Providers:     asset.Providers,
+			Description:   asset.Description,
+			Metadata:      asset.Metadata,
+			Schema:        schema,
+			Tags:          asset.Tags,
+			Sources:       sources,
+			ExternalLinks: convertExternalLinks(asset.ExternalLinks),
+			Terms:         asset.Terms,
+		})
 	}
+
+	lineageBatch := make([]CreateLineageRequest, 0, len(result.Lineage))
+	for _, edge := range result.Lineage {
+		lineageBatch = append(lineageBatch, CreateLineageRequest{
+			Source:        edge.Source,
+			Target:        edge.Target,
+			Type:          edge.Type,
+			JobMRN:        edge.JobMRN,
+			ColumnLineage: edge.ColumnLineage,
+		})
+	}
+
+	documentation := make([]CreateDocRequest, 0, len(result.Documentation))
+	for _, doc := range result.Documentation {
+		documentation = append(documentation, CreateDocRequest{
+			AssetMRN: doc.MRN,
+			Content:  doc.Content,
+			Type:     doc.Source,
+		})
+	}
+
+	runHistory := make([]CreateRunHistoryRequest, 0)
+	for _, assetRuns := range result.RunHistory {
+		for _, event := range assetRuns.Runs {
+			runHistory = append(runHistory, CreateRunHistoryRequest{
+				AssetMRN:     assetRuns.AssetMRN,
+				RunID:        event.RunID,
+				JobNamespace: event.JobNamespace,
+				JobName:      event.JobName,
+				EventType:    event.EventType,
+				EventTime:    event.EventTime,
+				RunFacets:    event.RunFacets,
+				JobFacets:    event.JobFacets,
+			})
+		}
+	}
+
+	glossaryTerms := make([]CreateGlossaryTermRequest, 0, len(result.GlossaryTerms))
+	for _, term := range result.GlossaryTerms {
+		glossaryTerms = append(glossaryTerms, CreateGlossaryTermRequest{
+			Name:        term.Name,
+			Definition:  term.Definition,
+			Description: term.Description,
+			Parent:      term.Parent,
+			Synonyms:    term.Synonyms,
+			Tags:        term.Tags,
+			Metadata:    term.Metadata,
+
+			RelatedTerms: term.RelatedTerms,
+			AssetMRNs:    term.AssetMRNs,
+		})
+	}
+
+	batchReq := BatchCreateRequest{
+		Assets:        assets,
+		Lineage:       lineageBatch,
+		Documentation: documentation,
+		Statistics:    statisticRequests(result.Statistics),
+		RunHistory:    runHistory,
+		GlossaryTerms: glossaryTerms,
+		ZoneBindings:  result.ZoneBindings,
+		Config:        maskedConfig,
+		PipelineName:  pipeline,
+		SourceName:    sourceName,
+		RunID:         ingestionRun.RunID,
+	}
+
+	printProgress("Syncing with server...")
+	assetResponse, err := client.batchCreateAssets(ctx, batchReq)
+	if err != nil {
+		clearProgress()
+		printError(fmt.Sprintf("Asset sync failed: %v", err))
+		_ = client.completeRun(ctx, CompleteRunRequest{
+			RunID:  ingestionRun.RunID,
+			Status: plugin.StatusFailed,
+			Error:  redactSecrets(err.Error()),
+		})
+		return err
+	}
+
+	processAssetResults(assetResponse.Assets, runSummary, overallSummary)
+	processLineageResults(assetResponse.Lineage, runSummary, overallSummary)
+	processDocumentationResults(assetResponse.Documentation, runSummary, overallSummary)
+	processGlossaryResult(assetResponse.Glossary, runSummary, overallSummary)
+
+	runSummary.AssetsDeleted = len(assetResponse.StaleEntitiesRemoved)
+	overallSummary.AssetsDeleted += runSummary.AssetsDeleted
+
+	for _, staleMRN := range assetResponse.StaleEntitiesRemoved {
+		printChange(symbolDelete, "asset", "", staleMRN, statusDeleted)
+	}
+	if n := len(assetResponse.StaleContributionsWithdrawn); n > 0 {
+		printWarning(fmt.Sprintf("%d assets this run no longer found were kept because another source still describes them", n))
+	}
+	for _, warning := range assetResponse.Warnings {
+		printWarning(warning)
+	}
+
+	printAssetSummary(runSummary, overallSummary)
 
 	totalTime := time.Since(startTime)
 	runSummary.DurationSeconds = int(totalTime.Seconds())
