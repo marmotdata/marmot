@@ -243,6 +243,12 @@ export const plugins: Plugin[] = [
     icon: "logos:discord-icon",
   },
   {
+    id: "discourse",
+    name: "Discourse",
+    description: "Discover categories, tags, groups and wiki or pinned topics from a Discourse forum, with each topic's first post as documentation",
+    icon: "simple-icons:discourse",
+  },
+  {
     id: "doris",
     name: "Doris",
     description: "Discover databases, tables, views and materialized views from Apache Doris clusters",

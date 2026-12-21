@@ -1623,6 +1623,19 @@
         "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
       ],
       "notes": "real Mattermost Team Edition (0.5 GB image) on Postgres, about 250 MB resident; seeded with mmctl --local (no shell in the image); tools and the message_posted trigger run for real through fixture/toolcall"
+    },
+    "discourse": {
+      "group": "saas-files",
+      "tier": "A",
+      "family": "discourse",
+      "gate": false,
+      "mem_mb": 1500,
+      "images": [
+        "discourse/discourse@sha256:d86b952cf8ac526b0a2f760dc1ef9db8745232748a11e40b0f0d2a86ce5672dd # discourse/discourse:2026.12.0-latest",
+        "pgvector/pgvector@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d # pgvector/pgvector:pg18",
+        "redis@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a # redis:8.12.2"
+      ],
+      "notes": "heavy; periodic: real Discourse (official image, 1.6 GB, ready in about 70 s with one web worker) on pgvector Postgres and Redis, about 1.1 GB resident; accounts and API keys by rails runner, the rest seeded through the REST API; tools and the topic_created trigger run for real through fixture/toolcall"
     }
   },
   "suites": {

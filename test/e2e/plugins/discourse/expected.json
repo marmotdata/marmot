@@ -1,0 +1,366 @@
+{
+  "plugin": "discourse",
+  "trace": [
+    "Written 2026-12-21 from fixture/setup.rb, discourse_test.go seed and plugins/discourse/discourse before the first run (R-TEST-3).",
+    "Config: url http://${HOST} (127.0.0.1 and the published port), api_key the read-only key setup.rb binds to marmot, no api_username, topic_categories [engineering/runbooks], topic_tags [deploy], group_members true; parseConfig defaults wiki_topics, pinned_topics, include_content, include_links, include_tags and include_groups to true, restricted_topics false, max_group_members 50, max_topics 5000.",
+    "MRNs: forum.mrn = AssetMRN(type, Discourse, host, id or name) with the run's zone; the host 127.0.0.1:<port> holds dots, so mrn quotes it. Categories, the tag group and topics by Discourse ID (the test reads them from the create answers), tags and groups by name.",
+    "readCategories: GET /site.json lists the three categories Discourse seeds on a fresh database, ids 1 Site Feedback, 2 Staff (read_restricted) and 3 General, whose description_text comes from config/locales/server.en.yml meta_, staff_ and general_category_description in the pinned image, then the seeded Engineering (description set on create), Runbooks (parent Engineering, no description) and Leadership (permissions staff only, so read_restricted, no description). categoryAsset: category_id, slug, read_restricted, url = base/c/<ref>/<id> with ref parent/child for Runbooks, parent = the parent's name; description = description_text.",
+    "readTags: GET /tags.json lists deploy and orders (from the topics) and payments (created by the Services tag group); none is pm_only; no descriptions. GET /tag_groups.json gives Services with tags orders and payments, no parent tag, one_per_topic false. tag asset metadata tag and url base/tag/<name>; tag group metadata tag_group_id and one_per_topic.",
+    "readGroups: GET /groups.json; automatic groups (admins, trust levels and so on) are skipped, leaving oncall (POST /admin/groups.json: full_name On call, visibility_level 0 = public, bio_raw The on-call rota.). group_members is on and can_see_members is true for the admin-bound key, so /groups/oncall/members.json lists ada (name Ada Lovelace) and marmot (name Marmot Bot), sorted. Description is the first paragraph of bio_cooked.",
+    "readTopics: search in:wiki in:first finds HANDBOOK and PLANNING (wiki set by PUT /posts/<id>/wiki); search in:pinned finds WELCOME (pinned until 2099) and the category definition topics, which are skipped; setup.rb unpinned Discourse's welcome topic. /site/banner.json gives BANNER. listCategory engineering/runbooks lists DEPLOY (tags deploy, orders) and SCRATCH (no tags), and topic_tags [deploy] keeps DEPLOY only. keep: PLANNING is in read-restricted Leadership and restricted_topics is false; LUNCH is neither wiki nor pinned nor in a topic category; the private message is never listed or searched by in:wiki/in:pinned and would fail archetype anyway.",
+    "topicAsset: topic_id, title, category name, category_id, wiki (first post), pinned (pinned_at set or pinned globally; make-banner sets neither), banner (archetype banner), closed false, archived false, tags sorted when any, created_at (timestamp, volatile), url base/t/<slug>/<id> with Discourse's slugs of the titles; description = first paragraph of the first post's cooked HTML, which drops the bold markup.",
+    "Lineage: Engineering CONTAINS Runbooks; Services CONTAINS orders and payments; each topic's category CONTAINS it; each catalogued tag CONTAINS its topics; HANDBOOK links to /t/deploying-the-orders-service/DEPLOY (relative) and http://${HOST}/t/WELCOME (absolute, same host), so REFERENCES both; its link to LUNCH points at an uncatalogued topic, so no edge. 15 assets and 12 edges, no tags.",
+    "Documentation: the four topics' first posts as Markdown; Ada's reply to HANDBOOK is post 2 and never read into anything.",
+    "Removal: DELETE /t/DEPLOY.json; search and the Runbooks list no longer return it, so the run withdraws its asset and edges; deploy stays in /tags.json.",
+    "Break: PUT /posts/<HANDBOOK first post>/wiki false before the first run, so HANDBOOK, its documentation and its four edges are missing."
+  ],
+  "run": {
+    "assets_created": 15,
+    "lineage_created": 12
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".1",
+      "type": "Category",
+      "name": "Site Feedback",
+      "providers": [
+        "Discourse"
+      ],
+      "description": "Discussion about this site, its organization, how it works, and how we can improve it.",
+      "tags": [],
+      "metadata": {
+        "category_id": 1,
+        "slug": "site-feedback",
+        "read_restricted": false,
+        "url": "${BASE}/c/site-feedback/1"
+      }
+    },
+    {
+      "mrn": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".2",
+      "type": "Category",
+      "name": "Staff",
+      "providers": [
+        "Discourse"
+      ],
+      "description": "Private category for staff discussions. Topics are only visible to admins and moderators.",
+      "tags": [],
+      "metadata": {
+        "category_id": 2,
+        "slug": "staff",
+        "read_restricted": true,
+        "url": "${BASE}/c/staff/2"
+      }
+    },
+    {
+      "mrn": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".3",
+      "type": "Category",
+      "name": "General",
+      "providers": [
+        "Discourse"
+      ],
+      "description": "Create topics here that don’t fit into any other existing category.",
+      "tags": [],
+      "metadata": {
+        "category_id": 3,
+        "slug": "general",
+        "read_restricted": false,
+        "url": "${BASE}/c/general/3"
+      }
+    },
+    {
+      "mrn": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".${ENGINEERING}",
+      "type": "Category",
+      "name": "Engineering",
+      "providers": [
+        "Discourse"
+      ],
+      "description": "How the engineering team builds and runs things.",
+      "tags": [],
+      "metadata": {
+        "category_id": ${ENGINEERING},
+        "slug": "engineering",
+        "read_restricted": false,
+        "url": "${BASE}/c/engineering/${ENGINEERING}"
+      }
+    },
+    {
+      "mrn": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".${RUNBOOKS}",
+      "type": "Category",
+      "name": "Runbooks",
+      "providers": [
+        "Discourse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "category_id": ${RUNBOOKS},
+        "slug": "runbooks",
+        "read_restricted": false,
+        "url": "${BASE}/c/engineering/runbooks/${RUNBOOKS}",
+        "parent": "Engineering"
+      }
+    },
+    {
+      "mrn": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".${LEADERSHIP}",
+      "type": "Category",
+      "name": "Leadership",
+      "providers": [
+        "Discourse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "category_id": ${LEADERSHIP},
+        "slug": "leadership",
+        "read_restricted": true,
+        "url": "${BASE}/c/leadership/${LEADERSHIP}"
+      }
+    },
+    {
+      "mrn": "mrn://asset/tag/discourse@${ZONE}/\"${HOST}\".deploy",
+      "type": "Tag",
+      "name": "deploy",
+      "providers": [
+        "Discourse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "tag": "deploy",
+        "url": "${BASE}/tag/deploy"
+      }
+    },
+    {
+      "mrn": "mrn://asset/tag/discourse@${ZONE}/\"${HOST}\".orders",
+      "type": "Tag",
+      "name": "orders",
+      "providers": [
+        "Discourse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "tag": "orders",
+        "url": "${BASE}/tag/orders"
+      }
+    },
+    {
+      "mrn": "mrn://asset/tag/discourse@${ZONE}/\"${HOST}\".payments",
+      "type": "Tag",
+      "name": "payments",
+      "providers": [
+        "Discourse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "tag": "payments",
+        "url": "${BASE}/tag/payments"
+      }
+    },
+    {
+      "mrn": "mrn://asset/tag-group/discourse@${ZONE}/\"${HOST}\".${SERVICES}",
+      "type": "Tag Group",
+      "name": "Services",
+      "providers": [
+        "Discourse"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "tag_group_id": ${SERVICES},
+        "one_per_topic": false
+      }
+    },
+    {
+      "mrn": "mrn://asset/group/discourse@${ZONE}/\"${HOST}\".oncall",
+      "type": "Group",
+      "name": "oncall",
+      "providers": [
+        "Discourse"
+      ],
+      "description": "The on-call rota.",
+      "tags": [],
+      "metadata": {
+        "group_id": ${ONCALL},
+        "group": "oncall",
+        "full_name": "On call",
+        "visibility": "public",
+        "members": [
+          "Ada Lovelace",
+          "Marmot Bot"
+        ],
+        "url": "${BASE}/g/oncall"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "type": "Topic",
+      "name": "Deploying the orders service",
+      "providers": [
+        "Discourse"
+      ],
+      "description": "How to deploy the orders service with the deploy script.",
+      "tags": [],
+      "metadata": {
+        "topic_id": ${DEPLOY},
+        "title": "Deploying the orders service",
+        "category": "Runbooks",
+        "category_id": ${RUNBOOKS},
+        "wiki": false,
+        "pinned": false,
+        "banner": false,
+        "closed": false,
+        "archived": false,
+        "url": "${BASE}/t/deploying-the-orders-service/${DEPLOY}",
+        "tags": [
+          "deploy",
+          "orders"
+        ]
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${HANDBOOK}",
+      "type": "Topic",
+      "name": "Orders service handbook",
+      "providers": [
+        "Discourse"
+      ],
+      "description": "The orders service takes payments and hands them to billing.",
+      "tags": [],
+      "metadata": {
+        "topic_id": ${HANDBOOK},
+        "title": "Orders service handbook",
+        "category": "Engineering",
+        "category_id": ${ENGINEERING},
+        "wiki": true,
+        "pinned": false,
+        "banner": false,
+        "closed": false,
+        "archived": false,
+        "url": "${BASE}/t/orders-service-handbook/${HANDBOOK}",
+        "tags": [
+          "orders"
+        ]
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${WELCOME}",
+      "type": "Topic",
+      "name": "Welcome to the engineering forum",
+      "providers": [
+        "Discourse"
+      ],
+      "description": "Read this before you post anything here.",
+      "tags": [],
+      "metadata": {
+        "topic_id": ${WELCOME},
+        "title": "Welcome to the engineering forum",
+        "category": "Engineering",
+        "category_id": ${ENGINEERING},
+        "wiki": false,
+        "pinned": true,
+        "banner": false,
+        "closed": false,
+        "archived": false,
+        "url": "${BASE}/t/welcome-to-the-engineering-forum/${WELCOME}"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    },
+    {
+      "mrn": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${BANNER}",
+      "type": "Topic",
+      "name": "Maintenance window on Saturday",
+      "providers": [
+        "Discourse"
+      ],
+      "description": "The forum is read-only on Saturday morning.",
+      "tags": [],
+      "metadata": {
+        "topic_id": ${BANNER},
+        "title": "Maintenance window on Saturday",
+        "category": "General",
+        "category_id": 3,
+        "wiki": false,
+        "pinned": false,
+        "banner": true,
+        "closed": false,
+        "archived": false,
+        "url": "${BASE}/t/maintenance-window-on-saturday/${BANNER}"
+      },
+      "volatile_metadata": {
+        "created_at": "timestamp"
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".${ENGINEERING}",
+      "target": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".${RUNBOOKS}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/tag-group/discourse@${ZONE}/\"${HOST}\".${SERVICES}",
+      "target": "mrn://asset/tag/discourse@${ZONE}/\"${HOST}\".orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/tag-group/discourse@${ZONE}/\"${HOST}\".${SERVICES}",
+      "target": "mrn://asset/tag/discourse@${ZONE}/\"${HOST}\".payments",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".${RUNBOOKS}",
+      "target": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/tag/discourse@${ZONE}/\"${HOST}\".deploy",
+      "target": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/tag/discourse@${ZONE}/\"${HOST}\".orders",
+      "target": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".${ENGINEERING}",
+      "target": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${HANDBOOK}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/tag/discourse@${ZONE}/\"${HOST}\".orders",
+      "target": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${HANDBOOK}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${HANDBOOK}",
+      "target": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${DEPLOY}",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${HANDBOOK}",
+      "target": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${WELCOME}",
+      "type": "REFERENCES"
+    },
+    {
+      "source": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".${ENGINEERING}",
+      "target": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${WELCOME}",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/category/discourse@${ZONE}/\"${HOST}\".3",
+      "target": "mrn://asset/topic/discourse@${ZONE}/\"${HOST}\".${BANNER}",
+      "type": "CONTAINS"
+    }
+  ]
+}

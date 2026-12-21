@@ -1,0 +1,53 @@
+# The forum the discourse plugin test seeds and discovers: Discourse's official image on PostgreSQL with pgvector (its schema loads the vector extension) and Redis. The image loads its schema on first boot; assets are not precompiled because the test only uses the JSON API. fixture/setup.rb bootstraps the accounts and API keys with rails runner, and the test seeds the rest through the REST API. The hostname is fixed, so the links Discourse writes are the same whatever host port the run publishes. API rate limits are raised so seeding and three runs do not wait on them; the plugin's handling of 429 is covered by its unit tests. Pinned by digest; the tag is a note.
+services:
+  postgres:
+    image: pgvector/pgvector@sha256:63e9cea029fb69c2afb405eadc3e39e40d0619028d7745d203c04fd3352d3f2d # pgvector/pgvector:pg18 (PostgreSQL 18.7)
+    environment:
+      POSTGRES_USER: discourse
+      POSTGRES_PASSWORD: discourse
+      POSTGRES_DB: discourse
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U discourse -d discourse"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+  redis:
+    image: redis@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a # redis:8.12.2
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+  discourse:
+    image: discourse/discourse@sha256:d86b952cf8ac526b0a2f760dc1ef9db8745232748a11e40b0f0d2a86ce5672dd # discourse/discourse:2026.12.0-latest
+    environment:
+      DISCOURSE_HOSTNAME: forum.e2e.test
+      DISCOURSE_DEVELOPER_EMAILS: marmot@private.e2e.test
+      DISCOURSE_DB_HOST: postgres
+      DISCOURSE_DB_USERNAME: discourse
+      DISCOURSE_DB_PASSWORD: discourse
+      DISCOURSE_DB_NAME: discourse
+      DISCOURSE_REDIS_HOST: redis
+      DISCOURSE_MAX_ADMIN_API_REQS_PER_MINUTE: "6000"
+      DISCOURSE_MAX_USER_API_REQS_PER_MINUTE: "6000"
+      DISCOURSE_MAX_REQS_PER_IP_MODE: "none"
+      PRECOMPILE_ON_BOOT: "0"
+      UNICORN_WORKERS: "1"
+      UNICORN_SIDEKIQS: "1"
+    volumes:
+      - ./fixture:/fixture:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1::80"
+    mem_limit: 1400m
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/srv/status"]
+      interval: 5s
+      timeout: 5s
+      retries: 90
