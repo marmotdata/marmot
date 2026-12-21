@@ -118,9 +118,12 @@ jobs:
       # Only the binaries are wanted: the steps below push and sign them, and
       # every plugin sets release.disable. Building keeps GoReleaser out of the
       # git tag entirely, which a plugin tag could never satisfy anyway.
+      # GORELEASER_CURRENT_TAG stops GoReleaser reading the tags on the commit, which fails when another plugin's tag points at the same commit.
       - name: Run GoReleaser
         if: steps.cgo.outputs.cgo != 'true'
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        env:
+          GORELEASER_CURRENT_TAG: v${{ steps.meta.outputs.version }}
         with:
           version: "v2.20.6"
           args: build --clean --snapshot
@@ -134,6 +137,7 @@ jobs:
           docker run --rm \
             -e CGO_ENABLED=1 \
             -e GOTOOLCHAIN="$(go env GOVERSION)" \
+            -e GORELEASER_CURRENT_TAG="v${{ steps.meta.outputs.version }}" \
             -v "$PWD:/workspace" \
             -w "/workspace/${{ steps.meta.outputs.workdir }}" \
             --entrypoint /bin/sh \
