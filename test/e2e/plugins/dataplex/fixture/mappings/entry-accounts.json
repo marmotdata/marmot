@@ -1,0 +1,46 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/us/entryGroups/crm/entries/accounts",
+    "queryParameters": {
+      "$alt": {
+        "equalTo": "json;enum-encoding=int"
+      },
+      "view": {
+        "equalTo": "4"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "name": "projects/e2e-project/locations/us/entryGroups/crm/entries/accounts",
+      "entryType": "projects/e2e-project/locations/global/entryTypes/crm-object",
+      "fullyQualifiedName": "custom:crm.accounts",
+      "createTime": "2026-11-02T09:00:00Z",
+      "updateTime": "2026-11-02T09:00:00Z",
+      "entrySource": {
+        "displayName": "CRM accounts",
+        "createTime": "2026-11-02T09:00:00Z",
+        "updateTime": "2026-11-02T09:00:00Z",
+        "system": "crm",
+        "description": "Customer accounts kept in the CRM"
+      },
+      "aspects": {
+        "dataplex-types.global.generic": {
+          "aspectType": "projects/dataplex-types/locations/global/aspectTypes/generic",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "data": {
+            "type": "table",
+            "system": "crm"
+          }
+        }
+      }
+    }
+  }
+}

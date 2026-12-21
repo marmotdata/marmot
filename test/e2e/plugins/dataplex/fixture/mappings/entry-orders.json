@@ -1,0 +1,176 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/us/entryGroups/@bigquery/entries/bigquery.googleapis.com/projects/e2e-project/datasets/sales/tables/orders",
+    "queryParameters": {
+      "$alt": {
+        "equalTo": "json;enum-encoding=int"
+      },
+      "view": {
+        "equalTo": "4"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "name": "projects/e2e-project/locations/us/entryGroups/@bigquery/entries/bigquery.googleapis.com/projects/e2e-project/datasets/sales/tables/orders",
+      "entryType": "projects/dataplex-types/locations/global/entryTypes/bigquery-table",
+      "fullyQualifiedName": "bigquery:e2e-project.sales.orders",
+      "createTime": "2026-11-02T09:00:00Z",
+      "updateTime": "2026-11-02T09:00:00Z",
+      "parentEntry": "projects/e2e-project/locations/us/entryGroups/@bigquery/entries/bigquery.googleapis.com/projects/e2e-project/datasets/sales",
+      "entrySource": {
+        "displayName": "orders",
+        "createTime": "2026-11-02T09:00:00Z",
+        "updateTime": "2026-11-02T09:00:00Z",
+        "system": "BigQuery",
+        "platform": "GCP",
+        "resource": "//bigquery.googleapis.com/projects/e2e-project/datasets/sales/tables/orders",
+        "description": "BigQuery table orders",
+        "location": "us",
+        "labels": {
+          "env": "prod",
+          "db_password": "hunter2-e2e"
+        }
+      },
+      "aspects": {
+        "dataplex-types.global.schema": {
+          "aspectType": "projects/dataplex-types/locations/global/aspectTypes/schema",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "data": {
+            "fields": [
+              {
+                "name": "order_id",
+                "dataType": "INT64",
+                "metadataType": "NUMBER",
+                "mode": "REQUIRED",
+                "description": "Order key"
+              },
+              {
+                "name": "amount",
+                "dataType": "NUMERIC",
+                "metadataType": "NUMBER",
+                "mode": "NULLABLE"
+              },
+              {
+                "name": "customer_email",
+                "dataType": "STRING",
+                "metadataType": "STRING",
+                "mode": "NULLABLE"
+              },
+              {
+                "name": "shipping",
+                "dataType": "RECORD",
+                "metadataType": "STRUCT",
+                "mode": "NULLABLE",
+                "fields": [
+                  {
+                    "name": "city",
+                    "dataType": "STRING",
+                    "metadataType": "STRING",
+                    "mode": "NULLABLE"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "dataplex-types.global.descriptions": {
+          "aspectType": "projects/dataplex-types/locations/global/aspectTypes/descriptions",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "data": {
+            "description": "Orders from the descriptions aspect",
+            "fields": [
+              {
+                "name": "amount",
+                "description": "Order total in GBP"
+              }
+            ],
+            "userManaged": true
+          }
+        },
+        "dataplex-types.global.overview": {
+          "aspectType": "projects/dataplex-types/locations/global/aspectTypes/overview",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "data": {
+            "content": "<p>One row per order.</p><p>Loaded &amp; checked nightly.</p>",
+            "contentType": "HTML"
+          }
+        },
+        "dataplex-types.global.contacts": {
+          "aspectType": "projects/dataplex-types/locations/global/aspectTypes/contacts",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "data": {
+            "identities": [
+              {
+                "role": "owner",
+                "name": "Jane Doe",
+                "id": "jane.doe@example.com"
+              },
+              {
+                "role": "steward",
+                "name": "Data Ops <data-ops@example.com>",
+                "id": "data-ops@example.com"
+              },
+              {
+                "role": "producer",
+                "name": "loader@e2e-project.iam.gserviceaccount.com"
+              }
+            ]
+          }
+        },
+        "dataplex-types.global.usage": {
+          "aspectType": "projects/dataplex-types/locations/global/aspectTypes/usage",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "data": {
+            "metrics": [
+              {
+                "name": "query_count",
+                "value": 4242
+              }
+            ]
+          }
+        },
+        "dataplex-types.global.storage": {
+          "aspectType": "projects/dataplex-types/locations/global/aspectTypes/storage",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "data": {
+            "numRows": 98765,
+            "sizeBytes": 123456789
+          }
+        },
+        "123456789.us.data-classification": {
+          "aspectType": "projects/123456789/locations/us/aspectTypes/data-classification",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "data": {
+            "level": "internal",
+            "reviewed": true,
+            "api_token": "tok-e2e-123",
+            "notes": "jdbc:postgresql://loader:s3cret-e2e@db.internal/shop"
+          }
+        },
+        "123456789.us.data-classification@Schema.customer_email": {
+          "aspectType": "projects/123456789/locations/us/aspectTypes/data-classification",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "data": {
+            "level": "confidential"
+          },
+          "path": "Schema.customer_email"
+        }
+      }
+    }
+  }
+}

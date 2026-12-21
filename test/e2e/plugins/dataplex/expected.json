@@ -1,0 +1,291 @@
+{
+  "plugin": "dataplex",
+  "trace": [
+    "Fixture: fixture/mappings; config project_ids [e2e-project], locations [us], endpoint ${BASE}, disable_auth, attach_only false, zone ${ZONE}, system_zones {e2e-project: ${ZONE}, gcs: ${ZONE}}; every other setting at its default (source.go Config: include_glossary, include_lineage, include_processes true)",
+    "discover.go readLocation: entrygroups.json lists @bigquery, @cloud_storage, @dataplex and crm; @dataplex is skipped (dataplexGroup), the rest are read in sorted order; @bigquery entries come over two pages (page-2 token); each entry is read again with view=4 (client.go getEntry, EntryView_ALL)",
+    "mrn.go place: bigquery:e2e-project.sales -> Dataset [e2e-project, sales] under BigQuery (projection bigquery GroupPath); bigquery:e2e-project.sales.orders and daily_revenue -> Table [e2e-project, sales, table] (entry type bigquery-table is not a view); gcs:<bucket> -> Bucket under GCS; system_zones maps project e2e-project and system gcs onto ${ZONE} (discover.go nativeMRN). orders lands on the MRN test/e2e/plugins/bigquery/expected.json gives e2e-project.sales.orders",
+    "discover.go entryAsset: name from entrySource.displayName; description from the overview aspect (HTML turned to text, htmlToText; MARKDOWN kept as is), else the descriptions aspect, else entrySource.description; orders has an overview, so 'Orders from the descriptions aspect' and 'BigQuery table orders' are not used; owners = contacts identity names with addresses cut out (contactNames): Jane Doe, 'Data Ops <data-ops@example.com>' -> Data Ops, the service account address is dropped, ids never read; dataplex {entry_name, entry_type, entry_group, project, location, fully_qualified_name, system, platform, resource, labels without db_password, aspects: custom aspects by type id without api_token and the URL holding a password, the Schema.customer_email column aspect left out}; usage and storage are Dataplex system aspects and are dropped (systemAspectTypes); entrySource.location is not recorded",
+    "discover.go columns: schema aspect fields with nested shipping.city, is_nullable false only for mode REQUIRED, description from the field or else the descriptions aspect (amount)",
+    "discover.go entryGroupAsset: crm is a custom group -> EntryGroup [e2e-project, us, crm] under Dataplex in the pipeline zone, name displayName, labels without api_token, CONTAINS to its entry; custom:crm.accounts does not place -> type from the generic aspect (table -> Table), [e2e-project, us, crm, accounts]",
+    "discover.go linkParents: CONTAINS from the dataset entry (parentEntry) to each table",
+    "lineage.go buildLineage: searchLinks per entry fqn in projects/e2e-project/locations/us; only daily_revenue has links (l1 table-level, l2 amount -> total); batchSearchLinkProcesses gives process e2e-daily-revenue for both; getProcess -> Process [e2e-project, us, e2e-daily-revenue] named by displayName, origin BIGQUERY, attributes not read; FEEDS orders -> process, PRODUCES process -> daily_revenue, DEPENDS_ON orders -> daily_revenue with column lineage amount -> total (its job, the process, is not in the expectation format)",
+    "Glossary (asserted in the test, not here): Commerce; Commerce.Sales under Commerce; Commerce.Order under Commerce.Sales, linked to orders (definition link on Schema.order_id); Commerce.Revenue under Commerce, linked to orders and daily_revenue, related to Commerce.Order",
+    "Removal: fixture/remove stops listing the e2e-archive bucket entry; web/docs/docs/MRNs/index.md says an asset the pipeline stops seeing is withdrawn, so its asset is deleted"
+  ],
+  "assets": [
+    {
+      "mrn": "mrn://asset/dataset/bigquery@${ZONE}/e2e-project.sales",
+      "type": "Dataset",
+      "name": "sales",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "dataplex": {
+          "entry_name": "projects/e2e-project/locations/us/entryGroups/@bigquery/entries/bigquery.googleapis.com/projects/e2e-project/datasets/sales",
+          "entry_type": "projects/dataplex-types/locations/global/entryTypes/bigquery-dataset",
+          "entry_group": "@bigquery",
+          "project": "e2e-project",
+          "location": "us",
+          "fully_qualified_name": "bigquery:e2e-project.sales",
+          "resource": "//bigquery.googleapis.com/projects/e2e-project/datasets/sales",
+          "system": "BigQuery",
+          "platform": "GCP"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.daily_revenue",
+      "type": "Table",
+      "name": "daily_revenue",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "dataplex": {
+          "entry_name": "projects/e2e-project/locations/us/entryGroups/@bigquery/entries/bigquery.googleapis.com/projects/e2e-project/datasets/sales/tables/daily_revenue",
+          "entry_type": "projects/dataplex-types/locations/global/entryTypes/bigquery-table",
+          "entry_group": "@bigquery",
+          "project": "e2e-project",
+          "location": "us",
+          "fully_qualified_name": "bigquery:e2e-project.sales.daily_revenue",
+          "resource": "//bigquery.googleapis.com/projects/e2e-project/datasets/sales/tables/daily_revenue",
+          "system": "BigQuery",
+          "platform": "GCP"
+        }
+      },
+      "columns": [
+        {
+          "column_name": "day",
+          "data_type": "DATE",
+          "is_nullable": false
+        },
+        {
+          "column_name": "total",
+          "data_type": "NUMERIC",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": [
+        "BigQuery"
+      ],
+      "description": "One row per order.\nLoaded & checked nightly.",
+      "tags": [],
+      "metadata": {
+        "dataplex": {
+          "entry_name": "projects/e2e-project/locations/us/entryGroups/@bigquery/entries/bigquery.googleapis.com/projects/e2e-project/datasets/sales/tables/orders",
+          "entry_type": "projects/dataplex-types/locations/global/entryTypes/bigquery-table",
+          "entry_group": "@bigquery",
+          "project": "e2e-project",
+          "location": "us",
+          "fully_qualified_name": "bigquery:e2e-project.sales.orders",
+          "resource": "//bigquery.googleapis.com/projects/e2e-project/datasets/sales/tables/orders",
+          "labels": {
+            "env": "prod"
+          },
+          "aspects": {
+            "data-classification": {
+              "level": "internal",
+              "reviewed": true
+            }
+          },
+          "system": "BigQuery",
+          "platform": "GCP"
+        },
+        "owners": [
+          "Data Ops",
+          "Jane Doe"
+        ]
+      },
+      "columns": [
+        {
+          "column_name": "order_id",
+          "data_type": "INT64",
+          "is_nullable": false,
+          "description": "Order key"
+        },
+        {
+          "column_name": "amount",
+          "data_type": "NUMERIC",
+          "is_nullable": true,
+          "description": "Order total in GBP"
+        },
+        {
+          "column_name": "customer_email",
+          "data_type": "STRING",
+          "is_nullable": true
+        },
+        {
+          "column_name": "shipping",
+          "data_type": "RECORD",
+          "is_nullable": true
+        },
+        {
+          "column_name": "shipping.city",
+          "data_type": "STRING",
+          "is_nullable": true
+        }
+      ]
+    },
+    {
+      "mrn": "mrn://asset/bucket/gcs@${ZONE}/e2e-raw",
+      "type": "Bucket",
+      "name": "e2e-raw",
+      "providers": [
+        "GCS"
+      ],
+      "description": "Raw landing files, kept 30 days.",
+      "tags": [],
+      "metadata": {
+        "dataplex": {
+          "entry_name": "projects/e2e-project/locations/us/entryGroups/@cloud_storage/entries/storage.googleapis.com/projects/e2e-project/buckets/e2e-raw",
+          "entry_type": "projects/dataplex-types/locations/global/entryTypes/storage-bucket",
+          "entry_group": "@cloud_storage",
+          "project": "e2e-project",
+          "location": "us",
+          "fully_qualified_name": "gcs:e2e-raw",
+          "system": "CLOUD_STORAGE",
+          "platform": "GCP",
+          "resource": "//storage.googleapis.com/projects/_/buckets/e2e-raw"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/bucket/gcs@${ZONE}/e2e-archive",
+      "type": "Bucket",
+      "name": "e2e-archive",
+      "providers": [
+        "GCS"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "dataplex": {
+          "entry_name": "projects/e2e-project/locations/us/entryGroups/@cloud_storage/entries/storage.googleapis.com/projects/e2e-project/buckets/e2e-archive",
+          "entry_type": "projects/dataplex-types/locations/global/entryTypes/storage-bucket",
+          "entry_group": "@cloud_storage",
+          "project": "e2e-project",
+          "location": "us",
+          "fully_qualified_name": "gcs:e2e-archive",
+          "system": "CLOUD_STORAGE",
+          "platform": "GCP",
+          "resource": "//storage.googleapis.com/projects/_/buckets/e2e-archive"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/entrygroup/dataplex@${ZONE}/e2e-project.us.crm",
+      "type": "EntryGroup",
+      "name": "CRM",
+      "providers": [
+        "Dataplex"
+      ],
+      "description": "Entries for the CRM system",
+      "tags": [],
+      "metadata": {
+        "dataplex": {
+          "entry_name": "projects/e2e-project/locations/us/entryGroups/crm",
+          "entry_group": "crm",
+          "project": "e2e-project",
+          "location": "us",
+          "labels": {
+            "team": "sales"
+          }
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/dataplex@${ZONE}/e2e-project.us.crm.accounts",
+      "type": "Table",
+      "name": "CRM accounts",
+      "providers": [
+        "Dataplex"
+      ],
+      "description": "Customer accounts kept in the CRM",
+      "tags": [],
+      "metadata": {
+        "dataplex": {
+          "entry_name": "projects/e2e-project/locations/us/entryGroups/crm/entries/accounts",
+          "entry_type": "projects/e2e-project/locations/global/entryTypes/crm-object",
+          "entry_group": "crm",
+          "project": "e2e-project",
+          "location": "us",
+          "fully_qualified_name": "custom:crm.accounts",
+          "system": "crm"
+        }
+      }
+    },
+    {
+      "mrn": "mrn://asset/process/dataplex@${ZONE}/e2e-project.us.e2e-daily-revenue",
+      "type": "Process",
+      "name": "daily revenue rollup",
+      "providers": [
+        "Dataplex"
+      ],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "dataplex": {
+          "process": "projects/123456789/locations/us/processes/e2e-daily-revenue",
+          "project": "e2e-project",
+          "location": "us",
+          "process_origin": "BIGQUERY",
+          "process_origin_name": "projects/e2e-project/locations/us"
+        }
+      }
+    }
+  ],
+  "lineage": [
+    {
+      "source": "mrn://asset/entrygroup/dataplex@${ZONE}/e2e-project.us.crm",
+      "target": "mrn://asset/table/dataplex@${ZONE}/e2e-project.us.crm.accounts",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dataset/bigquery@${ZONE}/e2e-project.sales",
+      "target": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.daily_revenue",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/dataset/bigquery@${ZONE}/e2e-project.sales",
+      "target": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.orders",
+      "type": "CONTAINS"
+    },
+    {
+      "source": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.orders",
+      "target": "mrn://asset/process/dataplex@${ZONE}/e2e-project.us.e2e-daily-revenue",
+      "type": "FEEDS"
+    },
+    {
+      "source": "mrn://asset/process/dataplex@${ZONE}/e2e-project.us.e2e-daily-revenue",
+      "target": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.daily_revenue",
+      "type": "PRODUCES"
+    },
+    {
+      "source": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.orders",
+      "target": "mrn://asset/table/bigquery@${ZONE}/e2e-project.sales.daily_revenue",
+      "type": "DEPENDS_ON",
+      "column_lineage": [
+        {
+          "from_columns": [
+            "amount"
+          ],
+          "to_column": "total"
+        }
+      ]
+    }
+  ],
+  "run": {
+    "assets_created": 8,
+    "lineage_created": 6
+  }
+}

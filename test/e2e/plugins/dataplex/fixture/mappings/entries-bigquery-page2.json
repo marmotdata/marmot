@@ -1,0 +1,36 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/us/entryGroups/@bigquery/entries",
+    "queryParameters": {
+      "$alt": {
+        "equalTo": "json;enum-encoding=int"
+      },
+      "pageSize": {
+        "equalTo": "100"
+      },
+      "pageToken": {
+        "equalTo": "page-2"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "entries": [
+        {
+          "name": "projects/e2e-project/locations/us/entryGroups/@bigquery/entries/bigquery.googleapis.com/projects/e2e-project/datasets/sales/tables/orders",
+          "entryType": "projects/dataplex-types/locations/global/entryTypes/bigquery-table",
+          "fullyQualifiedName": "bigquery:e2e-project.sales.orders",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "parentEntry": "projects/e2e-project/locations/us/entryGroups/@bigquery/entries/bigquery.googleapis.com/projects/e2e-project/datasets/sales"
+        }
+      ]
+    }
+  }
+}

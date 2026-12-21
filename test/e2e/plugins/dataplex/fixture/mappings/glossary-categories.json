@@ -1,0 +1,34 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/us/glossaries/commerce/categories",
+    "queryParameters": {
+      "$alt": {
+        "equalTo": "json;enum-encoding=int"
+      },
+      "pageSize": {
+        "equalTo": "1000"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "categories": [
+        {
+          "name": "projects/e2e-project/locations/us/glossaries/commerce/categories/sales",
+          "uid": "c1",
+          "displayName": "Sales",
+          "description": "Sales terms",
+          "parent": "projects/e2e-project/locations/us/glossaries/commerce",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z"
+        }
+      ]
+    }
+  }
+}

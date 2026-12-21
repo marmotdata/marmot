@@ -1,0 +1,59 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/us/entryGroups",
+    "queryParameters": {
+      "$alt": {
+        "equalTo": "json;enum-encoding=int"
+      },
+      "pageSize": {
+        "equalTo": "1000"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "entryGroups": [
+        {
+          "name": "projects/e2e-project/locations/us/entryGroups/@bigquery",
+          "uid": "e2e-bq",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "entryGroupType": "SYSTEM"
+        },
+        {
+          "name": "projects/e2e-project/locations/us/entryGroups/@cloud_storage",
+          "uid": "e2e-gcs",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "entryGroupType": "SYSTEM"
+        },
+        {
+          "name": "projects/e2e-project/locations/us/entryGroups/@dataplex",
+          "uid": "e2e-dp",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "entryGroupType": "SYSTEM"
+        },
+        {
+          "name": "projects/e2e-project/locations/us/entryGroups/crm",
+          "uid": "e2e-crm",
+          "displayName": "CRM",
+          "description": "Entries for the CRM system",
+          "labels": {
+            "team": "sales",
+            "api_token": "tok-label-e2e"
+          },
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "etag": "e1"
+        }
+      ]
+    }
+  }
+}

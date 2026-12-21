@@ -1,0 +1,49 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "POST",
+    "urlPath": "/v1/projects/e2e-project/locations/us:batchSearchLinkProcesses",
+    "queryParameters": {
+      "$alt": {
+        "equalTo": "json;enum-encoding=int"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "equalToJson": {
+          "parent": "projects/e2e-project/locations/us",
+          "links": [
+            "projects/123456789/locations/us/links/e2e-l1",
+            "projects/123456789/locations/us/links/e2e-l2"
+          ],
+          "pageSize": 100
+        }
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "processLinks": [
+        {
+          "process": "projects/123456789/locations/us/processes/e2e-daily-revenue",
+          "links": [
+            {
+              "link": "projects/123456789/locations/us/links/e2e-l1",
+              "startTime": "2026-11-02T09:00:00Z",
+              "endTime": "2026-11-02T09:00:00Z"
+            },
+            {
+              "link": "projects/123456789/locations/us/links/e2e-l2",
+              "startTime": "2026-11-02T09:00:00Z",
+              "endTime": "2026-11-02T09:00:00Z"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

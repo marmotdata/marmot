@@ -1,0 +1,30 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/123456789/locations/us/processes/e2e-daily-revenue",
+    "queryParameters": {
+      "$alt": {
+        "equalTo": "json;enum-encoding=int"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "name": "projects/123456789/locations/us/processes/e2e-daily-revenue",
+      "displayName": "daily revenue rollup",
+      "origin": {
+        "sourceType": "BIGQUERY",
+        "name": "projects/e2e-project/locations/us"
+      },
+      "attributes": {
+        "sql": "select day, sum(amount) as total from sales.orders -- password=e2e-sql-secret",
+        "owner": "jane.doe@example.com"
+      }
+    }
+  }
+}

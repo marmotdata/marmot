@@ -1,0 +1,12 @@
+{
+  "id": "5990cafe-0000-4000-8000-0000da7a9100",
+  "priority": 100,
+  "request": {
+    "method": "ANY",
+    "urlPattern": ".*"
+  },
+  "response": {
+    "status": 599,
+    "body": "unmatched request: this fake serves only the documented Dataplex and Data Lineage v1 calls in fixture/mappings"
+  }
+}

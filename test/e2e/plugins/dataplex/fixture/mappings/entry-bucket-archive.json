@@ -1,0 +1,37 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/e2e-project/locations/us/entryGroups/@cloud_storage/entries/storage.googleapis.com/projects/e2e-project/buckets/e2e-archive",
+    "queryParameters": {
+      "$alt": {
+        "equalTo": "json;enum-encoding=int"
+      },
+      "view": {
+        "equalTo": "4"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "name": "projects/e2e-project/locations/us/entryGroups/@cloud_storage/entries/storage.googleapis.com/projects/e2e-project/buckets/e2e-archive",
+      "entryType": "projects/dataplex-types/locations/global/entryTypes/storage-bucket",
+      "fullyQualifiedName": "gcs:e2e-archive",
+      "createTime": "2026-11-02T09:00:00Z",
+      "updateTime": "2026-11-02T09:00:00Z",
+      "entrySource": {
+        "displayName": "e2e-archive",
+        "createTime": "2026-11-02T09:00:00Z",
+        "updateTime": "2026-11-02T09:00:00Z",
+        "system": "CLOUD_STORAGE",
+        "platform": "GCP",
+        "resource": "//storage.googleapis.com/projects/_/buckets/e2e-archive",
+        "location": "US"
+      }
+    }
+  }
+}

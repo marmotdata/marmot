@@ -238,6 +238,13 @@ export const plugins: Plugin[] = [
     icon: "devicon:googlecloud",
   },
   {
+    id: "dataplex",
+    name: "Dataplex",
+    description:
+      "Import entries, aspects, business glossaries and lineage from Google Cloud Dataplex Universal Catalog, merged onto the assets of the Google Cloud resources they describe",
+    icon: "devicon:googlecloud",
+  },
+  {
     id: "datadog",
     name: "Datadog",
     description: "Discover Software Catalog services, datastores and queues, teams, monitors, SLOs, dashboards and notebooks from Datadog, with service dependencies as lineage",

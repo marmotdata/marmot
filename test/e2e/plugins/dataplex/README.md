@@ -1,0 +1,20 @@
+# dataplex fake
+
+The dataplex plugin talks to Dataplex Universal Catalog and the Data Lineage API through the REST transport of Google's official Go clients (`cloud.google.com/go/dataplex/apiv1`, `cloud.google.com/go/datacatalog/lineage/apiv1`) with `endpoint` set, so the test points both at one WireMock (`wiremock/wiremock:3.13.3`, Apache-2.0) serving declarative mappings. Google publishes no emulator for either API.
+
+Source of truth: Google's discovery documents, Apache-2.0, read 2026-12-21: Dataplex API v1 revision `20261214` (`https://dataplex.googleapis.com/$discovery/rest?version=v1`) and Data Lineage API v1 revision `20261215` (`https://datalineage.googleapis.com/$discovery/rest?version=v1`). Bodies use only fields those documents define for `GoogleCloudDataplexV1EntryGroup`, `Entry`, `Aspect`, `EntrySource`, `Glossary`, `GlossaryCategory`, `GlossaryTerm`, `EntryLink` and `EntryLinkEntryReference`, and `GoogleCloudDatacatalogLineageV1Link`, `EntityReference`, `ProcessLinks` and `Process`, with enums written as the documents name them. Aspect data follows the system aspect types `schema`, `overview`, `contacts`, `descriptions` and `generic` (https://cloud.google.com/dataplex/docs/system-aspect-types); fully qualified names follow https://cloud.google.com/dataplex/docs/fully-qualified-names; term links use the `definition` and `related` entry link types with the asset as source and the term entry, in `@dataplex`, as target (https://cloud.google.com/dataplex/docs/manage-glossaries). As in Google's answers, terms, links and processes name the project by number (`123456789`) and entries by ID.
+
+Every request carries `$alt=json;enum-encoding=int`, which the client sends, and every list matches the page size the plugin asks for. BigQuery entries come over two pages: page 1 returns `nextPageToken`, page 2 is matched on that token. The catch-all has a fixed id and the tests fail on any request it answered (request journal on).
+
+| Mapping | Documented method | What it returns |
+|---|---|---|
+| `entrygroups.json` | `projects.locations.entryGroups.list` | `@bigquery`, `@cloud_storage`, `@dataplex` (skipped by the plugin) and the custom group `crm`, whose labels hold a token |
+| `entries-*.json` | `projects.locations.entryGroups.entries.list` | the dataset `sales`, the tables `orders` and `daily_revenue`, the buckets `e2e-raw` and `e2e-archive`, and the custom entry `accounts` |
+| `entry-*.json` | `projects.locations.entryGroups.entries.get` with `view=ALL` (4) | each entry with its aspects; `orders` carries schema, descriptions, an HTML overview, contacts with email addresses, usage and storage aspects, a custom `data-classification` aspect with a token and a URL holding a password, a column-level aspect, and a label holding a password |
+| `glossaries.json`, `glossary-categories.json`, `glossary-terms.json` | `projects.locations.glossaries.list`, `.categories.list`, `.terms.list` | the glossary Commerce, its category Sales and the terms Order (in Sales) and Revenue |
+| `entrylinks-*.json` | `projects.locations.lookupEntryLinks` with `entryMode=TARGET` (2) | Order defines `orders` (on `Schema.order_id`); Revenue defines `orders` and `daily_revenue` and is related to Order |
+| `searchlinks-*.json` | `projects.locations.searchLinks` | two links into `daily_revenue` from `orders`, one table-level and one from `amount` to `total`; none for the other entries |
+| `batchsearchlinkprocesses.json`, `process.json` | `projects.locations.batchSearchLinkProcesses`, `projects.locations.processes.get` | the process `e2e-daily-revenue` for both links, with attributes holding an email address and a password the plugin must not read |
+| `zz-catch-all.json` | none | anything else returns 599, so nothing passes through |
+
+`fixture/remove/` stops listing the `e2e-archive` bucket and `fixture/break/` drops the overview and contacts of `orders`; the test posts them to `/__admin/mappings` with a higher priority. `TestDataplexAttachOnly` resets the mappings first and creates the `e2e-raw` bucket asset itself, standing in for the gcs plugin.

@@ -1,0 +1,58 @@
+{
+  "priority": 4,
+  "request": {
+    "method": "POST",
+    "urlPath": "/v1/projects/e2e-project/locations/us:searchLinks",
+    "queryParameters": {
+      "$alt": {
+        "equalTo": "json;enum-encoding=int"
+      }
+    },
+    "bodyPatterns": [
+      {
+        "matchesJsonPath": "$[?(@.target.fullyQualifiedName == 'bigquery:e2e-project.sales.daily_revenue')]"
+      },
+      {
+        "matchesJsonPath": "$[?(@.pageSize == 100)]"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "links": [
+        {
+          "name": "projects/123456789/locations/us/links/e2e-l1",
+          "source": {
+            "fullyQualifiedName": "bigquery:e2e-project.sales.orders"
+          },
+          "target": {
+            "fullyQualifiedName": "bigquery:e2e-project.sales.daily_revenue"
+          },
+          "startTime": "2026-11-02T09:00:00Z",
+          "endTime": "2026-11-02T09:00:00Z"
+        },
+        {
+          "name": "projects/123456789/locations/us/links/e2e-l2",
+          "source": {
+            "fullyQualifiedName": "bigquery:e2e-project.sales.orders",
+            "field": [
+              "amount"
+            ]
+          },
+          "target": {
+            "fullyQualifiedName": "bigquery:e2e-project.sales.daily_revenue",
+            "field": [
+              "total"
+            ]
+          },
+          "startTime": "2026-11-02T09:00:00Z",
+          "endTime": "2026-11-02T09:00:00Z"
+        }
+      ]
+    }
+  }
+}

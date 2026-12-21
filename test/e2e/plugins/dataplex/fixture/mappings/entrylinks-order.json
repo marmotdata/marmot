@@ -1,0 +1,61 @@
+{
+  "priority": 5,
+  "request": {
+    "method": "GET",
+    "urlPath": "/v1/projects/123456789/locations/us:lookupEntryLinks",
+    "queryParameters": {
+      "$alt": {
+        "equalTo": "json;enum-encoding=int"
+      },
+      "entry": {
+        "equalTo": "projects/123456789/locations/us/entryGroups/@dataplex/entries/projects/123456789/locations/us/glossaries/commerce/terms/order"
+      },
+      "entryMode": {
+        "equalTo": "2"
+      },
+      "pageSize": {
+        "equalTo": "10"
+      },
+      "entryLinkTypes": {
+        "hasExactly": [
+          {
+            "equalTo": "projects/dataplex-types/locations/global/entryLinkTypes/definition"
+          },
+          {
+            "equalTo": "projects/dataplex-types/locations/global/entryLinkTypes/related"
+          },
+          {
+            "equalTo": "projects/dataplex-types/locations/global/entryLinkTypes/synonym"
+          }
+        ]
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "jsonBody": {
+      "entryLinks": [
+        {
+          "name": "projects/123456789/locations/us/entryGroups/@dataplex/entryLinks/l-order-orders",
+          "entryLinkType": "projects/dataplex-types/locations/global/entryLinkTypes/definition",
+          "createTime": "2026-11-02T09:00:00Z",
+          "updateTime": "2026-11-02T09:00:00Z",
+          "entryReferences": [
+            {
+              "name": "projects/123456789/locations/us/entryGroups/@bigquery/entries/bigquery.googleapis.com/projects/e2e-project/datasets/sales/tables/orders",
+              "type": "SOURCE",
+              "path": "Schema.order_id"
+            },
+            {
+              "name": "projects/123456789/locations/us/entryGroups/@dataplex/entries/projects/123456789/locations/us/glossaries/commerce/terms/order",
+              "type": "TARGET"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
