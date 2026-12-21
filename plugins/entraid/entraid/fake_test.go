@@ -261,7 +261,7 @@ func (f *fake) handler() http.Handler {
 	})
 	graph.HandleFunc("POST /v1.0/groups/{id}/members/$ref", func(w http.ResponseWriter, r *http.Request) {
 		var ref0 map[string]string
-		// The SDK compresses request bodies, as Graph accepts.
+		// A client may compress request bodies, as Graph accepts.
 		var body io.Reader = r.Body
 		if r.Header.Get("Content-Encoding") == "gzip" {
 			zr, err := gzip.NewReader(r.Body)

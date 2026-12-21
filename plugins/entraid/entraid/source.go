@@ -11,10 +11,6 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
-	"github.com/microsoftgraph/msgraph-sdk-go/directory"
-	"github.com/microsoftgraph/msgraph-sdk-go/groups"
-	"github.com/microsoftgraph/msgraph-sdk-go/models"
-	"github.com/microsoftgraph/msgraph-sdk-go/serviceprincipals"
 	"github.com/rs/zerolog/log"
 )
 
@@ -215,87 +211,102 @@ func (s *Source) Validate(rawConfig pluginsdk.RawConfig) (pluginsdk.RawConfig, e
 	return rawConfig, nil
 }
 
+// group is the part of a Graph group the plugin reads.
+type group struct {
+	ID                            string     `json:"id"`
+	DisplayName                   string     `json:"displayName"`
+	Description                   string     `json:"description"`
+	GroupTypes                    []string   `json:"groupTypes"`
+	SecurityEnabled               bool       `json:"securityEnabled"`
+	MailEnabled                   bool       `json:"mailEnabled"`
+	Mail                          string     `json:"mail"`
+	MembershipRule                string     `json:"membershipRule"`
+	MembershipRuleProcessingState string     `json:"membershipRuleProcessingState"`
+	OnPremisesSyncEnabled         bool       `json:"onPremisesSyncEnabled"`
+	OnPremisesSamAccountName      string     `json:"onPremisesSamAccountName"`
+	Visibility                    string     `json:"visibility"`
+	CreatedDateTime               *time.Time `json:"createdDateTime"`
+}
+
+// user is the part of a Graph user the plugin reads.
+type user struct {
+	ID                string `json:"id"`
+	DisplayName       string `json:"displayName"`
+	UserPrincipalName string `json:"userPrincipalName"`
+	Mail              string `json:"mail"`
+}
+
+// servicePrincipal is the part of a Graph service principal the plugin reads.
+type servicePrincipal struct {
+	ID                        string   `json:"id"`
+	AppID                     string   `json:"appId"`
+	DisplayName               string   `json:"displayName"`
+	Description               string   `json:"description"`
+	AppRoleAssignmentRequired bool     `json:"appRoleAssignmentRequired"`
+	SignInAudience            string   `json:"signInAudience"`
+	ServicePrincipalType      string   `json:"servicePrincipalType"`
+	Tags                      []string `json:"tags"`
+}
+
+// appRoleAssignment is the part of a Graph app role assignment the plugin reads.
+type appRoleAssignment struct {
+	PrincipalID   string `json:"principalId"`
+	PrincipalType string `json:"principalType"`
+}
+
+// adminUnit is the part of a Graph administrative unit the plugin reads.
+type adminUnit struct {
+	ID             string `json:"id"`
+	DisplayName    string `json:"displayName"`
+	Description    string `json:"description"`
+	MembershipType string `json:"membershipType"`
+	MembershipRule string `json:"membershipRule"`
+	Visibility     string `json:"visibility"`
+}
+
 var groupSelect = []string{"id", "displayName", "description", "groupTypes", "securityEnabled", "mailEnabled", "mail", "membershipRule", "membershipRuleProcessingState", "onPremisesSyncEnabled", "onPremisesSamAccountName", "visibility", "createdDateTime"}
 
 func (g *graphClient) base(config *Config) string { return "https://" + config.GraphHost + "/v1.0" }
 
-func listGroups(ctx context.Context, g *graphClient, config *Config) ([]models.Groupable, error) {
-	q := &groups.GroupsRequestBuilderGetRequestConfiguration{QueryParameters: &groups.GroupsRequestBuilderGetQueryParameters{Select: groupSelect, Top: ptr(int32(pageSize))}}
-	return listAll[models.Groupable]("listing Entra ID groups", g.base(config),
-		func() (models.GroupCollectionResponseable, error) { return g.sdk.Groups().Get(ctx, q) },
-		func(link string) (models.GroupCollectionResponseable, error) {
-			return g.sdk.Groups().WithUrl(link).Get(ctx, nil)
-		})
+func listGroups(ctx context.Context, g *graphClient) ([]group, error) {
+	return listAll[group](ctx, g, "listing Entra ID groups", "/groups", odata{sel: groupSelect, top: pageSize}, false)
 }
 
 // listNestedGroups lists the groups that are direct members of a group.
-func listNestedGroups(ctx context.Context, g *graphClient, config *Config, groupID string) ([]models.Groupable, error) {
-	b := g.sdk.Groups().ByGroupId(groupID).Members().GraphGroup()
-	q := &groups.ItemMembersGraphGroupRequestBuilderGetRequestConfiguration{Headers: eventual(), QueryParameters: &groups.ItemMembersGraphGroupRequestBuilderGetQueryParameters{Select: []string{"id"}, Top: ptr(int32(pageSize)), Count: ptr(true)}}
-	return listAll[models.Groupable]("listing the groups in Entra ID group "+groupID, g.base(config),
-		func() (models.GroupCollectionResponseable, error) { return b.Get(ctx, q) },
-		func(link string) (models.GroupCollectionResponseable, error) {
-			return b.WithUrl(link).Get(ctx, &groups.ItemMembersGraphGroupRequestBuilderGetRequestConfiguration{Headers: eventual()})
-		})
+func listNestedGroups(ctx context.Context, g *graphClient, groupID string) ([]group, error) {
+	return listAll[group](ctx, g, "listing the groups in Entra ID group "+groupID, "/groups/"+escape(groupID)+"/members/graph.group",
+		odata{count: true, sel: []string{"id"}, top: pageSize}, true)
 }
 
 // memberSelect is every property of a person the plugin reads: no phone, manager, job title, employee ID or any other profile field.
 var memberSelect = []string{"id", "displayName", "userPrincipalName", "mail"}
 
 // listMemberUsers lists the people who are direct members of a group, stopping once it has more than limit of them.
-func listMemberUsers(ctx context.Context, g *graphClient, config *Config, groupID string, limit int) ([]models.Userable, error) {
-	b := g.sdk.Groups().ByGroupId(groupID).Members().GraphUser()
-	top := int32(min(limit, pageSize)) // #nosec G115 -- at most pageSize
-	q := &groups.ItemMembersGraphUserRequestBuilderGetRequestConfiguration{Headers: eventual(), QueryParameters: &groups.ItemMembersGraphUserRequestBuilderGetQueryParameters{Select: memberSelect, Top: &top, Count: ptr(true)}}
-	return listUpTo[models.Userable]("listing the members of Entra ID group "+groupID, g.base(config), limit,
-		func() (models.UserCollectionResponseable, error) { return b.Get(ctx, q) },
-		func(link string) (models.UserCollectionResponseable, error) {
-			return b.WithUrl(link).Get(ctx, &groups.ItemMembersGraphUserRequestBuilderGetRequestConfiguration{Headers: eventual()})
-		})
+func listMemberUsers(ctx context.Context, g *graphClient, groupID string, limit int) ([]user, error) {
+	return listUpTo[user](ctx, g, "listing the members of Entra ID group "+groupID, "/groups/"+escape(groupID)+"/members/graph.user",
+		odata{count: true, sel: memberSelect, top: min(limit, pageSize)}, true, limit)
 }
 
 // appSelect leaves out every credential property: keyCredentials, passwordCredentials and the token signing settings are never asked for.
 var appSelect = []string{"id", "appId", "displayName", "description", "appRoleAssignmentRequired", "signInAudience", "servicePrincipalType", "tags"}
 
-func listApps(ctx context.Context, g *graphClient, config *Config) ([]models.ServicePrincipalable, error) {
-	q := &serviceprincipals.ServicePrincipalsRequestBuilderGetRequestConfiguration{QueryParameters: &serviceprincipals.ServicePrincipalsRequestBuilderGetQueryParameters{Select: appSelect, Top: ptr(int32(pageSize))}}
-	return listAll[models.ServicePrincipalable]("listing Entra ID enterprise applications", g.base(config),
-		func() (models.ServicePrincipalCollectionResponseable, error) {
-			return g.sdk.ServicePrincipals().Get(ctx, q)
-		},
-		func(link string) (models.ServicePrincipalCollectionResponseable, error) {
-			return g.sdk.ServicePrincipals().WithUrl(link).Get(ctx, nil)
-		})
+func listApps(ctx context.Context, g *graphClient) ([]servicePrincipal, error) {
+	return listAll[servicePrincipal](ctx, g, "listing Entra ID enterprise applications", "/servicePrincipals", odata{sel: appSelect, top: pageSize}, false)
 }
 
-func listAppAssignments(ctx context.Context, g *graphClient, config *Config, spID string) ([]models.AppRoleAssignmentable, error) {
-	b := g.sdk.ServicePrincipals().ByServicePrincipalId(spID).AppRoleAssignedTo()
-	q := &serviceprincipals.ItemAppRoleAssignedToRequestBuilderGetRequestConfiguration{QueryParameters: &serviceprincipals.ItemAppRoleAssignedToRequestBuilderGetQueryParameters{Select: []string{"principalId", "principalType"}, Top: ptr(int32(pageSize))}}
-	return listAll[models.AppRoleAssignmentable]("listing the assignments of Entra ID enterprise application "+spID, g.base(config),
-		func() (models.AppRoleAssignmentCollectionResponseable, error) { return b.Get(ctx, q) },
-		func(link string) (models.AppRoleAssignmentCollectionResponseable, error) {
-			return b.WithUrl(link).Get(ctx, nil)
-		})
+func listAppAssignments(ctx context.Context, g *graphClient, spID string) ([]appRoleAssignment, error) {
+	return listAll[appRoleAssignment](ctx, g, "listing the assignments of Entra ID enterprise application "+spID, "/servicePrincipals/"+escape(spID)+"/appRoleAssignedTo",
+		odata{sel: []string{"principalId", "principalType"}, top: pageSize}, false)
 }
 
-func listAdminUnits(ctx context.Context, g *graphClient, config *Config) ([]models.AdministrativeUnitable, error) {
-	b := g.sdk.Directory().AdministrativeUnits()
-	q := &directory.AdministrativeUnitsRequestBuilderGetRequestConfiguration{QueryParameters: &directory.AdministrativeUnitsRequestBuilderGetQueryParameters{Select: []string{"id", "displayName", "description", "membershipType", "membershipRule", "visibility"}, Top: ptr(int32(pageSize))}}
-	return listAll[models.AdministrativeUnitable]("listing Entra ID administrative units", g.base(config),
-		func() (models.AdministrativeUnitCollectionResponseable, error) { return b.Get(ctx, q) },
-		func(link string) (models.AdministrativeUnitCollectionResponseable, error) {
-			return b.WithUrl(link).Get(ctx, nil)
-		})
+func listAdminUnits(ctx context.Context, g *graphClient) ([]adminUnit, error) {
+	return listAll[adminUnit](ctx, g, "listing Entra ID administrative units", "/directory/administrativeUnits",
+		odata{sel: []string{"id", "displayName", "description", "membershipType", "membershipRule", "visibility"}, top: pageSize}, false)
 }
 
-func listAdminUnitGroups(ctx context.Context, g *graphClient, config *Config, auID string) ([]models.Groupable, error) {
-	b := g.sdk.Directory().AdministrativeUnits().ByAdministrativeUnitId(auID).Members().GraphGroup()
-	q := &directory.AdministrativeUnitsItemMembersGraphGroupRequestBuilderGetRequestConfiguration{Headers: eventual(), QueryParameters: &directory.AdministrativeUnitsItemMembersGraphGroupRequestBuilderGetQueryParameters{Select: []string{"id"}, Top: ptr(int32(pageSize)), Count: ptr(true)}}
-	return listAll[models.Groupable]("listing the groups in Entra ID administrative unit "+auID, g.base(config),
-		func() (models.GroupCollectionResponseable, error) { return b.Get(ctx, q) },
-		func(link string) (models.GroupCollectionResponseable, error) {
-			return b.WithUrl(link).Get(ctx, &directory.AdministrativeUnitsItemMembersGraphGroupRequestBuilderGetRequestConfiguration{Headers: eventual()})
-		})
+func listAdminUnitGroups(ctx context.Context, g *graphClient, auID string) ([]group, error) {
+	return listAll[group](ctx, g, "listing the groups in Entra ID administrative unit "+auID, "/directory/administrativeUnits/"+escape(auID)+"/members/graph.group",
+		odata{count: true, sel: []string{"id"}, top: pageSize}, true)
 }
 
 // groupKind is what decides how a group is catalogued and whether tools may change it.
@@ -303,13 +314,13 @@ type groupKind struct {
 	unified, security, mail, dynamic, synced bool
 }
 
-func kindOf(g models.Groupable) groupKind {
+func kindOf(g group) groupKind {
 	return groupKind{
-		unified:  slices.Contains(g.GetGroupTypes(), "Unified"),
-		security: boolOf(g.GetSecurityEnabled()),
-		mail:     boolOf(g.GetMailEnabled()),
-		dynamic:  slices.Contains(g.GetGroupTypes(), "DynamicMembership"),
-		synced:   boolOf(g.GetOnPremisesSyncEnabled()),
+		unified:  slices.Contains(g.GroupTypes, "Unified"),
+		security: g.SecurityEnabled,
+		mail:     g.MailEnabled,
+		dynamic:  slices.Contains(g.GroupTypes, "DynamicMembership"),
+		synced:   g.OnPremisesSyncEnabled,
 	}
 }
 
@@ -338,17 +349,17 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 	b := newBuilder(config, nc)
 
-	all, err := listGroups(ctx, g, config)
+	all, err := listGroups(ctx, g)
 	if err != nil {
 		return nil, err
 	}
-	var kept []models.Groupable
+	var kept []group
 	for _, grp := range all {
-		id := str(grp.GetId())
+		id := grp.ID
 		if kindOf(grp).label() == "" {
 			continue
 		}
-		if config.Filter != nil && !pluginsdk.ShouldIncludeResource(str(grp.GetDisplayName()), *config.Filter) {
+		if config.Filter != nil && !pluginsdk.ShouldIncludeResource(grp.DisplayName, *config.Filter) {
 			continue
 		}
 		if !uuidPattern.MatchString(id) {
@@ -356,21 +367,21 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 		}
 		kept = append(kept, grp)
 		b.groupMRN[strings.ToLower(id)] = config.AssetMRN(groupType, provider, id)
-		b.groupName[strings.ToLower(id)] = oneLine(str(grp.GetDisplayName()))
+		b.groupName[strings.ToLower(id)] = oneLine(grp.DisplayName)
 	}
 
 	for _, grp := range kept {
-		id := str(grp.GetId())
-		var nested []models.Groupable
+		id := grp.ID
+		var nested []group
 		// A Microsoft 365 group holds only people, and Graph refuses the group cast on one.
 		if !kindOf(grp).unified {
-			if nested, err = listNestedGroups(ctx, g, config, id); err != nil {
+			if nested, err = listNestedGroups(ctx, g, id); err != nil {
 				return nil, err
 			}
 		}
-		var members []models.Userable
+		var members []user
 		if config.IncludeMembers {
-			if members, err = listMemberUsers(ctx, g, config, id, config.MaxMembers+1); err != nil {
+			if members, err = listMemberUsers(ctx, g, id, config.MaxMembers+1); err != nil {
 				return nil, err
 			}
 		}
@@ -378,22 +389,22 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 
 	if config.IncludeApplications {
-		apps, err := listApps(ctx, g, config)
+		apps, err := listApps(ctx, g)
 		if err != nil {
 			return nil, err
 		}
 		for _, sp := range apps {
-			if !slices.Contains(sp.GetTags(), enterpriseAppTag) || str(sp.GetServicePrincipalType()) != "Application" {
+			if !slices.Contains(sp.Tags, enterpriseAppTag) || sp.ServicePrincipalType != "Application" {
 				continue
 			}
-			if config.Filter != nil && !pluginsdk.ShouldIncludeResource(str(sp.GetDisplayName()), *config.Filter) {
+			if config.Filter != nil && !pluginsdk.ShouldIncludeResource(sp.DisplayName, *config.Filter) {
 				continue
 			}
-			id := str(sp.GetId())
+			id := sp.ID
 			if !uuidPattern.MatchString(id) {
 				return nil, fmt.Errorf("listing Entra ID enterprise applications: %q is not an object ID", id)
 			}
-			assigned, err := listAppAssignments(ctx, g, config, id)
+			assigned, err := listAppAssignments(ctx, g, id)
 			if err != nil {
 				return nil, err
 			}
@@ -402,16 +413,16 @@ func (s *Source) Discover(ctx context.Context, rawConfig pluginsdk.RawConfig) (*
 	}
 
 	if config.IncludeAdministrativeUnits {
-		units, err := listAdminUnits(ctx, g, config)
+		units, err := listAdminUnits(ctx, g)
 		if err != nil {
 			return nil, err
 		}
 		for _, au := range units {
-			id := str(au.GetId())
+			id := au.ID
 			if !uuidPattern.MatchString(id) {
 				return nil, fmt.Errorf("listing Entra ID administrative units: %q is not an object ID", id)
 			}
-			members, err := listAdminUnitGroups(ctx, g, config, id)
+			members, err := listAdminUnitGroups(ctx, g, id)
 			if err != nil {
 				return nil, err
 			}
@@ -448,8 +459,8 @@ func newBuilder(config *Config, nc *nationalCloud) *builder {
 	}
 }
 
-func (b *builder) addGroup(g models.Groupable, nested []models.Groupable, members []models.Userable) {
-	id := str(g.GetId())
+func (b *builder) addGroup(g group, nested []group, members []user) {
+	id := g.ID
 	mrn := b.groupMRN[strings.ToLower(id)]
 	k := kindOf(g)
 	metadata := map[string]any{
@@ -461,17 +472,17 @@ func (b *builder) addGroup(g models.Groupable, nested []models.Groupable, member
 	}
 	if k.dynamic {
 		metadata["membership"] = "Dynamic"
-		putIf(metadata, "membership_rule", capText(oneLine(str(g.GetMembershipRule())), 4096))
-		if str(g.GetMembershipRuleProcessingState()) == "Paused" {
+		putIf(metadata, "membership_rule", capText(oneLine(g.MembershipRule), 4096))
+		if g.MembershipRuleProcessingState == "Paused" {
 			metadata["membership_rule_paused"] = true
 		}
 	}
-	putIf(metadata, "mail", oneLine(str(g.GetMail())))
+	putIf(metadata, "mail", oneLine(g.Mail))
 	if k.synced {
-		putIf(metadata, "on_premises_sam_account_name", oneLine(str(g.GetOnPremisesSamAccountName())))
+		putIf(metadata, "on_premises_sam_account_name", oneLine(g.OnPremisesSamAccountName))
 	}
-	putIf(metadata, "visibility", str(g.GetVisibility()))
-	if c := g.GetCreatedDateTime(); c != nil {
+	putIf(metadata, "visibility", g.Visibility)
+	if c := g.CreatedDateTime; c != nil {
 		metadata["created"] = c.UTC().Format(time.RFC3339)
 	}
 	if b.config.IncludeMembers {
@@ -491,24 +502,24 @@ func (b *builder) addGroup(g models.Groupable, nested []models.Groupable, member
 	}
 	link := b.portal + "/#view/Microsoft_AAD_IAM/GroupDetailsMenuBlade/~/Overview/groupId/" + id
 	metadata["url"] = link
-	b.add(groupType, oneLine(str(g.GetDisplayName())), mrn, str(g.GetDescription()), link, metadata)
+	b.add(groupType, oneLine(g.DisplayName), mrn, g.Description, link, metadata)
 	// A member group feeds the group it is in: its people get what the parent gives.
 	for _, n := range nested {
-		b.edge(b.groupMRN[strings.ToLower(str(n.GetId()))], mrn, "FEEDS")
+		b.edge(b.groupMRN[strings.ToLower(n.ID)], mrn, "FEEDS")
 	}
 }
 
 // email is a member's work email: mail, else the user principal name they sign in with.
-func email(u models.Userable) string {
-	if m := oneLine(str(u.GetMail())); m != "" {
+func email(u user) string {
+	if m := oneLine(u.Mail); m != "" {
 		return m
 	}
-	return oneLine(str(u.GetUserPrincipalName()))
+	return oneLine(u.UserPrincipalName)
 }
 
 // memberLine is how a member is recorded: "Display Name <work email>", or either alone.
-func memberLine(u models.Userable) string {
-	name, mail := oneLine(str(u.GetDisplayName())), email(u)
+func memberLine(u user) string {
+	name, mail := oneLine(u.DisplayName), email(u)
 	switch {
 	case name == "":
 		return mail
@@ -518,21 +529,21 @@ func memberLine(u models.Userable) string {
 	return name + " <" + mail + ">"
 }
 
-func (b *builder) addApp(sp models.ServicePrincipalable, assigned []models.AppRoleAssignmentable) {
-	id := str(sp.GetId())
+func (b *builder) addApp(sp servicePrincipal, assigned []appRoleAssignment) {
+	id := sp.ID
 	mrn := b.config.AssetMRN(appType, provider, id)
 	metadata := map[string]any{
 		"object_id":           id,
-		"assignment_required": boolOf(sp.GetAppRoleAssignmentRequired()),
+		"assignment_required": sp.AppRoleAssignmentRequired,
 	}
-	putIf(metadata, "app_id", str(sp.GetAppId()))
-	putIf(metadata, "sign_in_audience", str(sp.GetSignInAudience()))
+	putIf(metadata, "app_id", sp.AppID)
+	putIf(metadata, "sign_in_audience", sp.SignInAudience)
 	var names, sources []string
 	for _, a := range assigned {
-		if str(a.GetPrincipalType()) != "Group" || a.GetPrincipalId() == nil {
+		if a.PrincipalType != "Group" || a.PrincipalID == "" {
 			continue
 		}
-		gid := strings.ToLower(a.GetPrincipalId().String())
+		gid := strings.ToLower(a.PrincipalID)
 		if name, ok := b.groupName[gid]; ok && !slices.Contains(sources, gid) {
 			names = append(names, name)
 			sources = append(sources, gid)
@@ -541,28 +552,28 @@ func (b *builder) addApp(sp models.ServicePrincipalable, assigned []models.AppRo
 	slices.Sort(names)
 	putList(metadata, "assigned_groups", names)
 	link := b.portal + "/#view/Microsoft_AAD_IAM/ManagedAppMenuBlade/~/Overview/objectId/" + id
-	if appID := str(sp.GetAppId()); uuidPattern.MatchString(appID) {
+	if appID := sp.AppID; uuidPattern.MatchString(appID) {
 		link += "/appId/" + appID
 	}
 	metadata["url"] = link
-	b.add(appType, oneLine(str(sp.GetDisplayName())), mrn, str(sp.GetDescription()), link, metadata)
+	b.add(appType, oneLine(sp.DisplayName), mrn, sp.Description, link, metadata)
 	for _, gid := range sources {
 		b.edge(b.groupMRN[gid], mrn, "DEPENDS_ON")
 	}
 }
 
-func (b *builder) addAdminUnit(au models.AdministrativeUnitable, members []models.Groupable) {
-	id := str(au.GetId())
+func (b *builder) addAdminUnit(au adminUnit, members []group) {
+	id := au.ID
 	mrn := b.config.AssetMRN(auType, provider, id)
 	metadata := map[string]any{"object_id": id, "membership": "Assigned"}
-	if strings.EqualFold(str(au.GetMembershipType()), "Dynamic") {
+	if strings.EqualFold(au.MembershipType, "Dynamic") {
 		metadata["membership"] = "Dynamic"
-		putIf(metadata, "membership_rule", capText(oneLine(str(au.GetMembershipRule())), 4096))
+		putIf(metadata, "membership_rule", capText(oneLine(au.MembershipRule), 4096))
 	}
-	putIf(metadata, "visibility", str(au.GetVisibility()))
-	b.add(auType, oneLine(str(au.GetDisplayName())), mrn, str(au.GetDescription()), "", metadata)
+	putIf(metadata, "visibility", au.Visibility)
+	b.add(auType, oneLine(au.DisplayName), mrn, au.Description, "", metadata)
 	for _, m := range members {
-		b.edge(mrn, b.groupMRN[strings.ToLower(str(m.GetId()))], "CONTAINS")
+		b.edge(mrn, b.groupMRN[strings.ToLower(m.ID)], "CONTAINS")
 	}
 }
 

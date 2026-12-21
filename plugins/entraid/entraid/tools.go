@@ -12,9 +12,6 @@ import (
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
-	"github.com/microsoftgraph/msgraph-sdk-go/groups"
-	"github.com/microsoftgraph/msgraph-sdk-go/models"
-	"github.com/microsoftgraph/msgraph-sdk-go/users"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -199,8 +196,8 @@ type personOut struct {
 	DisplayName string `json:"display_name,omitempty"`
 }
 
-func personOf(u models.Userable) personOut {
-	return personOut{ID: str(u.GetId()), Email: email(u), DisplayName: oneLine(str(u.GetDisplayName()))}
+func personOf(u user) personOut {
+	return personOut{ID: u.ID, Email: email(u), DisplayName: oneLine(u.DisplayName)}
 }
 
 // membership is the state a write is planned against.
@@ -221,36 +218,33 @@ func (m *membership) precondition() string {
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }
 
-func (e *engine) getGroup(ctx context.Context, id string) (models.Groupable, error) {
-	g, err := e.g.sdk.Groups().ByGroupId(id).Get(ctx, &groups.GroupItemRequestBuilderGetRequestConfiguration{QueryParameters: &groups.GroupItemRequestBuilderGetQueryParameters{Select: groupSelect}})
-	if err != nil {
-		return nil, wrap("reading Entra ID group "+id, err)
+func (e *engine) getGroup(ctx context.Context, id string) (group, error) {
+	var g group
+	if err := e.g.getJSON(ctx, e.g.url("/groups/"+escape(id), odata{sel: groupSelect}), false, &g); err != nil {
+		return group{}, wrap("reading Entra ID group "+id, err)
 	}
 	return g, nil
 }
 
-func (e *engine) getUser(ctx context.Context, user string) (models.Userable, error) {
-	u, err := e.g.sdk.Users().ByUserId(user).Get(ctx, &users.UserItemRequestBuilderGetRequestConfiguration{QueryParameters: &users.UserItemRequestBuilderGetQueryParameters{Select: memberSelect}})
-	if err != nil {
-		return nil, wrap("reading Entra ID user "+user, err)
+func (e *engine) getUser(ctx context.Context, name string) (user, error) {
+	var u user
+	if err := e.g.getJSON(ctx, e.g.url("/users/"+escape(name), odata{sel: memberSelect}), false, &u); err != nil {
+		return user{}, wrap("reading Entra ID user "+name, err)
 	}
-	if !uuidPattern.MatchString(str(u.GetId())) {
-		return nil, fmt.Errorf("reading Entra ID user %s: Graph sent no object ID", user)
+	if !uuidPattern.MatchString(u.ID) {
+		return user{}, fmt.Errorf("reading Entra ID user %s: Graph sent no object ID", name)
 	}
 	return u, nil
 }
 
 // isMember asks for the user among the group's direct members, one request however large the group is.
 func (e *engine) isMember(ctx context.Context, groupID, userID string) (bool, error) {
-	filter := "id eq '" + userID + "'"
-	resp, err := e.g.sdk.Groups().ByGroupId(groupID).Members().GraphUser().Get(ctx, &groups.ItemMembersGraphUserRequestBuilderGetRequestConfiguration{
-		Headers:         eventual(),
-		QueryParameters: &groups.ItemMembersGraphUserRequestBuilderGetQueryParameters{Filter: &filter, Select: []string{"id"}, Count: ptr(true)},
-	})
-	if err != nil {
+	q := odata{count: true, filter: "id eq '" + userID + "'", sel: []string{"id"}}
+	var resp collection[user]
+	if err := e.g.getJSON(ctx, e.g.url("/groups/"+escape(groupID)+"/members/graph.user", q), true, &resp); err != nil {
 		return false, wrap("checking the members of Entra ID group "+groupID, err)
 	}
-	return slices.ContainsFunc(resp.GetValue(), func(u models.Userable) bool { return strings.EqualFold(str(u.GetId()), userID) }), nil
+	return slices.ContainsFunc(resp.Value, func(u user) bool { return strings.EqualFold(u.ID, userID) }), nil
 }
 
 // state reads the group, refuses one tools never change, then reads the user and whether one is in the other.
@@ -269,11 +263,11 @@ func (e *engine) state(ctx context.Context, groupID, user string) (*membership, 
 	if err != nil {
 		return nil, err
 	}
-	in, err := e.isMember(ctx, groupID, str(u.GetId()))
+	in, err := e.isMember(ctx, groupID, u.ID)
 	if err != nil {
 		return nil, err
 	}
-	return &membership{Group: oneLine(str(g.GetDisplayName())), GroupID: str(g.GetId()), Kind: kindOf(g), User: personOf(u), Member: in}, nil
+	return &membership{Group: oneLine(g.DisplayName), GroupID: g.ID, Kind: kindOf(g), User: personOf(u), Member: in}, nil
 }
 
 // changeable refuses the groups whose members tools never change: Entra or the directory they come from owns the members of these.
@@ -370,16 +364,15 @@ func (e *engine) Execute(ctx context.Context, req pluginsdk.ToolRequest) (*plugi
 	if now := p.st.precondition(); now != req.Precondition {
 		return nil, fmt.Errorf("%s %w", target(p.st), ErrStale)
 	}
-	members := e.g.sdk.Groups().ByGroupId(p.st.GroupID).Members()
+	members := "/groups/" + escape(p.st.GroupID) + "/members"
 	undo := toolAddMember
 	if p.add {
-		ref := models.NewReferenceCreate()
-		ref.SetOdataId(ptr(e.g.base(e.config) + "/directoryObjects/" + p.st.User.ID))
-		err = members.Ref().Post(ctx, ref, nil)
+		ref, _ := json.Marshal(map[string]string{"@odata.id": e.g.base(e.config) + "/directoryObjects/" + p.st.User.ID})
+		_, err = e.g.send(ctx, http.MethodPost, e.g.url(members+"/$ref", odata{}), ref, false)
 		undo = toolRemoveMember
 	} else {
 		// The /$ref is what makes this remove a membership rather than delete the user.
-		err = members.ByDirectoryObjectId(p.st.User.ID).Ref().Delete(ctx, nil)
+		_, err = e.g.send(ctx, http.MethodDelete, e.g.url(members+"/"+escape(p.st.User.ID)+"/$ref", odata{}), nil, false)
 	}
 	if err != nil {
 		return nil, wrap("changing the members of Entra ID group "+p.st.GroupID, err)
@@ -415,11 +408,11 @@ func (e *engine) listMembers(ctx context.Context, req pluginsdk.ToolRequest) (*p
 	if err != nil {
 		return nil, err
 	}
-	members, err := listMemberUsers(ctx, e.g, e.config, groupID, int(limit)+1)
+	members, err := listMemberUsers(ctx, e.g, groupID, int(limit)+1)
 	if err != nil {
 		return nil, err
 	}
-	out := membersOut{GroupID: str(g.GetId()), Group: oneLine(str(g.GetDisplayName())), GroupType: kindOf(g).label(), Members: []personOut{}}
+	out := membersOut{GroupID: g.ID, Group: oneLine(g.DisplayName), GroupType: kindOf(g).label(), Members: []personOut{}}
 	for _, m := range members {
 		out.Members = append(out.Members, personOf(m))
 	}

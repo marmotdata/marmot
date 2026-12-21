@@ -8,8 +8,6 @@ import (
 	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
-	"github.com/microsoftgraph/msgraph-sdk-go/auditlogs"
-	"github.com/microsoftgraph/msgraph-sdk-go/models"
 	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -67,6 +65,39 @@ func (s *Source) Watch(ctx context.Context, rawConfig pluginsdk.RawConfig, trigg
 	}
 	w.base = w.g.base(config)
 	return w.run(ctx)
+}
+
+// directoryAudit is the part of a Graph directory audit record the trigger reads.
+type directoryAudit struct {
+	ID                  string           `json:"id"`
+	ActivityDateTime    *time.Time       `json:"activityDateTime"`
+	ActivityDisplayName string           `json:"activityDisplayName"`
+	Result              string           `json:"result"`
+	InitiatedBy         *auditInitiator  `json:"initiatedBy"`
+	TargetResources     []targetResource `json:"targetResources"`
+}
+
+type auditInitiator struct {
+	User *struct {
+		ID                string `json:"id"`
+		DisplayName       string `json:"displayName"`
+		UserPrincipalName string `json:"userPrincipalName"`
+	} `json:"user"`
+	App *struct {
+		ServicePrincipalID string `json:"servicePrincipalId"`
+		DisplayName        string `json:"displayName"`
+	} `json:"app"`
+}
+
+type targetResource struct {
+	ID                 string `json:"id"`
+	DisplayName        string `json:"displayName"`
+	Type               string `json:"type"`
+	UserPrincipalName  string `json:"userPrincipalName"`
+	ModifiedProperties []struct {
+		DisplayName string `json:"displayName"`
+		NewValue    string `json:"newValue"`
+	} `json:"modifiedProperties"`
 }
 
 // memberWatch polls the directory audit log for one group_member_added trigger.
@@ -138,19 +169,13 @@ func (w *memberWatch) run(ctx context.Context) error {
 func (w *memberWatch) pollOnce(ctx context.Context) error {
 	since := w.newest.Add(-auditOverlap).UTC().Format(time.RFC3339)
 	filter := "activityDisplayName eq '" + addMemberActivity + "' and activityDateTime ge " + since
-	b := w.g.sdk.AuditLogs().DirectoryAudits()
-	q := &auditlogs.DirectoryAuditsRequestBuilderGetRequestConfiguration{QueryParameters: &auditlogs.DirectoryAuditsRequestBuilderGetQueryParameters{Filter: &filter, Top: ptr(int32(pageSize))}}
-	events, err := listAll[models.DirectoryAuditable]("reading the Entra ID audit log", w.base,
-		func() (models.DirectoryAuditCollectionResponseable, error) { return b.Get(ctx, q) },
-		func(link string) (models.DirectoryAuditCollectionResponseable, error) {
-			return b.WithUrl(link).Get(ctx, nil)
-		})
+	events, err := listAll[directoryAudit](ctx, w.g, "reading the Entra ID audit log", "/auditLogs/directoryAudits", odata{filter: filter, top: pageSize}, false)
 	if err != nil {
 		return err
 	}
 	for _, ev := range events {
-		id := str(ev.GetId())
-		at := ev.GetActivityDateTime()
+		id := ev.ID
+		at := ev.ActivityDateTime
 		if id == "" || at == nil {
 			continue
 		}
@@ -161,7 +186,7 @@ func (w *memberWatch) pollOnce(ctx context.Context) error {
 		if at.After(w.newest) {
 			w.newest = *at
 		}
-		if at.Before(w.start) || str(ev.GetActivityDisplayName()) != addMemberActivity || ev.GetResult() == nil || *ev.GetResult() != models.SUCCESS_OPERATIONRESULT {
+		if at.Before(w.start) || ev.ActivityDisplayName != addMemberActivity || ev.Result != "success" {
 			continue
 		}
 		user, groupID, groupName := targetsOf(ev)
@@ -183,28 +208,29 @@ func (w *memberWatch) pollOnce(ctx context.Context) error {
 }
 
 // targetsOf finds the user an event added and the group it added them to: the group target, or else the Group.ObjectID property Entra records on the user target.
-func targetsOf(ev models.DirectoryAuditable) (user models.TargetResourceable, groupID, groupName string) {
-	for _, t := range ev.GetTargetResources() {
-		switch strings.ToLower(str(t.GetTypeEscaped())) {
+func targetsOf(ev directoryAudit) (user *targetResource, groupID, groupName string) {
+	for i := range ev.TargetResources {
+		t := &ev.TargetResources[i]
+		switch strings.ToLower(t.Type) {
 		case "user":
 			if user == nil {
 				user = t
 			}
-			for _, p := range t.GetModifiedProperties() {
-				switch str(p.GetDisplayName()) {
+			for _, p := range t.ModifiedProperties {
+				switch p.DisplayName {
 				case "Group.ObjectID":
 					if groupID == "" {
-						groupID = unquote(str(p.GetNewValue()))
+						groupID = unquote(p.NewValue)
 					}
 				case "Group.DisplayName":
 					if groupName == "" {
-						groupName = unquote(str(p.GetNewValue()))
+						groupName = unquote(p.NewValue)
 					}
 				}
 			}
 		case "group":
-			groupID = str(t.GetId())
-			if n := str(t.GetDisplayName()); n != "" {
+			groupID = t.ID
+			if n := t.DisplayName; n != "" {
 				groupName = n
 			}
 		}
@@ -220,35 +246,35 @@ func unquote(s string) string {
 	return strings.Trim(strings.TrimSpace(s), `"`)
 }
 
-func memberEvent(ev models.DirectoryAuditable, user models.TargetResourceable, groupID, groupName string, at time.Time) pluginsdk.TriggerEvent {
+func memberEvent(ev directoryAudit, user *targetResource, groupID, groupName string, at time.Time) pluginsdk.TriggerEvent {
 	facts := map[string]any{"group_id": groupID}
-	if id := str(user.GetId()); uuidPattern.MatchString(id) {
+	if id := user.ID; uuidPattern.MatchString(id) {
 		facts["user_id"] = strings.ToLower(id)
 	}
-	if upn := oneLine(str(user.GetUserPrincipalName())); upn != "" {
+	if upn := oneLine(user.UserPrincipalName); upn != "" {
 		facts["user_principal_name"] = capText(upn, pluginsdk.MaxTriggerFactLength)
 	}
 	actor := ""
-	if by := ev.GetInitiatedBy(); by != nil {
+	if by := ev.InitiatedBy; by != nil {
 		switch {
-		case by.GetUser() != nil && str(by.GetUser().GetId()) != "":
+		case by.User != nil && by.User.ID != "":
 			facts["actor_type"] = "user"
-			facts["actor_id"] = capText(oneLine(str(by.GetUser().GetId())), pluginsdk.MaxTriggerFactLength)
-			actor = oneLine(str(by.GetUser().GetUserPrincipalName()))
+			facts["actor_id"] = capText(oneLine(by.User.ID), pluginsdk.MaxTriggerFactLength)
+			actor = oneLine(by.User.UserPrincipalName)
 			if actor == "" {
-				actor = oneLine(str(by.GetUser().GetDisplayName()))
+				actor = oneLine(by.User.DisplayName)
 			}
-		case by.GetApp() != nil:
+		case by.App != nil:
 			facts["actor_type"] = "app"
-			if id := oneLine(str(by.GetApp().GetServicePrincipalId())); id != "" {
+			if id := oneLine(by.App.ServicePrincipalID); id != "" {
 				facts["actor_id"] = capText(id, pluginsdk.MaxTriggerFactLength)
 			}
-			actor = oneLine(str(by.GetApp().GetDisplayName()))
+			actor = oneLine(by.App.DisplayName)
 		}
 	}
-	who := oneLine(str(user.GetUserPrincipalName()))
+	who := oneLine(user.UserPrincipalName)
 	if who == "" {
-		who = oneLine(str(user.GetDisplayName()))
+		who = oneLine(user.DisplayName)
 	}
 	if groupName == "" {
 		groupName = groupID
@@ -258,7 +284,7 @@ func memberEvent(ev models.DirectoryAuditable, user models.TargetResourceable, g
 		Target:      pluginsdk.TriggerTarget{Kind: kindGroup, Name: groupID},
 		Facts:       facts,
 		ObservedAt:  at,
-		Fingerprint: pluginsdk.TriggerFingerprint(triggerMemberAdded, str(ev.GetId())),
+		Fingerprint: pluginsdk.TriggerFingerprint(triggerMemberAdded, ev.ID),
 		Detail:      fmt.Sprintf("%s added to %s by %s", who, oneLine(groupName), actor),
 	}
 }
