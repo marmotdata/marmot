@@ -35,6 +35,7 @@ class TestAssetSearchResponse(unittest.TestCase):
             return AssetSearchResponse(
                 assets = [
                     marmot.generated.models.asset.Asset(
+                        attach_only = True,
                         created_at = '',
                         created_by = '',
                         description = '',

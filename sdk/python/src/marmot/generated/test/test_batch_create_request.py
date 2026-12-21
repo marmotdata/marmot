@@ -35,6 +35,7 @@ class TestBatchCreateRequest(unittest.TestCase):
             return BatchCreateRequest(
                 assets = [
                     marmot.generated.models.run_create_asset_request.RunCreateAssetRequest(
+                        attach_only = True,
                         description = '',
                         external_links = [
                             {
@@ -142,6 +143,7 @@ class TestBatchCreateRequest(unittest.TestCase):
             return BatchCreateRequest(
                 assets = [
                     marmot.generated.models.run_create_asset_request.RunCreateAssetRequest(
+                        attach_only = True,
                         description = '',
                         external_links = [
                             {

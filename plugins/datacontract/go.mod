@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/bmatcuk/doublestar/v4 v4.10.0
-	github.com/marmotdata/plugin-sdk v0.1.2
+	github.com/marmotdata/plugin-sdk v0.1.4
 	github.com/rs/zerolog v1.35.1
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/stretchr/testify v1.12.1

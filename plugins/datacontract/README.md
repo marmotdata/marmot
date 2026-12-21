@@ -24,4 +24,4 @@ A file that doesn't match its schema fails the run with its file and line, unles
 
 A contract's description and columns show on a dataset only where the dataset's own plugin sets none, because the owning plugin's description and schema rank first; its owners, tags, service levels and quality rules are always added.
 
-A dataset that no pipeline has cataloged yet is created from the contract and merges with the native asset once its plugin runs; turn `attach_to_datasets` off to write only the contract and data product assets and their lineage.
+A dataset that no pipeline has cataloged yet is skipped rather than created from the contract, and the run reports it as skipped. The contract's details land on it on the first run after its own plugin catalogs it. Turn `attach_to_datasets` off to write only the contract and data product assets and their lineage.

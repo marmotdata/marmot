@@ -35,6 +35,7 @@ class TestAssetsByTermResponse(unittest.TestCase):
             return AssetsByTermResponse(
                 assets = [
                     marmot.generated.models.asset.Asset(
+                        attach_only = True,
                         created_at = '',
                         created_by = '',
                         description = '',

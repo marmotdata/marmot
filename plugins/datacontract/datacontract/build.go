@@ -221,6 +221,8 @@ func (c *collector) dataset(f sourceFile, ct *contract, tm team, obj schemaObjec
 		Providers: []string{t.Provider},
 		Metadata:  toMetadata(fields),
 		Tags:      mergeTags(ct.Tags, obj.Tags),
+		// A contract describes a dataset another plugin owns, so it only adds to the asset that plugin catalogs and never creates a stand-in for one not yet cataloged.
+		AttachOnly: true,
 	}
 	if d := firstNonEmpty(obj.Description, purpose); d != "" {
 		a.Description = &d

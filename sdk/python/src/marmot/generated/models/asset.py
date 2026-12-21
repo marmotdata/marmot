@@ -31,6 +31,10 @@ class Asset(BaseModel):
     Asset
     """
 
+    attach_only: StrictBool | None = Field(
+        default=None,
+        description="AttachOnly marks a discovered asset that only adds to an asset the catalog already holds and is never created; input only, like Terms.",
+    )
     created_at: StrictStr | None = None
     created_by: StrictStr | None = None
     description: StrictStr | None = None
@@ -66,6 +70,7 @@ class Asset(BaseModel):
     updated_at: StrictStr | None = None
     user_description: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
+        "attach_only",
         "created_at",
         "created_by",
         "description",
@@ -170,6 +175,7 @@ class Asset(BaseModel):
 
         return cls.model_validate(
             {
+                "attach_only": obj.get("attach_only"),
                 "created_at": obj.get("created_at"),
                 "created_by": obj.get("created_by"),
                 "description": obj.get("description"),

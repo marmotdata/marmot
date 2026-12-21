@@ -57,6 +57,7 @@ class TestLineageResponse(unittest.TestCase):
                 nodes = [
                     marmot.generated.models.lineage_node.LineageNode(
                         asset = marmot.generated.models.asset.Asset(
+                            attach_only = True,
                             created_at = '',
                             created_by = '',
                             description = '',

@@ -116,7 +116,8 @@ func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAss
 	candidates := make([][]string, len(ids))
 	var allCandidates []string
 	for i, ast := range assets {
-		if ids[i].err != "" || ids[i].mrn == "" {
+		// An attach-only asset only adds to what another source discovered, so it never takes over an old asset; that is the owning plugin's call.
+		if ids[i].err != "" || ids[i].mrn == "" || ast.AttachOnly {
 			continue
 		}
 		candidates[i] = previousMRNs(ast, ids[i].mrn)
@@ -200,6 +201,26 @@ func (s *service) resolveAssetIdentities(ctx context.Context, assets []CreateAss
 		ids[winner].movedFrom = *old.MRN
 	}
 	return ids, unresolved, nil
+}
+
+// heldElsewhere reports whether an attach-only asset has something to attach to: an asset that another writer describes with more than a lineage mention, or one from before contributions were recorded that is not a stub. An asset only this run's own pipeline keeps alive, such as a table whose own plugin has since stopped finding it, does not count, so the run's contribution is withdrawn rather than left as a stand-in.
+func (s *service) heldElsewhere(ctx context.Context, existing *asset.Asset, writers ...string) (bool, error) {
+	if existing == nil {
+		return false, nil
+	}
+	contribs, err := s.assetService.Contributions(ctx, existing.ID)
+	if err != nil {
+		return false, err
+	}
+	if len(contribs) == 0 {
+		return !existing.IsStub, nil
+	}
+	for _, c := range contribs {
+		if c.Role != asset.RoleReference && !slices.Contains(writers, c.Writer) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // previousMRNs lists the MRNs an asset may be stored under from before, best first: what the plugin declares, the legacy form built from its name, and the same MRN without a zone for a pipeline that has just been given one.

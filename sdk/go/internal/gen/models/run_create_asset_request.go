@@ -19,6 +19,9 @@ import (
 // swagger:model RunCreateAssetRequest
 type RunCreateAssetRequest struct {
 
+	// AttachOnly adds the asset's details only to an asset the catalog already holds from another source; one it does not hold is reported as skipped and never created.
+	AttachOnly bool `json:"attach_only,omitempty"`
+
 	// description
 	Description string `json:"description,omitempty"`
 

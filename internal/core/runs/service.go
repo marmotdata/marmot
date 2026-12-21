@@ -28,6 +28,8 @@ const (
 	StatusUnchanged = "unchanged"
 	StatusDeleted   = "deleted"
 	StatusFailed    = "failed"
+	// StatusSkipped is an attach-only asset the catalog does not hold, so nothing was written and nothing is checkpointed.
+	StatusSkipped = "skipped"
 )
 
 var (
@@ -54,6 +56,8 @@ type CreateAssetInput struct {
 	Terms []string `json:"terms,omitempty"`
 	// PreviousMRNs are MRNs earlier versions of the plugin gave this asset; an existing asset under one of them moves to the new MRN instead of being replaced.
 	PreviousMRNs []string `json:"previous_mrns,omitempty"`
+	// AttachOnly adds this contribution only to an asset the catalog already holds from another source; an asset it does not hold is skipped, never created.
+	AttachOnly bool `json:"attach_only,omitempty"`
 }
 
 // GlossaryTermInput is one business term a run discovered. Identity is
@@ -419,6 +423,17 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			}
 		}
 
+		if ast.AttachOnly && status != StatusFailed {
+			held, err := s.heldElsewhere(ctx, existingAsset, writer, legacyWriter)
+			switch {
+			case err != nil:
+				log.Error().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to check whether another source holds an attach-only asset")
+				assetError, status = "failed to check whether the catalog holds the asset", StatusFailed
+			case !held:
+				status = StatusSkipped
+			}
+		}
+
 		// The asset's own id, needed to attach glossary terms. Each
 		// branch below already knows it, so nothing is looked up twice.
 		assetID := ""
@@ -497,14 +512,14 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			}
 		}
 
-		if status != StatusFailed && inheritedBaseline && assetID != "" && writer != legacyWriter {
+		if status != StatusFailed && status != StatusSkipped && inheritedBaseline && assetID != "" && writer != legacyWriter {
 			// This owner now speaks for the asset, so the contribution recorded by the baseline's owner is withdrawn. Another owner who also saw the asset keeps it alive with their own contribution.
 			if _, err := s.assetService.Withdraw(ctx, assetID, legacyWriter); err != nil {
 				log.Warn().Err(err).Str("asset_mrn", assetMRN).Msg("Failed to hand over the pre-owner contribution")
 			}
 		}
 
-		if status != StatusFailed && len(ast.Terms) > 0 && assetID != "" {
+		if status != StatusFailed && status != StatusSkipped && len(ast.Terms) > 0 && assetID != "" {
 			if s.linkTerms(ctx, assetID, ast.Terms, termIDsByName, sourceName) && response.Glossary != nil {
 				response.Glossary.AssetsLinked++
 			}
@@ -525,7 +540,8 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 		if assetMRN == "" {
 			continue
 		}
-		if status != StatusFailed {
+		// A skipped asset is left out of the current set, so a contribution an earlier run attached is withdrawn like any other the run stopped sending.
+		if status != StatusFailed && status != StatusSkipped {
 			currentMRNs = append(currentMRNs, assetMRN)
 		}
 
@@ -542,7 +558,7 @@ func (s *service) ProcessEntities(ctx context.Context, runID string, assets []Cr
 			log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", assetMRN).Msg("Failed to add run entity")
 		}
 
-		if status != StatusFailed {
+		if status != StatusFailed && status != StatusSkipped {
 			if err := s.addCheckpoint(ctx, run, "asset", assetMRN, result.Status, []string{assetHash}); err != nil {
 				log.Error().Err(err).Str("run_id", runID).Str("entity_mrn", assetMRN).Msg("Failed to add checkpoint")
 			}

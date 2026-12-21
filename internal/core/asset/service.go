@@ -55,7 +55,9 @@ type Asset struct {
 	// an asset back from the database never fills this in.
 	Terms []string `json:"terms,omitempty"`
 	// PreviousMRNs carries the MRNs a plugin gave this asset before; input only, like Terms.
-	PreviousMRNs  []string  `json:"previous_mrns,omitempty"`
+	PreviousMRNs []string `json:"previous_mrns,omitempty"`
+	// AttachOnly marks a discovered asset that only adds to an asset the catalog already holds and is never created; input only, like Terms.
+	AttachOnly    bool      `json:"attach_only,omitempty"`
 	HasRunHistory bool      `json:"has_run_history"`
 	CreatedAt     time.Time `json:"created_at,omitempty"`
 	UpdatedAt     time.Time `json:"updated_at,omitempty"`

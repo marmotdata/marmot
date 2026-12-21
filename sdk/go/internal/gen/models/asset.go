@@ -19,6 +19,9 @@ import (
 // swagger:model Asset
 type Asset struct {
 
+	// AttachOnly marks a discovered asset that only adds to an asset the catalog already holds and is never created; input only, like Terms.
+	AttachOnly bool `json:"attach_only,omitempty"`
+
 	// created at
 	CreatedAt string `json:"created_at,omitempty"`
 

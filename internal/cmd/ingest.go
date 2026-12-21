@@ -38,11 +38,13 @@ const (
 	statusUnchanged = "unchanged"
 	statusDeleted   = "deleted"
 	statusFailed    = "failed"
+	statusSkipped   = "skipped"
 
 	symbolAdd      = "+"
 	symbolUpdate   = "~"
 	symbolUnchange = "="
 	symbolDelete   = "-"
+	symbolSkip     = "?"
 
 	colorGreen  = "\033[32m"
 	colorYellow = "\033[33m"
@@ -113,13 +115,15 @@ type CreateAssetRequest struct {
 	// MRN is the plugin's own MRN, which carries the schema, database and zone a bare name cannot.
 	MRN *string `json:"mrn,omitempty"`
 	// PreviousMRNs are MRNs earlier versions of the plugin gave the asset, so the server moves it rather than replacing it.
-	PreviousMRNs []string               `json:"previous_mrns,omitempty"`
-	Type         string                 `json:"type"`
-	Providers    []string               `json:"providers"`
-	Description  *string                `json:"description"`
-	Metadata     map[string]interface{} `json:"metadata"`
-	Schema       map[string]interface{} `json:"schema"`
-	Tags         []string               `json:"tags"`
+	PreviousMRNs []string `json:"previous_mrns,omitempty"`
+	// AttachOnly adds the asset's details only to an asset the server already holds, which never creates it. A server that predates it ignores it and creates the asset.
+	AttachOnly  bool                   `json:"attach_only,omitempty"`
+	Type        string                 `json:"type"`
+	Providers   []string               `json:"providers"`
+	Description *string                `json:"description"`
+	Metadata    map[string]interface{} `json:"metadata"`
+	Schema      map[string]interface{} `json:"schema"`
+	Tags        []string               `json:"tags"`
 	// Sources carry the provenance a plugin recorded: which run wrote the
 	// asset, when, with what properties and at what priority. Sending only
 	// the names left the Sources panel permanently blank for every
@@ -232,6 +236,7 @@ type Summary struct {
 	AssetsUpdated        int
 	AssetsDeleted        int
 	AssetsUnchanged      int
+	AssetsSkipped        int
 	LineageCreated       int
 	LineageUpdated       int
 	DocumentationAdded   int
@@ -666,6 +671,7 @@ func ingestSource(ctx context.Context, client *apiClient, overallSummary *Summar
 			Name:          name,
 			MRN:           asset.MRN,
 			PreviousMRNs:  asset.PreviousMRNs,
+			AttachOnly:    asset.AttachOnly,
 			Type:          asset.Type,
 			Providers:     asset.Providers,
 			Description:   asset.Description,
@@ -827,6 +833,10 @@ func processAssetResults(results []AssetResult, runSummary *plugin.RunSummary, o
 			case statusUnchanged:
 				overallSummary.AssetsUnchanged++
 				printChange(symbolUnchange, result.Type, result.Provider, result.Name, statusUnchanged)
+			case statusSkipped:
+				// An attach-only asset the catalog does not hold yet: nothing was written, and a later run attaches it once the asset exists.
+				overallSummary.AssetsSkipped++
+				printChange(symbolSkip, result.Type, result.Provider, result.Name, statusSkipped)
 			}
 		}
 	}
@@ -999,6 +1009,9 @@ func printSummary(summary *Summary) {
 	}
 	if summary.AssetsDeleted > 0 {
 		changes = append(changes, fmt.Sprintf("%s%d deleted%s", colorRed, summary.AssetsDeleted, colorReset))
+	}
+	if summary.AssetsSkipped > 0 {
+		changes = append(changes, fmt.Sprintf("%d skipped", summary.AssetsSkipped))
 	}
 
 	if len(changes) > 0 {

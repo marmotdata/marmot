@@ -65,3 +65,19 @@ func TestConvertDiscoveryResult_LeavesGlossaryEmptyWhenAPluginSendsNone(t *testi
 
 	assert.Empty(t, result.GlossaryTerms)
 }
+
+// An attach-only asset keeps its flag through the conversion, and an asset from a plugin built before the flag existed arrives without it.
+func TestConvertDiscoveryResult_CarriesAttachOnly(t *testing.T) {
+	name := "orders"
+	result, err := convertDiscoveryResult(&pluginsdk.DiscoveryResult{
+		Assets: []pluginsdk.Asset{
+			{Name: &name, Type: "Table", Providers: []string{"PostgreSQL"}, AttachOnly: true},
+			{Name: &name, Type: "Table", Providers: []string{"PostgreSQL"}},
+		},
+	})
+	require.NoError(t, err)
+
+	require.Len(t, result.Assets, 2)
+	assert.True(t, result.Assets[0].AttachOnly)
+	assert.False(t, result.Assets[1].AttachOnly)
+}

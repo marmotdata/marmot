@@ -19,7 +19,7 @@ require (
 	github.com/jackc/tern/v2 v2.4.3
 	github.com/landlock-lsm/go-landlock v0.11.2
 	github.com/marmotdata/marmot/sdk/go v0.1.0
-	github.com/marmotdata/plugin-sdk v0.1.3
+	github.com/marmotdata/plugin-sdk v0.1.4
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/olekukonko/tablewriter v1.1.5
 	github.com/opencontainers/go-digest v1.0.0

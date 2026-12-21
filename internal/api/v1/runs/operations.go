@@ -127,7 +127,9 @@ type CreateAssetRequest struct {
 	// MRN is the plugin's own MRN for the asset. Without it the server builds one from type, provider and name, which cannot tell apart two tables of the same name in different schemas.
 	MRN *string `json:"mrn,omitempty"`
 	// PreviousMRNs are MRNs earlier versions of the plugin gave the asset.
-	PreviousMRNs  []string               `json:"previous_mrns,omitempty"`
+	PreviousMRNs []string `json:"previous_mrns,omitempty"`
+	// AttachOnly adds the asset's details only to an asset the catalog already holds from another source; one it does not hold is reported as skipped and never created.
+	AttachOnly    bool                   `json:"attach_only,omitempty"`
 	Type          string                 `json:"type"`
 	Providers     []string               `json:"providers"`
 	Description   *string                `json:"description"`
@@ -291,6 +293,7 @@ func (h *Handler) batchCreateAssets(w http.ResponseWriter, r *http.Request) {
 			Name:          asset.Name,
 			MRN:           asset.MRN,
 			PreviousMRNs:  asset.PreviousMRNs,
+			AttachOnly:    asset.AttachOnly,
 			Type:          asset.Type,
 			Providers:     asset.Providers,
 			Description:   asset.Description,

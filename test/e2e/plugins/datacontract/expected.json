@@ -11,10 +11,11 @@
     "build.go product: one DataProduct asset, mrn://asset/dataproduct/odps/<id>, provider ODPS, ProductFields; a FEEDS edge from each input port's contract and a PRODUCES edge to each output port's contract; payments-${RUN} has no file, so that FEEDS edge is unresolved",
     "odcs.go sla: 'value unit'; rules: '<object>[.<property>]: <name|metric|rule|description|type> (<dimension>, <severity>)'; supportList: 'channel: url'",
     "notes.yaml has no kind, so it is skipped; no link_base is set, so no asset has a file link",
-    "run: assets_created 4 (three contracts and the product; the three warehouse assets already exist and are updated); lineage_created 5 (three DEPENDS_ON, one FEEDS, one PRODUCES)"
+    "build.go dataset sets AttachOnly, so internal/core/runs ProcessEntities skips a dataset the catalog does not hold: refunds-${RUN} names dcshop.sales.refunds, which fixture/warehouse.sql does not create, so its run entity is skipped, no table asset exists under any zone or host, and its DEPENDS_ON edge has a missing end and is unresolved",
+    "run: assets_created 5 (four contracts and the product; the three warehouse assets already exist and are updated, and the refunds table is skipped); lineage_created 5 (three DEPENDS_ON, one FEEDS, one PRODUCES)"
   ],
   "run": {
-    "assets_created": 4,
+    "assets_created": 5,
     "lineage_created": 5
   },
   "assets": [
@@ -79,6 +80,25 @@
         "servers": ["archive (vertica)"],
         "uncataloged_datasets": ["orders_2019 on archive: Marmot has no plugin for \"vertica\" servers"],
         "file": "archive.odcs.yaml"
+      }
+    },
+    {
+      "mrn": "mrn://asset/datacontract/odcs/refunds-${RUN}",
+      "type": "DataContract",
+      "name": "refunds-${RUN}",
+      "providers": ["ODCS"],
+      "description": null,
+      "tags": [],
+      "metadata": {
+        "contract_id": "refunds-${RUN}",
+        "version": "0.1.0",
+        "status": "proposed",
+        "api_version": "v3.1.0",
+        "team": "Payments team",
+        "owners": ["Payments team"],
+        "servers": ["production (postgres)"],
+        "datasets": ["dcshop.sales.refunds on production"],
+        "file": "refunds.odcs.yaml"
       }
     },
     {
@@ -205,6 +225,7 @@
     {"source": "mrn://asset/database/postgresql@${ZONE}/dcshop", "target": "mrn://asset/table/postgresql@${ZONE}/dcshop.sales.customers", "type": "CONTAINS"}
   ],
   "unresolved_lineage": [
-    {"source": "mrn://asset/datacontract/odcs/payments-${RUN}", "target": "mrn://asset/dataproduct/odps/customer-360-${RUN}", "type": "FEEDS"}
+    {"source": "mrn://asset/datacontract/odcs/payments-${RUN}", "target": "mrn://asset/dataproduct/odps/customer-360-${RUN}", "type": "FEEDS"},
+    {"source": "mrn://asset/datacontract/odcs/refunds-${RUN}", "target": "mrn://asset/table/postgresql@${ZONE}/dcshop.sales.refunds", "type": "DEPENDS_ON"}
   ]
 }

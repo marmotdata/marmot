@@ -186,13 +186,16 @@ func (e *Expected) MRNs() []string {
 	return out
 }
 
-// AssertRunAssets checks that the asset entities a run recorded are exactly the expected MRNs, no more and no fewer, that none of them failed, that the lineage entities it wrote are exactly the expected edges, and that the lineage it could not write (recorded as failed, such as an edge to an asset nothing catalogues) is exactly expected.json's unresolved_lineage.
+// AssertRunAssets checks that the asset entities a run recorded are exactly the expected MRNs, no more and no fewer, leaving out attach-only assets the run skipped because the catalog does not hold them (a skipped asset is never written, so expected.json does not list it), that none of them failed, that the lineage entities it wrote are exactly the expected edges, and that the lineage it could not write (recorded as failed, such as an edge to an asset nothing catalogues) is exactly expected.json's unresolved_lineage.
 func AssertRunAssets(t testing.TB, c *Client, run *JobRun, e *Expected) {
 	t.Helper()
 	var got, gotEdges, gotFailed []string
 	for _, ent := range c.RunEntities(t, run.ID) {
 		switch ent.EntityType {
 		case "asset":
+			if ent.Status == "skipped" {
+				continue
+			}
 			got = append(got, ent.EntityMRN)
 			if ent.Status == "failed" {
 				t.Errorf("run %s failed to write asset %s", run.ID, ent.EntityMRN)
@@ -257,7 +260,8 @@ func AssertIdempotentRun(t testing.TB, c *Client, previous, again *JobRun, e *Ex
 	}
 	var changed []string
 	for _, ent := range c.RunEntities(t, again.ID) {
-		if ent.Status == "unchanged" {
+		// A skipped attach-only asset is skipped the same way on every run while the catalog does not hold it.
+		if ent.Status == "unchanged" || ent.Status == "skipped" {
 			continue
 		}
 		if ent.EntityType == "lineage" && ent.Status == "failed" && declared[ent.EntityMRN] {

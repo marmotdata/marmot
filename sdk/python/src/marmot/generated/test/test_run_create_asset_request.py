@@ -33,6 +33,7 @@ class TestRunCreateAssetRequest(unittest.TestCase):
         model = RunCreateAssetRequest()
         if include_optional:
             return RunCreateAssetRequest(
+                attach_only = True,
                 description = '',
                 external_links = [
                     {

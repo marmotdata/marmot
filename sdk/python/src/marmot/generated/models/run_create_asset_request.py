@@ -16,7 +16,7 @@ import pprint
 import re  # noqa: F401
 from typing import Any, ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from pydantic_core import to_jsonable_python
 from typing_extensions import Self
 
@@ -28,6 +28,10 @@ class RunCreateAssetRequest(BaseModel):
     RunCreateAssetRequest
     """
 
+    attach_only: StrictBool | None = Field(
+        default=None,
+        description="AttachOnly adds the asset's details only to an asset the catalog already holds from another source; one it does not hold is reported as skipped and never created.",
+    )
     description: StrictStr | None = None
     external_links: list[dict[str, StrictStr]] | None = None
     metadata: dict[str, Any] | None = None
@@ -49,6 +53,7 @@ class RunCreateAssetRequest(BaseModel):
     )
     type: StrictStr | None = None
     __properties: ClassVar[list[str]] = [
+        "attach_only",
         "description",
         "external_links",
         "metadata",
@@ -119,6 +124,7 @@ class RunCreateAssetRequest(BaseModel):
 
         return cls.model_validate(
             {
+                "attach_only": obj.get("attach_only"),
                 "description": obj.get("description"),
                 "external_links": obj.get("external_links"),
                 "metadata": obj.get("metadata"),

@@ -300,6 +300,16 @@ asset.PreviousMRNs = []string{"mrn://table/postgresql/orders"}
 
 Marmot already tries the older form built from the asset's type, provider and `Name`, and the same MRN without a zone, so list only names that differ from those.
 
+### Add to assets other plugins own
+
+Set `AttachOnly` on an asset your plugin describes but does not discover, such as the table a data contract or an imported catalog entry covers. Send it at the MRN the owning plugin gives the asset:
+
+```go
+asset.AttachOnly = true
+```
+
+Marmot adds your plugin's description, metadata and tags to the asset only when another source already holds it. When nothing else does, or only an OpenLineage event has mentioned it, the run reports the asset as skipped and creates nothing. Your details land on the first run after the owning plugin catalogs the asset. When your plugin stops sending the asset, or the owning plugin stops finding it, your contribution is withdrawn like any other. An attach-only asset never moves an asset listed in `PreviousMRNs`. Marmot releases before attach-only existed ignore the field and create the asset.
+
 ### Describe how your systems are told apart
 
 Two fields on `Meta` tell Marmot how your plugin's systems relate to others:

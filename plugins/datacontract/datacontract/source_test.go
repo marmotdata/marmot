@@ -195,6 +195,10 @@ func TestEnvironmentsAndAttach(t *testing.T) {
 		"mrn://asset/table/postgresql@host=db.internal:5432/shop.sales.orders",
 		"mrn://asset/view/postgresql@host=db.internal:5432/shop.sales.order_totals",
 	}, keys(byMRN(res.Assets)))
+	// Datasets only add to the asset their own plugin catalogs, so Marmot never creates one from the contract; the contract itself is a real asset.
+	for m, a := range byMRN(res.Assets) {
+		assert.Equal(t, m != "mrn://asset/datacontract/odcs/orders", a.AttachOnly, m)
+	}
 
 	res, err = discover(t, pluginsdk.RawConfig{"path": "testdata/contracts/orders.odcs.yaml", "attach_to_datasets": false})
 	require.NoError(t, err)

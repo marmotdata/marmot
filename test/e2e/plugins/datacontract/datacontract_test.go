@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package datacontract tests the datacontract plugin over the contract and data product files in fixture/contracts, against a PostgreSQL warehouse the postgresql plugin catalogs first in the same zone. A contract names its warehouse server by host and port, so its datasets must land on the tables and view the postgresql plugin already holds, with the contract's owners, tags and service levels merged on and no second asset, while a contract on a technology Marmot has no plugin for makes no asset for its dataset. It then checks that a second run changes nothing, that a run with the folder gone fails and changes nothing, that a malformed contract fails a run with its line unless lenient is set, that removing a contract file removes the contract and withdraws what it added to its table, and the break step.
+// Package datacontract tests the datacontract plugin over the contract and data product files in fixture/contracts, against a PostgreSQL warehouse the postgresql plugin catalogs first in the same zone. A contract names its warehouse server by host and port, so its datasets must land on the tables and view the postgresql plugin already holds, with the contract's owners, tags and service levels merged on and no second asset, while a contract on a technology Marmot has no plugin for makes no asset for its dataset, and a contract for a PostgreSQL table the warehouse does not hold is written without creating that table: its dataset is sent attach-only and the run skips it. It then checks that a second run changes nothing, that a run with the folder gone fails and changes nothing, that a malformed contract fails a run with its line unless lenient is set, that removing a contract file removes the contract and withdraws what it added to its table, and the break step.
 package datacontract
 
 import (
@@ -120,7 +120,7 @@ func TestDataContract(t *testing.T) {
 
 	vars := map[string]string{"RUN": run, "PG_PORT": pgPort}
 	dir := workDir(t, "datacontract")
-	for _, name := range []string{"orders.odcs.yaml", "customers.odcs.yaml", "archive.odcs.yaml", "customer-360.odps.yaml", "notes.yaml"} {
+	for _, name := range []string{"orders.odcs.yaml", "customers.odcs.yaml", "archive.odcs.yaml", "refunds.odcs.yaml", "customer-360.odps.yaml", "notes.yaml"} {
 		copyFixture(t, "fixture/contracts/"+name, dir, vars)
 	}
 	if harness.Breaking() {
@@ -144,6 +144,19 @@ func TestDataContract(t *testing.T) {
 	}
 	// No stand-in: the Vertica dataset has no Marmot plugin, so nothing is created for it, under any zone or host.
 	harness.AssertCatalog(t, c, want, "mrn://asset/table/vertica/archive.sales.orders_2019", "mrn://asset/table/postgresql/dcshop.sales.orders")
+
+	// No stand-in for a table the warehouse does not hold either: the contract's dataset is attach-only, so the run records it as skipped and creates nothing, under the zone or without one.
+	refunds := "mrn://asset/table/postgresql@" + zone + "/dcshop.sales.refunds"
+	harness.AssertCatalog(t, c, want, refunds, "mrn://asset/table/postgresql/dcshop.sales.refunds")
+	status := ""
+	for _, ent := range c.RunEntities(t, first.ID) {
+		if ent.EntityType == "asset" && ent.EntityMRN == refunds {
+			status = ent.Status
+		}
+	}
+	if status != "skipped" {
+		t.Errorf("run %s recorded the refunds table as %q, want skipped", first.ID, status)
+	}
 
 	// The contract's description of a table stays on its own contribution, below the postgresql plugin's, which the asset shows.
 	orders := contractContribution(t, c, "mrn://asset/table/postgresql@"+zone+"/dcshop.sales.orders")

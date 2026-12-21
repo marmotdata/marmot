@@ -16763,6 +16763,10 @@ const docTemplate = `{
         "Asset": {
             "type": "object",
             "properties": {
+                "attach_only": {
+                    "description": "AttachOnly marks a discovered asset that only adds to an asset the catalog already holds and is never created; input only, like Terms.",
+                    "type": "boolean"
+                },
                 "created_at": {
                     "type": "string"
                 },
@@ -23005,6 +23009,10 @@ const docTemplate = `{
         "RunCreateAssetRequest": {
             "type": "object",
             "properties": {
+                "attach_only": {
+                    "description": "AttachOnly adds the asset's details only to an asset the catalog already holds from another source; one it does not hold is reported as skipped and never created.",
+                    "type": "boolean"
+                },
                 "description": {
                     "type": "string"
                 },

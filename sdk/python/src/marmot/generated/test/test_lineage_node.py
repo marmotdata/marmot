@@ -34,6 +34,7 @@ class TestLineageNode(unittest.TestCase):
         if include_optional:
             return LineageNode(
                 asset = marmot.generated.models.asset.Asset(
+                    attach_only = True,
                     created_at = '',
                     created_by = '',
                     description = '',

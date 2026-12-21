@@ -630,6 +630,7 @@ func (w *worker) executeJob(ctx context.Context, run *JobRun) error {
 			Name:          name,
 			MRN:           a.MRN,
 			PreviousMRNs:  a.PreviousMRNs,
+			AttachOnly:    a.AttachOnly,
 			Type:          a.Type,
 			Providers:     a.Providers,
 			Description:   a.Description,

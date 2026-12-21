@@ -1,0 +1,19 @@
+# ODCS v3.1.0: a contract for a table the warehouse does not hold, so the contract is written but no table asset is created for its dataset.
+apiVersion: v3.1.0
+kind: DataContract
+id: refunds-${RUN}
+version: 0.1.0
+status: proposed
+servers:
+  - server: production
+    type: postgres
+    host: 127.0.0.1
+    port: ${PG_PORT}
+    database: dcshop
+    schema: sales
+schema:
+  - name: refunds
+    physicalType: table
+    description: Refunds issued against orders.
+team:
+  name: Payments team

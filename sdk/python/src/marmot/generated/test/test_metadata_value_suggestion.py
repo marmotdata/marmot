@@ -35,6 +35,7 @@ class TestMetadataValueSuggestion(unittest.TestCase):
             return MetadataValueSuggestion(
                 count = 56,
                 example = marmot.generated.models.asset.Asset(
+                    attach_only = True,
                     created_at = '',
                     created_by = '',
                     description = '',
