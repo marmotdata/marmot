@@ -44,7 +44,7 @@ Backups are continuous and kept for 14 days. To restore to a point in time withi
 
 ## Sign-in and access
 
-People sign in through [your identity provider](single-sign-on.md), from Team, or with Marmot's own accounts. What they can reach is set by [access control](access-control.md). Software uses [service accounts](service-accounts.md), one per consumer, with keys that can expire. Per-agent audit trails and export to your SIEM are part of Enterprise.
+People sign in through [your identity provider](single-sign-on.md), from Team, or with Marmot's own accounts. What they can reach is set by [access control](access-control.md). Software uses [service accounts](service-accounts.md), one per consumer, with keys that can expire. Per-agent audit trails are part of Enterprise.
 
 For a security review, [email us](mailto:support@marmotdata.io) and we'll share more detail under NDA.
 

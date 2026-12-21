@@ -69,11 +69,11 @@ export const pricingFaq: FaqItem[] = [
   },
   {
     q: 'What does an Enterprise licence add to open source Marmot?',
-    a: 'Open source Marmot has the catalog, lineage, glossary, data products, queries and the MCP server, and grants roles across the whole instance. An Enterprise licence adds what Marmot Cloud has on top: access control per table, data product and glossary term, federated secret stores and workload identity, and a per-agent audit trail with SIEM export. It also comes with help deploying it on your infrastructure, and support with an SLA from a named contact in a shared Slack channel. Pricing is agreed with you.',
+    a: 'Open source Marmot has the catalog, lineage, glossary, data products, queries and the MCP server, and grants roles across the whole instance. An Enterprise licence adds what Marmot Cloud has on top: access control per table, data product and glossary term, federated secret stores and workload identity, and a per-agent audit trail. It also comes with help deploying it on your infrastructure, and support with an SLA from a named contact in a shared Slack channel. Pricing is agreed with you.',
   },
   {
     q: 'What does Cloud Enterprise add?',
-    a: 'Several instances, a per-agent audit trail with SIEM export, VPC peering and data residency, custom backup retention, plugin development on request and a named support contact with a shared Slack channel. Pricing is agreed with you.',
+    a: 'Several instances, a per-agent audit trail, VPC peering and data residency, custom backup retention, plugin development on request and a named support contact with a shared Slack channel. Pricing is agreed with you.',
   },
   {
     q: 'What happens if I cancel?',

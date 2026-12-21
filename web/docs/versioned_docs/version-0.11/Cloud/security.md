@@ -61,7 +61,7 @@ No grace period, no undelete. Export first with the [API](/docs/api-reference) o
 
 ## Access and audit
 
-Sign-in is [your identity provider](single-sign-on.md) or Marmot's own accounts. Authorisation is the [IAM model](access-control.md): roles bound at points in a resource hierarchy, inherited, unioned, with no denies. Machines use [service accounts](access-control.md#service-accounts), one per consumer, with expiring keys. Per-agent audit trails and SIEM export are Enterprise.
+Sign-in is [your identity provider](single-sign-on.md) or Marmot's own accounts. Authorisation is the [IAM model](access-control.md): roles bound at points in a resource hierarchy, inherited, unioned, with no denies. Machines use [service accounts](access-control.md#service-accounts), one per consumer, with expiring keys. Per-agent audit trails are Enterprise.
 
 <CalloutCard
   title="Reporting a vulnerability"

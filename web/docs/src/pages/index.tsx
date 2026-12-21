@@ -43,7 +43,7 @@ const deploy = {
     "Marmot Tasks: questions answered on a schedule or when something changes",
     "Upgrades, nightly backups and support from the team",
   ],
-  enterprise: ["A per-agent audit trail, exported to your SIEM", "Data residency, VPC peering or your own infrastructure", "A named contact, a shared Slack channel and an SLA"],
+  enterprise: ["A per-agent audit trail", "Data residency, VPC peering or your own infrastructure", "A named contact, a shared Slack channel and an SLA"],
 };
 
 // A pause after the tour: one line and the two ways in, so nobody scrolls the demos with nothing to act on.

@@ -100,7 +100,7 @@ export const PLAN_LIST: Plan[] = [
 		max_assets: null,
 		features: [
 			'Everything in Scale',
-			'Per-agent audit trail & SIEM export',
+			'Per-agent audit trail',
 			'Plugin development on request',
 			'VPC peering & data residency',
 			'Custom backup retention',

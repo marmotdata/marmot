@@ -97,7 +97,7 @@ export const COMPARE: CompareGroup[] = [
       { label: "Private plugin registry", cells: has(["team", "scale", "enterprise"]) },
       { label: "Single sign-on with role mapping", cells: by((p) => p.sso) },
       { label: "Your own domain", cells: by((p) => p.custom_domains) },
-      { label: "Per-agent audit trail and SIEM export", cells: has(["enterprise"]) },
+      { label: "Per-agent audit trail", cells: has(["enterprise"]) },
       { label: "VPC peering and data residency", cells: has(["enterprise"]) },
       { label: "Custom backup retention", cells: has(["enterprise"]) },
       { label: "Plugin development on request", cells: has(["enterprise"]) },
@@ -153,7 +153,7 @@ export const SELF_HOSTED: SelfHostedOption[] = [
     adds: [
       "Access control per table, data product and glossary term",
       "Federated secret stores and workload identity",
-      "Per-agent audit trail and SIEM export",
+      "Per-agent audit trail",
       "Help with deploying it on your infrastructure",
       "Named support contact and shared Slack, with an SLA",
     ],

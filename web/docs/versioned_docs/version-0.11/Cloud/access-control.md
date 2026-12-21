@@ -11,7 +11,7 @@ import { ThemedImg } from '@site/src/components/ThemedImg';
 
 Marmot Cloud puts an IAM layer over the catalog. Every asset, data product, glossary term and secret store is a resource with its own policy, and every principal, whether a person, a team or an AI agent, reaches exactly what its bindings say. The model is the one Google Cloud IAM uses: a role is a bundle of permissions, a binding gives one member one role on one resource, and a policy is the set of bindings on a resource.
 
-Behind it is a policy API. Each policy carries an etag, so two writers cannot silently overwrite each other. The Terraform provider exposes the whole surface as resources, so access is reviewed in pull requests, drift is a non-empty plan, and the access panel on any resource shows what a principal can effectively do and why. On Enterprise, every agent query is attributable to its principal and exportable to your SIEM.
+Behind it is a policy API. Each policy carries an etag, so two writers cannot silently overwrite each other. The Terraform provider exposes the whole surface as resources, so access is reviewed in pull requests, drift is a non-empty plan, and the access panel on any resource shows what a principal can effectively do and why. On Enterprise, every agent query is attributable to its principal.
 
 This is what makes it safe to give an AI agent a credential. The agent gets a service account, the account gets a binding on the three assets it should see, and it reaches nothing else. Open source Marmot grants roles across the whole instance; the policy API and per-resource grants are Marmot Cloud and Marmot Enterprise.
 
