@@ -149,7 +149,7 @@ A decision changes only by a reviewed change to this table.
 | D-2 | Skills live in `.agents/skills`; `.claude/skills` is a relative symlink to it |
 | D-3 | Rules are traced by grepping their id; there are no per-test trace tags and no mutation gate |
 | D-4 | The E2E suite (`test/e2e`) runs by hand and on release tags, never as a PR check |
-| D-5 | Every plugin is its own Go module, built with `GOWORK=off`; core plugin versions and digests are pinned in `internal/plugin/install/core_plugins.json` by a separate `plugin: pin` commit once the release workflow has published the tags, and a plugin change reaches users only after that pin |
+| D-5 | Every plugin is its own Go module, built with `GOWORK=off`; core plugin versions, digests and gallery summaries are pinned in `internal/plugin/install/core_plugins.json` with `tools/plugin-pin`, in a separate `plugin: pin` commit once the release workflow has published the tags, and a plugin change reaches users only after that pin |
 | D-6 | Request bodies are capped before handlers run: `server.max_request_body_bytes` (10 MiB) and `server.max_ingest_body_bytes` (256 MiB, run batches), answered with 413; slow bodies time out with 408. A route needing more gets an entry in `bodyLimits` in `internal/cmd/run.go` |
 | D-7 | The session signing key is stored encrypted with `server.encryption_key`; a changed or lost key stops startup, and replicas upgrade together to the first release that encrypts it |
 | D-8 | WebSocket connections authenticate like the REST API, recheck the credential while connected and compare `Origin` exactly |

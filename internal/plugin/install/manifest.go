@@ -34,6 +34,8 @@ type ManifestPlugin struct {
 	// re-tagged registry artifact cannot change what runs; a plugin
 	// without one is not installed.
 	Digest string `json:"digest"`
+	// Summary is what the gallery shows of the plugin before it is installed, written from the pinned binary's own metadata by tools/plugin-pin.
+	Summary *Summary `json:"summary,omitempty"`
 }
 
 // CoreManifest returns the core plugin manifest embedded in this build.
