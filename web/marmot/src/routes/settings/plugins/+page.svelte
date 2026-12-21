@@ -16,6 +16,8 @@
 		chooseVersion,
 		confirmRollback,
 		confirmReset,
+		confirmRemove,
+		install,
 		setPinned,
 		updateToLatest,
 		type PluginChange
@@ -49,6 +51,8 @@
 	let checking = $state(false);
 	let search = $state('');
 	let updatesOnly = $state(false);
+	// Only installed plugins run anywhere, so they show first; the rest can be installed from here
+	let installedOnly = $state(true);
 	// The plugin a change is in flight for; while set, every row's actions are disabled so a second
 	// change can never overlap it, here or from the version picker.
 	let busyId = $state<string | null>(null);
@@ -75,15 +79,18 @@
 
 	onMount(load);
 
-	let needsAttentionCount = $derived(
-		status ? status.plugins.filter((p) => p.update_available || p.advisories.length > 0).length : 0
-	);
+	// A plugin that isn't installed runs nowhere, so nothing about it needs attention
+	const needsAttention = (p: PluginVersionStatus) =>
+		p.installed && (p.update_available || p.advisories.length > 0);
+	let needsAttentionCount = $derived(status ? status.plugins.filter(needsAttention).length : 0);
+	let installedCount = $derived(status ? status.plugins.filter((p) => p.installed).length : 0);
 
 	let visiblePlugins = $derived.by(() => {
 		if (!status) return [];
 		const q = search.trim().toLowerCase();
 		return status.plugins
-			.filter((p) => !updatesOnly || p.update_available || p.advisories.length > 0)
+			.filter((p) => !updatesOnly || needsAttention(p))
+			.filter((p) => !installedOnly || p.installed)
 			.filter((p) => !q || p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q))
 			.sort(
 				(a, b) =>
@@ -147,6 +154,12 @@
 				break;
 			case 'reset':
 				confirmReset(p).then((change) => apply(p, change));
+				break;
+			case 'install':
+				apply(p, install(p));
+				break;
+			case 'remove':
+				confirmRemove(p).then((change) => apply(p, change));
 				break;
 		}
 	}
@@ -217,6 +230,14 @@
 										style="inline-size: min(18rem, 100%)"
 										oninput={(e: Event) => (search = (e.currentTarget as HTMLInputElement).value)}
 									></mm-search-field>
+									<mm-filter-pill
+										pressed={installedOnly}
+										count={installedCount}
+										onmm-change={(e: CustomEvent<{ pressed: boolean }>) =>
+											(installedOnly = e.detail.pressed)}
+									>
+										{m.plugin_versions_installed_only()}
+									</mm-filter-pill>
 									{#if needsAttentionCount > 0}
 										<mm-filter-pill
 											pressed={updatesOnly}

@@ -18,7 +18,7 @@ Marmot downloads a core plugin only once it's installed, not every plugin the re
 - A plugin in `~/.marmot/plugins` (or `MARMOT_PLUGINS_DIR`) always loads.
 - Plugins released after your Marmot version appear as soon as the signed index lists them as compatible, so you don't need to upgrade Marmot to use them.
 
-You remove a plugin yourself, with `marmot plugins remove`, and Marmot refuses while a pipeline uses it. A plugin that `plugins.preinstall` names comes back at the next start.
+You remove a plugin yourself, from **Settings → Plugins** or with `marmot plugins remove`, and Marmot refuses while a pipeline uses it. The same page installs a plugin ahead of time; it lists installed plugins first, and turning off the **Installed** filter shows the rest. A plugin that `plugins.preinstall` names comes back at the next start.
 
 ## How versions are chosen
 
@@ -38,6 +38,7 @@ Open **Settings → Plugins** to see each plugin's version, where that version c
 - **Pin** a plugin so that auto-update and Marmot upgrades leave its version alone.
 - **Roll back** to the version the plugin ran before its last change. Rolling back also pins the plugin, so auto-update doesn't immediately reapply the version you left.
 - **Reset** a plugin to the version this Marmot release pins.
+- **Install** a plugin that isn't installed yet, or **Remove** one that no pipeline uses.
 
 When a plugin you run has a security advisory against it, users who can manage ingestion see a banner across Marmot until the plugin is updated. Ordinary updates only show on the Plugins page.
 

@@ -42,6 +42,15 @@ export interface PluginInfo {
 	// The kinds of asset the plugin documents and whether it finds lineage, read from its metadata
 	catalogs?: string[];
 	produces_lineage?: boolean;
+	// Installed plugins carry their settings; an available one is installed when picked, and an unavailable one can't be installed on this server, for the reason in error
+	state?: 'installed' | 'available' | 'unavailable';
+	origin?: 'core' | 'index' | 'local' | 'community';
+	error?: string;
+}
+
+/** Whether a plugin from the list is installed; entries from servers that predate install states always are. */
+export function isInstalled(p: Pick<PluginInfo, 'state'>): boolean {
+	return (p.state ?? 'installed') === 'installed';
 }
 
 // What a connection test learned: the plugin connected and finished, timed out or failed with an error

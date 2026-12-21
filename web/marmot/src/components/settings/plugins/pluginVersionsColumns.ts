@@ -8,7 +8,8 @@ import { m } from '#lib/paraglide/messages.js';
 import { worstAdvisory } from '#lib/plugins/advisories.ts';
 import type { PluginVersionStatus } from '#lib/plugins/types.ts';
 
-export type PluginRowAction = 'latest' | 'choose' | 'pin' | 'unpin' | 'rollback' | 'reset';
+export type PluginRowAction =
+	'latest' | 'choose' | 'pin' | 'unpin' | 'rollback' | 'reset' | 'install' | 'remove';
 
 const originLabel = (p: PluginVersionStatus) =>
 	({
@@ -43,12 +44,15 @@ const versionCell = (p: PluginVersionStatus) => html`
 
 const originCell = (p: PluginVersionStatus) => html`
 	<span class="mm-cluster" style="--mm-gap: var(--space-1); flex-wrap: nowrap">
+		${p.installed ? nothing : html`<mm-tag>${m.plugins_state_not_installed()}</mm-tag>`}
 		<mm-tag>${originLabel(p)}</mm-tag>
 		${p.pinned ? html`<mm-tag>${m.plugin_versions_pinned()}</mm-tag>` : nothing}
 	</span>
 `;
 
 const statusCell = (p: PluginVersionStatus) => {
+	// Advisories and updates only matter for a plugin that runs
+	if (!p.installed) return nothing;
 	const badges: TemplateResult[] = [];
 	if (p.advisories.length > 0) {
 		const worst = worstAdvisory(p.advisories);
@@ -107,6 +111,18 @@ function actionsCell(
 			>${m.plugin_versions_local_override_hint()}</mm-text
 		>`;
 	if (!canManage) return nothing;
+	if (!p.installed)
+		return html`<span class="mm-cluster" style="justify-content: flex-end">
+			<mm-button
+				size="sm"
+				variant="secondary"
+				icon="download"
+				?loading=${busyId === p.id}
+				?disabled=${disabled}
+				@click=${() => onAction(p, 'install')}
+				>${m.plugin_versions_action_install()}</mm-button
+			>
+		</span>`;
 	// Loading only shows on the row actually changing; disabled covers every row, so a second
 	// change can never be issued, for this plugin or any other, while one is already in flight.
 	const busy = busyId === p.id;
@@ -170,6 +186,10 @@ function actionsCell(
 								>`
 							: nothing
 					}
+					<mm-menu-separator></mm-menu-separator>
+					<mm-menu-item icon="delete" value="remove"
+						>${m.plugin_versions_action_remove()}</mm-menu-item
+					>
 				</mm-menu>
 			</mm-menu-button>
 		</span>

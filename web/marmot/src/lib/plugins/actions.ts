@@ -4,6 +4,8 @@
 import { MmConfirmDialog } from '@marmotdata/elements/classes/confirm-dialog.js';
 import { m } from '#lib/paraglide/messages.js';
 import {
+	installPlugin,
+	removePlugin,
 	resetPluginVersion,
 	rollbackPluginVersion,
 	setPluginPinned,
@@ -82,5 +84,33 @@ export async function confirmReset(p: PluginVersionStatus): Promise<PluginChange
 		run: () => resetPluginVersion(p.id),
 		successMessage: m.plugin_versions_reset_success({ name: p.name }),
 		errorMessage: m.plugin_versions_reset_error({ name: p.name })
+	};
+}
+
+/** Installing a plugin, so every replica downloads it. */
+export function install(p: PluginVersionStatus): PluginChange {
+	return {
+		run: async () => {
+			await installPlugin(p.id);
+		},
+		successMessage: m.plugin_versions_install_success({ name: p.name }),
+		errorMessage: m.plugin_versions_install_error({ name: p.name })
+	};
+}
+
+/** Asks for confirmation before removing a plugin; null when declined. The server refuses while a pipeline uses it. */
+export async function confirmRemove(p: PluginVersionStatus): Promise<PluginChange | null> {
+	const ok = await MmConfirmDialog.confirm({
+		heading: m.plugin_versions_remove_confirm_heading({ name: p.name }),
+		body: m.plugin_versions_remove_confirm_body({ name: p.name }),
+		confirmLabel: m.plugin_versions_remove_confirm_action(),
+		confirmIcon: 'delete',
+		tone: 'danger'
+	});
+	if (!ok) return null;
+	return {
+		run: () => removePlugin(p.id),
+		successMessage: m.plugin_versions_remove_success({ name: p.name }),
+		errorMessage: m.plugin_versions_remove_error({ name: p.name })
 	};
 }

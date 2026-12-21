@@ -27,6 +27,7 @@
 	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
 	import TierBadge from '#components/settings/plugins/TierBadge.svelte';
 	import { communityOwner, isCommunityId, listCommunity } from '#lib/plugins/community.ts';
+	import { installPlugin, PluginInstallForbiddenError } from '#lib/plugins/api.ts';
 	import {
 		AWS_PLUGINS,
 		cleanConfigForSubmit,
@@ -34,6 +35,7 @@
 		detectSourceType,
 		formatList,
 		initializeConfigDefaults,
+		isInstalled,
 		testConnection,
 		type ConfigObject,
 		type ConnectionTestResult,
@@ -82,6 +84,10 @@
 	let queryOnly = $state(false);
 
 	let selectedPluginId = $state('');
+	// Picking a plugin that isn't installed yet installs it, since its settings form comes from the plugin itself
+	let installingId = $state('');
+	let installError = $state('');
+	let installForbidden = $state(false);
 	let name = $state('');
 	let nameError = $state('');
 	let description = $state('');
@@ -115,6 +121,7 @@
 
 	let index = $derived(STEPS.indexOf(step));
 	let selectedPlugin = $derived(plugins.find((p) => p.id === selectedPluginId) ?? null);
+	let selectedReady = $derived(selectedPlugin !== null && isInstalled(selectedPlugin));
 	let queryCapable = $derived(selectedPlugin?.supports_query === true);
 	let queryCount = $derived(plugins.filter((p) => p.supports_query).length);
 	let connectedHere = $derived(
@@ -213,10 +220,34 @@
 		}
 	}
 
-	function choosePlugin(pluginId: string) {
-		if (pluginId === selectedPluginId) return;
+	/** Chooses a plugin, installing it first when it isn't installed; resolves to whether it is ready to configure. */
+	async function choosePlugin(pluginId: string): Promise<boolean> {
+		if (pluginId === selectedPluginId && selectedReady) return true;
 		selectedPluginId = pluginId;
-		const plugin = plugins.find((p) => p.id === pluginId);
+		installError = '';
+		installForbidden = false;
+		let plugin = plugins.find((p) => p.id === pluginId);
+		if (plugin && !isInstalled(plugin)) {
+			if (plugin.state === 'unavailable') {
+				installError = plugin.error ?? m.pipelines_install_plugin_failed_body();
+				return false;
+			}
+			installingId = pluginId;
+			try {
+				const installed = await installPlugin(pluginId);
+				plugins = plugins.map((p) => (p.id === pluginId ? installed : p));
+				plugin = installed;
+			} catch (e) {
+				if (e instanceof PluginInstallForbiddenError) installForbidden = true;
+				else
+					installError = e instanceof Error ? e.message : m.pipelines_install_plugin_failed_body();
+				return false;
+			} finally {
+				installingId = '';
+			}
+			// Another plugin was picked while this one installed
+			if (selectedPluginId !== pluginId) return false;
+		}
 		// The plugin's own settings start from its defaults; tags, links and filters carry over
 		config = {
 			...(plugin?.config_spec ? initializeConfigDefaults(plugin.config_spec) : {}),
@@ -237,6 +268,7 @@
 		ingestOnQuery = canQuery;
 
 		if (AWS_PLUGINS.includes(pluginId)) fetchAwsStatus();
+		return true;
 	}
 
 	function onConfigEdit(path: string) {
@@ -341,6 +373,7 @@
 				error = m.pipelines_error_select_plugin();
 				return;
 			}
+			if (!selectedReady && !(await choosePlugin(selectedPluginId))) return;
 			step = 'basics';
 		} else if (step === 'basics') {
 			if (!name.trim()) {
@@ -432,8 +465,9 @@
 		fetchPlugins().then(() => {
 			const preset = params.get('plugin');
 			if (preset && plugins.some((p) => p.id === preset)) {
-				choosePlugin(preset);
-				step = 'basics';
+				choosePlugin(preset).then((ready) => {
+					if (ready) step = 'basics';
+				});
 			}
 		});
 	});
@@ -456,6 +490,11 @@
 		navigable
 		onmm-step-change={(e: CustomEvent<{ value: string }>) => {
 			error = '';
+			// The later steps need the plugin's settings, which only an installed plugin has
+			if (e.detail.value !== 'plugin' && !selectedReady) {
+				error = m.pipelines_error_select_plugin();
+				return;
+			}
 			step = e.detail.value as Step;
 		}}
 	>
@@ -562,6 +601,8 @@
 										{p.name}
 										{#if isCommunityId(p.id)}
 											<span slot="badges"><TierBadge tier={tiers[p.id] ?? 'community'} /></span>
+										{:else if !isInstalled(p)}
+											<span slot="badges"><mm-tag>{m.plugins_state_not_installed()}</mm-tag></span>
 										{/if}
 										{#if p.supports_query}
 											<span slot="end" class="mm-cluster" style="--mm-gap: var(--space-1)">
@@ -572,6 +613,44 @@
 									</mm-list-item>
 								{/each}
 							</mm-list>
+						{/if}
+						{#if installingId}
+							<mm-callout
+								tone="info"
+								compact
+								heading={m.pipelines_installing_plugin({
+									name: selectedPlugin?.name ?? installingId
+								})}
+								description={m.pipelines_installing_plugin_body()}
+							></mm-callout>
+						{:else if installForbidden}
+							<mm-empty-state
+								compact
+								heading={m.common_no_access_heading({
+									thing: m.pipelines_install_no_access_thing()
+								})}
+								description={m.common_no_access_body()}
+							></mm-empty-state>
+						{:else if installError}
+							<mm-callout
+								tone="danger"
+								compact
+								heading={m.pipelines_install_plugin_failed({
+									name: selectedPlugin?.name ?? selectedPluginId
+								})}
+							>
+								{installError}
+								{#if selectedPlugin?.state !== 'unavailable'}
+									<mm-button
+										slot="actions"
+										size="sm"
+										icon="refresh"
+										onclick={() => choosePlugin(selectedPluginId)}
+									>
+										{m.common_retry()}
+									</mm-button>
+								{/if}
+							</mm-callout>
 						{/if}
 					</div>
 				</mm-section>
@@ -638,8 +717,11 @@
 				<mm-button
 					variant="primary"
 					type="submit"
-					loading={validating || saving}
-					disabled={validating || saving || (step === 'plugin' && !selectedPluginId)}
+					loading={validating || saving || installingId !== ''}
+					disabled={validating ||
+						saving ||
+						installingId !== '' ||
+						(step === 'plugin' && !selectedPluginId)}
 				>
 					{step === 'schedule'
 						? gate.needs

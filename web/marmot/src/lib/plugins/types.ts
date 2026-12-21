@@ -44,6 +44,8 @@ export interface PluginVersionStatus {
 	version: string;
 	/** Whether this replica has the plugin registered. */
 	loaded: boolean;
+	/** Whether the plugin is installed: in the installed set every replica downloads, or in the local plugins directory. */
+	installed: boolean;
 	release_version: string;
 	origin: PluginVersionOrigin;
 	pinned: boolean;

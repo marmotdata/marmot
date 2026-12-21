@@ -135,6 +135,11 @@ function newFake(over: Partial<Fake> = {}): Fake {
 	return { records: [], versions: ['1.2.0'], status, posts: [], ...over };
 }
 
+// A journey that ends on a page still loading, such as the pipeline list after a create, can leave a routed request in flight; it is not part of what the journey checks, so it is dropped rather than failing the test as it ends.
+test.afterEach(async ({ page }) => {
+	await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('browse the registry, review a plugin and approve it', async ({ page }) => {
 	const fake = newFake();
 	await fakeCommunity(page, fake);

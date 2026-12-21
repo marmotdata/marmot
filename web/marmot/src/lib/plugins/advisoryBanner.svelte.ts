@@ -36,9 +36,12 @@ function createAdvisoryBannerStore() {
 			const status = await getPluginUpdatesStatus();
 			// Every advisory against every plugin's running version, not just one per plugin, so the
 			// single most severe advisory anywhere is the one that can win below.
-			entries = status.plugins.flatMap((p) =>
-				p.advisories.map((advisory) => ({ id: p.id, name: p.name, version: p.version, advisory }))
-			);
+			// Only installed plugins run, so only their advisories need anyone to act
+			entries = status.plugins
+				.filter((p) => p.installed)
+				.flatMap((p) =>
+					p.advisories.map((advisory) => ({ id: p.id, name: p.name, version: p.version, advisory }))
+				);
 		} catch {
 			// The banner is a convenience notice; a failed or disabled check just means it never appears this session
 		}

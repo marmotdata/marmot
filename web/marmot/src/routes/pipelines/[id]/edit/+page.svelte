@@ -20,12 +20,14 @@
 	import ScheduleFields from '#components/runs/ScheduleFields.svelte';
 	import AllowanceConfirm from '#components/runs/AllowanceConfirm.svelte';
 	import { AllowanceGate } from '#components/runs/allowanceGate.svelte.ts';
+	import { installPlugin } from '#lib/plugins/api.ts';
 	import {
 		AWS_PLUGINS,
 		cleanConfigForSubmit,
 		unshownErrors,
 		detectSourceType,
 		fillMissingDefaults,
+		isInstalled,
 		testConnection,
 		type ConfigObject,
 		type ConnectionTestResult,
@@ -93,6 +95,19 @@
 			pluginPollTimer = pluginsStillLoading ? setTimeout(fetchPlugins, 2000) : null;
 		}
 	}
+
+	// A pipeline's plugin is always installed, but this replica may not have loaded it yet; installing again loads it here, and the settings come with it
+	let loadingPluginHere = false;
+	$effect(() => {
+		const entry = plugins.find((p) => p.id === pluginId);
+		if (!entry || loadingPluginHere) return;
+		if (isInstalled(entry) && entry.config_spec?.length) return;
+		if (entry.origin === 'community' || entry.origin === 'local') return;
+		loadingPluginHere = true;
+		installPlugin(pluginId)
+			.then((installed) => (plugins = plugins.map((p) => (p.id === installed.id ? installed : p))))
+			.catch((e) => (error = e instanceof Error ? e.message : m.pipelines_error_load_plugins()));
+	});
 
 	async function fetchPipeline() {
 		try {

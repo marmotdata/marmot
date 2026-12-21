@@ -6,7 +6,7 @@
 	import '@marmotdata/elements/tag.js';
 	import { resolve } from '$app/paths';
 	import { m } from '#lib/paraglide/messages.js';
-	import type { PluginInfo } from './pipeline';
+	import { isInstalled, type PluginInfo } from './pipeline';
 
 	interface Props {
 		plugins: PluginInfo[];
@@ -177,8 +177,13 @@
 									{p.name}
 									<span slot="secondary" class="mm-stack" style="--mm-gap: var(--space-1)">
 										<span>{p.description}</span>
-										{#if p.supports_query || p.produces_lineage}
+										{#if p.supports_query || p.produces_lineage || !isInstalled(p)}
 											<span class="mm-cluster" style="--mm-gap: var(--space-1)">
+												{#if !isInstalled(p)}<mm-tag>
+														{p.state === 'unavailable'
+															? m.plugins_state_unavailable()
+															: m.plugins_state_not_installed()}
+													</mm-tag>{/if}
 												{#if p.supports_query}<mm-tag>{m.plugins_filter_queryable()}</mm-tag>{/if}
 												{#if p.produces_lineage}<mm-tag>{m.plugins_lineage_tag()}</mm-tag>{/if}
 											</span>
