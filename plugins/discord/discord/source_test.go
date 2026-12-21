@@ -6,9 +6,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -21,6 +24,7 @@ const (
 	testToken = "discord-test-bot-token-never-logged"
 	guildID   = "100000000000000001"
 	origin    = "task_run:3f2a7c1e-0000-4000-8000-000000000001"
+	botID     = "400000000000000001"
 )
 
 // fakeDiscord answers the REST calls the plugin makes, from one server with
@@ -42,6 +46,10 @@ type fakeDiscord struct {
 	nextID  int
 	// everyone is the @everyone role's permissions, Discord's default set (which includes VIEW_CHANNEL) unless a test changes it.
 	everyone string
+	// feed is the channel history the trigger polls, by channel id, oldest first.
+	feed map[string][]map[string]any
+	// queries are the history reads' queries, in order.
+	queries []string
 }
 
 func newFake(t *testing.T) *fakeDiscord {
@@ -108,6 +116,10 @@ func (f *fakeDiscord) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
+	case r.Method == "GET" && len(parts) == 2 && parts[0] == "users" && parts[1] == "@me":
+		reply(map[string]any{"id": botID, "username": "marmot", "bot": true})
+	case r.Method == "GET" && len(parts) == 3 && parts[0] == "channels" && parts[2] == "messages":
+		f.serveFeed(parts[1], r.URL.Query(), reply)
 	case r.Method == "GET" && len(parts) == 4 && parts[2] == "messages":
 		if m, ok := f.messages[parts[3]]; ok {
 			reply(m)
@@ -124,6 +136,35 @@ func (f *fakeDiscord) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// serveFeed answers the trigger's history reads: messages after the after id, newest first, at most limit.
+func (f *fakeDiscord) serveFeed(channelID string, q url.Values, reply func(any)) {
+	f.queries = append(f.queries, q.Encode())
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	after, _ := strconv.ParseUint(q.Get("after"), 10, 64)
+	out := []any{}
+	list := f.feed[channelID]
+	for i := len(list) - 1; i >= 0 && len(out) < limit; i-- {
+		id, _ := strconv.ParseUint(list[i]["id"].(string), 10, 64)
+		if id > after {
+			out = append(out, list[i])
+		}
+	}
+	reply(out)
+}
+
+func (f *fakeDiscord) say(channelID string, m map[string]any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.feed == nil {
+		f.feed = map[string][]map[string]any{}
+	}
+	m["channel_id"] = channelID
+	if _, ok := m["type"]; !ok {
+		m["type"] = 0
+	}
+	f.feed[channelID] = append(f.feed[channelID], m)
+}
+
 func jsonID(n int) string {
 	b, _ := json.Marshal(n)
 	return string(b)
@@ -131,8 +172,9 @@ func jsonID(n int) string {
 
 func (f *fakeDiscord) source() *Source { return &Source{api: f.srv.URL} }
 
+// config is a pipeline's config, with a runner's tools.channels that allows every channel, so the pipeline's own filters are what a test sees.
 func config(extra map[string]any) pluginsdk.RawConfig {
-	c := pluginsdk.RawConfig{"token": testToken, "guild_id": guildID}
+	c := pluginsdk.RawConfig{"token": testToken, "guild_id": guildID, "tools": map[string]any{"channels": []any{"*"}}}
 	for k, v := range extra {
 		c[k] = v
 	}
@@ -269,6 +311,7 @@ func TestPostReportPostsAnEmbedThatPingsNobodyAndCanBeDeleted(t *testing.T) {
 	assert.Equal(t, map[string]any{"parse": []any{}}, posted["allowed_mentions"])
 	embed := posted["embeds"].([]any)[0].(map[string]any)
 	assert.Equal(t, "Sales, 4 December", embed["title"])
+	assert.Equal(t, "Orders are up. @"+wordJoiner+"everyone", embed["description"], "the mention is broken in the text as well")
 	assert.Equal(t, "https://marmot.example.com/tasks/1", embed["url"])
 	assert.Len(t, embed["fields"], 2)
 	assert.Contains(t, embed["footer"].(map[string]any)["text"], "3f2a7c1e-0000-4000-8000-000000000001")
@@ -382,4 +425,161 @@ func TestReportFieldsMustBeNameValueLines(t *testing.T) {
 
 	_, err = parseFields(strings.Repeat("A: 1\n", maxFields+1))
 	require.ErrorIs(t, err, ErrBadInput)
+}
+
+func TestToolsPostOnlyToChannelsInToolsChannels(t *testing.T) {
+	f := newFake(t)
+	s := f.source()
+	req := request(toolSendMessage, map[string]any{"channel": "#sales", "text": "hi"})
+	for name, channels := range map[string]any{
+		"unset":       nil,
+		"empty":       []any{},
+		"another one": []any{"#off-topic", "team-*"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := pluginsdk.RawConfig{"token": testToken, "guild_id": guildID}
+			if channels != nil {
+				cfg["tools"] = map[string]any{"channels": channels}
+			}
+			_, err := s.PlanTool(context.Background(), cfg, req)
+			assert.Equal(t, codes.PermissionDenied, codeOf(err), "%v", err)
+			assert.ErrorContains(t, err, "tools.channels")
+		})
+	}
+	plan, err := s.PlanTool(context.Background(), pluginsdk.RawConfig{"token": testToken, "guild_id": guildID, "tools": map[string]any{"channels": []any{"#SALES"}}}, req)
+	require.NoError(t, err)
+	assert.Equal(t, "#sales", plan.Target)
+	assert.Empty(t, f.posted)
+}
+
+func TestValidateRefusesABadToolsChannelsEntry(t *testing.T) {
+	for _, bad := range []any{" # ", "[sales"} {
+		_, err := (&Source{}).Validate(pluginsdk.RawConfig{"token": testToken, "guild_id": guildID, "tools": map[string]any{"channels": []any{bad}}})
+		assert.Error(t, err, "%q", bad)
+	}
+}
+
+func TestSendMessageBreaksMentionsInTheTextAndItsUndoRestoresThem(t *testing.T) {
+	f := newFake(t)
+	s := f.source()
+	text := "Figures are in @everyone, @here and <@123456789012345678>; see https://example.com/@ada"
+	req := request(toolSendMessage, map[string]any{"channel": "#sales", "text": text})
+	plan, err := s.PlanTool(context.Background(), config(nil), req)
+	require.NoError(t, err)
+	req.Precondition = plan.Precondition
+	result, err := s.ExecuteTool(context.Background(), config(nil), req)
+	require.NoError(t, err)
+	content := f.posted[0]["content"].(string)
+	assert.Equal(t, "Figures are in @"+wordJoiner+"everyone, @"+wordJoiner+"here and <@"+wordJoiner+"123456789012345678>; see https://example.com/@ada\n-# Sent by a Marmot task (run 3f2a7c1e-0000-4000-8000-000000000001)", content)
+	assert.Equal(t, map[string]any{"parse": []any{}}, f.posted[0]["allowed_mentions"])
+
+	msgID := result.Undo.StringParam("message_id")
+	f.messages[msgID] = map[string]any{"id": msgID, "content": content}
+	undo := request(toolDeleteMessage, result.Undo.Params)
+	plan, err = s.PlanTool(context.Background(), config(nil), undo)
+	require.NoError(t, err)
+	undo.Precondition = plan.Precondition
+	result, err = s.ExecuteTool(context.Background(), config(nil), undo)
+	require.NoError(t, err)
+	require.NotNil(t, result.Undo)
+	assert.Equal(t, text, result.Undo.Params["text"])
+}
+
+func TestTheTriggerManifestIsValid(t *testing.T) {
+	require.NoError(t, pluginsdk.ValidateTriggers(TriggerSpecs()))
+}
+
+// watch runs message_posted until it has emitted n events or ctx ends.
+func watch(t *testing.T, s *Source, cfg pluginsdk.RawConfig, params map[string]any, n int, during func()) ([]pluginsdk.TriggerEvent, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var mu sync.Mutex
+	var got []pluginsdk.TriggerEvent
+	done := make(chan error, 1)
+	go func() {
+		done <- s.Watch(ctx, cfg, triggerMessagePosted, params, func(ev pluginsdk.TriggerEvent) error {
+			ev.Trigger = triggerMessagePosted
+			checked, err := pluginsdk.CheckTriggerEvent(TriggerSpecs()[0], ev)
+			assert.NoError(t, err)
+			mu.Lock()
+			defer mu.Unlock()
+			got = append(got, checked)
+			if len(got) == n {
+				cancel()
+			}
+			return nil
+		})
+	}()
+	if during != nil {
+		time.Sleep(50 * time.Millisecond)
+		during()
+	}
+	err := <-done
+	mu.Lock()
+	defer mu.Unlock()
+	return got, err
+}
+
+const salesID = "200000000000000002"
+
+func TestMessagePostedReportsNewMentionsAndKeywordsOnce(t *testing.T) {
+	f := newFake(t)
+	s := &Source{api: f.srv.URL, tick: 10 * time.Millisecond}
+	ada := map[string]any{"id": "500000000000000001", "username": "ada", "global_name": "Ada Lovelace"}
+	f.say(salesID, map[string]any{"id": "900000000000000100", "author": ada, "content": "<@" + botID + "> from before the watch", "mentions": []any{map[string]any{"id": botID}}})
+	events, err := watch(t, s, config(nil), map[string]any{"channels": []string{"#sales"}, "keywords": []string{"Outage"}}, 2, func() {
+		f.say(salesID, map[string]any{"id": "900000000000000101", "author": map[string]any{"id": botID}, "content": "outage by the bot itself"})
+		f.say(salesID, map[string]any{"id": "900000000000000102", "author": ada, "content": "nothing to see"})
+		f.say(salesID, map[string]any{"id": "900000000000000103", "author": ada, "content": "hey <@" + botID + ">, the numbers?", "mentions": []any{map[string]any{"id": botID}}})
+		f.say(salesID, map[string]any{"id": "900000000000000104", "type": 7, "author": ada, "content": "outage joined"})
+		f.say(salesID, map[string]any{"id": "900000000000000105", "type": 19, "author": map[string]any{"id": "500000000000000002", "username": "grace"}, "content": "Is there an OUTAGE?"})
+	})
+	require.NoError(t, err)
+	require.Len(t, events, 2)
+	assert.Equal(t, conditionMention, events[0].Facts["condition"])
+	assert.Equal(t, "Ada Lovelace", events[0].Facts["author"])
+	assert.Equal(t, "#sales", events[0].Facts["channel"])
+	assert.Equal(t, "hey <@"+botID+">, the numbers?", events[0].Detail)
+	assert.Equal(t, pluginsdk.TriggerTarget{Kind: kindMessage, Namespace: "sales", Name: "900000000000000103"}, events[0].Target)
+	assert.Equal(t, conditionKeyword, events[1].Facts["condition"])
+	assert.Equal(t, "outage", events[1].Facts["keyword"])
+	assert.Equal(t, "grace", events[1].Facts["author"])
+	assert.NotEqual(t, events[0].Fingerprint, events[1].Fingerprint)
+	require.NotEmpty(t, f.queries)
+	assert.Equal(t, "limit=1", f.queries[0], "the watch starts from the newest message")
+	assert.Contains(t, f.queries[1], "after=900000000000000100")
+	for _, p := range f.paths {
+		assert.False(t, strings.HasPrefix(p, "POST") || strings.HasPrefix(p, "DELETE"), "the trigger only reads: %s", p)
+	}
+}
+
+func TestMessagePostedCapsTheDetailAndNeedsNoToolsChannels(t *testing.T) {
+	f := newFake(t)
+	s := &Source{api: f.srv.URL, tick: 10 * time.Millisecond}
+	ada := map[string]any{"id": "500000000000000001", "username": "ada"}
+	f.say(salesID, map[string]any{"id": "900000000000000100", "author": ada, "content": "budget from before"})
+	events, err := watch(t, s, pluginsdk.RawConfig{"token": testToken, "guild_id": guildID}, map[string]any{"channels": []string{"#sales"}, "mentions": false, "keywords": []string{"budget"}}, 1, func() {
+		f.say(salesID, map[string]any{"id": "900000000000000101", "author": ada, "content": "budget " + strings.Repeat("é", 600)})
+	})
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.LessOrEqual(t, len(events[0].Detail), pluginsdk.MaxTriggerDetail)
+	assert.True(t, strings.HasPrefix(events[0].Detail, "budget "))
+}
+
+func TestMessagePostedRefusesAChannelThePipelineDoesNotCatalogue(t *testing.T) {
+	f := newFake(t)
+	_, err := watch(t, f.source(), config(nil), map[string]any{"channels": []string{"#leadership"}}, 1, nil)
+	assert.Equal(t, codes.PermissionDenied, codeOf(err), "a private channel without include_private")
+	_, err = watch(t, f.source(), config(nil), map[string]any{"channels": []string{"#ideas"}}, 1, nil)
+	assert.Equal(t, codes.NotFound, codeOf(err), "a forum holds no messages to watch")
+	_, err = watch(t, f.source(), config(nil), map[string]any{"channels": []string{"#sales"}, "mentions": false}, 1, nil)
+	assert.Equal(t, codes.InvalidArgument, codeOf(err))
+}
+
+func TestSnowflakesRoundTripTheirTime(t *testing.T) {
+	at := time.Date(2026, 12, 21, 9, 30, 0, 0, time.UTC)
+	assert.Equal(t, at, snowflakeTime(snowflakeFor(at)))
+	assert.Zero(t, snowflakeFor(time.Unix(0, 0)))
 }

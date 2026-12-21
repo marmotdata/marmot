@@ -196,7 +196,7 @@
       "images": [
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
-      "notes": "Discord REST fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
+      "notes": "Discord REST fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*); tools and the message_posted trigger driven over the plugin protocol by fixture/toolcall, posts checked in the proxy journal",
       "proxy": true
     },
     "doris": {
@@ -791,7 +791,7 @@
       "images": [
         "wiremock/wiremock@sha256:69813a9bda7dc3b9761d009a93bc7ea1cd716d148eb0616572faba9b6cc079a3 # wiremock/wiremock:3.13.3"
       ],
-      "notes": "Slack Web API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*)",
+      "notes": "Slack Web API fake; no base-URL setting: plugin env gets HTTPS_PROXY + SSL_CERT_FILE pointing at a fail-closed local fake (plugin-sdk host.go passes the host env minus MARMOT_*); tools and the message_posted trigger driven over the plugin protocol by fixture/toolcall, posts checked in the proxy journal",
       "proxy": true
     },
     "sns": {

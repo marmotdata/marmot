@@ -7,7 +7,11 @@
     "source.go Discover: one Server asset named the guild, description its description, metadata guild_id, url https://discord.com/channels/<id>, member_count (approximate_member_count), locale (preferred_locale); MRN AssetMRN(Server, Discord, guild id)",
     "source.go Discover: channels sorted by position; only types 0 text, 5 announcement, 15 forum, 16 media are kept (category 4 and voice 2 are not); a channel whose @everyone overwrite (role id = guild id, type 0) denies VIEW_CHANNEL (1<<10) is private and skipped without include_private; name '#'+name, description its topic, metadata channel_id, server, channel_type, private, nsfw, url, category (parent category name) and topic when set; MRN AssetMRN(Channel, Discord, guild id, channel id)",
     "source.go Discover: a CONTAINS edge from the server to each channel kept",
-    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them",
+    "tools.go resolve: send_message lists the guild's channels and reads the guild for @everyone, keeps text and announcement channels only (a forum is NotFound), refuses a channel hidden from @everyone without include_private and one not in the runner's tools.channels (none without it); precondition channel:<id>:<name>",
+    "tools.go render: allowed_mentions {parse: []}, noMentions puts U+2060 after an @ that starts a word or a <@id> mention, and the content ends with '\\n-# Sent by a Marmot task (run <origin without task_run:>)'",
+    "tools.go post/lookDelete/delete: POST /channels/<id>/messages returns the id; the undo is delete_message with an HMAC receipt keyed by the token; the delete plan reads GET /channels/<id> and GET /channels/<id>/messages/<mid>, strips the footer and restores the mentions for its undo, then DELETE",
+    "triggers.go message_posted: GET /users/@me for the bot id, GET /channels/<id>/messages?limit=1 for the starting id, then every poll_seconds ?after=<cursor>&limit=100; skips the bot's own messages and types other than 0 and 19; a keyword match reports condition keyword, the channel, the message id, the author's global_name and the content as detail"
   ],
   "assets": [
     {

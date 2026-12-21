@@ -1,8 +1,9 @@
 // Package slack catalogues a Slack workspace and its channels, and lets
-// Marmot tasks post messages and reports to those channels. It never reads
-// message content in discovery and never reaches a direct message: it
-// lists public channels, and private ones the app was added to, and the
-// tools post, and delete what they posted.
+// Marmot tasks post messages and reports to channels a runner allows. It
+// never reads message content in discovery and never reaches a direct
+// message: it lists public channels, and private ones the app was added
+// to, the tools post, and delete what they posted, and the trigger reads
+// new messages in the channels it watches.
 package slack
 
 import (
@@ -37,7 +38,7 @@ type Config struct {
 
 	// Token is asked for only without a connection: connected, Marmot sets
 	// it from the Slack chat connection's bot token before every run.
-	Token string `json:"token,omitempty" label:"Bot token" description:"The Bot User OAuth Token of your Slack app, starting xoxb-. It needs channels:read and chat:write, and groups:read for private channels." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"Bot token" description:"The Bot User OAuth Token of your Slack app, starting xoxb-. It needs channels:read, groups:read for private channels, chat:write for tools and channels:history for triggers." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what signing in with Slack stores. It is not a
 	// credential: Marmot trades it for the bot token.
 	Connection string `json:"connection,omitempty" label:"Slack connection" description:"Set by Marmot when the pipeline uses a Slack connection." hidden:"true" sensitive:"true"`
@@ -46,6 +47,14 @@ type Config struct {
 	ExcludeChannels []string `json:"exclude_channels,omitempty" group:"What to include" label:"Channels to skip" description:"Skip channels whose name matches one of these patterns, such as random or *-social."`
 	IncludePrivate  bool     `json:"include_private" group:"What to include" label:"Private channels" description:"Catalogue the private channels the app was added to as well. Needs the groups:read scope. Their names are visible to anyone who can read the catalogue." default:"false"`
 	SkipArchived    bool     `json:"skip_archived" group:"What to include" label:"Skip archived channels" description:"Leave archived channels out of the catalogue." default:"true"`
+
+	// Tools bounds where tools may post. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which channels tools may post to. Tools run only in a runner that allows them." hidden:"true"`
+}
+
+// ToolsConfig bounds where the tools may post, on top of what the app may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
+type ToolsConfig struct {
+	Channels []string `json:"channels,omitempty" label:"Channels" description:"Channels the tools may post to, as #name, or glob patterns such as #alerts-*. Empty allows none."`
 }
 
 // Example configuration for the plugin
@@ -85,6 +94,8 @@ type Source struct {
 	api string
 	// noWait skips rate-limit waits, for tests.
 	noWait bool
+	// tick is the trigger's poll interval override, for tests; zero uses the configured one.
+	tick time.Duration
 }
 
 var _ pluginsdk.Source = (*Source)(nil)
@@ -111,6 +122,15 @@ func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 			return nil, fmt.Errorf("channel pattern %q is not valid: %w", p, err)
 		}
 	}
+	for _, p := range config.Tools.Channels {
+		p = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(p), "#"))
+		if p == "" {
+			return nil, errors.New("tools.channels: an entry is empty")
+		}
+		if _, err := path.Match(strings.ToLower(p), ""); err != nil {
+			return nil, fmt.Errorf("tools.channels: %q is not a valid pattern: %w", p, err)
+		}
+	}
 	return config, nil
 }
 
@@ -126,19 +146,26 @@ func (c *Config) credential() (string, error) {
 	return "", errors.New("no Slack bot token: set token, or use a Slack connection")
 }
 
+// matchAny reports whether a channel name matches one of the patterns, with or without their #, without regard to case.
+func matchAny(patterns []string, name string) bool {
+	n := strings.ToLower(name)
+	return slices.ContainsFunc(patterns, func(p string) bool {
+		ok, _ := path.Match(strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(p), "#"))), n) // patterns were checked when the config loaded
+		return ok
+	})
+}
+
 // keep reports whether the channel filters keep a channel by its name.
 func (c *Config) keep(name string) bool {
-	n := strings.ToLower(name)
-	match := func(patterns []string) bool {
-		return slices.ContainsFunc(patterns, func(p string) bool {
-			ok, _ := path.Match(strings.ToLower(strings.TrimPrefix(p, "#")), n) // patterns were checked when the config loaded
-			return ok
-		})
-	}
-	if len(c.IncludeChannels) > 0 && !match(c.IncludeChannels) {
+	if len(c.IncludeChannels) > 0 && !matchAny(c.IncludeChannels, name) {
 		return false
 	}
-	return !match(c.ExcludeChannels)
+	return !matchAny(c.ExcludeChannels, name)
+}
+
+// allowed reports whether tools.channels lets the tools post to a channel.
+func (c *Config) allowed(name string) bool {
+	return matchAny(c.Tools.Channels, name)
 }
 
 // types is the conversation types listed: never im or mpim, so a direct
@@ -162,6 +189,7 @@ type identity struct {
 	URL    string `json:"url"`
 	Team   string `json:"team"`
 	TeamID string `json:"team_id"`
+	UserID string `json:"user_id"`
 	BotID  string `json:"bot_id"`
 }
 

@@ -1,7 +1,8 @@
 // Package discord catalogues a Discord server and its channels, and lets
-// Marmot tasks post messages and reports to those channels. It never reads
-// message content: discovery records only what the channel list says, and
-// the tools post, and delete what they posted.
+// Marmot tasks post messages and reports to channels a runner allows.
+// Discovery never reads message content: it records only what the channel
+// list says. The tools post, and delete what they posted, and the trigger
+// reads new messages in the channels it watches.
 package discord
 
 import (
@@ -64,7 +65,7 @@ type Config struct {
 
 	// Token is asked for only without a connection: connected, Marmot sets
 	// it, and GuildID, from the Discord chat connection before every run.
-	Token string `json:"token,omitempty" label:"Bot token" description:"The bot token of your Discord application, from its Bot page. The bot needs the View Channels, Send Messages and Embed Links permissions in the server, and Read Message History so a delete can be undone." sensitive:"true" show_when:"connection:unset"`
+	Token string `json:"token,omitempty" label:"Bot token" description:"The bot token of your Discord application, from its Bot page. The bot needs the View Channels, Send Messages and Embed Links permissions in the server, and Read Message History for triggers and so a delete can be undone." sensitive:"true" show_when:"connection:unset"`
 	// Connection is what signing in with Discord stores. It is not a
 	// credential: Marmot trades it for the bot token and the server id.
 	Connection string `json:"connection,omitempty" label:"Discord connection" description:"Set by Marmot when the pipeline uses a Discord connection." hidden:"true" sensitive:"true"`
@@ -73,6 +74,14 @@ type Config struct {
 	IncludeChannels []string `json:"include_channels,omitempty" group:"What to include" label:"Channels to include" description:"Only catalogue channels whose name matches one of these patterns, such as sales or team-*. Leave empty for every channel."`
 	ExcludeChannels []string `json:"exclude_channels,omitempty" group:"What to include" label:"Channels to skip" description:"Skip channels whose name matches one of these patterns, such as off-topic or *-private."`
 	IncludePrivate  bool     `json:"include_private" group:"What to include" label:"Private channels" description:"Catalogue channels hidden from @everyone as well. Their names are visible to anyone who can read the catalogue." default:"false"`
+
+	// Tools bounds where tools may post. A runner sets it in its own config, and tools never run from a pipeline, so the pipeline form does not show it.
+	Tools ToolsConfig `json:"tools,omitempty" group:"Tools" description:"Which channels tools may post to. Tools run only in a runner that allows them." hidden:"true"`
+}
+
+// ToolsConfig bounds where the tools may post, on top of what the bot may do. It is the runner's own config, so a caller choosing a tool cannot widen it.
+type ToolsConfig struct {
+	Channels []string `json:"channels,omitempty" label:"Channels" description:"Channels the tools may post to, as #name, or glob patterns such as #alerts-*. Empty allows none."`
 }
 
 // Example configuration for the plugin
@@ -111,6 +120,8 @@ type Source struct {
 	// api is Discord's REST API; empty is discord.com. Tests point it at
 	// a fake.
 	api string
+	// tick is the trigger's poll interval override, for tests; zero uses the configured one.
+	tick time.Duration
 }
 
 var _ pluginsdk.Source = (*Source)(nil)
@@ -132,6 +143,15 @@ func loadConfig(rawConfig pluginsdk.RawConfig) (*Config, error) {
 			return nil, fmt.Errorf("channel pattern %q is not valid: %w", p, err)
 		}
 	}
+	for _, p := range config.Tools.Channels {
+		p = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(p), "#"))
+		if p == "" {
+			return nil, errors.New("tools.channels: an entry is empty")
+		}
+		if _, err := path.Match(strings.ToLower(p), ""); err != nil {
+			return nil, fmt.Errorf("tools.channels: %q is not a valid pattern: %w", p, err)
+		}
+	}
 	return config, nil
 }
 
@@ -150,19 +170,26 @@ func (c *Config) credential() (string, error) {
 	return "", errors.New("no Discord bot token: set token, or use a Discord connection")
 }
 
+// matchAny reports whether a channel name matches one of the patterns, with or without their #, without regard to case.
+func matchAny(patterns []string, name string) bool {
+	n := strings.ToLower(name)
+	return slices.ContainsFunc(patterns, func(p string) bool {
+		ok, _ := path.Match(strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(p), "#"))), n) // patterns were checked when the config loaded
+		return ok
+	})
+}
+
 // keep reports whether the channel filters keep a channel by its name.
 func (c *Config) keep(name string) bool {
-	n := strings.ToLower(name)
-	match := func(patterns []string) bool {
-		return slices.ContainsFunc(patterns, func(p string) bool {
-			ok, _ := path.Match(strings.ToLower(strings.TrimPrefix(p, "#")), n) // patterns were checked when the config loaded
-			return ok
-		})
-	}
-	if len(c.IncludeChannels) > 0 && !match(c.IncludeChannels) {
+	if len(c.IncludeChannels) > 0 && !matchAny(c.IncludeChannels, name) {
 		return false
 	}
-	return !match(c.ExcludeChannels)
+	return !matchAny(c.ExcludeChannels, name)
+}
+
+// allowed reports whether tools.channels lets the tools post to a channel.
+func (c *Config) allowed(name string) bool {
+	return matchAny(c.Tools.Channels, name)
 }
 
 // Validate validates the plugin configuration without calling Discord.

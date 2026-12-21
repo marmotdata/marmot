@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -37,26 +38,27 @@ const (
 )
 
 // channelPattern is a channel named the way people write it, with its #.
-// Tools take names only, so a channel allow-list in Marmot's tool policy
-// reads as the names people know.
+// Tools take names only, so the allow-list in tools.channels reads as the
+// names people know.
 const channelPattern = `#[^\s#<>@:,]{1,100}`
 
 var channelParam = pluginsdk.ToolParam{
-	Name: "channel", Description: "Text or announcement channel to post in, by name with its #, such as #sales. It must be one the pipeline catalogs, and a name two channels share is refused",
+	Name: "channel", Description: "Text or announcement channel to post in, by name with its #, such as #sales. It must be one the pipeline catalogs and the runner allows, and a name two channels share is refused",
 	Type: pluginsdk.ParamString, Required: true, MaxLength: 101, Pattern: channelPattern,
 }
 
-// ToolSpecs is the plugin's tool manifest. The tools post to the server's
-// text and announcement channels and delete only what they posted. None
-// reads a message's content apart from the one being deleted, and none can
-// reach a direct message.
+// ToolSpecs is the plugin's tool manifest. The tools post only to text and
+// announcement channels the runner's tools.channels allows and the pipeline
+// catalogs, and delete only what they posted. None reads a message's
+// content apart from the one being deleted, and none can reach a direct
+// message.
 func ToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name:    toolSendMessage,
 			Version: 1,
 			Title:   "Send a message",
-			Description: "Posts a message to a channel in the Discord server, as the bot. With a title it is posted as an embed, linked to url when given. Mentions in the text never ping anyone. " +
+			Description: "Posts a message as the bot to a channel in the Discord server the runner allows, never a direct message, with a footer naming the task run. With a title it is posted as an embed, linked to url when given. Mentions in the text, @everyone and @here included, never notify anyone. " +
 				"Undone by deleting the message, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -73,7 +75,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolPostReport,
 			Version: 1,
 			Title:   "Post a report",
-			Description: "Posts a report to a channel in the Discord server as an embed: a title, a markdown body and an optional table of fields, such as today's figures. Mentions never ping anyone. " +
+			Description: "Posts a report as an embed to a channel in the Discord server the runner allows, never a direct message, with a footer naming the task run: a title, a markdown body and an optional table of fields, such as today's figures. Mentions never notify anyone. " +
 				"Undone by deleting the report, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -146,7 +148,7 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 var (
 	// ErrStale is returned when the channel or message changed after the tool was planned.
 	ErrStale = errors.New("changed since the tool was planned; plan it again")
-	// ErrOutOfScope is returned for a channel the pipeline's filters leave out, or one a message cannot be posted to.
+	// ErrOutOfScope is returned for a channel tools.channels or the pipeline's filters leave out, or one a message cannot be posted to.
 	ErrOutOfScope = errors.New("outside what this pipeline's tools may post to")
 	// ErrNotOurs is returned for a message the tools did not post.
 	ErrNotOurs = errors.New("not posted by this plugin's tools")
@@ -217,7 +219,7 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 	if req.Tool == toolDeleteMessage {
 		return e.lookDelete(ctx, req)
 	}
-	ch, err := e.resolve(ctx, req.StringParam("channel"))
+	ch, err := e.resolve(ctx, req.StringParam("channel"), true)
 	if err != nil {
 		return nil, err
 	}
@@ -245,8 +247,8 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 	return st, nil
 }
 
-// resolve finds a channel the tools may post to, by its name.
-func (e *engine) resolve(ctx context.Context, name string) (*channel, error) {
+// resolve finds a text or announcement channel by its name and checks the pipeline catalogs it. A post also needs the channel in tools.channels; the trigger resolves the channels it watches without it, because tools.channels bounds posts only.
+func (e *engine) resolve(ctx context.Context, name string, forPost bool) (*channel, error) {
 	want := strings.TrimPrefix(name, "#")
 	chans, err := listChannels(ctx, e.c, e.config.GuildID)
 	if err != nil {
@@ -273,36 +275,56 @@ func (e *engine) resolve(ctx context.Context, name string) (*channel, error) {
 	if !e.config.keep(ch.Name) || (ch.hidden && !e.config.IncludePrivate) {
 		return nil, fmt.Errorf("%w: #%s is left out by the pipeline's channel settings", ErrOutOfScope, ch.Name)
 	}
+	if forPost && !e.config.allowed(ch.Name) {
+		return nil, fmt.Errorf("%w: #%s is not in the runner's tools.channels", ErrOutOfScope, ch.Name)
+	}
 	return &ch, nil
 }
 
 // footer stamps the task run that posted, so a message can be traced to it.
 func (e *engine) footer() string {
-	return "Sent by a Marmot task (run " + strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin) + ")"
+	return "Sent by a Marmot task (run " + noMentions(oneLine(strings.TrimPrefix(e.origin, pluginsdk.TaskRunOrigin))) + ")"
+}
+
+// wordJoiner is an invisible character that breaks a mention where it is put and reads the same.
+const wordJoiner = "\u2060"
+
+// bareMention is an @ that starts a word or a mention, as in @everyone, @here or <@123>, and not one inside an address or a link such as https://example.com/@ada.
+var bareMention = regexp.MustCompile(`(^|[^A-Za-z0-9_./:@-])@`)
+
+// noMentions breaks every @ that starts a word or a <@id> mention with a word joiner after it, so the text itself names nobody, on top of allowed_mentions, which stops Discord notifying anyone whatever the text says.
+func noMentions(s string) string {
+	return bareMention.ReplaceAllString(s, "${1}@"+wordJoiner)
+}
+
+// restoreMentions undoes noMentions, for the text a delete's undo posts again.
+func restoreMentions(s string) string {
+	return strings.ReplaceAll(s, "@"+wordJoiner, "@")
 }
 
 // render builds the message a post sends and a plain preview of it.
 // allowed_mentions with no parse list means nothing in it pings anyone,
-// whatever the text says.
+// whatever the text says, and noMentions breaks the mentions in the text
+// as well.
 func (e *engine) render(req pluginsdk.ToolRequest) (map[string]any, string, error) {
 	msg := map[string]any{"allowed_mentions": map[string]any{"parse": []string{}}}
 	title, link := req.StringParam("title"), req.StringParam("url")
 	if req.Tool == toolSendMessage && title == "" {
 		text := req.StringParam("text")
-		msg["content"] = text + "\n-# " + e.footer()
+		msg["content"] = noMentions(text) + "\n-# " + e.footer()
 		return msg, text, nil
 	}
-	embed := map[string]any{"title": oneLine(title), "footer": map[string]any{"text": e.footer()}}
+	embed := map[string]any{"title": noMentions(oneLine(title)), "footer": map[string]any{"text": e.footer()}}
 	if link != "" {
 		embed["url"] = link
 	}
 	preview := oneLine(title)
 	if req.Tool == toolSendMessage {
-		embed["description"] = req.StringParam("text")
+		embed["description"] = noMentions(req.StringParam("text"))
 		preview += "\n\n" + req.StringParam("text")
 	} else {
 		body := req.StringParam("body")
-		embed["description"] = body
+		embed["description"] = noMentions(body)
 		preview += "\n\n" + body
 		fields, err := parseFields(req.StringParam("fields"))
 		if err != nil {
@@ -312,7 +334,7 @@ func (e *engine) render(req pluginsdk.ToolRequest) (map[string]any, string, erro
 			var rows []map[string]any
 			preview += "\n"
 			for _, f := range fields {
-				rows = append(rows, map[string]any{"name": f[0], "value": f[1], "inline": true})
+				rows = append(rows, map[string]any{"name": noMentions(f[0]), "value": noMentions(f[1]), "inline": true})
 				preview += "\n" + f[0] + ": " + f[1]
 			}
 			embed["fields"] = rows
@@ -434,13 +456,12 @@ func (e *engine) lookDelete(ctx context.Context, req pluginsdk.ToolRequest) (*st
 	return st, nil
 }
 
-// stripFooter removes the footer line render added, so posting the text
-// again does not stamp the old run.
+// stripFooter removes the footer line render added and restores the mentions it broke, so posting the text again does not stamp the old run.
 func stripFooter(content string) string {
 	if i := strings.LastIndex(content, "\n-# Sent by a Marmot task"); i >= 0 {
-		return content[:i]
+		content = content[:i]
 	}
-	return content
+	return restoreMentions(content)
 }
 
 func (e *engine) delete(ctx context.Context, st *state) (*pluginsdk.ToolResult, error) {

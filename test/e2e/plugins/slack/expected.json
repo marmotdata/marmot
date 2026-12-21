@@ -6,7 +6,11 @@
     "source.go Discover: one Workspace asset named team, MRN AssetMRN(Workspace, Slack, team_id), metadata team_id and url (trailing slash trimmed)",
     "source.go Discover: channels sorted by name; dropped when direct, filtered by include/exclude_channels (random is excluded), private without include_private or archived with skip_archived; name '#'+name; description is purpose flattened to one line; metadata channel_id, workspace, private, archived, general, shared (is_ext_shared), member_count, topic and purpose when set, created_at RFC3339 UTC, url <base>/archives/<id>; MRN AssetMRN(Channel, Slack, team_id, channel id) lowercased",
     "source.go Discover: a CONTAINS edge from the workspace to each channel kept",
-    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them"
+    "Removal is documented in web/docs/docs/MRNs/index.md: assets a pipeline stops seeing are withdrawn and deleted when nothing else describes them",
+    "tools.go resolve: send_message needs the channel in the runner's tools.channels (none without it) and kept by the pipeline (exclude_channels drops random), listed with conversations.list exclude_archived=false; precondition channel:<id>:<name>",
+    "tools.go render: mrkdwn escapes & < > (so <!channel> becomes &lt;!channel&gt;), noMentions puts U+2060 after an @ that starts a word, and a context block reads 'Sent by a Marmot task (run <origin without task_run:>)'; metadata event_type marmot_task_post keeps the text as written",
+    "tools.go post/lookDelete/delete: chat.postMessage returns channel and ts; the undo is delete_message with an HMAC receipt keyed by the token; the delete plan reads conversations.history latest=oldest=ts inclusive limit=1 include_all_metadata and recovers the text from the metadata, then chat.delete; its undo posts the text again",
+    "triggers.go message_posted: auth.test for the bot user and bot ids, conversations.history limit=1 for the starting ts, then every poll_seconds conversations.history oldest=<cursor> limit=100; skips the app's own messages and subtypes such as channel_join; a keyword match reports condition keyword, the channel, the ts, the display name from user_profile and the text as detail"
   ],
   "assets": [
     {

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"github.com/stretchr/testify/assert"
@@ -40,6 +41,8 @@ type fakeSlack struct {
 	noPrivateScope bool
 	limited        int
 	nextTS         int
+	// feed is the channel history the trigger polls, by channel id, oldest first.
+	feed map[string][]map[string]any
 }
 
 func newFake(t *testing.T) *fakeSlack {
@@ -84,7 +87,7 @@ func (f *fakeSlack) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	switch method {
 	case "auth.test":
-		reply(map[string]any{"url": "https://acme.slack.com/", "team": "Acme", "team_id": "T0ACME0001", "bot_id": "B0MARMOT01"})
+		reply(map[string]any{"url": "https://acme.slack.com/", "team": "Acme", "team_id": "T0ACME0001", "user_id": "U0MARMOT01", "bot_id": "B0MARMOT01"})
 	case "conversations.list":
 		assert.NotContains(f.t, q["types"], "im", "direct messages are never listed")
 		if strings.Contains(q["types"], "private_channel") && f.noPrivateScope {
@@ -125,6 +128,10 @@ func (f *fakeSlack) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(map[string]any{"ok": false, "error": "channel_not_found"})
 	case "conversations.history":
+		if q["latest"] == "" {
+			f.serveFeed(q, reply)
+			return
+		}
 		if f.history == nil {
 			reply(map[string]any{"ok": false, "error": "missing_scope"})
 			return
@@ -145,6 +152,35 @@ func (f *fakeSlack) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// serveFeed answers the trigger's history reads: messages after oldest, newest first, at most limit.
+func (f *fakeSlack) serveFeed(q map[string]string, reply func(map[string]any)) {
+	assert.Empty(f.t, q["inclusive"])
+	limit := 100
+	if q["limit"] == "1" {
+		limit = 1
+	}
+	var out []any
+	list := f.feed[q["channel"]]
+	for i := len(list) - 1; i >= 0 && len(out) < limit; i-- {
+		if q["oldest"] == "" || tsAfter(list[i]["ts"].(string), q["oldest"]) {
+			out = append(out, list[i])
+		}
+	}
+	reply(map[string]any{"messages": out, "has_more": false})
+}
+
+func (f *fakeSlack) say(channelID string, m map[string]any) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.feed == nil {
+		f.feed = map[string][]map[string]any{}
+	}
+	if _, ok := m["type"]; !ok {
+		m["type"] = "message"
+	}
+	f.feed[channelID] = append(f.feed[channelID], m)
+}
+
 func jsonNum(n int) string {
 	b, _ := json.Marshal(n)
 	return string(b)
@@ -152,8 +188,9 @@ func jsonNum(n int) string {
 
 func (f *fakeSlack) source() *Source { return &Source{api: f.srv.URL, noWait: true} }
 
+// config is a pipeline's config, with a runner's tools.channels that allows every channel, so the pipeline's own filters are what a test sees.
 func config(extra map[string]any) pluginsdk.RawConfig {
-	c := pluginsdk.RawConfig{"token": testToken}
+	c := pluginsdk.RawConfig{"token": testToken, "tools": map[string]any{"channels": []any{"*"}}}
 	for k, v := range extra {
 		c[k] = v
 	}
@@ -383,4 +420,184 @@ func TestReportFieldsAreGroupedTenToASection(t *testing.T) {
 
 	_, _, err = e.render(request(toolPostReport, map[string]any{"channel": "#sales", "title": "T", "body": "B", "fields": "no colon"}), "C0SALES001")
 	require.ErrorIs(t, err, ErrBadInput)
+}
+
+func TestToolsPostOnlyToChannelsInToolsChannels(t *testing.T) {
+	f := newFake(t)
+	s := f.source()
+	req := request(toolSendMessage, map[string]any{"channel": "#sales", "text": "hi"})
+	for name, channels := range map[string]any{
+		"unset":       nil,
+		"empty":       []any{},
+		"another one": []any{"#random", "team-*"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := pluginsdk.RawConfig{"token": testToken}
+			if channels != nil {
+				cfg["tools"] = map[string]any{"channels": channels}
+			}
+			_, err := s.PlanTool(context.Background(), cfg, req)
+			assert.Equal(t, codes.PermissionDenied, status.Code(err), "%v", err)
+			assert.ErrorContains(t, err, "tools.channels")
+		})
+	}
+	plan, err := s.PlanTool(context.Background(), pluginsdk.RawConfig{"token": testToken, "tools": map[string]any{"channels": []any{"#SALES"}}}, req)
+	require.NoError(t, err)
+	assert.Equal(t, "#sales", plan.Target)
+	assert.Empty(t, f.posted)
+}
+
+func TestValidateRefusesABadToolsChannelsEntry(t *testing.T) {
+	for _, bad := range []any{" # ", "[sales"} {
+		_, err := (&Source{}).Validate(pluginsdk.RawConfig{"token": testToken, "tools": map[string]any{"channels": []any{bad}}})
+		assert.Error(t, err, "%q", bad)
+	}
+}
+
+func TestSendMessageBreaksBareMentionsAndStampsTheRun(t *testing.T) {
+	f := newFake(t)
+	s := f.source()
+	req := request(toolSendMessage, map[string]any{"channel": "#sales", "text": "Figures are in @here, @channel and @ada; see https://example.com/@ada or ada@example.com"})
+	plan, err := s.PlanTool(context.Background(), config(nil), req)
+	require.NoError(t, err)
+	req.Precondition = plan.Precondition
+	_, err = s.ExecuteTool(context.Background(), config(nil), req)
+	require.NoError(t, err)
+	require.Len(t, f.posted, 1)
+	raw, err := json.Marshal(f.posted[0]["blocks"])
+	require.NoError(t, err)
+	shown := string(raw) + " " + f.posted[0]["text"].(string)
+	for _, m := range []string{"@here", "@channel", "@ada;"} {
+		assert.NotContains(t, shown, " "+m, m)
+	}
+	assert.Contains(t, shown, "in @"+wordJoiner+"here, @"+wordJoiner+"channel and @"+wordJoiner+"ada;")
+	assert.Contains(t, shown, "https://example.com/@ada", "an @ inside a link is left alone")
+	assert.Contains(t, shown, "ada@example.com", "an @ inside an address is left alone")
+	assert.Contains(t, shown, "Sent by a Marmot task (run 3f2a7c1e-0000-4000-8000-000000000001)")
+	meta := f.posted[0]["metadata"].(map[string]any)["event_payload"].(map[string]any)
+	assert.Equal(t, req.StringParam("text"), meta["text"], "the metadata keeps the text as written, for a delete's undo")
+}
+
+func TestNoMentionsBreaksOnlyMentions(t *testing.T) {
+	for in, want := range map[string]string{
+		"@here":                 "@" + wordJoiner + "here",
+		"hi @channel and @ada":  "hi @" + wordJoiner + "channel and @" + wordJoiner + "ada",
+		"(@ada)":                "(@" + wordJoiner + "ada)",
+		"ada@example.com":       "ada@example.com",
+		"https://x.example/@ad": "https://x.example/@ad",
+	} {
+		assert.Equal(t, want, noMentions(in), in)
+	}
+}
+
+func TestTheTriggerManifestIsValid(t *testing.T) {
+	require.NoError(t, pluginsdk.ValidateTriggers(TriggerSpecs()))
+}
+
+// watch runs message_posted until it has emitted n events or ctx ends.
+func watch(t *testing.T, s *Source, cfg pluginsdk.RawConfig, params map[string]any, n int, during func()) ([]pluginsdk.TriggerEvent, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var mu sync.Mutex
+	var got []pluginsdk.TriggerEvent
+	done := make(chan error, 1)
+	go func() {
+		done <- s.Watch(ctx, cfg, triggerMessagePosted, params, func(ev pluginsdk.TriggerEvent) error {
+			ev.Trigger = triggerMessagePosted
+			checked, err := pluginsdk.CheckTriggerEvent(TriggerSpecs()[0], ev)
+			assert.NoError(t, err)
+			mu.Lock()
+			defer mu.Unlock()
+			got = append(got, checked)
+			if len(got) == n {
+				cancel()
+			}
+			return nil
+		})
+	}()
+	if during != nil {
+		time.Sleep(50 * time.Millisecond)
+		during()
+	}
+	err := <-done
+	mu.Lock()
+	defer mu.Unlock()
+	return got, err
+}
+
+func TestMessagePostedReportsNewMentionsAndKeywordsOnce(t *testing.T) {
+	f := newFake(t)
+	s := &Source{api: f.srv.URL, noWait: true, tick: 10 * time.Millisecond}
+	f.say("C0SALES001", map[string]any{"ts": "1733300000.000100", "user": "U0ADA00001", "text": "<@U0MARMOT01> from before the watch"})
+	events, err := watch(t, s, config(nil), map[string]any{"channels": []string{"#sales"}, "keywords": []string{"Outage"}}, 2, func() {
+		f.say("C0SALES001", map[string]any{"ts": "1733300001.000100", "user": "U0MARMOT01", "bot_id": "B0MARMOT01", "subtype": "bot_message", "text": "outage by the app itself"})
+		f.say("C0SALES001", map[string]any{"ts": "1733300002.000100", "user": "U0ADA00001", "text": "nothing to see"})
+		f.say("C0SALES001", map[string]any{"ts": "1733300003.000100", "user": "U0ADA00001", "text": "hey <@U0MARMOT01>, the numbers?", "user_profile": map[string]any{"display_name": "Ada", "real_name": "Ada Lovelace"}})
+		f.say("C0SALES001", map[string]any{"ts": "1733300004.000100", "user": "U0ADA00001", "subtype": "channel_join", "text": "outage joined"})
+		f.say("C0SALES001", map[string]any{"ts": "1733300005.000100", "bot_id": "B0ALERTS01", "subtype": "bot_message", "username": "Alerts", "text": "Is there an OUTAGE?"})
+	})
+	require.NoError(t, err)
+	require.Len(t, events, 2)
+	assert.Equal(t, conditionMention, events[0].Facts["condition"])
+	assert.Equal(t, "Ada", events[0].Facts["author"])
+	assert.Equal(t, "#sales", events[0].Facts["channel"])
+	assert.Equal(t, "1733300003.000100", events[0].Facts["message_id"])
+	assert.Equal(t, "hey <@U0MARMOT01>, the numbers?", events[0].Detail)
+	assert.Equal(t, pluginsdk.TriggerTarget{Kind: kindMessage, Namespace: "sales", Name: "1733300003.000100"}, events[0].Target)
+	assert.Equal(t, conditionKeyword, events[1].Facts["condition"])
+	assert.Equal(t, "outage", events[1].Facts["keyword"])
+	assert.Equal(t, "Alerts", events[1].Facts["author"])
+	assert.NotEqual(t, events[0].Fingerprint, events[1].Fingerprint)
+	assert.NotContains(t, f.methods, "chat.postMessage", "the trigger only reads")
+}
+
+func TestMessagePostedCapsTheDetail(t *testing.T) {
+	f := newFake(t)
+	s := &Source{api: f.srv.URL, noWait: true, tick: 10 * time.Millisecond}
+	f.say("C0SALES001", map[string]any{"ts": "1733300000.000100", "user": "U0ADA00001", "text": "budget from before the watch"})
+	events, err := watch(t, s, config(nil), map[string]any{"channels": []string{"#sales"}, "mentions": false, "keywords": []string{"budget"}}, 1, func() {
+		f.say("C0SALES001", map[string]any{"ts": "1733300001.000100", "user": "U0ADA00001", "text": "budget " + strings.Repeat("é", 600)})
+	})
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.LessOrEqual(t, len(events[0].Detail), pluginsdk.MaxTriggerDetail)
+	assert.True(t, strings.HasPrefix(events[0].Detail, "budget "))
+}
+
+func TestMessagePostedRefusesAChannelThePipelineDoesNotCatalogue(t *testing.T) {
+	f := newFake(t)
+	_, err := watch(t, f.source(), config(nil), map[string]any{"channels": []string{"#leadership"}}, 1, nil)
+	assert.Equal(t, codes.NotFound, status.Code(err), "private channels are not listed without include_private")
+	_, err = watch(t, f.source(), config(map[string]any{"exclude_channels": []any{"sales"}}), map[string]any{"channels": []string{"#sales"}}, 1, nil)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
+	_, err = watch(t, f.source(), config(nil), map[string]any{"channels": []string{"#sales"}, "mentions": false}, 1, nil)
+	assert.Equal(t, codes.InvalidArgument, status.Code(err))
+}
+
+func TestMessagePostedNeedsNoToolsChannels(t *testing.T) {
+	f := newFake(t)
+	s := &Source{api: f.srv.URL, noWait: true, tick: 10 * time.Millisecond}
+	f.say("C0SALES001", map[string]any{"ts": "1733300000.000100", "user": "U0ADA00001", "text": "budget from before the watch"})
+	events, err := watch(t, s, pluginsdk.RawConfig{"token": testToken}, map[string]any{"channels": []string{"#sales"}, "keywords": []string{"budget"}}, 1, func() {
+		f.say("C0SALES001", map[string]any{"ts": "1733300001.000100", "user": "U0ADA00001", "text": "budget"})
+	})
+	require.NoError(t, err)
+	assert.Len(t, events, 1)
+}
+
+func TestMessagePostedEndsWhenTheAppCannotReadHistory(t *testing.T) {
+	f := newFake(t)
+	f.history = nil
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "conversations.history") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "missing_scope"})
+			return
+		}
+		f.serve(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	_, err := watch(t, &Source{api: srv.URL, noWait: true}, config(nil), map[string]any{"channels": []string{"#sales"}}, 1, nil)
+	assert.Equal(t, codes.PermissionDenied, status.Code(err))
+	assert.ErrorContains(t, err, "channels:history")
 }

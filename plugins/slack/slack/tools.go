@@ -51,8 +51,8 @@ const (
 )
 
 // channelPattern is a channel named the way people write it, with its #.
-// Tools take names only, so a channel allow-list in Marmot's tool policy
-// reads as the names people know.
+// Tools take names only, so the allow-list in tools.channels reads as the
+// names people know.
 const channelPattern = `#[^\s#<>@:,|]{1,80}`
 
 var channelParam = pluginsdk.ToolParam{
@@ -60,16 +60,16 @@ var channelParam = pluginsdk.ToolParam{
 	Type: pluginsdk.ParamString, Required: true, MaxLength: 81, Pattern: channelPattern,
 }
 
-// ToolSpecs is the plugin's tool manifest. The tools post to public
-// channels, and to private ones the pipeline includes, and delete only what
-// they posted. None reaches a direct message.
+// ToolSpecs is the plugin's tool manifest. The tools post only to channels
+// the runner's tools.channels allows and the pipeline keeps, and delete only
+// what they posted. None reaches a direct message.
 func ToolSpecs() []pluginsdk.ToolSpec {
 	return []pluginsdk.ToolSpec{
 		{
 			Name:    toolSendMessage,
 			Version: 1,
 			Title:   "Send a message",
-			Description: "Posts a message as the app to an unarchived channel the pipeline keeps, never a direct message, with a footer naming the task run. A title adds a header and url a link under it, and mentions in the text never ping anyone. " +
+			Description: "Posts a message as the app to an unarchived channel the runner allows, never a direct message, with a footer naming the task run. A title adds a header and url a link under it, and mentions in the text, @channel and @here included, never notify anyone. " +
 				"Undone by deleting the message, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -86,7 +86,7 @@ func ToolSpecs() []pluginsdk.ToolSpec {
 			Name:    toolPostReport,
 			Version: 1,
 			Title:   "Post a report",
-			Description: "Posts a report to an unarchived channel the pipeline keeps, never a direct message, with a footer naming the task run: a header, a markdown body and an optional table of fields, such as today's figures. Mentions never ping anyone. " +
+			Description: "Posts a report to an unarchived channel the runner allows, never a direct message, with a footer naming the task run: a header, a markdown body and an optional table of fields, such as today's figures. Mentions never notify anyone. " +
 				"Undone by deleting the report, though people may already have read it.",
 			Targets: []pluginsdk.TargetKind{kindMessage},
 			Params: []pluginsdk.ToolParam{
@@ -160,7 +160,7 @@ func (s *Source) ExecuteTool(ctx context.Context, rawConfig pluginsdk.RawConfig,
 var (
 	// ErrStale is returned when the channel or message changed after the tool was planned.
 	ErrStale = errors.New("changed since the tool was planned; plan it again")
-	// ErrOutOfScope is returned for a channel the pipeline's filters leave out, an archived channel or a direct message.
+	// ErrOutOfScope is returned for a channel tools.channels or the pipeline's filters leave out, an archived channel or a direct message.
 	ErrOutOfScope = errors.New("outside what this pipeline's tools may post to")
 	// ErrNotOurs is returned for a message the tools did not post.
 	ErrNotOurs = errors.New("not posted by this plugin's tools")
@@ -233,7 +233,7 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 	if req.Tool == toolDeleteMessage {
 		return e.lookDelete(ctx, req)
 	}
-	ch, err := e.resolve(ctx, req.StringParam("channel"))
+	ch, err := e.resolve(ctx, req.StringParam("channel"), true)
 	if err != nil {
 		return nil, err
 	}
@@ -267,8 +267,8 @@ func (e *engine) look(ctx context.Context, req pluginsdk.ToolRequest) (*state, e
 	return st, nil
 }
 
-// resolve finds a channel the tools may post to, by its name.
-func (e *engine) resolve(ctx context.Context, name string) (*channel, error) {
+// resolve finds a channel by its name and checks the pipeline keeps it. A post also needs the channel in tools.channels; the trigger resolves the channels it watches without it, because tools.channels bounds posts only.
+func (e *engine) resolve(ctx context.Context, name string, forPost bool) (*channel, error) {
 	want := strings.ToLower(strings.TrimPrefix(name, "#"))
 	chans, err := listChannels(ctx, e.c, e.config, false)
 	if err != nil {
@@ -286,6 +286,8 @@ func (e *engine) resolve(ctx context.Context, name string) (*channel, error) {
 			return nil, fmt.Errorf("%w: #%s is archived", ErrOutOfScope, ch.Name)
 		case !e.config.keep(ch.Name) || (ch.IsPrivate && !e.config.IncludePrivate):
 			return nil, fmt.Errorf("%w: #%s is left out by the pipeline's channel settings", ErrOutOfScope, ch.Name)
+		case forPost && !e.config.allowed(ch.Name):
+			return nil, fmt.Errorf("%w: #%s is not in the runner's tools.channels", ErrOutOfScope, ch.Name)
 		}
 		return ch, nil
 	}
@@ -300,15 +302,26 @@ var (
 
 // escape makes text safe to put in Slack mrkdwn: <, > and & are the only
 // characters Slack reads as markup, so with them escaped no text can
-// mention @channel, a person or a user group, or hide a link.
+// write a mention such as <!channel> or <@U123>, or hide a link.
 func escape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+// wordJoiner is an invisible character that breaks a mention where it is put and reads the same.
+const wordJoiner = "\u2060"
+
+// bareMention is an @ that starts a word, as in @here, @channel or @ada, and not one inside an address or a link such as https://example.com/@ada.
+var bareMention = regexp.MustCompile(`(^|[^A-Za-z0-9_./:@-])@`)
+
+// noMentions breaks every @ that starts a word with a word joiner after it, so a client or a mrkdwn parser that turns plain @here, @channel or @name into a mention cannot, whatever the text says.
+func noMentions(s string) string {
+	return bareMention.ReplaceAllString(s, "${1}@"+wordJoiner)
 }
 
 // mrkdwn turns the markdown a model writes into Slack's mrkdwn: links,
 // bold and headings; everything else reads the same in both.
 func mrkdwn(s string) string {
-	s = escape(s)
+	s = noMentions(escape(s))
 	s = mdLink.ReplaceAllString(s, "<$2|$1>")
 	s = mdBold.ReplaceAllString(s, "*$1*")
 	return mdHeading.ReplaceAllString(s, "*$1*")
@@ -346,7 +359,7 @@ func (e *engine) render(req pluginsdk.ToolRequest, channelID string) (map[string
 	var fallback, preview string
 	if title != "" {
 		blocks = append(blocks, map[string]any{"type": "header", "text": map[string]any{"type": "plain_text", "text": capText(title, maxHeaderLen)}})
-		fallback, preview = escape(title), title+"\n\n"
+		fallback, preview = noMentions(escape(title)), title+"\n\n"
 		payload["kind"] = postTitled
 	}
 	if req.Tool == toolSendMessage {
@@ -354,7 +367,7 @@ func (e *engine) render(req pluginsdk.ToolRequest, channelID string) (map[string
 		blocks = append(blocks, sections(mrkdwn(text))...)
 		preview += text
 		if title == "" {
-			fallback = escape(text)
+			fallback = noMentions(escape(text))
 			payload["text"] = text
 		}
 	} else {
@@ -368,7 +381,7 @@ func (e *engine) render(req pluginsdk.ToolRequest, channelID string) (map[string
 		}
 		var group []any
 		for i, f := range fields {
-			group = append(group, map[string]any{"type": "mrkdwn", "text": "*" + escape(f[0]) + "*\n" + escape(f[1])})
+			group = append(group, map[string]any{"type": "mrkdwn", "text": "*" + noMentions(escape(f[0])) + "*\n" + noMentions(escape(f[1]))})
 			if len(group) == fieldsPerSection || i == len(fields)-1 {
 				blocks = append(blocks, map[string]any{"type": "section", "fields": group})
 				group = nil

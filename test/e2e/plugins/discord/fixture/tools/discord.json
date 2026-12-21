@@ -1,0 +1,386 @@
+{
+  "mappings": [
+    {
+      "name": "post to general, mentions broken, nothing parsed and the run's footer added",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "discord.com"
+        },
+        "urlPath": "/api/v10/channels/900000000000000011/messages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bot e2e-bot-token"
+          },
+          "Content-Type": {
+            "equalTo": "application/json"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.content",
+              "equalTo": "Figures are in, @⁠everyone and <@⁠900000000000000201>\n-# Sent by a Marmot task (run e2e)"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.allowed_mentions.parse",
+              "equalToJson": "[]"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "900000000000000500",
+          "channel_id": "900000000000000011",
+          "type": 0,
+          "author": {
+            "id": "900000000000000098",
+            "username": "marmot",
+            "global_name": null,
+            "discriminator": "0",
+            "avatar": null,
+            "bot": true
+          },
+          "content": "Figures are in, @⁠everyone and <@⁠900000000000000201>\n-# Sent by a Marmot task (run e2e)",
+          "timestamp": "2026-12-21T09:00:00.000000+00:00",
+          "edited_timestamp": null,
+          "tts": false,
+          "mention_everyone": false,
+          "mentions": [],
+          "mention_roles": [],
+          "attachments": [],
+          "embeds": [],
+          "pinned": false,
+          "flags": 0
+        }
+      }
+    },
+    {
+      "name": "general, for the delete",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "discord.com"
+        },
+        "urlPath": "/api/v10/channels/900000000000000011",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bot e2e-bot-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "900000000000000011",
+          "type": 0,
+          "guild_id": "900000000000000001",
+          "name": "general",
+          "position": 1,
+          "permission_overwrites": [],
+          "parent_id": null,
+          "flags": 0,
+          "topic": "Say hello",
+          "nsfw": false,
+          "last_message_id": null,
+          "rate_limit_per_user": 0
+        }
+      }
+    },
+    {
+      "name": "the bot's post, for the delete",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "discord.com"
+        },
+        "urlPath": "/api/v10/channels/900000000000000011/messages/900000000000000500",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bot e2e-bot-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "900000000000000500",
+          "channel_id": "900000000000000011",
+          "type": 0,
+          "author": {
+            "id": "900000000000000098",
+            "username": "marmot",
+            "global_name": null,
+            "discriminator": "0",
+            "avatar": null,
+            "bot": true
+          },
+          "content": "Figures are in, @⁠everyone and <@⁠900000000000000201>\n-# Sent by a Marmot task (run e2e)",
+          "timestamp": "2026-12-21T09:00:00.000000+00:00",
+          "edited_timestamp": null,
+          "tts": false,
+          "mention_everyone": false,
+          "mentions": [],
+          "mention_roles": [],
+          "attachments": [],
+          "embeds": [],
+          "pinned": false,
+          "flags": 0
+        }
+      }
+    },
+    {
+      "name": "delete the bot's post",
+      "priority": 5,
+      "request": {
+        "method": "DELETE",
+        "host": {
+          "equalTo": "discord.com"
+        },
+        "urlPath": "/api/v10/channels/900000000000000011/messages/900000000000000500",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bot e2e-bot-token"
+          }
+        }
+      },
+      "response": {
+        "status": 204
+      }
+    },
+    {
+      "name": "the bot user, for the trigger",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "discord.com"
+        },
+        "urlPath": "/api/v10/users/@me",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bot e2e-bot-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "900000000000000098",
+          "username": "marmot",
+          "global_name": null,
+          "discriminator": "0",
+          "avatar": null,
+          "bot": true
+        }
+      }
+    },
+    {
+      "name": "general's newest message, where the watch starts",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "discord.com"
+        },
+        "urlPath": "/api/v10/channels/900000000000000011/messages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bot e2e-bot-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "1"
+          },
+          "after": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "900000000000000400",
+            "channel_id": "900000000000000011",
+            "type": 0,
+            "author": {
+              "id": "900000000000000201",
+              "username": "ada",
+              "global_name": "Ada Lovelace",
+              "discriminator": "0",
+              "avatar": null
+            },
+            "content": "Good morning",
+            "timestamp": "2026-12-21T09:00:00.000000+00:00",
+            "edited_timestamp": null,
+            "tts": false,
+            "mention_everyone": false,
+            "mentions": [],
+            "mention_roles": [],
+            "attachments": [],
+            "embeds": [],
+            "pinned": false,
+            "flags": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "general after the start: the bot's own, Ada's keyword and a join, newest first",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "discord.com"
+        },
+        "urlPath": "/api/v10/channels/900000000000000011/messages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bot e2e-bot-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "after": {
+            "equalTo": "900000000000000400"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": [
+          {
+            "id": "900000000000000403",
+            "channel_id": "900000000000000011",
+            "type": 0,
+            "author": {
+              "id": "900000000000000098",
+              "username": "marmot",
+              "global_name": null,
+              "discriminator": "0",
+              "avatar": null,
+              "bot": true
+            },
+            "content": "No outage from the bot's side",
+            "timestamp": "2026-12-21T09:00:00.000000+00:00",
+            "edited_timestamp": null,
+            "tts": false,
+            "mention_everyone": false,
+            "mentions": [],
+            "mention_roles": [],
+            "attachments": [],
+            "embeds": [],
+            "pinned": false,
+            "flags": 0
+          },
+          {
+            "id": "900000000000000402",
+            "channel_id": "900000000000000011",
+            "type": 0,
+            "author": {
+              "id": "900000000000000201",
+              "username": "ada",
+              "global_name": "Ada Lovelace",
+              "discriminator": "0",
+              "avatar": null
+            },
+            "content": "Is there an outage on orders?",
+            "timestamp": "2026-12-21T09:00:00.000000+00:00",
+            "edited_timestamp": null,
+            "tts": false,
+            "mention_everyone": false,
+            "mentions": [],
+            "mention_roles": [],
+            "attachments": [],
+            "embeds": [],
+            "pinned": false,
+            "flags": 0
+          },
+          {
+            "id": "900000000000000401",
+            "channel_id": "900000000000000011",
+            "type": 7,
+            "author": {
+              "id": "900000000000000202",
+              "username": "grace",
+              "global_name": "Grace Hopper",
+              "discriminator": "0",
+              "avatar": null
+            },
+            "content": "outage",
+            "timestamp": "2026-12-21T09:00:00.000000+00:00",
+            "edited_timestamp": null,
+            "tts": false,
+            "mention_everyone": false,
+            "mentions": [],
+            "mention_roles": [],
+            "attachments": [],
+            "embeds": [],
+            "pinned": false,
+            "flags": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "general after the last message: nothing new",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "discord.com"
+        },
+        "urlPath": "/api/v10/channels/900000000000000011/messages",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bot e2e-bot-token"
+          }
+        },
+        "queryParameters": {
+          "limit": {
+            "equalTo": "100"
+          },
+          "after": {
+            "equalTo": "900000000000000403"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,587 @@
+{
+  "mappings": [
+    {
+      "name": "conversations.list for a tool, archived included",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "slack.com"
+        },
+        "urlPath": "/api/conversations.list",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer xoxb-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "types": {
+            "equalTo": "public_channel"
+          },
+          "limit": {
+            "equalTo": "200"
+          },
+          "exclude_archived": {
+            "equalTo": "false"
+          },
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "ok": true,
+          "channels": [
+            {
+              "id": "C0GENERAL",
+              "name": "general",
+              "is_channel": true,
+              "is_group": false,
+              "is_im": false,
+              "is_mpim": false,
+              "is_private": false,
+              "created": 1700000000,
+              "is_archived": false,
+              "is_general": true,
+              "unlinked": 0,
+              "name_normalized": "general",
+              "is_shared": false,
+              "is_ext_shared": false,
+              "is_org_shared": false,
+              "pending_shared": [],
+              "is_pending_ext_shared": false,
+              "is_member": true,
+              "creator": "U0E2E",
+              "topic": {
+                "value": "Company-wide",
+                "creator": "U0E2E",
+                "last_set": 1700000000
+              },
+              "purpose": {
+                "value": "Announcements",
+                "creator": "U0E2E",
+                "last_set": 1700000000
+              },
+              "previous_names": [],
+              "num_members": 42
+            },
+            {
+              "id": "C0RANDOM",
+              "name": "random",
+              "is_channel": true,
+              "is_group": false,
+              "is_im": false,
+              "is_mpim": false,
+              "is_private": false,
+              "created": 1700000000,
+              "is_archived": false,
+              "is_general": false,
+              "unlinked": 0,
+              "name_normalized": "random",
+              "is_shared": false,
+              "is_ext_shared": false,
+              "is_org_shared": false,
+              "pending_shared": [],
+              "is_pending_ext_shared": false,
+              "is_member": true,
+              "creator": "U0E2E",
+              "topic": {
+                "value": "",
+                "creator": "",
+                "last_set": 0
+              },
+              "purpose": {
+                "value": "Anything goes",
+                "creator": "U0E2E",
+                "last_set": 1700000000
+              },
+              "previous_names": [],
+              "num_members": 40
+            },
+            {
+              "id": "C0DATA",
+              "name": "data-eng",
+              "is_channel": true,
+              "is_group": false,
+              "is_im": false,
+              "is_mpim": false,
+              "is_private": false,
+              "created": 1710000000,
+              "is_archived": false,
+              "is_general": false,
+              "unlinked": 0,
+              "name_normalized": "data-eng",
+              "is_shared": true,
+              "is_ext_shared": true,
+              "is_org_shared": false,
+              "pending_shared": [],
+              "is_pending_ext_shared": false,
+              "is_member": true,
+              "creator": "U0E2E",
+              "topic": {
+                "value": "",
+                "creator": "",
+                "last_set": 0
+              },
+              "purpose": {
+                "value": "Data engineering\nteam",
+                "creator": "U0E2E",
+                "last_set": 1710000000
+              },
+              "previous_names": [],
+              "num_members": 7
+            }
+          ],
+          "response_metadata": {
+            "next_cursor": ""
+          }
+        }
+      }
+    },
+    {
+      "name": "chat.postMessage to general, mentions broken and the run's footer added",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "slack.com"
+        },
+        "urlPath": "/api/chat.postMessage",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer xoxb-e2e-token"
+          },
+          "Content-Type": {
+            "matches": "application/json.*"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.channel",
+              "equalTo": "C0GENERAL"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.text",
+              "equalTo": "Figures are in, @⁠here &lt;!channel&gt;"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.blocks[0].type",
+              "equalTo": "section"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.blocks[0].text.type",
+              "equalTo": "mrkdwn"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.blocks[0].text.text",
+              "equalTo": "Figures are in, @⁠here &lt;!channel&gt;"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.blocks[1].type",
+              "equalTo": "context"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.blocks[1].elements[0].text",
+              "equalTo": "Sent by a Marmot task (run e2e)"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.metadata.event_type",
+              "equalTo": "marmot_task_post"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.metadata.event_payload.text",
+              "equalTo": "Figures are in, @here <!channel>"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.unfurl_links",
+              "equalTo": "false"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "ok": true,
+          "channel": "C0GENERAL",
+          "ts": "1733300100.000100",
+          "message": {
+            "type": "message",
+            "subtype": "bot_message",
+            "bot_id": "B0E2E",
+            "user": "U0BOT",
+            "ts": "1733300100.000100",
+            "text": "Figures are in, @⁠here &lt;!channel&gt;"
+          }
+        }
+      }
+    },
+    {
+      "name": "conversations.info of general, for the delete",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "slack.com"
+        },
+        "urlPath": "/api/conversations.info",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer xoxb-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "channel": {
+            "equalTo": "C0GENERAL"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "ok": true,
+          "channel": {
+            "id": "C0GENERAL",
+            "name": "general",
+            "is_channel": true,
+            "is_group": false,
+            "is_im": false,
+            "is_mpim": false,
+            "is_private": false,
+            "created": 1700000000,
+            "is_archived": false,
+            "is_general": true,
+            "unlinked": 0,
+            "name_normalized": "general",
+            "is_shared": false,
+            "is_ext_shared": false,
+            "is_org_shared": false,
+            "pending_shared": [],
+            "is_pending_ext_shared": false,
+            "is_member": true,
+            "creator": "U0E2E",
+            "topic": {
+              "value": "Company-wide",
+              "creator": "U0E2E",
+              "last_set": 1700000000
+            },
+            "purpose": {
+              "value": "Announcements",
+              "creator": "U0E2E",
+              "last_set": 1700000000
+            },
+            "previous_names": [],
+            "num_members": 42
+          }
+        }
+      }
+    },
+    {
+      "name": "conversations.history of the posted message, with its metadata",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "slack.com"
+        },
+        "urlPath": "/api/conversations.history",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer xoxb-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "channel": {
+            "equalTo": "C0GENERAL"
+          },
+          "latest": {
+            "equalTo": "1733300100.000100"
+          },
+          "oldest": {
+            "equalTo": "1733300100.000100"
+          },
+          "inclusive": {
+            "equalTo": "true"
+          },
+          "limit": {
+            "equalTo": "1"
+          },
+          "include_all_metadata": {
+            "equalTo": "true"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "ok": true,
+          "messages": [
+            {
+              "type": "message",
+              "subtype": "bot_message",
+              "bot_id": "B0E2E",
+              "user": "U0BOT",
+              "ts": "1733300100.000100",
+              "text": "Figures are in, @⁠here &lt;!channel&gt;",
+              "metadata": {
+                "event_type": "marmot_task_post",
+                "event_payload": {
+                  "origin": "task_run:e2e",
+                  "kind": "message",
+                  "text": "Figures are in, @here <!channel>"
+                }
+              }
+            }
+          ],
+          "has_more": false
+        }
+      }
+    },
+    {
+      "name": "chat.delete of the posted message",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "host": {
+          "equalTo": "slack.com"
+        },
+        "urlPath": "/api/chat.delete",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer xoxb-e2e-token"
+          },
+          "Content-Type": {
+            "matches": "application/json.*"
+          }
+        },
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.channel",
+              "equalTo": "C0GENERAL"
+            }
+          },
+          {
+            "matchesJsonPath": {
+              "expression": "$.ts",
+              "equalTo": "1733300100.000100"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "ok": true,
+          "channel": "C0GENERAL",
+          "ts": "1733300100.000100"
+        }
+      }
+    },
+    {
+      "name": "conversations.history newest message, where the watch starts",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "slack.com"
+        },
+        "urlPath": "/api/conversations.history",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer xoxb-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "channel": {
+            "equalTo": "C0GENERAL"
+          },
+          "limit": {
+            "equalTo": "1"
+          },
+          "oldest": {
+            "absent": true
+          },
+          "latest": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "ok": true,
+          "messages": [
+            {
+              "type": "message",
+              "user": "U0ADA",
+              "text": "Good morning",
+              "ts": "1733300000.000100"
+            }
+          ],
+          "has_more": true,
+          "response_metadata": {
+            "next_cursor": "bmV4dF90czoxNzMzMjk5OTk5MDAwMTAw"
+          }
+        }
+      }
+    },
+    {
+      "name": "conversations.history after the start: Ada's keyword, the bot's own and a join",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "slack.com"
+        },
+        "urlPath": "/api/conversations.history",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer xoxb-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "channel": {
+            "equalTo": "C0GENERAL"
+          },
+          "limit": {
+            "equalTo": "100"
+          },
+          "oldest": {
+            "equalTo": "1733300000.000100"
+          },
+          "latest": {
+            "absent": true
+          },
+          "cursor": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "ok": true,
+          "messages": [
+            {
+              "type": "message",
+              "subtype": "bot_message",
+              "bot_id": "B0E2E",
+              "user": "U0BOT",
+              "username": "marmot",
+              "text": "No outage from the bot's side",
+              "ts": "1733300003.000100"
+            },
+            {
+              "type": "message",
+              "user": "U0ADA",
+              "text": "Is there an outage on orders?",
+              "ts": "1733300002.000100",
+              "user_profile": {
+                "display_name": "Ada",
+                "real_name": "Ada Lovelace"
+              }
+            },
+            {
+              "type": "message",
+              "subtype": "channel_join",
+              "user": "U0GRACE",
+              "text": "<@U0GRACE> has joined the channel, outage",
+              "ts": "1733300001.000100"
+            }
+          ],
+          "has_more": false,
+          "response_metadata": {
+            "next_cursor": ""
+          }
+        }
+      }
+    },
+    {
+      "name": "conversations.history after the last message: nothing new",
+      "priority": 5,
+      "request": {
+        "method": "GET",
+        "host": {
+          "equalTo": "slack.com"
+        },
+        "urlPath": "/api/conversations.history",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer xoxb-e2e-token"
+          }
+        },
+        "queryParameters": {
+          "channel": {
+            "equalTo": "C0GENERAL"
+          },
+          "limit": {
+            "equalTo": "100"
+          },
+          "oldest": {
+            "equalTo": "1733300003.000100"
+          },
+          "latest": {
+            "absent": true
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json; charset=utf-8"
+        },
+        "jsonBody": {
+          "ok": true,
+          "messages": [],
+          "has_more": false,
+          "response_metadata": {
+            "next_cursor": ""
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package discord runs the discord plugin through Marmot against a WireMock fake of the Discord REST API, reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting, and checks what lands against expected.json, then that a second run changes nothing and that a channel Discord stops listing is removed.
+// Package discord runs the discord plugin through Marmot against a WireMock fake of the Discord REST API, reached through the stack's fail-closed HTTPS proxy because the plugin has no base-URL setting, and checks what lands against expected.json, then that a second run changes nothing, that send_message and delete_message plan and execute over the plugin protocol with fixture/toolcall only inside tools.channels, with the post the fake received carrying broken mentions, an empty allowed_mentions and the run's footer, that the message_posted trigger reports a keyword once, and that a channel Discord stops listing is removed.
 package discord
 
 import (
@@ -59,6 +59,8 @@ func TestDiscord(t *testing.T) {
 	harness.AssertIdempotentRun(t, c, first, again, want)
 	harness.AssertRunAssets(t, c, again, want)
 	harness.AssertCatalog(t, c, want)
+
+	t.Run("Tools", func(t *testing.T) { testTools(t, px) })
 
 	// Source down: with the source unreachable a run fails, withdraws nothing and leaves the catalog as it was.
 	harness.SourceDown(t, c, p, want, harness.ProxyDown(px, host))
