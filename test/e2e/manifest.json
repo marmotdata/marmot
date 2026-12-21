@@ -1660,6 +1660,21 @@
         "redis@sha256:f0f308ce3b9a22a57e11df9e8d7fdfc48daf4351c3ca3d2c017a2fb0e9df071a # redis:8.12.2"
       ],
       "notes": "heavy; periodic: real Discourse (official image, 1.6 GB, ready in about 70 s with one web worker) on pgvector Postgres and Redis, about 1.1 GB resident; accounts and API keys by rails runner, the rest seeded through the REST API; tools and the topic_created trigger run for real through fixture/toolcall"
+    },
+    "gravitino": {
+      "group": "orchestration-bi",
+      "tier": "A",
+      "family": "gravitino",
+      "gate": true,
+      "needs_plugins": [
+        "postgresql"
+      ],
+      "mem_mb": 1792,
+      "images": [
+        "apache/gravitino@sha256:db5e6f1be8b43ce47c1e37b04149d38799c24bc7576b6283bad715a6a96420f7 # apache/gravitino:2.0.0",
+        "postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0"
+      ],
+      "notes": "real Gravitino 2.0.0 (embedded H2, authorization on so owners are served, JVM heap capped at 640 MB) seeded over REST, plus the Postgres its jdbc-postgresql catalog reads, which the postgresql plugin catalogues first so the merge onto native tables is tested; measured about 610 MB resident for Gravitino and 40 MB for Postgres; image 1.8 GB compressed (2.3 GB unpacked)"
     }
   },
   "suites": {

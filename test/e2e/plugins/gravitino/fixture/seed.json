@@ -1,0 +1,26 @@
+{
+  "comment": "REST calls the test makes against Gravitino, in order, with ${RUN} as this run's metalake. Shapes follow docs/open-api in apache/gravitino v2.0.0. The anonymous user of simple authentication creates everything, so Gravitino makes it the owner of the metalake and of every catalog, schema, fileset and model created here; ana and finance then take over the customers table and the warehouse catalog. Assigning a tag with a value needs the v2 media type.",
+  "calls": [
+    {"method": "POST", "path": "/metalakes", "body": {"name": "${RUN}", "comment": "Shop metadata lake", "properties": {"team": "data"}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/users", "body": {"name": "ana"}},
+    {"method": "POST", "path": "/metalakes/${RUN}/groups", "body": {"name": "finance"}},
+    {"method": "POST", "path": "/metalakes/${RUN}/catalogs", "body": {"name": "warehouse", "type": "relational", "provider": "jdbc-postgresql", "comment": "Shop warehouse",
+      "properties": {"jdbc-url": "jdbc:postgresql://postgres:5432/gvshop", "jdbc-database": "gvshop", "jdbc-driver": "org.postgresql.Driver", "jdbc-user": "shop", "jdbc-password": "shop"}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/catalogs", "body": {"name": "files", "type": "fileset", "provider": "fileset", "comment": "Landing files", "properties": {}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/catalogs/files/schemas", "body": {"name": "landing", "comment": "Raw drops", "properties": {}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/catalogs/files/schemas/landing/filesets", "body": {"name": "exports", "comment": "Nightly order exports", "type": "EXTERNAL", "storageLocation": "file:///tmp/gv-exports", "properties": {}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/catalogs", "body": {"name": "ml", "type": "model", "provider": "model", "comment": "Models", "properties": {}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/catalogs/ml/schemas", "body": {"name": "churn", "comment": "Churn models", "properties": {}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/catalogs/ml/schemas/churn/models", "body": {"name": "churn_clf", "comment": "Predicts which customers will churn", "properties": {"framework": "sklearn", "registry-token": "not-for-marmot"}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/tags", "body": {"name": "pii", "comment": "Personal data", "properties": {}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/tags", "body": {"name": "tier", "comment": "Service tier", "allowedValues": ["gold", "silver"]}},
+    {"method": "POST", "path": "/metalakes/${RUN}/policies", "body": {"name": "retain_7y", "comment": "Keep for seven years", "policyType": "custom", "enabled": true,
+      "content": {"customRules": {"years": 7}, "supportedObjectTypes": ["CATALOG", "SCHEMA", "TABLE", "FILESET", "TOPIC", "MODEL"], "properties": {}}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/tags/pii/policies/retain_7y", "body": {"selector": {"type": "ALL_VALUES"}}},
+    {"method": "POST", "path": "/metalakes/${RUN}/objects/catalog/warehouse/tags", "media": "v2", "body": {"tagsToAdd": [{"name": "tier", "value": "gold"}]}},
+    {"method": "POST", "path": "/metalakes/${RUN}/objects/table/warehouse.sales.customers/tags", "body": {"tagsToAdd": ["pii"]}},
+    {"method": "POST", "path": "/metalakes/${RUN}/objects/model/ml.churn.churn_clf/tags", "body": {"tagsToAdd": ["pii"]}},
+    {"method": "PUT", "path": "/metalakes/${RUN}/owners/table/warehouse.sales.customers", "body": {"name": "ana", "type": "USER"}},
+    {"method": "PUT", "path": "/metalakes/${RUN}/owners/catalog/warehouse", "body": {"name": "finance", "type": "GROUP"}}
+  ]
+}

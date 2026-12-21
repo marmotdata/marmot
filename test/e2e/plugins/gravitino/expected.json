@@ -1,0 +1,246 @@
+{
+  "plugin": "gravitino",
+  "trace": [
+    "fixture/warehouse.sql: database gvshop, schema sales with tables customers (commented, country column commented), orders and refunds, no foreign keys; PostgreSQL also has the empty public schema; the postgresql pipeline runs first in zone ${ZONE} with enable_metrics off (no row_count) and the postgres database filtered out",
+    "plugins/postgresql/postgresql/source.go discoverTablesAndViews: metadata host, port, database, schema, table_name, owner (shop, who created the tables), object_type, comment when the table has one; description 'PostgreSQL table sales.<name> in database gvshop'; getBulkColumnInfo: column_name, data_type (format_type), is_nullable, is_primary_key, comment when set; Discover: a CONTAINS edge from mrn://asset/database/postgresql@${ZONE}/gvshop to each table",
+    "fixture/seed.json: metalake ${RUN} (comment, team=data); catalogs warehouse (jdbc-postgresql on postgres:5432/gvshop), files (fileset) and ml (model); schemas landing and churn; fileset exports at file:///tmp/gv-exports, which Gravitino stores as file:/tmp/gv-exports with a default-location-name property of unknown; model churn_clf (framework, registry-token); tags pii and tier (gold, silver); policy retain_7y on pii; tier:gold on the warehouse catalog; pii on the customers table and the churn_clf model; owner ana on customers and finance on the warehouse catalog. Everything else created through the API is owned by anonymous, the user simple authentication runs as; the PostgreSQL schemas and tables Gravitino reads live have no owner",
+    "plugins/gravitino/gravitino/discover.go walkMetalake/walkCatalog/walkSchema: a Metalake asset mrn://asset/metalake/gravitino/<metalake>, a Catalog asset mrn://asset/catalog/gravitino/<metalake>.<catalog> with catalog_type and catalog_provider, a Schema asset mrn://asset/schema/gravitino/<metalake>.<catalog>.<schema> (PostgreSQL's native group is the database, not the schema); CONTAINS edges metalake to catalog, catalog to schema, schema to each object",
+    "discover.go leaf + mrn.go: jdbc-postgresql maps to the PostgreSQL projection, database from jdbc-database, so tables land on mrn://asset/table/postgresql@${ZONE}/gvshop.sales.<table> through catalog_zones; walkRelational: the JDBC catalog answers views with code 1006, so there are none",
+    "discover.go emit: metadata.gravitino holds metalake, and below the metalake catalog, catalog_provider and full_name, plus properties when any are left after safeProperties drops in-use, jdbc-password, credential-providers and registry-token; owners from /owners, tags from /objects/<type>/<name>/tags with inherited tags left out (so tier:gold only on the catalog), a tag with values as name:value; policies are the enabled, not inherited policies from /objects/<type>/<name>/policies, so retain_7y on customers and churn_clf through pii; description from the comment",
+    "discover.go walkFilesets: Fileset asset mrn://asset/fileset/gravitino/<metalake>.files.landing.exports with fileset_type external and storage_locations; a file: location is no bucket, so no REFERENCES edge; walkModels: Model asset with latest_version 0 (no versions registered)",
+    "The plugin Federates, so on a merged table the postgresql plugin's name, description and columns win, metadata keys combine and tags are the union (web/docs/docs/MRNs/index.md, internal/core/asset MergeContributions)",
+    "run: assets_created 10 (metalake, three catalogs, four schemas, the fileset and the model; the three tables already exist and are updated); lineage_created 12 (three metalake-catalog, four catalog-schema, five schema-object CONTAINS edges)"
+  ],
+  "run": {
+    "assets_created": 10,
+    "lineage_created": 12
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/metalake/gravitino/${RUN}",
+      "type": "Metalake",
+      "name": "${RUN}",
+      "providers": ["Gravitino"],
+      "description": "Shop metadata lake",
+      "tags": [],
+      "metadata": {
+        "gravitino": {"metalake": "${RUN}", "properties": {"team": "data"}},
+        "owners": ["anonymous"]
+      }
+    },
+    {
+      "mrn": "mrn://asset/catalog/gravitino/${RUN}.warehouse",
+      "type": "Catalog",
+      "name": "warehouse",
+      "providers": ["Gravitino"],
+      "description": "Shop warehouse",
+      "tags": ["tier:gold"],
+      "metadata": {
+        "catalog_type": "relational",
+        "catalog_provider": "jdbc-postgresql",
+        "gravitino": {
+          "metalake": "${RUN}", "catalog": "warehouse", "catalog_provider": "jdbc-postgresql", "full_name": "warehouse",
+          "properties": {"jdbc-url": "jdbc:postgresql://postgres:5432/gvshop", "jdbc-database": "gvshop", "jdbc-driver": "org.postgresql.Driver", "jdbc-user": "shop"}
+        },
+        "owners": ["finance"]
+      }
+    },
+    {
+      "mrn": "mrn://asset/catalog/gravitino/${RUN}.files",
+      "type": "Catalog",
+      "name": "files",
+      "providers": ["Gravitino"],
+      "description": "Landing files",
+      "tags": [],
+      "metadata": {
+        "catalog_type": "fileset",
+        "catalog_provider": "fileset",
+        "gravitino": {"metalake": "${RUN}", "catalog": "files", "catalog_provider": "fileset", "full_name": "files"},
+        "owners": ["anonymous"]
+      }
+    },
+    {
+      "mrn": "mrn://asset/catalog/gravitino/${RUN}.ml",
+      "type": "Catalog",
+      "name": "ml",
+      "providers": ["Gravitino"],
+      "description": "Models",
+      "tags": [],
+      "metadata": {
+        "catalog_type": "model",
+        "catalog_provider": "model",
+        "gravitino": {"metalake": "${RUN}", "catalog": "ml", "catalog_provider": "model", "full_name": "ml"},
+        "owners": ["anonymous"]
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/gravitino/${RUN}.warehouse.public",
+      "type": "Schema",
+      "name": "public",
+      "providers": ["Gravitino"],
+      "description": "standard public schema",
+      "tags": [],
+      "metadata": {
+        "gravitino": {"metalake": "${RUN}", "catalog": "warehouse", "catalog_provider": "jdbc-postgresql", "full_name": "warehouse.public"}
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/gravitino/${RUN}.warehouse.sales",
+      "type": "Schema",
+      "name": "sales",
+      "providers": ["Gravitino"],
+      "tags": [],
+      "metadata": {
+        "gravitino": {"metalake": "${RUN}", "catalog": "warehouse", "catalog_provider": "jdbc-postgresql", "full_name": "warehouse.sales"}
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/gravitino/${RUN}.files.landing",
+      "type": "Schema",
+      "name": "landing",
+      "providers": ["Gravitino"],
+      "description": "Raw drops",
+      "tags": [],
+      "metadata": {
+        "gravitino": {"metalake": "${RUN}", "catalog": "files", "catalog_provider": "fileset", "full_name": "files.landing"},
+        "owners": ["anonymous"]
+      }
+    },
+    {
+      "mrn": "mrn://asset/schema/gravitino/${RUN}.ml.churn",
+      "type": "Schema",
+      "name": "churn",
+      "providers": ["Gravitino"],
+      "description": "Churn models",
+      "tags": [],
+      "metadata": {
+        "gravitino": {"metalake": "${RUN}", "catalog": "ml", "catalog_provider": "model", "full_name": "ml.churn"},
+        "owners": ["anonymous"]
+      }
+    },
+    {
+      "mrn": "mrn://asset/fileset/gravitino/${RUN}.files.landing.exports",
+      "type": "Fileset",
+      "name": "exports",
+      "providers": ["Gravitino"],
+      "description": "Nightly order exports",
+      "tags": [],
+      "metadata": {
+        "fileset_type": "external",
+        "storage_locations": ["file:/tmp/gv-exports"],
+        "gravitino": {
+          "metalake": "${RUN}", "catalog": "files", "catalog_provider": "fileset", "full_name": "files.landing.exports",
+          "properties": {"default-location-name": "unknown"}
+        },
+        "owners": ["anonymous"]
+      }
+    },
+    {
+      "mrn": "mrn://asset/model/gravitino/${RUN}.ml.churn.churn_clf",
+      "type": "Model",
+      "name": "churn_clf",
+      "providers": ["Gravitino"],
+      "description": "Predicts which customers will churn",
+      "tags": ["pii"],
+      "metadata": {
+        "latest_version": 0,
+        "gravitino": {
+          "metalake": "${RUN}", "catalog": "ml", "catalog_provider": "model", "full_name": "ml.churn.churn_clf",
+          "properties": {"framework": "sklearn"}
+        },
+        "owners": ["anonymous"],
+        "policies": ["retain_7y"]
+      }
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.customers",
+      "type": "Table",
+      "name": "customers",
+      "providers": ["PostgreSQL"],
+      "description": "PostgreSQL table sales.customers in database gvshop",
+      "tags": ["pii"],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "gvshop",
+        "schema": "sales",
+        "table_name": "customers",
+        "owner": "shop",
+        "object_type": "table",
+        "comment": "People who have placed an order",
+        "gravitino": {"metalake": "${RUN}", "catalog": "warehouse", "catalog_provider": "jdbc-postgresql", "full_name": "warehouse.sales.customers"},
+        "owners": ["ana"],
+        "policies": ["retain_7y"]
+      },
+      "columns": [
+        {"column_name": "id", "data_type": "integer", "is_nullable": false, "is_primary_key": true},
+        {"column_name": "name", "data_type": "text", "is_nullable": false, "is_primary_key": false},
+        {"column_name": "country", "data_type": "text", "is_nullable": true, "is_primary_key": false, "comment": "ISO 3166 country code"}
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.orders",
+      "type": "Table",
+      "name": "orders",
+      "providers": ["PostgreSQL"],
+      "description": "PostgreSQL table sales.orders in database gvshop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "gvshop",
+        "schema": "sales",
+        "table_name": "orders",
+        "owner": "shop",
+        "object_type": "table",
+        "gravitino": {"metalake": "${RUN}", "catalog": "warehouse", "catalog_provider": "jdbc-postgresql", "full_name": "warehouse.sales.orders"}
+      },
+      "columns": [
+        {"column_name": "id", "data_type": "integer", "is_nullable": false, "is_primary_key": true},
+        {"column_name": "customer_id", "data_type": "integer", "is_nullable": false, "is_primary_key": false},
+        {"column_name": "amount", "data_type": "numeric(10,2)", "is_nullable": false, "is_primary_key": false},
+        {"column_name": "placed_at", "data_type": "timestamp without time zone", "is_nullable": true, "is_primary_key": false}
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.refunds",
+      "type": "Table",
+      "name": "refunds",
+      "providers": ["PostgreSQL"],
+      "description": "PostgreSQL table sales.refunds in database gvshop",
+      "tags": [],
+      "metadata": {
+        "host": "${HOST}",
+        "port": ${PORT},
+        "database": "gvshop",
+        "schema": "sales",
+        "table_name": "refunds",
+        "owner": "shop",
+        "object_type": "table",
+        "gravitino": {"metalake": "${RUN}", "catalog": "warehouse", "catalog_provider": "jdbc-postgresql", "full_name": "warehouse.sales.refunds"}
+      },
+      "columns": [
+        {"column_name": "id", "data_type": "integer", "is_nullable": false, "is_primary_key": true},
+        {"column_name": "order_id", "data_type": "integer", "is_nullable": false, "is_primary_key": false},
+        {"column_name": "reason", "data_type": "text", "is_nullable": true, "is_primary_key": false}
+      ]
+    }
+  ],
+  "lineage": [
+    {"source": "mrn://asset/metalake/gravitino/${RUN}", "target": "mrn://asset/catalog/gravitino/${RUN}.warehouse", "type": "CONTAINS"},
+    {"source": "mrn://asset/metalake/gravitino/${RUN}", "target": "mrn://asset/catalog/gravitino/${RUN}.files", "type": "CONTAINS"},
+    {"source": "mrn://asset/metalake/gravitino/${RUN}", "target": "mrn://asset/catalog/gravitino/${RUN}.ml", "type": "CONTAINS"},
+    {"source": "mrn://asset/catalog/gravitino/${RUN}.warehouse", "target": "mrn://asset/schema/gravitino/${RUN}.warehouse.public", "type": "CONTAINS"},
+    {"source": "mrn://asset/catalog/gravitino/${RUN}.warehouse", "target": "mrn://asset/schema/gravitino/${RUN}.warehouse.sales", "type": "CONTAINS"},
+    {"source": "mrn://asset/catalog/gravitino/${RUN}.files", "target": "mrn://asset/schema/gravitino/${RUN}.files.landing", "type": "CONTAINS"},
+    {"source": "mrn://asset/catalog/gravitino/${RUN}.ml", "target": "mrn://asset/schema/gravitino/${RUN}.ml.churn", "type": "CONTAINS"},
+    {"source": "mrn://asset/schema/gravitino/${RUN}.warehouse.sales", "target": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.customers", "type": "CONTAINS"},
+    {"source": "mrn://asset/schema/gravitino/${RUN}.warehouse.sales", "target": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.orders", "type": "CONTAINS"},
+    {"source": "mrn://asset/schema/gravitino/${RUN}.warehouse.sales", "target": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.refunds", "type": "CONTAINS"},
+    {"source": "mrn://asset/schema/gravitino/${RUN}.files.landing", "target": "mrn://asset/fileset/gravitino/${RUN}.files.landing.exports", "type": "CONTAINS"},
+    {"source": "mrn://asset/schema/gravitino/${RUN}.ml.churn", "target": "mrn://asset/model/gravitino/${RUN}.ml.churn.churn_clf", "type": "CONTAINS"},
+    {"source": "mrn://asset/database/postgresql@${ZONE}/gvshop", "target": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.customers", "type": "CONTAINS"},
+    {"source": "mrn://asset/database/postgresql@${ZONE}/gvshop", "target": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.orders", "type": "CONTAINS"},
+    {"source": "mrn://asset/database/postgresql@${ZONE}/gvshop", "target": "mrn://asset/table/postgresql@${ZONE}/gvshop.sales.refunds", "type": "CONTAINS"}
+  ]
+}

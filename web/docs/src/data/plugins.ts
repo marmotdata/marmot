@@ -437,6 +437,12 @@ export const plugins: Plugin[] = [
     icon: "simple-icons:apachepulsar",
   },
   {
+    id: "gravitino",
+    name: "Apache Gravitino",
+    description: "Import metalakes, catalogs, schemas, tables, filesets, topics and models from Apache Gravitino, merged onto the assets of the systems it federates",
+    icon: "simple-icons:apache",
+  },
+  {
     id: "grafana",
     name: "Grafana",
     description: "Discover dashboards, panels and data sources from Grafana, and query metrics, logs and alerts through its data sources",

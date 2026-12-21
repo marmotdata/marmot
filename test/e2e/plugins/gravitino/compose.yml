@@ -1,0 +1,36 @@
+# Apache Gravitino with its embedded H2 entity store, and the PostgreSQL warehouse its jdbc-postgresql catalog reads. The postgresql plugin catalogs the same warehouse first, so the tables Gravitino lists land on the postgresql plugin's assets. The image ships the PostgreSQL JDBC driver, which its entrypoint links into the server's class path. Pinned by digest; the tag is a note.
+services:
+  gravitino:
+    image: apache/gravitino@sha256:db5e6f1be8b43ce47c1e37b04149d38799c24bc7576b6283bad715a6a96420f7 # apache/gravitino:2.0.0
+    environment:
+      # Owners are only served with authorization on; the anonymous user of simple auth is the service admin.
+      GRAVITINO_AUTHORIZATION_ENABLE: "true"
+      GRAVITINO_AUTHORIZATION_SERVICE_ADMINS: "anonymous"
+      GRAVITINO_MEM: "-Xms256m -Xmx640m -XX:MaxMetaspaceSize=320m"
+    ports:
+      - "127.0.0.1::8090"
+    mem_limit: 1536m
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8090/api/version >/dev/null"]
+      interval: 3s
+      timeout: 5s
+      retries: 100
+  postgres:
+    image: postgres@sha256:f8f9045d6c44914ba11f543c384de341695e210d2af440c6b82a409de20a80c6 # postgres:19.0
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: gvshop
+    volumes:
+      - ./fixture/warehouse.sql:/docker-entrypoint-initdb.d/warehouse.sql:ro
+    ports:
+      - "127.0.0.1::5432"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -q -U shop -d gvshop -h 127.0.0.1"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

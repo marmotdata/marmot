@@ -1,0 +1,6 @@
+{
+  "comment": "The break step: tag the orders table pii in Gravitino, which expected.json does not list, so the catalog check must fail.",
+  "calls": [
+    {"method": "POST", "path": "/metalakes/${RUN}/objects/table/warehouse.sales.orders/tags", "body": {"tagsToAdd": ["pii"]}}
+  ]
+}
