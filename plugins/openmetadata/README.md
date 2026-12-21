@@ -16,6 +16,10 @@ When you are ready to catalogue a system directly, add its own pipeline. Importe
 
 The MRN path is the OpenMetadata name below the service, trimmed to the levels the native plugin uses: MySQL names a table `<database>.<table>`, BigQuery `<project>.<dataset>.<table>`, and so on. Map each OpenMetadata service to the zone of its native plugin with `service_map`, for example `{prod-postgres: prod-eu}`. An unmapped service passes its connection address as a host hint and Marmot picks the zone that owns it; with neither, two services holding the same table merge into one asset, and the run logs what it merged.
 
+## Glossary
+
+Each glossary becomes a term with its terms under it, named by their OpenMetadata fully qualified name. Related terms are linked both ways, and a term assigned to an entity is linked to its asset. Links are only added: a link removed in OpenMetadata stays in Marmot until someone removes it there.
+
 ## Lineage
 
 Each edge between two imported assets becomes a `DEPENDS_ON` edge. The pipeline OpenMetadata recorded as moving the data becomes the edge's job, and the column lineage comes across with it, including any transformation OpenMetadata recorded.

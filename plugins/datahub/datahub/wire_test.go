@@ -29,7 +29,8 @@ func TestCompiledPluginOverTheWire(t *testing.T) {
 	result, err := bin.Discover(ctx, f.config(nil))
 	require.NoError(t, err)
 	assert.Len(t, result.Assets, 16)
-	assert.Len(t, result.GlossaryTerms, 2)
+	require.Len(t, result.GlossaryTerms, 3)
+	assert.Equal(t, []string{"Sales.Order"}, result.GlossaryTerms[1].RelatedTerms, "related terms cross the wire")
 
 	read, err := bin.ExecuteTool(ctx, f.config(nil), entityReq("urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.public.orders,PROD)"))
 	require.NoError(t, err)

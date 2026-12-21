@@ -14,8 +14,8 @@ const (
 	metaSourcePath   = "source_path"
 	metaSourceFormat = "source_format"
 	metaOwners       = "owners"
-	metaRelatedTerms = "related_terms"
-	metaAssets       = "assets"
+	// metaAssets holds asset references that are not MRNs, such as qualified names, which Marmot cannot link.
+	metaAssets = "assets"
 )
 
 // term is one glossary term as a file gives it. Name identifies it, across files too, and Parent names another
@@ -141,8 +141,15 @@ func (t *term) glossaryTerm() pluginsdk.GlossaryTerm {
 		meta[k] = v
 	}
 	putList(meta, metaOwners, t.owners)
-	putList(meta, metaRelatedTerms, t.related)
-	putList(meta, metaAssets, t.assets)
+	var mrns, others []string
+	for _, a := range t.assets {
+		if strings.HasPrefix(a, "mrn://") {
+			mrns = append(mrns, a)
+		} else {
+			others = append(others, a)
+		}
+	}
+	putList(meta, metaAssets, others)
 	definition := strings.TrimSpace(t.definition)
 	if definition == "" {
 		// Marmot requires a definition and a file need not give one.
@@ -155,6 +162,9 @@ func (t *term) glossaryTerm() pluginsdk.GlossaryTerm {
 		Parent:      t.parent,
 		Synonyms:    unique(t.synonyms),
 		Tags:        unique(t.tags),
+		// Related terms and MRNs become links in Marmot; a related term or asset it does not hold is skipped.
+		RelatedTerms: unique(t.related),
+		AssetMRNs:    unique(mrns),
 	}
 	if len(meta) > 0 {
 		gt.Metadata = meta

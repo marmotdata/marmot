@@ -1,6 +1,6 @@
 //go:build e2e
 
-// Package datahub tests the datahub plugin against a WireMock fake of DataHub's GraphQL API built from DataHub's published schema (README.md): the fake serves fixture/mappings, the test runs the plugin through Marmot as a pipeline run and checks what lands against expected.json, then checks a second run changes nothing, that an unreachable DataHub leaves the catalog alone and that a chart DataHub stops listing loses its asset.
+// Package datahub tests the datahub plugin against a WireMock fake of DataHub's GraphQL API built from DataHub's published schema (README.md): the fake serves fixture/mappings, the test runs the plugin through Marmot as a pipeline run and checks what lands against expected.json and that the related term DataHub records on Customer is linked both ways, then checks a second run changes nothing, that an unreachable DataHub leaves the catalog alone and that a chart DataHub stops listing loses its asset.
 package datahub
 
 import (
@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -116,6 +118,7 @@ func TestDataHub(t *testing.T) {
 		t.Errorf("first run created %d lineage edges, want %d", run.LineageCreated, *want.Run.LineageCreated)
 	}
 	harness.AssertCatalog(t, c, want)
+	assertRelated(t, c)
 	if t.Failed() {
 		return
 	}
@@ -143,4 +146,54 @@ func TestDataHub(t *testing.T) {
 	}
 	harness.AssertCatalog(t, c, want.Without(gone), gone)
 	requireAllMatched(t, base)
+}
+
+// assertRelated checks that the related term DataHub records on Customer is linked in Marmot from both sides. Glossary term names are global rather than per zone, so the check is that each holds the link, not that nothing else is linked.
+func assertRelated(t *testing.T, c *harness.Client) {
+	t.Helper()
+	ids := termIDs(t, c, "Sales.Customer", "Sales.Order")
+	for _, pair := range [][2]string{{"Sales.Customer", "Sales.Order"}, {"Sales.Order", "Sales.Customer"}} {
+		id, ok := ids[pair[0]]
+		if !ok {
+			t.Errorf("glossary term %q is missing", pair[0])
+			continue
+		}
+		var out struct {
+			RelatedTerms []struct {
+				Name string `json:"name"`
+			} `json:"related_terms"`
+		}
+		c.JSON(t, http.MethodGet, "/api/v1/glossary/related/"+id, nil, http.StatusOK, &out)
+		var names []string
+		for _, r := range out.RelatedTerms {
+			names = append(names, r.Name)
+		}
+		if !slices.Contains(names, pair[1]) {
+			t.Errorf("glossary term %q is related to %q, want %q among them", pair[0], names, pair[1])
+		}
+	}
+}
+
+// termIDs finds the ids of glossary terms by name.
+func termIDs(t *testing.T, c *harness.Client, names ...string) map[string]string {
+	t.Helper()
+	ids := map[string]string{}
+	for offset := 0; ; offset += 100 {
+		var page struct {
+			Terms []struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"terms"`
+			Total int `json:"total"`
+		}
+		c.JSON(t, http.MethodGet, "/api/v1/glossary/list"+harness.Q("limit", "100", "offset", strconv.Itoa(offset)), nil, http.StatusOK, &page)
+		for _, tm := range page.Terms {
+			if slices.Contains(names, tm.Name) {
+				ids[tm.Name] = tm.ID
+			}
+		}
+		if len(page.Terms) == 0 || offset+len(page.Terms) >= page.Total {
+			return ids
+		}
+	}
 }

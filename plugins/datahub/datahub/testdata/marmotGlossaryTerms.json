@@ -2,7 +2,7 @@
  "data": {
   "scrollAcrossEntities": {
    "nextScrollId": null,
-   "total": 1,
+   "total": 2,
    "searchResults": [
     {
      "entity": {
@@ -44,7 +44,54 @@
         }
        ]
       },
-      "domain": null
+      "domain": null,
+      "relatedTerms": {
+       "total": 2,
+       "relationships": [
+        {
+         "entity": {
+          "urn": "urn:li:glossaryTerm:order"
+         }
+        },
+        {
+         "entity": {
+          "urn": "urn:li:glossaryTerm:retired"
+         }
+        }
+       ]
+      }
+     }
+    },
+    {
+     "entity": {
+      "urn": "urn:li:glossaryTerm:order",
+      "hierarchicalName": "Sales.Order",
+      "properties": {
+       "name": "Order",
+       "description": "A request from a customer to buy goods",
+       "termSource": "INTERNAL",
+       "sourceRef": null,
+       "sourceUrl": null
+      },
+      "parentNodes": {
+       "nodes": [
+        {
+         "urn": "urn:li:glossaryNode:sales",
+         "properties": {
+          "name": "Sales"
+         }
+        }
+       ]
+      },
+      "status": {
+       "removed": false
+      },
+      "ownership": null,
+      "domain": null,
+      "relatedTerms": {
+       "total": 0,
+       "relationships": []
+      }
      }
     }
    ]

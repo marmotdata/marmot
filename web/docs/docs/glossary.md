@@ -64,7 +64,7 @@ Linking manually doesn't keep up with a growing catalog. An [asset rule](asset-r
 
 ## Import terms from a pipeline
 
-Plugins such as Glossary file, DataHub and OpenMetadata bring in the glossary a source system curates. Each run updates the terms it sends, and a term that disappears from the source is deleted on the next successful run. A term stays when another pipeline still sends it, or when someone created or edited it in Marmot. [Assets that disappear from a source](MRNs/index.md#assets-that-disappear-from-a-source) explains the rule, which is the same for assets.
+Plugins such as Glossary file, DataHub and OpenMetadata bring in the glossary a source system curates. Each run updates the terms it sends, and a term that disappears from the source is deleted on the next successful run. A term stays when another pipeline still sends it, or when someone created or edited it in Marmot. The related terms a source records are linked both ways, and a term is linked to the assets the source puts it on when Marmot already holds them. An import only adds these links, so a link removed in the source stays in Marmot until someone removes it. [Assets that disappear from a source](MRNs/index.md#assets-that-disappear-from-a-source) explains the rule, which is the same for assets.
 
 ## Find terms
 

@@ -8,7 +8,7 @@ The bodies are the same as the plugin's unit-test responses in `plugins/datahub/
 
 | Mapping | Operation | What it returns |
 |---|---|---|
-| `fixture/mappings/marmotGlossaryNodes.json`, `marmotGlossaryTerms.json` | `scrollAcrossEntities` over `GLOSSARY_NODE` and `GLOSSARY_TERM` | the Sales group and its Customer term |
+| `fixture/mappings/marmotGlossaryNodes.json`, `marmotGlossaryTerms.json` | `scrollAcrossEntities` over `GLOSSARY_NODE` and `GLOSSARY_TERM` | the Sales group and its Customer and Order terms; Customer names Order and a retired term DataHub does not list as related terms, through `relationships` of type `IsA`, `HasA` and `IsRelatedTo` (the `GlossaryRelatedTerms` aspect) |
 | `fixture/mappings/marmotContainers.json` | over `CONTAINER` | a Snowflake database and schema |
 | `fixture/mappings/marmotDatasets.json`, `marmotDatasets-page2.json` | over `DATASET`, two pages | Snowflake tables and a view with column lineage, a dbt model and a dbt source linked to its Snowflake sibling, an S3 path, a Kafka topic under a platform instance, a Looker view and a Teradata table; page 2 is matched on the exact `scrollId` page 1 returns |
 | `fixture/mappings/marmotDashboards.json`, `marmotCharts.json` | over `DASHBOARD` and `CHART` | a Looker dashboard with one tile, and a look |

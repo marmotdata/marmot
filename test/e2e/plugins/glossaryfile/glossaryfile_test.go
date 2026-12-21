@@ -4,7 +4,8 @@
 // which holds an OpenMetadata glossary export, a DataHub CSV download, a plain CSV and a SKOS vocabulary, and
 // checks the glossary terms that land against expected.json. It then checks that a second run changes nothing,
 // that a run with the folder gone fails and changes nothing, that a malformed row fails a run with its line unless
-// lenient is set, and that removing a term's row removes the term.
+// lenient is set, and that removing a term's row removes the term. Related terms are checked from both sides, and
+// the one MRN the fixture names, an asset the test creates first, is checked to be linked to its term.
 package glossaryfile
 
 import (
@@ -45,6 +46,10 @@ type expectedTerm struct {
 	Parent      string         `json:"parent,omitempty"`
 	Tags        []string       `json:"tags,omitempty"`
 	Metadata    map[string]any `json:"metadata"`
+	// RelatedLinks are the names of the term's related terms, from either side of the link.
+	RelatedLinks []string `json:"related_links,omitempty"`
+	// AssetLinks are the MRNs of the assets linked to the term.
+	AssetLinks []string `json:"asset_links,omitempty"`
 }
 
 // term is a glossary term as the API returns it.
@@ -183,7 +188,58 @@ func assertTerms(t *testing.T, c *harness.Client, want []expectedTerm) {
 		check("parent", parent, w.Parent)
 		check("tags", g.Tags, w.Tags)
 		check("metadata", g.Metadata, w.Metadata)
+		check("related terms", relatedNames(t, c, g.ID), sorted(w.RelatedLinks))
+		check("asset links", linkedMRNs(t, c, g.ID), sorted(w.AssetLinks))
 	}
+}
+
+// relatedNames lists the names of a term's related terms, sorted.
+func relatedNames(t *testing.T, c *harness.Client, id string) []string {
+	t.Helper()
+	var out struct {
+		RelatedTerms []struct {
+			Name string `json:"name"`
+		} `json:"related_terms"`
+	}
+	c.JSON(t, http.MethodGet, "/api/v1/glossary/related/"+id, nil, http.StatusOK, &out)
+	var names []string
+	for _, r := range out.RelatedTerms {
+		names = append(names, r.Name)
+	}
+	return sorted(names)
+}
+
+// linkedMRNs lists the MRNs of the assets linked to a term, sorted.
+func linkedMRNs(t *testing.T, c *harness.Client, id string) []string {
+	t.Helper()
+	var out struct {
+		Assets []struct {
+			MRN string `json:"mrn"`
+		} `json:"assets"`
+	}
+	c.JSON(t, http.MethodGet, "/api/v1/assets/by-glossary-term/"+id+harness.Q("limit", "100"), nil, http.StatusOK, &out)
+	var mrns []string
+	for _, a := range out.Assets {
+		mrns = append(mrns, a.MRN)
+	}
+	return sorted(mrns)
+}
+
+func sorted(v []string) []string {
+	out := append([]string(nil), v...)
+	sort.Strings(out)
+	return out
+}
+
+// seedAsset creates the asset the plain CSV names by MRN, as a term links only to assets the catalog holds.
+func seedAsset(t *testing.T, c *harness.Client) {
+	t.Helper()
+	name := "analytics.marts.fct_clv_" + run
+	var out struct {
+		ID string `json:"id"`
+	}
+	c.JSON(t, http.MethodPost, "/api/v1/assets/", map[string]any{"name": name, "mrn": "mrn://asset/table/snowflake/" + name, "type": "Table", "providers": []string{"Snowflake"}}, http.StatusCreated, &out)
+	t.Cleanup(func() { c.Do(t, http.MethodDelete, "/api/v1/assets/"+out.ID, nil) })
 }
 
 // normalise makes nil and empty lists and maps equal and numbers comparable, by a JSON round trip.
@@ -226,6 +282,7 @@ func TestGlossaryFile(t *testing.T) {
 	c := harness.NewClient(t)
 	harness.RequireLocal(t, c.T)
 	want := loadExpected(t)
+	seedAsset(t, c)
 
 	dir := workDir(t, "glossaryfile")
 	for _, name := range []string{"openmetadata.csv", "datahub.csv", "metrics.csv", "vocabulary.ttl"} {

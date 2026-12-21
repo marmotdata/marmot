@@ -3,6 +3,7 @@ package datahub
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -43,6 +44,8 @@ func (c *collector) discoverGlossary(ctx context.Context, cl *client) error {
 		})
 	}
 
+	// related holds each sent term's related term URNs by its index in c.terms; they are named once every term is read, as a related term may come later in the scroll.
+	related := map[int][]string{}
 	for _, t := range terms {
 		if t.Status != nil && t.Status.Removed {
 			continue
@@ -61,6 +64,9 @@ func (c *collector) discoverGlossary(ctx context.Context, cl *client) error {
 			definition = name
 		}
 		c.termNames[t.URN] = path
+		if urns := relatedURNs(t); len(urns) > 0 {
+			related[len(c.terms)] = urns
+		}
 		c.terms = append(c.terms, pluginsdk.GlossaryTerm{
 			Name:       path,
 			Definition: definition,
@@ -69,8 +75,34 @@ func (c *collector) discoverGlossary(ctx context.Context, cl *client) error {
 		})
 	}
 
+	// A related term DataHub has removed, or one outside the glossary read, has no name and is left out.
+	for i, urns := range related {
+		for _, urn := range urns {
+			if name, ok := c.termNames[urn]; ok && name != c.terms[i].Name && !slices.Contains(c.terms[i].RelatedTerms, name) {
+				c.terms[i].RelatedTerms = append(c.terms[i].RelatedTerms, name)
+			}
+		}
+	}
+
 	log.Debug().Int("nodes", len(nodes)).Int("terms", len(terms)).Msg("Read DataHub glossary")
 	return nil
+}
+
+// relatedURNs lists the URNs of a term's related terms. DataHub answers at most 1000; a term with more is linked to the first 1000, as links are only ever added and a shorter list removes none.
+func relatedURNs(t glossaryTerm) []string {
+	if t.RelatedTerms == nil {
+		return nil
+	}
+	var urns []string
+	for _, r := range t.RelatedTerms.Relationships {
+		if r.Entity != nil && r.Entity.URN != "" {
+			urns = append(urns, r.Entity.URN)
+		}
+	}
+	if t.RelatedTerms.Total > len(t.RelatedTerms.Relationships) {
+		log.Warn().Str("term", t.URN).Int("related", t.RelatedTerms.Total).Int("read", len(urns)).Msg("Glossary term has more related terms than one request reads, linking the first ones")
+	}
+	return urns
 }
 
 // parentPath is the names of a glossary entity's parent nodes, outermost first. DataHub lists them nearest first.

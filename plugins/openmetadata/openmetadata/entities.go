@@ -1,6 +1,7 @@
 package openmetadata
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -341,10 +342,29 @@ type glossary struct {
 // a term at the top of its glossary.
 type glossaryTerm struct {
 	entityBase
-	Glossary     entityRef   `json:"glossary"`
-	Parent       *entityRef  `json:"parent"`
-	Synonyms     []string    `json:"synonyms"`
-	RelatedTerms []entityRef `json:"relatedTerms"`
+	Glossary     entityRef     `json:"glossary"`
+	Parent       *entityRef    `json:"parent"`
+	Synonyms     []string      `json:"synonyms"`
+	RelatedTerms []relatedTerm `json:"relatedTerms"`
+}
+
+// relatedTerm is one entry of a term's relatedTerms. Most servers send a plain EntityReference, and a server that records a relation type wraps it as {"relationType": ..., "term": EntityReference}; both decode to the term referenced.
+type relatedTerm struct {
+	entityRef
+}
+
+func (r *relatedTerm) UnmarshalJSON(b []byte) error {
+	var wrapped struct {
+		Term *entityRef `json:"term"`
+	}
+	if err := json.Unmarshal(b, &wrapped); err != nil {
+		return err
+	}
+	if wrapped.Term != nil {
+		r.entityRef = *wrapped.Term
+		return nil
+	}
+	return json.Unmarshal(b, &r.entityRef)
 }
 
 // listResponse is the envelope every OpenMetadata list endpoint returns.

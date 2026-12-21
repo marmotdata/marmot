@@ -1,6 +1,7 @@
 package openmetadata
 
 import (
+	"strings"
 	"testing"
 
 	pluginsdk "github.com/marmotdata/plugin-sdk"
@@ -229,4 +230,31 @@ func businessGlossary() *fakeOM {
 		with("glossaries", glossaryEntity("BusinessTerms")).
 		with("glossaryTerms", customer, lifetimeValue, termEntity("BusinessTerms", "BusinessTerms.Order")).
 		with("tables", customers, orders)
+}
+
+func TestDiscover_SendsRelatedTermsByFullyQualifiedName(t *testing.T) {
+	// Related terms are named the way the terms themselves are, so Marmot can link them. A server that records a
+	// relation type wraps the reference, and both shapes name the same term.
+	revenue := termEntity("Finance", "Finance.Revenue")
+	revenue["relatedTerms"] = []map[string]interface{}{
+		{"id": "id-Finance.Margin", "type": "glossaryTerm", "name": "Margin", "fullyQualifiedName": "Finance.Margin"},
+		{"relationType": "relatedTo", "term": map[string]interface{}{"id": "id-Finance.Profit", "type": "glossaryTerm", "name": "Profit", "fullyQualifiedName": "Finance.Profit"}},
+		{"id": "id-Finance.Margin", "type": "glossaryTerm", "name": "Margin", "fullyQualifiedName": "Finance.Margin"},
+		{"id": "id-Finance.Revenue", "type": "glossaryTerm", "name": "Revenue", "fullyQualifiedName": "Finance.Revenue"},
+	}
+
+	result := discover(t, newFakeOM().
+		with("glossaries", glossaryEntity("Finance")).
+		with("glossaryTerms", revenue, termEntity("Finance", "Finance.Margin"), termEntity("Finance", "Finance.Profit")),
+		nil)
+
+	got := findTerm(result, "Finance.Revenue")
+	require.NotNil(t, got)
+	assert.Equal(t, []string{"Finance.Margin", "Finance.Profit"}, got.RelatedTerms, "repeats and the term itself are left out")
+	assert.Empty(t, findTerm(result, "Finance.Margin").RelatedTerms, "Marmot adds the other side of each link")
+	assert.NotContains(t, got.Metadata, "related_terms")
+}
+
+func TestDiscover_RequestsRelatedTerms(t *testing.T) {
+	assert.Contains(t, strings.Split(glossaryTermFields, ","), "relatedTerms")
 }

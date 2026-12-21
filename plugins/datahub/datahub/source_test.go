@@ -235,7 +235,7 @@ func TestDiscoverLineagePages(t *testing.T) {
 func TestDiscoverGlossary(t *testing.T) {
 	f := newFake(t)
 	result := discover(t, f, nil)
-	require.Len(t, result.GlossaryTerms, 2)
+	require.Len(t, result.GlossaryTerms, 3)
 	assert.Equal(t, "Sales", result.GlossaryTerms[0].Name)
 	assert.Equal(t, "Terms the sales team uses", result.GlossaryTerms[0].Definition)
 	assert.Empty(t, result.GlossaryTerms[0].Parent)
@@ -243,6 +243,10 @@ func TestDiscoverGlossary(t *testing.T) {
 	assert.Equal(t, "Sales", result.GlossaryTerms[1].Parent)
 	assert.Equal(t, "A person or company that has placed an order", result.GlossaryTerms[1].Definition)
 	assert.Equal(t, []string{"Alice Smith"}, result.GlossaryTerms[1].Metadata["owners"])
+	// Order comes later in the scroll than Customer and is still named; the retired term DataHub does not list is left out.
+	assert.Equal(t, []string{"Sales.Order"}, result.GlossaryTerms[1].RelatedTerms)
+	assert.Equal(t, "Sales.Order", result.GlossaryTerms[2].Name)
+	assert.Empty(t, result.GlossaryTerms[2].RelatedTerms, "Marmot adds the other side of each link")
 
 	// Without the glossary nothing is assigned, but the names still travel in metadata; terms can go on tags too.
 	result = discover(t, f, map[string]any{"include_glossary": false, "glossary_terms_as_tags": true})

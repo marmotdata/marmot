@@ -32,15 +32,19 @@ func TestOverTheWire(t *testing.T) {
 	assert.Empty(t, result.Assets)
 	require.Len(t, result.GlossaryTerms, 14)
 
-	var cash pluginsdk.GlossaryTerm
+	var cash, clv pluginsdk.GlossaryTerm
 	for _, term := range result.GlossaryTerms {
-		if term.Name == "Cash" {
+		switch term.Name {
+		case "Cash":
 			cash = term
+		case "Customer lifetime value":
+			clv = term
 		}
 	}
 	assert.Equal(t, "Asset", cash.Parent)
 	assert.Equal(t, []string{"Cash and equivalents"}, cash.Synonyms)
-	assert.Equal(t, []any{"Liability"}, cash.Metadata["related_terms"])
+	assert.Equal(t, []string{"Liability"}, cash.RelatedTerms, "related terms cross the wire as links")
+	assert.Equal(t, []string{"mrn://asset/table/snowflake/analytics.marts.fct_clv"}, clv.AssetMRNs, "asset links cross the wire")
 
 	_, err = bin.Discover(ctx, pluginsdk.RawConfig{"path": filepath.Join(dir, "missing")})
 	assert.Error(t, err)

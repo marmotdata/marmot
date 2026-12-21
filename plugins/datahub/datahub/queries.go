@@ -311,6 +311,7 @@ var glossaryTermQuery = withFragments(`query marmotGlossaryTerms($input: ScrollA
           status { removed }
           ownership { ...marmotOwnership }
           domain { ...marmotDomain }
+          relatedTerms: relationships(input: {types: ["IsA", "HasA", "IsRelatedTo"], direction: OUTGOING, start: 0, count: 1000}) { total relationships { entity { urn } } }
         }
       }
     }
@@ -608,6 +609,15 @@ type glossaryTerm struct {
 	} `json:"status"`
 	Ownership *ownership         `json:"ownership"`
 	Domain    *domainAssociation `json:"domain"`
+	// RelatedTerms are the terms the GlossaryRelatedTerms aspect names, through its IsA (isRelatedTerms), HasA (hasRelatedTerms) and IsRelatedTo (relatedTerms) relationships.
+	RelatedTerms *struct {
+		Total         int `json:"total"`
+		Relationships []struct {
+			Entity *struct {
+				URN string `json:"urn"`
+			} `json:"entity"`
+		} `json:"relationships"`
+	} `json:"relatedTerms"`
 }
 
 type domain struct {

@@ -82,10 +82,11 @@ func TestOpenMetadataExport(t *testing.T) {
 
 	net := got["Business terms.Revenue.Net revenue"]
 	assert.Equal(t, "Business terms.Revenue", net.Parent)
-	assert.Equal(t, []any{"Business terms.Gross margin"}, net.Metadata["related_terms"])
+	assert.Equal(t, []string{"Business terms.Gross margin"}, net.RelatedTerms)
+	assert.NotContains(t, net.Metadata, "related_terms", "related terms are links, not metadata")
 	assert.Equal(t, "Draft", net.Metadata["status"])
 
-	assert.Equal(t, []any{"Business terms.Revenue"}, got["Business terms.Gross margin"].Metadata["related_terms"])
+	assert.Equal(t, []string{"Business terms.Revenue"}, got["Business terms.Gross margin"].RelatedTerms)
 	assert.Equal(t, "Business terms.Revenue", got[`Business terms.Revenue."Rev.Recognised"`].Parent)
 }
 
@@ -153,10 +154,11 @@ func TestPlainCSV(t *testing.T) {
 			"source_path":   "plain.csv",
 			"source_format": "csv",
 			"owners":        []any{"team:Growth", "carol@example.test"},
-			"related_terms": []any{"Churn rate"},
-			"assets":        []any{"mrn://asset/table/snowflake/analytics.marts.fct_clv", "analytics.marts.dim_customer"},
+			"assets":        []any{"analytics.marts.dim_customer"},
 		},
-	}, byName(terms)["Customer lifetime value"])
+		RelatedTerms: []string{"Churn rate"},
+		AssetMRNs:    []string{"mrn://asset/table/snowflake/analytics.marts.fct_clv"},
+	}, byName(terms)["Customer lifetime value"], "an MRN becomes an asset link and a qualified name stays in metadata")
 }
 
 func TestPlainCSVOptions(t *testing.T) {
@@ -283,13 +285,13 @@ func TestSKOS(t *testing.T) {
 		Synonyms:   []string{"Cash and equivalents"},
 		Metadata: map[string]any{
 			"source_path": "vocabulary.ttl", "source_format": "skos-turtle",
-			"skos":          map[string]any{"iri": "https://vocab.example.test/finance/cash", "notation": "1000"},
-			"related_terms": []any{"Liability"},
+			"skos": map[string]any{"iri": "https://vocab.example.test/finance/cash", "notation": "1000"},
 		},
+		RelatedTerms: []string{"Liability"},
 	}, got["Cash"], "skos:narrower on Asset makes it Cash's parent, ahead of the scheme")
 	assert.Equal(t, "Finance vocabulary", got["Liability"].Parent)
 	assert.Equal(t, "Includes deferred revenue.", got["Liability"].Description)
-	assert.Equal(t, []any{"Cash"}, got["Liability"].Metadata["related_terms"], "skos:related goes both ways")
+	assert.Equal(t, []string{"Cash"}, got["Liability"].RelatedTerms, "skos:related goes both ways")
 
 	terms, err = discover(t, pluginsdk.RawConfig{"path": "testdata/glossaries/vocabulary.ttl", "language": "fr"})
 	require.NoError(t, err)

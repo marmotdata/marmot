@@ -70,12 +70,30 @@ func (c *collector) discoverGlossary(ctx context.Context, client *client) error 
 			Synonyms:   t.Synonyms,
 			Tags:       tagNames(t.Tags),
 			Metadata:   c.termMetadata(t.entityBase, glossaryOf(t)),
+			// Marmot links each related term both ways and skips a name the run did not import.
+			RelatedTerms: relatedNames(t),
 		})
 		discovered++
 	}
 
 	log.Debug().Int("glossaries", roots).Int("terms", discovered).Msg("Discovered glossary terms")
 	return nil
+}
+
+// relatedNames names a term's related terms by fully qualified name, as the terms themselves are named, leaving out
+// repeats and the term itself; Marmot skips a name the run did not import, such as a deleted term.
+func relatedNames(t glossaryTerm) []string {
+	var names []string
+	seen := map[string]bool{}
+	for _, r := range t.RelatedTerms {
+		fqn := strings.TrimSpace(r.FullyQualifiedName)
+		if fqn == "" || seen[fqn] || fqn == t.FullyQualifiedName {
+			continue
+		}
+		seen[fqn] = true
+		names = append(names, fqn)
+	}
+	return names
 }
 
 // wantedTerm reports whether a glossary entity is in scope. A glossary
