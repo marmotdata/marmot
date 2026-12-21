@@ -1,0 +1,1 @@
+{"$schema":"http://iglucentral.com/schemas/com.snowplowanalytics.self-desc/schema/jsonschema/1-0-0#","self":{"vendor":"com.acme","name":"checkout","format":"jsonschema","version":"1-0-2"},"description":"A completed checkout","type":"object","properties":{"orderRef":{"type":"string"}},"required":["orderRef"],"additionalProperties":false}

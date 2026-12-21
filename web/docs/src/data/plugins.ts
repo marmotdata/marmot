@@ -518,6 +518,13 @@ export const plugins: Plugin[] = [
     docId: "Plugins/Iceberg",
   },
   {
+    id: "iglu",
+    name: "Snowplow Iglu",
+    description:
+      "Discover vendors and self-describing JSON schemas with their versions and fields from an Iglu Server or static repository, with lineage to the warehouse tables and columns Snowplow loads them into",
+    icon: "simple-icons:snowplow",
+  },
+  {
     id: "intercom",
     name: "Intercom",
     description: "Discover Intercom help center articles, collections, teams, tags, conversation data attributes and ticket types, without reading conversations",

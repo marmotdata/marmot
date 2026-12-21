@@ -1,0 +1,148 @@
+{
+  "plugin": "iglu",
+  "trace": [
+    "iglu_test.go seeds the Iglu Server with POST /api/schemas and the super API key: fixture/seed/public/* with isPublic=true (com.acme/checkout 1-0-0 and 1-0-1, com.acme/addToCart 1-0-0) and fixture/seed/private/* without it (com.acme.internal/payroll_export 1-0-0)",
+    "plugins/iglu/iglu/registry.go readServer: one GET /api/schemas?repr=meta with the apikey header, so private schemas are listed too; each item's self is the key, metadata.createdAt/updatedAt/isPublic are kept; no filter is set",
+    "source.go build: vendors sorted, one Vendor asset each, AssetMRN(Vendor, Iglu, vendor), name the vendor, metadata vendor and schema_count (com.acme has checkout and addToCart, com.acme.internal has payroll_export); no description",
+    "source.go build: one Schema asset per vendor/name/format, AssetMRN(Schema, Iglu, vendor, name, format) which quotes the dotted vendor and lowercases, name vendor/name, description the latest version's top-level description (self has none); metadata vendor, schema_name, format, latest_version, versions oldest first, iglu_uri of the latest, is_public of the latest; created_at (earliest createdAt) and updated_at (latest updatedAt) are the times the test seeded the server, so volatile timestamps",
+    "columns.go flattenColumns of the latest version, in declared order: type without null, is_nullable when not required, when the type allows null or when a parent is nullable; description trimmed, enum, maxLength as max_length, format; nested object properties as parent.child; minimum, additionalProperties and examples are not read, so jane.doe@example.com from payroll_export's examples never appears",
+    "checkout 1-0-1: orderId required string maxLength 64; total [number,null]; currency required enum GBP EUR USD; shipping optional object with method (required inside an optional parent, so nullable) and country maxLength 2",
+    "warehouse.go warehouseTargets snowflake SNOWPLOW.ATOMIC zone WH_ZONE: projection Snowflake TableMRN(Table, SNOWPLOW, ATOMIC, EVENTS).WithZone, lowercased by the MRN helper; one Table asset named EVENTS, providers [Snowflake], metadata snowplow_loader snowflake, tags [e2e]",
+    "lineage: each vendor CONTAINS its schemas; each schema FEEDS the events table with column lineage from its top-level fields to UNSTRUCT_EVENT_ and CONTEXTS_ + snake_case(vendor)_snake_case(name)_model upper-cased (addToCart -> ADD_TO_CART; all schemas are model 1)"
+  ],
+  "run": {
+    "assets_created": 6,
+    "lineage_created": 6
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/vendor/iglu@${ZONE}/com.acme",
+      "type": "Vendor",
+      "name": "com.acme",
+      "providers": ["Iglu"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {"vendor": "com.acme", "schema_count": 2}
+    },
+    {
+      "mrn": "mrn://asset/vendor/iglu@${ZONE}/com.acme.internal",
+      "type": "Vendor",
+      "name": "com.acme.internal",
+      "providers": ["Iglu"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {"vendor": "com.acme.internal", "schema_count": 1}
+    },
+    {
+      "mrn": "mrn://asset/schema/iglu@${ZONE}/\"com.acme\".addtocart.jsonschema",
+      "type": "Schema",
+      "name": "com.acme/addToCart",
+      "providers": ["Iglu"],
+      "description": "A product added to the cart",
+      "tags": ["e2e"],
+      "metadata": {
+        "vendor": "com.acme",
+        "schema_name": "addToCart",
+        "format": "jsonschema",
+        "latest_version": "1-0-0",
+        "versions": ["1-0-0"],
+        "iglu_uri": "iglu:com.acme/addToCart/jsonschema/1-0-0",
+        "is_public": true
+      },
+      "volatile_metadata": {"created_at": "timestamp", "updated_at": "timestamp"},
+      "columns": [
+        {"column_name": "sku", "data_type": "string", "is_nullable": false},
+        {"column_name": "quantity", "data_type": "integer", "is_nullable": false}
+      ]
+    },
+    {
+      "mrn": "mrn://asset/schema/iglu@${ZONE}/\"com.acme\".checkout.jsonschema",
+      "type": "Schema",
+      "name": "com.acme/checkout",
+      "providers": ["Iglu"],
+      "description": "A completed checkout",
+      "tags": ["e2e"],
+      "metadata": {
+        "vendor": "com.acme",
+        "schema_name": "checkout",
+        "format": "jsonschema",
+        "latest_version": "1-0-1",
+        "versions": ["1-0-0", "1-0-1"],
+        "iglu_uri": "iglu:com.acme/checkout/jsonschema/1-0-1",
+        "is_public": true
+      },
+      "volatile_metadata": {"created_at": "timestamp", "updated_at": "timestamp"},
+      "columns": [
+        {"column_name": "orderId", "data_type": "string", "is_nullable": false, "description": "Order identifier", "max_length": 64},
+        {"column_name": "total", "data_type": "number", "is_nullable": true},
+        {"column_name": "currency", "data_type": "string", "is_nullable": false, "description": "ISO 4217 currency of the total", "enum": ["GBP", "EUR", "USD"]},
+        {"column_name": "shipping", "data_type": "object", "is_nullable": true},
+        {"column_name": "shipping.method", "data_type": "string", "is_nullable": true},
+        {"column_name": "shipping.country", "data_type": "string", "is_nullable": true, "max_length": 2}
+      ]
+    },
+    {
+      "mrn": "mrn://asset/schema/iglu@${ZONE}/\"com.acme.internal\".payroll_export.jsonschema",
+      "type": "Schema",
+      "name": "com.acme.internal/payroll_export",
+      "providers": ["Iglu"],
+      "description": "A payroll export was requested",
+      "tags": ["e2e"],
+      "metadata": {
+        "vendor": "com.acme.internal",
+        "schema_name": "payroll_export",
+        "format": "jsonschema",
+        "latest_version": "1-0-0",
+        "versions": ["1-0-0"],
+        "iglu_uri": "iglu:com.acme.internal/payroll_export/jsonschema/1-0-0",
+        "is_public": false
+      },
+      "volatile_metadata": {"created_at": "timestamp", "updated_at": "timestamp"},
+      "columns": [
+        {"column_name": "requestedBy", "data_type": "string", "is_nullable": false, "description": "Work email of the requester", "format": "email"},
+        {"column_name": "period", "data_type": "string", "is_nullable": true, "format": "date"}
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/snowflake@${WH_ZONE}/snowplow.atomic.events",
+      "type": "Table",
+      "name": "EVENTS",
+      "providers": ["Snowflake"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {"snowplow_loader": "snowflake"}
+    }
+  ],
+  "lineage": [
+    {"source": "mrn://asset/vendor/iglu@${ZONE}/com.acme", "target": "mrn://asset/schema/iglu@${ZONE}/\"com.acme\".addtocart.jsonschema", "type": "CONTAINS"},
+    {"source": "mrn://asset/vendor/iglu@${ZONE}/com.acme", "target": "mrn://asset/schema/iglu@${ZONE}/\"com.acme\".checkout.jsonschema", "type": "CONTAINS"},
+    {"source": "mrn://asset/vendor/iglu@${ZONE}/com.acme.internal", "target": "mrn://asset/schema/iglu@${ZONE}/\"com.acme.internal\".payroll_export.jsonschema", "type": "CONTAINS"},
+    {
+      "source": "mrn://asset/schema/iglu@${ZONE}/\"com.acme\".addtocart.jsonschema",
+      "target": "mrn://asset/table/snowflake@${WH_ZONE}/snowplow.atomic.events",
+      "type": "FEEDS",
+      "column_lineage": [
+        {"from_columns": ["sku", "quantity"], "to_column": "UNSTRUCT_EVENT_COM_ACME_ADD_TO_CART_1"},
+        {"from_columns": ["sku", "quantity"], "to_column": "CONTEXTS_COM_ACME_ADD_TO_CART_1"}
+      ]
+    },
+    {
+      "source": "mrn://asset/schema/iglu@${ZONE}/\"com.acme\".checkout.jsonschema",
+      "target": "mrn://asset/table/snowflake@${WH_ZONE}/snowplow.atomic.events",
+      "type": "FEEDS",
+      "column_lineage": [
+        {"from_columns": ["orderId", "total", "currency", "shipping"], "to_column": "UNSTRUCT_EVENT_COM_ACME_CHECKOUT_1"},
+        {"from_columns": ["orderId", "total", "currency", "shipping"], "to_column": "CONTEXTS_COM_ACME_CHECKOUT_1"}
+      ]
+    },
+    {
+      "source": "mrn://asset/schema/iglu@${ZONE}/\"com.acme.internal\".payroll_export.jsonschema",
+      "target": "mrn://asset/table/snowflake@${WH_ZONE}/snowplow.atomic.events",
+      "type": "FEEDS",
+      "column_lineage": [
+        {"from_columns": ["requestedBy", "period"], "to_column": "UNSTRUCT_EVENT_COM_ACME_INTERNAL_PAYROLL_EXPORT_1"},
+        {"from_columns": ["requestedBy", "period"], "to_column": "CONTEXTS_COM_ACME_INTERNAL_PAYROLL_EXPORT_1"}
+      ]
+    }
+  ]
+}

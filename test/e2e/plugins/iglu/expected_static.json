@@ -1,0 +1,69 @@
+{
+  "plugin": "iglu",
+  "trace": [
+    "iglu_test.go runs a second pipeline with registry_type static, url the busybox httpd serving fixture/static, and schema_keys com.acme.web/page_view/jsonschema/1-0-0 and 2-0-0, because the repository publishes no /schemas index",
+    "plugins/iglu/iglu/registry.go readStatic: GET /schemas/com.acme.web/page_view/jsonschema/1-0-0 and /2-0-0, no apikey header; static repositories give no is_public, createdAt or updatedAt, so those keys are absent",
+    "source.go build: Vendor com.acme.web with schema_count 1; Schema AssetMRN(Schema, Iglu, com.acme.web, page_view, jsonschema), name com.acme.web/page_view, description of 2-0-0, latest_version 2-0-0, versions [1-0-0, 2-0-0], iglu_uri of 2-0-0",
+    "columns.go on 2-0-0: path required string maxLength 2048; referrer [string,null] format uri, so nullable",
+    "warehouse.go warehouseTargets redshift dev, schema defaulted to atomic, zone RS_ZONE: one table per model, snake_case(com.acme.web)_page_view_1 and _2, projection Redshift TableMRN(Table, dev, atomic, table).WithZone; Table assets named by the table, providers [Redshift], metadata snowplow_loader redshift, tags [e2e]",
+    "lineage: the vendor CONTAINS the schema; the schema FEEDS each table, with no column lineage for Redshift"
+  ],
+  "run": {
+    "assets_created": 4,
+    "lineage_created": 3
+  },
+  "assets": [
+    {
+      "mrn": "mrn://asset/vendor/iglu@${ZONE}/com.acme.web",
+      "type": "Vendor",
+      "name": "com.acme.web",
+      "providers": ["Iglu"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {"vendor": "com.acme.web", "schema_count": 1}
+    },
+    {
+      "mrn": "mrn://asset/schema/iglu@${ZONE}/\"com.acme.web\".page_view.jsonschema",
+      "type": "Schema",
+      "name": "com.acme.web/page_view",
+      "providers": ["Iglu"],
+      "description": "A page was viewed",
+      "tags": ["e2e"],
+      "metadata": {
+        "vendor": "com.acme.web",
+        "schema_name": "page_view",
+        "format": "jsonschema",
+        "latest_version": "2-0-0",
+        "versions": ["1-0-0", "2-0-0"],
+        "iglu_uri": "iglu:com.acme.web/page_view/jsonschema/2-0-0"
+      },
+      "columns": [
+        {"column_name": "path", "data_type": "string", "is_nullable": false, "max_length": 2048},
+        {"column_name": "referrer", "data_type": "string", "is_nullable": true, "format": "uri"}
+      ]
+    },
+    {
+      "mrn": "mrn://asset/table/redshift@${RS_ZONE}/dev.atomic.com_acme_web_page_view_1",
+      "type": "Table",
+      "name": "com_acme_web_page_view_1",
+      "providers": ["Redshift"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {"snowplow_loader": "redshift"}
+    },
+    {
+      "mrn": "mrn://asset/table/redshift@${RS_ZONE}/dev.atomic.com_acme_web_page_view_2",
+      "type": "Table",
+      "name": "com_acme_web_page_view_2",
+      "providers": ["Redshift"],
+      "description": null,
+      "tags": ["e2e"],
+      "metadata": {"snowplow_loader": "redshift"}
+    }
+  ],
+  "lineage": [
+    {"source": "mrn://asset/vendor/iglu@${ZONE}/com.acme.web", "target": "mrn://asset/schema/iglu@${ZONE}/\"com.acme.web\".page_view.jsonschema", "type": "CONTAINS"},
+    {"source": "mrn://asset/schema/iglu@${ZONE}/\"com.acme.web\".page_view.jsonschema", "target": "mrn://asset/table/redshift@${RS_ZONE}/dev.atomic.com_acme_web_page_view_1", "type": "FEEDS"},
+    {"source": "mrn://asset/schema/iglu@${ZONE}/\"com.acme.web\".page_view.jsonschema", "target": "mrn://asset/table/redshift@${RS_ZONE}/dev.atomic.com_acme_web_page_view_2", "type": "FEEDS"}
+  ]
+}

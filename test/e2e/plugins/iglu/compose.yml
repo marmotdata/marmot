@@ -1,0 +1,28 @@
+# The iglu plugin test: Snowplow's official Iglu Server on in-memory storage (fixture/iglu.hocon), which the test seeds over its API, and a static Iglu repository served by busybox httpd from fixture/static. The server image is distroless with no shell or HTTP client, so the busybox container shares its network namespace and its health check covers both. The server is a JVM, so its heap is capped. Iglu Server is under the Snowplow Limited Use License, which the image refuses to start without accepting. Pinned by digest; the tags are notes.
+services:
+  iglu:
+    image: snowplow/iglu-server@sha256:5b8b684f9bf4960d3687f397fd0f1a0468ffc7f73ae65d6f482cda2616c7c216 # snowplow/iglu-server:0.15.3-distroless
+    command: ["--config", "/iglu/iglu.hocon"]
+    environment:
+      ACCEPT_LIMITED_USE_LICENSE: "yes"
+      JDK_JAVA_OPTIONS: "-Xmx256m -XX:+UseSerialGC"
+    volumes:
+      - ./fixture/iglu.hocon:/iglu/iglu.hocon:ro
+    ports:
+      - "127.0.0.1::8080"
+      - "127.0.0.1::8000"
+    mem_limit: 512m
+  static:
+    image: busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028 # busybox:1.37
+    network_mode: "service:iglu"
+    command: ["httpd", "-f", "-p", "8000", "-h", "/www"]
+    volumes:
+      - ./fixture/static:/www:ro
+    mem_limit: 32m
+    depends_on:
+      - iglu
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/api/meta/health && wget -q -O /dev/null http://127.0.0.1:8000/schemas/com.acme.web/page_view/jsonschema/1-0-0"]
+      interval: 2s
+      timeout: 3s
+      retries: 90

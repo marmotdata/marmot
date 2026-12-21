@@ -1,0 +1,7 @@
+# Iglu Server for the iglu plugin test: in-memory storage, a fixed super API key the test seeds with, and deletes allowed so the removal step can take a schema away.
+{
+  "repoServer": { "interface": "0.0.0.0", "port": 8080 }
+  "database": { "type": "dummy" }
+  "patchesAllowed": true
+  "superApiKey": "5fb3cf95-4a5f-4d0d-9b5c-1ad1f8d6e7a2"
+}
