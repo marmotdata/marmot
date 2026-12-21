@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	cloud.google.com/go/datacatalog v1.36.0
 	cloud.google.com/go/dataplex v1.40.0
+	github.com/googleapis/gax-go/v2 v2.27.1
 	github.com/marmotdata/plugin-sdk v0.1.4
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
@@ -54,7 +55,6 @@ require (
 	github.com/google/s2a-go v0.1.11 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.26 // indirect
-	github.com/googleapis/gax-go/v2 v2.27.1 // indirect
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/go-plugin v1.8.0 // indirect
 	github.com/hashicorp/yamux v0.1.2 // indirect

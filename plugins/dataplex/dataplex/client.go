@@ -5,11 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
+	"time"
 
 	lineage "cloud.google.com/go/datacatalog/lineage/apiv1"
 	"cloud.google.com/go/datacatalog/lineage/apiv1/lineagepb"
 	dataplex "cloud.google.com/go/dataplex/apiv1"
 	"cloud.google.com/go/dataplex/apiv1/dataplexpb"
+	"github.com/googleapis/gax-go/v2"
 	pluginsdk "github.com/marmotdata/plugin-sdk"
 	"golang.org/x/oauth2"
 	"google.golang.org/api/iterator"
@@ -97,8 +101,43 @@ func drain[T any](next func() (T, error)) ([]T, error) {
 	}
 }
 
+// drainReachable reads every page of a listing and fails when any page names locations Google could not reach, since what they hold would otherwise read as removed. It calls the iterator's InternalFetch because Next skips empty pages, along with the locations they name.
+func drainReachable[T any](fetch func(pageSize int, pageToken string) ([]T, string, error), response *any) ([]T, error) {
+	var out []T
+	var unreachable []string
+	for token := ""; ; {
+		// A page size of 0 keeps the one set in the request.
+		items, next, err := fetch(0, token)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, items...)
+		if r, ok := (*response).(interface{ GetUnreachableLocations() []string }); ok {
+			unreachable = append(unreachable, r.GetUnreachableLocations()...)
+		}
+		if next == "" {
+			break
+		}
+		token = next
+	}
+	if len(unreachable) > 0 {
+		slices.Sort(unreachable)
+		return nil, fmt.Errorf("incomplete listing, Google could not reach these locations: %s", strings.Join(slices.Compact(unreachable), ", "))
+	}
+	return out, nil
+}
+
+// retryBusy gives the glossary and lineage calls the retries the catalog client has by default: the glossary client has none and the lineage client leaves out 429.
+var retryBusy = []gax.CallOption{
+	gax.WithTimeout(time.Minute),
+	gax.WithRetry(func() gax.Retryer {
+		return gax.OnHTTPCodes(gax.Backoff{Initial: time.Second, Max: 10 * time.Second, Multiplier: 1.3}, http.StatusServiceUnavailable, http.StatusTooManyRequests)
+	}),
+}
+
 func (g *googleAPI) listEntryGroups(ctx context.Context, parent string) ([]*dataplexpb.EntryGroup, error) {
-	return drain(g.catalog.ListEntryGroups(ctx, &dataplexpb.ListEntryGroupsRequest{Parent: parent, PageSize: 1000}).Next)
+	it := g.catalog.ListEntryGroups(ctx, &dataplexpb.ListEntryGroupsRequest{Parent: parent, PageSize: 1000})
+	return drainReachable(it.InternalFetch, &it.Response)
 }
 
 func (g *googleAPI) listEntries(ctx context.Context, entryGroup string) ([]*dataplexpb.Entry, error) {
@@ -110,15 +149,18 @@ func (g *googleAPI) getEntry(ctx context.Context, name string) (*dataplexpb.Entr
 }
 
 func (g *googleAPI) listGlossaries(ctx context.Context, parent string) ([]*dataplexpb.Glossary, error) {
-	return drain(g.glossary.ListGlossaries(ctx, &dataplexpb.ListGlossariesRequest{Parent: parent, PageSize: 1000}).Next)
+	it := g.glossary.ListGlossaries(ctx, &dataplexpb.ListGlossariesRequest{Parent: parent, PageSize: 1000}, retryBusy...)
+	return drainReachable(it.InternalFetch, &it.Response)
 }
 
 func (g *googleAPI) listCategories(ctx context.Context, glossary string) ([]*dataplexpb.GlossaryCategory, error) {
-	return drain(g.glossary.ListGlossaryCategories(ctx, &dataplexpb.ListGlossaryCategoriesRequest{Parent: glossary, PageSize: 1000}).Next)
+	it := g.glossary.ListGlossaryCategories(ctx, &dataplexpb.ListGlossaryCategoriesRequest{Parent: glossary, PageSize: 1000}, retryBusy...)
+	return drainReachable(it.InternalFetch, &it.Response)
 }
 
 func (g *googleAPI) listTerms(ctx context.Context, glossary string) ([]*dataplexpb.GlossaryTerm, error) {
-	return drain(g.glossary.ListGlossaryTerms(ctx, &dataplexpb.ListGlossaryTermsRequest{Parent: glossary, PageSize: 1000}).Next)
+	it := g.glossary.ListGlossaryTerms(ctx, &dataplexpb.ListGlossaryTermsRequest{Parent: glossary, PageSize: 1000}, retryBusy...)
+	return drainReachable(it.InternalFetch, &it.Response)
 }
 
 func (g *googleAPI) lookupEntryLinks(ctx context.Context, location, entry string, linkTypes []string) ([]*dataplexpb.EntryLink, error) {
@@ -132,13 +174,13 @@ func (g *googleAPI) searchLinks(ctx context.Context, parent, targetFQN string) (
 		Parent:   parent,
 		Criteria: &lineagepb.SearchLinksRequest_Target{Target: &lineagepb.EntityReference{FullyQualifiedName: targetFQN}},
 		PageSize: 100,
-	}).Next)
+	}, retryBusy...).Next)
 }
 
 func (g *googleAPI) linkProcesses(ctx context.Context, parent string, links []string) ([]*lineagepb.ProcessLinks, error) {
-	return drain(g.lineage.BatchSearchLinkProcesses(ctx, &lineagepb.BatchSearchLinkProcessesRequest{Parent: parent, Links: links, PageSize: 100}).Next)
+	return drain(g.lineage.BatchSearchLinkProcesses(ctx, &lineagepb.BatchSearchLinkProcessesRequest{Parent: parent, Links: links, PageSize: 100}, retryBusy...).Next)
 }
 
 func (g *googleAPI) getProcess(ctx context.Context, name string) (*lineagepb.Process, error) {
-	return g.lineage.GetProcess(ctx, &lineagepb.GetProcessRequest{Name: name})
+	return g.lineage.GetProcess(ctx, &lineagepb.GetProcessRequest{Name: name}, retryBusy...)
 }
