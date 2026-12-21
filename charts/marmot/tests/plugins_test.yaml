@@ -1,0 +1,224 @@
+suite: test plugin cache
+templates:
+  - deployment.yaml
+  - plugins-pvc.yaml
+  - validation.yaml
+  - configmap.yaml
+tests:
+  - it: should keep the plugin cache in an emptyDir sized for every plugin when autoscaling is on
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: plugins-pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: plugins
+            emptyDir: {}
+        template: deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits["ephemeral-storage"]
+          value: 6Gi
+        template: deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests["ephemeral-storage"]
+          value: 1Gi
+        template: deployment.yaml
+      - notExists:
+          path: spec.strategy
+        template: deployment.yaml
+
+  - it: should not preinstall anything by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_PLUGINS_PREINSTALL
+          any: true
+        template: deployment.yaml
+
+  - it: should pass the preinstall list as a comma-separated variable
+    set:
+      plugins.preinstall: [postgresql, kafka]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_PLUGINS_PREINSTALL
+            value: postgresql,kafka
+        template: deployment.yaml
+
+  - it: should leave MARMOT_PLUGINS_PREINSTALL to env when env sets it
+    set:
+      plugins.preinstall: [all]
+      env:
+        MARMOT_PLUGINS_PREINSTALL: kafka
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_PLUGINS_PREINSTALL
+            value: kafka
+        template: deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MARMOT_PLUGINS_PREINSTALL
+            value: all
+        template: deployment.yaml
+
+  - it: should create and mount a ReadWriteOnce volume for a single replica without autoscaling
+    set:
+      autoscaling.enabled: false
+    asserts:
+      - isKind:
+          of: PersistentVolumeClaim
+        template: plugins-pvc.yaml
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-marmot-plugins
+        template: plugins-pvc.yaml
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+        template: plugins-pvc.yaml
+      - equal:
+          path: spec.resources.requests.storage
+          value: 6Gi
+        template: plugins-pvc.yaml
+      - notExists:
+          path: spec.storageClassName
+        template: plugins-pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: plugins
+            persistentVolumeClaim:
+              claimName: RELEASE-NAME-marmot-plugins
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: plugins
+            mountPath: /var/lib/marmot
+        template: deployment.yaml
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+        template: deployment.yaml
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 65534
+        template: deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsGroup
+          value: 65534
+        template: deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+        template: deployment.yaml
+
+  - it: should keep a strategy set in values over the Recreate default
+    set:
+      autoscaling.enabled: false
+      strategy:
+        type: RollingUpdate
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: RollingUpdate
+        template: deployment.yaml
+
+  - it: should leave the volume off for several replicas unless asked
+    set:
+      autoscaling.enabled: false
+      replicaCount: 2
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: plugins-pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: plugins
+            emptyDir: {}
+        template: deployment.yaml
+
+  - it: should leave the volume off when disabled
+    set:
+      autoscaling.enabled: false
+      plugins.persistence.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: plugins-pvc.yaml
+
+  - it: should reject a ReadWriteOnce volume with autoscaling
+    set:
+      plugins.persistence.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: plugins.persistence needs accessModes [ReadWriteMany] when autoscaling is enabled or replicaCount is above 1, because every pod mounts the same volume; set a ReadWriteMany storageClass and accessModes, or set plugins.persistence.enabled to false
+        template: validation.yaml
+
+  - it: should reject a ReadWriteOnce volume with more than one replica
+    set:
+      autoscaling.enabled: false
+      replicaCount: 3
+      plugins.persistence.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: plugins.persistence needs accessModes [ReadWriteMany] when autoscaling is enabled or replicaCount is above 1, because every pod mounts the same volume; set a ReadWriteMany storageClass and accessModes, or set plugins.persistence.enabled to false
+        template: validation.yaml
+
+  - it: should create a shared volume with ReadWriteMany and autoscaling
+    set:
+      plugins.persistence.enabled: true
+      plugins.persistence.accessModes: [ReadWriteMany]
+      plugins.persistence.storageClass: efs
+    asserts:
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteMany]
+        template: plugins-pvc.yaml
+      - equal:
+          path: spec.storageClassName
+          value: efs
+        template: plugins-pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: plugins
+            persistentVolumeClaim:
+              claimName: RELEASE-NAME-marmot-plugins
+        template: deployment.yaml
+      - notExists:
+          path: spec.strategy
+        template: deployment.yaml
+
+  - it: should mount an existing claim without creating one
+    set:
+      autoscaling.enabled: false
+      plugins.persistence.existingClaim: marmot-plugins
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: plugins-pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: plugins
+            persistentVolumeClaim:
+              claimName: marmot-plugins
+        template: deployment.yaml
+
+  - it: should set an empty storage class for "-"
+    set:
+      autoscaling.enabled: false
+      plugins.persistence.storageClass: "-"
+    asserts:
+      - equal:
+          path: spec.storageClassName
+          value: ""
+        template: plugins-pvc.yaml

@@ -95,3 +95,39 @@ The serve listener's port, taken from config.query.serve.listen_address.
 {{- define "marmot.servePort" -}}
 {{- splitList ":" .Values.config.query.serve.listen_address | last }}
 {{- end }}
+
+{{/*
+Whether the plugin cache lives on a persistent volume. "auto" turns it on for a single replica without autoscaling, where a ReadWriteOnce volume is safe; with more pods it has to be switched on explicitly with a ReadWriteMany access mode.
+*/}}
+{{- define "marmot.pluginsPersistence" -}}
+{{- $p := (.Values.plugins | default dict).persistence | default dict }}
+{{- $enabled := $p.enabled }}
+{{- if or (kindIs "invalid" $enabled) (eq (toString $enabled) "auto") }}
+{{- if and (not .Values.autoscaling.enabled) (eq (int .Values.replicaCount) 1) }}true{{- end }}
+{{- else if $enabled }}true{{- end }}
+{{- end }}
+
+{{/*
+Whether more than one Marmot pod can run at once, so a shared plugin volume must be ReadWriteMany.
+*/}}
+{{- define "marmot.multiReplica" -}}
+{{- if or .Values.autoscaling.enabled (gt (int .Values.replicaCount) 1) }}true{{- end }}
+{{- end }}
+
+{{/*
+Whether the plugin volume's access modes include ReadWriteMany.
+*/}}
+{{- define "marmot.pluginsVolumeShared" -}}
+{{- if has "ReadWriteMany" (.Values.plugins.persistence.accessModes | default list) }}true{{- end }}
+{{- end }}
+
+{{/*
+Name of the plugin cache claim.
+*/}}
+{{- define "marmot.pluginsClaimName" -}}
+{{- if .Values.plugins.persistence.existingClaim }}
+{{- .Values.plugins.persistence.existingClaim }}
+{{- else }}
+{{- printf "%s-plugins" (include "marmot.fullname" .) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}

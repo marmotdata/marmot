@@ -8,9 +8,15 @@ spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
-  {{- with .Values.strategy }}
+  {{- if .Values.strategy }}
   strategy:
-    {{- toYaml . | nindent 4 }}
+    {{- toYaml .Values.strategy | nindent 4 }}
+  {{- else if and (include "marmot.pluginsPersistence" .) (not (include "marmot.pluginsVolumeShared" .)) }}
+  # a ReadWriteOnce plugin volume attaches to one node at a time, so a rolling update could wait forever for it; the
+  # null clears the rollingUpdate block the API server filled in, which Recreate refuses, on upgrade
+  strategy:
+    type: Recreate
+    rollingUpdate: null
   {{- end }}
   selector:
     matchLabels:
@@ -156,6 +162,12 @@ spec:
             - name: MARMOT_PLUGINS_DIR
               value: /var/lib/marmot/plugins
             {{- end }}
+            {{- with (.Values.plugins | default dict).preinstall }}
+            {{- if not (hasKey ($.Values.env | default dict) "MARMOT_PLUGINS_PREINSTALL") }}
+            - name: MARMOT_PLUGINS_PREINSTALL
+              value: {{ join "," . | quote }}
+            {{- end }}
+            {{- end }}
 
             {{- if and (include "marmot.serveEnabled" .) (not (hasKey (.Values.env | default dict) "MARMOT_QUERY_SERVE_REPLICA_ADDRESS")) }}
             # ---- Address other replicas forward serving-plugin queries to ----
@@ -177,8 +189,9 @@ spec:
               mountPath: /etc/marmot
               readOnly: true
             # Marmot creates plugins/ inside this volume itself, because it
-            # refuses plugin directories other users can write and an
-            # emptyDir root is world-writable
+            # refuses plugin directories other users can write, and an
+            # emptyDir root is world-writable while a persistent volume root
+            # is group-writable for fsGroup
             - name: plugins
               mountPath: /var/lib/marmot
             # plugin sockets and scratch space
@@ -204,7 +217,12 @@ spec:
           configMap:
             name: {{ include "marmot.fullname" . }}-config
         - name: plugins
+          {{- if include "marmot.pluginsPersistence" . }}
+          persistentVolumeClaim:
+            claimName: {{ include "marmot.pluginsClaimName" . }}
+          {{- else }}
           emptyDir: {}
+          {{- end }}
         - name: tmp
           emptyDir: {}
         {{- with .Values.volumes }}

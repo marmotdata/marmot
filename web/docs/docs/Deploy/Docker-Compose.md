@@ -36,6 +36,8 @@ services:
     image: ghcr.io/marmotdata/marmot:latest
     ports:
       - "8080:8080"
+    volumes:
+      - marmot_plugins:/home/marmot
     environment:
       MARMOT_DATABASE_HOST: postgres
       MARMOT_DATABASE_PORT: 5432
@@ -64,7 +66,10 @@ services:
 
 volumes:
   marmot_data:
+  marmot_plugins:
 ```
+
+Marmot downloads each plugin the first time it's needed and keeps it under `/home/marmot`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again.
 
 </Step>
 <Step title="Create your environment file">

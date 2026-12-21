@@ -198,6 +198,20 @@ config:
       key: encryption-key
 ```
 
+## Plugins
+
+Marmot downloads a plugin the first time a pipeline, a run or an install needs it, and each pod downloads the installed set again when it starts. Set `plugins.preinstall` to a list of plugin ids, or `[all]`, to download them at startup instead.
+
+`plugins.persistence` keeps the plugins on a volume across restarts. Its default, `auto`, creates a `ReadWriteOnce` volume when autoscaling is off and `replicaCount` is 1, and switches the Deployment to the `Recreate` strategy. With autoscaling or more than one replica, set `enabled: true` with a `ReadWriteMany` storage class and `accessModes: [ReadWriteMany]`:
+
+```yaml
+plugins:
+  persistence:
+    enabled: true
+    storageClass: <rwx-storage-class>
+    accessModes: [ReadWriteMany]
+```
+
 ## Upgrades
 
 The Deployment uses the Kubernetes default rolling update, and `strategy` sets its `spec.strategy`. Upgrading to the first release that encrypts the session signing key is the exception: replicas of the earlier and the new release reject each other's sessions, so stop every old replica before a new one starts. Set the strategy for that upgrade and remove it afterwards:

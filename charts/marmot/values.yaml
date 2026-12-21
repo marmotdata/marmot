@@ -23,7 +23,12 @@ serviceAccount:
 podAnnotations: {}
 
 podSecurityContext:
+  # gives the pod's group write access to the plugin volume; it must match
+  # securityContext.runAsGroup, because Marmot accepts group-writable plugin
+  # files only from its own group
   fsGroup: 65534
+  # only fix ownership when the volume root is wrong, not on every start
+  fsGroupChangePolicy: OnRootMismatch
 
 securityContext:
   allowPrivilegeEscalation: false
@@ -33,6 +38,7 @@ securityContext:
   readOnlyRootFilesystem: true
   runAsNonRoot: true
   runAsUser: 65534
+  runAsGroup: 65534
 
 service:
   type: ClusterIP
@@ -66,12 +72,15 @@ resources:
   limits:
     cpu: 2000m
     memory: 2Gi
-    # the plugin cache downloaded at startup is over 1Gi
-    ephemeral-storage: 2Gi
+    # Plugins install on first use into an emptyDir unless plugins.persistence
+    # puts them on a volume. Every plugin together is about 5GB, so the limit
+    # leaves room for all of them; the request stays low so the pod still
+    # schedules on small nodes, as eviction happens only at the limit.
+    ephemeral-storage: 6Gi
   requests:
     cpu: 500m
     memory: 512Mi
-    ephemeral-storage: 2Gi
+    ephemeral-storage: 1Gi
 
 livenessProbe:
   httpGet:
@@ -375,6 +384,31 @@ monitoring:
     interval: 30s
     scrapeTimeout: 10s
     path: /metrics
+    annotations: {}
+
+# Plugins install on demand: the first pipeline, run or Install that needs one
+# downloads it, and every pod downloads the installed set again when it starts.
+plugins:
+  # Plugins each pod downloads at startup, before it takes traffic, by id
+  # (for example [postgresql, kafka]); [all] downloads every plugin this
+  # release pins. Sets MARMOT_PLUGINS_PREINSTALL.
+  preinstall: []
+  # A volume for the plugin cache, so a restart does not download it again.
+  persistence:
+    # auto turns it on for a single replica with autoscaling off, using the
+    # access mode below. With autoscaling or more than one replica it stays off
+    # unless set to true, and then accessModes must be [ReadWriteMany] because
+    # every pod mounts the same volume.
+    enabled: auto
+    # empty uses the cluster's default class; "-" sets no class
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    # every plugin together is about 5GB
+    size: 6Gi
+    # an existing claim to mount instead of creating one; set accessModes to
+    # match it
+    existingClaim: ""
     annotations: {}
 
 # Additional environment variables

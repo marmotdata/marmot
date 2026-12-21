@@ -32,6 +32,7 @@ marmot generate-encryption-key
 docker run -d \
   --name marmot \
   -p 8080:8080 \
+  -v marmot_plugins:/home/marmot \
   -e MARMOT_SERVER_ENCRYPTION_KEY=<encryption-key> \
   -e MARMOT_DATABASE_HOST=<database-host> \
   -e MARMOT_DATABASE_PORT=5432 \
@@ -41,6 +42,8 @@ docker run -d \
   -e MARMOT_DATABASE_SSLMODE=disable \
   ghcr.io/marmotdata/marmot:latest
 ```
+
+Marmot downloads each plugin the first time it's needed and keeps it under `/home/marmot`. The `marmot_plugins` volume keeps them when the container is recreated, so they aren't downloaded again.
 
 </Step>
 <Step title="Sign in">

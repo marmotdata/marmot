@@ -256,15 +256,15 @@ tests:
             value: /data/plugins
         template: deployment.yaml
 
-  - it: should request ephemeral storage for the plugin cache by default
+  - it: should request ephemeral storage for the plugin cache and allow room for every plugin by default
     asserts:
       - equal:
           path: spec.template.spec.containers[0].resources.requests["ephemeral-storage"]
-          value: 2Gi
+          value: 1Gi
         template: deployment.yaml
       - equal:
           path: spec.template.spec.containers[0].resources.limits["ephemeral-storage"]
-          value: 2Gi
+          value: 6Gi
         template: deployment.yaml
 
   - it: should set custom image tag

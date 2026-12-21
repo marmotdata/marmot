@@ -1,0 +1,26 @@
+{{- if and (include "marmot.pluginsPersistence" .) (not .Values.plugins.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "marmot.pluginsClaimName" . }}
+  labels:
+    {{- include "marmot.labels" . | nindent 4 }}
+    app.kubernetes.io/component: plugins
+  {{- with .Values.plugins.persistence.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  accessModes:
+    {{- toYaml .Values.plugins.persistence.accessModes | nindent 4 }}
+  {{- with .Values.plugins.persistence.storageClass }}
+  {{- if eq . "-" }}
+  storageClassName: ""
+  {{- else }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.plugins.persistence.size | quote }}
+{{- end }}

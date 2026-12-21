@@ -236,6 +236,37 @@
     "readinessProbe": { "type": "object" },
     "volumes": { "type": "array" },
     "volumeMounts": { "type": "array" },
+    "plugins": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "preinstall": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "persistence": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "anyOf": [{ "type": "boolean" }, { "type": "string", "enum": ["auto"] }]
+            },
+            "storageClass": { "type": "string" },
+            "accessModes": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "type": "string", "enum": ["ReadWriteOnce", "ReadWriteOncePod", "ReadWriteMany"] }
+            },
+            "size": { "type": "string", "minLength": 1 },
+            "existingClaim": { "type": "string" },
+            "annotations": {
+              "type": "object",
+              "additionalProperties": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
     "env": {
       "type": "object",
       "additionalProperties": { "type": "string" }

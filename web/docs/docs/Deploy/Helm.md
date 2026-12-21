@@ -254,6 +254,44 @@ Every stored credential would be readable by anyone with access to the database.
   </TabPanel>
 </Tabs>
 
+## Plugins
+
+Marmot downloads a plugin the first time something needs it: saving or testing a pipeline, a scheduled run, or **Install** on **Settings → Plugins**. Every pod downloads the installed plugins again when it starts, and takes traffic only once they are ready.
+
+To download plugins at startup before anyone asks for them, list them by id, or use `all` for every plugin the release pins:
+
+```yaml
+plugins:
+  preinstall: [postgresql, kafka]
+```
+
+The chart passes the list to Marmot as `MARMOT_PLUGINS_PREINSTALL`.
+
+### Plugin storage
+
+Plugins live in `/var/lib/marmot/plugins`. Each pod's limit of 6 GiB of ephemeral storage fits every plugin, about 5 GB. The request stays at 1 GiB, so the pod still fits on a small node.
+
+A persistent volume keeps the plugins across restarts, so a new pod doesn't download them again. `plugins.persistence.enabled` defaults to `auto`:
+
+| Deployment | With `auto` |
+| --- | --- |
+| `autoscaling.enabled: false` and `replicaCount: 1` | A 6 GiB `ReadWriteOnce` volume, and the Deployment uses the `Recreate` strategy so the new pod can attach it |
+| Autoscaling, or more than one replica | No volume. Each pod keeps its plugins in an `emptyDir` |
+
+With several pods, every pod mounts the same volume, so it needs a storage class that supports `ReadWriteMany`, such as one backed by NFS or Amazon EFS:
+
+```yaml
+plugins:
+  persistence:
+    enabled: true
+    storageClass: <rwx-storage-class>
+    accessModes: [ReadWriteMany]
+```
+
+The chart refuses to render a `ReadWriteOnce` volume for more than one pod. To mount a claim you created yourself, set `plugins.persistence.existingClaim` and set `accessModes` to match it.
+
+The pod runs as user and group `65534`, and `podSecurityContext.fsGroup` gives that group write access to the volume. Keep `fsGroup` and `securityContext.runAsGroup` the same if you change either, because Marmot refuses plugin files that another group can write.
+
 ## Serving plugins
 
 To let plugins that run in your own networks answer data queries, turn on the serve listener. It needs an encryption key.
@@ -291,5 +329,6 @@ Or read [`values.yaml` on GitHub](https://github.com/marmotdata/marmot/blob/main
 ## Next steps
 
 - [Configuration reference](../Configure/index.md): every setting, set under `config` in the chart's values.
+- [Plugin updates](../Configure/plugin-updates.md): how installed plugins get new versions.
 - [Monitoring and metrics](../metrics.md): scrape Marmot with the Prometheus Operator.
 - [Single sign-on](../Configure/Authentication/index.md): let your team sign in with your identity provider.
